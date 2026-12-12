@@ -12,6 +12,10 @@ import Osmlin
 
 Kirigami.ApplicationWindow {
     id: root
+    TouchpadScroll {
+        view: root.pageStack.layers.currentItem?.flickable ?? null
+        enabled: !root.globalDrawer.isMenu && !root.globalDrawer.visible && !root.pageStack.layers.busy
+    }
 
     property var startupMaps: []
     property var previousRunStarted

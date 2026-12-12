@@ -40,6 +40,7 @@ set(osmlin_shared_sources
     src/settings/ApplicationProfiles.cpp
     src/settings/ApplicationProfiles.h
     src/desktop/ScreenWake.cpp src/desktop/ScreenWake.h
+    src/desktop/TouchpadScroll.h
     src/widgets/AverageSpeed.cpp
     src/widgets/AverageSpeed.h
     src/backup/ProfileArchive.cpp

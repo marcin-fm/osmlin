@@ -2,6 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
+#include "desktop/TouchpadScroll.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
@@ -2193,8 +2194,19 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     }
 }
 
+void MapViewTest::scrollsProfileWithPhasedWheel_data()
+{
+    QTest::addColumn<int>("width");
+    QTest::addColumn<int>("angle");
+    QTest::newRow("desktop") << 1100 << 12;
+    QTest::newRow("mobile") << 390 << 12;
+    QTest::newRow("mobile-pixel") << 390 << 0;
+}
+
 void MapViewTest::scrollsProfileWithPhasedWheel()
 {
+    QFETCH(int, width);
+    QFETCH(int, angle);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
@@ -2203,7 +2215,7 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
                              QPointingDevice::PointerType::Finger,
                              QInputDevice::Capability::Position | QInputDevice::Capability::Scroll, 2, 0);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    engine.setInitialProperties({{QStringLiteral("width"), width}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -2211,8 +2223,8 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    const auto row = [window] {
-        return sceneItem(window->contentItem(), QStringLiteral("profileDistanceUnitMobile"));
+    const auto row = [window, width] {
+        return sceneItem(window->contentItem(), width == 390 ? QStringLiteral("profileDistanceUnitMobile") : QStringLiteral("profileDistanceUnit"));
     };
     QTRY_VERIFY(row() && row()->isVisible());
     waitForLayers(window);
@@ -2220,7 +2232,7 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
     const QPoint pos(window->width() / 2, window->height() * 3 / 4);
     ulong timestamp = 1000;
     const auto wheel = [&](Qt::ScrollPhase phase, int pixels) {
-        QWheelEvent event(pos, window->mapToGlobal(pos), QPoint(0, pixels), QPoint(0, pixels * 12),
+        QWheelEvent event(pos, window->mapToGlobal(pos), QPoint(0, pixels), QPoint(0, pixels * angle),
                           Qt::NoButton, Qt::NoModifier, phase, false,
                           Qt::MouseEventSynthesizedBySystem, &touchpad);
         event.setTimestamp(timestamp += 16);
@@ -2238,9 +2250,52 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
     for (int step = 0; step < 5; ++step) {
         wheel(Qt::ScrollUpdate, -15);
         QTest::qWait(16);
+        if (width == 390)
+            QCOMPARE(scroll->property("contentY").toReal(), before + 15 * (step + 1));
     }
-    wheel(Qt::ScrollEnd, 0);
     QTRY_VERIFY(scroll && scroll->property("contentY").toReal() >= before + 10);
+    wheel(Qt::ScrollEnd, 0);
+    if (width == 390) {
+        QTest::qWait(80);
+        QCOMPARE(scroll->property("contentY").toReal(), before + 75);
+        wheel(Qt::ScrollBegin, 0);
+        wheel(Qt::ScrollUpdate, 15);
+        QCOMPARE(scroll->property("contentY").toReal(), before + 60);
+        wheel(Qt::ScrollEnd, 0);
+
+        auto *helper = window->findChild<TouchpadScroll *>();
+        QVERIFY(helper && helper->isEnabled());
+        QCOMPARE(helper->view(), scroll.data());
+        auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+        QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        QVERIFY(!helper->isEnabled());
+        wheel(Qt::ScrollBegin, 0);
+        wheel(Qt::ScrollUpdate, -15);
+        wheel(Qt::ScrollEnd, 0);
+        QTest::qWait(80);
+        QCOMPARE(scroll->property("contentY").toReal(), before + 60);
+        QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+        if (drawer->property("visible").toBool())
+            QVERIFY(!helper->isEnabled());
+        QTRY_VERIFY(!drawer->property("visible").toBool());
+        QTRY_VERIFY(helper->isEnabled());
+        wheel(Qt::ScrollBegin, 0);
+        wheel(Qt::ScrollUpdate, -15);
+        wheel(Qt::ScrollMomentum, -5);
+        wheel(Qt::ScrollEnd, 0);
+        QTRY_COMPARE(scroll->property("contentY").toReal(), before + 80);
+
+        auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+        QVERIFY(sheet && QMetaObject::invokeMethod(sheet, "open"));
+        QTRY_VERIFY(sheet->property("opened").toBool());
+        const auto behind = scroll->property("contentY").toReal();
+        wheel(Qt::ScrollBegin, 0);
+        wheel(Qt::ScrollUpdate, -15);
+        wheel(Qt::ScrollEnd, 0);
+        QTest::qWait(80);
+        QCOMPARE(scroll->property("contentY").toReal(), behind);
+    }
 }
 
 void MapViewTest::changesUnitsWithTouch()

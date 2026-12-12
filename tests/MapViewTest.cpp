@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "desktop/PhonePalette.h"
+#include "desktop/TouchpadScroll.h"
 #include "settings/ApplicationProfiles.h"
 #include "widgets/AverageSpeed.h"
 #include "routing/RoutePlaces.h"
@@ -61,6 +62,7 @@ int main(int argc, char **argv)
     QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsPath);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsPath);
     qmlRegisterType<MapView>("Osmlin", 1, 0, "MapView");
+    qmlRegisterType<TouchpadScroll>("Osmlin", 1, 0, "TouchpadScroll");
     qmlRegisterType<SolarWidgets>("Osmlin", 1, 0, "SolarWidgets");
     qmlRegisterType<Astronomy>("Osmlin", 1, 0, "Astronomy");
     qmlRegisterType<MeasureRoute>("Osmlin", 1, 0, "MeasureRoute");

@@ -591,6 +591,7 @@ private slots:
     void changesCompactUnitsWithKeyboard_data();
     void changesCompactUnitsWithKeyboard();
     void formatsProfileUnits();
+    void scrollsProfileWithPhasedWheel_data();
     void scrollsProfileWithPhasedWheel();
     void changesUnitsWithTouch();
     void adjustsScreenControlWithTouch();
