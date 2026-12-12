@@ -2072,6 +2072,12 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     auto *choice = item(qPrintable(choiceName));
     QTRY_VERIFY(choice && choice->isVisible());
     QCOMPARE(choice->property("mirrored").toBool(), rtl);
+    auto *indicator = choice->property("indicator").value<QQuickItem *>();
+    QVERIFY(indicator);
+    if (rtl)
+        QVERIFY(indicator->x() >= choice->width() / 2);
+    else
+        QVERIFY(indicator->x() + indicator->width() <= choice->width() / 2);
     if (angle) {
         auto *accessibleChoice = QAccessible::queryAccessibleInterface(choice);
         QVERIFY(accessibleChoice);
