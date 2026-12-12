@@ -72,5 +72,54 @@ int main(int argc, char **argv)
         if (ProfileArchive::read(file.fileName()) || ProfileArchive::read(file.fileName(), QStringLiteral("plugin")))
             return 7;
     }
+
+    auto pluginProfile = original;
+    pluginProfile.id = QStringLiteral("boat_2");
+    auto pluginItem = ProfileArchive::manifestItem(pluginProfile);
+    pluginItem.insert("pluginId", QStringLiteral("plugin"));
+    const auto validItem = ProfileArchive::manifestItem(original);
+    const QByteArray firstBody(R"({"source":"car"})");
+    const QByteArray secondBody(R"({"source":"boat"})");
+    const auto mixedOwnerPath = dir.filePath(QStringLiteral("mixed-owner.osf"));
+    const auto writeMixedOwners = [&](const QJsonObject &second) {
+        QByteArray manifestBytes = QJsonDocument(QJsonObject{{"version", OsfArchive::manifestVersion},
+            {"items", QJsonArray{validItem, second}}}).toJson();
+        QByteArray carBytes = firstBody;
+        QByteArray boatBytes = secondBody;
+        QFile archive(mixedOwnerPath);
+        if (!archive.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        auto zip = OsfArchive::openZipWriter(archive);
+        QBuffer manifestBuffer(&manifestBytes), carBuffer(&carBytes), boatBuffer(&boatBytes);
+        if (!zip || !manifestBuffer.open(QIODevice::ReadOnly) || !carBuffer.open(QIODevice::ReadOnly)
+            || !boatBuffer.open(QIODevice::ReadOnly)
+            || !OsfArchive::writeEntry(zip.get(), OsfArchive::manifestName, manifestBuffer)
+            || !OsfArchive::writeEntry(zip.get(), QStringLiteral("profile_car_1.json"), carBuffer)
+            || !OsfArchive::writeEntry(zip.get(), QStringLiteral("profile_boat_2.json"), boatBuffer)
+            || archive_write_close(zip.get()) != ARCHIVE_OK)
+            return false;
+        zip.reset();
+        archive.close();
+        return true;
+    };
+    for (const QJsonValue &owner : {QJsonValue(7), QJsonValue(QJsonObject{}),
+                                    QJsonValue(QJsonArray{}), QJsonValue(QJsonValue::Null)}) {
+        if (!writeMixedOwners(pluginItem))
+            return 8;
+        const auto ownerless = ProfileArchive::read(mixedOwnerPath);
+        const auto plugin = ProfileArchive::read(mixedOwnerPath, QStringLiteral("plugin"));
+        if (!ownerless || ownerless->size() != 1 || ownerless->first().id != original.id
+            || ownerless->first().preferences.value("source") != QJsonValue("car")
+            || !plugin || plugin->size() != 1 || plugin->first().id != pluginProfile.id
+            || plugin->first().preferences.value("source") != QJsonValue("boat"))
+            return 9;
+        auto malformed = pluginItem;
+        malformed.insert("pluginId", owner);
+        if (!writeMixedOwners(malformed))
+            return 10;
+        if (ProfileArchive::read(mixedOwnerPath)
+            || ProfileArchive::read(mixedOwnerPath, QStringLiteral("plugin")))
+            return 11;
+    }
     return 0;
 }
