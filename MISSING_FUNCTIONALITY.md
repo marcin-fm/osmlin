@@ -200,6 +200,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Choose primary place actions per profile and reorder or hide actions in the More menu.
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
+    - [ ] Offer to open a one-hour event starting at parking expiry in the system calendar, alongside saving a reminder file.
     - [x] Start a nearby search from the selected place, using its coordinates as the search origin.
     - [ ] Open the associated travel article route or GPX track from a travel route point's place details.
     - [ ] List and open offline travel guides linked to a place by route ID. Prefer the interface language, then the map language, then any available translation.
@@ -332,6 +333,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show average slope for the last uphill or downhill of the current recording.
     - [x] Show moving time for the last uphill or downhill of the current recording.
     - [x] Show average and maximum speed for the last uphill or downhill of the current recording.
+    - [ ] Show the distance from map center to saved parking in a widget. Clear it during guidance or when parking is removed. Refresh on a forced update, a zero cached distance or a change of at least 30 m. On refresh, clear the reading and reset the cache to zero if the distance truncated to whole meters is 20 m or less. Tap to center on saved parking at the current zoom or zoom 15, whichever is closer.
     - [ ] Let the trip-recording distance widget switch from total distance to distance covered on the last uphill or downhill.
     - [ ] Let the trip-recording ascent and descent widgets switch between total elevation change and the gain or loss on the last uphill or downhill, respectively.
   - [ ] Complete configurable quick-action buttons.
