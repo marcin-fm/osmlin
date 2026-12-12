@@ -825,6 +825,11 @@ void MapViewTest::manuallyRecoversCloudSyncAfterInitialHttpFailure()
     QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
     QVERIFY(cloud.lastSyncTime() > 0);
     QVERIFY(cloud.m_syncTimer.isActive());
+    cloud.signOut();
+    QCOMPARE(cloud.state(), CloudBackup::SignedOut);
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QCOMPARE(server.requests.size(), 3);
 }
 
 void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
