@@ -393,6 +393,25 @@ void MapViewTest::opensLocalRasterSources()
     QSqlDatabase::removeDatabase(QStringLiteral("query-error-raster"));
     QVERIFY(!LocalRasterSource::open(queryError));
     QVERIFY(!LocalRasterSource::open(directory.path()));
+
+    // Failed opens must not poison a later read-only reopen of a valid source.
+    const auto reopenPath = directory.filePath(QStringLiteral("reopen.sqlitedb"));
+    QVERIFY(writeRasterDatabase(reopenPath, png, x, y, zoom, false));
+    QFile reopenFile(reopenPath);
+    QVERIFY(reopenFile.open(QIODevice::ReadOnly));
+    const auto original = reopenFile.readAll();
+    reopenFile.close();
+    verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
+    QVERIFY(!LocalRasterSource::open(invalid));
+    QVERIFY(!LocalRasterSource::open(malformed));
+    QVERIFY(!LocalRasterSource::open(queryError));
+    const auto missing = directory.filePath(QStringLiteral("missing.sqlitedb"));
+    QVERIFY(!QFile::exists(missing));
+    QVERIFY(!LocalRasterSource::open(missing));
+    QVERIFY(!QFile::exists(missing));
+    verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
+    QVERIFY(reopenFile.open(QIODevice::ReadOnly));
+    QCOMPARE(reopenFile.readAll(), original);
 }
 
 void MapViewTest::showsLocalRasterWithTouch()
