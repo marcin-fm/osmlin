@@ -74,6 +74,38 @@ QGeoPositionInfo locationAt(int seconds, double longitude = 24.15)
 
 } // namespace
 
+void MapViewTest::admitsFirstLiveMonitoringSampleAfterInterval()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    qint64 now = 4999;
+    qint64 elapsed = 0;
+    LiveMonitoring monitoring(settings, profiles, [&now] { return now; }, [&elapsed] { return elapsed; });
+    MonitoringServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 900));
+    monitoring.setRecording(true);
+
+    // Each fix is valid and there is no previous admitted point.
+    monitoring.reportFix(locationAt(10, 24.15), 50, {});
+    QTest::qWait(150);
+    QCOMPARE(server.requests.size(), 0);
+    now = 5000;
+    monitoring.reportFix(locationAt(11, 24.16), 50, {});
+    QTest::qWait(150);
+    QCOMPARE(server.requests.size(), 0);
+    now = 5001;
+    monitoring.reportFix(locationAt(12, 24.17), 50, {});
+    QTRY_COMPARE(server.requests.size(), 1);
+    const QUrlQuery query(server.requests.first());
+    QCOMPARE(query.queryItemValue(QStringLiteral("time")), QStringLiteral("5001"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("lon")), QStringLiteral("24.17"));
+    QTest::qWait(150);
+    QCOMPARE(server.requests.size(), 1);
+}
+
 void MapViewTest::expiresLiveMonitoringSamplesAtBoundary()
 {
     const QTemporaryDir directory;
