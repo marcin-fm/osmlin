@@ -227,6 +227,11 @@ void RecordedVoiceTest::boundedEvaluationAndConfinedClips()
     QVERIFY(voice.turn(QStringLiteral("en_0.voice.zip"), QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
     voice.stop();
     QVERIFY(!voice.turn(QStringLiteral("../en_0.voice.zip"), QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
+    // A valid script for another voice must not satisfy this provider.
+    QVERIFY(writeFile(path, archiveBytes({
+        {"fr_tts.js", "function setMode(m){} function setMetricConst(m){} function turn(){return 'left.ogg';}"},
+        {"left.ogg", "audio"}})));
+    QVERIFY(!voice.turn(QStringLiteral("en_0.voice.zip"), QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
     QVERIFY(make("function setMode(m){} function setMetricConst(m){} function turn(){return '../left.ogg';}"));
     QVERIFY(!voice.turn(QStringLiteral("en_0.voice.zip"), QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
     QVERIFY(make("function setMode(m){} function setMetricConst(m){} function turn(){return 'delay_999999 left.ogg';}"));
