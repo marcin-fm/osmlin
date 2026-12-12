@@ -3127,7 +3127,8 @@ void MapViewTest::restoresCloudGpxVersions()
             {"type":"GPX","name":"Folder A/Sub/Lake.gpx","filesize":-1,"updatetimems":1785339600004},
             {"type":"GPX","name":")" + QByteArray(252, 'a') + R"(.gpx","filesize":100,"updatetimems":1785339600005},
             {"type":"GPX","name":"NoTime.gpx","filesize":100,"updatetimems":1785339600006},
-            {"type":"GPX","name":"InvalidTime.gpx","filesize":100,"clienttimems":"invalid","updatetimems":1785339600007}
+            {"type":"GPX","name":"InvalidTime.gpx","filesize":100,"clienttimems":"invalid","updatetimems":1785339600007},
+            {"type":"PROFILE","name":"profile_car.json","filesize":100,"updatetimems":1785339600008}
         ]})"},
         {"200 OK", track},
         {"200 OK", track},
@@ -3139,7 +3140,19 @@ void MapViewTest::restoresCloudGpxVersions()
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin(QStringLiteral("test@example.org"), true);
-    QTRY_COMPARE(cloud.files().size(), 8);
+    QTRY_COMPARE(cloud.files().size(), 9);
+    QCOMPARE(cloud.lastManualRestoreTime(), 0);
+    QSettings peer(settings.fileName(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("unrelated"), QStringLiteral("old"));
+    peer.setValue(QStringLiteral("unrelated"), QStringLiteral("newer"));
+    peer.setValue(QStringLiteral("addedByPeer"), QStringLiteral("new"));
+    const auto profileRow = cloud.files().last().toMap();
+    QCOMPARE(profileRow.value(QStringLiteral("type")).toString(), QStringLiteral("PROFILE"));
+    QVERIFY(!cloud.canRestore(profileRow));
+    cloud.restore(profileRow);
+    QCOMPARE(server.requests.size(), 2);
+    QCOMPARE(settings.value(QStringLiteral("unrelated")).toString(), QStringLiteral("newer"));
+    QCOMPARE(settings.value(QStringLiteral("addedByPeer")).toString(), QStringLiteral("new"));
     QCOMPARE(cloud.lastManualRestoreTime(), 0);
     QVERIFY(!cloud.canRestore(cloud.files().at(5).toMap()));
     cloud.restore(cloud.files().at(5).toMap());
@@ -3205,7 +3218,7 @@ void MapViewTest::restoresCloudGpxVersions()
         QCOMPARE(reopened.lastManualRestoreTime(), 0);
     }
     int expectedTracks = 2;
-    for (const auto &version : cloud.files().mid(6)) {
+    for (const auto &version : cloud.files().mid(6, 2)) {
         const auto start = QDateTime::currentMSecsSinceEpoch();
         const auto row = version.toMap();
         QVERIFY(!row.contains(QStringLiteral("sourceModified")));
