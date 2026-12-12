@@ -214,6 +214,12 @@ void MapViewTest::cyclingPowerMeasurements()
 void MapViewTest::cyclingSensorMeasurements()
 {
     const auto temp = [](const char *hex) { return decodeBleTemperature(QByteArray::fromHex(hex)); };
+    // Every incomplete prefix of the mandatory flags and FLOAT is invalid.
+    const QByteArray completeTemperature = QByteArray::fromHex("006f0100ff");
+    for (qsizetype length = 0; length < completeTemperature.size(); ++length)
+        QVERIFY2(!decodeBleTemperature(QByteArrayView(completeTemperature.constData(), length)),
+                 qPrintable(QStringLiteral("accepted temperature packet length %1").arg(length)));
+    QVERIFY(decodeBleTemperature(completeTemperature).has_value());
     QVERIFY(!temp("00010000"));
     QVERIFY(qAbs(temp("006f0100ff").value() - 36.7) < 1e-9);
     QVERIFY(qAbs(temp("0085ffffff").value() + 12.3) < 1e-9);
@@ -249,6 +255,11 @@ void MapViewTest::cyclingSensorMeasurements()
         thermometer.updateMeasurement(QByteArray::fromHex("006f0100ff"));
         QCOMPARE(changed.count(), 1);
         QVERIFY(thermometer.hasTemperature());
+        for (qsizetype length = 0; length < completeTemperature.size(); ++length) {
+            thermometer.updateMeasurement(completeTemperature.left(length));
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
+        }
         thermometer.updateMeasurement(QByteArray::fromHex("00feff7f00"));
         QCOMPARE(changed.count(), 1);
         QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
