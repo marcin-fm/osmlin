@@ -98,9 +98,16 @@ void MapViewTest::defersNavigationHistoryAddress()
 
     planner.beginTo(first, {});
     planner.beginTo(first, {}, QStringLiteral("Replacement name"));
+    QCOMPARE(callbacks.size(), 9);
     callbacks[8](QStringLiteral("Superseded lookup"));
     QCOMPARE(history.matching(QStringLiteral("Replacement name")).size(), 1);
     QVERIFY(history.matching(QStringLiteral("Superseded lookup")).isEmpty());
+    SearchHistory reopenedReplacement(directory.filePath("navigation.json"), &settings, nullptr,
+                                      SearchHistory::Source::Navigation);
+    const auto replacementMatches = reopenedReplacement.matching(QStringLiteral("Replacement name"));
+    QCOMPARE(replacementMatches.size(), 1);
+    QCOMPARE(replacementMatches.first().toMap().value(QStringLiteral("location")).toPointF(), first);
+    QVERIFY(reopenedReplacement.matching(QStringLiteral("Superseded lookup")).isEmpty());
 
     RoutePlanner draftPlanner;
     NavigationHistoryRecorder draftRecorder(&draftPlanner, &history,
