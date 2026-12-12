@@ -2124,6 +2124,94 @@ void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
     QCOMPARE(legacyRecent.at(1).toMap().value(QStringLiteral("key")).toString(), custom);
 }
 
+void MapViewTest::preservesAddressQueryOnTouchReopen_data()
+{
+    QTest::addColumn<int>("width");
+    QTest::newRow("compact") << 390;
+    QTest::newRow("wide") << 1100;
+}
+
+void MapViewTest::preservesAddressQueryOnTouchReopen()
+{
+    QFETCH(int, width);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), width}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QCOMPARE(window->width(), width);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *button) {
+        QVERIFY(button && button->isVisible());
+        const auto point = sceneCenter(button);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto findAction = [](QQuickItem *root, QObject *action) {
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *parent) -> QQuickItem * {
+            if (parent->isVisible() && parent->property("action").value<QObject *>() == action
+                && parent->width() > 0 && parent->height() > 0)
+                return parent;
+            for (auto *child : parent->childItems())
+                if (auto *match = find(child))
+                    return match;
+            return nullptr;
+        };
+        return find(root);
+    };
+    auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(searchAction);
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    const auto openSearch = [&] {
+        auto *button = item("compactAction-searchAction");
+        if (!button || !button->isVisible())
+            button = findAction(window->contentItem(), searchAction);
+        tap(button);
+        QTRY_COMPARE(layers->property("depth").toInt(), 2);
+        QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
+        waitForLayers(window);
+    };
+    openSearch();
+    auto *tabs = item("searchTabs");
+    QVERIFY(tabs && tabs->isVisible());
+    tap(item("searchAddress"));
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 3);
+    auto *query = item("placeQuery");
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (const char key : QByteArray("cafe"))
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    QTRY_COMPARE(tabs->isVisible(), width == 1100);
+    auto *closeAction = window->findChild<QObject *>(QStringLiteral("closeSearchAction"));
+    QVERIFY(closeAction);
+    QQuickItem *closeButton = nullptr;
+    QTRY_VERIFY((closeButton = findAction(window->contentItem(), closeAction)));
+    tap(closeButton);
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    waitForLayers(window);
+    openSearch();
+    query = item("placeQuery");
+    tabs = item("searchTabs");
+    QVERIFY(query && tabs);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    QTRY_COMPARE(tabs->isVisible(), width == 1100);
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+}
+
 void MapViewTest::opensWideSearchHeaderWithinWindow()
 {
     const QTemporaryDir directory;
