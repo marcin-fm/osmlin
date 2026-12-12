@@ -41,6 +41,61 @@ bool importFixture(const QTemporaryDir &directory, Tracks &tracks, const QByteAr
 }
 }
 
+void MapViewTest::preservesImportedGpsFilterExtensions()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    const auto name = QStringLiteral("morning.gpx");
+    auto data = fixture;
+    data.replace("</gpx>", R"(<extensions xmlns:osmand="https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx">
+        <osmand:smoothing_threshold>12</osmand:smoothing_threshold>
+        <osmand:min_filter_speed>0.12345678901234567</osmand:min_filter_speed>
+        <osmand:max_filter_speed>4</osmand:max_filter_speed>
+        <osmand:min_filter_altitude>-5</osmand:min_filter_altitude>
+        <osmand:max_filter_altitude>20</osmand:max_filter_altitude>
+        <osmand:max_filter_hdop>2</osmand:max_filter_hdop>
+        <demo:max_filter_hdop>vendor-value</demo:max_filter_hdop>
+    </extensions></gpx>)");
+    const auto checkExtensions = [&](Tracks &tracks) {
+        const auto document = tracks.document(tracks.rowForFile(name));
+        QVERIFY(document);
+        const QMap<QString, QString> expected{
+            {QStringLiteral("smoothing_threshold"), QStringLiteral("12")},
+            {QStringLiteral("min_filter_speed"), QStringLiteral("0.12345678901234567")},
+            {QStringLiteral("max_filter_speed"), QStringLiteral("4")},
+            {QStringLiteral("min_filter_altitude"), QStringLiteral("-5")},
+            {QStringLiteral("max_filter_altitude"), QStringLiteral("20")},
+            {QStringLiteral("max_filter_hdop"), QStringLiteral("2")}};
+        QMap<QString, QString> found;
+        bool vendor = false;
+        for (const auto &extension : document->extensions) {
+            if (extension->prefix == QStringLiteral("osmand") && expected.contains(extension->name))
+                found.insert(extension->name, extension->value);
+            if (extension->prefix == QStringLiteral("demo") && extension->name == QStringLiteral("max_filter_hdop"))
+                vendor = extension->value == QStringLiteral("vendor-value");
+        }
+        QCOMPARE(found, expected);
+        QVERIFY(vendor);
+    };
+    {
+        Tracks tracks(root);
+        QVERIFY(importFixture(directory, tracks, data));
+        checkExtensions(tracks);
+        QVERIFY(tracks.setGpsFilterSettings(name, {{QStringLiteral("hdop"), 1.0}}));
+        QVERIFY(tracks.setGpsFilterSettings(name, {}));
+        checkExtensions(tracks);
+    }
+    {
+        Tracks tracks(root);
+        QVERIFY(tracks.gpsFilterSettings(name).isEmpty());
+        checkExtensions(tracks);
+        QFile original(QDir(root).filePath(name));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), data);
+    }
+}
+
 void MapViewTest::persistsGpsFilterSettings()
 {
     const QTemporaryDir directory;
