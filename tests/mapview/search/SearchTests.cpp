@@ -4814,13 +4814,43 @@ void MapViewTest::selectsMapPoiWithTouch()
     while (labelIndex < newEntries.size() && !newEntries.at(labelIndex).toMap().value(QStringLiteral("poiLabels")).toBool())
         ++labelIndex;
     QVERIFY(labelIndex < newEntries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtBeginning"));
+    QTRY_VERIFY(configList->property("atYBeginning").toBool());
+    QTRY_VERIFY(!configList->property("moving").toBool());
+    QVERIFY(configList->property("contentHeight").toReal() > configList->height());
+    for (int attempt = 0; attempt < 12 && !configList->property("atYEnd").toBool(); ++attempt) {
+        const auto before = configList->property("contentY").toReal();
+        const auto start = configList->mapToScene(QPointF(configList->width() / 2, configList->height() * 0.82)).toPoint();
+        const auto end = configList->mapToScene(QPointF(configList->width() / 2, configList->height() * 0.22)).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!configList->property("moving").toBool()
+                    && configList->property("contentY").toReal() > before);
+    }
+    QVERIFY(configList->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-configure-poi-labels-scrolled-bottom.png"));
     QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex", Q_ARG(int, labelIndex), Q_ARG(int, 2)));
-    window->grabWindow();
-    auto *labels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
-    QTRY_VERIFY(labels && labels->isVisible());
-    tap(sceneCenter(labels));
-    QTRY_VERIFY(map->showPoiLabels());
-    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/showPoiLabels")).toBool(), true);
+    QQuickItem *labels = nullptr;
+    QTRY_VERIFY((labels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels")))
+                && labels->isVisible() && configList->contains(configList->mapFromScene(sceneCenter(labels))));
+    QTRY_VERIFY(!window->grabWindow().isNull());
+    saveScreenshot(window, QStringLiteral("phone-configure-poi-labels-switch-unchecked.png"));
+    auto *indicator = qvariant_cast<QQuickItem *>(labels->property("indicator"));
+    QTRY_VERIFY(indicator && indicator->isVisible());
+    for (const bool expected : {true, false, true}) {
+        const auto position = sceneCenter(indicator);
+        QVERIFY(labels->contains(labels->mapFromScene(position)));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTRY_VERIFY(labels->property("pressed").toBool());
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTRY_COMPARE(map->showPoiLabels(), expected);
+        QTRY_COMPARE(labels->property("checked").toBool(), expected);
+        QCOMPARE(settings.value(QStringLiteral("map/appearance/default/showPoiLabels")).toBool(), expected);
+        if (expected)
+            saveScreenshot(window, QStringLiteral("phone-configure-poi-labels-switch-checked.png"));
+    }
     close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close);
     QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
