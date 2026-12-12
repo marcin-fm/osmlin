@@ -162,6 +162,20 @@ void MapViewTest::exportsMeasuredApproximationTimeAcrossGaps()
     const auto segment = gpx->tracks.first()->segments.first();
     QCOMPARE(segment->points.size(), 5);
     QCOMPARE(segment->routeSegments.size(), 4);
+    // Check native positions independently of the distance calculation below.
+    // Both ends of the gap survive, but the shared endpoint occurs only once.
+    const auto checkEndpoints = [&](int road, int first, int last) {
+        const auto &native = geometry->segments.at(road);
+        const auto a = native->getPoint(native->getStartPointIndex());
+        const auto b = native->getPoint(native->getEndPointIndex());
+        QCOMPARE(segment->points.at(first)->position.latitude, a.lat);
+        QCOMPARE(segment->points.at(first)->position.longitude, a.lon);
+        QCOMPARE(segment->points.at(last)->position.latitude, b.lat);
+        QCOMPARE(segment->points.at(last)->position.longitude, b.lon);
+    };
+    checkEndpoints(0, 0, 1);
+    checkEndpoints(1, 2, 3);
+    checkEndpoints(2, 3, 4);
     const auto &endExtensions = gpx->routes.first()->points.last()->extensions;
     QCOMPARE(endExtensions.size(), 1);
     QCOMPARE(endExtensions.first()->name, QStringLiteral("trkpt_idx"));
