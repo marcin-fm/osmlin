@@ -574,6 +574,7 @@ private slots:
     void readsTravelGuideWithTouch();
     void browsesHelpWithTouch();
     void dismissesDrawerOverSearchWithTouch();
+    void updatesDesktopDrawerIconWithPalette();
     void drawerInterceptsMapTouch();
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();

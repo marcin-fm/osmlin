@@ -9,7 +9,9 @@
 #include <QGuiApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QPalette>
 #include <QQmlApplicationEngine>
+#include <QQmlProperty>
 #include <QQuickTextDocument>
 #include <QQuickWindow>
 #include <QTcpServer>
@@ -20,6 +22,29 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::updatesDesktopDrawerIconWithPalette()
+{
+    const QPalette original = QGuiApplication::palette();
+    const auto restore = qScopeGuard([&] { QGuiApplication::setPalette(original); });
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 800}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && drawer->property("isMenu").toBool());
+    for (bool dark : {false, true, false}) {
+        QPalette palette = original;
+        palette.setColor(QPalette::Window, dark ? QColor("#232629") : QColor("#eff0f1"));
+        palette.setColor(QPalette::WindowText, dark ? QColor("#eff0f1") : QColor("#232629"));
+        QGuiApplication::setPalette(palette);
+        const QString icon = dark ? QStringLiteral("/menu-dark.svg") : QStringLiteral("/menu.svg");
+        QTRY_VERIFY(QQmlProperty::read(drawer, QStringLiteral("handleClosedIcon.source"))
+                        .toUrl().path().endsWith(icon));
+    }
+}
 
 void MapViewTest::drawerInterceptsMapTouch()
 {
