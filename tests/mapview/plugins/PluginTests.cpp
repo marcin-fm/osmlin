@@ -3139,10 +3139,14 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QCoreApplication::processEvents();
         QCOMPARE(downloads.rowCount(), 0);
         holdFeed = false;
-        QVERIFY(packages.setStylePluginEnabled(plugin, true));
+        // Restore the setting without starting another feed on this instance.
+        settings.setValue(QStringLiteral("plugins/customRendering"), QStringList{plugin});
     }
 
     malformedFeed = false;
+    holdSecond = true;
+    const auto secondRequest = QByteArrayLiteral("GET /second.json HTTP/1.1");
+    const auto secondRequestsBeforeRestore = requests.count(secondRequest);
     PluginPackages restored(storage);
     restored.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
     QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
@@ -3206,6 +3210,30 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     auto *sourceLabel = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsSource"));
     QVERIFY(sourceLabel && sourceLabel->isVisible());
     QCOMPARE(sourceLabel->property("text").toString(), QStringLiteral("Source: Harbor maps"));
+    auto *detailsDialog = window->findChild<QObject *>(QStringLiteral("offlineMapDetailsDialog"));
+    QVERIFY(detailsDialog);
+    QCOMPARE(detailsDialog->property("archiveName").toString(), restoredStatic);
+    const auto otherFile = QStringLiteral("plugin-%1-Other_2.obf")
+        .arg(QString::fromLatin1(QCryptographicHash::hash(
+            QByteArrayLiteral("plugin:example.harbor/harbor/second/Other_2.obf.zip"),
+            QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_VERIFY(heldSecond);
+    QCOMPARE(requests.count(secondRequest), secondRequestsBeforeRestore + 1);
+    QVERIFY(downloads.itemDetails(otherFile).isEmpty());
+    const auto secondFeed = QByteArrayLiteral(R"({"maps":[{"file":"Other_2.obf.zip","url":"http://127.0.0.1/other.zip"}]})");
+    heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                      + QByteArray::number(secondFeed.size()) + "\r\n\r\n" + secondFeed);
+    heldSecond->disconnectFromHost();
+    heldSecond.clear();
+    holdSecond = false;
+    QTRY_VERIFY(!downloads.itemDetails(otherFile).isEmpty());
+    // Let queued catalog notifications run before checking the settled state.
+    QTest::qWait(250);
+    QCOMPARE(requests.count(secondRequest), secondRequestsBeforeRestore + 1);
+    QVERIFY(!downloads.itemDetails(otherFile).isEmpty());
+    QVERIFY(description->isVisible());
+    QCOMPARE(detailsDialog->property("archiveName").toString(), restoredStatic);
+    QCOMPARE(description->property("text").toString(), expectedDescription);
     auto *scrollView = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsScroll"));
     QVERIFY(scrollView);
     auto *scroll = scrollView->property("contentItem").value<QQuickItem *>();
@@ -3258,8 +3286,13 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QTest::touchEvent(window, touch).press(0, closePosition, window);
     QTest::touchEvent(window, touch).release(0, closePosition, window);
     QTRY_VERIFY(!description->isVisible());
-    QTest::touchEvent(window, touch).press(2, detailsPosition, window);
-    QTest::touchEvent(window, touch).release(2, detailsPosition, window);
+    downloads.setFilter(QStringLiteral("Harbor survey"));
+    QTRY_VERIFY(row() && row()->property("archiveName").toString() == restoredStatic);
+    auto *reopenedDetailsButton = sceneItem(row(), QStringLiteral("offlineMapDetailsButton"));
+    QVERIFY(reopenedDetailsButton && reopenedDetailsButton->isVisible());
+    const auto reopenedPosition = sceneCenter(reopenedDetailsButton);
+    QTest::touchEvent(window, touch).press(2, reopenedPosition, window);
+    QTest::touchEvent(window, touch).release(2, reopenedPosition, window);
     QTRY_VERIFY(description->isVisible());
     QTest::qWait(500);
     for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
