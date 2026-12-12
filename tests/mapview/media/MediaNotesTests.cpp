@@ -428,10 +428,12 @@ void MapViewTest::managesMediaNotes()
     QTRY_COMPARE(notes.details(shortName).value(QStringLiteral("duration")).toLongLong(), 200);
     QTRY_VERIFY(notes.details(zeroName).value(QStringLiteral("durationKnown")).toBool());
     QCOMPARE(notes.details(zeroName).value(QStringLiteral("duration")).toLongLong(), 0);
-    const auto unknown = std::find_if(notes.m_notes.cbegin(), notes.m_notes.cend(),
-                                      [&unknownName](const auto &note) { return note.id == unknownName; });
-    QVERIFY(unknown != notes.m_notes.cend());
-    QVERIFY(!unknown->durationKnown);
+    const auto unknownDurationCached = [&notes, &unknownName] {
+        const auto unknown = std::find_if(notes.m_notes.cbegin(), notes.m_notes.cend(),
+                                          [&unknownName](const auto &note) { return note.id == unknownName; });
+        return unknown != notes.m_notes.cend() && unknown->duration.has_value() && !unknown->durationKnown;
+    };
+    QTRY_VERIFY(unknownDurationCached());
     QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), zeroName);
     QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
     QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), longName);
@@ -441,6 +443,18 @@ void MapViewTest::managesMediaNotes()
     QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
     QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), zeroName);
     QCOMPARE(notes.notes().at(3).toMap().value(QStringLiteral("id")).toString(), unknownName);
+
+    // A library rebuild preserves cached durations, distinguishing known zero from unknown.
+    const auto photoName = QStringLiteral("A-refresh.jpg");
+    QVERIFY(writeFixture(QDir(library).filePath(photoName), "photo"));
+    notes.refresh();
+    QVERIFY(!notes.details(photoName).isEmpty());
+    QVERIFY(unknownDurationCached());
+    QVERIFY(notes.details(zeroName).value(QStringLiteral("durationKnown")).toBool());
+    QCOMPARE(notes.details(zeroName).value(QStringLiteral("duration")).toLongLong(), 0);
+    QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), zeroName);
+    notes.setSortMode(MediaNotes::ShortestFirst);
+    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), zeroName);
 }
 
 void MapViewTest::migratesMediaLibrary()
