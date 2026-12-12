@@ -300,6 +300,33 @@ private:
     bool m_sequential;
 };
 
+class ChangingArchiveFile : public QFile
+{
+public:
+    ChangingArchiveFile(const QString &path, bool grow) : QFile(path), m_grow(grow) {}
+    bool changed() const { return m_changed; }
+protected:
+    qint64 readData(char *data, qint64 maxSize) override
+    {
+        const auto count = QFile::readData(data, std::min(maxSize, qint64(3)));
+        if (count > 0 && !m_attempted) {
+            m_attempted = true;
+            QFile other(fileName());
+            if (other.open(QIODevice::ReadWrite)) {
+                if (m_grow)
+                    m_changed = other.seek(other.size()) && other.write("ghi", 3) == 3 && other.flush();
+                else
+                    m_changed = other.resize(3);
+            }
+        }
+        return count;
+    }
+private:
+    bool m_grow;
+    bool m_attempted = false;
+    bool m_changed = false;
+};
+
 const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
     {"type":"FAVOURITES","file":"favorites-Walks.gpx"},
     {"type":"GPX","file":"/tracks/Trips.osf/River.gpx","subtype":"gpx","color":"#80665544","width":"12"},
@@ -376,6 +403,33 @@ void MapViewTest::rejectsShortArchiveEntries()
     QVERIFY(OsfArchive::extract(reader.get(), extracted, 1024));
     QVERIFY(actual.isEmpty());
     QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_EOF);
+}
+
+void MapViewTest::rejectsArchiveFileSizeChanges()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source"));
+    const auto destination = directory.filePath(QStringLiteral("backup.osf"));
+    const QByteArray original("old backup");
+    for (const bool grow : {false, true}) {
+        QVERIFY(MapDownloadFixtures::writeFile(source, QByteArrayLiteral("abcdef")));
+        QVERIFY(MapDownloadFixtures::writeFile(destination, original));
+        ChangingArchiveFile input(source, grow);
+        QVERIFY(input.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+        {
+            QSaveFile output(destination);
+            QVERIFY(output.open(QIODevice::WriteOnly));
+            auto writer = OsfArchive::openZipWriter(output);
+            QVERIFY(writer);
+            QVERIFY(!OsfArchive::writeEntry(writer.get(), QStringLiteral("entry"), input));
+            QVERIFY(input.changed());
+            QCOMPARE(input.size(), qint64(grow ? 9 : 3));
+        }
+        QFile saved(destination);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), original);
+    }
 }
 
 void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()

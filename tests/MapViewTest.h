@@ -281,6 +281,7 @@ private slots:
     void exportsFavoritesFromPhone();
     void roundTripsAndroidPlaceBackup();
     void rejectsShortArchiveEntries();
+    void rejectsArchiveFileSizeChanges();
     void roundTripsBackupStyles();
     void roundTripsBackupMaps();
     void preservesBackupMetadata();
