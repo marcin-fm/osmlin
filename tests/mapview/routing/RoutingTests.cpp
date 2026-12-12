@@ -1281,6 +1281,7 @@ void MapViewTest::plansRouteWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Tracks tracks(directory.path());
+    SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
     QSettings settings(directory.filePath(QStringLiteral("widget-settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
@@ -1293,6 +1294,7 @@ void MapViewTest::plansRouteWithTouch()
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -1406,6 +1408,7 @@ void MapViewTest::plansRouteWithTouch()
     waitForLayers(window);
     const QPointF addedStop(24.166, 56.925);
     QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{initialStops.first(), initialStops.last(), addedStop}));
+    QCOMPARE(history.count(), 0);
     earlier = sceneItem(stopsPage, QStringLiteral("moveRouteStopUp2"));
     QVERIFY(earlier && earlier->isVisible());
     tap(sceneCenter(earlier));
