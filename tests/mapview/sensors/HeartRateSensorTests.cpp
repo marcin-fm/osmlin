@@ -268,9 +268,16 @@ void MapViewTest::cyclingSensorMeasurements()
             QCOMPARE(changed.count(), 1);
             QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
         }
-        thermometer.updateMeasurement(QByteArray::fromHex("00feff7f00"));
-        QCOMPARE(changed.count(), 1);
-        QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
+        // All five IEEE-11073 unavailable mantissas leave the last reading intact.
+        for (const auto *packet : {"00feff7f00", "00ffff7f00", "0000008000",
+                                   "0001008000", "0002008000"}) {
+            thermometer.updateMeasurement(QByteArray::fromHex(packet));
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
+        }
+        thermometer.updateMeasurement(QByteArray::fromHex("0003008000"));
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(thermometer.temperature(), -8388605.0);
         thermometer.disconnectDevice();
         QVERIFY(!thermometer.hasTemperature());
         QCOMPARE(thermometer.savedAddress(), address);
