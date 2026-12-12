@@ -170,6 +170,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [ ] Search the remaining eligible Android POI types and additional values without adding them to the top categories list.
+    - [ ] Preserve Android's explicit base-type relationship and inherited synonyms when supporting searchable language variants.
     - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
     - [ ] Let users switch Quick Search result ordering between relevance and nearest to the selected origin.
     - [ ] Filter the current Quick Search results by one or more POI types found in those results, and restore the unfiltered results when cleared.

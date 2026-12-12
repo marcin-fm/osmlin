@@ -2640,6 +2640,17 @@ void MapViewTest::searchesLocalizedPoiFilters()
     const auto englishRestaurant = localizedPoiTypePhrases(QStringLiteral("restaurant"), QLocale(QLocale::English));
     QVERIFY(englishRestaurant.split(QLatin1Char(';')).contains(QStringLiteral("eatery")));
     QCOMPARE(localizedPoiTypePhrases(QStringLiteral("restaurant"), QLocale(QLocale::Polish)), englishRestaurant);
+    // Ordinary keys are formatted as in Android's AbstractPoiType, not treated
+    // as language variants merely because they contain a colon.
+    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("osmand_restaurant"), french),
+             localizedPoiTypePhrases(QStringLiteral("restaurant"), french));
+    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("bicycle:track"), french),
+             localizedPoiTypePhrases(QStringLiteral("bicycle_track"), french));
+    QVERIFY(!localizedPoiTypePhrases(QStringLiteral("bicycle:track"), french).isEmpty());
+    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("restaurant:fr"), french), QString());
+    QCOMPARE(poiTypePhrase(QStringLiteral("unknown_poi_type"), french), QStringLiteral("Unknown poi type"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("osmand_foot_prohibited_tunnel"), QLocale::c()),
+             QStringLiteral("Foot prohibited tunnel"));
     // Android resource escaping must not leak into extracted POI labels.
     QCOMPARE(poiTypePhrase(QStringLiteral("birds_nest"), QLocale(QLocale::English)),
              QStringLiteral("Bird's nest"));

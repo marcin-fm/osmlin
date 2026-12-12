@@ -24,15 +24,26 @@ inline const QJsonObject &poiTypePhrases(const QLocale &locale)
 // Android's MapPoiTypesTranslator uses the localized entry, with English as resource fallback.
 inline QString localizedPoiTypePhrases(const QString &key, const QLocale &locale)
 {
-    const auto phrases = poiTypePhrases(locale).value(key).toString();
-    return phrases.isEmpty() ? poiTypePhrases(QLocale::c()).value(key).toString() : phrases;
+    // AbstractPoiType::getFormattedKeyName applies this to ordinary POI keys.
+    // Language variants require an explicit base type and cannot be inferred here.
+    auto formatted = key;
+    if (formatted.startsWith(QLatin1String("osmand_")))
+        formatted.remove(0, 7);
+    formatted.replace(QLatin1Char(':'), QLatin1Char('_'));
+    const auto phrases = poiTypePhrases(locale).value(formatted).toString();
+    return phrases.isEmpty() ? poiTypePhrases(QLocale::c()).value(formatted).toString() : phrases;
 }
 
 inline QString poiTypePhrase(const QString &key, const QLocale &locale = QLocale())
 {
     auto phrase = localizedPoiTypePhrases(key, locale).section(u';', 0, 0).trimmed();
     if (phrase.isEmpty()) {
-        phrase = key.toLower();
+        phrase = key;
+        if (phrase.startsWith(QLatin1String("osmand_")))
+            phrase.remove(0, 7);
+        if (phrase.startsWith(QLatin1String("amenity_")))
+            phrase.remove(0, 8);
+        phrase = phrase.toLower();
         phrase.replace(QLatin1Char('_'), QLatin1Char(' '));
         if (!phrase.isEmpty())
             phrase.front() = phrase.front().toUpper();
