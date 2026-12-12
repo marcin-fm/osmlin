@@ -1116,6 +1116,44 @@ void MapViewTest::removesSingletonMiddleMeasurementSegment()
     QCOMPARE(route.paths(), collapsed);
 }
 
+void MapViewTest::updatesMixedTimeMeasurementWarningOnRemoval()
+{
+    OsmAnd::GpxDocument document;
+    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (int i = 0; i < 4; ++i) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {57., 24. + i * .01};
+        if (i == 3)
+            point->timestamp = QDateTime::fromMSecsSinceEpoch(1, QTimeZone::utc());
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document.tracks.append(track);
+    MeasureRoute route;
+    QVERIFY(route.load(document));
+    route.setSelectedIndex(1);
+    const auto original = route.points();
+    QVERIFY(route.pointRoutingRestricted());
+    QVERIFY(route.approximationWarningNeeded());
+    QVERIFY(!route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::BeforePoint));
+    QVERIFY(!route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::AfterPoint));
+
+    // Removing the only timed point removes the warning, not the restriction.
+    QVERIFY(route.removePoint(3));
+    QVERIFY(route.pointRoutingRestricted());
+    QVERIFY(!route.approximationWarningNeeded());
+    QVERIFY(!route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::BeforePoint));
+    QVERIFY(!route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::AfterPoint));
+    QVERIFY(route.undo());
+    QCOMPARE(route.points(), original);
+    QVERIFY(route.pointRoutingRestricted());
+    QVERIFY(route.approximationWarningNeeded());
+    QVERIFY(route.redo());
+    QVERIFY(route.pointRoutingRestricted());
+    QVERIFY(!route.approximationWarningNeeded());
+}
+
 void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
 {
     QQmlApplicationEngine engine;

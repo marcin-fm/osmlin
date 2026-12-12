@@ -544,6 +544,7 @@ private slots:
     void coalescesApproximationDialogRequests();
     void editsMeasurementSegments();
     void removesSingletonMiddleMeasurementSegment();
+    void updatesMixedTimeMeasurementWarningOnRemoval();
     void persistsReorderedMeasurementGaps();
     void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();
