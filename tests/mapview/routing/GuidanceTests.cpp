@@ -1637,6 +1637,12 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.m_latestProgress.offRoute = false;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 1);
+        const auto firstRepeat = recorded.first();
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(recorded.last(), firstRepeat);
+        QVERIFY(speech.isEmpty());
+        recorded.removeLast();
         auto command = recorded.takeFirst().at(1).toList().first().toMap();
         QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("prepare_turn"));
 
