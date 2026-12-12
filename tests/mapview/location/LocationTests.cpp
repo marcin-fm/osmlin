@@ -161,6 +161,16 @@ void MapViewTest::locationRadiusProfile()
     bearing.reset();
     QVERIFY(!bearing.update(fix, true, false, true));
 
+    // A cached course keeps a directionless routing fix moving, but leaving
+    // routing must discard it before routing starts again.
+    LocationRadius::BearingState routingTransition;
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    QVERIFY(routingTransition.update(fix, true, false, true));
+    fix.removeAttribute(QGeoPositionInfo::Direction);
+    QVERIFY(routingTransition.update(fix, true, false, true));
+    QVERIFY(!routingTransition.update(fix, false, false, true));
+    QVERIFY(!routingTransition.update(fix, true, false, true));
+
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("radius.ini"));
