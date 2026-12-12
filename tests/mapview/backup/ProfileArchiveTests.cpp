@@ -262,11 +262,22 @@ void MapViewTest::rejectsInvalidProfileArchives()
     QCOMPARE(profiles.profiles(), before);
     QCOMPARE(profiles.active(), existingId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesYards);
+    // A malformed preference container must not partially import its valid neighbor.
+    QVERIFY(writeFile(path, archiveBytes({{"items.json", R"json({"version":3,"items":[
+        {"type":"PROFILE","appMode":{"stringKey":"touring"},"prefs":{"default_metric_system":"KILOMETERS_AND_METERS"}},
+        {"type":"PROFILE","appMode":{"stringKey":"second"},"prefs":["invalid"]}
+    ]})json"}})));
+    QVERIFY(!profiles.importProfiles(url).isEmpty());
+    QCOMPARE(profiles.profiles(), before);
+    QCOMPARE(profiles.active(), existingId);
+    QCOMPARE(profiles.startup(), existingId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesYards);
     settings.sync();
     QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
     ApplicationProfiles reopened(reopenedSettings);
     QCOMPARE(reopened.profiles(), before);
     QCOMPARE(reopened.active(), existingId);
+    QCOMPARE(reopened.startup(), existingId);
     QCOMPARE(reopened.distanceUnit(), UnitFormatter::MilesYards);
 }
 
