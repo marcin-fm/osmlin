@@ -1630,6 +1630,81 @@ void MapViewTest::recoversUnfinishedTrack()
     }
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    // Both old and newly written boundaries refer to the timestamp identity,
+    // including across an additive schema upgrade and repeated reopen.
+    {
+        const auto identityDb = directory.filePath(QStringLiteral("legacy-identity.sqlite"));
+        const auto epoch = QDateTime::currentDateTimeUtc().addSecs(-20);
+        const auto firstTime = epoch.toMSecsSinceEpoch();
+        const auto lastTime = epoch.addSecs(1).toMSecsSinceEpoch();
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("identity-seed"));
+            db.setDatabaseName(identityDb);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("CREATE TABLE fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
+                " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL, speed REAL,"
+                " name TEXT NOT NULL, stem TEXT NOT NULL)")));
+            query.prepare(QStringLiteral("INSERT INTO fixes(time,segment,latitude,longitude,name,stem) "
+                                         "VALUES (?,0,56,24,'Trip','trip'),(?,1,57,25,'Trip','trip')"));
+            query.addBindValue(firstTime);
+            query.addBindValue(lastTime);
+            QVERIFY(query.exec());
+            QVERIFY(query.exec(QStringLiteral("CREATE TABLE explicit_breaks (after_fix INTEGER PRIMARY KEY, marker_time INTEGER NOT NULL)")));
+            query.prepare(QStringLiteral("INSERT INTO explicit_breaks VALUES (?,?)"));
+            query.addBindValue(firstTime);
+            query.addBindValue(firstTime + 500);
+            QVERIFY(query.exec());
+            QVERIFY(query.exec(QStringLiteral("CREATE TABLE segment_break (id INTEGER PRIMARY KEY CHECK (id = 1), time INTEGER NOT NULL)")));
+            query.prepare(QStringLiteral("INSERT INTO segment_break VALUES (1,?)"));
+            query.addBindValue(lastTime);
+            QVERIFY(query.exec());
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("identity-seed"));
+        Tracks identityTracks(directory.filePath(QStringLiteral("identity-tracks")));
+        {
+            auto *source = new TestPositionSource;
+            source->epoch = epoch;
+            MapLocation location(source);
+            TrackRecorder recorder(identityTracks, location, identityDb);
+            QVERIFY2(recorder.error().isEmpty(), qPrintable(recorder.error()));
+            QCOMPARE(recorder.pointCount(), 2);
+            QVERIFY(recorder.segmentPending());
+            QVERIFY(recorder.setOptions(0, 0, 0, 0));
+            recorder.start();
+            source->report(QPointF(26, 58), 2);
+            QCOMPARE(recorder.pointCount(), 3);
+            QVERIFY(!recorder.segmentPending());
+            QVERIFY(recorder.startNewSegment());
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            MapLocation location(new TestPositionSource);
+            TrackRecorder recorder(identityTracks, location, identityDb);
+            QVERIFY2(recorder.error().isEmpty(), qPrintable(recorder.error()));
+            QCOMPARE(recorder.pointCount(), 3);
+            QVERIFY(recorder.segmentPending());
+            const auto positions = recorder.recordedPositions();
+            QCOMPARE(positions.at(0).timestamp().toMSecsSinceEpoch(), firstTime);
+            QCOMPARE(positions.at(1).timestamp().toMSecsSinceEpoch(), lastTime);
+            QCOMPARE(positions.at(2).timestamp().toMSecsSinceEpoch(), epoch.addSecs(2).toMSecsSinceEpoch());
+        }
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("identity-check"));
+            db.setDatabaseName(identityDb);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("SELECT after_fix FROM explicit_breaks ORDER BY after_fix")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toLongLong(), firstTime);
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toLongLong(), epoch.addSecs(2).toMSecsSinceEpoch());
+            QVERIFY(!query.next());
+            QVERIFY(query.exec(QStringLiteral("SELECT time FROM segment_break")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toLongLong(), epoch.addSecs(2).toMSecsSinceEpoch());
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("identity-check"));
+    }
     // Populate the old schema before any additive columns or marker tables exist.
     const auto legacyDb = directory.filePath(QStringLiteral("legacy-populated.sqlite"));
     {
