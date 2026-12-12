@@ -303,6 +303,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.
     - [ ] Complete recorded navigation prompts.
       - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
+      - [ ] Let users download or cancel a recorded voice directly in the voice picker. Select the requested voice for the profile after a successful download and clear the pending selection on cancellation.
       - [x] Play recorded prompts for consecutive turns, roundabouts, arrivals, and supported alerts.
       - [x] Play recorded speed-limit warnings when the selected package supplies the announced numeric clip.
       - [x] Fall back to descriptive speech when a recorded package returns only its generic attention prompt for a road warning.
