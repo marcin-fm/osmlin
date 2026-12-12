@@ -12,6 +12,7 @@ QQC.Dialog {
 
     required property ApplicationProfiles profiles
     required property MapSearch search
+    property bool compactLayout: false
     property string formatId: ""
     property string initialLatitude: ""
     readonly property bool projected: formatId.startsWith("epsg:")
@@ -20,7 +21,11 @@ QQC.Dialog {
 
     title: qsTr("Search coordinates")
     anchors.centerIn: QQC.Overlay.overlay
-    width: Math.min(QQC.Overlay.overlay?.width ?? 400, Kirigami.Units.gridUnit * 26)
+    width: {
+        const available = QQC.Overlay.overlay?.width ?? 400
+        const margin = compactLayout ? 4 * Kirigami.Units.gridUnit : 0
+        return Math.min(Math.max(1, available - margin), Kirigami.Units.gridUnit * 26)
+    }
     modal: true
 
     onOpened: {

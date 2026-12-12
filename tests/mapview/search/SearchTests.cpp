@@ -2091,9 +2091,12 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(profileSettings);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -2131,6 +2134,24 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     QTest::touchEvent(window, touch).press(0, point, window);
     QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_COMPARE(tabs->property("currentIndex").toInt(), 3);
+    point = sceneCenter(query);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_C);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QTRY_VERIFY(item("searchByCity") && item("searchByCity")->isVisible());
+    QVERIFY(item("searchByPostcode") && item("searchByPostcode")->isVisible());
+    QVERIFY(item("addressCoordinateSearch") && !item("addressCoordinateSearch")->isVisible());
+    const auto cityRect = [item] {
+        return item("searchByCity")->mapRectToScene(item("searchByCity")->boundingRect());
+    };
+    const auto postcodeRect = [item] {
+        return item("searchByPostcode")->mapRectToScene(item("searchByPostcode")->boundingRect());
+    };
+    QTRY_VERIFY(cityRect().width() > 0 && postcodeRect().width() > 0
+                && cityRect().right() <= postcodeRect().left());
+    saveScreenshot(window, QStringLiteral("desktop-search-address-query.png"));
 }
 
 void MapViewTest::clearsCompactSearchQueryWithTouch()
@@ -3933,6 +3954,8 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(profileSettings);
     const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
     QVERIFY(file.isLocalFile());
     {
@@ -3967,7 +3990,8 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
                  QStringLiteral("Westbrook"));
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -4001,6 +4025,25 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QVERIFY(search->rowCount() > 0);
     QVERIFY(search->rowCount() <= 15);
     saveScreenshot(window, QStringLiteral("phone-search-address.png"));
+
+    auto *addressCoordinates = sceneItem(window->contentItem(), QStringLiteral("addressCoordinateSearch"));
+    QTRY_VERIFY(addressCoordinates && addressCoordinates->isVisible());
+    QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(
+        addressCoordinates->mapRectToScene(addressCoordinates->boundingRect())));
+    search->setQuery(QStringLiteral("Westbrook"));
+    QTRY_VERIFY(!addressCoordinates->isVisible());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("searchByCity"))->isVisible());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("searchByPostcode"))->isVisible());
+    search->setQuery(QString());
+    QTRY_VERIFY(addressCoordinates->isVisible());
+    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("searchByCity"))->isVisible());
+    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("searchByPostcode"))->isVisible());
+    tap(QStringLiteral("addressCoordinateSearch"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))
+                && sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))
+                || !sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))->isVisible());
 
     tap(QStringLiteral("searchByPostcode"));
     QTRY_COMPARE(search->addressMode(), MapSearch::Postcode);

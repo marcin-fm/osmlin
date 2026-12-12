@@ -246,6 +246,7 @@ title: qsTr("Search offline maps")
         sourceComponent: CoordinateSearchDialog {
             profiles: page.profiles
             search: page.search
+            compactLayout: page.compactLayout
             onChosen: (location, zoom) => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false, "", false, ({}), true, "", zoom)
         }
     }
@@ -795,14 +796,18 @@ title: qsTr("Search offline maps")
             onClicked: page.search.leaveFavoriteGroup()
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Kirigami.Units.smallSpacing
             Layout.rightMargin: Kirigami.Units.smallSpacing
             visible: page.search.addressMode !== MapSearch.Everywhere
+            columns: page.compactLayout ? 1 : 2
 
             QQC.Button {
                 objectName: "backAddressScope"
+                Layout.row: 0
+                Layout.column: 0
+                Layout.columnSpan: page.compactLayout ? 1 : 2
                 Layout.fillWidth: true
                 visible: page.search.addressScope.length > 0 || page.search.addressMode !== MapSearch.Address
                 icon.name: "go-previous"
@@ -811,8 +816,11 @@ title: qsTr("Search offline maps")
             }
             QQC.Button {
                 objectName: "searchByCity"
+                Layout.row: 0
+                Layout.column: 0
                 Layout.fillWidth: true
                 visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
+                    && (!page.compactLayout || !page.search.query.trim().length)
                 text: qsTr("City or town")
                 onClicked: {
                     page.search.browseAddresses(MapSearch.City)
@@ -821,13 +829,27 @@ title: qsTr("Search offline maps")
             }
             QQC.Button {
                 objectName: "searchByPostcode"
+                Layout.row: page.compactLayout ? 1 : 0
+                Layout.column: page.compactLayout ? 0 : 1
                 Layout.fillWidth: true
                 visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
+                    && (!page.compactLayout || !page.search.query.trim().length)
                 text: qsTr("Postcode")
                 onClicked: {
                     page.search.browseAddresses(MapSearch.Postcode)
                     query.forceActiveFocus()
                 }
+            }
+            QQC.Button {
+                objectName: "addressCoordinateSearch"
+                Layout.row: 2
+                Layout.column: 0
+                Layout.fillWidth: true
+                visible: page.compactLayout && coordinateSearch.active
+                    && page.search.addressMode === MapSearch.Address
+                    && !page.search.addressScope.length && !page.search.query.trim().length
+                text: qsTr("Coordinates")
+                onClicked: coordinateSearch.item.open()
             }
         }
 
