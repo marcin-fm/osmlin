@@ -109,6 +109,31 @@ void MapViewTest::defersNavigationHistoryAddress()
     QCOMPARE(replacementMatches.first().toMap().value(QStringLiteral("location")).toPointF(), first);
     QVERIFY(reopenedReplacement.matching(QStringLiteral("Superseded lookup")).isEmpty());
 
+    // Complete the replacement first, then deliver the old target's late lookup.
+    SearchHistory changedHistory(directory.filePath("changed-target.json"), &settings, nullptr,
+                                 SearchHistory::Source::Navigation);
+    RoutePlanner changedPlanner;
+    QList<NavigationHistoryRecorder::Completion> changedCallbacks;
+    NavigationHistoryRecorder changedRecorder(&changedPlanner, &changedHistory,
+        [&changedCallbacks](const QPointF &, NavigationHistoryRecorder::Completion complete) {
+            changedCallbacks.append(std::move(complete));
+        });
+    changedPlanner.beginTo(first, {});
+    changedPlanner.beginTo(second, {});
+    QCOMPARE(changedCallbacks.size(), 2);
+    changedCallbacks[1](QStringLiteral("Current target address"));
+    changedCallbacks[0](QStringLiteral("Stale target address"));
+    const auto current = changedHistory.matching(QStringLiteral("Current target address"));
+    QCOMPARE(current.size(), 1);
+    QCOMPARE(current.first().toMap().value(QStringLiteral("location")).toPointF(), second);
+    QVERIFY(changedHistory.matching(QStringLiteral("Stale target address")).isEmpty());
+    SearchHistory reopenedChanged(directory.filePath("changed-target.json"), &settings, nullptr,
+                                  SearchHistory::Source::Navigation);
+    const auto reopenedCurrent = reopenedChanged.matching(QStringLiteral("Current target address"));
+    QCOMPARE(reopenedCurrent.size(), 1);
+    QCOMPARE(reopenedCurrent.first().toMap().value(QStringLiteral("location")).toPointF(), second);
+    QVERIFY(reopenedChanged.matching(QStringLiteral("Stale target address")).isEmpty());
+
     RoutePlanner draftPlanner;
     NavigationHistoryRecorder draftRecorder(&draftPlanner, &history,
         [](const QPointF &, NavigationHistoryRecorder::Completion complete) {
