@@ -1225,6 +1225,44 @@ void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
     QTRY_VERIFY(!drag->isVisible());
     tap("undoMeasureRoute");
     QTRY_COMPARE(measurement->points(), reordered);
+    // Android records a reorder only when the drop position differs. A
+    // same-row drop after undo must leave the redo command available.
+    tap("measurementEditPoints");
+    QTRY_VERIFY(item("measurementReorderPoints") && item("measurementReorderPoints")->isVisible());
+    tap("measurementReorderPoints");
+    QTRY_VERIFY(drag->isVisible());
+    QSignalSpy released(drag, SIGNAL(released(QQuickMouseEvent*)));
+    QSignalSpy canceled(drag, SIGNAL(canceled()));
+    QVERIFY(released.isValid() && canceled.isValid());
+    // The release handler resets dropIndex. Sample the live release event
+    // with the same hit test rather than relying on the press-time index.
+    auto observeRelease = engine.evaluate(QStringLiteral(R"JS(
+        (function(area) {
+            const result = { destination: -1 };
+            function observe(mouse) {
+                result.destination = area.indexAtPointer(mouse.x, mouse.y);
+                area.released.disconnect(observe);
+            }
+            area.released.connect(observe);
+            return result;
+        })
+    )JS"));
+    auto release = observeRelease.call({engine.newQObject(drag)});
+    QVERIFY2(release.isObject() && !release.isError(), qPrintable(release.toString()));
+    // Stay outside the auto-scroll zones while the pointer is down.
+    const auto sameRow = drag->mapToScene({drag->width() / 2, drag->height() / 2}).toPoint();
+    QTest::touchEvent(window, touch).press(0, sameRow, window);
+    QTRY_VERIFY(drag->property("sourceIndex").toInt() >= 0);
+    const int pressedRow = drag->property("sourceIndex").toInt();
+    QTest::touchEvent(window, touch).release(0, sameRow, window);
+    QTRY_COMPARE(released.size(), 1);
+    QCOMPARE(canceled.size(), 0);
+    QVERIFY(release.property("destination").isNumber());
+    QCOMPARE(release.property("destination").toInt(), pressedRow);
+    QTRY_COMPARE(drag->property("sourceIndex").toInt(), -1);
+    QCOMPARE(measurement->points(), reordered);
+    tap("measurementCloseReorder");
+    QTRY_VERIFY(!drag->isVisible());
     tap("redoMeasureRoute");
     QTRY_COMPARE(measurement->points(), original);
 }
