@@ -1098,8 +1098,16 @@ void MapViewTest::migratedStorageReopensLibraries()
         QTRY_COMPARE(map.openedMaps(), installed);
         Favorites favorites(storage.dataPath() + "/favorites/favorites.gpx");
         QCOMPARE(favorites.rowCount(), 1);
+        const auto place = favorites.favoriteDetails(0);
+        QCOMPARE(place.value("name").toString(), QStringLiteral("Saved place"));
+        QCOMPARE(place.value("group").toString(), QStringLiteral("Trips"));
+        QCOMPARE(place.value("location").toPointF(), QPointF(2, 48));
         Tracks tracks(storage.dataPath() + "/tracks");
         QCOMPARE(tracks.rowCount(), 1);
+        QVERIFY(tracks.isShown(0) || tracks.setShown(0, true));
+        const auto segments = tracks.visibleSegments();
+        QCOMPARE(segments.size(), 1);
+        QCOMPARE(segments.first().points, (QList<QPointF>{{2, 48}, {2.1, 48.1}}));
         PluginPackages plugins(storage.dataPath() + "/plugin-packages");
         QCOMPARE(plugins.packages().size(), 1);
         map.setMapStyleDirectory(storage.dataPath() + "/rendering");
@@ -1149,6 +1157,9 @@ void MapViewTest::migratedStorageReopensLibraries()
         QVERIFY(storage.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
         QVERIFY2(storage.migrate(), qPrintable(storage.error()));
     }
+    // A reference back to the original library must not satisfy the reopen checks.
+    QVERIFY(QDir(root).rename("data", "unmounted"));
+    QVERIFY(!root.exists("data"));
     QProcess child;
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("OSMLIN_STORAGE_REOPEN_FIXTURE"), root.path());
