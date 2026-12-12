@@ -24,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <cmath>
 #include <limits>
 #include <QtMath>
 
@@ -1885,6 +1886,34 @@ void MapViewTest::findsFavoritesNearRoute()
     QCOMPARE(static_cast<float>(rounded.at(0).deviation), static_cast<float>(rounded.at(1).deviation));
     QCOMPARE(rounded.at(0).place.title, QStringLiteral("Slightly farther"));
     QCOMPARE(rounded.at(1).place.title, QStringLiteral("Slightly nearer"));
+
+    // Both positions project onto the equatorial edge. Android's MapUtils
+    // distance is a double, but WaypointHelper stores it in a float before
+    // stable sorting. A double comparator would reverse this real pair.
+    constexpr double earthRadius = 6'372'800.0;
+    const auto androidDistance = [](double latitude) {
+        return 2 * earthRadius * std::asin(std::sin(qDegreesToRadians(latitude) / 2));
+    };
+    const double farther = androidDistance(0.000200000001);
+    const double nearer = androidDistance(0.0002);
+    QVERIFY(farther > nearer);
+    QCOMPARE(static_cast<float>(farther), static_cast<float>(nearer));
+    QCOMPARE(rounded.at(0).deviation, double(static_cast<float>(farther)));
+    QCOMPARE(rounded.at(1).deviation, double(static_cast<float>(nearer)));
+
+    QTemporaryDir orderDir;
+    QVERIFY(orderDir.isValid());
+    QSettings orderSettings(orderDir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites orderFavorites(orderDir.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles orderProfiles(orderSettings);
+    RoutePlaces orderPlaces(orderSettings, orderProfiles, orderFavorites);
+    orderPlaces.m_matches = rounded;
+    orderPlaces.publish();
+    QCOMPARE(orderPlaces.places().size(), 2);
+    QCOMPARE(orderPlaces.places().at(0).toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Slightly farther"));
+    QCOMPARE(orderPlaces.places().at(1).toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Slightly nearer"));
 
     // The radius check uses the rounded distance, not the original double.
     constexpr double androidMetresPerDegree = 6'372'800.0 * qDegreesToRadians(1.0);
