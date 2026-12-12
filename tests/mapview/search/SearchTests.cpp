@@ -4187,6 +4187,29 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QVERIFY(QMetaObject::invokeMethod(searchPage, "historyCategoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
                                       Q_ARG(QVariant, resolvedAddress)));
     QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
+    const auto historyLabel = [searchPage](const QVariantMap &row) {
+        QVariant result;
+        if (!QMetaObject::invokeMethod(searchPage, "historyCategoryName", Q_RETURN_ARG(QVariant, result),
+                                       Q_ARG(QVariant, row)))
+            return QStringLiteral("<invoke failed>");
+        return result.toString();
+    };
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("sustenance")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
+             QStringLiteral("Food"));
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("unknown_category")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
+             QStringLiteral("Food"));
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("shop")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("poi")}}),
+             QStringLiteral("Store"));
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("unknown_category")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("unknown_type")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
+             QStringLiteral("Favorite"));
     selectHistory();
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
