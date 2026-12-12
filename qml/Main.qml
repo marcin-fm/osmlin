@@ -1756,6 +1756,15 @@ Kirigami.ApplicationWindow {
             plugins: root.plugins
             pluginPackages: root.pluginPackages
             compactLayout: !root.globalDrawer.isMenu
+            onDetailsRequested: plugin => root.pageStack.layers.push(pluginDetailsPage, { plugin: plugin })
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Component {
+        id: pluginDetailsPage
+        PluginDetailsPage {
+            plugins: root.plugins
             onCloseRequested: root.pageStack.layers.pop()
         }
     }
@@ -5354,7 +5363,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
             DragHandler {
                 id: drag
-                enabled: !root.globalDrawer.opened
+                enabled: !root.globalDrawer.opened && !measurementPanel.editPointsOpen
 
                 target: null
                 onActiveChanged: {

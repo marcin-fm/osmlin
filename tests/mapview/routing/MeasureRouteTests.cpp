@@ -27,6 +27,60 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::preventsMeasurementEditDialogMapDrag()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(measurement->append({24.159, 56.926}));
+    QVERIFY(measurement->append({24.160, 56.926}));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto pos = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, pos, window);
+        QTest::touchEvent(window, touch).release(0, pos, window);
+    };
+    const auto swipe = [window, touch](QPoint start, QPoint end) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+            QTest::qWait(20);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(300);
+    };
+    QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
+    waitForLayers(window);
+    tap(item("measurementEditPoints"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("measurementOptions"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("measurementSegmentOptions") && item("measurementSegmentOptions")->isVisible());
+    const auto center = map->center();
+    const auto start = sceneCenter(item("measurementSegmentOptions"));
+    swipe(start, start - QPoint(0, 100));
+    QCOMPARE(map->center(), center);
+    QVERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const auto prior = map->center();
+    swipe(QPoint(180, 240), QPoint(300, 240));
+    QTRY_VERIFY(map->center() != prior);
+}
+
 void MapViewTest::invalidatesApproximationOnMapReplacement()
 {
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
@@ -3088,6 +3142,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QVERIFY(item("cancelExitMeasurement"));
     tap(sceneCenter(item("cancelExitMeasurement")));
     QTRY_VERIFY(!discard->property("opened").toBool());
+    QTRY_VERIFY(!discard->property("visible").toBool());
     QVERIFY(measurement->undo());
     QCOMPARE(measurement->points().size(), 2);
     QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(220, 101, 50)));
@@ -3105,6 +3160,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths(), originalDraft);
     tap(sceneCenter(item("cancelApproximation")));
     QTRY_VERIFY(!approximationDialog->property("opened").toBool());
+    QTRY_VERIFY(!approximationDialog->property("visible").toBool());
     QCOMPARE(measurement->points().size(), 2);
     const auto baseSuggestion = tracks.suggestedRouteName();
     QVERIFY(!baseSuggestion.isEmpty());
@@ -3127,6 +3183,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     tap(sceneCenter(item("confirmSaveMeasurement")));
     QTRY_COMPARE(tracks.rowCount(), 1);
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(item("measureRoutePanel")->isVisible());
     QVERIFY(!measurement->modified());
     QCOMPARE(tracks.name(0), QStringLiteral("Measured walk"));
@@ -3166,6 +3223,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     originalFile.close();
     QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     tap(sceneCenter(item("closeMeasureRoute")));
     QTRY_VERIFY(discard->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-exit-measurement.png"));
@@ -3174,6 +3232,8 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!discard->property("visible").toBool());
     QVERIFY(measurement->modified() && panel->isVisible());
     tap(sceneCenter(item("closeMeasureRoute")));
     QTRY_VERIFY(discard->property("opened").toBool());
@@ -3188,6 +3248,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     tap(sceneCenter(item("confirmSaveMeasurement")));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!measurement->modified());
     QTRY_VERIFY(!panel->isVisible());
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -3197,6 +3258,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QTRY_VERIFY(discard->property("opened").toBool());
     tap(sceneCenter(item("exitMeasurement")));
     QTRY_VERIFY(!panel->isVisible());
+    QTRY_VERIFY(!discard->property("visible").toBool());
     QCOMPARE(tracks.rowCount(), 2);
 
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
@@ -3245,6 +3307,7 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QTRY_VERIFY(discard->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(discard, "reject"));
     QTRY_VERIFY(!discard->property("opened").toBool());
+    QTRY_VERIFY(!discard->property("visible").toBool());
     QVERIFY(measurement->undo());
     QVERIFY(!measurement->modified());
     tap(sceneCenter(item("closeMeasureRoute")));

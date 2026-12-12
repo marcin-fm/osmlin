@@ -543,6 +543,7 @@ private slots:
     void persistsReorderedMeasurementGaps();
     void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();
+    void preventsMeasurementEditDialogMapDrag();
     void recalculatesMixedMeasurementSegments();
     void reversesMixedMeasurementGeometry();
     void snapsMeasuredRouteWithTouch();

@@ -14,7 +14,23 @@ Kirigami.ScrollablePage {
     required property BundledPlugins plugins
     property PluginPackages pluginPackages
     property bool compactLayout: false
+    property real detailsScrollPosition: 0
+    property bool returningFromDetails: false
+    property Item detailsReturnItem: null
     signal closeRequested
+    signal detailsRequested(var plugin)
+
+    onVisibleChanged: {
+        if (visible && returningFromDetails) {
+            returningFromDetails = false
+            Qt.callLater(() => {
+                if (page.visible) {
+                    page.flickable.contentY = page.detailsScrollPosition
+                    page.detailsReturnItem?.forceActiveFocus(Qt.BacktabFocusReason)
+                }
+            })
+        }
+    }
 
     title: qsTr("Plugins")
     actions: Kirigami.Action {
@@ -87,30 +103,86 @@ Kirigami.ScrollablePage {
                     Layout.rightMargin: page.compactLayout ? 4 : 0
                     spacing: page.compactLayout ? 12 : Kirigami.Units.smallSpacing
 
-                    Rectangle {
-                        readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
-                        Layout.preferredWidth: page.compactLayout ? 48 : Kirigami.Units.iconSizes.medium
-                        Layout.preferredHeight: Layout.preferredWidth
-                        radius: 4
-                        color: !page.compactLayout ? "transparent" : row.active
-                            ? (dark ? "#e68a13" : "#a65300")
-                            : Qt.alpha(Kirigami.Theme.textColor, 0.16)
+                    QQC.ItemDelegate {
+                        id: pluginEntry
+                        objectName: "pluginDetails-" + row.modelData.id
+                        visible: page.compactLayout
+                        Layout.fillWidth: true
+                        Layout.fillHeight: page.compactLayout
+                        padding: 0
+                        hoverEnabled: page.compactLayout
+                        focusPolicy: page.compactLayout ? Qt.StrongFocus : Qt.NoFocus
+                        Accessible.ignored: !page.compactLayout
+                        Accessible.name: row.modelData.name
+                        onClicked: {
+                            if (page.compactLayout) {
+                                page.detailsScrollPosition = page.flickable.contentY
+                                page.detailsReturnItem = pluginEntry
+                                page.returningFromDetails = true
+                                page.detailsRequested(row.modelData)
+                            }
+                        }
+                        background: Rectangle {
+                            visible: page.compactLayout
+                                && (pluginEntry.down || pluginEntry.hovered || pluginEntry.visualFocus)
+                            color: Qt.alpha(Kirigami.Theme.highlightColor, 0.22)
+                            radius: 4
+                        }
+                        contentItem: RowLayout {
+                            spacing: page.compactLayout ? 12 : Kirigami.Units.smallSpacing
 
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            width: Kirigami.Units.iconSizes.medium
-                            height: width
-                            objectName: "plugin-icon-" + row.modelData.id
-                            source: row.modelData.listIcon ? Qt.resolvedUrl(row.modelData.listIcon) : row.modelData.icon
-                            isMask: !!row.modelData.listIcon
-                            color: page.compactLayout && row.active
-                                ? (parent.dark ? "#1b1b1b" : "white") : Kirigami.Theme.textColor
+                            Rectangle {
+                                readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                                Layout.preferredWidth: 48
+                                Layout.preferredHeight: Layout.preferredWidth
+                                radius: 4
+                                color: row.active ? (dark ? "#e68a13" : "#a65300")
+                                                  : Qt.alpha(Kirigami.Theme.textColor, 0.16)
+
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    width: Kirigami.Units.iconSizes.medium
+                                    height: width
+                                    objectName: "plugin-icon-" + row.modelData.id
+                                    source: row.modelData.listIcon ? Qt.resolvedUrl(row.modelData.listIcon) : row.modelData.icon
+                                    isMask: !!row.modelData.listIcon
+                                    color: row.active ? (parent.dark ? "#1b1b1b" : "white") : Kirigami.Theme.textColor
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: Kirigami.Units.smallSpacing
+
+                                QQC.Label {
+                                    Layout.fillWidth: true
+                                    text: row.modelData.name
+                                    wrapMode: Text.Wrap
+                                    font.bold: true
+                                }
+                                QQC.Label {
+                                    Layout.fillWidth: true
+                                    text: row.modelData.description
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                    color: palette.windowText
+                                    opacity: 0.75
+                                }
+                            }
                         }
                     }
+                    Kirigami.Icon {
+                        visible: !page.compactLayout
+                        source: row.modelData.listIcon ? Qt.resolvedUrl(row.modelData.listIcon) : row.modelData.icon
+                        isMask: !!row.modelData.listIcon
+                        color: Kirigami.Theme.textColor
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                    }
                     ColumnLayout {
+                        visible: !page.compactLayout
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.smallSpacing
-
                         QQC.Label {
                             Layout.fillWidth: true
                             text: row.modelData.name
@@ -121,10 +193,7 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             text: row.modelData.description
                             wrapMode: Text.Wrap
-                            maximumLineCount: page.compactLayout ? 2 : 2147483647
-                            elide: page.compactLayout ? Text.ElideRight : Text.ElideNone
                             color: palette.windowText
-                            opacity: page.compactLayout ? 0.75 : 1
                         }
                     }
                     QQC.Switch {

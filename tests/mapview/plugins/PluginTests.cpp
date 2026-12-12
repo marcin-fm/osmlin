@@ -292,7 +292,7 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     PluginPackages packages(directory.filePath(QStringLiteral("packages")));
     WeatherForecast weather(settings, directory.filePath(QStringLiteral("weather")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 540},
                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
                                  {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)},
                                  {QStringLiteral("weather"), QVariant::fromValue(&weather)}});
@@ -400,6 +400,72 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QVERIFY(scroll->property("atYEnd").toBool());
     auto *importPackage = sceneItem(window->contentItem(), QStringLiteral("importPluginPackage"));
     QVERIFY(importPackage && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(importPackage)));
+
+    // Open a bundled entry from the touch-scrolled bottom of the list.
+    QQuickItem *entryDetails = nullptr;
+    for (const auto &entry : plugins.catalog()) {
+        const auto id = entry.toMap().value(QStringLiteral("id")).toString();
+        auto *candidate = sceneItem(window->contentItem(), QStringLiteral("pluginDetails-") + id);
+        if (candidate && candidate->isVisible()
+            && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(candidate))) {
+            entryDetails = candidate;
+            break;
+        }
+    }
+    QVERIFY(entryDetails);
+    const auto selectedId = entryDetails->objectName().mid(QStringLiteral("pluginDetails-").size());
+    const auto scrollPosition = scroll->property("contentY").toReal();
+    QVERIFY(scrollPosition > 0);
+    saveScreenshot(window, QStringLiteral("phone-plugins-before-details.png"));
+    tap(entryDetails);
+    waitForLayers(window);
+    auto *details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"));
+    QTRY_VERIFY(details && details->isVisible());
+    auto *detailsToggle = sceneItem(details, QStringLiteral("pluginDetailsToggle"));
+    QVERIFY(detailsToggle && detailsToggle->isVisible());
+    auto *description = sceneItem(details, QStringLiteral("pluginDetailsDescription"));
+    QVERIFY(description && !description->property("text").toString().isEmpty());
+    const bool wasEnabled = plugins.activeIds().contains(selectedId);
+    QCOMPARE(detailsToggle->property("checked").toBool(), wasEnabled);
+    auto *accessibleToggle = QAccessible::queryAccessibleInterface(detailsToggle);
+    QVERIFY(accessibleToggle);
+    QCOMPARE(accessibleToggle->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleToggle->text(QAccessible::Name), details->property("title").toString());
+    QCOMPARE(bool(accessibleToggle->state().checked), wasEnabled);
+    saveScreenshot(window, QStringLiteral("phone-plugin-details.png"));
+    tap(detailsToggle);
+    QTRY_COMPARE(plugins.activeIds().contains(selectedId), !wasEnabled);
+    QTRY_COMPARE(bool(accessibleToggle->state().checked), !wasEnabled);
+    tap(detailsToggle);
+    QTRY_COMPARE(plugins.activeIds().contains(selectedId), wasEnabled);
+    auto *back = details->findChild<QObject *>(QStringLiteral("closePluginDetails"));
+    QVERIFY(back);
+    const auto findAction = [back](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->isVisible() && parent->isEnabled()
+            && parent->property("action").value<QObject *>() == back
+            && parent->width() > 0 && parent->height() > 0)
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *found = find(find, child))
+                return found;
+        return nullptr;
+    };
+    QQuickItem *backButton = nullptr;
+    QTRY_VERIFY((backButton = findAction(findAction, window->contentItem())));
+    tap(backButton);
+    waitForLayers(window);
+    QTRY_VERIFY(page->isVisible());
+    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
+    QTRY_VERIFY(entryDetails->hasActiveFocus());
+    saveScreenshot(window, QStringLiteral("phone-plugins-returned.png"));
+    QTest::keyClick(window, Qt::Key_Space);
+    waitForLayers(window);
+    QTRY_VERIFY((details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"))) && details->isVisible());
+    QTest::keyClick(window, Qt::Key_Back);
+    waitForLayers(window);
+    QTRY_VERIFY(page->isVisible());
+    QTRY_VERIFY(entryDetails->hasActiveFocus());
+    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
 }
 
 void MapViewTest::togglesBundledPluginsOnDesktop()
@@ -456,6 +522,16 @@ void MapViewTest::togglesBundledPluginsOnDesktop()
     auto *overflow = sceneItem(window->contentItem(), QStringLiteral("pluginActions-osmand.weather"));
     QVERIFY(!overflow || !overflow->isVisible());
     revealControl(weatherSwitch);
+    auto *desktopEntry = sceneItem(window->contentItem(), QStringLiteral("pluginDetails-osmand.weather"));
+    QVERIFY(desktopEntry && !desktopEntry->isVisible());
+    auto *desktopIcon = sceneItem(window->contentItem(), QStringLiteral("plugin-icon-osmand.weather"));
+    // The compact-only delegate is hidden and cannot consume desktop pointer input.
+    QVERIFY(!desktopIcon || !desktopIcon->isVisible());
+    const auto rowPoint = sceneCenter(weatherSwitch) - QPoint(100, 0);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowPoint);
+    QVERIFY(page->isVisible());
+    QVERIFY(weatherSwitch->property("checked").toBool());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage")));
     saveScreenshot(window, QStringLiteral("desktop-plugins-switch-on.png"));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(weatherSwitch));
     QTRY_VERIFY(!weatherSwitch->property("checked").toBool());

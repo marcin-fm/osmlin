@@ -241,6 +241,7 @@ set(osmlin_qml_files
     qml/places/MyPlacesPage.qml
     qml/places/PlaceLibraryEmptyState.qml
     qml/plugins/PluginsPage.qml
+    qml/plugins/PluginDetailsPage.qml
     qml/routing/MeasureRoutePanel.qml
     qml/routing/NavigationInfoDialog.qml
     qml/routing/NavigationTurn.qml
