@@ -182,6 +182,30 @@ void MapViewTest::browsesTransitStopWithTouch()
     QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
     QVERIFY(master()->property("checked").isValid());
     QVERIFY(master()->property("checked").toBool());
+    // The master indicator hides the layer without forgetting selected types.
+    const auto toggleIndicator = [&] {
+        auto *indicator = master()->property("indicator").value<QQuickItem *>();
+        QVERIFY(indicator && indicator->isVisible());
+        const auto point = sceneCenter(indicator);
+        QVERIFY(list->contains(list->mapFromScene(point)));
+        QVERIFY(master()->contains(master()->mapFromScene(point)));
+        QSignalSpy changed(map, &MapView::showTransportChanged);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        const bool pressed = QTest::qWaitFor([&] {
+            return master() && master()->property("pressed").toBool();
+        });
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QVERIFY(pressed);
+        QTRY_COMPARE(changed.count(), 1);
+        QTRY_COMPARE(master()->property("checked").toBool(), map->showTransport());
+        QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
+    };
+    toggleIndicator();
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(!map->showTransport());
+    toggleIndicator();
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(map->showTransport());
     tap(sceneCenter(master()));
     QTRY_VERIFY(!map->showTransport());
     QTRY_VERIFY(!master()->property("checked").toBool());
