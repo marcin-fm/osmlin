@@ -711,11 +711,10 @@ QQC.Pane {
                 property bool draggingSheet: false
 
                 onGestureStarted: gesture => {
-                    if (Math.abs(sheetFinger.y - sheetFinger.startY)
-                            <= Math.abs(sheetFinger.x - sheetFinger.startX))
-                        return
+                    // A drag that starts inside the sheet must not pan the map behind it.
                     gesture.grab()
-                    draggingSheet = true
+                    draggingSheet = Math.abs(sheetFinger.y - sheetFinger.startY)
+                        > Math.abs(sheetFinger.x - sheetFinger.startX)
                 }
 
                 onReleased: {
