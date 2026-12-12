@@ -177,6 +177,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Switch Quick Search between the map center and the device location when they are far apart, and show distances from the selected origin.
     - [x] Match localized POI category synonyms in Quick Search.
     - [x] When Quick Search recognizes an incomplete coordinate, offer to complete it in the coordinate entry dialog with the typed value prefilled.
+    - [ ] Convert a valid point in the coordinate entry dialog when switching formats, including projected EPSG coordinates, so the fields still describe the same location.
+    - [ ] Preview the parsed location as coordinates are entered and update its distance and direction as the device moves or turns.
+    - [ ] When interpreting a UTM zone letter as a latitude band or a hemisphere yields two distinct locations, show both and let the user open either on the map.
     - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find paired OpenStreetMap marker coordinates without a map fragment.
     - [x] Find numeric coordinates in OpenStreetMap search links without a map fragment.
