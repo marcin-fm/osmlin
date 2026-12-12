@@ -1475,6 +1475,17 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     map->search()->setQuery(QStringLiteral("9").repeated(400));
     QTRY_VERIFY(!offersCompletion());
 
+    // A malformed numeric token must clear a previously valid offer; correcting
+    // it must restore the offer rather than leaving search in a stale state.
+    for (const auto *malformed : {"12.5.6", "12-3"}) {
+        map->search()->setQuery(QStringLiteral("12.5"));
+        QTRY_VERIFY(offersCompletion());
+        map->search()->setQuery(QString::fromLatin1(malformed));
+        QTRY_VERIFY(!offersCompletion());
+        map->search()->setQuery(QStringLiteral("12.5"));
+        QTRY_VERIFY(offersCompletion());
+    }
+
     // At the pole the completion is valid, but a value just beyond it and
     // a signed hemisphere token are rejected rather than silently rewritten.
     map->search()->setQuery(QStringLiteral("S 90"));
