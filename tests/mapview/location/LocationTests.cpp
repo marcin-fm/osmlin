@@ -465,6 +465,11 @@ void MapViewTest::restoredCenterAndDeviceFixesAreDistinct()
     QCOMPARE(source->starts, 1);
     saveScreenshot(window, QStringLiteral("phone-location-coarse-follow.png"));
 
+    // A more accurate callback older than the cached fix must not recenter the map.
+    source->report(first, -1, 5);
+    QCOMPARE(location.fix(), source->cached);
+    QVERIFY(QLineF(map->center(), cached).length() < 0.00001);
+
     const QPointF fresh(24.18, 56.94);
     source->report(fresh, 2, 10);
     source->report(first, 1, 5);
