@@ -555,6 +555,42 @@ void MapViewTest::filtersGpxTrackPoints()
     positiveSpeed.speed = TrackFilter::Range{0.000000001, 1};
     QCOMPARE(TrackFilter::apply(*missingTimeDocument, positiveSpeed).retainedPoints, 1);
 
+    // GPX fractional timestamps stay millisecond-precise through parsing and
+    // Android's shared analysis derives speed using fractional seconds.
+    const QByteArray fractionalTimes = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><time>2020-01-01T00:00:00.000Z</time></trkpt>
+        <trkpt lat="0" lon="0.001"><time>2020-01-01T00:00:00.500Z</time></trkpt>
+        <trkpt lat="0" lon="0.002"><time>2020-01-01T00:00:02.000Z</time></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir fractionalTimesDirectory;
+    Tracks fractionalTimesTracks(fractionalTimesDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(fractionalTimesDirectory, fractionalTimesTracks, fractionalTimes));
+    const auto fractionalTimesDocument = fractionalTimesTracks.document(0);
+    QVERIFY(fractionalTimesDocument);
+    const auto fractionalPoints = fractionalTimesDocument->tracks.constFirst()->segments.constFirst()->points;
+    QCOMPARE(fractionalPoints.size(), 3);
+    QVERIFY(fractionalPoints.at(0)->timestamp.isValid());
+    QVERIFY(fractionalPoints.at(1)->timestamp.isValid());
+    QVERIFY(fractionalPoints.at(2)->timestamp.isValid());
+    QCOMPARE(fractionalPoints.at(1)->timestamp.msecsTo(fractionalPoints.at(0)->timestamp), -500);
+    QCOMPARE(fractionalPoints.at(1)->timestamp.msecsTo(fractionalPoints.at(2)->timestamp), 1500);
+    const auto fractionalLimits = TrackFilter::limits(*fractionalTimesDocument);
+    QVERIFY(fractionalLimits.speed);
+    QCOMPARE(fractionalLimits.speed->maximum, 223.0);
+    // Equidistant intervals derive about 222 m/s and 74 m/s respectively.
+    // Disjoint filter bands prove those speeds feed the actual filter path.
+    TrackFilter::Options halfSecondSpeed;
+    halfSecondSpeed.speed = TrackFilter::Range{200, 250};
+    const auto halfSecondResult = TrackFilter::apply(*fractionalTimesDocument, halfSecondSpeed);
+    QCOMPARE(halfSecondResult.retainedPoints, 1);
+    QCOMPARE(halfSecondResult.document->tracks.constFirst()->segments.constFirst()->points.constFirst()->timestamp,
+             fractionalPoints.at(1)->timestamp);
+    TrackFilter::Options oneAndHalfSecondSpeed;
+    oneAndHalfSecondSpeed.speed = TrackFilter::Range{50, 100};
+    const auto oneAndHalfSecondResult = TrackFilter::apply(*fractionalTimesDocument, oneAndHalfSecondSpeed);
+    QCOMPARE(oneAndHalfSecondResult.retainedPoints, 1);
+    QCOMPARE(oneAndHalfSecondResult.document->tracks.constFirst()->segments.constFirst()->points.constFirst()->timestamp,
+             fractionalPoints.at(2)->timestamp);
+
     // Android stores speed as float, including singleton segments; a value
     // just above 1 in GPX rounds to exactly 1 before filtering.
     const QByteArray precision = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
