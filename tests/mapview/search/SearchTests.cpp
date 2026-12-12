@@ -1498,6 +1498,15 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
     QCOMPARE(ordinaryDialog->property("formatId").toString(), QStringLiteral("builtin:ddd"));
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
+    tap(item("showCoordinateSearch"));
+    QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(offersCompletion());
+    tap(item(completionName));
+    QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
+    QCOMPARE(ordinaryDialog->property("message").toString(), QString());
     QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
 

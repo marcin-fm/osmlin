@@ -29,6 +29,7 @@ QQC.Dialog {
     modal: true
 
     onOpened: {
+        message = ""
         formatId = initialLatitude.length ? "builtin:ddd" : profiles.coordinateFormatIds[0]
         first.text = initialLatitude.length ? initialLatitude + ", " : ""
         first.cursorPosition = first.length
