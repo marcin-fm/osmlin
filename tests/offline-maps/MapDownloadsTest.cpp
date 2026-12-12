@@ -935,9 +935,14 @@ void MapDownloadsTest::packagedRegionFallbackAndUpdates()
     QVERIFY(QDir().mkpath(invalidMaps));
     const auto invalidWritable = QDir(invalidMaps).filePath("regions.ocbf");
     QVERIFY(MapDownloadFixtures::writeFile(invalidWritable, "invalid writable"));
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(invalidMaps).filePath("France_ile-de-france_europe.obf"), "fixture"));
     MapDownloads invalidFallback(invalidMaps, {}, {}, {}, packaged);
     QVERIFY(invalidFallback.regionBoundariesAvailable());
     QCOMPARE(invalidFallback.regionBoundariesPath(), invalidWritable);
+    const auto fallbackRegions = invalidFallback.downloadedRegions();
+    QCOMPARE(fallbackRegions.size(), 1);
+    QCOMPARE(fallbackRegions.first().state, MapDownloads::DownloadedRegion::Installed);
+    QVERIFY(!fallbackRegions.first().boundaries.isEmpty());
     QFile invalidFile(invalidWritable);
     QVERIFY(invalidFile.open(QIODevice::ReadOnly));
     QCOMPARE(invalidFile.readAll(), QByteArray("invalid writable"));
