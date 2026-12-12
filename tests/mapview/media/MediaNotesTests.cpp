@@ -716,20 +716,61 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     tap("mediaNote-0");
     QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
     QTRY_VERIFY(item("mediaNoteSeek") && item("mediaNoteSeek")->isVisible());
-    auto *player = window->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer"));
+    auto *control = item("openMediaNote");
+    auto *activePage = control;
+    while (activePage && activePage->objectName() != QStringLiteral("mediaNotesPage"))
+        activePage = activePage->parentItem();
+    QVERIFY(activePage && activePage->isVisible());
+    QPointer<QQuickItem> page(activePage);
+    QPointer<QMediaPlayer> player(page->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer")));
     QVERIFY(player);
+    const auto source = QUrl::fromLocalFile(library.absoluteFilePath(id));
+    const auto sameActivePlayer = [&] {
+        auto *current = item("openMediaNote");
+        while (current && current->objectName() != QStringLiteral("mediaNotesPage"))
+            current = current->parentItem();
+        return page && player && current == page.data() && page->isVisible()
+            && page->property("noteId").toString() == id
+            && page->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer")) == player.data()
+            && player->source() == source;
+    };
     // Audio notes start playing when selected, unlike video and photos.
-    QTRY_COMPARE(player->playbackState(), QMediaPlayer::PlayingState);
-    QTRY_VERIFY2(player->position() > 0, qPrintable(player->errorString()));
+    QTRY_VERIFY(sameActivePlayer() && player->playbackState() == QMediaPlayer::PlayingState);
+    QTRY_VERIFY(sameActivePlayer() && player->position() > 0);
     QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     tap("openMediaNote");
-    QTRY_COMPARE(player->playbackState(), QMediaPlayer::PausedState);
+    QTRY_VERIFY(sameActivePlayer() && player->playbackState() == QMediaPlayer::PausedState);
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    QVERIFY(sameActivePlayer());
+    QSignalSpy stateChanges(player.data(), &QMediaPlayer::playbackStateChanged);
+    QSignalSpy sourceChanges(player.data(), &QMediaPlayer::sourceChanged);
+    QSignalSpy noteChanges(page.data(), SIGNAL(noteIdChanged()));
+    QVERIFY(stateChanges.isValid() && sourceChanges.isValid() && noteChanges.isValid());
+    const auto pauseStart = player->position();
+    // Permit a bounded final backend update, but not ongoing playback.
+    for (int i = 0; i < 6; ++i) {
+        QTest::qWait(25);
+        QVERIFY(sameActivePlayer());
+        QCOMPARE(player->playbackState(), QMediaPlayer::PausedState);
+        QVERIFY(qAbs(player->position() - pauseStart) <= 100);
+        QVERIFY(stateChanges.isEmpty() && sourceChanges.isEmpty() && noteChanges.isEmpty());
+    }
     const auto pausedPosition = player->position();
+    QSignalSpy positionChanges(player.data(), &QMediaPlayer::positionChanged);
+    QVERIFY(positionChanges.isValid());
+    for (int i = 0; i < 12; ++i) {
+        QTest::qWait(25);
+        QVERIFY(sameActivePlayer());
+        QCOMPARE(player->playbackState(), QMediaPlayer::PausedState);
+        QCOMPARE(player->position(), pausedPosition);
+        QVERIFY(stateChanges.isEmpty() && sourceChanges.isEmpty() && noteChanges.isEmpty());
+        for (const auto &change : positionChanges)
+            QCOMPARE(change.first().toLongLong(), pausedPosition);
+    }
     tap("openMediaNote");
-    QTRY_COMPARE(player->playbackState(), QMediaPlayer::PlayingState);
+    QTRY_VERIFY(sameActivePlayer() && player->playbackState() == QMediaPlayer::PlayingState);
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
-    QTRY_VERIFY2(player->position() > pausedPosition, qPrintable(player->errorString()));
+    QTRY_VERIFY(sameActivePlayer() && player->position() > pausedPosition);
 }
 
 void MapViewTest::recordsAudioNoteWithTouch()
