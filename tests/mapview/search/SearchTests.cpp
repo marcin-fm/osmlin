@@ -1467,6 +1467,21 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     map->search()->setQuery(QStringLiteral("9").repeated(400));
     QTRY_VERIFY(!offersCompletion());
 
+    // At the pole the completion is valid, but a value just beyond it and
+    // a signed hemisphere token are rejected rather than silently rewritten.
+    map->search()->setQuery(QStringLiteral("S 90"));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(item(completionName)->property("text").toString(),
+             QStringLiteral("Complete coordinates: -90"));
+    map->search()->setQuery(QStringLiteral("S 90.01"));
+    QTRY_VERIFY(!offersCompletion());
+    map->search()->setQuery(QStringLiteral("S-12.5"));
+    QTRY_VERIFY(!offersCompletion());
+    map->search()->setQuery(QStringLiteral("S 12.5"));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(item(completionName)->property("text").toString(),
+             QStringLiteral("Complete coordinates: -12.5"));
+
     map->search()->setQuery(QStringLiteral("ordinary place"));
     QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
     tap(item("advancedCoordinateSearch"));
