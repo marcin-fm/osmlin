@@ -177,6 +177,7 @@ private slots:
     void announcesTrackTurns();
     void spokenStreetNames();
     void speaksNamedRouteTurns();
+    void speaksFollowingRightUTurnApproach();
     void selectsRecordedVoiceAndPlaysTurnWithTouch();
     void speaksRouteWarnings();
     void speaksRouteChanges();
