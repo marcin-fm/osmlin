@@ -717,9 +717,14 @@ void MapViewTest::searchesNamedPointsOfInterest()
     // A replacement discards the old results before searching the new maps.
     search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
     QCOMPARE(search.searchRadius(), 10000);
-    QCOMPARE(search.rowCount(), 0);
+    const auto categorySuggestionRole = search.roleNames().key("categorySuggestion");
+    QVERIFY(search.rowCount() > 0);
+    for (int row = 0; row < search.rowCount(); ++row)
+        QVERIFY(search.data(search.index(row), categorySuggestionRole).toBool());
     QTRY_VERIFY(!search.busy());
-    QCOMPARE(search.rowCount(), 0);
+    QVERIFY(search.rowCount() > 0);
+    for (int row = 0; row < search.rowCount(); ++row)
+        QVERIFY(search.data(search.index(row), categorySuggestionRole).toBool());
     search.setCollection(collection);
     QTRY_VERIFY(!search.busy());
     QCOMPARE(search.rowCount(), namedCount);
