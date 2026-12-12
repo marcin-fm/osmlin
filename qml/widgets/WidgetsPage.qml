@@ -64,6 +64,12 @@ Kirigami.ScrollablePage {
         {id: "bottom", title: qsTr("Bottom panel")}
     ]
 
+    readonly property var solarEvents: [
+        {id: "", title: qsTr("Next event")},
+        {id: "day_night_mode_sunrise", title: qsTr("Sunrise")},
+        {id: "day_night_mode_sunset", title: qsTr("Sunset")}
+    ]
+
     title: qsTr("Configure widgets")
     actions: [
         Kirigami.Action {
@@ -291,8 +297,14 @@ Kirigami.ScrollablePage {
                             icon.name: "configure"
                             Accessible.name: qsTr("Sun position settings")
                             onClicked: {
-                                solarChoice.currentIndex = solarChoice.indexOfValue(widgetRow.modelData.solarEvent)
-                                solarDialog.open()
+                                const event = widgetRow.modelData.solarEvent
+                                if (page.compactLayout) {
+                                    solarMode.currentEvent = event
+                                    solarMode.open()
+                                } else {
+                                    solarChoice.currentIndex = solarChoice.indexOfValue(event)
+                                    solarDialog.open()
+                                }
                             }
                         }
                         QQC.ToolButton {
@@ -464,14 +476,48 @@ Kirigami.ScrollablePage {
             Accessible.name: qsTr("Solar event")
             textRole: "title"
             valueRole: "id"
-            model: [{ id: "", title: qsTr("Next event") },
-                    { id: "day_night_mode_sunrise", title: qsTr("Sunrise") },
-                    { id: "day_night_mode_sunset", title: qsTr("Sunset") }]
+            model: page.solarEvents
             delegate: QQC.ItemDelegate {
                 required property var modelData
                 objectName: "solarEvent-" + modelData.id
                 width: solarChoice.width
                 text: modelData.title
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: solarMode
+        objectName: "solarWidgetModeDialog"
+        property string currentEvent
+        title: qsTr("Mode")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(QQC.Overlay.overlay.width - 2 * Kirigami.Units.largeSpacing,
+                        Kirigami.Units.gridUnit * 23)
+        height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
+        modal: true
+
+        contentItem: ListView {
+            id: solarModes
+            readonly property int rowHeight: Math.max(Kirigami.Units.gridUnit * 2.5,
+                                                     Kirigami.Units.iconSizes.medium)
+            implicitHeight: count * rowHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            model: [page.solarEvents[0], page.solarEvents[2], page.solarEvents[1]]
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            delegate: QQC.RadioDelegate {
+                required property var modelData
+                objectName: "solarMode-" + modelData.id
+                width: solarModes.width
+                height: solarModes.rowHeight
+                text: modelData.title
+                checked: solarMode.currentEvent === modelData.id
+                onClicked: {
+                    if (page.profiles.setSolarWidgetEvent(modelData.id))
+                        solarMode.accept()
+                }
             }
         }
     }

@@ -514,6 +514,7 @@ private slots:
     void calculatesSunriseAndSunset();
     void selectsMapModeFromAmbientLight();
     void showsSolarWidgetsWithTouch();
+    void configuresDesktopSolarWidgetMode();
     void selectsMapLabelPreferences();
     void changesMapLanguageWithTouch();
     void configuresRouteLayers();

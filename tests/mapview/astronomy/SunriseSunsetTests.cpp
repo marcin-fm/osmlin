@@ -169,6 +169,55 @@ void MapViewTest::calculatesSunriseAndSunset()
     QVERIFY(!nextEvent(manhattan, QDateTime(), Event::Sunrise).isValid());
 }
 
+void MapViewTest::configuresDesktopSolarWidgetMode()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("solar.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1024}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto click = [&](const char *name) {
+        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
+        auto *control = item(name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QVERIFY2(QRect(QPoint(), window->size()).contains(point), name);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+    };
+    click("configureMapWidgets");
+    waitForLayers(window);
+    click("solarWidgetSettings-day_night_mode_sun_position");
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("solarWidgetSettingsDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("solarWidgetEvent") && item("solarWidgetEvent")->isVisible());
+    auto *choice = item("solarWidgetEvent");
+    QCOMPARE(choice->property("currentValue").toString(), QString());
+    click("solarWidgetEvent");
+    click("solarEvent-day_night_mode_sunset");
+    QTRY_COMPARE(choice->property("currentValue").toString(), QStringLiteral("day_night_mode_sunset"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!window->grabWindow().isNull());
+    click("solarWidgetSettings-day_night_mode_sun_position");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(choice->property("currentValue").toString(), QStringLiteral("day_night_mode_sunset"));
+    saveScreenshot(window, QStringLiteral("desktop-solar-widget-mode.png"));
+}
+
 void MapViewTest::showsSolarWidgetsWithTouch()
 {
     const QTemporaryDir directory;
@@ -223,12 +272,21 @@ void MapViewTest::showsSolarWidgetsWithTouch()
                 && item(QStringLiteral("showWidget-") + id)->property("checked").toBool());
     window->grabWindow();
     tap(QStringLiteral("solarWidgetSettings-") + id);
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("solarWidgetSettingsDialog"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("solarWidgetModeDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
-    tap(QStringLiteral("solarWidgetEvent"));
-    tap(QStringLiteral("solarEvent-") + sunsetId);
-    QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+    const auto checked = [&](const QString &event) {
+        const auto *choice = item(QStringLiteral("solarMode-") + event);
+        return choice && choice->isVisible() && choice->property("checked").toBool();
+    };
+    QTRY_VERIFY(checked(QString()));
+    saveScreenshot(window, QStringLiteral("phone-solar-mode.png"));
+    tap(QStringLiteral("solarMode-") + sunsetId);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    tap(QStringLiteral("solarWidgetSettings-") + id);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(checked(sunsetId));
+    QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(item(pageName), "closeRequested"));
     waitForLayers(window);
