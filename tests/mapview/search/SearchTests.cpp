@@ -1465,7 +1465,8 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     waitForLayers(window);
-    for (const auto *text : {"Riga", "56 Riga", "90.1", "56.95,24.1", "S -12"}) {
+    for (const auto *text : {"Riga", "56 Riga", "90.1", "56.95,24.1", "S -12",
+                             "12 Main Street", "12 N", ".5", "https://example.org/12"}) {
         map->search()->setQuery(QString::fromLatin1(text));
         QVERIFY2(!offersCompletion(), text);
     }
@@ -1509,6 +1510,19 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QString());
+    QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
+    QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
+
+    // The donor's negative latitude also enters through the completion offer.
+    map->search()->setQuery(QStringLiteral("  -12.5,  "));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(item(completionName)->property("text").toString(),
+             QStringLiteral("Complete coordinates: -12.5"));
+    tap(item(completionName));
+    QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->hasActiveFocus());
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, "));
+    QCOMPARE(item("coordinateSearchFirst")->property("cursorPosition").toInt(), 7);
     QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
 
