@@ -3108,130 +3108,17 @@ Kirigami.ApplicationWindow {
         onSaved: placePanel.saved = true
     }
 
-    FileDialog {
-        id: parkingReminderExport
-        objectName: "parkingReminderExport"
-        title: qsTr("Save parking reminder")
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("Calendar files (*.ics)")]
-        defaultSuffix: "ics"
-
-        function openForParking() {
-            const folder = currentFolder.toString().replace(/\/$/, "")
-            currentFile = folder + "/parking.ics"
-            open()
-        }
-
-        onAccepted: {
-            if (!root.favorites.exportParkingReminder(selectedFile))
-                root.showPassiveNotification(root.favorites.error)
-        }
-    }
-
-    QQC.Dialog {
+    ParkingDialog {
         id: parkingDialog
-        objectName: "parkingDialog"
-        property point location
-        property bool removing
-        property bool openCalendarAfterClose: false
-
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
-                        Kirigami.Units.gridUnit * 22)
-        modal: true
-        title: removing ? qsTr("Remove parking position?") : qsTr("Set parking position")
-        standardButtons: QQC.Dialog.Cancel
-
-        function showFor(position: point, remove: bool) {
-            location = position
-            removing = remove
-            openCalendarAfterClose = false
-            limitedParking.checked = false
-            exportParkingReminder.checked = false
-            parkingHours.value = 0
-            parkingMinutes.value = 30
-            parkingError.visible = false
-            open()
+        favorites: root.favorites
+        fileDialogWindow: root
+        onParkingSaved: (position, removing) => {
+            if (removing)
+                placePanel.dismiss()
+            else
+                placePanel.show(position, qsTr("Parking position"), "", true)
         }
-
-        onClosed: {
-            if (openCalendarAfterClose) {
-                openCalendarAfterClose = false
-                parkingReminderExport.openForParking()
-            }
-        }
-
-        contentItem: ColumnLayout {
-            QQC.Label {
-                Layout.fillWidth: true
-                visible: !parkingDialog.removing && root.favorites?.parking.location !== undefined
-                text: qsTr("This replaces the saved parking position.")
-                wrapMode: Text.WordWrap
-            }
-            QQC.CheckBox {
-                id: limitedParking
-                objectName: "limitedParking"
-                text: qsTr("Time limit")
-                visible: !parkingDialog.removing
-            }
-            GridLayout {
-                visible: !parkingDialog.removing && limitedParking.checked
-                columns: 2
-                QQC.Label { text: qsTr("Hours") }
-                QQC.SpinBox {
-                    id: parkingHours
-                    objectName: "parkingHours"
-                    Accessible.name: qsTr("Hours")
-                    from: 0
-                    to: 23
-                    editable: true
-                }
-                QQC.Label { text: qsTr("Minutes") }
-                QQC.SpinBox {
-                    id: parkingMinutes
-                    objectName: "parkingMinutes"
-                    Accessible.name: qsTr("Minutes")
-                    from: 0
-                    to: 55
-                    stepSize: 5
-                }
-            }
-            QQC.CheckBox {
-                id: exportParkingReminder
-                objectName: "exportParkingReminder"
-                text: qsTr("Save a calendar reminder")
-                visible: !parkingDialog.removing && limitedParking.checked
-            }
-            Kirigami.InlineMessage {
-                id: parkingError
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                text: root.favorites?.error ?? ""
-            }
-            QQC.Button {
-                objectName: "saveParking"
-                Layout.alignment: Qt.AlignRight
-                text: parkingDialog.removing ? qsTr("Remove") : qsTr("Save")
-                enabled: parkingDialog.removing || !limitedParking.checked
-                    || parkingHours.value + parkingMinutes.value > 0
-                onClicked: {
-                    const duration = limitedParking.checked ? parkingHours.value * 60 + parkingMinutes.value : 0
-                    const saved = parkingDialog.removing ? root.favorites.removeParking()
-                                                        : root.favorites.setParking(parkingDialog.location, duration)
-                    if (!saved) {
-                        parkingError.visible = true
-                        return
-                    }
-                    parkingDialog.openCalendarAfterClose = !parkingDialog.removing
-                        && duration > 0 && exportParkingReminder.checked
-                    if (parkingDialog.removing)
-                        placePanel.dismiss()
-                    else
-                        placePanel.show(parkingDialog.location, qsTr("Parking position"), "", true)
-                    parkingDialog.close()
-                }
-            }
-        }
+        onReminderExportFailed: error => root.showPassiveNotification(error)
     }
 
     Kirigami.Action {
@@ -5962,7 +5849,7 @@ Kirigami.ApplicationWindow {
             onCopyRequested: formatted => map.copyCoordinates(location, formatted)
             onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
             onParkingRequested: parkingDialog.showFor(location, parkedHere)
-            onParkingReminderRequested: parkingReminderExport.openForParking()
+            onParkingReminderRequested: parkingDialog.openReminderExport()
             onTrackWaypointRequested: waypointDialog.showFor(location, placeName, detail, waypointFile, trackWaypoint)
             onAudioNoteRequested: {
                 mediaCaptureDialog.mode = MediaCaptureDialog.Audio
