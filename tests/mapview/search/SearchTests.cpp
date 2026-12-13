@@ -1556,6 +1556,18 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
 
+    // Android's partial-location parser accepts zero as a latitude.
+    map->search()->setQuery(QStringLiteral("0"));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(item(completionName)->property("text").toString(),
+             QStringLiteral("Complete coordinates: 0"));
+    tap(item(completionName));
+    QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->hasActiveFocus());
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("0, "));
+    QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
+    QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
+
     // The donor's negative latitude also enters through the completion offer.
     map->search()->setQuery(QStringLiteral("  -12.5,  "));
     QTRY_VERIFY(offersCompletion());
