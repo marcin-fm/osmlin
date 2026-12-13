@@ -23,12 +23,13 @@ QQC.Dialog {
     signal skipRequested()
 
     anchors.centerIn: QQC.Overlay.overlay
+    width: Math.min(windowWidth - 64, 400 + leftPadding + rightPadding)
     modal: true
     closePolicy: QQC.Popup.NoAutoClose
     title: qsTranslate("Main", "Get an offline map")
 
     ColumnLayout {
-        width: Math.min(dialog.windowWidth - 64, 400)
+        width: dialog.availableWidth
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
