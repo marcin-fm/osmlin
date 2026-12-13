@@ -3,6 +3,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/MapSession.h"
+#include "routing/RoutePlanner.h"
 #include "settings/ApplicationProfiles.h"
 
 #include <QAccessible>
@@ -26,6 +27,78 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::opensDirectionsOverRenderedMap()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    // Sample two regions of the fixed fixture view: a colored diagonal and
+    // its neighboring background. The loading grid and stale day frame
+    // must not satisfy the night signature.
+    const auto matchesFixture = [](const QImage &frame, bool night) {
+        if (frame.size() != QSize(390, 720))
+            return false;
+        int colored = 0, background = 0;
+        for (int y = 260; y < 280; ++y) {
+            for (int x = 100; x < 120; ++x) {
+                const auto p = frame.pixel(x, y);
+                if (qRed(p) > qGreen(p) + 30 && qRed(p) > qBlue(p) + 30
+                    && (night ? qRed(p) < 190 : qRed(p) > 190))
+                    ++colored;
+            }
+        }
+        for (int y = 275; y < 305; ++y) {
+            for (int x = 180; x < 210; ++x) {
+                const auto p = frame.pixel(x, y);
+                if (night ? (qRed(p) < 75 && qGreen(p) < 85 && qBlue(p) < 95)
+                          : (qRed(p) > 180 && qGreen(p) > 180 && qBlue(p) > 180))
+                    ++background;
+            }
+        }
+        return colored >= 40 && background >= 300;
+    };
+    auto *touch = QTest::createTouchDevice();
+    for (const auto palette : {MapView::Day, MapView::Night}) {
+        const bool night = palette == MapView::Night;
+        map->setPalette(palette);
+        QTRY_COMPARE(map->nightColors(), night);
+        for (int attempt = 0; attempt < 120 && !matchesFixture(window->grabWindow(), night); ++attempt)
+            QTest::qWait(250);
+        saveScreenshot(window, palette == MapView::Day ? QStringLiteral("directions-map-day-settled.png")
+                                                       : QStringLiteral("directions-map-night-settled.png"));
+        const auto frame = window->grabWindow();
+        QVERIFY(matchesFixture(frame, night));
+        if (!night)
+            QVERIFY(!matchesFixture(frame, true));
+        auto *route = sceneItem(window->contentItem(), QStringLiteral("compactAction-routeAction"));
+        QTRY_VERIFY(route && route->isVisible() && route->isEnabled());
+        saveScreenshot(window, palette == MapView::Day ? QStringLiteral("directions-map-day.png")
+                                                       : QStringLiteral("directions-map-night.png"));
+        const auto point = sceneCenter(route);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        auto *panel = sceneItem(window->contentItem(), QStringLiteral("routePanel"));
+        QTRY_VERIFY(panel && panel->isVisible());
+        map->routePlanner()->clear();
+        QTRY_VERIFY(!panel->isVisible());
+        QTRY_VERIFY(route->isVisible() && route->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(matchesFixture(window->grabWindow(), night), 30000);
+    }
+}
 
 void MapViewTest::updatesDesktopDrawerIconWithPalette()
 {

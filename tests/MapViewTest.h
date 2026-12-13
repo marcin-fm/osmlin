@@ -585,6 +585,7 @@ private slots:
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
     void browsesHelpWithTouch();
+    void opensDirectionsOverRenderedMap();
     void dismissesDrawerOverSearchWithTouch();
     void updatesDesktopDrawerIconWithPalette();
     void drawerInterceptsMapTouch();
