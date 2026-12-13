@@ -155,6 +155,38 @@ void MapViewTest::drawerDismissalDoesNotTapMap()
     QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0, 5000);
     swipe();
     QTRY_VERIFY(map->center() != before);
+
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    QTRY_VERIFY(drawerContent->hasActiveFocus());
+    const auto beforeEscape = map->center();
+    const auto rulerBeforeEscape = map->rulerDistance();
+    QSignalSpy closed(drawer, SIGNAL(closed()));
+    QVERIFY(closed.isValid());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_COMPARE(closed.size(), 1);
+    QVERIFY(!drawer->property("visible").toBool());
+    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+    window->update();
+    QTRY_VERIFY(!frame.isEmpty());
+    QCOMPARE(map->center(), beforeEscape);
+    QCOMPARE(map->rulerDistance(), rulerBeforeEscape);
+
+    // A changed ruler endpoint proves that the exposed map received input.
+    const auto previousEndpoint = map->rulerEnd();
+    const QPoint readinessPoint(320, 350);
+    QTest::touchEvent(window, touch).press(0, readinessPoint, window);
+    QTest::touchEvent(window, touch).release(0, readinessPoint, window);
+    QTRY_VERIFY(map->rulerEnd() != previousEndpoint);
+    frame.clear();
+    window->update();
+    QTRY_VERIFY(!frame.isEmpty());
+    // Do not attribute any movement during the preceding redraw to this swipe.
+    const auto beforeSwipe = map->center();
+    swipe();
+    QTRY_VERIFY(map->center() != beforeSwipe);
 }
 
 void MapViewTest::dismissesDrawerOverSearchWithTouch()
