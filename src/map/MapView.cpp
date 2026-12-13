@@ -1496,35 +1496,28 @@ private:
                 && segment.originalFirstIndices.size() == segment.points.size()) {
                 QList<quint32> routeColors;
                 bool complete = true;
+                const RouteInfoRange *previousRange = nullptr;
+                quint32 previousColor = 0;
                 for (qsizetype i = 0; i + 1 < segment.originalIndices.size(); ++i) {
-                    const int first = segment.originalIndices.at(i);
-                    const int last = segment.originalFirstIndices.at(i + 1);
-                    const RouteInfoRange *matched = nullptr;
-                    for (const auto &range : segment.routeInfo) {
-                        if (range.firstEdge <= first && range.endEdge >= last) {
-                            matched = &range;
-                            break;
-                        }
-                    }
-                    // Android extends the first and last classified road to
-                    // the track endpoints; never fill an internal metadata gap.
-                    if (!matched && last <= segment.routeInfo.first().firstEdge)
-                        matched = &segment.routeInfo.first();
-                    if (!matched && first >= segment.routeInfo.last().endEdge)
-                        matched = &segment.routeInfo.last();
+                    const auto *matched = findRouteInfoRange(segment.routeInfo,
+                        segment.originalIndices.at(i), segment.originalFirstIndices.at(i + 1));
                     if (!matched) {
                         complete = false;
                         break;
                     }
-                    const auto value = RouteInfoClassifier::classify(m_style, fallbackStyle,
-                        segment.routeInfoAttribute, matched->tags, m_night, renderSettings);
-                    if (!value) {
-                        complete = false;
-                        break;
+                    if (matched != previousRange) {
+                        const auto value = RouteInfoClassifier::classify(m_style, fallbackStyle,
+                            segment.routeInfoAttribute, matched->tags, m_night, renderSettings);
+                        if (!value) {
+                            complete = false;
+                            break;
+                        }
+                        // Android's ColorPalette.LIGHT_GREY is used per road when
+                        // the matched route-info attribute has no color.
+                        previousColor = value->color ? value->color : 0xffc8c8c8;
+                        previousRange = matched;
                     }
-                    // Android's ColorPalette.LIGHT_GREY is used per road when
-                    // the matched route-info attribute has no color.
-                    routeColors.append(value->color ? value->color : 0xffc8c8c8);
+                    routeColors.append(previousColor);
                 }
                 if (complete && !routeColors.isEmpty()) {
                     routeColors.append(routeColors.last());

@@ -14,7 +14,29 @@ class RouteInfoClassifierTest : public QObject
 private slots:
     void realSurfaceAndFallback();
     void decodesRouteSegments();
+    void findsContainingRange();
 };
+
+void RouteInfoClassifierTest::findsContainingRange()
+{
+    const QList<RouteInfoRange> ranges{{2, 4, {}}, {6, 9, {}}};
+    QVERIFY(!findRouteInfoRange({}, 0, 1));
+    QCOMPARE(findRouteInfoRange(ranges, 2, 4), &ranges[0]);
+    QCOMPARE(findRouteInfoRange(ranges, 6, 9), &ranges[1]);
+    QCOMPARE(findRouteInfoRange(ranges, 0, 2), &ranges[0]);
+    QCOMPARE(findRouteInfoRange(ranges, 9, 12), &ranges[1]);
+    QVERIFY(!findRouteInfoRange(ranges, 4, 6));
+    QVERIFY(!findRouteInfoRange(ranges, 3, 7));
+    QVERIFY(!findRouteInfoRange(ranges, 1, 3));
+    QVERIFY(!findRouteInfoRange(ranges, 8, 10));
+
+    const QList<RouteInfoRange> overlap{{2, 6, {}}, {4, 8, {}}};
+    QCOMPARE(findRouteInfoRange(overlap, 4, 6), &overlap[0]);
+    const QList<RouteInfoRange> reversed{{4, 8, {}}, {2, 6, {}}};
+    QCOMPARE(findRouteInfoRange(reversed, 4, 6), &reversed[0]);
+    const QList<RouteInfoRange> touching{{2, 4, {}}, {4, 6, {}}};
+    QCOMPARE(findRouteInfoRange(touching, 4, 4), &touching[0]);
+}
 
 void RouteInfoClassifierTest::realSurfaceAndFallback()
 {
