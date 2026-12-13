@@ -828,18 +828,10 @@ Kirigami.ScrollablePage {
             id: batchAppearanceContent
             width: parent.width
             QQC.Label { text: qsTr("Coloring") }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: batchColoring
                 objectName: "batchTrackColoring"
-                Layout.fillWidth: true
                 Accessible.name: qsTr("Track coloring")
-                textRole: "name"; valueRole: "value"
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "batchTrackColoring-" + modelData.value
-                    width: batchColoring.width
-                    text: modelData.name
-                }
                 model: [
                     { name: qsTr("Unchanged"), value: "unchanged" },
                     { name: qsTr("Solid color"), value: "" },
@@ -861,22 +853,14 @@ Kirigami.ScrollablePage {
                 visible: batchPalette.visible
                 text: qsTr("Gradient palette")
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: batchPalette
                 objectName: "batchTrackPalette"
-                Layout.fillWidth: true
                 visible: batchColoring.currentValue === "speed" || batchColoring.currentValue === "elevation"
                     || batchColoring.currentValue === "slope"
                 Accessible.name: qsTr("Track gradient palette")
-                textRole: "name"; valueRole: "value"
                 model: [{ name: qsTr("Unchanged"), value: "unchanged" }].concat(
                            page.tracks.gradientPalettes(batchColoring.currentValue ?? ""))
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "batchTrackPalette-" + modelData.value
-                    width: batchPalette.width
-                    text: modelData.name
-                }
             }
             QQC.Label { text: qsTr("Color") }
             QQC.ComboBox {
@@ -952,54 +936,30 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Label { text: qsTr("Direction arrows") }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: batchArrows
                 objectName: "batchTrackArrows"
-                Layout.fillWidth: true
                 Accessible.name: qsTr("Track direction arrows")
-                textRole: "name"; valueRole: "value"
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "batchTrackArrows-" + modelData.value
-                    width: batchArrows.width
-                    text: modelData.name
-                }
                 model: [
                     { name: qsTr("Unchanged"), value: "unchanged" },
                     { name: qsTr("Show"), value: "show" },
                     { name: qsTr("Hide"), value: "hide" }
                 ]
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: batchEndpoints
                 objectName: "batchTrackEndpoints"
-                Layout.fillWidth: true
                 Accessible.name: qsTr("Track start and finish")
-                textRole: "name"; valueRole: "value"
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "batchTrackEndpoints-" + modelData.value
-                    width: batchEndpoints.width
-                    text: modelData.name
-                }
                 model: [
                     { name: qsTr("Start/finish: Unchanged"), value: "unchanged" },
                     { name: qsTr("Start/finish: Show"), value: "show" },
                     { name: qsTr("Start/finish: Hide"), value: "hide" }
                 ]
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: batch3d
                 objectName: "batchTrack3d"
-                Layout.fillWidth: true
                 Accessible.name: qsTr("Track 3D visualization")
-                textRole: "name"; valueRole: "value"
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "batchTrack3d-" + modelData.value
-                    width: batch3d.width
-                    text: modelData.name
-                }
                 model: [
                     { name: qsTr("3D: Unchanged"), value: "unchanged" },
                     { name: qsTr("3D: None"), value: "" },

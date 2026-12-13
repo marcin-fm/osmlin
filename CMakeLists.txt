@@ -275,6 +275,7 @@ set(osmlin_qml_files
     qml/tracks/RecordingDialog.qml
     qml/tracks/TrackActivityDialog.qml
     qml/tracks/TrackAnalysisPage.qml
+    qml/tracks/TrackAppearanceChoice.qml
     qml/tracks/TrackFilterDialog.qml
     qml/tracks/TrackGpsFilterDialog.qml
     qml/tracks/TrackOverviewPage.qml

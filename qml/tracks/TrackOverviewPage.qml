@@ -326,13 +326,10 @@ Kirigami.ScrollablePage {
                 text: qsTr("This track uses an unsupported route-info coloring. It will be retained unless you choose another coloring.")
                 type: Kirigami.MessageType.Warning
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: trackColoring
                 objectName: "trackColoring"
-                Layout.fillWidth: true
                 Accessible.name: qsTr("Track coloring")
-                textRole: "name"
-                valueRole: "value"
                 model: [
                     { name: qsTr("Solid color"), value: "" },
                     { name: qsTr("Speed"), value: "speed" },
@@ -349,12 +346,6 @@ Kirigami.ScrollablePage {
                     if (currentValue !== "")
                         trackLineStyle.currentIndex = 0
                 }
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "trackColoring-" + modelData.value
-                    width: trackColoring.width
-                    text: modelData.name
-                }
             }
             QQC.Label {
                 Layout.fillWidth: true
@@ -366,22 +357,13 @@ Kirigami.ScrollablePage {
                 visible: trackPalette.visible
                 text: qsTr("Gradient palette")
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: trackPalette
                 objectName: "trackGradientPalette"
-                Layout.fillWidth: true
                 visible: trackColoring.currentValue === "speed" || trackColoring.currentValue === "elevation"
                     || trackColoring.currentValue === "slope"
                 Accessible.name: qsTr("Track gradient palette")
-                textRole: "name"
-                valueRole: "value"
                 model: page.tracks.gradientPalettes(trackColoring.currentValue ?? "")
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "trackGradientPalette-" + modelData.value
-                    width: trackPalette.width
-                    text: modelData.name
-                }
             }
             QQC.Label {
                 Layout.fillWidth: true
@@ -466,18 +448,10 @@ Kirigami.ScrollablePage {
                 objectName: "trackShowStartFinish"
                 text: qsTr("Start and finish icons")
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: track3d
                 objectName: "track3dVisualization"
                 Accessible.name: qsTr("Track 3D visualization")
-                Layout.fillWidth: true
-                textRole: "name"; valueRole: "value"
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "track3dVisualization-" + modelData.value
-                    width: track3d.width
-                    text: modelData.name
-                }
                 model: [
                     { name: qsTr("3D: None"), value: "" },
                     { name: qsTr("3D: Altitude"), value: "altitude" },
@@ -503,19 +477,11 @@ Kirigami.ScrollablePage {
                     { name: qsTr("Line: Top and bottom"), value: "top_bottom" }
                 ]
             }
-            QQC.ComboBox {
+            TrackAppearanceChoice {
                 id: track3dWall
                 objectName: "track3dWall"
                 Accessible.name: qsTr("Track 3D wall color")
-                Layout.fillWidth: true
                 visible: track3d.currentValue !== ""
-                textRole: "name"; valueRole: "value"
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "track3dWall-" + modelData.value
-                    width: track3dWall.width
-                    text: modelData.name
-                }
                 model: [
                     { name: qsTr("Wall: None"), value: "none" },
                     { name: qsTr("Wall: Solid"), value: "solid" },
