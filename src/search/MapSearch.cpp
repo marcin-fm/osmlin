@@ -2368,17 +2368,18 @@ QList<MapSearch::Result> MapSearch::localResults() const
                 appendSuggestion(entry.key, entry.title);
         }
         QList<PoiSuggestionCandidate> candidates;
-        for (const auto &entry : poiCatalog().searchableCategories) {
-            const auto name = entry.categories.cbegin().key();
+        const auto appendCandidate = [&](const PoiFilter &entry, const QString &name) {
             auto names = localizedPoiTypePhrases(name, locale).split(u';', Qt::SkipEmptyParts);
             names << entry.title << name << poiTypePhrase(name, QLocale::c());
             candidates.append({name, entry.key, poiTypePhrase(name, locale), names});
+        };
+        for (const auto &entry : poiCatalog().searchableCategories) {
+            const auto name = entry.categories.cbegin().key();
+            appendCandidate(entry, name);
         }
         for (const auto &entry : poiCatalog().searchableFilters) {
             const auto name = entry.key.section(QLatin1Char('/'), -1);
-            auto names = localizedPoiTypePhrases(name, locale).split(u';', Qt::SkipEmptyParts);
-            names << entry.title << name << poiTypePhrase(name, QLocale::c());
-            candidates.append({name, entry.key, poiTypePhrase(name, locale), names});
+            appendCandidate(entry, name);
         }
         for (const auto &entry : poiCatalog().searchableTypes) {
             const auto typeName = entry.categories.cbegin().value().first();
@@ -2387,9 +2388,7 @@ QList<MapSearch::Result> MapSearch::localResults() const
                     return filter.key == typeName && filter.categories == entry.categories;
                 }))
                 continue;
-            auto names = localizedPoiTypePhrases(typeName, locale).split(u';', Qt::SkipEmptyParts);
-            names << entry.title << typeName << poiTypePhrase(typeName, QLocale::c());
-            candidates.append({typeName, entry.key, poiTypePhrase(typeName, locale), names});
+            appendCandidate(entry, typeName);
         }
         results.append(matchingPoiSuggestions(candidates, query));
     }
