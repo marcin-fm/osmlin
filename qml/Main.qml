@@ -2531,99 +2531,49 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    QQC.Dialog {
+    FirstRunDialog {
         id: firstRunDialog
-        objectName: "firstRunDialog"
-        anchors.centerIn: QQC.Overlay.overlay
-        modal: true
-        closePolicy: QQC.Popup.NoAutoClose
-        title: qsTr("Get an offline map")
-        ColumnLayout {
-            width: Math.min(root.width - 64, 400)
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("Download a map for offline use, or continue without one.")
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                visible: root.firstRunLocating || root.firstRunLocationTimedOut
-                    || (root.location && root.location.message.length > 0)
-                text: root.firstRunLocating ? qsTr("Looking for your location…")
-                    : root.firstRunLocationTimedOut
-                        ? ((root.location?.message ?? "").length
-                            ? qsTr("%1 Choose a region manually.").arg(root.location.message)
-                            : qsTr("Location unavailable. Choose a region manually."))
-                    : (root.location?.message ?? "")
-            }
-            QQC.Button {
-                objectName: "firstRunLocation"
-                Layout.fillWidth: true
-                text: qsTr("Find maps near me")
-                enabled: root.location !== null && !root.firstRunLocating
-                onClicked: {
-                    root.firstRunLocationTimedOut = false
-                    root.firstRunLocating = true
-                    if (!root.location.startUpdates()) {
-                        root.firstRunLocating = false
-                        root.firstRunLocationTimedOut = true
-                    } else if (root.firstRunLocating)
-                        firstRunLocationTimer.restart()
-                }
-            }
-            QQC.Button {
-                objectName: "firstRunManual"
-                Layout.fillWidth: true
-                text: qsTr("Choose a region")
-                onClicked: root.openFirstRunMaps(false)
-            }
-            QQC.Button {
-                objectName: "firstRunStorage"
-                Layout.fillWidth: true
-                visible: root.storageLocation !== null
-                text: qsTr("Choose data storage")
-                onClicked: {
-                    root.firstRunLocating = false
-                    firstRunLocationTimer.stop()
-                    root.firstRunStorageFromMaps = false
-                    firstRunDialog.close()
-                    root.pageStack.layers.push(storagePage)
-                }
-            }
-            QQC.Button {
-                objectName: "firstRunRestoreFile"
-                Layout.fillWidth: true
-                visible: root.placeBackup !== null
-                text: qsTr("Restore from file")
-                onClicked: {
-                    root.firstRunLocating = false
-                    firstRunLocationTimer.stop()
-                    root.firstRunRestoring = true
-                    firstRunDialog.close()
-                    placeBackupDialog.open()
-                }
-            }
-            QQC.Button {
-                objectName: "firstRunRestoreCloud"
-                Layout.fillWidth: true
-                visible: root.cloudBackup !== null
-                text: qsTr("Restore from OsmAnd Cloud")
-                onClicked: {
-                    root.firstRunLocating = false
-                    firstRunLocationTimer.stop()
-                    root.firstRunRestoring = true
-                    firstRunDialog.close()
-                    root.pageStack.layers.push(cloudBackupPage)
-                }
-            }
-            QQC.Button {
-                objectName: "firstRunSkip"
-                Layout.fillWidth: true
-                text: qsTr("Skip download")
-                onClicked: root.finishFirstRun()
-            }
+        windowWidth: root.width
+        locationMessage: root.location?.message ?? ""
+        locating: root.firstRunLocating
+        locationTimedOut: root.firstRunLocationTimedOut
+        locationAvailable: root.location !== null
+        storageAvailable: root.storageLocation !== null
+        fileRestoreAvailable: root.placeBackup !== null
+        cloudRestoreAvailable: root.cloudBackup !== null
+
+        onLocationRequested: {
+            root.firstRunLocationTimedOut = false
+            root.firstRunLocating = true
+            if (!root.location.startUpdates()) {
+                root.firstRunLocating = false
+                root.firstRunLocationTimedOut = true
+            } else if (root.firstRunLocating)
+                firstRunLocationTimer.restart()
         }
+        onManualRequested: root.openFirstRunMaps(false)
+        onStorageRequested: {
+            root.firstRunLocating = false
+            firstRunLocationTimer.stop()
+            root.firstRunStorageFromMaps = false
+            firstRunDialog.close()
+            root.pageStack.layers.push(storagePage)
+        }
+        onFileRestoreRequested: {
+            root.firstRunLocating = false
+            firstRunLocationTimer.stop()
+            root.firstRunRestoring = true
+            firstRunDialog.close()
+            placeBackupDialog.open()
+        }
+        onCloudRestoreRequested: {
+            root.firstRunLocating = false
+            firstRunLocationTimer.stop()
+            root.firstRunRestoring = true
+            firstRunDialog.close()
+            root.pageStack.layers.push(cloudBackupPage)
+        }
+        onSkipRequested: root.finishFirstRun()
     }
 
     Component.onCompleted: {

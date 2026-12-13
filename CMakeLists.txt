@@ -214,6 +214,7 @@ set(osmlin_shared_sources
     src/location/SatelliteStatus.h
 )
 set(osmlin_qml_files
+    qml/FirstRunDialog.qml
     qml/Main.qml
     qml/articles/TravelArticlePage.qml
     qml/articles/TravelGuidePage.qml
