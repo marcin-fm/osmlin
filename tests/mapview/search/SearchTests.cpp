@@ -3774,7 +3774,7 @@ void MapViewTest::storesSearchHistory()
     // Android uses the standalone month form (LLLL) and capitalizes its first
     // letter, including for future dates rather than grouping them as last week.
     SearchHistory monthHistory(directory.filePath(QStringLiteral("month-history.json")));
-    const QDate futureDate = QDate::currentDate().addDays(30);
+    const QDate futureDate(QDate::currentDate().year() + 1, 3, 15);
     const QJsonObject future{{"latitude", 51.0}, {"longitude", 18.0},
                              {"pointDescription", "location#Future"},
                              {"lastAccessedTime", QDateTime(futureDate, QTime(12, 0)).toMSecsSinceEpoch()},
@@ -3785,11 +3785,8 @@ void MapViewTest::storesSearchHistory()
     const auto monthRows = monthHistory.combinedHistory(nullptr);
     QLocale::setDefault(previousLocale);
     QCOMPARE(monthRows.size(), 1);
-    QString expectedMonth = QLocale(QLocale::Polish, QLocale::Poland).standaloneMonthName(futureDate.month());
-    QVERIFY(!expectedMonth.isEmpty());
-    expectedMonth[0] = expectedMonth.at(0).toUpper();
     QCOMPARE(monthRows.first().toMap().value(QStringLiteral("historySection")).toString(),
-             expectedMonth + u' ' + QString::number(futureDate.year()));
+             QStringLiteral("Marzec ") + QString::number(futureDate.year()));
     const auto byDistance = recentSearch.historyByDistance(&recentNavigation, QStringLiteral("shared"),
                                                             QGeoCoordinate(51.0, 13.0));
     QCOMPARE(byDistance.size(), 2);
