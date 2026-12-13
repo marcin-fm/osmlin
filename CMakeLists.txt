@@ -218,6 +218,7 @@ set(osmlin_shared_sources
 set(osmlin_qml_files
     qml/FirstRunDialog.qml
     qml/Main.qml
+    qml/articles/ArticleImageDelegate.qml
     qml/articles/TravelArticlePage.qml
     qml/articles/TravelGuidePage.qml
     qml/articles/WikiArticlePage.qml

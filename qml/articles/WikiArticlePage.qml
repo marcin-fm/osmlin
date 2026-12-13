@@ -136,37 +136,15 @@ Kirigami.ScrollablePage {
         }
         Repeater {
             model: page.article?.images || []
-            delegate: ColumnLayout {
+            delegate: ArticleImageDelegate {
                 required property var modelData
-                property url resolvedSource: ""
-                function refreshImage() { resolvedSource = page.guide.cachedArticleImage(modelData.source || "") }
-                Component.onCompleted: refreshImage()
-                Connections {
-                    target: page.guide
-                    function onArticleImageChanged(source) {
-                        if (source === modelData.source)
-                            refreshImage()
-                    }
-                    function onImageDownloadPolicyChanged() { refreshImage() }
-                }
-                Layout.fillWidth: true
-                Image {
-                    id: wikiImage
-                    objectName: "wikiArticleImage"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: status === Image.Ready ? Math.min(300, implicitHeight) : 0
-                    source: parent.resolvedSource
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    Accessible.name: modelData.alt || qsTr("Article image")
-                }
-                QQC.Label {
-                    objectName: "wikiImageUnavailable"
-                    visible: parent.resolvedSource.toString().length === 0 || wikiImage.status === Image.Error
-                    text: modelData.alt ? qsTr("Image unavailable: %1").arg(modelData.alt) : qsTr("Image unavailable")
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
+                guide: page.guide
+                imageData: modelData
+                imageObjectName: "wikiArticleImage"
+                unavailableObjectName: "wikiImageUnavailable"
+                genericImageName: qsTr("Article image")
+                unavailableImageText: modelData.alt ? qsTr("Image unavailable: %1").arg(modelData.alt)
+                                                    : qsTr("Image unavailable")
             }
         }
         QQC.Label {
