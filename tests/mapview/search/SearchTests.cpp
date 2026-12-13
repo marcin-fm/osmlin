@@ -47,6 +47,21 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+int firstPoiSuggestionRow(const MapSearch &search, const QString &expectedTitle)
+{
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    const auto titleRole = search.roleNames().key("placeTitle");
+    for (int row = 0; row < search.rowCount(); ++row) {
+        const auto index = search.index(row);
+        if (search.data(index, suggestionRole).toBool()
+            && search.data(index, titleRole).toString() == expectedTitle)
+            return row;
+    }
+    return -1;
+}
+}
+
 void MapViewTest::searchesPlusCodeLocalitiesInObf()
 {
     QTemporaryDir directory;
@@ -2390,17 +2405,8 @@ void MapViewTest::searchesLocalizedPoiFilters()
              (QSet<QString>{QStringLiteral("water_well"), QStringLiteral("drinking_water"),
                             QStringLiteral("watering_place")}));
     search.setQuery(QStringLiteral("Air transport"));
-    const auto airRow = [&] {
-        for (int row = 0; row < search.rowCount(); ++row) {
-            const auto index = search.index(row);
-            if (search.data(index, suggestionRole).toBool()
-                && search.data(index, titleRole).toString() == u"Air transport")
-                return row;
-        }
-        return -1;
-    };
-    QTRY_VERIFY(airRow() >= 0);
-    search.enterCategorySuggestion(airRow());
+    QTRY_VERIFY(firstPoiSuggestionRow(search, QStringLiteral("Air transport")) >= 0);
+    search.enterCategorySuggestion(firstPoiSuggestionRow(search, QStringLiteral("Air transport")));
     const auto id = QStringLiteral("poi-filter:transportation/air_transport");
     QCOMPARE(search.category(), id);
     QCOMPARE(search.categoryTitle(id), QStringLiteral("Air transport"));
@@ -2426,18 +2432,9 @@ void MapViewTest::searchesLocalizedPoiFilters()
     QSettings settings(directory.filePath(QStringLiteral("categories.ini")), QSettings::IniFormat);
     search.setSettings(settings);
     const auto available = search.categories();
-    const auto categoryRow = [&] {
-        for (int row = 0; row < search.rowCount(); ++row) {
-            const auto index = search.index(row);
-            if (search.data(index, suggestionRole).toBool()
-                && search.data(index, titleRole).toString() == u"Transport")
-                return row;
-        }
-        return -1;
-    };
     search.setQuery(QStringLiteral("Transport"));
-    QTRY_VERIFY(categoryRow() >= 0);
-    search.enterCategorySuggestion(categoryRow());
+    QTRY_VERIFY(firstPoiSuggestionRow(search, QStringLiteral("Transport")) >= 0);
+    search.enterCategorySuggestion(firstPoiSuggestionRow(search, QStringLiteral("Transport")));
     const auto categoryId = QStringLiteral("poi-category:transportation");
     QCOMPARE(search.category(), categoryId);
     QCOMPARE(search.categoryTitle(categoryId), QStringLiteral("Transport"));
@@ -2505,17 +2502,8 @@ void MapViewTest::searchesLocalizedPoiFilters()
     QCOMPARE(std::count_if(otherRows.cbegin(), otherRows.cend(), [&](const auto &entry) {
         return entry.categorySuggestion == otherId;
     }), 1);
-    const auto otherRow = [&] {
-        for (int row = 0; row < search.rowCount(); ++row) {
-            if (search.data(search.index(row), suggestionRole).toBool()
-                && search.data(search.index(row), titleRole).toString()
-                    == poiTypePhrase(QStringLiteral("user_defined_other")))
-                return row;
-        }
-        return -1;
-    };
-    QTRY_VERIFY(otherRow() >= 0);
-    search.enterCategorySuggestion(otherRow());
+    QTRY_VERIFY(firstPoiSuggestionRow(search, poiTypePhrase(QStringLiteral("user_defined_other"))) >= 0);
+    search.enterCategorySuggestion(firstPoiSuggestionRow(search, poiTypePhrase(QStringLiteral("user_defined_other"))));
     QCOMPARE(search.category(), otherId);
     const auto otherQuery = search.poiQuery(otherId);
     QVERIFY(otherQuery);
