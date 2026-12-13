@@ -125,7 +125,6 @@ private slots:
     void editsBicycleRoutingPreferencesWithTouch();
     void managesAvoidedRoadWithTouch();
     void findsNearbyRoadAndRejectsUncoveredPoint();
-    void previewsRouteWithSimulatedFixes();
     void simulatesNavigationWithTouch();
     void timedGpxSimulationUsesSeed();
     void findsSpeedAtMatchedRoadEdge();

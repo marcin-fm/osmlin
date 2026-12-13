@@ -608,6 +608,11 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-route-alarm-test PRIVATE src)
     target_link_libraries(osmlin-route-alarm-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME route-alarm COMMAND osmlin-route-alarm-test)
+    add_executable(osmlin-route-simulation-test
+        tests/routing/RouteSimulationTest.cpp src/routing/RouteSimulation.cpp)
+    target_include_directories(osmlin-route-simulation-test PRIVATE src)
+    target_link_libraries(osmlin-route-simulation-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME route-simulation COMMAND osmlin-route-simulation-test)
     add_executable(osmlin-ais-receiver-test
         tests/marine/AisReceiverTest.cpp
         src/marine/AisReceiver.cpp src/marine/AisReceiver.h
@@ -792,6 +797,7 @@ if(BUILD_TESTING)
     set_tests_properties(background-notifications PROPERTIES LABELS "integration;feature:desktop;dbus;qt-test")
     set_tests_properties(ais-decoder PROPERTIES LABELS "unit;feature:navigation")
     set_tests_properties(route-alarm navigation-zoom PROPERTIES LABELS "unit;feature:navigation;qt-test")
+    set_tests_properties(route-simulation PROPERTIES LABELS "unit;feature:routing;qt-test")
     set_tests_properties(ais-receiver PROPERTIES LABELS "integration;feature:navigation;loopback;qt-test")
     set_tests_properties(map-view PROPERTIES LABELS "gui;wayland;qt-test;launcher-unwrap")
     set_tests_properties(map-downloads PROPERTIES LABELS "integration;feature:offline-maps;loopback;qt-test")
