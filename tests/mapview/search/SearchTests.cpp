@@ -497,17 +497,38 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
 
 void MapViewTest::searchRankingStrictOrder()
 {
-    MapSearch::Result two{QStringLiteral("#2147483648"), {}, {}, 100, true};
-    MapSearch::Result ten{QStringLiteral("#10"), {}, {}, 100, true};
-    MapSearch::Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
-    MapSearch::Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    using Result = MapSearch::Result;
+    const Result two{QStringLiteral("#2"), {}, {}, 100, true};
+    const Result ten{QStringLiteral("#10"), {}, {}, 100, true};
+    const Result closer{QStringLiteral("#10"), {}, {}, 99, true};
+    Result moreWords{QStringLiteral("#10"), {}, {}, 100, true};
+    moreWords.matchedWords = 1;
+    const Result alphabetic{QStringLiteral("A2"), {}, {}, 100, true};
+    const Result overflow{QStringLiteral("#2147483648"), {}, {}, 100, true};
+    const Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    const Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    const struct { const char *name; const Result &left; const Result &right; bool expected; } cases[] = {
+        {"numeric title", two, ten, true},
+        {"numeric title reversed", ten, two, false},
+        {"closer distance", closer, two, true},
+        {"more matched words", moreWords, two, true},
+        {"alphabetic title", alphabetic, ten, true},
+        {"overflow title", overflow, ten, true},
+        {"known before unknown", ten, unknown, true},
+        {"unknown after known", unknown, ten, false},
+        {"unknown title ordering", unknown, otherUnknown, true},
+        {"unknown irreflexive", unknown, unknown, false},
+    };
+    for (const auto &test : cases)
+        QVERIFY2(test.left.comesBefore(test.right) == test.expected, test.name);
+
     QList<MapSearch::Result> ranked;
-    for (const auto &candidate : {otherUnknown, ten, unknown, two}) {
+    for (const auto &candidate : {otherUnknown, ten, unknown, overflow}) {
         const auto place = std::lower_bound(ranked.begin(), ranked.end(), candidate,
             [](const auto &a, const auto &b) { return a.comesBefore(b); });
         ranked.insert(place, candidate);
     }
-    QCOMPARE(ranked.at(0).title, two.title);
+    QCOMPARE(ranked.at(0).title, overflow.title);
     QCOMPARE(ranked.at(1).title, ten.title);
     QCOMPARE(ranked.at(2).title, unknown.title);
     QCOMPARE(ranked.at(3).title, otherUnknown.title);
@@ -550,27 +571,6 @@ void MapViewTest::searchesNamedPointsOfInterest()
         QTRY_VERIFY(!search.busy());
         QCOMPARE(search.rowCount(), 0);
     }
-    MapSearch::Result two{QStringLiteral("#2"), {}, {}, 100, true};
-    MapSearch::Result ten{QStringLiteral("#10"), {}, {}, 100, true};
-    QVERIFY(two.comesBefore(ten));
-    QVERIFY(!ten.comesBefore(two));
-    ten.distance = 99;
-    QVERIFY(ten.comesBefore(two));
-    ten.distance = 100;
-    ten.matchedWords = 1;
-    QVERIFY(ten.comesBefore(two));
-    ten.matchedWords = 0;
-    two.title = QStringLiteral("A2");
-    QVERIFY(two.comesBefore(ten));
-    two.title = QStringLiteral("#2147483648");
-    QVERIFY(two.comesBefore(ten));
-
-    MapSearch::Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
-    MapSearch::Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
-    QVERIFY(ten.comesBefore(unknown));
-    QVERIFY(!unknown.comesBefore(ten));
-    QVERIFY(unknown.comesBefore(otherUnknown));
-    QVERIFY(!unknown.comesBefore(unknown));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("en_US"))), QStringLiteral("Tourist attraction"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("fr_CA"))), QStringLiteral("Attraction touristique"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("pl_PL"))), QStringLiteral("Tourist attraction"));
