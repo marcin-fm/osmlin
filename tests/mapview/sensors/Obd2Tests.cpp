@@ -106,6 +106,11 @@ void MapViewTest::decodesObd2Readings()
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, ".126V>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.V>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12\r.6V\r>"));
+    // Whitespace around a reading is valid, but never join digits or pick
+    // one of two competing readings from a single adapter response.
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "AT RV\r1 2.6V\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.\t6V\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "ATRV\r12.6V\r13.1V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12>6V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rNO DATA\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rERROR\r>"));
