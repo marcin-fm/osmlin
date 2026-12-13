@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "imagery/StreetImageryTileFixtures.h"
 
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
@@ -26,57 +27,6 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
-
-namespace {
-
-QByteArray sampleMapillaryTile(bool withNeighbors = false, const char *sequence = "river")
-{
-    using namespace OsmAnd::VectorTile;
-    Tile tile;
-    auto *images = tile.add_layers();
-    images->set_name("image");
-    images->set_version(2);
-    images->set_extent(4096);
-    auto *picture = images->add_features();
-    picture->set_type(Tile_GeomType_POINT);
-    for (const int word : {9, 4096, 4096})
-        picture->add_geometry(word);
-    const auto tag = [images, picture](const char *name) {
-        picture->add_tags(images->keys_size());
-        picture->add_tags(images->values_size());
-        images->add_keys(name);
-        return images->add_values();
-    };
-    tag("id")->set_uint_value(9007199254740993ULL);
-    tag("sequence_id")->set_string_value(sequence);
-    tag("captured_at")->set_uint_value(1721289600000ULL);
-    tag("compass_angle")->set_double_value(112.5);
-    tag("is_pano")->set_bool_value(true);
-    if (withNeighbors) {
-        auto *neighbor = images->add_features();
-        neighbor->CopyFrom(*picture);
-        neighbor->set_tags(1, images->values_size());
-        images->add_values()->set_uint_value(42);
-        neighbor->set_tags(5, images->values_size());
-        images->add_values()->set_uint_value(1721376000000ULL);
-    }
-    auto *incomplete = images->add_features();
-    incomplete->CopyFrom(*picture);
-    incomplete->mutable_tags()->RemoveLast();
-    incomplete->mutable_tags()->RemoveLast();
-
-    auto *sequences = tile.add_layers();
-    sequences->set_name("sequence");
-    sequences->set_version(2);
-    sequences->set_extent(4096);
-    auto *line = sequences->add_features();
-    line->set_type(Tile_GeomType_LINESTRING);
-    for (const int word : {9, 0, 0, 10, 4096, 4096})
-        line->add_geometry(word);
-    return QByteArray::fromStdString(tile.SerializeAsString());
-}
-
-}
 
 void MapViewTest::navigatesLoadedImagerySequence()
 {
@@ -338,198 +288,26 @@ void MapViewTest::retriesFailedImageryTile()
     }
 }
 
-void MapViewTest::decodesMapillaryTiles()
+void MapViewTest::reloadsMapillaryCreatorAttribution()
 {
-    const auto bytes = sampleMapillaryTile();
-    OsmAnd::VectorTile::Tile malformedTile;
-    QVERIFY(malformedTile.ParseFromArray(bytes.constData(), int(bytes.size())));
-    auto *images = malformedTile.mutable_layers(0);
-    for (const double bad : {1e100, -1.5, std::numeric_limits<double>::infinity()}) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        images->add_values()->set_double_value(bad);
-    }
-    auto *oversized = images->add_features();
-    oversized->CopyFrom(images->features(0));
-    oversized->set_tags(5, images->values_size());
-    images->add_values()->set_uint_value(std::numeric_limits<quint64>::max());
-    for (const bool bad : {false, true}) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        images->add_values()->set_bool_value(bad);
-    }
-    for (const auto *bad : {"1721289600000", "not-a-timestamp"}) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        images->add_values()->set_string_value(bad);
-    }
-    auto *epoch = images->add_features();
-    epoch->CopyFrom(images->features(0));
-    epoch->set_tags(5, images->values_size());
-    images->add_values()->set_uint_value(0);
-    auto *fraction = images->add_features();
-    fraction->CopyFrom(images->features(0));
-    fraction->set_tags(5, images->values_size());
-    images->add_values()->set_double_value(1721289600000.75);
-    for (int kind = 0; kind < 3; ++kind) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        auto *value = images->add_values();
-        if (kind == 0)
-            value->set_int_value(12);
-        else if (kind == 1)
-            value->set_sint_value(13);
-        else
-            value->set_float_value(14.5f);
-    }
-    const auto checked = Mapillary::decodeTile(QByteArray::fromStdString(malformedTile.SerializeAsString()),
-                                               Mapillary::ImageZoom, 8192, 8192);
-    QVERIFY(checked);
-    QCOMPARE(checked->pictures.size(), 6);
-    QCOMPARE(checked->pictures.first().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
-    QCOMPARE(checked->pictures.at(1).capturedAt.toMSecsSinceEpoch(), 0LL);
-    QCOMPARE(checked->pictures.at(2).capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
-    QCOMPARE(checked->pictures.at(3).capturedAt.toMSecsSinceEpoch(), 12LL);
-    QCOMPARE(checked->pictures.at(4).capturedAt.toMSecsSinceEpoch(), 13LL);
-    QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
-    OsmAnd::VectorTile::Tile headingTile;
-    QVERIFY(headingTile.ParseFromArray(bytes.constData(), int(bytes.size())));
-    auto *headingImages = headingTile.mutable_layers(0);
-    for (int kind = 0; kind < 9; ++kind) {
-        auto *feature = headingImages->add_features();
-        feature->CopyFrom(headingImages->features(0));
-        feature->set_tags(7, headingImages->values_size());
-        auto *value = headingImages->add_values();
-        switch (kind) {
-        case 0: value->set_string_value("45"); break;
-        case 1: value->set_bool_value(true); break;
-        case 2: value->set_int_value(0); break;
-        case 3: value->set_sint_value(-15); break;
-        case 4: value->set_uint_value(270); break;
-        case 5: value->set_float_value(12.5); break;
-        case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
-        case 7: value->set_string_value("invalid"); break;
-        case 8: value->set_double_value(std::numeric_limits<double>::quiet_NaN()); break;
-        }
-    }
-    auto *withoutHeading = headingImages->add_features();
-    withoutHeading->CopyFrom(headingImages->features(0));
-    withoutHeading->set_tags(6, withoutHeading->tags(8));
-    withoutHeading->set_tags(7, withoutHeading->tags(9));
-    withoutHeading->mutable_tags()->RemoveLast();
-    withoutHeading->mutable_tags()->RemoveLast();
-    const auto headings = Mapillary::decodeTile(QByteArray::fromStdString(headingTile.SerializeAsString()),
-                                               Mapillary::ImageZoom, 8192, 8192);
-    QVERIFY(headings);
-    QCOMPARE(headings->pictures.size(), 5);
-    QCOMPARE(headings->sequences.size(), 1);
-    QCOMPARE(headings->pictures.at(1).heading, std::optional<double>(0));
-    QCOMPARE(headings->pictures.at(2).heading, std::optional<double>(-15));
-    QCOMPARE(headings->pictures.at(3).heading, std::optional<double>(270));
-    QCOMPARE(headings->pictures.at(4).heading, std::optional<double>(12.5));
-    OsmAnd::VectorTile::Tile sequenceTile;
-    QVERIFY(sequenceTile.ParseFromArray(bytes.constData(), int(bytes.size())));
-    auto *sequenceImages = sequenceTile.mutable_layers(0);
-    for (int kind = 0; kind < 4; ++kind) {
-        auto *feature = sequenceImages->add_features();
-        feature->CopyFrom(sequenceImages->features(0));
-        feature->set_tags(3, sequenceImages->values_size());
-        auto *value = sequenceImages->add_values();
-        switch (kind) {
-        case 0: value->set_uint_value(42); break;
-        case 1: value->set_bool_value(true); break;
-        case 2: value->set_string_value(""); break;
-        case 3: value->set_string_value("another"); break;
-        }
-    }
-    auto *withoutSequence = sequenceImages->add_features();
-    withoutSequence->CopyFrom(sequenceImages->features(0));
-    for (int i = 2; i + 2 < withoutSequence->tags_size(); ++i)
-        withoutSequence->set_tags(i, withoutSequence->tags(i + 2));
-    withoutSequence->mutable_tags()->RemoveLast();
-    withoutSequence->mutable_tags()->RemoveLast();
-    const auto sequenceTypes = Mapillary::decodeTile(QByteArray::fromStdString(sequenceTile.SerializeAsString()),
-                                                    Mapillary::ImageZoom, 8192, 8192);
-    QVERIFY(sequenceTypes);
-    QCOMPARE(sequenceTypes->pictures.size(), 4);
-    QCOMPARE(sequenceTypes->pictures.at(0).sequenceId, QStringLiteral("river"));
-    QVERIFY(sequenceTypes->pictures.at(1).sequenceId.isEmpty());
-    QCOMPARE(sequenceTypes->pictures.at(2).sequenceId, QStringLiteral("another"));
-    QVERIFY(sequenceTypes->pictures.at(3).sequenceId.isEmpty());
-    QCOMPARE(sequenceTypes->sequences.size(), 1);
-    const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
-    QVERIFY(overview);
-    QCOMPARE(overview->pictures.size(), 0);
-    QCOMPARE(overview->sequences.size(), 1);
-    QCOMPARE(overview->sequences.first().path.size(), 2);
-
-    const auto detail = Mapillary::decodeTile(bytes, Mapillary::ImageZoom, 8192, 8192);
-    QVERIFY(detail);
-    QCOMPARE(detail->pictures.size(), 1);
-    QCOMPARE(detail->sequences.size(), 1);
-    const auto &picture = detail->pictures.first();
-    QCOMPARE(picture.id, QStringLiteral("9007199254740993"));
-    QCOMPARE(picture.sequenceId, QStringLiteral("river"));
-    QCOMPARE(picture.capturedAt.date(), QDate(2024, 7, 18));
-    QCOMPARE(picture.heading, std::optional<double>(112.5));
-    QVERIFY(picture.panorama);
-    QVERIFY(picture.accountId.isEmpty());
-    QCOMPARE(picture.coordinate, detail->sequences.first().path.last());
-
-    Mapillary::Filters filters{QDate(2024, 7, 18), QDate(2024, 7, 18), true};
-    QVERIFY(filters.accepts(picture));
-    auto flat = picture;
-    flat.panorama = false;
-    QVERIFY(!filters.accepts(flat));
-    filters.panoramaOnly = false;
-    QVERIFY(filters.accepts(flat));
-    filters.through = QDate(2024, 7, 17);
-    QVERIFY(!filters.accepts(picture));
-    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageDisplayZoom, 8192, 8192));
-    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageZoom, -1, 8192));
-    QVERIFY(!Mapillary::decodeTile(bytes.chopped(1), Mapillary::ImageZoom, 8192, 8192));
-
     OsmAnd::VectorTile::Tile creators;
-    QVERIFY(creators.ParseFromArray(bytes.constData(), int(bytes.size())));
-    auto addOrganization = [](OsmAnd::VectorTile::Tile_Layer *layer) {
+    QVERIFY(creators.ParseFromString(sampleMapillaryTile().toStdString()));
+    auto *creatorImages = creators.mutable_layers(0);
+    auto *creatorSequences = creators.mutable_layers(1);
+    for (auto *layer : {creatorImages, creatorSequences}) {
         auto *feature = layer->mutable_features(0);
         feature->add_tags(layer->keys_size());
         feature->add_tags(layer->values_size());
         layer->add_keys("organization_id");
         layer->add_values()->set_uint_value(777);
-    };
-    auto addCreator = [](OsmAnd::VectorTile::Tile_Layer *layer) {
-        auto *feature = layer->add_features();
-        feature->CopyFrom(layer->features(0));
         feature->add_tags(layer->keys_size());
         feature->add_tags(layer->values_size());
         layer->add_keys("creator_id");
-        return layer->add_values();
-    };
-    auto *creatorImages = creators.mutable_layers(0);
-    auto *creatorSequences = creators.mutable_layers(1);
-    addOrganization(creatorImages);
-    addOrganization(creatorSequences);
-    addCreator(creatorImages)->set_uint_value(9007199254740993ULL);
-    addCreator(creatorSequences)->set_string_value("42");
-    const auto attributed = Mapillary::decodeTile(
-        QByteArray::fromStdString(creators.SerializeAsString()), Mapillary::ImageZoom, 8192, 8192);
-    QVERIFY(attributed);
-    QCOMPARE(attributed->pictures.size(), 2);
-    QCOMPARE(attributed->sequences.size(), 2);
-    QVERIFY(attributed->pictures.at(0).accountId.isEmpty());
-    QVERIFY(attributed->sequences.at(0).accountId.isEmpty());
-    QCOMPARE(attributed->pictures.at(1).accountId, QStringLiteral("9007199254740993"));
-    QCOMPARE(attributed->sequences.at(1).accountId, QStringLiteral("42"));
-
-    // Both decoder features share an ID; the map layer deduplicates them.
-    // Keep only the attributed feature in each layer for the reload check.
-    creators.mutable_layers(0)->mutable_features()->DeleteSubrange(0, 1);
-    creators.mutable_layers(1)->mutable_features()->DeleteSubrange(0, 1);
+        if (layer == creatorImages)
+            layer->add_values()->set_uint_value(9007199254740993ULL);
+        else
+            layer->add_values()->set_string_value("42");
+    }
     StreetImageryTileServer creatorServer(QByteArray::fromStdString(creators.SerializeAsString()),
                                           QStringLiteral("/tiles/"));
     QVERIFY(creatorServer.listen(QHostAddress::LocalHost));
@@ -554,8 +332,6 @@ void MapViewTest::decodesMapillaryTiles()
     QCOMPARE(creatorLayer.features().sequences.size(), 1);
     QCOMPARE(creatorLayer.features().sequences.first().accountId, QStringLiteral("42"));
 
-    const auto panoramax = Panoramax::decodeTile(bytes, Panoramax::PictureZoom, 8192, 8192);
-    QVERIFY(panoramax && panoramax->pictures.isEmpty() && panoramax->sequences.isEmpty());
 }
 
 void MapViewTest::loadsMapillaryWithFilters()

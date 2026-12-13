@@ -519,6 +519,17 @@ if(BUILD_TESTING)
     add_test(NAME poi-filter-rules COMMAND osmlin-poi-filter-test)
     set_tests_properties(poi-filter-rules PROPERTIES LABELS "unit;feature:search;qt-test")
 
+    add_executable(osmlin-imagery-tile-test
+        tests/imagery/StreetImageryTileTest.cpp
+        tests/imagery/StreetImageryTileFixtures.cpp
+        src/imagery/StreetImageryTile.cpp
+        "${OSMAND_ROOT}/core-legacy/native/src/proto/vector_tile.pb.cc")
+    target_include_directories(osmlin-imagery-tile-test PRIVATE src tests
+        "${OSMAND_ROOT}/core-legacy/native/src")
+    target_link_libraries(osmlin-imagery-tile-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test protobuf_static)
+    add_test(NAME imagery-tile COMMAND osmlin-imagery-tile-test)
+    set_tests_properties(imagery-tile PROPERTIES LABELS "unit;feature:imagery;qt-test")
+
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp
@@ -632,6 +643,7 @@ if(BUILD_TESTING)
         tests/mapview/media/MediaNotesTests.cpp
         tests/mapview/imagery/PanoramaxTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
+        tests/imagery/StreetImageryTileFixtures.cpp
         tests/mapview/routing/NavigationInfoTests.cpp
         tests/mapview/sensors/HeartRateSensorTests.cpp
         tests/mapview/sensors/Obd2Tests.cpp

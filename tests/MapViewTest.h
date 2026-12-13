@@ -488,8 +488,8 @@ private slots:
     void managesMediaNotes();
     void migratesMediaLibrary();
     void selectsMediaStorageWithTouch();
-    void decodesPanoramaxTiles();
-    void decodesMapillaryTiles();
+    void formatsPanoramaxViewerUrl();
+    void reloadsMapillaryCreatorAttribution();
     void loadsMapillaryWithFilters();
     void persistsMapillaryProviderAcrossPluginRestart();
     void navigatesLoadedImagerySequence();
