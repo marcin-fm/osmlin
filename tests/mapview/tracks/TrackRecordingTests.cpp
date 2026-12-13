@@ -133,6 +133,16 @@ void MapViewTest::recordsStaleProviderCallbacks()
     emit source->positionUpdated(fix);
     QCOMPARE(recorder.pointCount(), 4);
     QCOMPARE(processed.size(), 1);
+
+    location.clearLostFix();
+    QVERIFY(!location.fix().isValid());
+    emit source->positionUpdated(fix); // Lost-fix recovery rejects the last device timestamp.
+    QCOMPARE(recorder.pointCount(), 4);
+    fix.setTimestamp(now.addSecs(2));
+    emit source->positionUpdated(fix); // A newer provider callback resumes recording.
+    QCOMPARE(recorder.pointCount(), 5);
+    QCOMPARE(recorder.recordedPositions().last(), fix);
+    QCOMPARE(processed.size(), 2);
 }
 
 void MapViewTest::filtersRecordingMotionThreshold()
