@@ -193,6 +193,50 @@ void MapViewTest::importsAndroidProfiles()
     QCOMPARE(reloaded.startup(), QStringLiteral("default"));
 }
 
+void MapViewTest::preservesConflictingProfileCopiesAfterReopen()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("car.osf"));
+    const auto ini = directory.filePath(QStringLiteral("profiles.ini"));
+    {
+        QSettings settings(ini, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        profiles.setStartup(QStringLiteral("car"));
+        profiles.setActive(QStringLiteral("car"));
+        profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+        for (const auto &unit : {QByteArray("MILES_AND_FEET"), QByteArray("MILES_AND_YARDS")}) {
+            const auto manifest = QByteArray(R"({"version":3,"items":[{"type":"PROFILE","file":"car.json",
+                "appMode":{"stringKey":"car"},"prefs":{"default_metric_system":")") + unit + R"("}}]})";
+            QVERIFY(writeFile(path, archiveBytes({
+                {"items.json", manifest},
+                {"car.json", R"({"default_metric_system":"KILOMETERS_AND_METERS","future":{"nested":true}})"}
+            })));
+            QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(path)).isEmpty());
+        }
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    QSettings settings(ini, QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.active(), QStringLiteral("car"));
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    for (const auto &id : {QStringLiteral("car_1"), QStringLiteral("car_2")}) {
+        profiles.setActive(id);
+        QCOMPARE(profiles.active(), id);
+        QCOMPARE(profiles.distanceUnit(), id == QStringLiteral("car_1") ? UnitFormatter::MilesFeet : UnitFormatter::MilesYards);
+        const auto output = directory.filePath(id + QStringLiteral(".osf"));
+        QVERIFY(profiles.exportProfile(QUrl::fromLocalFile(output)).isEmpty());
+        const auto copy = ProfileArchive::read(output);
+        QVERIFY(copy && copy->size() == 1);
+        QCOMPARE(copy->first().id, id);
+        QCOMPARE(copy->first().preferences.value("default_metric_system").toString(),
+                 id == QStringLiteral("car_1") ? QStringLiteral("MILES_AND_FEET") : QStringLiteral("MILES_AND_YARDS"));
+        QVERIFY(copy->first().preferences.value("future").toObject().value("nested").toBool());
+    }
+}
+
 void MapViewTest::rejectsInvalidProfileArchives()
 {
     using namespace MapDownloadFixtures;

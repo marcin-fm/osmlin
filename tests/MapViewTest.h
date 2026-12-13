@@ -597,6 +597,7 @@ private slots:
     void overlayQuickActionsWithTouch();
     void quickMapActions();
     void importsAndroidProfiles();
+    void preservesConflictingProfileCopiesAfterReopen();
     void rejectsInvalidProfileArchives();
     void suggestsActiveProfileExportFilename();
     void opensProfileImportWithTouch();
