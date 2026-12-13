@@ -40,7 +40,66 @@ private slots:
     void rejectsReplacedStorageRootsAfterReopen();
     void rejectedSameNameKeepsSelectedAfterReopen_data();
     void rejectedSameNameKeepsSelectedAfterReopen();
+    void escapedLocalUrlRoundTrip_data();
+    void escapedLocalUrlRoundTrip();
 };
+
+void StorageLocationTest::escapedLocalUrlRoundTrip_data()
+{
+    QTest::addColumn<bool>("media");
+    QTest::newRow("data") << false;
+    QTest::newRow("media") << true;
+}
+
+void StorageLocationTest::escapedLocalUrlRoundTrip()
+{
+    QFETCH(bool, media);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString source = root.filePath("data");
+    const QString destination = root.filePath(QString::fromUtf8("portal dir # % \xc3\xa9"));
+    QVERIFY(QDir().mkpath(source + "/avnotes"));
+    QVERIFY(QDir().mkpath(destination));
+    QFile marker(source + (media ? "/avnotes/item" : "/item"));
+    QVERIFY(marker.open(QIODevice::WriteOnly));
+    QCOMPARE(marker.write("saved"), qint64(5));
+    marker.close();
+    const QUrl original = QUrl::fromLocalFile(destination);
+    const QByteArray encoded = original.toEncoded();
+    QVERIFY(encoded.contains("%23"));
+    QVERIFY(encoded.contains("%25"));
+    QVERIFY(encoded.contains("%C3%A9"));
+    const QUrl returned = QUrl::fromEncoded(encoded);
+    QCOMPARE(returned.toLocalFile(), destination);
+    const QString settingsPath = root.filePath("settings.ini");
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation location(settings, source);
+        QVERIFY2(location.schedule(returned, media), qPrintable(location.error()));
+        QCOMPARE(settings.value("storage/pendingParent").toString(), QFileInfo(destination).canonicalFilePath());
+        QCOMPARE(settings.value("storage/pendingMedia").toBool(), media);
+    }
+    QString migrated;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation location(settings, source);
+        QVERIFY(location.pending());
+        QCOMPARE(settings.value("storage/pendingParent").toString(), QFileInfo(destination).canonicalFilePath());
+        QCOMPARE(settings.value("storage/pendingMedia").toBool(), media);
+        QVERIFY2(location.migrate(), qPrintable(location.error()));
+        migrated = media ? location.mediaPath() : location.dataPath();
+        QCOMPARE(QFileInfo(migrated).dir().canonicalPath(), QFileInfo(destination).canonicalFilePath());
+        QVERIFY(!location.pending());
+    }
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    StorageLocation restored(settings, source);
+    QCOMPARE(media ? restored.mediaPath() : restored.dataPath(), migrated);
+    QVERIFY(restored.available());
+    QVERIFY(!restored.pending());
+    QFile copied(migrated + "/item");
+    QVERIFY(copied.open(QIODevice::ReadOnly));
+    QCOMPARE(copied.readAll(), QByteArray("saved"));
+}
 
 void StorageLocationTest::rejectedSameNameKeepsSelectedAfterReopen_data()
 {
