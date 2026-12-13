@@ -1528,8 +1528,11 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(reverse && reverse->isVisible());
     tap(sceneCenter(reverse));
     QTRY_COMPARE(planner->points(), (QList<QPointF>{expectedPath.last(), expectedPath.first()}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     auto *clear = sceneItem(window->contentItem(), QStringLiteral("clearRoute"));
     QVERIFY(clear && clear->isVisible());
+    revealControl(clear);
+    QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(clear));
     QTRY_COMPARE(planner->state(), RoutePlanner::Idle);
     QVERIFY(!planner->followingTrack());

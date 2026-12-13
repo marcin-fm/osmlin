@@ -51,6 +51,7 @@ QQC.Pane {
     property bool opened: false
     property bool detailsExpanded: false
     property bool fullDetails: false
+    readonly property alias actionsSheetVisible: actionsSheet.visible
     readonly property bool partialDetails: compactLayout && detailsExpanded && !fullDetails
     readonly property bool fullDetailsVisible: detailsExpanded && !partialDetails
     property bool coordinatesExpanded: false

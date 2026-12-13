@@ -3592,9 +3592,17 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
 
     const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
     QVERIFY(eiffel.isLocalFile());
+    auto *searchPage = item("searchPage");
+    QVERIFY(searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested"));
+    QTRY_VERIFY(!item("searchPage") || !item("searchPage")->isVisible());
     const QList<QUrl> parisMaps{testMap(), eiffel};
     map->restoreMaps(parisMaps, {2.2945, 48.8584}, 16);
     QTRY_COMPARE(map->openedMaps(), parisMaps);
+    QTRY_VERIFY(QLineF(map->center(), QPointF(2.2945, 48.8584)).length() < 0.001);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(item("searchPage") && item("searchPage")->isVisible());
+    tap("searchCategories");
     const auto eiffelFilter = map->search()->saveCustomFilter({}, QStringLiteral("Eiffel lookup"), {},
         {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
     QVERIFY(!eiffelFilter.isEmpty());

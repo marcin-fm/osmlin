@@ -518,6 +518,15 @@ private slots:
     void recordsSyntheticAudioNoteWithTouch();
     void opensPhotoCaptureWithoutCamera();
     void opensVideoCaptureWithoutCamera();
+    void placeActionsTransitionControl_data();
+    void placeActionsTransitionControl();
+    void placeActionsHeldGesture_data();
+    void placeActionsHeldGesture();
+    void placeActionsPartialRelease_data();
+    void placeActionsPartialRelease();
+    void placeActionsFreshSheetPinch();
+    void placeActionsTouchCancel();
+    void placeActionsDragPinchHandoff();
     void announcesNavigationInformation();
     void vibratesWhenLeavingAccessibleHeading();
     void opensNavigationInformationWithTouch();

@@ -602,10 +602,13 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     tap(item("startGuidance"));
     QTRY_VERIFY(!planner->guiding());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    revealControl(item("routeOptions"));
+    QVERIFY(!window->grabWindow().isNull());
     tap(item("routeOptions"));
     continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("alwaysShowSpeedLimitOption") && item("alwaysShowSpeedLimitOption")->isVisible());
     waitForLayers(window);
+    revealControl(item("alwaysShowSpeedLimitOption"));
     tap(item("alwaysShowSpeedLimitOption"));
     QTRY_VERIFY(planner->alwaysShowSpeedLimit());
     auto *page = item("routeOptionsPage");

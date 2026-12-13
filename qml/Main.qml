@@ -1434,7 +1434,7 @@ Kirigami.ApplicationWindow {
         handleOpenIcon.name: ""
         handleOpenIcon.source: Qt.resolvedUrl(header.darkTheme ? "drawer-close-dark.svg" : "drawer-close-light.svg")
         handleClosedIcon.name: ""
-        handleClosedIcon.source: Qt.resolvedUrl(Kirigami.Theme.backgroundColor.hslLightness < 0.5
+        handleClosedIcon.source: Qt.resolvedUrl(root.palette.window.hslLightness < 0.5
                                                 ? "menu-dark.svg" : "menu.svg")
         readonly property var compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
@@ -5337,8 +5337,25 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             property double touchStarted: 0
             property bool hadTwoTouches: false
             property bool twoFingerTapCanceled: false
+            property bool placeGestureBlocked: false
+            property bool mapGestureBegun: false
             property point rulerFirst
             property point rulerSecond
+
+            function updatePlaceGestureBlock() {
+                if (placePanel.actionsSheetVisible
+                        && (drag.active || pinch.active || firstTouch.active || secondTouch.active)) {
+                    placeGestureBlocked = true
+                    twoFingerTapCanceled = true
+                } else if (!drag.active && !pinch.active && !firstTouch.active && !secondTouch.active) {
+                    placeGestureBlocked = false
+                }
+            }
+
+            Connections {
+                target: placePanel
+                function onActionsSheetVisibleChanged() { map.updatePlaceGestureBlock() }
+            }
 
             function updateTapGesture() {
                 if (firstTouch.active && secondTouch.active)
@@ -5358,11 +5375,12 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             }
 
             function touchActivityChanged() {
+                updatePlaceGestureBlock()
                 if (firstTouch.active || secondTouch.active) {
                     if (!touchStarted) {
                         touchStarted = Date.now()
                         hadTwoTouches = false
-                        twoFingerTapCanceled = false
+                        twoFingerTapCanceled = placeGestureBlocked
                     }
                     updateTapGesture()
                     return
@@ -5472,17 +5490,22 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
             DragHandler {
                 id: drag
-                enabled: !root.globalDrawer.opened && !measurementPanel.editPointsOpen
+                objectName: "testMapDragHandler"
+                enabled: !root.globalDrawer.opened && !measurementPanel.editPointsOpen && !placePanel.actionsSheetVisible
 
                 target: null
                 onActiveChanged: {
-                    if (active && !pinch.active)
+                    map.updatePlaceGestureBlock()
+                    if (active && !pinch.active && !map.placeGestureBlocked) {
                         map.beginGesture(centroid.pressPosition)
-                    else if (!pinch.active)
+                        map.mapGestureBegun = true
+                    } else if (!active && !pinch.active && map.mapGestureBegun) {
                         map.endGesture()
+                        map.mapGestureBegun = false
+                    }
                 }
                 onActiveTranslationChanged: {
-                    if (active && !pinch.active && !(firstTouch.active && secondTouch.active))
+                    if (active && !map.placeGestureBlocked && !pinch.active && !(firstTouch.active && secondTouch.active))
                         map.moveGesture(centroid.position)
                 }
             }
@@ -5513,10 +5536,11 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
             PinchHandler {
                 id: pinch
+                objectName: "testMapPinchHandler"
 
                 target: null
                 function updateTouchGesture() {
-                    if (!active || !firstTouch.active || !secondTouch.active)
+                    if (!active || map.placeGestureBlocked || !firstTouch.active || !secondTouch.active)
                         return
                     const first = firstTouch.point.position
                     const second = secondTouch.point.position
@@ -5530,14 +5554,20 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 }
 
                 onActiveChanged: {
+                    map.updatePlaceGestureBlock()
                     if (active) {
                         map.twoFingerTapCanceled = true
-                        map.beginGesture(centroid.position, false)
-                    } else
+                        if (!map.placeGestureBlocked) {
+                            map.beginGesture(centroid.position, false)
+                            map.mapGestureBegun = true
+                        }
+                    } else if (map.mapGestureBegun) {
                         map.endGesture()
+                        map.mapGestureBegun = false
+                    }
                 }
                 onUpdated: {
-                    if (!active)
+                    if (!active || map.placeGestureBlocked)
                         return
                     if (!firstTouch.active && !secondTouch.active)
                         map.moveGesture(centroid.position, Math.max(-4, Math.min(4, 1.5 * Math.log2(activeScale))),

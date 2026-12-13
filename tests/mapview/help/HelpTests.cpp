@@ -144,6 +144,7 @@ void MapViewTest::drawerInterceptsMapTouch()
     const auto swipe = [&] {
         QTest::touchEvent(window, touch).press(0, start, window);
         QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+        QTest::qWait(30);
         QTest::touchEvent(window, touch).move(0, end, window);
         QTest::touchEvent(window, touch).release(0, end, window);
     };
@@ -159,6 +160,7 @@ void MapViewTest::drawerInterceptsMapTouch()
     QCOMPARE(map->center(), before);
     QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
     QTRY_VERIFY(!drawer->property("visible").toBool());
+    QVERIFY(!window->grabWindow().isNull());
     swipe();
     QTRY_VERIFY(map->center() != before);
     saveScreenshot(window, QStringLiteral("drawer-touch-closed.png"));
