@@ -657,4 +657,16 @@ void MapViewTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("helpError")->isVisible());
     QVERIFY(item("helpPage")->property("indexCached").toBool());
     QVERIFY(item("helpTopic0")->isVisible());
+
+    // Return to the root and exercise an action in the catalog footer.
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    auto *reportIssue = item("helpReportIssue");
+    QTRY_VERIFY(reportIssue && reportIssue->isVisible());
+    revealControl(reportIssue);
+    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(reportIssue)));
+    tap(sceneCenter(reportIssue));
+    auto *externalDialog = window->findChild<QObject *>(QStringLiteral("helpExternalDialog"));
+    QTRY_VERIFY(externalDialog && externalDialog->property("visible").toBool());
+    QCOMPARE(item("helpPage")->property("pendingExternal").toString(),
+             QStringLiteral("https://github.com/osmandapp/OsmAnd/issues"));
 }

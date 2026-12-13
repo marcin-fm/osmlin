@@ -5,7 +5,7 @@ const path = require("node:path")
 const vm = require("node:vm")
 const catalog = {}
 vm.createContext(catalog)
-const source = fs.readFileSync(path.join(__dirname, "../../qml/help/HelpCatalog.js"), "utf8")
+const source = fs.readFileSync(path.join(__dirname, "HelpCatalog.js"), "utf8")
 vm.runInContext(source.replace(/^\.pragma library\s*/, ""), catalog)
 
 const roots = catalog.parse({ articles: [

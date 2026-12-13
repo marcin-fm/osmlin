@@ -182,6 +182,7 @@ Kirigami.ScrollablePage {
     }
     QQC.Dialog {
         id: externalDialog
+        objectName: "helpExternalDialog"
         title: qsTr("Open external link?")
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.No
         modal: true
@@ -262,33 +263,16 @@ Kirigami.ScrollablePage {
             text: modelData.title + (modelData.children.length ? " ›" : "")
             onClicked: page.openItem(modelData)
         }
-        footer: ColumnLayout {
+        footer: HelpCatalogFooter {
             width: list.width
             visible: !page.readerUrl && !page.path.length && !query.text.length
-            Kirigami.Heading { text: qsTr("Contact us"); level: 2 }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: qsTr("Contact support"); onClicked: {
+            chats: page.chats
+            onSupportRequested: {
                 if (!Qt.openUrlExternally(page.help.supportEmail()))
                     page.errorMessage = qsTr("Could not open your email application.")
-            } }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: qsTr("GitHub discussions"); onClicked: page.external("https://github.com/osmandapp/OsmAnd/discussions") }
-            Repeater {
-                model: page.chats
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    text: modelData.title
-                    onClicked: page.external(modelData.url)
-                }
             }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: "X"; onClicked: page.external("https://x.com/osmandapp") }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: "Reddit"; onClicked: page.external("https://www.reddit.com/r/OsmAnd") }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: "Facebook"; onClicked: page.external("https://www.facebook.com/osmandapp") }
-            Kirigami.Heading { text: qsTr("Report an issue"); level: 2 }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: qsTr("Open issue on GitHub"); onClicked: page.external("https://github.com/osmandapp/OsmAnd/issues") }
-            Kirigami.Heading { text: qsTr("About OsmAnd"); level: 2 }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: qsTr("About OsmAnd"); onClicked: page.readArticle("https://docs.osmand.net/help-online/about", text, false) }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: qsTr("What's new"); onClicked: page.readArticle("https://docs.osmand.net/docs/versions/future-android", text, false) }
-            QQC.ItemDelegate { Layout.fillWidth: true; text: qsTr("Free versions"); onClicked: page.readArticle("https://docs.osmand.net/docs/versions/free-versions", text, false) }
+            onExternalRequested: url => page.external(url)
+            onArticleRequested: (url, title) => page.readArticle(url, title, false)
         }
     }
 }

@@ -32,8 +32,10 @@ set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 add_library(osmlin-astronomy-engine STATIC third_party/astronomy-engine/astronomy.c)
 target_include_directories(osmlin-astronomy-engine PUBLIC third_party/astronomy-engine)
 
+include(features/help/HelpSources.cmake)
+
 set(osmlin_shared_sources
-    src/help/HelpContent.cpp src/help/HelpContent.h
+    ${help_sources}
     src/storage/StorageLocation.cpp src/storage/StorageLocation.h
     src/storage/StorageCopy.cpp src/storage/StorageCopy.h
     src/astronomy/Astronomy.cpp src/astronomy/Astronomy.h
@@ -224,7 +226,7 @@ set(osmlin_qml_files
     qml/editing/OsmNotesPage.qml
     qml/editing/OsmPoiEditor.qml
     qml/editing/OsmPoiEditsPage.qml
-    qml/help/HelpPage.qml
+    ${help_qml_files}
     qml/imagery/MapillarySettingsDialog.qml
     qml/imagery/PanoramaxPictureDialog.qml
     qml/map/ConfigureMapPage.qml
@@ -284,7 +286,7 @@ set(osmlin_qml_files
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/WidgetsPage.qml
 )
-set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg qml/settings/units-angle.svg
+set(osmlin_qml_resources ${help_qml_resources} qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg qml/settings/units-angle.svg
     qml/settings/screen-control.svg
     qml/routing/route-start-flag.svg qml/routing/route-destination-flag.svg qml/routing/route-reverse.svg
     qml/weather/contour-temperature.svg qml/weather/contour-precipitation.svg qml/weather/contour-wind.svg
@@ -385,7 +387,7 @@ qt_add_translations(osmlin
     TS_FILES translations/osmlin_fr.ts translations/osmlin_de.ts translations/osmlin_ar.ts
     RESOURCE_PREFIX "/i18n"
 )
-target_include_directories(osmlin PRIVATE src)
+target_include_directories(osmlin PRIVATE src features)
 set(map_styles_dir "${OSMAND_ROOT}/resources/rendering_styles")
 set(map_styles
     contourlines.addon.render.xml
@@ -479,8 +481,8 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-launch-file-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME launch-file COMMAND osmlin-launch-file-test)
 
-    add_executable(osmlin-help-test tests/help/HelpContentTest.cpp src/help/HelpContent.cpp src/help/HelpContent.h)
-    target_include_directories(osmlin-help-test PRIVATE src)
+    add_executable(osmlin-help-test ${help_test_sources} ${help_sources})
+    target_include_directories(osmlin-help-test PRIVATE src features)
     target_link_libraries(osmlin-help-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
     add_test(NAME help-content COMMAND osmlin-help-test)
 
@@ -495,7 +497,7 @@ if(BUILD_TESTING)
     add_test(NAME flatpak-renderer COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/desktop/flatpak_renderer_test.py")
     add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
-        "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
+        "${PROJECT_SOURCE_DIR}/features/help/HelpCatalogTest.js")
     add_test(NAME live-update-cli COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/offline-maps/live_update_cli_fixture.py" $<TARGET_FILE:osmlin>)
     add_test(NAME startup-backup-recovery COMMAND Python3::Interpreter
@@ -657,7 +659,7 @@ if(BUILD_TESTING)
     )
     qt_add_resources(osmlin-map-test test_ui PREFIX "/qt/qml/Osmlin"
         FILES ${osmlin_qml_files} ${osmlin_qml_resources})
-    target_include_directories(osmlin-map-test PRIVATE src tests)
+    target_include_directories(osmlin-map-test PRIVATE src features tests)
     qt_add_resources(osmlin-map-test map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
     qt_add_resources(osmlin-map-test poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
     qt_add_resources(osmlin-map-test direction_sounds PREFIX "/direction-sounds"
