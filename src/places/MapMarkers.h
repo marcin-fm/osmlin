@@ -91,7 +91,7 @@ signals:
     void sideMarkersChanged();
 
 private:
-    enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup };
+    enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup, CreatedAt };
     using TrackGroups = QMap<QString, QStringList>;
 
     bool save(QList<Marker> markers);

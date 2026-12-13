@@ -122,9 +122,13 @@ void MapViewTest::storesMapMarkers()
     const auto path = directory.filePath(QStringLiteral("markers.json"));
     MapMarkers markers(path);
     QAbstractItemModelTester tester(&markers, QAbstractItemModelTester::FailureReportingMode::QtTest);
+    const int createdRole = markers.roleNames().key("markerCreatedAt", -1);
+    QVERIFY(createdRole >= Qt::UserRole);
     QVERIFY(!markers.add(QStringLiteral("Invalid"), {181, 30}));
     QCOMPARE(markers.rowCount(), 0);
     QVERIFY(markers.add(QStringLiteral("First"), {24, 56}));
+    const auto createdAt = markers.data(markers.index(0), createdRole).toLongLong();
+    QVERIFY(createdAt > 0);
     QVERIFY(markers.add(QStringLiteral("Second"), {25, 57}));
     QCOMPARE(markers.activeMarkers().constFirst().name, QStringLiteral("Second"));
     QCOMPARE(markers.activeMarkers().constFirst().color, 1);
@@ -145,6 +149,7 @@ void MapViewTest::storesMapMarkers()
     MapMarkers restored(path);
     QCOMPARE(restored.activeMarkers(), markers.activeMarkers());
     QCOMPARE(restored.rowCount(), 2);
+    QCOMPARE(restored.data(restored.index(1), createdRole).toLongLong(), createdAt);
     const auto activeBefore = restored.activeMarkers();
     QVERIFY(restored.moveActiveToHistory());
     QVERIFY(restored.canUndoMoveToHistory());
@@ -170,6 +175,17 @@ void MapViewTest::storesMapMarkers()
     QCOMPARE(restored.rowCount(), 0);
 
     QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    const QByteArray legacy = R"([{"name":"Legacy","longitude":24,"latitude":56,"color":0}])";
+    QCOMPARE(file.write(legacy), legacy.size());
+    file.close();
+    MapMarkers legacyMarkers(path);
+    QCOMPARE(legacyMarkers.rowCount(), 1);
+    QCOMPARE(legacyMarkers.data(legacyMarkers.index(0), createdRole).toLongLong(), qint64(0));
+    QVERIFY(legacyMarkers.setPassed(0, true));
+    MapMarkers legacyReopened(path);
+    QCOMPARE(legacyReopened.data(legacyReopened.index(0), createdRole).toLongLong(), qint64(0));
+
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write("{invalid"), 8);
     file.close();
@@ -548,12 +564,19 @@ void MapViewTest::synchronizesFavoriteMarkers()
     QVERIFY(renameMarkers.setFavoriteGroupEnabled(group, true));
     QVERIFY(renameMarkers.add(QStringLiteral("Top"), {24.2, 56.9}));
     const auto beforeRename = renameMarkers.activeMarkers();
+    const auto createdRole = renameMarkers.roleNames().key("markerCreatedAt", -1);
+    QVERIFY(createdRole >= Qt::UserRole);
+    const auto linkedCreatedAt = renameMarkers.data(renameMarkers.index(1), createdRole).toLongLong();
+    QVERIFY(linkedCreatedAt > 0);
+    QCOMPARE(linkedCreatedAt, beforeRename.at(1).createdAt);
     QVERIFY(renameFavorites.editGroup(group, newGroup, QStringLiteral("#e6a530"), true, false));
     QCOMPARE(renameMarkers.activeMarkers().size(), 2);
     QCOMPARE(renameMarkers.activeMarkers().at(1).name, first);
     QCOMPARE(renameMarkers.activeMarkers().at(1).color, beforeRename.at(1).color);
+    QCOMPARE(renameMarkers.data(renameMarkers.index(1), createdRole).toLongLong(), linkedCreatedAt);
     MapMarkers reopened(renameMarkersPath, &renameFavorites);
     QCOMPARE(reopened.activeMarkers(), renameMarkers.activeMarkers());
+    QCOMPARE(reopened.data(reopened.index(1), createdRole).toLongLong(), linkedCreatedAt);
 
     // The favorite GPX commits the explicit group rename even if the marker
     // file cannot be replaced. Reopening must replay it without mistaking a
