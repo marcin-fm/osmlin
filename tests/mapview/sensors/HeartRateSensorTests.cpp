@@ -1,5 +1,6 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/DrawerSwipe.h"
 
 #include "settings/ApplicationProfiles.h"
 #include "sensors/AntHeartRateSensor.h"
@@ -619,21 +620,9 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     while (scroll && !scroll->property("contentY").isValid())
         scroll = scroll->parentItem();
     QVERIFY(scroll);
-    const auto rowInView = [&] {
-        return scroll->contains(sensorRow->mapToItem(scroll, sensorRow->boundingRect().center()));
-    };
-    const auto swipeStart = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
-    const auto swipeEnd = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
-    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
-        QTest::touchEvent(window, touch).press(0, swipeStart, window);
-        for (int step = 1; step <= 6; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, swipeStart + (swipeEnd - swipeStart) * step / 6, window);
-        }
-        QTest::touchEvent(window, touch).release(0, swipeEnd, window);
-        QTRY_VERIFY(!scroll->property("moving").toBool());
-    }
-    QVERIFY(rowInView());
+    QString swipeFailure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, sensorRow, &swipeFailure),
+             qPrintable(swipeFailure));
     QVERIFY(sensorRow->isVisible() && sensorRow->isEnabled());
     const auto sensorPoint = sceneCenter(sensorRow);
     QVERIFY(QRect(QPoint(), window->size()).contains(sensorPoint));

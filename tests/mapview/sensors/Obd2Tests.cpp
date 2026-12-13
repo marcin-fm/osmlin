@@ -7,6 +7,7 @@
 #include "sensors/Obd2Adapter.h"
 #include "sensors/Obd2GattTransport.h"
 #include "mapview/TestSupport.h"
+#include "mapview/DrawerSwipe.h"
 
 #include <QBuffer>
 #include <QAccessible>
@@ -170,21 +171,9 @@ void MapViewTest::pollsObd2AdapterVoltage()
     while (scroll && !scroll->property("contentY").isValid())
         scroll = scroll->parentItem();
     QVERIFY(scroll);
-    const auto rowInView = [&] {
-        return scroll->contains(vehicleMetrics->mapToItem(scroll, vehicleMetrics->boundingRect().center()));
-    };
-    const auto swipeStart = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
-    const auto swipeEnd = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
-    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
-        QTest::touchEvent(window, touch).press(0, swipeStart, window);
-        for (int step = 1; step <= 6; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, swipeStart + (swipeEnd - swipeStart) * step / 6, window);
-        }
-        QTest::touchEvent(window, touch).release(0, swipeEnd, window);
-        QTRY_VERIFY(!scroll->property("moving").toBool());
-    }
-    QVERIFY(rowInView());
+    QString swipeFailure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, vehicleMetrics, &swipeFailure),
+             qPrintable(swipeFailure));
     tap(vehicleMetrics);
     waitForLayers(window);
     auto *page = item("obd2AdapterPage");
@@ -600,21 +589,9 @@ void MapViewTest::configuresObd2WithTouch()
         drawerScroll = drawerScroll->parentItem();
     QVERIFY(drawerScroll);
     auto *touch = QTest::createTouchDevice();
-    const auto rowInView = [&] {
-        return drawerScroll->contains(row->mapToItem(drawerScroll, row->boundingRect().center()));
-    };
-    const auto start = drawerScroll->mapToScene({drawerScroll->width() * 0.6, drawerScroll->height() * 0.8}).toPoint();
-    const auto end = drawerScroll->mapToScene({drawerScroll->width() * 0.6, drawerScroll->height() * 0.2}).toPoint();
-    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
-        QTest::touchEvent(window, touch).press(0, start, window);
-        for (int step = 1; step <= 6; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 6, window);
-        }
-        QTest::touchEvent(window, touch).release(0, end, window);
-        QTRY_VERIFY(!drawerScroll->property("moving").toBool());
-    }
-    QVERIFY(rowInView());
+    QString swipeFailure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, drawerScroll, row, &swipeFailure),
+             qPrintable(swipeFailure));
     QVERIFY(row->isVisible() && row->isEnabled());
     const auto rowPoint = sceneCenter(row);
     QVERIFY(QRect(QPoint(), window->size()).contains(rowPoint));
