@@ -38,6 +38,28 @@ bool writeFixture(const QString &path, const QByteArray &contents)
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.flush();
 }
 
+void openMediaNotesAction(QQmlApplicationEngine &engine, BundledPlugins &plugins,
+                          MediaNotes &notes, QQuickWindow *&window, Favorites *favorites = nullptr)
+{
+    QVariantMap properties{{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                           {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}};
+    if (favorites)
+        properties.insert(QStringLiteral("favorites"), QVariant::fromValue(favorites));
+    engine.setInitialProperties(properties);
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+}
+
 bool showsMediaPin(QQuickWindow *window)
 {
     const auto frame = mapImage(window).convertToFormat(QImage::Format_RGB32);
@@ -1438,20 +1460,10 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QVERIFY(notes.importFile(QUrl::fromLocalFile(video)));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-        window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
-    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1584,20 +1596,10 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
         QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-        window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
-    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1774,20 +1776,10 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     for (const auto &path : {valid, corrupt, missing})
         QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-        window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
-    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1902,20 +1894,10 @@ void MapViewTest::selectsMediaWithLongPress()
         QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-        window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
-    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -2028,21 +2010,10 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
         QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-        window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
-    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window, &favorites);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
