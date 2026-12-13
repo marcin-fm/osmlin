@@ -91,11 +91,8 @@ private slots:
     void clearsWideSearchHeaderAfterReopen();
     void preservesAddressQueryOnTouchReopen_data();
     void preservesAddressQueryOnTouchReopen();
-    void storesCustomPoiFilters();
     void searchesLocalizedPoiFilters();
     void searchesEnglishFallbackPoiTypeSuggestions();
-    void matchesCustomPoiConditions();
-    void editsCustomPoiFiltersWithTouch();
     void storesSearchHistory();
     void accessesExactSearchHistoryEntry();
     void rejectsReentrantSearchHistoryWrites();
