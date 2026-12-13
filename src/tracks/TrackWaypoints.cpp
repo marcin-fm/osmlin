@@ -15,6 +15,31 @@
 
 namespace {
 const QString osmandNamespace = QStringLiteral("https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx");
+
+void writeGroupAttributes(QXmlStreamWriter &writer, const QVariantMap &appearance)
+{
+    for (auto it = appearance.cbegin(); it != appearance.cend(); ++it)
+        if (!it.value().toString().isEmpty())
+            writer.writeAttribute(it.key(), it.value().toString());
+}
+
+void writeGroup(QXmlStreamWriter &writer, const QString &name, const QVariantMap &attributes)
+{
+    writer.writeStartElement(QStringLiteral("osmand:group"));
+    writer.writeNamespace(osmandNamespace, QStringLiteral("osmand"));
+    writer.writeAttribute(QStringLiteral("name"), name);
+    writeGroupAttributes(writer, attributes);
+    writer.writeEndElement();
+}
+
+void writeGroups(QXmlStreamWriter &writer, const QString &name, const QVariantMap &attributes)
+{
+    writer.writeStartElement(QStringLiteral("osmand:points_groups"));
+    writer.writeNamespace(osmandNamespace, QStringLiteral("osmand"));
+    writeGroup(writer, name, attributes);
+    writer.writeEndElement();
+}
+
 void writeAppearance(QXmlStreamWriter &writer, const TrackWaypoints::Point &point)
 {
     const auto write = [&](const QString &name, const QString &value) {
@@ -303,24 +328,6 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
     int depth = 0, index = 0, changed = 0;
     bool extensions = false, groups = false, oldFound = false, newFound = false;
     bool rootExtensions = false, groupsSeen = false;
-    const auto writeAppearanceAttributes = [&] {
-        for (auto it = groupAppearance.cbegin(); it != groupAppearance.cend(); ++it)
-            if (!it.value().toString().isEmpty())
-                writer.writeAttribute(it.key(), it.value().toString());
-    };
-    const auto writeGroup = [&] {
-        writer.writeStartElement(QStringLiteral("osmand:group"));
-        writer.writeNamespace(osmandNamespace, QStringLiteral("osmand"));
-        writer.writeAttribute(QStringLiteral("name"), newGroup);
-        writeAppearanceAttributes();
-        writer.writeEndElement();
-    };
-    const auto writeGroups = [&] {
-        writer.writeStartElement(QStringLiteral("osmand:points_groups"));
-        writer.writeNamespace(osmandNamespace, QStringLiteral("osmand"));
-        writeGroup();
-        writer.writeEndElement();
-    };
     while (!reader.atEnd()) {
         const auto token = reader.readNext();
         if (token == QXmlStreamReader::DTD) return Result::Failed;
@@ -356,7 +363,7 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
                         else
                             writer.writeAttribute(attr.qualifiedName().toString(), attr.value().toString());
                     }
-                    writeAppearanceAttributes();
+                    writeGroupAttributes(writer, groupAppearance);
                     ++depth;
                     continue;
                 }
@@ -373,16 +380,18 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
             ++depth;
         } else if (token == QXmlStreamReader::EndElement) {
             if (depth == 3 && groups) {
-                if (!oldFound && !groupAppearance.isEmpty()) writeGroup();
+                if (!oldFound && !groupAppearance.isEmpty())
+                    writeGroup(writer, newGroup, groupAppearance);
                 groups = false;
             }
             if (depth == 2 && extensions) {
-                if (!groupsSeen && !groupAppearance.isEmpty()) writeGroups();
+                if (!groupsSeen && !groupAppearance.isEmpty())
+                    writeGroups(writer, newGroup, groupAppearance);
                 extensions = false;
             }
             if (depth == 1 && !rootExtensions && !groupAppearance.isEmpty()) {
                 writer.writeStartElement(fieldName(prefix, QStringLiteral("extensions")));
-                writeGroups();
+                writeGroups(writer, newGroup, groupAppearance);
                 writer.writeEndElement();
             }
             --depth;
@@ -413,19 +422,7 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
     QString ns, prefix;
     int depth = 0;
     bool extensions = false, groups = false, found = false, rootExtensions = false, groupsSeen = false;
-    const auto writeGroup = [&] {
-        writer.writeStartElement(QStringLiteral("osmand:group"));
-        writer.writeNamespace(osmandNamespace, QStringLiteral("osmand"));
-        writer.writeAttribute(QStringLiteral("name"), group);
-        if (hidden) writer.writeAttribute(QStringLiteral("hidden"), QStringLiteral("true"));
-        writer.writeEndElement();
-    };
-    const auto writeGroups = [&] {
-        writer.writeStartElement(QStringLiteral("osmand:points_groups"));
-        writer.writeNamespace(osmandNamespace, QStringLiteral("osmand"));
-        writeGroup();
-        writer.writeEndElement();
-    };
+    const QVariantMap attributes = hidden ? QVariantMap{{QStringLiteral("hidden"), QStringLiteral("true")}} : QVariantMap{};
     while (!reader.atEnd()) {
         const auto token = reader.readNext();
         if (token == QXmlStreamReader::DTD) return Result::Failed;
@@ -461,14 +458,16 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
             ++depth;
         } else if (token == QXmlStreamReader::EndElement) {
             if (depth == 3 && groups) {
-                if (!found) writeGroup();
+                if (!found)
+                    writeGroup(writer, group, attributes);
                 groups = false;
             } else if (depth == 2 && extensions) {
-                if (!groupsSeen) writeGroups();
+                if (!groupsSeen)
+                    writeGroups(writer, group, attributes);
                 extensions = false;
             } else if (depth == 1 && !rootExtensions) {
                 writer.writeStartElement(fieldName(prefix, QStringLiteral("extensions")));
-                writeGroups();
+                writeGroups(writer, group, attributes);
                 writer.writeEndElement();
             }
             --depth;

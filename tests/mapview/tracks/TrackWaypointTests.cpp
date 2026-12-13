@@ -6,6 +6,7 @@
 #include "map/MapView.h"
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
+#include "tracks/TrackWaypoints.h"
 #include "offline-maps/MapDownloads.h"
 #include "places/LinkedGpxArchive.h"
 
@@ -171,6 +172,70 @@ QVariantList trackWaypoints(const Tracks &tracks)
 {
     return tracks.overview(tracks.rowForFile(trackName)).value(QStringLiteral("waypoints")).toList();
 }
+
+bool appearsBefore(const QByteArray &output, const QByteArray &first, const QByteArray &second)
+{
+    const auto firstIndex = output.indexOf(first);
+    const auto secondIndex = output.indexOf(second);
+    return firstIndex >= 0 && secondIndex >= 0 && firstIndex < secondIndex;
+}
+
+void checkGroupSerialization()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("groups.gpx"));
+    const QByteArray uri = "https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx";
+    const QByteArray start = "<g:gpx xmlns:g=\"urn:gpx\"><g:wpt lat=\"1\" lon=\"2\">"
+                             "<g:type>Old</g:type></g:wpt>";
+    const QByteArray containers[] = {
+        "",
+        "<g:extensions><other/></g:extensions>",
+        "<g:extensions><points_groups><group name=\"Other\"/></points_groups></g:extensions>"
+    };
+    TrackWaypoints::Point before;
+    before.location = QPointF(2, 1);
+    before.category = QStringLiteral("Old");
+    auto after = before;
+    after.category = QStringLiteral("New");
+    for (const auto &container : containers) {
+        const auto fixture = start + container + "</g:gpx>";
+        QVERIFY(writeFixture(path, fixture));
+        QCOMPARE(TrackWaypoints::setGroupHidden(path, QStringLiteral("N&\""), true),
+                 TrackWaypoints::Result::Saved);
+        auto output = readTrack(path);
+        const QByteArray hidden = "<osmand:group xmlns:osmand=\"" + uri
+            + "\" name=\"N&amp;&quot;\" hidden=\"true\"/>";
+        QVERIFY2(output.contains(hidden), output.constData());
+        QVERIFY(appearsBefore(output, "<g:wpt", hidden));
+        if (container.contains("Other"))
+            QVERIFY(appearsBefore(output, "name=\"Other\"", hidden));
+        QCOMPARE(TrackWaypoints::setGroupHidden(path, QStringLiteral("N&\""), false),
+                 TrackWaypoints::Result::Saved);
+        output = readTrack(path);
+        QVERIFY(!output.contains("hidden=\"true\""));
+        QVERIFY(output.contains("name=\"N&amp;&quot;\""));
+
+        QVERIFY(writeFixture(path, fixture));
+        const QVariantMap appearance{{QStringLiteral("icon"), QStringLiteral("star&moon")},
+                                     {QStringLiteral("color"), QStringLiteral("#123456")},
+                                     {QStringLiteral("background"), QString()}};
+        QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}},
+                                           QStringLiteral("Old"), QStringLiteral("N&\""), true, appearance),
+                 TrackWaypoints::Result::Saved);
+        output = readTrack(path);
+        const QByteArray styled = "<osmand:group xmlns:osmand=\"" + uri
+            + "\" name=\"N&amp;&quot;\" color=\"#123456\" icon=\"star&amp;moon\"/>";
+        QVERIFY2(output.contains(styled), output.constData());
+        QVERIFY(appearsBefore(output, "<g:type>New</g:type>", styled));
+        if (container.contains("Other"))
+            QVERIFY(appearsBefore(output, "name=\"Other\"", styled));
+        QCOMPARE(TrackWaypoints::setGroupHidden(path, QStringLiteral("N&\""), true),
+                 TrackWaypoints::Result::Saved);
+        output = readTrack(path);
+        QVERIFY(output.contains("color=\"#123456\" icon=\"star&amp;moon\" hidden=\"true\""));
+    }
+}
 }
 
 void MapViewTest::backsUpLinkedGpxMarkers()
@@ -317,6 +382,8 @@ void MapViewTest::backsUpLinkedGpxMarkers()
 
 void MapViewTest::editsSavedTrackWaypoints()
 {
+    checkGroupSerialization();
+    QVERIFY(!QTest::currentTestFailed());
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(trackName);
