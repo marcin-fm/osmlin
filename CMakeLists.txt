@@ -52,6 +52,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp
+    src/map/marker-artwork/MarkerArtwork.cpp src/map/marker-artwork/MarkerArtwork.h
     src/map/TerrainPaletteFiles.cpp src/map/TerrainPaletteFiles.h
     src/map/AndroidGeomagneticField.cpp
     src/map/MapView.h
