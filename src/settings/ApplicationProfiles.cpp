@@ -118,6 +118,33 @@ bool isProfileIcon(const QString &icon)
         [&icon](const Profile &candidate) { return icon == QLatin1String(candidate.icon); });
 }
 
+const QStringList &quickActionIds()
+{
+    static const QStringList ids{QStringLiteral("orientation"), QStringLiteral("tilt"),
+                                 QStringLiteral("search"), QStringLiteral("configureMap"),
+                                 QStringLiteral("zoomIn"), QStringLiteral("zoomOut"),
+                                 QStringLiteral("myLocation"), QStringLiteral("navigationStartStop"),
+                                 QStringLiteral("navigationPauseResume"), QStringLiteral("navDirectionsFrom"),
+                                 QStringLiteral("navReplaceDestination"), QStringLiteral("navAddDestination"),
+                                 QStringLiteral("navAddFirstIntermediate"), QStringLiteral("favorites.showhide"),
+                                 QStringLiteral("gpx.showhide"), QStringLiteral("nav.voice"),
+                                 QStringLiteral("add.favorite"), QStringLiteral("add.marker"), QStringLiteral("gpx.add"),
+                                 QStringLiteral("tracks.showhide"),
+                                 QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
+                                 QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
+                                 QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
+                                 QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"),
+                                 QStringLiteral("map.scroll.right"), QStringLiteral("mapoverlay.change"),
+                                 QStringLiteral("mapunderlay.change"), QStringLiteral("nav.startstop"),
+                                 QStringLiteral("nav.resumepause"), QStringLiteral("nav.directions"),
+                                 QStringLiteral("nav.destination.replace"), QStringLiteral("nav.destination.add"),
+                                 QStringLiteral("nav.intermediate.add"), QStringLiteral("change.profile.next"),
+                                 QStringLiteral("change.profile.previous"), QStringLiteral("nav.autozoom"),
+                                 QStringLiteral("nav.destination.remove"), QStringLiteral("location.simulation"),
+                                 QStringLiteral("navigation.view.showhide")};
+    return ids;
+}
+
 void setProfileAppearance(QVariantMap &profile, const Profile &fallback, const QJsonObject &metadata = {})
 {
     static const QHash<QString, QRgb> colors{
@@ -1040,34 +1067,13 @@ void ApplicationProfiles::setQuickActionsEnabled(bool enabled)
 
 QStringList ApplicationProfiles::quickActions() const
 {
-    const QStringList supported{QStringLiteral("orientation"), QStringLiteral("tilt"),
-                                QStringLiteral("search"), QStringLiteral("configureMap"),
-                                QStringLiteral("zoomIn"), QStringLiteral("zoomOut"),
-                                QStringLiteral("myLocation"), QStringLiteral("navigationStartStop"),
-                                QStringLiteral("navigationPauseResume"), QStringLiteral("navDirectionsFrom"),
-                                QStringLiteral("navReplaceDestination"), QStringLiteral("navAddDestination"),
-                                QStringLiteral("navAddFirstIntermediate"), QStringLiteral("favorites.showhide"),
-                                 QStringLiteral("gpx.showhide"), QStringLiteral("nav.voice"),
-                                   QStringLiteral("add.favorite"), QStringLiteral("add.marker"), QStringLiteral("gpx.add"),
-                                   QStringLiteral("tracks.showhide"),
-                                  QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
-                                  QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
-                                  QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
-                                  QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"), QStringLiteral("map.scroll.right"),
-                                  QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change"),
-                                  QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
-                                  QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
-                                  QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
-                                  QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous"),
-                                  QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"),
-                                  QStringLiteral("location.simulation"), QStringLiteral("navigation.view.showhide")};
     QStringList result;
     const auto saved = m_settings.value(QStringLiteral("quickActions/") + m_active + QStringLiteral("/list")).toStringList();
     for (const auto &savedId : saved) {
         const auto id = savedId == QLatin1String("change.map.orientation") ? QStringLiteral("orientation")
             : savedId == QLatin1String("map.zoom.in") ? QStringLiteral("zoomIn")
             : savedId == QLatin1String("map.zoom.out") ? QStringLiteral("zoomOut") : savedId;
-        if (supported.contains(id) && !result.contains(id))
+        if (quickActionIds().contains(id) && !result.contains(id))
             result.append(id);
     }
     return result;
@@ -1075,29 +1081,8 @@ QStringList ApplicationProfiles::quickActions() const
 
 bool ApplicationProfiles::addQuickAction(const QString &id)
 {
-    const QStringList supported{QStringLiteral("orientation"), QStringLiteral("tilt"),
-                                QStringLiteral("search"), QStringLiteral("configureMap"),
-                                QStringLiteral("zoomIn"), QStringLiteral("zoomOut"),
-                                QStringLiteral("myLocation"), QStringLiteral("navigationStartStop"),
-                                QStringLiteral("navigationPauseResume"), QStringLiteral("navDirectionsFrom"),
-                                QStringLiteral("navReplaceDestination"), QStringLiteral("navAddDestination"),
-                                QStringLiteral("navAddFirstIntermediate"), QStringLiteral("favorites.showhide"),
-                                 QStringLiteral("gpx.showhide"), QStringLiteral("nav.voice"),
-                                   QStringLiteral("add.favorite"), QStringLiteral("add.marker"), QStringLiteral("gpx.add"),
-                                   QStringLiteral("tracks.showhide"),
-                                  QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
-                                  QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
-                                  QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
-                                  QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"), QStringLiteral("map.scroll.right"),
-                                  QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change"),
-                                  QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
-                                  QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
-                                  QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
-                                  QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous"),
-                                  QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"),
-                                  QStringLiteral("location.simulation"), QStringLiteral("navigation.view.showhide")};
     auto actions = quickActions();
-    if (!supported.contains(id) || actions.contains(id))
+    if (!quickActionIds().contains(id) || actions.contains(id))
         return false;
     actions.append(id);
     m_settings.setValue(QStringLiteral("quickActions/") + m_active + QStringLiteral("/list"), actions);
