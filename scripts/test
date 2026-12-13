@@ -112,9 +112,11 @@ def registered_suites(build):
     for entry in json.loads(result.stdout)["tests"]:
         properties = {item["name"]: item["value"] for item in entry["properties"]}
         command = entry.get("command", [])
-        # CTest wraps the complete legacy GUI suite in private audio. Individual
-        # Qt cases are wrapped selectively below, including during discovery.
-        if entry["name"] == "map-view" and "--executable" in command:
+        # Wrapped GUI suites provide their direct executable and fixed arguments
+        # after this marker; the launcher supplies per-batch environments instead.
+        if "launcher-unwrap" in properties.get("LABELS", []):
+            if command.count("--executable") != 1 or command[-1] == "--executable":
+                raise ValueError(f"{entry['name']} has an invalid launcher wrapper")
             command = command[command.index("--executable") + 1:]
         suites.append(Suite(entry["name"], command, set(properties.get("LABELS", []))))
     if not suites:

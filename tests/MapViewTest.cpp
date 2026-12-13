@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/help/HelpTest.h"
 #include "desktop/PhonePalette.h"
 #include "desktop/TouchpadScroll.h"
 #include "settings/ApplicationProfiles.h"
@@ -45,9 +46,26 @@
 #include <OsmAndCore.h>
 #include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
 #include <cstdlib>
+#include <memory>
 
 int main(int argc, char **argv)
 {
+    using Factory = std::unique_ptr<QObject> (*)();
+    const QHash<QByteArray, Factory> suites = {
+        {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
+        {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
+    };
+    QByteArray suite = "map-view";
+    if (argc > 1 && QByteArray(argv[1]) == "--suite") {
+        if (argc < 3 || !suites.contains(argv[2])) {
+            qCritical("Missing or unknown GUI test suite");
+            return EXIT_FAILURE;
+        }
+        suite = argv[2];
+        for (int i = 1; i + 2 <= argc; ++i)
+            argv[i] = argv[i + 2];
+        argc -= 2;
+    }
     MapView::configureGraphics();
     QGuiApplication app(argc, argv);
     const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
@@ -114,8 +132,8 @@ int main(int argc, char **argv)
     MapView::configureTerrainProjections();
     if (!OsmAnd::InitializeCore(resources))
         return EXIT_FAILURE;
-    MapViewTest test;
-    const auto result = QTest::qExec(&test, argc, argv);
+    auto test = suites.value(suite)();
+    const auto result = QTest::qExec(test.get(), argc, argv);
     OsmAnd::ReleaseCore();
     return result;
 }

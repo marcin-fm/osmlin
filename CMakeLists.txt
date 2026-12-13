@@ -612,6 +612,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/GuidanceTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
         tests/mapview/help/HelpTests.cpp
+        tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
         tests/mapview/location/LocationTests.cpp
         tests/mapview/map/MapAppearanceTests.cpp
@@ -702,6 +703,9 @@ if(BUILD_TESTING)
     add_test(NAME map-view COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test>)
     set_tests_properties(map-view PROPERTIES TIMEOUT 600)
+    add_test(NAME help-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite help-gui)
+    set_tests_properties(help-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:help;qt-test;launcher-unwrap")
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
@@ -756,7 +760,7 @@ if(BUILD_TESTING)
     set_tests_properties(ais-decoder PROPERTIES LABELS "unit;feature:navigation")
     set_tests_properties(route-alarm navigation-zoom PROPERTIES LABELS "unit;feature:navigation;qt-test")
     set_tests_properties(ais-receiver PROPERTIES LABELS "integration;feature:navigation;loopback;qt-test")
-    set_tests_properties(map-view PROPERTIES LABELS "gui;wayland;qt-test")
+    set_tests_properties(map-view PROPERTIES LABELS "gui;wayland;qt-test;launcher-unwrap")
     set_tests_properties(map-downloads PROPERTIES LABELS "integration;feature:offline-maps;loopback;qt-test")
     set_tests_properties(live-update-schedule PROPERTIES LABELS "unit;feature:offline-maps;qt-test")
     set_tests_properties(live-update-cli PROPERTIES LABELS "process;feature:offline-maps;loopback")

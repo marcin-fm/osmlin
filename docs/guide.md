@@ -213,6 +213,13 @@ cmake --build build --target osmlin-map-test osmlin-download-test osmlin-live-sc
 bash scripts/test-headless.sh build
 ```
 
+The unfiltered CTest run includes both `map-view` and `help-gui`. Direct
+`bash scripts/test-headless.sh build --map-test` runs only `map-view`; to run
+the feature-owned Help GUI cases as well, additionally run
+`bash scripts/test-headless.sh build --executable build/osmlin-map-test --suite help-gui`.
+The launcher can also select them with `scripts/test suite help-gui`, or
+alongside the other Help cases with `scripts/test feature help`.
+
 The tests load the Kirigami window with upstream `.obf` fixtures and exercise mouse and multitouch input, including map updates, backups, restores, and delete confirmation. The download tests cover date matching, cancellation, preserving existing maps on failed updates, and conflicting local copies. Set `OSMLIN_TEST_MAP` to use another local `.obf` for general map tests, and `OSMLIN_TEST_SCREENSHOTS` to an existing directory to save desktop and phone-size captures.
 
 Prefix a focused visual test with `OSMLIN_BREEZE_PREVIEW=dark` to use the same

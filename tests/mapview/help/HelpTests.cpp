@@ -1,5 +1,5 @@
 #include "help/HelpContent.h"
-#include "MapViewTest.h"
+#include "HelpTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/MapSession.h"
@@ -28,7 +28,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::opensDirectionsOverRenderedMap()
+void HelpTest::opensDirectionsOverRenderedMap()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -100,7 +100,7 @@ void MapViewTest::opensDirectionsOverRenderedMap()
     }
 }
 
-void MapViewTest::updatesDesktopDrawerIconWithPalette()
+void HelpTest::updatesDesktopDrawerIconWithPalette()
 {
     const QPalette original = QGuiApplication::palette();
     const auto restore = qScopeGuard([&] { QGuiApplication::setPalette(original); });
@@ -123,7 +123,7 @@ void MapViewTest::updatesDesktopDrawerIconWithPalette()
     }
 }
 
-void MapViewTest::drawerInterceptsMapTouch()
+void HelpTest::drawerInterceptsMapTouch()
 {
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
@@ -166,7 +166,7 @@ void MapViewTest::drawerInterceptsMapTouch()
     saveScreenshot(window, QStringLiteral("drawer-touch-closed.png"));
 }
 
-void MapViewTest::drawerDismissalDoesNotTapMap()
+void HelpTest::drawerDismissalDoesNotTapMap()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -264,7 +264,7 @@ void MapViewTest::drawerDismissalDoesNotTapMap()
     QTRY_VERIFY(map->center() != beforeSwipe);
 }
 
-void MapViewTest::dismissesDrawerOverSearchWithTouch()
+void HelpTest::dismissesDrawerOverSearchWithTouch()
 {
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
@@ -318,7 +318,7 @@ void MapViewTest::dismissesDrawerOverSearchWithTouch()
     QTRY_COMPARE(query->property("text").toString(), QStringLiteral("ca"));
 }
 
-void MapViewTest::browsesHelpWithTouch()
+void HelpTest::browsesHelpWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

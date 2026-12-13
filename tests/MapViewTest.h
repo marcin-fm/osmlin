@@ -584,12 +584,6 @@ private slots:
     void storesOfflineTravelArticles();
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
-    void browsesHelpWithTouch();
-    void opensDirectionsOverRenderedMap();
-    void dismissesDrawerOverSearchWithTouch();
-    void updatesDesktopDrawerIconWithPalette();
-    void drawerInterceptsMapTouch();
-    void drawerDismissalDoesNotTapMap();
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();
     void persistsQuickActions();
