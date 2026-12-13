@@ -1219,6 +1219,51 @@ void MapViewTest::removesSingletonMiddleMeasurementSegment()
     QCOMPARE(route.paths(), collapsed);
 }
 
+void MapViewTest::restrictsMeasurementScopesRegardlessOfTimestamps()
+{
+    for (const bool timed : {false, true}) {
+        OsmAnd::GpxDocument document;
+        auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+        auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+        for (int i = 0; i < 3; ++i) {
+            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+            point->position = {57., 24. + i * .01};
+            if (timed)
+                point->timestamp = QDateTime::fromMSecsSinceEpoch(1000 + i, QTimeZone::utc());
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document.tracks.append(track);
+        MeasureRoute route;
+        QVERIFY(route.load(document));
+        route.setSelectedIndex(1);
+        const auto points = route.points();
+        const auto paths = route.paths();
+        QVERIFY(route.pointRoutingRestricted());
+        QCOMPARE(route.approximationWarningNeeded(), timed);
+        for (const auto scope : {MeasureRoute::BeforePoint, MeasureRoute::AfterPoint,
+                                 MeasureRoute::IncomingLeg, MeasureRoute::OutgoingLeg}) {
+            QVERIFY(!route.setRoutingProfile(QStringLiteral("car"), scope));
+            QCOMPARE(route.points(), points);
+            QCOMPARE(route.paths(), paths);
+        }
+        if (!timed) {
+            QVERIFY(!route.connectTrackStraight());
+            QVERIFY(route.pointRoutingRestricted());
+            QVERIFY(!route.approximationWarningNeeded());
+            continue;
+        }
+        QVERIFY(route.connectTrackStraight());
+        QVERIFY(!route.pointRoutingRestricted());
+        QVERIFY(!route.approximationWarningNeeded());
+        QCOMPARE(route.points(), points);
+        QCOMPARE(route.paths(), paths);
+        QVERIFY(route.undo());
+        QVERIFY(route.pointRoutingRestricted());
+        QCOMPARE(route.approximationWarningNeeded(), timed);
+    }
+}
+
 void MapViewTest::updatesMixedTimeMeasurementWarningOnRemoval()
 {
     OsmAnd::GpxDocument document;

@@ -560,6 +560,7 @@ private slots:
     void editsMeasurementSegments();
     void removesSingletonMiddleMeasurementSegment();
     void updatesMixedTimeMeasurementWarningOnRemoval();
+    void restrictsMeasurementScopesRegardlessOfTimestamps();
     void persistsReorderedMeasurementGaps();
     void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();
