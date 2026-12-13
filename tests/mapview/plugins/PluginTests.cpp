@@ -2122,6 +2122,8 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QTRY_VERIFY(!requests.isEmpty());
     QVERIFY(sources.provider(pluginDatabase));
     const auto cachePath = sources.provider(pluginDatabase)->localCachePath;
+    QVERIFY(QDir(cachePath).absolutePath() != QDir(cache).absolutePath());
+    QCOMPARE(QFileInfo(cachePath).absolutePath(), QDir(cache).absolutePath());
     const auto snapshotTiles = [&cachePath] {
         QMap<QString, QByteArray> result;
         QDirIterator it(cachePath, QStringList{QStringLiteral("*.tile")},
