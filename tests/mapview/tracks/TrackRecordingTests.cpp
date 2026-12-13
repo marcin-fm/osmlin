@@ -1360,6 +1360,33 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         const auto timestamp = recorder.recordedPositions().first().timestamp();
         QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
     }
+    // A stale provider sample is eligible for recording, but must not rewind the map.
+    const auto stalePath = directory.filePath(QStringLiteral("stale-provider.sqlite"));
+    const QGeoCoordinate stalePoint(56.92607, 24.159547);
+    QDateTime storedTime;
+    {
+        auto *source = new TestPositionSource;
+        source->cached = QGeoPositionInfo(QGeoCoordinate(56.92, 24.15), now);
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, stalePath);
+        QVERIFY(recorder.setOptions(0, 0, 0, 0));
+        recorder.start();
+        QCOMPARE(recorder.pointCount(), 0);
+        const auto before = QDateTime::currentDateTimeUtc();
+        emit source->positionUpdated(QGeoPositionInfo(stalePoint, now.addDays(-29)));
+        QCOMPARE(location.fix(), source->cached);
+        QCOMPARE(recorder.pointCount(), 1);
+        storedTime = recorder.recordedPositions().first().timestamp();
+        QVERIFY(storedTime >= before && storedTime <= QDateTime::currentDateTimeUtc());
+    }
+    {
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, stalePath);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QCOMPARE(recorder.pointCount(), 1);
+        QCOMPARE(recorder.recordedPositions().first().timestamp(), storedTime);
+        QCOMPARE(recorder.recordedPositions().first().coordinate(), stalePoint);
+    }
     // Exercise the recorder's future fallback independently of the location guard.
     {
         MapLocation location(new TestPositionSource);
