@@ -12,5 +12,6 @@ private slots:
     void dismissesDrawerOverSearchWithTouch();
     void updatesDesktopDrawerIconWithPalette();
     void drawerInterceptsMapTouch();
+    void drawerDismissalDoesNotTapMap_data();
     void drawerDismissalDoesNotTapMap();
 };

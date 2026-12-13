@@ -10,6 +10,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QGuiApplication>
+#include <QLineF>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QPalette>
@@ -166,8 +167,17 @@ void HelpTest::drawerInterceptsMapTouch()
     saveScreenshot(window, QStringLiteral("drawer-touch-closed.png"));
 }
 
+void HelpTest::drawerDismissalDoesNotTapMap_data()
+{
+    QTest::addColumn<QString>("dismissal");
+    QTest::newRow("swipe") << QStringLiteral("swipe");
+    QTest::newRow("touch") << QStringLiteral("touch");
+    QTest::newRow("escape") << QStringLiteral("escape");
+}
+
 void HelpTest::drawerDismissalDoesNotTapMap()
 {
+    QFETCH(QString, dismissal);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -198,69 +208,79 @@ void HelpTest::drawerDismissalDoesNotTapMap()
     auto *touch = QTest::createTouchDevice();
     const QPoint outside(340, 300);
     const QPoint end(340, 420);
-    const auto tap = [&] {
-        QTest::touchEvent(window, touch).press(0, outside, window);
-        QTest::touchEvent(window, touch).release(0, outside, window);
+    const auto tap = [&](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
     };
-    const auto swipe = [&] {
+    const auto quickSwipe = [&] {
         QTest::touchEvent(window, touch).press(0, outside, window);
         QTest::touchEvent(window, touch).move(0, (outside + end) / 2, window);
         QTest::touchEvent(window, touch).move(0, end, window);
         QTest::touchEvent(window, touch).release(0, end, window);
     };
-    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    QVERIFY(outside.x() > drawer->property("width").toReal());
-    const auto before = map->center();
-    swipe();
-    QTest::qWait(500);
-    QCOMPARE(map->center(), before);
-    // The swipe may dismiss the drawer: reopen it before the distinct tap.
-    if (!drawer->property("opened").toBool()) {
-        QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
-        QTRY_VERIFY(drawer->property("opened").toBool());
+    const auto pacedSwipe = [&] {
+        QTest::touchEvent(window, touch).press(0, outside, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(20);
+            QTest::touchEvent(window, touch).move(0, outside + (end - outside) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+    };
+    // Escape used to be checked with an active ruler; establish it without a pan.
+    if (dismissal == QStringLiteral("escape")) {
+        tap(QPoint(320, 350));
+        QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0, 5000);
     }
-    QCOMPARE(map->rulerDistance(), 0.0);
-    tap();
-    QTRY_VERIFY(!drawer->property("visible").toBool());
-    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
-    QCOMPARE(map->center(), before);
-    QCOMPARE(map->rulerDistance(), 0.0);
-    tap();
-    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0, 5000);
-    swipe();
-    QTRY_VERIFY(map->center() != before);
-
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
     QVERIFY(drawerContent);
     QTRY_VERIFY(drawerContent->hasActiveFocus());
-    const auto beforeEscape = map->center();
-    const auto rulerBeforeEscape = map->rulerDistance();
+    QVERIFY(outside.x() > drawer->property("width").toReal());
+    const auto before = map->center();
+    const auto rulerBefore = map->rulerDistance();
+    const auto endpointBefore = map->rulerEnd();
     QSignalSpy closed(drawer, SIGNAL(closed()));
     QVERIFY(closed.isValid());
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_COMPARE(closed.size(), 1);
-    QVERIFY(!drawer->property("visible").toBool());
+    if (dismissal == QStringLiteral("swipe")) {
+        quickSwipe();
+        // A swipe is not required to dismiss the drawer.
+        QTest::qWait(500);
+        QCOMPARE(map->center(), before);
+        QCOMPARE(map->rulerDistance(), rulerBefore);
+        QCOMPARE(map->rulerEnd(), endpointBefore);
+        if (drawer->property("visible").toBool())
+            QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    } else if (dismissal == QStringLiteral("touch")) {
+        tap(outside);
+    } else {
+        QTest::keyClick(window, Qt::Key_Escape);
+    }
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QCOMPARE(closed.size(), 1);
+    // Let a delayed single tap resolve before the negative checks and avoid
+    // combining the dismissal or setup tap with the readiness tap.
+    if (dismissal != QStringLiteral("swipe"))
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
     QSignalSpy frame(window, &QQuickWindow::frameSwapped);
     window->update();
     QTRY_VERIFY(!frame.isEmpty());
-    QCOMPARE(map->center(), beforeEscape);
-    QCOMPARE(map->rulerDistance(), rulerBeforeEscape);
+    QCOMPARE(map->center(), before);
+    QCOMPARE(map->rulerDistance(), rulerBefore);
+    QCOMPARE(map->rulerEnd(), endpointBefore);
 
-    // A changed ruler endpoint proves that the exposed map received input.
-    const auto previousEndpoint = map->rulerEnd();
-    const QPoint readinessPoint(320, 350);
-    QTest::touchEvent(window, touch).press(0, readinessPoint, window);
-    QTest::touchEvent(window, touch).release(0, readinessPoint, window);
-    QTRY_VERIFY(map->rulerEnd() != previousEndpoint);
+    const QPoint readinessPoint(300, 390);
+    tap(readinessPoint);
+    // The projected endpoint must correspond to this tap, not a queued
+    // dismissal or setup tap at a different location.
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0
+                                 && QLineF(map->mapToScene(map->rulerEnd()), readinessPoint).length() < 3,
+                             5000);
     frame.clear();
     window->update();
     QTRY_VERIFY(!frame.isEmpty());
-    // Do not attribute any movement during the preceding redraw to this swipe.
     const auto beforeSwipe = map->center();
-    swipe();
+    pacedSwipe();
     QTRY_VERIFY(map->center() != beforeSwipe);
 }
 
