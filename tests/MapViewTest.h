@@ -412,7 +412,6 @@ private slots:
     void recoversRecordingWaypoints();
     void recordingActivityProfileDefaults();
     void addsRecordingWaypointWithTouch();
-    void recoversUnfinishedTrack();
     void preservesRecordingBoundaryDuringSimulatedSleep();
     void normalizesRecordedFixTimestamps();
     void switchesMapModeWithTouch();
