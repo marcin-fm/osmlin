@@ -370,6 +370,7 @@ private slots:
     void filtersGpxTrackPoints();
     void persistsGpsFilterSettings();
     void preservesImportedGpsFilterExtensions();
+    void preservesSavedCopyGpsExtensionsInXml();
     void filtersDisplayedTrackWithoutStaleResults();
     void savesFilteredTrackCopy();
     void filtersTrackWithTouch();

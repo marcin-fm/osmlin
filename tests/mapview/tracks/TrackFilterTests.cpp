@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QSemaphore>
 #include <QTemporaryDir>
+#include <QXmlStreamReader>
 #include <QtTest>
 #include <atomic>
 
@@ -39,6 +40,44 @@ bool importFixture(const QTemporaryDir &directory, Tracks &tracks, const QByteAr
     source.close();
     return tracks.importGpx(QUrl::fromLocalFile(source.fileName()));
 }
+}
+
+void MapViewTest::preservesSavedCopyGpsExtensionsInXml()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    auto data = fixture;
+    data.replace("</gpx>", R"(<extensions xmlns:osmand="https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx">
+        <osmand:max_filter_hdop>99</osmand:max_filter_hdop>
+        <demo:max_filter_hdop>vendor-value</demo:max_filter_hdop>
+    </extensions></gpx>)");
+    Tracks tracks(root);
+    QVERIFY(importFixture(directory, tracks, data));
+    QVERIFY(tracks.saveFilteredTrack(QStringLiteral("morning.gpx"), QStringLiteral("copy"),
+                                     {{QStringLiteral("hdop"), 2.0}}));
+    QFile copy(QDir(root).filePath(QStringLiteral("copy.gpx")));
+    QVERIFY(copy.open(QIODevice::ReadOnly));
+    QXmlStreamReader xml(&copy);
+    QStringList osmandValues;
+    QStringList vendorValues;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement() || xml.name() != QLatin1String("max_filter_hdop"))
+            continue;
+        const auto uri = xml.namespaceUri().toString();
+        const auto value = xml.readElementText();
+        if (uri == QLatin1String("https://osmand.net"))
+            osmandValues.append(value);
+        if (uri == QLatin1String("https://example.test/gpx"))
+            vendorValues.append(value);
+    }
+    QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+    QCOMPARE(osmandValues, QStringList{QStringLiteral("2")});
+    QCOMPARE(vendorValues, QStringList{QStringLiteral("vendor-value")});
+    QFile original(QDir(root).filePath(QStringLiteral("morning.gpx")));
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), data);
 }
 
 void MapViewTest::preservesImportedGpsFilterExtensions()
