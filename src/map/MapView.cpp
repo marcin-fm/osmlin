@@ -1052,6 +1052,20 @@ private:
         m_renderer->addSymbolsProvider(m_stopOverlay);
     }
 
+    template <typename Icon>
+    static void addCenteredPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
+                               int id, const OsmAnd::PointI &position, int order, const Icon &icon)
+    {
+        OsmAnd::MapMarkerBuilder()
+            .setMarkerId(id)
+            .setPosition(position)
+            .setBaseOrder(order)
+            .setPinIcon(icon)
+            .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
+            .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
+            .buildAndAddToCollection(collection);
+    }
+
     void updateNotePins()
     {
         if (m_notePins) {
@@ -1069,14 +1083,9 @@ private:
             auto icon = icons.constFind(type);
             if (icon == icons.cend())
                 icon = icons.insert(type, notePin(m_scale, note.closed, note.draft).sp);
-            OsmAnd::MapMarkerBuilder()
-                .setMarkerId(markerId++)
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31({note.location.y(), note.location.x()}))
-                .setBaseOrder(note.draft ? -192001 : -192000)
-                .setPinIcon(OsmAnd::SingleSkImage(*icon))
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(m_notePins);
+            addCenteredPin(m_notePins, markerId++,
+                OsmAnd::Utilities::convertLatLonTo31({note.location.y(), note.location.x()}),
+                note.draft ? -192001 : -192000, OsmAnd::SingleSkImage(*icon));
         }
         m_renderer->addSymbolsProvider(m_notePins, true);
     }
@@ -1094,14 +1103,8 @@ private:
         const auto icon = placePin(m_scale, QColor(QStringLiteral("#6643a5")));
         int markerId = 0;
         for (const auto &note : std::as_const(m_mediaItems)) {
-            OsmAnd::MapMarkerBuilder()
-                .setMarkerId(markerId++)
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31({note.location.y(), note.location.x()}))
-                .setBaseOrder(-191000)
-                .setPinIcon(icon)
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(m_mediaPins);
+            addCenteredPin(m_mediaPins, markerId++,
+                OsmAnd::Utilities::convertLatLonTo31({note.location.y(), note.location.x()}), -191000, icon);
         }
         m_renderer->addSymbolsProvider(m_mediaPins, true);
     }
@@ -1180,14 +1183,8 @@ private:
                                                              pin.waypoint.value(QStringLiteral("background"))).toString(),
                                           pin.waypoint.value(QStringLiteral("effective_icon"),
                                                              pin.waypoint.value(QStringLiteral("icon"))).toString());
-            OsmAnd::MapMarkerBuilder()
-                .setMarkerId(markerId++)
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)))
-                .setBaseOrder(-190000)
-                .setPinIcon(icon)
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(m_waypointPins);
+            addCenteredPin(m_waypointPins, markerId++,
+                OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)), -190000, icon);
         }
         m_renderer->addSymbolsProvider(m_waypointPins, true);
     }
@@ -1223,14 +1220,8 @@ private:
                 }))
                 continue;
             occupied.append(QPoint(pixel.x, pixel.y));
-            OsmAnd::MapMarkerBuilder()
-                .setMarkerId(m_aisRendered.size())
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31(pinLocation(target)))
-                .setBaseOrder(-190000)
-                .setPinIcon(icon)
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(m_aisPins);
+            addCenteredPin(m_aisPins, m_aisRendered.size(),
+                OsmAnd::Utilities::convertLatLonTo31(pinLocation(target)), -190000, icon);
             m_aisRendered.append(target);
         }
         m_renderer->addSymbolsProvider(m_aisPins, true);
