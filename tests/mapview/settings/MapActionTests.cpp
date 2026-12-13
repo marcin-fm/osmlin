@@ -8,6 +8,9 @@
 #include "settings/ApplicationProfiles.h"
 
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQmlProperty>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSignalSpy>
@@ -93,6 +96,126 @@ public:
         const auto point = sceneCenter(target);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+    }
+
+    void openQuickActions() const
+    {
+        auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
+        QTRY_VERIFY(item("quickActionsPage") && item("quickActionsPage")->isVisible());
+        waitForLayers(window);
+    }
+
+    bool touchTargetReady(QQuickItem *target) const
+    {
+        if (!target || !target->isVisible() || !target->isEnabled()
+            || target->width() <= 0 || target->height() <= 0 || target->window() != window)
+            return false;
+        const auto center = sceneCenter(target);
+        if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
+            return false;
+        for (auto *parent = target->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
+                return false;
+        }
+        return true;
+    }
+
+    bool selectComboValue(QQuickItem *combo, const QString &value, QString *error)
+    {
+        if (!combo) {
+            *error = QStringLiteral("ComboBox control was not found");
+            return false;
+        }
+        revealControl(combo);
+        if (!QTest::qWaitFor([this, combo] { return touchTargetReady(combo); })) {
+            *error = QStringLiteral("ComboBox '%1' did not become touchable").arg(combo->objectName());
+            return false;
+        }
+        QQmlExpression expression(engine.rootContext(), combo,
+                                  QStringLiteral("indexOfValue('%1')").arg(value));
+        bool ok = false;
+        const int index = expression.evaluate().toInt(&ok);
+        if (expression.hasError() || !ok || index < 0) {
+            *error = QStringLiteral("ComboBox has no value '%1': %2").arg(value, expression.error().toString());
+            return false;
+        }
+        tap(combo);
+        auto *popup = combo->property("popup").value<QObject *>();
+        if (!popup || !QTest::qWaitFor([popup] { return popup->property("visible").toBool(); })) {
+            *error = QStringLiteral("ComboBox popup did not open for '%1'").arg(value);
+            return false;
+        }
+        auto *list = qobject_cast<QQuickItem *>(popup->property("contentItem").value<QObject *>());
+        if (!list) {
+            *error = QStringLiteral("ComboBox popup has no list content");
+            return false;
+        }
+        auto *context = QQmlEngine::contextForObject(list);
+        if (!context) {
+            *error = QStringLiteral("ComboBox popup list has no QML context");
+            return false;
+        }
+        QQmlExpression positionExpression(context, list,
+                                          QStringLiteral("positionViewAtIndex(%1, 2)").arg(index));
+        positionExpression.evaluate();
+        if (positionExpression.hasError()) {
+            *error = QStringLiteral("ComboBox popup list could not reveal '%1'").arg(value);
+            return false;
+        }
+        QQuickItem *choice = nullptr;
+        if (!QTest::qWaitFor([&] {
+                QQmlExpression choiceExpression(context, list,
+                                               QStringLiteral("itemAtIndex(%1)").arg(index));
+                const auto result = choiceExpression.evaluate();
+                if (choiceExpression.hasError())
+                    return false;
+                choice = qobject_cast<QQuickItem *>(result.value<QObject *>());
+                return touchTargetReady(choice);
+            })) {
+            *error = QStringLiteral("ComboBox popup row '%1' did not become touchable").arg(value);
+            return false;
+        }
+        tap(choice);
+        if (!QTest::qWaitFor([popup] { return !popup->property("visible").toBool(); })) {
+            *error = QStringLiteral("ComboBox popup did not close after selecting '%1'").arg(value);
+            return false;
+        }
+        return true;
+    }
+
+    bool tapControl(const char *name, QString *error)
+    {
+        auto *control = item(name);
+        if (control)
+            revealControl(control);
+        if (!QTest::qWaitFor([this, control] { return touchTargetReady(control); })) {
+            *error = QStringLiteral("Control '%1' did not become touchable").arg(QString::fromLatin1(name));
+            return false;
+        }
+        tap(control);
+        return true;
+    }
+
+    bool incrementSpinBox(const char *name, QString *error)
+    {
+        auto *spinBox = item(name);
+        if (!spinBox) {
+            *error = QStringLiteral("SpinBox '%1' was not found").arg(QString::fromLatin1(name));
+            return false;
+        }
+        revealControl(spinBox);
+        auto *up = qobject_cast<QQuickItem *>(
+            QQmlProperty(spinBox, QStringLiteral("up.indicator")).read().value<QObject *>());
+        if (!QTest::qWaitFor([this, up] { return touchTargetReady(up); })) {
+            *error = QStringLiteral("SpinBox '%1' increment control did not become touchable")
+                         .arg(QString::fromLatin1(name));
+            return false;
+        }
+        tap(up);
+        return true;
     }
 };
 }
@@ -327,12 +450,9 @@ void MapActionTest::quickActionOptionsWithTouch()
     QVERIFY(ui.profiles.mapQuickActionShowsDialog("mapstyle.change"));
     QVERIFY(!ui.plugins.activeIds().contains("nauticalPlugin.plugin"));
     QVERIFY(!ui.plugins.activeIds().contains("skimaps.plugin"));
-    auto *profilesAction = ui.window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
-    QTRY_VERIFY(ui.item("profilesPage") && ui.item("profilesPage")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(ui.item("profilesPage"), "configureQuickActionsRequested"));
-    QTRY_VERIFY(ui.item("quickActionsPage") && ui.item("quickActionsPage")->isVisible());
-    waitForLayers(ui.window);
+    ui.openQuickActions();
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!ui.item("quickActionOption-mapstyle.change-nautical"));
     ui.profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
     QTRY_VERIFY(ui.item("quickActionOption-mapstyle.change-nautical"));
@@ -403,4 +523,61 @@ void MapActionTest::quickActionOptionsWithTouch()
     ApplicationProfiles reloaded(ui.settings);
     QCOMPARE(reloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none"}));
     QVERIFY(reloaded.mapQuickActionShowsDialog("mapstyle.change"));
+}
+
+void MapActionTest::quickActionDeviceAndSimulationSettingsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapActionFixture ui(directory);
+    QVERIFY(ui.profiles.addQuickAction("location.simulation"));
+    ui.setup(false);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(ui.profiles.inputDeviceProfile(), QStringLiteral("keyboard"));
+    QCOMPARE(ui.profiles.keyboardActions().value("Left").toString(), QStringLiteral("scrollLeft"));
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction(),
+             (QVariantMap{{"selected", false}, {"file", QString()}, {"current", false},
+                          {"speedup", 1.0}, {"cutoff", 0}}));
+    ui.openQuickActions();
+    if (QTest::currentTestFailed())
+        return;
+    QString error;
+    QVERIFY2(ui.selectComboValue(ui.item("inputDeviceProfile"), "parrot", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.inputDeviceProfile(), QStringLiteral("parrot"));
+    auto *device = ui.item("inputDeviceProfile");
+    QVERIFY(device);
+    QCOMPARE(device->property("currentValue").toString(), QStringLiteral("parrot"));
+    QCOMPARE(ui.profiles.keyboardActions().value("Left").toString(), QStringLiteral("zoomOut"));
+    QVERIFY2(ui.selectComboValue(ui.item("keyboardAction-Left"), "search", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.keyboardActions().value("Left").toString(), QStringLiteral("search"));
+    auto *leftAction = ui.item("keyboardAction-Left");
+    QVERIFY(leftAction);
+    QCOMPARE(leftAction->property("currentValue").toString(), QStringLiteral("search"));
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction().value("selected").toBool(), false);
+    QVERIFY2(ui.tapControl("quickActionSimulationSelected", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.gpxSimulationQuickAction().value("selected").toBool(), true);
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction().value("current").toBool(), false);
+    QVERIFY2(ui.tapControl("quickActionSimulationCurrentRecording", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.gpxSimulationQuickAction().value("current").toBool(), true);
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction().value("selected").toBool(), true);
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction().value("file").toString(), QString());
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction().value("speedup").toDouble(), 1.0);
+    auto *speed = ui.item("quickActionSimulationSpeed");
+    QVERIFY(speed);
+    QCOMPARE(speed->property("value").toInt(), 2);
+    QVERIFY2(ui.incrementSpinBox("quickActionSimulationSpeed", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.gpxSimulationQuickAction().value("speedup").toDouble(), 1.5);
+    speed = ui.item("quickActionSimulationSpeed");
+    QVERIFY(speed);
+    QCOMPARE(speed->property("value").toInt(), 3);
+    QCOMPARE(ui.profiles.gpxSimulationQuickAction().value("cutoff").toInt(), 0);
+    auto *cutoff = ui.item("quickActionSimulationCutoff");
+    QVERIFY(cutoff);
+    QCOMPARE(cutoff->property("value").toInt(), 0);
+    QVERIFY2(ui.incrementSpinBox("quickActionSimulationCutoff", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.gpxSimulationQuickAction().value("cutoff").toInt(), 10);
+    cutoff = ui.item("quickActionSimulationCutoff");
+    QVERIFY(cutoff);
+    QCOMPARE(cutoff->property("value").toInt(), 10);
 }

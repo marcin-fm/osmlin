@@ -10,5 +10,6 @@ private slots:
     void mapLayerQuickActionsWithTouch();
     void mapStyleQuickActionsWithTouch();
     void quickActionOptionsWithTouch();
+    void quickActionDeviceAndSimulationSettingsWithTouch();
     void disabledRasterLayerQuickActions();
 };
