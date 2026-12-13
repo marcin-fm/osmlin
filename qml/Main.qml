@@ -206,60 +206,25 @@ Kirigami.ApplicationWindow {
             }
         }
     }
-    QQC.Dialog {
+    DownloadConfirmationDialog {
         id: lowSpaceDownloadDialog
         objectName: "lowSpaceDownloadDialog"
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
         title: qsTr("Storage almost full")
+        message: qsTr("This download may leave less than 10 MB of free space.")
+        cancelObjectName: "cancelLowSpaceMapDownload"
+        confirmObjectName: "confirmLowSpaceMapDownload"
         onAccepted: root.downloads?.confirmLowSpaceDownload(true)
         onClosed: root.downloads?.confirmLowSpaceDownload(false)
-        contentItem: QQC.Label {
-            text: qsTr("This download may leave less than 10 MB of free space.")
-            wrapMode: Text.Wrap
-        }
-        footer: QQC.DialogButtonBox {
-            QQC.Button {
-                objectName: "cancelLowSpaceMapDownload"
-                text: qsTr("Cancel")
-                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
-            }
-            QQC.Button {
-                objectName: "confirmLowSpaceMapDownload"
-                text: qsTr("Download")
-                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
-            }
-        }
     }
-    QQC.Dialog {
+    DownloadConfirmationDialog {
         id: meteredDownloadDialog
         objectName: "meteredDownloadDialog"
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
         title: qsTr("Download on a metered connection?")
+        message: qsTr("Map downloads may use a large amount of data.")
+        cancelObjectName: "cancelMeteredMapDownload"
+        confirmObjectName: "confirmMeteredMapDownload"
         onAccepted: root.downloads?.confirmMeteredDownload(true)
         onClosed: root.downloads?.confirmMeteredDownload(false)
-
-        contentItem: QQC.Label {
-            text: qsTr("Map downloads may use a large amount of data.")
-            wrapMode: Text.Wrap
-        }
-        footer: QQC.DialogButtonBox {
-            QQC.Button {
-                objectName: "cancelMeteredMapDownload"
-                text: qsTr("Cancel")
-                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
-            }
-            QQC.Button {
-                objectName: "confirmMeteredMapDownload"
-                text: qsTr("Download")
-                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
-            }
-        }
     }
     Connections {
         target: root.backgroundNotifications
