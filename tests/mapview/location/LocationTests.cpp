@@ -171,6 +171,20 @@ void MapViewTest::locationRadiusProfile()
     QVERIFY(!routingTransition.update(fix, false, false, true));
     QVERIFY(!routingTransition.update(fix, true, false, true));
 
+    // Synthetic course data only: resetting the marker state must discard a
+    // cached course, and a later valid course must be usable again.
+    LocationRadius::BearingState markerReset;
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    QVERIFY(markerReset.update(fix, true, false, true));
+    fix.removeAttribute(QGeoPositionInfo::Direction);
+    QVERIFY(markerReset.update(fix, true, false, true));
+    markerReset.reset();
+    QVERIFY(!markerReset.update(fix, true, false, true));
+    fix.setAttribute(QGeoPositionInfo::Direction, 180);
+    QVERIFY(markerReset.update(fix, true, false, true));
+    fix.removeAttribute(QGeoPositionInfo::Direction);
+    QVERIFY(markerReset.update(fix, true, false, true));
+
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("radius.ini"));
@@ -202,6 +216,15 @@ void MapViewTest::locationRadiusProfile()
         QCOMPARE(map.locationRadiusVisibility(), 1);
         profiles.setActive(QStringLiteral("car"));
         QCOMPARE(map.locationRadiusVisibility(), 2);
+        // Removing one profile's saved value restores its default on the
+        // next activation without changing the other profile's preference.
+        settings.remove(QStringLiteral("map/appearance/car/locationRadiusVisibility"));
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.locationRadiusVisibility(), 1);
+        profiles.setActive(QStringLiteral("car"));
+        QCOMPARE(map.locationRadiusVisibility(), 3);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.locationRadiusVisibility(), 1);
         settings.setValue(QStringLiteral("map/appearance/bicycle/locationRadiusVisibility"), QStringLiteral("bad"));
         profiles.setActive(QStringLiteral("bicycle"));
         QCOMPARE(map.locationRadiusVisibility(), 3);
