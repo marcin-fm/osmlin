@@ -403,7 +403,6 @@ private slots:
     void retriesLiveMonitoringSamples();
     void discardsLiveMonitoringSamplesOnTransition();
     void configuresLiveMonitoringWithTouch();
-    void filtersRecordingFixes();
     void recordsStaleProviderCallbacks();
     void excludesCachedFixAfterServiceLoss();
     void rebindsRecorderToLiveProviderAfterTeardown();

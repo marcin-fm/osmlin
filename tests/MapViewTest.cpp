@@ -6,6 +6,7 @@
 #include "mapview/search/PoiFilterTest.h"
 #include "mapview/tracks/TrackRecoveryTest.h"
 #include "mapview/plugins/PluginFilterTest.h"
+#include "mapview/tracks/TrackRecordingFilterTest.h"
 #include "desktop/PhonePalette.h"
 #include "desktop/TouchpadScroll.h"
 #include "settings/ApplicationProfiles.h"
@@ -62,6 +63,9 @@ int main(int argc, char **argv)
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
         {"plugin-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginFilterTest>(); }},
+        {"track-recording-filter-gui", []() -> std::unique_ptr<QObject> {
+             return std::make_unique<TrackRecordingFilterTest>();
+         }},
     };
     QByteArray suite = "map-view";
     if (argc > 1 && QByteArray(argv[1]) == "--suite") {
