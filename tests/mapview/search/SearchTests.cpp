@@ -1219,6 +1219,7 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(pastedOsm.isValid());
     QCOMPARE(pastedOsm.toPointF(), QPointF(24.1, 56.95));
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://evil-openstreetmap.org/#map=16/56.95/24.1")).isValid());
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://attacker@openstreetmap.org/#map=16/56.95/24.1")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=16/91/24")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=bad/56/24")).isValid());
     const auto zoomFor = [map](const QString &text) {
