@@ -2334,6 +2334,21 @@ QVariantList Tracks::waypointGroups(int row) const
     return result;
 }
 
+void Tracks::reloadAfterWaypointEdit(int row, const QString &path, const QString &fileName)
+{
+    const auto &track = m_tracks.at(row);
+    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
+    updated.file = fileName;
+    updated.shown = track.shown;
+    updated.appearance = track.appearance;
+    updated.splitOverride = track.splitOverride;
+    updated.gpsFilter = track.gpsFilter;
+    m_tracks[row] = std::move(updated);
+    setError({});
+    emit dataChanged(index(row), index(row));
+    emit waypointsChanged();
+}
+
 bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &group, bool visible)
 {
     const int row = rowForFile(fileName);
@@ -2349,16 +2364,7 @@ bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &gro
         setError(tr("Could not save the GPX track."));
         return false;
     }
-    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
-    updated.file = fileName;
-    updated.shown = track.shown;
-    updated.appearance = track.appearance;
-    updated.splitOverride = track.splitOverride;
-    updated.gpsFilter = track.gpsFilter;
-    m_tracks[row] = std::move(updated);
-    setError({});
-    emit dataChanged(index(row), index(row));
-    emit waypointsChanged();
+    reloadAfterWaypointEdit(row, path, fileName);
     emit visibilityChanged();
     return true;
 }
@@ -2416,16 +2422,7 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
                                                             : tr("Could not save the GPX track."));
         return false;
     }
-    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
-    updated.file = fileName;
-    updated.shown = track.shown;
-    updated.appearance = track.appearance;
-    updated.splitOverride = track.splitOverride;
-    updated.gpsFilter = track.gpsFilter;
-    m_tracks[row] = std::move(updated);
-    setError({});
-    emit dataChanged(index(row), index(row));
-    emit waypointsChanged();
+    reloadAfterWaypointEdit(row, path, fileName);
     emit visibilityChanged();
     return true;
 }
@@ -2546,16 +2543,7 @@ bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, 
         return false;
     }
 
-    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
-    updated.file = fileName;
-    updated.shown = track.shown;
-    updated.appearance = track.appearance;
-    updated.splitOverride = track.splitOverride;
-    updated.gpsFilter = track.gpsFilter;
-    m_tracks[row] = std::move(updated);
-    setError({});
-    emit dataChanged(index(row), index(row));
-    emit waypointsChanged();
+    reloadAfterWaypointEdit(row, path, fileName);
     return true;
 }
 
