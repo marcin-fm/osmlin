@@ -1692,6 +1692,46 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QTest::qWait(100);
         QVERIFY(!tileServer.hasPendingConnections());
     }
+    // The historical package used x == y, which cannot detect swapped axes.
+    // Keep its schema, image and manifest, but move its stored tile to (1, 2).
+    const auto asymmetricDatabase = directory.filePath(QStringLiteral("asymmetric.sqlitedb"));
+    QVERIFY(QFile::copy(database, asymmetricDatabase));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("asymmetric-package-raster"));
+        db.setDatabaseName(asymmetricDatabase);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET y=2")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("asymmetric-package-raster"));
+    QFile asymmetricInput(asymmetricDatabase);
+    QVERIFY(asymmetricInput.open(QIODevice::ReadOnly));
+    const auto asymmetricPackage = directory.filePath(QStringLiteral("asymmetric.osf"));
+    QVERIFY(writeBytes(asymmetricPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", asymmetricInput.readAll()}})));
+    {
+        MapView map;
+        QSettings isolatedSettings(directory.filePath(QStringLiteral("asymmetric.ini")), QSettings::IniFormat);
+        PluginPackages plugins(directory.filePath(QStringLiteral("asymmetric-packages")));
+        plugins.restoreEnabledStyles(map, isolatedSettings);
+        QVERIFY(plugins.importPackage(QUrl::fromLocalFile(asymmetricPackage)));
+        QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+        QCOMPARE(map.pluginRasterSources().size(), 1);
+        const auto path = map.pluginRasterSources().first().toMap().value(QStringLiteral("path")).toString();
+        const auto source = LocalRasterSource::open(path);
+        QVERIFY(source);
+        OsmAnd::IRasterMapLayerProvider::Request request;
+        request.zoom = OsmAnd::ZoomLevel(2);
+        request.tileId.x = 1;
+        request.tileId.y = 2;
+        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(data);
+        request.tileId.x = 2;
+        request.tileId.y = 1;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(!data);
+    }
     tile.fill(Qt::magenta);
     QByteArray updatedPng;
     QBuffer updatedBuffer(&updatedPng);
