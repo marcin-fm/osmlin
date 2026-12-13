@@ -1111,6 +1111,102 @@ void MapViewTest::dismissesEqualWaypointOccurrences()
     QVERIFY(!places.m_announcementStates.contains(waypointKey));
 }
 
+void MapViewTest::distinguishesWaypointRecalculationFromNewRoute()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.005, 0.01}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Lifecycle waypoint");
+    waypoint->position = {0, 0.005};
+    document->points.append(waypoint);
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto report = [&](double longitude, int seconds) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        planner.updatePosition(fix);
+    };
+    const auto said = [&](const QString &text) {
+        return std::any_of(speech.cbegin(), speech.cend(), [&](const auto &row) {
+            return row.first().toString().contains(text);
+        });
+    };
+    const auto key = QString::number(int(RoutePlaces::Waypoint)) + QStringLiteral("/index/0");
+    report(0.001, 1);
+    QVERIFY(said(QStringLiteral("Approaching Lifecycle waypoint")));
+    QCOMPARE(places.m_announcementStates.value(key), 1);
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+
+    // Android's ANNOUNCE_WPT listener recalculates the waypoint list,
+    // restoring its wrapper, but does not clear locationPointsStates.
+    places.setAnnounceWaypoints(false);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.m_announcementStates.value(key), 1);
+    places.setAnnounceWaypoints(true);
+    speech.clear();
+    report(0.0045, 2);
+    QVERIFY(said(QStringLiteral("reached Lifecycle waypoint")));
+    QVERIFY(!said(QStringLiteral("Approaching Lifecycle waypoint")));
+    QCOMPARE(places.m_announcementStates.value(key), 2);
+
+    // A successful route result invokes Android setNewRoute/setLocationPoints:
+    // it restores a removed wrapper AND resets point announcement state.
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+    QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
+    QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
+    bool restoredAtSuccess = false;
+    bool clearedAtSuccess = false;
+    connect(&planner, &RoutePlanner::routeCalculationSucceeded, &places, [&] {
+        restoredAtSuccess = places.places().size() == 1;
+        clearedAtSuccess = !places.m_announcementStates.contains(key);
+    });
+    const auto original = planner.points();
+    planner.setRouteRecalculationDistance(20);
+    QGeoPositionInfo offRoute({0.00035, 0}, QDateTime::fromSecsSinceEpoch(3, QTimeZone::UTC));
+    offRoute.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    speech.clear();
+    planner.updatePosition(offRoute);
+    QVERIFY(planner.m_rerouting);
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_rerouting, 15000);
+    QCOMPARE(successes.size(), 1);
+    QCOMPARE(routes.size(), 1);
+    QVERIFY(planner.m_route.error.isEmpty());
+    QVERIFY(planner.guiding());
+    QVERIFY(planner.points().size() >= 2);
+    QCOMPARE(planner.points().first(), QPointF(0, 0.00035));
+    QCOMPARE(planner.points().last(), original.last());
+    QCOMPARE(places.places().size(), 1);
+    QVERIFY(restoredAtSuccess);
+    QVERIFY(clearedAtSuccess);
+    QVERIFY(said(QStringLiteral("Approaching Lifecycle waypoint")));
+    QVERIFY(!said(QStringLiteral("reached Lifecycle waypoint")));
+    QCOMPARE(places.m_announcementStates.value(key), 1);
+}
+
 void MapViewTest::announcesEqualWaypointOccurrences()
 {
     using Document = OsmAnd::GpxDocument;
