@@ -8,5 +8,7 @@ class MapActionTest : public QObject
 
 private slots:
     void mapLayerQuickActionsWithTouch();
+    void mapStyleQuickActionsWithTouch();
+    void quickActionOptionsWithTouch();
     void disabledRasterLayerQuickActions();
 };

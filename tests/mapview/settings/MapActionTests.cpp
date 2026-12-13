@@ -14,6 +14,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+
 using namespace MapViewTestSupport;
 
 namespace {
@@ -26,6 +28,69 @@ bool installSurvey(OnlineRasterSources &sources, const QString &catalog)
     sources.refresh();
     return QTest::qWaitFor([&sources] { return !sources.loading(); }) && sources.install("Survey");
 }
+
+class MapActionFixture
+{
+public:
+    QTemporaryDir &directory;
+    OnlineRasterSources sources{directory.filePath("installed.xml"), directory.filePath("tiles"),
+                                QUrl::fromLocalFile(directory.filePath("catalog.xml"))};
+    QSettings settings{directory.filePath("quick-layer.ini"), QSettings::IniFormat};
+    ApplicationProfiles profiles{settings};
+    BundledPlugins plugins{settings, &profiles};
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+    std::unique_ptr<MapSession> session;
+    QPointingDevice *touch = nullptr;
+
+    explicit MapActionFixture(QTemporaryDir &dir) : directory(dir) {}
+
+    void setup()
+    {
+        QVERIFY(installSurvey(sources, directory.filePath("catalog.xml")));
+        profiles.setQuickActionsEnabled(true);
+        QVERIFY(profiles.addQuickAction("mapoverlay.change"));
+        QVERIFY(profiles.addQuickAction("mapsource.change"));
+        QVERIFY(profiles.addQuickAction("mapstyle.change"));
+        profiles.setMapQuickActionChoices("mapoverlay.change", {"online:Survey", "none"});
+        profiles.setMapQuickActionChoices("mapsource.change", {QString::number(MapView::OfflineVector), "online:Survey"});
+        profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                     {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                     {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)},
+                                     {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        window->showMaximized();
+        QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+        map = window->findChild<MapView *>();
+        QVERIFY(map);
+        QTRY_VERIFY(map->mapAvailable());
+        map->setRasterLayersEnabled(true);
+        session = std::make_unique<MapSession>(*map, settings, &profiles, &sources);
+        session->restore();
+        waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
+        touch = QTest::createTouchDevice();
+    }
+
+    QQuickItem *item(const char *name) const
+    {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    }
+
+    void tap(QQuickItem *target) const
+    {
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    }
+};
 }
 
 void MapActionTest::disabledRasterLayerQuickActions()
@@ -86,211 +151,201 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto xml = directory.filePath("catalog.xml");
-    OnlineRasterSources sources(directory.filePath("installed.xml"), directory.filePath("tiles"), QUrl::fromLocalFile(xml));
-    QVERIFY(installSurvey(sources, xml));
-    QSettings settings(directory.filePath("quick-layer.ini"), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    BundledPlugins plugins(settings, &profiles);
-    profiles.setQuickActionsEnabled(true);
-    QVERIFY(profiles.addQuickAction("mapoverlay.change"));
-    QVERIFY(profiles.addQuickAction("mapsource.change"));
-    QVERIFY(profiles.addQuickAction("mapstyle.change"));
-    profiles.setMapQuickActionChoices("mapoverlay.change", {"online:Survey", "none"});
-    profiles.setMapQuickActionChoices("mapsource.change", {QString::number(MapView::OfflineVector), "online:Survey"});
-    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)},
-                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    window->showMaximized();
-    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    QTRY_VERIFY(map->mapAvailable());
-    map->setRasterLayersEnabled(true);
-    MapSession session(*map, settings, &profiles, &sources);
-    session.restore();
-    waitForLayers(window);
-    auto *touch = QTest::createTouchDevice();
-    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
-    const auto tap = [window, touch](QQuickItem *target) {
-        const auto point = sceneCenter(target);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapoverlay.change") && item("quickActionRun-mapoverlay.change")->isVisible());
-    tap(item("quickActionRun-mapoverlay.change"));
-    QTRY_VERIFY(map->rasterOverlay());
-    QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
-    QCOMPARE(settings.value(QStringLiteral("map/onlineOverlaySource")).toString(), QStringLiteral("Survey"));
-    saveScreenshot(window, QStringLiteral("phone-quick-map-overlay.png"));
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapoverlay.change") && item("quickActionRun-mapoverlay.change")->isVisible());
-    tap(item("quickActionRun-mapoverlay.change"));
-    QTRY_VERIFY(!map->rasterOverlay());
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapsource.change") && item("quickActionRun-mapsource.change")->isVisible());
-    tap(item("quickActionRun-mapsource.change"));
-    QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
-    QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), QStringLiteral("Survey"));
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
-    tap(item("quickActionRun-mapstyle.change"));
-    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
-    tap(item("quickActionRun-mapstyle.change"));
-    QTRY_VERIFY(item("mapQuickActionChoose-default") && item("mapQuickActionChoose-default")->isVisible());
-    auto *chooser = window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
+    MapActionFixture ui(directory);
+    ui.setup();
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(ui.item("quickActionsButton") && ui.item("quickActionsButton")->isVisible());
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapoverlay.change"));
+    QTRY_VERIFY(ui.map->rasterOverlay());
+    QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+    QCOMPARE(ui.settings.value(QStringLiteral("map/onlineOverlaySource")).toString(), QStringLiteral("Survey"));
+    saveScreenshot(ui.window, QStringLiteral("phone-quick-map-overlay.png"));
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapoverlay.change"));
+    QTRY_VERIFY(!ui.map->rasterOverlay());
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapsource.change") && ui.item("quickActionRun-mapsource.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapsource.change"));
+    QTRY_COMPARE(ui.map->mapSource(), MapView::OnlineRaster);
+    QCOMPARE(ui.map->onlineRasterSource(MapView::BaseRaster), QStringLiteral("Survey"));
+    // A configured local file can disappear after configuration. Keep the
+    // current layer intact instead of replacing it with an invalid source.
+    ui.profiles.setMapQuickActionChoices("mapoverlay.change", {"local:file:///does-not-exist/tiles.sqlitedb"});
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapoverlay.change"));
+    QVERIFY(!ui.map->rasterOverlay());
+    QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+}
+
+void MapActionTest::mapStyleQuickActionsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapActionFixture ui(directory);
+    ui.setup();
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(ui.item("quickActionsButton") && ui.item("quickActionsButton")->isVisible());
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapstyle.change"));
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapstyle.change"));
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-default") && ui.item("mapQuickActionChoose-default")->isVisible());
+    auto *chooser = ui.window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
     QVERIFY(chooser);
     QTRY_VERIFY(chooser->property("opened").toBool());
-    auto *defaultChoice = item("mapQuickActionChoose-default");
+    auto *defaultChoice = ui.item("mapQuickActionChoose-default");
     auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
     QVERIFY(popupItem);
-    QTRY_VERIFY(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(defaultChoice)));
+    QTRY_VERIFY(QRect(QPoint(0, 0), ui.window->size()).contains(sceneCenter(defaultChoice)));
     QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(defaultChoice))));
     const auto tapChoice = [&](QQuickItem *choice) {
         QVERIFY(choice && choice->isVisible() && choice->isEnabled());
         QTRY_COMPARE(choice->width(), popupItem->width());
-        QTRY_VERIFY(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(choice)));
+        QTRY_VERIFY(QRect(QPoint(0, 0), ui.window->size()).contains(sceneCenter(choice)));
         QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(choice))));
         QSignalSpy clicked(choice, SIGNAL(clicked()));
         QVERIFY(clicked.isValid());
-        tap(choice);
+        ui.tap(choice);
         QCOMPARE(clicked.count(), 1);
     };
     tapChoice(defaultChoice);
     QTRY_VERIFY(!chooser->property("visible").toBool());
-    QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
+    QTRY_VERIFY2_WITH_TIMEOUT(ui.map->mapStyle() == QStringLiteral("default"), qPrintable(ui.map->mapStyleError()), 5000);
     // Cycling skips a disabled plugin style while retaining the configured choice.
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
     const QStringList cycleStyles{"nautical", "topo"};
-    profiles.setMapQuickActionChoices("mapstyle.change", cycleStyles);
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
-    tap(item("quickActionRun-mapstyle.change"));
-    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
-    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), cycleStyles);
-    QVERIFY(map->setMapAppearance(QStringLiteral("default"), map->mapMagnifier(), map->mapTextScale()));
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", cycleStyles);
+    ui.tap(ui.item("quickActionsButton"));
+    QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
+    ui.tap(ui.item("quickActionRun-mapstyle.change"));
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), cycleStyles);
+    QVERIFY(ui.map->setMapAppearance(QStringLiteral("default"), ui.map->mapMagnifier(), ui.map->mapTextScale()));
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
     const auto runStyleAction = [&] {
-        tap(item("quickActionsButton"));
-        QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
-        tap(item("quickActionRun-mapstyle.change"));
+        ui.tap(ui.item("quickActionsButton"));
+        QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
+        ui.tap(ui.item("quickActionRun-mapstyle.change"));
     };
     const QStringList unavailableStyles{"removed-custom-style", "nautical"};
-    profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
     runStyleAction();
     QTest::qWait(300);
     QVERIFY(!chooser->property("visible").toBool());
-    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
-    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), unavailableStyles);
+    QCOMPARE(ui.map->mapStyle(), QStringLiteral("default"));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), unavailableStyles);
 
     const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
-    profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
     runStyleAction();
     QTRY_VERIFY(chooser->property("opened").toBool());
-    QVERIFY(!item("mapQuickActionChoose-removed-custom-style"));
-    QVERIFY(!item("mapQuickActionChoose-nautical"));
-    QTRY_VERIFY(item("mapQuickActionChoose-topo") && item("mapQuickActionChoose-topo")->isVisible());
-    saveScreenshot(window, QStringLiteral("phone-quick-style-nautical-disabled.png"));
-    tapChoice(item("mapQuickActionChoose-topo"));
+    QVERIFY(!ui.item("mapQuickActionChoose-removed-custom-style"));
+    QVERIFY(!ui.item("mapQuickActionChoose-nautical"));
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-topo") && ui.item("mapQuickActionChoose-topo")->isVisible());
+    saveScreenshot(ui.window, QStringLiteral("phone-quick-style-nautical-disabled.png"));
+    tapChoice(ui.item("mapQuickActionChoose-topo"));
     QTRY_VERIFY(!chooser->property("visible").toBool());
-    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
 
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
-    QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), true));
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    QVERIFY(ui.plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), true));
     runStyleAction();
-    QTRY_COMPARE(map->mapStyle(), QStringLiteral("nautical"));
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("nautical"));
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
     runStyleAction();
     QTRY_VERIFY(chooser->property("opened").toBool());
-    QTRY_VERIFY(item("mapQuickActionChoose-nautical") && item("mapQuickActionChoose-nautical")->isVisible());
-    QTRY_VERIFY(item("mapQuickActionChoose-topo") && item("mapQuickActionChoose-topo")->isVisible());
-    saveScreenshot(window, QStringLiteral("phone-quick-style-nautical-enabled.png"));
-    tapChoice(item("mapQuickActionChoose-nautical"));
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-nautical") && ui.item("mapQuickActionChoose-nautical")->isVisible());
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-topo") && ui.item("mapQuickActionChoose-topo")->isVisible());
+    saveScreenshot(ui.window, QStringLiteral("phone-quick-style-nautical-enabled.png"));
+    tapChoice(ui.item("mapQuickActionChoose-nautical"));
     QTRY_VERIFY(!chooser->property("visible").toBool());
 
     // The chosen value can outlive the menu snapshot when a plugin is disabled.
-    QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), false));
-    QVERIFY(map->setMapAppearance(QStringLiteral("topo"), map->mapMagnifier(), map->mapTextScale()));
-    QVERIFY(QMetaObject::invokeMethod(window, "runQuickAction",
+    QVERIFY(ui.plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), false));
+    QVERIFY(ui.map->setMapAppearance(QStringLiteral("topo"), ui.map->mapMagnifier(), ui.map->mapTextScale()));
+    QVERIFY(QMetaObject::invokeMethod(ui.window, "runQuickAction",
         Q_ARG(QVariant, QStringLiteral("mapstyle.change")), Q_ARG(QVariant, false),
         Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QStringLiteral("nautical"))));
-    QCOMPARE(map->mapStyle(), QStringLiteral("topo"));
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    QCOMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
     runStyleAction();
-    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
-    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), savedStyles);
-    settings.sync();
-    QCOMPARE(settings.status(), QSettings::NoError);
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), savedStyles);
+    ui.settings.sync();
+    QCOMPARE(ui.settings.status(), QSettings::NoError);
     const auto copiedSettings = directory.filePath("quick-layer-reopened.ini");
     QVERIFY(QFile::copy(directory.filePath("quick-layer.ini"), copiedSettings));
     QSettings reopenedStyles(copiedSettings, QSettings::IniFormat);
     ApplicationProfiles restoredStyles(reopenedStyles);
     QCOMPARE(restoredStyles.mapQuickActionChoices("mapstyle.change"), savedStyles);
-    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
-    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
     // A removed custom style must not prevent choosing the remaining valid styles.
     const QStringList mixedStyles{"removed-custom-style", "default", "topo"};
-    profiles.setMapQuickActionChoices("mapstyle.change", mixedStyles);
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", mixedStyles);
     runStyleAction();
     QTRY_VERIFY(chooser->property("opened").toBool());
-    QVERIFY(!item("mapQuickActionChoose-removed-custom-style"));
-    QTRY_VERIFY(item("mapQuickActionChoose-default") && item("mapQuickActionChoose-default")->isVisible());
-    QTRY_VERIFY(item("mapQuickActionChoose-topo") && item("mapQuickActionChoose-topo")->isVisible());
-    QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(item("mapQuickActionChoose-default")))));
-    saveScreenshot(window, QStringLiteral("phone-quick-style-mixed.png"));
-    tapChoice(item("mapQuickActionChoose-default"));
+    QVERIFY(!ui.item("mapQuickActionChoose-removed-custom-style"));
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-default") && ui.item("mapQuickActionChoose-default")->isVisible());
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-topo") && ui.item("mapQuickActionChoose-topo")->isVisible());
+    QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(ui.item("mapQuickActionChoose-default")))));
+    saveScreenshot(ui.window, QStringLiteral("phone-quick-style-mixed.png"));
+    tapChoice(ui.item("mapQuickActionChoose-default"));
     QTRY_VERIFY(!chooser->property("visible").toBool());
-    QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
-    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), mixedStyles);
-    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+    QTRY_VERIFY2_WITH_TIMEOUT(ui.map->mapStyle() == QStringLiteral("default"), qPrintable(ui.map->mapStyleError()), 5000);
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), mixedStyles);
+}
 
-    // A configured local file can disappear after configuration. Keep the
-    // current layer intact instead of replacing it with an invalid source.
-    profiles.setMapQuickActionChoices("mapoverlay.change", {"local:file:///does-not-exist/tiles.sqlitedb"});
-    tap(item("quickActionsButton"));
-    QTRY_VERIFY(item("quickActionRun-mapoverlay.change") && item("quickActionRun-mapoverlay.change")->isVisible());
-    tap(item("quickActionRun-mapoverlay.change"));
-    QVERIFY(!map->rasterOverlay());
-    QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
-    profiles.setMapQuickActionChoices("mapoverlay.change", {"online:Survey", "none"});
-    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+void MapActionTest::quickActionOptionsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapActionFixture ui(directory);
+    ui.setup();
+    if (QTest::currentTestFailed())
+        return;
+    const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapoverlay.change"), (QStringList{"online:Survey", "none"}));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), (QStringList{"default", "topo"}));
+    QVERIFY(ui.profiles.mapQuickActionShowsDialog("mapstyle.change"));
+    QVERIFY(!ui.plugins.activeIds().contains("nauticalPlugin.plugin"));
+    QVERIFY(!ui.plugins.activeIds().contains("skimaps.plugin"));
+    auto *profilesAction = ui.window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
-    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
-    QTRY_VERIFY(item("quickActionsPage") && item("quickActionsPage")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!item("quickActionOption-mapstyle.change-nautical"));
-    profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
-    QTRY_VERIFY(item("quickActionOption-mapstyle.change-nautical"));
-    QVERIFY(item("quickActionOption-mapstyle.change-nautical")->property("checked").toBool());
-    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
-    QTRY_VERIFY(!item("quickActionOption-mapstyle.change-nautical"));
-    QVERIFY(!item("quickActionOption-mapstyle.change-skimap"));
-    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
-    QTRY_VERIFY(item("quickActionOption-mapstyle.change-skimap"));
-    auto *skiChoice = item("quickActionOption-mapstyle.change-skimap");
+    QTRY_VERIFY(ui.item("profilesPage") && ui.item("profilesPage")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(ui.item("profilesPage"), "configureQuickActionsRequested"));
+    QTRY_VERIFY(ui.item("quickActionsPage") && ui.item("quickActionsPage")->isVisible());
+    waitForLayers(ui.window);
+    QVERIFY(!ui.item("quickActionOption-mapstyle.change-nautical"));
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
+    QTRY_VERIFY(ui.item("quickActionOption-mapstyle.change-nautical"));
+    QVERIFY(ui.item("quickActionOption-mapstyle.change-nautical")->property("checked").toBool());
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+    QTRY_VERIFY(!ui.item("quickActionOption-mapstyle.change-nautical"));
+    QVERIFY(!ui.item("quickActionOption-mapstyle.change-skimap"));
+    QVERIFY(ui.plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
+    QTRY_VERIFY(ui.item("quickActionOption-mapstyle.change-skimap"));
+    auto *skiChoice = ui.item("quickActionOption-mapstyle.change-skimap");
     auto *flick = skiChoice->parentItem();
     while (flick && !flick->property("contentY").isValid())
         flick = flick->parentItem();
     QVERIFY(flick);
-    const auto visibleInClips = [window, flick](QQuickItem *control) {
+    const auto visibleInClips = [&ui, flick](QQuickItem *control) {
         const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
-        if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
+        if (!QRectF(QPointF(), QSizeF(ui.window->size())).contains(center))
             return false;
         if (!flick->contains(flick->mapFromScene(center)))
             return false;
@@ -301,47 +356,47 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
         return true;
     };
     const auto initialY = flick->property("contentY").toReal();
-    const QPoint start(window->width() / 2, window->height() * 3 / 4);
-    const QPoint end(window->width() / 2, window->height() / 3);
+    const QPoint start(ui.window->width() / 2, ui.window->height() * 3 / 4);
+    const QPoint end(ui.window->width() / 2, ui.window->height() / 3);
     for (int swipe = 0; swipe < 8 && (swipe == 0 || !visibleInClips(skiChoice)); ++swipe) {
-        auto sequence = QTest::touchEvent(window, touch);
-        sequence.press(0, start, window).commit();
+        auto sequence = QTest::touchEvent(ui.window, ui.touch);
+        sequence.press(0, start, ui.window).commit();
         for (int step = 1; step <= 12; ++step) {
             QTest::qWait(20);
-            sequence.move(0, start + (end - start) * step / 12, window).commit();
+            sequence.move(0, start + (end - start) * step / 12, ui.window).commit();
         }
-        sequence.release(0, end, window).commit();
+        sequence.release(0, end, ui.window).commit();
         QTest::qWait(500);
     }
     QTRY_VERIFY(!flick->property("moving").toBool());
     QVERIFY(flick->property("contentY").toReal() > initialY);
     QTRY_VERIFY(skiChoice->isVisible() && skiChoice->isEnabled());
     QVERIFY(visibleInClips(skiChoice));
-    saveScreenshot(window, QStringLiteral("phone-ski-quick-action-option.png"));
-    tap(skiChoice);
-    QTRY_VERIFY(profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
-    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
-    QTRY_VERIFY(item("quickActionOption-mapstyle.change-skimap"));
-    ApplicationProfiles savedWithSki(settings);
+    saveScreenshot(ui.window, QStringLiteral("phone-ski-quick-action-option.png"));
+    ui.tap(skiChoice);
+    QTRY_VERIFY(ui.profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
+    QVERIFY(ui.plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
+    QTRY_VERIFY(ui.item("quickActionOption-mapstyle.change-skimap"));
+    ApplicationProfiles savedWithSki(ui.settings);
     QVERIFY(savedWithSki.mapQuickActionChoices("mapstyle.change").contains("skimap"));
-    skiChoice = item("quickActionOption-mapstyle.change-skimap");
+    skiChoice = ui.item("quickActionOption-mapstyle.change-skimap");
     QTest::qWait(500);
     QVERIFY(skiChoice && visibleInClips(skiChoice));
     QVERIFY(skiChoice->property("checked").toBool());
-    saveScreenshot(window, QStringLiteral("phone-ski-quick-action-retained.png"));
-    tap(skiChoice);
-    QTRY_VERIFY(!profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
-    QTRY_VERIFY(!item("quickActionOption-mapstyle.change-skimap"));
-    auto *choice = item("quickActionOption-mapoverlay.change-online:Survey");
+    saveScreenshot(ui.window, QStringLiteral("phone-ski-quick-action-retained.png"));
+    ui.tap(skiChoice);
+    QTRY_VERIFY(!ui.profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
+    QTRY_VERIFY(!ui.item("quickActionOption-mapstyle.change-skimap"));
+    auto *choice = ui.item("quickActionOption-mapoverlay.change-online:Survey");
     QVERIFY(choice);
     revealControl(choice);
     QTRY_VERIFY(!flick->property("moving").toBool());
     QTRY_VERIFY(choice->isVisible() && choice->isEnabled() && visibleInClips(choice));
     QTest::qWait(500);
     QVERIFY(visibleInClips(choice));
-    tap(choice);
-    QTRY_VERIFY(!profiles.mapQuickActionChoices("mapoverlay.change").contains("online:Survey"));
-    ApplicationProfiles reloaded(settings);
+    ui.tap(choice);
+    QTRY_VERIFY(!ui.profiles.mapQuickActionChoices("mapoverlay.change").contains("online:Survey"));
+    ApplicationProfiles reloaded(ui.settings);
     QCOMPARE(reloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none"}));
     QVERIFY(reloaded.mapQuickActionShowsDialog("mapstyle.change"));
 }
