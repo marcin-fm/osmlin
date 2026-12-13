@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "search/filters/PoiFilterRules.h"
 #include "MapSearch.h"
 #include "places/Favorites.h"
 #include "desktop/GeoLink.h"
@@ -175,8 +176,6 @@ QString searchLanguage()
     return QLocale().bcp47Name().section(QLatin1Char('-'), 0, 0);
 }
 
-using PoiCategories = QHash<QString, QStringList>;
-
 QString poiTitle(QString key);
 
 QUrl poiOverlayIcon(const QString &key)
@@ -223,17 +222,13 @@ struct PoiCatalog {
     QList<PoiFilter> searchableFilters;
     QList<PoiFilter> searchableCategories;
     QList<PoiFilter> searchableTypes;
-    PoiCategories types;
+    PoiFilterRules rules;
     struct RegistryCategory {
         QString key;
         QStringList filters;
         QStringList types;
     };
     QList<RegistryCategory> registry;
-    QSet<QString> globalGroups;
-    QHash<QString, QStringList> excludedGroups;
-    QHash<QString, QHash<QString, QSet<QString>>> groupsByType;
-    QHash<QString, QList<PoiCondition>> conditions;
 };
 
 QString poiTitle(QString key)
@@ -316,7 +311,7 @@ const PoiCatalog &poiCatalog()
                 result.registry.append({name, {}, {}});
                 categoryGroups = groups({});
                 filterGroups = categoryGroups;
-                result.excludedGroups.insert(category, attributes(u"excluded_poi_additional_category"));
+                result.rules.excludedGroups.insert(category, attributes(u"excluded_poi_additional_category"));
                 if (top || category == QStringLiteral("osmwiki"))
                     filters.append({category, poiTitle(category), {{category, {}}}});
                 else if (!category.isEmpty() && category != QStringLiteral("other"))
@@ -339,10 +334,10 @@ const PoiCatalog &poiCatalog()
                 if (!result.registry.isEmpty())
                     result.registry.last().types.append(name);
                 typeCategories.insert(name, category);
-                result.groupsByType[category].insert(type, groups(filterGroups));
+                result.rules.groupsByType[category].insert(type, groups(filterGroups));
                 const bool hidden = xml.attributes().value(u"hidden") == u"true";
                 if (!hidden && !xml.attributes().hasAttribute(u"deprecated_of"))
-                    result.types[category].append(name);
+                    result.rules.types[category].append(name);
                 if (!hidden && !xml.attributes().hasAttribute(u"deprecated_of")
                     && category != QStringLiteral("other")) {
                     const auto id = poiTypeId(category, name);
@@ -366,9 +361,9 @@ const PoiCatalog &poiCatalog()
             } else if (element == u"poi_additional_category") {
                 additionalGroup = name;
                 if (category.isEmpty())
-                    result.globalGroups.insert(name);
+                    result.rules.globalGroups.insert(name);
                 else if (!type.isEmpty())
-                    result.groupsByType[category][type].insert(name);
+                    result.rules.groupsByType[category][type].insert(name);
                 else {
                     if (!inFilter)
                         categoryGroups.insert(name);
@@ -379,26 +374,26 @@ const PoiCatalog &poiCatalog()
                 const auto tag = xml.attributes().value(u"tag").toString();
                 const auto value = xml.attributes().value(u"value").toString().trimmed();
                 if (!name.isEmpty() && !tag.isEmpty() && !value.isEmpty())
-                    result.conditions[additionalGroup].append({name, tag, value});
+                    result.rules.conditions[additionalGroup].append({name, tag, value});
             }
         }
         if (xml.hasError())
             return PoiCatalog{};
-        for (auto &conditions : result.conditions) {
+        for (auto &conditions : result.rules.conditions) {
             for (auto &condition : conditions) {
                 condition.textFallback = condition.tag.size() < condition.key.size()
                     && textAdditionalKeys.contains(condition.tag);
             }
         }
-        for (auto &types : result.types) {
+        for (auto &types : result.rules.types) {
             types.removeDuplicates();
             std::sort(types.begin(), types.end());
         }
-        for (auto it = result.types.cbegin(); it != result.types.cend(); ++it) {
+        for (auto it = result.rules.types.cbegin(); it != result.rules.types.cend(); ++it) {
             for (const auto &reference : references.value(it.key())) {
                 const auto source = typeCategories.value(reference);
                 if (!source.isEmpty() && source != it.key())
-                    result.groupsByType[it.key()][reference] = result.groupsByType.value(source).value(reference);
+                    result.rules.groupsByType[it.key()][reference] = result.rules.groupsByType.value(source).value(reference);
             }
         }
         const auto resolveReferences = [&](auto &entries) {
@@ -452,91 +447,9 @@ QString historyPoiCategoryKey(const QString &categoryKey, const QString &subtype
     return {};
 }
 
-QVariantMap exportCategories(const PoiCategories &categories)
+const PoiFilterRules &poiFilterRules()
 {
-    QVariantMap result;
-    for (auto entry = categories.cbegin(); entry != categories.cend(); ++entry)
-        result.insert(entry.key(), entry.value().isEmpty() ? QVariant::fromValue(nullptr) : QVariant(entry.value()));
-    return result;
-}
-
-PoiCategories validatedCategories(const QVariantMap &categories)
-{
-    PoiCategories result;
-    const auto &available = poiCatalog().types;
-    for (auto entry = categories.cbegin(); entry != categories.cend(); ++entry) {
-        const auto all = available.constFind(entry.key());
-        if (all == available.cend())
-            continue;
-        if (!entry.value().isValid() || entry.value().isNull()) {
-            result.insert(entry.key(), {});
-            continue;
-        }
-        auto types = entry.value().toStringList();
-        types.removeIf([&](const QString &type) { return !all->contains(type); });
-        types.removeDuplicates();
-        if (types.isEmpty())
-            continue;
-        std::sort(types.begin(), types.end());
-        result.insert(entry.key(), types == *all ? QStringList{} : types);
-    }
-    return result;
-}
-
-QSet<QString> availableConditionGroups(const PoiCategories &categories)
-{
-    const auto &catalog = poiCatalog();
-    QSet<QString> result;
-    for (auto category = categories.cbegin(); category != categories.cend(); ++category) {
-        auto available = catalog.globalGroups;
-        const auto groupsByType = catalog.groupsByType.constFind(category.key());
-        if (groupsByType != catalog.groupsByType.cend()) {
-            if (category->isEmpty()) {
-                for (const auto &groups : *groupsByType)
-                    available.unite(groups);
-            } else {
-                for (const auto &type : category.value())
-                    available.unite(groupsByType->value(type));
-            }
-        }
-        for (const auto &group : catalog.excludedGroups.value(category.key()))
-            available.remove(group);
-        result.unite(available);
-    }
-    return result;
-}
-
-PoiConditions validatedConditions(const PoiCategories &categories, const QVariantMap &conditions)
-{
-    PoiConditions result;
-    result.openNow = conditions.value(QStringLiteral("openNow")).toBool();
-    result.openAlways = conditions.value(QStringLiteral("openAlways")).toBool();
-    const auto selected = conditions.value(QStringLiteral("attributes")).toMap();
-    const auto available = availableConditionGroups(categories);
-    const auto &catalog = poiCatalog().conditions;
-    for (auto entry = selected.cbegin(); entry != selected.cend(); ++entry) {
-        if (!available.contains(entry.key()))
-            continue;
-        const auto keys = entry.value().toStringList();
-        for (const auto &condition : catalog.value(entry.key())) {
-            if (keys.contains(condition.key))
-                result.groups[entry.key()].append(condition);
-        }
-    }
-    return result;
-}
-
-QVariantMap exportConditions(const PoiConditions &conditions)
-{
-    QVariantMap attributes;
-    for (auto group = conditions.groups.cbegin(); group != conditions.groups.cend(); ++group) {
-        QStringList keys;
-        for (const auto &value : group.value())
-            keys.append(value.key);
-        attributes.insert(group.key(), keys);
-    }
-    return {{QStringLiteral("openNow"), conditions.openNow}, {QStringLiteral("openAlways"), conditions.openAlways},
-            {QStringLiteral("attributes"), attributes}};
+    return poiCatalog().rules;
 }
 
 std::optional<int> parseLinkZoom(const QString &text)
@@ -1711,7 +1624,7 @@ bool MapSearch::saveRecentCategories(const QStringList &categories)
 
 QVariantList MapSearch::filterableCategories() const
 {
-    const auto &catalog = poiCatalog().types;
+    const auto &catalog = poiCatalog().rules.types;
     QVariantList result;
     auto keys = catalog.keys();
     std::sort(keys.begin(), keys.end(), [](const auto &a, const auto &b) {
@@ -1734,8 +1647,9 @@ QVariantList MapSearch::filterableCategories() const
 QVariantList MapSearch::filterableConditions(const QVariantMap &categories) const
 {
     QVariantList result;
-    const auto available = availableConditionGroups(validatedCategories(categories));
-    const auto &conditions = poiCatalog().conditions;
+    const auto &rules = poiFilterRules();
+    const auto available = rules.availableConditionGroups(rules.validatedCategories(categories));
+    const auto &conditions = poiCatalog().rules.conditions;
     for (const auto &group : available) {
         QVariantList values;
         const auto groupTitle = poiTitle(group);
@@ -1760,8 +1674,8 @@ QVariantMap MapSearch::customFilter(const QString &id) const
     if (filter == m_customFilters.cend())
         return {};
     return {{QStringLiteral("title"), filter->title}, {QStringLiteral("name"), filter->name},
-            {QStringLiteral("categories"), exportCategories(filter->categories)},
-            {QStringLiteral("conditions"), exportConditions(filter->conditions)}};
+            {QStringLiteral("categories"), PoiFilterRules::exportCategories(filter->categories)},
+            {QStringLiteral("conditions"), PoiFilterRules::exportConditions(filter->conditions)}};
 }
 
 std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilters(const QString &owner,
@@ -1806,12 +1720,12 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         if (id.isEmpty() || id.size() > 256 || title.isEmpty() || filters.contains(key))
             continue;
         const auto accepted = QJsonDocument::fromJson(item.value(QStringLiteral("acceptedTypes")).toString().toUtf8());
-        const auto categories = validatedCategories(accepted.object().toVariantMap());
+        const auto categories = poiFilterRules().validatedCategories(accepted.object().toVariantMap());
         if (categories.isEmpty())
             continue;
         PoiConditions conditions;
         QStringList nameWords;
-        const auto available = availableConditionGroups(categories);
+        const auto available = poiFilterRules().availableConditionGroups(categories);
         const auto words = item.value(QStringLiteral("filterByName")).toString().simplified().split(u' ', Qt::SkipEmptyParts);
         for (const auto &word : words) {
             if (word.compare(QLatin1String("open_now"), Qt::CaseInsensitive) == 0
@@ -1825,7 +1739,7 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
                 // with colons. Only consume unambiguous, applicable keys.
                 QList<QPair<QString, PoiCondition>> matches;
                 for (const auto &group : available) {
-                    for (const auto &condition : poiCatalog().conditions.value(group)) {
+                    for (const auto &condition : poiCatalog().rules.conditions.value(group)) {
                         auto token = condition.key;
                         token.replace(u'_', u':');
                         if (word.contains(u':') && word.compare(token, Qt::CaseInsensitive) == 0)
@@ -1864,7 +1778,7 @@ QString MapSearch::saveCustomFilter(const QString &id, const QString &title, con
                                     const QVariantMap &categories, const QVariantMap &conditions)
 {
     setFilterError({});
-    const auto checked = validatedCategories(categories);
+    const auto checked = poiFilterRules().validatedCategories(categories);
     if (checked.isEmpty()) {
         setFilterError(tr("Select at least one POI category or type."));
         return {};
@@ -1889,7 +1803,7 @@ QString MapSearch::saveCustomFilter(const QString &id, const QString &title, con
         return {};
     }
     const auto previous = m_customFilters;
-    m_customFilters.insert(key, {label, name.simplified(), checked, validatedConditions(checked, conditions)});
+    m_customFilters.insert(key, {label, name.simplified(), checked, poiFilterRules().validatedConditions(checked, conditions)});
     if (!saveCustomFilters()) {
         m_customFilters = previous;
         return {};
@@ -2102,10 +2016,10 @@ void MapSearch::setSettings(QSettings &settings)
     for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry) {
         const auto filter = entry.value().toMap();
         const auto title = filter.value(QStringLiteral("title")).toString().simplified();
-        const auto categories = validatedCategories(filter.value(QStringLiteral("categories")).toMap());
+        const auto categories = poiFilterRules().validatedCategories(filter.value(QStringLiteral("categories")).toMap());
         if (entry.key().startsWith(QStringLiteral("user_")) && entry.key() != QStringLiteral("user_custom_id")
             && entry.key() != QStringLiteral("user_by_name") && !title.isEmpty() && !categories.isEmpty()) {
-            const auto conditions = validatedConditions(categories, filter.value(QStringLiteral("conditions")).toMap());
+            const auto conditions = poiFilterRules().validatedConditions(categories, filter.value(QStringLiteral("conditions")).toMap());
             m_customFilters.insert(entry.key(), {title, filter.value(QStringLiteral("name")).toString().simplified(),
                                                 categories, conditions});
         }

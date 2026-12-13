@@ -133,6 +133,8 @@ set(osmlin_shared_sources
     src/search/ProjectedCoordinates.h
     src/search/PoiConditions.cpp
     src/search/PoiConditions.h
+    features/search/filters/PoiFilterRules.cpp
+    features/search/filters/PoiFilterRules.h
     src/articles/OfflineArticleText.cpp
     src/articles/OfflineArticleText.h
     src/articles/WikiArticle.cpp
@@ -343,7 +345,7 @@ set(osmlin_shared_implementation ${osmlin_shared_sources})
 list(FILTER osmlin_shared_implementation EXCLUDE REGEX "\\.h$")
 add_library(osmlin-shared-objects OBJECT ${osmlin_shared_implementation})
 set_target_properties(osmlin-shared-objects PROPERTIES AUTOMOC OFF)
-target_include_directories(osmlin-shared-objects PRIVATE src)
+target_include_directories(osmlin-shared-objects PRIVATE src features)
 target_link_libraries(osmlin-shared-objects PRIVATE
     osmlin-astronomy-engine
     Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network
@@ -482,6 +484,7 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-help-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
     add_test(NAME help-content COMMAND osmlin-help-test)
 
+
     find_program(OSMLIN_NODE_EXECUTABLE node REQUIRED)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -502,6 +505,14 @@ if(BUILD_TESTING)
         "${PROJECT_SOURCE_DIR}/tests/desktop_activation.py" $<TARGET_FILE:osmlin>)
     set_tests_properties(live-update-cli startup-backup-recovery PROPERTIES TIMEOUT 150)
     set_tests_properties(desktop-activation PROPERTIES TIMEOUT 150 LABELS "process;feature:desktop;wayland")
+
+    add_executable(osmlin-poi-filter-test features/search/filters/PoiFilterRulesTest.cpp
+        features/search/filters/PoiFilterRules.cpp)
+    target_include_directories(osmlin-poi-filter-test PRIVATE src)
+    target_link_libraries(osmlin-poi-filter-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME poi-filter-rules COMMAND osmlin-poi-filter-test)
+    set_tests_properties(poi-filter-rules PROPERTIES LABELS "unit;feature:search;qt-test")
+
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp
