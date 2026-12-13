@@ -1229,6 +1229,31 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTRY_VERIFY(!animation->property("running").toBool());
     QVERIFY(photo->property("scale").toReal() >= 1.0);
     QVERIFY(photo->property("scale").toReal() <= 3.0);
+    tap("previousMediaNote");
+    QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTest::qWait(400);
+    doubleTap();
+    QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
+    saveScreenshot(window, QStringLiteral("phone-media-before-dismiss-zoom.png"));
+    QQuickItem *allNotes = nullptr;
+    for (auto *candidate : window->findChildren<QQuickItem *>()) {
+        if (candidate->property("text").toString() == QStringLiteral("All notes") && candidate->isVisible()) {
+            allNotes = candidate;
+            break;
+        }
+    }
+    QVERIFY(allNotes);
+    revealControl(allNotes);
+    const auto backPoint = sceneCenter(allNotes);
+    QTest::touchEvent(window, touch).press(0, backPoint, window);
+    QTest::touchEvent(window, touch).release(0, backPoint, window);
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    tap("mediaNote-0");
+    QTRY_VERIFY(photo->isVisible());
+    QTRY_COMPARE(photo->property("status").toInt(), 1);
+    QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
+    saveScreenshot(window, QStringLiteral("phone-media-reopen-reset.png"));
 }
 
 void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
