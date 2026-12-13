@@ -6097,54 +6097,43 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 && widgets.length > 0
         }
 
-        DeviceWidgetPanel {
+        component CommonDeviceWidgets: DeviceWidgetPanel {
+            battery: root.deviceBattery
+            satellites: root.satelliteStatus
+            averageSpeed: root.averageSpeed
+            cyclingSensor: root.cyclingSensor
+            runningSensor: root.runningSensor
+            profiles: root.profiles
+            mapView: map
+            recorder: root.recorder
+            trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
+            magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
+            relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
+            onRecordingRequested: recordingDialog.open()
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+                && widgets.length > 0
+        }
+
+        CommonDeviceWidgets {
             id: deviceWidgets
             anchors.top: solarWidgets.visible ? solarWidgets.bottom
                 : markerWidgets.visible ? markerWidgets.bottom
                 : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
-            battery: root.deviceBattery
-            satellites: root.satelliteStatus
-            averageSpeed: root.averageSpeed
-            cyclingSensor: root.cyclingSensor
-            runningSensor: root.runningSensor
-            profiles: root.profiles
-            mapView: map
-            recorder: root.recorder
-            trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
-            magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
-            relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
-            onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
                 && (((widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing" || widget.id === "relative_bearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording"
                          && ((widget.id !== "trip_recording_max_speed" && widget.id !== "trip_recording_avg_speed" && widget.id !== "trip_recording_moving_time" && widget.id !== "trip_recording_uphill" && widget.id !== "trip_recording_downhill" && widget.id !== "trip_recording_slope") || widget.placement === "right"))
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
-                && widgets.length > 0
         }
 
-        component PlacedDeviceWidgets: DeviceWidgetPanel {
+        component PlacedDeviceWidgets: CommonDeviceWidgets {
             required property string placement
-            battery: root.deviceBattery
-            satellites: root.satelliteStatus
-            averageSpeed: root.averageSpeed
-            cyclingSensor: root.cyclingSensor
-            runningSensor: root.runningSensor
-            profiles: root.profiles
-            mapView: map
-            recorder: root.recorder
-            trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
-            magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
-            relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
-            onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
                 && (widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing" || widget.id === "relative_bearing"
                     || ((widget.id === "trip_recording_max_speed" || widget.id === "trip_recording_avg_speed" || widget.id === "trip_recording_moving_time" || widget.id === "trip_recording_uphill" || widget.id === "trip_recording_downhill" || widget.id === "trip_recording_slope") && root.recordingActive && root.recorder !== null)
                     || (root.developmentActive && widget.panel === "development"))) ?? []
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
-                && widgets.length > 0
         }
 
         PlacedDeviceWidgets {
