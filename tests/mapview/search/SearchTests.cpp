@@ -159,6 +159,50 @@ void MapViewTest::searchesPlusCodeLocalitiesInObf()
     QVERIFY(controlled.resultUsesMapCenter());
 }
 
+void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
+{
+    auto *source = new TestPositionSource;
+    MapLocation locationSource(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("location"), QVariant::fromValue(&locationSource)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.159547, 56.92607)).length() < 0.00001);
+    QVERIFY(!locationSource.following());
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action);
+    const auto center = map->center();
+    const QGeoCoordinate geoCenter(center.y(), center.x());
+    const auto checkOrigin = [&](const QPointF &fix, int seconds, bool expectMapCenter) {
+        source->report(fix, seconds, 10, 0);
+        QTRY_COMPARE(locationSource.deviceCoordinate(), QGeoCoordinate(fix.y(), fix.x(), 35));
+        QVERIFY(!locationSource.following());
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        auto *page = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+        QVERIFY(page && page->isVisible());
+        QTRY_VERIFY(!map->search()->busy());
+        QCOMPARE(map->search()->resultUsesMapCenter(), expectMapCenter);
+        QCOMPARE(map->search()->resultOrigin(), expectMapCenter ? center : fix);
+        QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
+        waitForLayers(window);
+    };
+    const auto nearGeo = geoCenter.atDistanceAndAzimuth(40, 0);
+    const auto farGeo = geoCenter.atDistanceAndAzimuth(60, 0);
+    QVERIFY(geoCenter.distanceTo(nearGeo) < 50);
+    QVERIFY(geoCenter.distanceTo(farGeo) > 50);
+    checkOrigin(QPointF(nearGeo.longitude(), nearGeo.latitude()), 1, false);
+    checkOrigin(QPointF(farGeo.longitude(), farGeo.latitude()), 2, true);
+}
+
 void MapViewTest::searchesOfflineMapsOnPhone()
 {
     QTemporaryDir directory;

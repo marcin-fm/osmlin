@@ -77,6 +77,7 @@ private slots:
     void appliesLiveMapUpdateWithTouch();
     void updatesOpenMapOnPhone();
     void searchesOfflineMapsOnPhone();
+    void selectsInitialSearchOriginWithDeviceFix();
     void searchesNearbyPlaceWithTouch();
     void searchesPlusCodeLocalitiesInObf();
     void discardsSearchResultsFromReplacedCollection();
