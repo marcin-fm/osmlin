@@ -204,6 +204,61 @@ else:
         self.assertEqual(audit["outcomes"], {"pass": 1})
         self.assertEqual(audit["missing"], 1)
 
+    def test_non_qt_selection_dispatches_to_named_ctest_entry(self):
+        suite = runner.Suite("launcher-check", ["ctest-helper"], {"feature:tests"})
+        case = runner.Case(suite, "tests", "launcher-check")
+        with tempfile.TemporaryDirectory() as parent:
+            directory = Path(parent)
+            runtime = directory / "runtime"
+            runtime.mkdir(mode=0o700)
+            batch = directory / "batch"
+
+            def complete_ctest(command, **kwargs):
+                xml = Path(command[command.index("--output-junit") + 1])
+                xml.write_text(
+                    '<testsuite><testcase name="launcher-check" status="run"/></testsuite>'
+                )
+                return SimpleNamespace(returncode=0)
+
+            with patch.object(runner.subprocess, "run", side_effect=complete_ctest) as run:
+                result = runner.run_batch_with_runtime(
+                    directory, batch, [case], False, runtime,
+                )
+        self.assertTrue(result["ok"])
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ["ctest", "--test-dir", str(directory)])
+        self.assertEqual(command[-2:], ["-R", "^launcher\\-check$"])
+
+    def test_launcher_unwrap_requires_explicit_labeled_marker(self):
+        def discover(command, labels):
+            entry = {"name": "example", "command": command,
+                     "properties": [{"name": "LABELS", "value": labels}]}
+            with tempfile.TemporaryDirectory() as parent:
+                build = Path(parent)
+                (build / "CTestTestfile.cmake").touch()
+                with patch.object(runner.subprocess, "run") as run:
+                    run.return_value.stdout = json.dumps({"tests": [entry]})
+                    return runner.registered_suites(build)[0].command
+
+        self.assertEqual(discover(
+            ["bash", "wrapper", "build", "--executable", "/test", "--suite", "help-gui"],
+            ["qt-test", "launcher-unwrap"]), ["/test", "--suite", "help-gui"])
+        command = ["tool", "--executable", "/test"]
+        self.assertEqual(discover(command, ["qt-test"]), command)
+
+    def test_malformed_labeled_launcher_wrapper_is_rejected(self):
+        for command in (["bash", "wrapper"], ["bash", "--executable"],
+                        ["--executable", "/test", "--executable", "/other"]):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as parent:
+                build = Path(parent)
+                (build / "CTestTestfile.cmake").touch()
+                entry = {"name": "example", "command": command,
+                         "properties": [{"name": "LABELS", "value": ["launcher-unwrap"]}]}
+                with patch.object(runner.subprocess, "run") as run:
+                    run.return_value.stdout = json.dumps({"tests": [entry]})
+                    with self.assertRaises(ValueError):
+                        runner.registered_suites(build)
+
     def test_map_view_preserves_ownership_validation_and_feature_batches(self):
         sources = self.build / "tests" / "mapview"
         first = sources / "first"
