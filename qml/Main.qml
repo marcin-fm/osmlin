@@ -450,31 +450,26 @@ Kirigami.ApplicationWindow {
                 id: option.id, name: option.name, available: option.id !== "nautical" || nauticalEnabled
             }))
         }
-        if (id === "mapsource.change") {
-            const choices = [
-                { id: String(MapView.OfflineVector), name: qsTr("Offline vector maps"), available: true },
-                { id: String(MapView.OsmAndHd), name: qsTr("OsmAnd HD (online)"), available: true },
-                { id: String(MapView.LocalRaster), name: qsTr("Local raster"), available: map.localBaseTitle.length > 0 },
-                { id: String(MapView.OnlineRaster), name: qsTr("Online raster"), available: map.onlineBaseTitle.length > 0 }
-            ]
+        if (id === "mapsource.change" || id === "mapoverlay.change" || id === "mapunderlay.change") {
+            let choices
+            if (id === "mapsource.change") {
+                choices = [
+                    { id: String(MapView.OfflineVector), name: qsTr("Offline vector maps"), available: true },
+                    { id: String(MapView.OsmAndHd), name: qsTr("OsmAnd HD (online)"), available: true },
+                    { id: String(MapView.LocalRaster), name: qsTr("Local raster"), available: map.localBaseTitle.length > 0 },
+                    { id: String(MapView.OnlineRaster), name: qsTr("Online raster"), available: map.onlineBaseTitle.length > 0 }
+                ]
+            } else {
+                const role = id === "mapoverlay.change" ? MapView.OverlayRaster : MapView.UnderlayRaster
+                const local = map.localRasterSource(role).toString()
+                choices = [{ id: "none", name: qsTr("None"), available: true }]
+                if (local.length)
+                    choices.push({ id: "local:" + local, name: id === "mapoverlay.change" ? map.localOverlayTitle : map.localUnderlayTitle, available: true })
+                for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
+                    if (saved.startsWith("local:") && !choices.some(option => option.id === saved))
+                        choices.push({ id: saved, name: saved.substring(6), available: true })
+            }
             for (const source of root.onlineRasterSources?.installedSources() ?? [])
-                choices.push({ id: "online:" + source.id, name: source.name, available: true })
-            for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
-                if (!choices.some(option => option.id === saved))
-                    choices.push({ id: saved, name: saved, available: false })
-            return choices
-        }
-        if (id === "mapoverlay.change" || id === "mapunderlay.change") {
-            const role = id === "mapoverlay.change" ? MapView.OverlayRaster : MapView.UnderlayRaster
-            const local = map.localRasterSource(role).toString()
-            const choices = [{ id: "none", name: qsTr("None"), available: true }]
-            if (local.length)
-                choices.push({ id: "local:" + local, name: id === "mapoverlay.change" ? map.localOverlayTitle : map.localUnderlayTitle, available: true })
-            for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
-                if (saved.startsWith("local:") && !choices.some(option => option.id === saved))
-                    choices.push({ id: saved, name: saved.substring(6), available: true })
-            const online = root.onlineRasterSources?.installedSources() ?? []
-            for (const source of online)
                 choices.push({ id: "online:" + source.id, name: source.name, available: true })
             for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
                 if (!choices.some(option => option.id === saved))
@@ -484,10 +479,15 @@ Kirigami.ApplicationWindow {
         return []
     }
 
+    function availableMapActionChoices(id, selected) {
+        const options = root.mapActionOptions(id)
+        return (selected ?? root.profiles?.mapQuickActionChoices(id) ?? [])
+                .map(value => options.find(option => option.id === value))
+                .filter(option => option && option.available)
+    }
+
     function nextMapActionOption(id, current) {
-        const selected = root.profiles?.mapQuickActionChoices(id) ?? []
-        const available = root.mapActionOptions(id).filter(option => option.available).map(option => option.id)
-        const options = selected.filter(value => available.includes(value))
+        const options = root.availableMapActionChoices(id).map(option => option.id)
         if (!options.length)
             return ""
         if (options.length === 1 && options[0] === String(current)) {
@@ -512,10 +512,7 @@ Kirigami.ApplicationWindow {
             Repeater {
                 model: {
                     root.profiles.quickActions
-                    const ids = root.profiles.mapQuickActionChoices(mapActionChooser.actionId)
-                    const options = root.mapActionOptions(mapActionChooser.actionId)
-                    return ids.map(id => options.find(option => option.id === id))
-                              .filter(option => option && option.available)
+                    return root.availableMapActionChoices(mapActionChooser.actionId)
                 }
                 delegate: QQC.Button {
                     required property var modelData
@@ -575,8 +572,7 @@ Kirigami.ApplicationWindow {
         }
         if (chosenOption === undefined && root.profiles?.mapQuickActionShowsDialog(id)) {
             const choices = root.profiles.mapQuickActionChoices(id)
-            if (!choices.length || (id === "mapstyle.change" && !root.mapActionOptions(id).some(
-                    option => option.available && choices.includes(option.id)))) {
+            if (!choices.length || (id === "mapstyle.change" && !root.availableMapActionChoices(id, choices).length)) {
                 root.showPassiveNotification(qsTr("Add an available item to this action."))
                 return
             }
@@ -629,10 +625,6 @@ Kirigami.ApplicationWindow {
             break
         case "mapoverlay.change":
         case "mapunderlay.change": {
-            if (!map.rasterLayersEnabled) {
-                root.showPassiveNotification(qsTr("Enable raster map layers first."))
-                break
-            }
             const overlay = id === "mapoverlay.change"
             const role = overlay ? MapView.OverlayRaster : MapView.UnderlayRaster
             const enabled = overlay ? map.rasterOverlay : map.rasterUnderlay
