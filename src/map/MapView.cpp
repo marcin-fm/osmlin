@@ -80,7 +80,7 @@
 #include <OsmAndCore/Map/PolygonBuilder.h>
 #include <OsmAndCore/Map/PolygonsCollection.h>
 #include <OsmAndCore/Map/WeatherRasterLayerProvider.h>
-#include <OsmAndCore/Map/WeatherDataConverter.h>
+#include "weather/WeatherContours.h"
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/SkiaUtilities.h>
@@ -111,12 +111,6 @@ constexpr int aisMarkerLimit = 1000;
 
 using GridProjection = OsmAnd::GridConfiguration::Projection;
 using GridFormat = OsmAnd::GridConfiguration::Format;
-
-template<typename Quantity>
-double convertContourThreshold(double value, const QString &unit, const QString &internalUnit)
-{
-    return Quantity(Quantity::unitFromString(unit), value).toUnit(Quantity::unitFromString(internalUnit));
-}
 
 struct GridFormatChoice {
     QLatin1StringView id;
@@ -2246,74 +2240,32 @@ private:
         if (!m_weather.resources || !m_style || m_weather.contourBand == WeatherForecast::Off)
             return;
 
-        using Band = WeatherForecast::Band;
-        using Converter = OsmAnd::WeatherDataConverter;
         const auto band = static_cast<OsmAnd::BandIndex>(m_weather.contourBand);
         auto bands = m_weather.resources->getBandSettings();
         const auto settings = bands.value(band);
         if (!settings)
             return;
 
-        QString type;
-        QString option;
-        using ConverterFunction = double (*)(double, const QString &, const QString &);
-        ConverterFunction convert = nullptr;
-        switch (m_weather.contourBand) {
-        case Band::Clouds:
-            type = QStringLiteral("cloud");
-            option = QStringLiteral("weatherCloudContours");
-            break;
-        case Band::Temperature:
-            type = QStringLiteral("temp");
-            option = QStringLiteral("weatherTempContours");
-            convert = convertContourThreshold<Converter::Temperature>;
-            break;
-        case Band::Pressure:
-            type = QStringLiteral("pressure");
-            option = QStringLiteral("weatherPressureContours");
-            convert = convertContourThreshold<Converter::Pressure>;
-            break;
-        case Band::Wind:
-            type = QStringLiteral("wind_speed");
-            option = QStringLiteral("weatherWindSpeedContours");
-            convert = convertContourThreshold<Converter::Speed>;
-            break;
-        case Band::Precipitation:
-            type = QStringLiteral("precip");
-            option = QStringLiteral("weatherPrecipitationContours");
-            convert = convertContourThreshold<Converter::Precipitation>;
-            break;
-        case Band::Off:
+        const auto contourStyle = WeatherContours::style(m_weather.contourBand, m_weather.contourUnit);
+        if (contourStyle.option.isEmpty())
             return;
-        }
 
         const auto environment = std::make_shared<OsmAnd::MapPresentationEnvironment>(
             m_style, m_scale, m_appearance.magnifier / 100.0f, m_appearance.textScale / 100.0f);
         const QHash<QString, QString> styleSettings{
-            {option, QStringLiteral("true")},
+            {contourStyle.option, QStringLiteral("true")},
             {QStringLiteral("nightMode"), m_night ? QStringLiteral("true") : QStringLiteral("false")}
         };
         environment->setSettings(styleSettings);
 
-        auto unit = m_weather.contourUnit;
-        unit.remove(QChar(0x00b0));
-        const auto key = type + QLatin1Char('_') + unit;
         QHash<OsmAnd::ZoomLevel, QList<double>> levels;
         const auto minimum = m_weather.resources->getMinTileZoom(OsmAnd::WeatherType::Contour, OsmAnd::WeatherLayer::High);
         const auto maximum = m_weather.resources->getMaxTileZoom(OsmAnd::WeatherType::Contour, OsmAnd::WeatherLayer::High);
         for (int zoom = minimum; zoom <= maximum; ++zoom) {
             const auto level = static_cast<OsmAnd::ZoomLevel>(zoom);
-            const auto values = environment->getWeatherContourLevels(key, level).split(QLatin1Char(','));
-            QList<double> thresholds;
-            for (const auto &value : values) {
-                bool ok = false;
-                double threshold = value.toDouble(&ok);
-                if (!ok)
-                    continue;
-                if (convert && m_weather.contourUnit != settings->internalUnit)
-                    threshold = convert(threshold, m_weather.contourUnit, settings->internalUnit);
-                thresholds.append(threshold);
-            }
+            const auto values = environment->getWeatherContourLevels(contourStyle.key, level);
+            const auto thresholds = WeatherContours::thresholds(m_weather.contourBand, values,
+                                                                  m_weather.contourUnit, settings->internalUnit);
             if (!thresholds.isEmpty())
                 levels.insert(level, thresholds);
         }

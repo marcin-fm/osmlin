@@ -146,6 +146,8 @@ set(osmlin_shared_sources
     src/articles/TravelGuide.h
     src/weather/WeatherForecast.cpp
     src/weather/WeatherForecast.h
+    src/weather/WeatherContours.cpp
+    src/weather/WeatherContours.h
     src/transport/TransportStops.cpp
     src/transport/TransportStops.h
     src/search/SearchHistory.cpp
@@ -522,6 +524,13 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-poi-filter-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME poi-filter-rules COMMAND osmlin-poi-filter-test)
     set_tests_properties(poi-filter-rules PROPERTIES LABELS "unit;feature:search;qt-test")
+
+    add_executable(osmlin-weather-contours-test tests/weather/WeatherContoursTest.cpp
+        src/weather/WeatherContours.cpp)
+    target_include_directories(osmlin-weather-contours-test PRIVATE src)
+    target_link_libraries(osmlin-weather-contours-test PRIVATE Qt6::Qml Qt6::Test OsmAndCore_shared)
+    add_test(NAME weather-contours COMMAND osmlin-weather-contours-test)
+    set_tests_properties(weather-contours PROPERTIES LABELS "unit;feature:weather;qt-test")
 
     add_executable(osmlin-terrain-palette-test tests/map/TerrainPaletteFilesTest.cpp
         src/map/TerrainPaletteFiles.cpp)
