@@ -365,6 +365,27 @@ void MapViewTest::rejectsShortArchiveEntries()
     ArchiveInput shortInput("abc", 6);
     QVERIFY(!attempt(shortInput));
     verifyPreserved();
+    // A read error after the advertised bytes is not a clean EOF.
+    class FailedEofInput final : public ArchiveInput
+    {
+    public:
+        using ArchiveInput::ArchiveInput;
+        bool failed = false;
+    protected:
+        qint64 readData(char *data, qint64 maxSize) override
+        {
+            const auto count = ArchiveInput::readData(data, maxSize);
+            if (count != 0 || maxSize == 0)
+                return count;
+            failed = true;
+            return -1;
+        }
+    };
+    FailedEofInput failedEof("abcdef", 6);
+    QVERIFY(!attempt(failedEof));
+    QVERIFY(failedEof.failed);
+    QCOMPARE(failedEof.pos(), qint64(6));
+    verifyPreserved();
     ArchiveInput excessInput("abcdef", 3);
     QVERIFY(!attempt(excessInput));
     verifyPreserved();
