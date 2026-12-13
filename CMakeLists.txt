@@ -137,6 +137,8 @@ set(osmlin_shared_sources
     src/search/ProjectedCoordinates.h
     src/search/PoiConditions.cpp
     src/search/PoiConditions.h
+    features/search/filters/PoiCatalog.cpp
+    features/search/filters/PoiCatalog.h
     features/search/filters/PoiFilterRules.cpp
     features/search/filters/PoiFilterRules.h
     src/articles/OfflineArticleText.cpp
@@ -521,6 +523,7 @@ if(BUILD_TESTING)
     set_tests_properties(desktop-activation PROPERTIES TIMEOUT 150 LABELS "process;feature:desktop;wayland")
 
     add_executable(osmlin-poi-filter-test features/search/filters/PoiFilterRulesTest.cpp
+        features/search/filters/PoiCatalog.cpp
         features/search/filters/PoiFilterRules.cpp)
     target_include_directories(osmlin-poi-filter-test PRIVATE src)
     target_link_libraries(osmlin-poi-filter-test PRIVATE Qt6::Core Qt6::Test)

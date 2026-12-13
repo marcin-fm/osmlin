@@ -1,4 +1,5 @@
 #include "PoiFilterRules.h"
+#include "PoiCatalog.h"
 
 #include <QtTest>
 
@@ -10,6 +11,8 @@ private slots:
     void retainsValidSubsetAndRejectsUnknownTypes();
     void rejectsUnavailableConditionsAndPreservesCatalogOrder();
     void combinesCategoryGroupsAfterExclusions();
+    void parsesOrderedCatalogueAndReferences();
+    void rejectsMalformedCatalogueAfterValidPrefix();
 };
 
 static PoiFilterRules catalogue()
@@ -74,6 +77,76 @@ void PoiFilterRulesTest::combinesCategoryGroupsAfterExclusions()
     QCOMPARE(rules.availableConditionGroups({{"food", {}}, {"shop", {}}}),
              (QSet<QString>{"wheelchair", "fee", "coffee", "dinner"}));
     QVERIFY(rules.availableConditionGroups({}).isEmpty());
+}
+
+void PoiFilterRulesTest::parsesOrderedCatalogueAndReferences()
+{
+    const QByteArray xml = R"xml(<poi_types>
+      <poi_additional name="description" type="text"/>
+      <poi_additional_category name="global">
+        <poi_additional name="description_long" tag="description" value=" yes "/>
+        <poi_additional name="ignored" tag="x" value="y" hidden="true"/>
+      </poi_additional_category>
+      <poi_category name="food" poi_additional_category="base,remove" excluded_poi_additional_category="global">
+        <poi_filter name="places" poi_additional_category="extra" excluded_poi_additional_category="remove">
+          <poi_type name="zebra"/>
+          <poi_type name="cafe" poi_additional_category="type"/>
+          <poi_type name="hidden" hidden="true"/>
+          <poi_type name="old" deprecated_of="cafe"/>
+          <poi_reference name="museum"/>
+        </poi_filter>
+        <poi_filter name="empty"/>
+        <poi_type name="parking"/>
+      </poi_category>
+      <poi_category name="culture" top="true">
+        <poi_type name="museum" poi_additional_category="art"/>
+      </poi_category>
+      <poi_category name="osmwiki"/>
+      <poi_category name="other"><poi_type name="other_type"/></poi_category>
+    </poi_types>)xml";
+    const auto catalog = parsePoiCatalog(xml, [](QString key) { return key; });
+    QCOMPARE(catalog.registry.size(), 4);
+    QCOMPARE(catalog.registry[0].key, QString("food"));
+    QCOMPARE(catalog.registry[0].filters, (QStringList{"places", "empty"}));
+    QCOMPARE(catalog.registry[0].types, (QStringList{"zebra", "cafe", "hidden", "old", "parking"}));
+    QCOMPARE(catalog.searchableCategories.size(), 1);
+    QCOMPARE(catalog.searchableCategories[0].key, QString("poi-category:food"));
+    QCOMPARE(catalog.searchableFilters.size(), 1);
+    QCOMPARE(catalog.searchableFilters[0].key, QString("poi-filter:food/places"));
+    QCOMPARE(catalog.searchableFilters[0].categories.value("food"),
+             (QStringList{"zebra", "cafe", "hidden", "old"}));
+    QCOMPARE(catalog.searchableFilters[0].categories.value("culture"), (QStringList{"museum"}));
+    QCOMPARE(catalog.searchableTypes.size(), 4);
+    QCOMPARE(catalog.searchableTypes[0].key, QString("poi-type:food/zebra"));
+    QCOMPARE(catalog.searchableTypes[1].key, QString("poi-type:food/cafe"));
+    QCOMPARE(catalog.searchableTypes[2].key, QString("poi-type:food/parking"));
+    QCOMPARE(catalog.searchableTypes[3].key, QString("poi-type:culture/museum"));
+    QCOMPARE(catalog.filters.size(), 3);
+    QCOMPARE(catalog.filters[0].key, QString("culture"));
+    QCOMPARE(catalog.filters[1].key, QString("osmwiki"));
+    QCOMPARE(catalog.filters[2].key, QString("parking"));
+    QCOMPARE(catalog.rules.types.value("food"), (QStringList{"cafe", "parking", "zebra"}));
+    QCOMPARE(catalog.rules.groupsByType.value("food").value("cafe"),
+             (QSet<QString>{"base", "extra", "type"}));
+    QCOMPARE(catalog.rules.groupsByType.value("food").value("museum"), (QSet<QString>{"art"}));
+    QCOMPARE(catalog.rules.excludedGroups.value("food"), (QStringList{"global"}));
+    QCOMPARE(catalog.rules.globalGroups, (QSet<QString>{"global"}));
+    const auto conditions = catalog.rules.conditions.value("global");
+    QCOMPARE(conditions.size(), 1);
+    QCOMPARE(conditions[0].key, QString("description_long"));
+    QCOMPARE(conditions[0].value, QString("yes"));
+    QVERIFY(conditions[0].textFallback);
+}
+
+void PoiFilterRulesTest::rejectsMalformedCatalogueAfterValidPrefix()
+{
+    const auto catalog = parsePoiCatalog(
+        QByteArrayLiteral("<poi_types><poi_category name='food' top='true'/>"
+                          "<poi_category name='broken'>"),
+        [](QString key) { return key; });
+    QVERIFY(catalog.filters.isEmpty());
+    QVERIFY(catalog.registry.isEmpty());
+    QVERIFY(catalog.rules.types.isEmpty());
 }
 
 QTEST_APPLESS_MAIN(PoiFilterRulesTest)
