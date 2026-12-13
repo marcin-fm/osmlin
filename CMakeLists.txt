@@ -52,6 +52,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp
+    src/map/TerrainPaletteFiles.cpp src/map/TerrainPaletteFiles.h
     src/map/AndroidGeomagneticField.cpp
     src/map/MapView.h
     src/map/MapLabelPreferences.cpp
@@ -519,6 +520,13 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-poi-filter-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME poi-filter-rules COMMAND osmlin-poi-filter-test)
     set_tests_properties(poi-filter-rules PROPERTIES LABELS "unit;feature:search;qt-test")
+
+    add_executable(osmlin-terrain-palette-test tests/map/TerrainPaletteFilesTest.cpp
+        src/map/TerrainPaletteFiles.cpp)
+    target_include_directories(osmlin-terrain-palette-test PRIVATE src)
+    target_link_libraries(osmlin-terrain-palette-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME terrain-palette-files COMMAND osmlin-terrain-palette-test)
+    set_tests_properties(terrain-palette-files PROPERTIES LABELS "unit;feature:map;qt-test")
 
     add_executable(osmlin-imagery-tile-test
         tests/imagery/StreetImageryTileTest.cpp
