@@ -2897,6 +2897,9 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     waitForLayers(window);
     tap("advancedCoordinateSearch");
     QTRY_VERIFY(item("chooseProjectedSearchFormat") && item("chooseProjectedSearchFormat")->isVisible());
+    auto *accessibleFirst = QAccessible::queryAccessibleInterface(item("coordinateSearchFirst"));
+    QVERIFY(accessibleFirst);
+    QCOMPARE(accessibleFirst->text(QAccessible::Name), QStringLiteral("Coordinates"));
     QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("-12.5")));
     tap("showCoordinateSearch");
     QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
@@ -2926,6 +2929,10 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     QTRY_VERIFY(!picker->property("opened").toBool());
     QTRY_COMPARE(coordinateDialog->property("formatId").toString(), QStringLiteral("epsg:3857"));
     QTRY_VERIFY(item("coordinateSearchNorthing") && item("coordinateSearchNorthing")->isVisible());
+    QTRY_COMPARE(accessibleFirst->text(QAccessible::Name), QStringLiteral("Easting"));
+    auto *accessibleNorthing = QAccessible::queryAccessibleInterface(item("coordinateSearchNorthing"));
+    QVERIFY(accessibleNorthing);
+    QCOMPARE(accessibleNorthing->text(QAccessible::Name), QStringLiteral("Northing"));
     QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("bad")));
     QVERIFY(item("coordinateSearchNorthing")->setProperty("text", QStringLiteral("111 325,14")));
     tap("showCoordinateSearch");
