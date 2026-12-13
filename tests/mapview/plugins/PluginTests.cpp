@@ -72,6 +72,30 @@ bool writeBytes(const QString &path, const QByteArray &bytes)
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
 }
+
+bool writePluginCatalog(const QTemporaryDir &directory)
+{
+    return writeBytes(directory.filePath(QStringLiteral("index.gz")),
+                      MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true));
+}
+
+struct PluginFeedFixture
+{
+    explicit PluginFeedFixture(const QTemporaryDir &directory)
+        : settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat),
+          downloads(directory.filePath(QStringLiteral("maps")),
+                    QUrl::fromLocalFile(directory.filePath(QStringLiteral("index.gz")))),
+          plugins(directory.filePath(QStringLiteral("packages")))
+    {
+        downloads.setSettings(settings);
+        plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    }
+
+    QSettings settings;
+    MapDownloads downloads;
+    MapView map;
+    PluginPackages plugins;
+};
 }
 
 void MapViewTest::persistsBundledPlugins()
@@ -2262,6 +2286,8 @@ void MapViewTest::downloadsPluginFeedFont()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
     QFile input(QStringLiteral("/usr/share/fonts/urw-base35/URWBookman-Light.otf"));
     QVERIFY2(input.open(QIODevice::ReadOnly), "The OpenType fixture is required.");
     const auto good = input.readAll();
@@ -2290,35 +2316,27 @@ void MapViewTest::downloadsPluginFeedFont()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.font"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::Font));
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.font"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Font));
     const auto name = QStringLiteral("plugin-%1-font.otf").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.font/region/font.otf.zip"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QTRY_VERIFY(!fixture.downloads.itemDetails(name).isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     QFile installed(directory.filePath(QStringLiteral("maps/") + name));
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
     installed.close();
     payload = MapDownloadFixtures::archiveBytes("font.otf", "invalid", false);
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.font"), false));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.font"), false));
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
@@ -2326,6 +2344,8 @@ void MapViewTest::downloadsPluginFeedVoice()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
     QFile clip(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
     QVERIFY(clip.open(QIODevice::ReadOnly));
     const auto audio = clip.readAll();
@@ -2361,30 +2381,22 @@ void MapViewTest::downloadsPluginFeedVoice()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     const auto independent = MapDownloadFixtures::archiveBytes({
         {"de_tts.js", "function turn(){return 'turn.ogg';}"}, {"turn.ogg", "independent"}});
     QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("maps"))));
     const auto independentPath = directory.filePath(QStringLiteral("maps/de_0.voice.zip"));
     QVERIFY(writeBytes(independentPath, independent));
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.voice"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::Voice));
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.voice"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Voice));
     const auto name = QStringLiteral("en_0.voice.zip");
-    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    QTRY_VERIFY(!fixture.downloads.itemDetails(name).isEmpty());
     RecordedVoice player(directory.filePath(QStringLiteral("maps")));
     QVERIFY(!player.providers().contains(name));
     QVERIFY(player.providers().contains(QStringLiteral("de_0.voice.zip")));
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     QFile installed(directory.filePath(QStringLiteral("maps/") + name));
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
@@ -2394,16 +2406,16 @@ void MapViewTest::downloadsPluginFeedVoice()
     QVERIFY(player.turn(name, QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
     player.stop();
     payload = MapDownloadFixtures::archiveBytes("other.txt", "invalid", false);
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
     QFile independentFile(independentPath);
     QVERIFY(independentFile.open(QIODevice::ReadOnly));
     QCOMPARE(independentFile.readAll(), independent);
     QVERIFY(player.providers().contains(QStringLiteral("de_0.voice.zip")));
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.voice"), false));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.voice"), false));
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
@@ -2544,6 +2556,8 @@ void MapViewTest::downloadsPluginFeedWeather()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
     QFile input(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
     QVERIFY(input.open(QIODevice::ReadOnly));
     const auto good = input.readAll();
@@ -2573,27 +2587,20 @@ void MapViewTest::downloadsPluginFeedWeather()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    WeatherForecast weather(settings);
-    downloads.setWeatherReplacementHooks([&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
-                                         [&weather](bool installedOk) { weather.finishCatalogReplacement(installedOk); });
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.weather"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::Weather));
+    WeatherForecast weather(fixture.settings);
+    fixture.downloads.setWeatherReplacementHooks(
+        [&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
+        [&weather](bool installedOk) { weather.finishCatalogReplacement(installedOk); });
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.weather"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Weather));
     const auto name = QStringLiteral("plugin-%1-Weather_Test_country.tifsqlite").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.weather/region/Weather_Test_country.tifsqlite.zip"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QTRY_VERIFY(!fixture.downloads.itemDetails(name).isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     QFile installed(directory.filePath(QStringLiteral("maps/") + name));
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
@@ -2603,14 +2610,14 @@ void MapViewTest::downloadsPluginFeedWeather()
     QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
     QCOMPARE(weather.times().size(), 2);
     payload = MapDownloadFixtures::archiveBytes(member, "invalid", false);
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
     QTRY_VERIFY(!weather.busy());
     QCOMPARE(weather.times().size(), 2);
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.weather"), false));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.weather"), false));
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
@@ -2618,6 +2625,8 @@ void MapViewTest::downloadsPluginFeedStarMap()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
     const auto source = directory.filePath(QStringLiteral("source.stardb"));
     {
         auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("plugin-star-fixture"));
@@ -2656,35 +2665,27 @@ void MapViewTest::downloadsPluginFeedStarMap()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.stars"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::StarMap));
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.stars"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::StarMap));
     const auto name = QStringLiteral("plugin-%1-stars.stardb").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.stars/sky/stars.stardb.gz"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QTRY_VERIFY(!fixture.downloads.itemDetails(name).isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     QFile installed(directory.filePath(QStringLiteral("maps/") + name));
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
     installed.close();
     payload = MapDownloadFixtures::archiveBytes("stars.stardb", "invalid", true);
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.stars"), false));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.stars"), false));
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
@@ -2692,6 +2693,8 @@ void MapViewTest::downloadsPluginFeedGeoTiff()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
     GDALAllRegister();
     const auto path = directory.filePath(QStringLiteral("source.tif"));
     {
@@ -2738,35 +2741,27 @@ void MapViewTest::downloadsPluginFeedGeoTiff()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.elevation"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::GeoTiff));
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.elevation"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::GeoTiff));
     const auto name = QStringLiteral("plugin-%1-terrain.tif").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.elevation/region/terrain.tif"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QTRY_VERIFY(!fixture.downloads.itemDetails(name).isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     QFile installed(directory.filePath(QStringLiteral("maps/") + name));
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
     installed.close();
     payload = "invalid GeoTIFF";
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.elevation"), false));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.elevation"), false));
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
@@ -2803,54 +2798,48 @@ void MapViewTest::downloadsPluginFeedGpx()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Gpx));
     const auto name = QStringLiteral("plugin-%1-walk.gpx").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.gpx/walks/walk.gpx"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    QTRY_VERIFY(!fixture.downloads.itemDetails(name).isEmpty());
     const auto hidden = QStringLiteral("plugin-%1-hidden.gpx").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.gpx/walks/hidden.gpx"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QVERIFY(downloads.itemDetails(hidden).isEmpty());
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(fixture.downloads.itemDetails(hidden).isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     const auto installed = directory.filePath(QStringLiteral("tracks/") + name);
     QFile file(installed);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), good);
     file.close();
     payload = "<gpx>broken";
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), good);
     file.close();
     const QByteArray edited("<gpx version=\"1.1\" creator=\"personal\"><wpt lat=\"49\" lon=\"12\"/></gpx>");
     QVERIFY(writeBytes(installed, edited));
     payload = good;
-    downloads.download(name);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(name);
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), edited);
     file.close();
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), false));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), false));
     QVERIFY(QFile::exists(installed));
     badFeed = true;
-    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true));
-    QTRY_VERIFY(!plugins.feedError().isEmpty());
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true));
+    QTRY_VERIFY(!fixture.plugins.feedError().isEmpty());
     QVERIFY(QFile::exists(installed));
 }
 
@@ -2899,25 +2888,19 @@ void MapViewTest::installsPluginFeedGpxInSubfolder()
         .arg(regions).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::Gpx));
-    QTRY_VERIFY(!downloads.itemDetails(itemName(QStringLiteral("good"))).isEmpty());
-    QTRY_VERIFY(!downloads.itemDetails(itemName(QStringLiteral("linked"))).isEmpty());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    QTRY_VERIFY(!fixture.downloads.itemDetails(itemName(QStringLiteral("good"))).isEmpty());
+    QTRY_VERIFY(!fixture.downloads.itemDetails(itemName(QStringLiteral("linked"))).isEmpty());
     for (int i = 0; i < invalid.size(); ++i)
-        QVERIFY2(downloads.itemDetails(itemName(QStringLiteral("bad%1").arg(i))).isEmpty(), qPrintable(invalid.at(i)));
+        QVERIFY2(fixture.downloads.itemDetails(itemName(QStringLiteral("bad%1").arg(i))).isEmpty(), qPrintable(invalid.at(i)));
 
-    downloads.download(itemName(QStringLiteral("good")));
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    fixture.downloads.download(itemName(QStringLiteral("good")));
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY2(fixture.downloads.error().isEmpty(), qPrintable(fixture.downloads.error()));
     QFile file(directory.filePath(QStringLiteral("tracks/season/walks/") + itemName(QStringLiteral("good"))));
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), good);
@@ -2935,9 +2918,9 @@ void MapViewTest::installsPluginFeedGpxInSubfolder()
     const QTemporaryDir outside;
     QVERIFY(outside.isValid());
     QVERIFY(QFile::link(outside.path(), directory.filePath(QStringLiteral("tracks/linked"))));
-    downloads.download(itemName(QStringLiteral("linked")));
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    fixture.downloads.download(itemName(QStringLiteral("linked")));
+    QTRY_VERIFY(fixture.downloads.activity().isEmpty());
+    QVERIFY(!fixture.downloads.error().isEmpty());
     QVERIFY(QDir(outside.path()).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden));
 }
 
@@ -2992,26 +2975,20 @@ void MapViewTest::marksPluginDeletedMapsDeprecated()
         R"({"filename":"Gone_2.obf.zip","type":"deleted_map","downloadurl":"http://127.0.0.1/gone.zip"}]}]}]})");
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.deleted"), true), qPrintable(plugins.error()));
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.deleted"), true), qPrintable(fixture.plugins.error()));
     const auto gone = QStringLiteral("plugin-%1-Gone_2.obf").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.deleted/region/Gone_2.obf.zip"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(!downloads.itemDetails(gone).isEmpty());
-    QVERIFY(downloads.itemDetails(gone).value(QStringLiteral("deprecated")).toBool());
-    downloads.setCatalogType(int(MapCatalog::Type::Standard));
-    downloads.enterRegion(QStringLiteral("plugin:example.deleted/region"));
-    QCOMPARE(downloads.rowCount(), 1);
-    downloads.download(gone);
-    QVERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(!fixture.downloads.itemDetails(gone).isEmpty());
+    QVERIFY(fixture.downloads.itemDetails(gone).value(QStringLiteral("deprecated")).toBool());
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Standard));
+    fixture.downloads.enterRegion(QStringLiteral("plugin:example.deleted/region"));
+    QCOMPARE(fixture.downloads.rowCount(), 1);
+    fixture.downloads.download(gone);
+    QVERIFY(fixture.downloads.activity().isEmpty());
 }
 
 void MapViewTest::rejectsDeepPluginFeedMapping()
@@ -3042,35 +3019,29 @@ void MapViewTest::rejectsDeepPluginFeedMapping()
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
-    downloads.setSettings(settings);
-    MapView map;
-    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
-    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
-    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
-    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.deep"), true), qPrintable(plugins.error()));
-    downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.deep"), true), qPrintable(fixture.plugins.error()));
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Gpx));
     const auto item = [](const char *name) {
         const auto digest = QCryptographicHash::hash(QByteArray("plugin:example.deep/walks/") + name,
                                                      QCryptographicHash::Sha256).toHex().left(24);
         return QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(digest), QString::fromLatin1(name));
     };
-    QTRY_VERIFY(!plugins.feedError().isEmpty());
-    QVERIFY(!downloads.itemDetails(item("static.gpx")).isEmpty());
-    QVERIFY(downloads.itemDetails(item("walk.gpx")).isEmpty());
+    QTRY_VERIFY(!fixture.plugins.feedError().isEmpty());
+    QVERIFY(!fixture.downloads.itemDetails(item("static.gpx")).isEmpty());
+    QVERIFY(fixture.downloads.itemDetails(item("walk.gpx")).isEmpty());
 
     body = R"({"tracks":[]})";
     const auto before = requests;
-    QSignalSpy retryFinished(&plugins, &PluginPackages::feedErrorChanged);
-    plugins.retryDownloadFeeds();
+    QSignalSpy retryFinished(&fixture.plugins, &PluginPackages::feedErrorChanged);
+    fixture.plugins.retryDownloadFeeds();
     QTRY_VERIFY(requests > before);
     QTRY_VERIFY(!retryFinished.isEmpty());
-    QVERIFY(!plugins.feedError().isEmpty());
-    QVERIFY(!downloads.itemDetails(item("static.gpx")).isEmpty());
-    QVERIFY(downloads.itemDetails(item("walk.gpx")).isEmpty());
+    QVERIFY(!fixture.plugins.feedError().isEmpty());
+    QVERIFY(!fixture.downloads.itemDetails(item("static.gpx")).isEmpty());
+    QVERIFY(fixture.downloads.itemDetails(item("walk.gpx")).isEmpty());
 }
 
 void MapViewTest::parsesPluginFeedNumbers()
