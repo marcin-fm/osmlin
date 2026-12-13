@@ -1,0 +1,48 @@
+#pragma once
+
+#include "mapview/TestSupport.h"
+
+#include <QQuickWindow>
+#include <QtTest>
+
+namespace MapViewTestSupport {
+
+inline bool controlInViewport(QQuickWindow *window, QQuickItem *control)
+{
+    if (!control || !control->isVisible() || !control->isEnabled() ||
+        control->width() <= 0 || control->height() <= 0)
+        return false;
+
+    const auto center = sceneCenter(control);
+    if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
+        return false;
+    for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
+        if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
+            return false;
+    }
+    return true;
+}
+
+inline bool choiceReady(QQuickWindow *window, QObject *sheet, const QString &name, QQuickItem *&choice)
+{
+    choice = sceneItem(window->contentItem(), name);
+    return choice && choice->isVisible() && choice->isEnabled() && choice->width() > 0 &&
+           choice->height() > 0 && choice->width() == sheet->property("width").toReal();
+}
+
+inline bool waitForVisibleChoice(QQuickWindow *window, QObject *sheet, const QString &name, QQuickItem *&choice)
+{
+    return QTest::qWaitFor([&] {
+        return choiceReady(window, sheet, name, choice) && controlInViewport(window, choice);
+    });
+}
+
+inline bool prepareChoice(QQuickWindow *window, QObject *sheet, const QString &name, QQuickItem *&choice)
+{
+    if (!QTest::qWaitFor([&] { return choiceReady(window, sheet, name, choice); }))
+        return false;
+    revealControl(choice);
+    return waitForVisibleChoice(window, sheet, name, choice);
+}
+
+} // namespace MapViewTestSupport

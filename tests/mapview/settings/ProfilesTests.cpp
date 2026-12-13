@@ -7,6 +7,7 @@
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
 #include "settings/ApplicationProfiles.h"
+#include "ProfilesTestSupport.h"
 #include "backup/CloudBackup.h"
 #include "backup/PlaceBackup.h"
 #include "backup/ProfileArchive.h"
@@ -2134,11 +2135,11 @@ void MapViewTest::changesUnitsWithTouch()
     revealControl(item("profileDistanceUnitMobile"));
     QCOMPARE(item("profileDistanceUnitMobile")->property("text").toString(), QStringLiteral("Kilometers and meters"));
     saveScreenshot(window, QStringLiteral("phone-profile-length-row.png"));
-    qInfo() << "Length row touch" << sceneCenter(item("profileDistanceUnitMobile"));
     tap(item("profileDistanceUnitMobile"));
     QTRY_VERIFY(sheet->property("visible").toBool());
-    auto *choice = item(qPrintable(QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet))));
-    QTRY_VERIFY(choice && choice->isVisible());
+    const auto distanceChoiceName = QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet));
+    QQuickItem *choice = nullptr;
+    QVERIFY2(prepareChoice(window, sheet, distanceChoiceName, choice), "Distance choice did not become touchable");
     auto *indicator = choice->property("indicator").value<QQuickItem *>();
     QVERIFY(indicator && indicator->x() < choice->width() / 2);
     auto *cancel = item("cancelProfileDistance");
@@ -2149,17 +2150,20 @@ void MapViewTest::changesUnitsWithTouch()
     const auto normalHeight = choice->height();
     QVERIFY(choice->setProperty("text", QStringLiteral("A deliberately long translated nautical distance unit label that wraps across multiple lines on a narrow phone")));
     QTRY_VERIFY(choice->height() > normalHeight);
-    revealControl(choice);
+    QVERIFY2(prepareChoice(window, sheet, distanceChoiceName, choice), "Wrapped distance choice is clipped");
     saveScreenshot(window, QStringLiteral("phone-profile-units-sheet-wrapped.png"));
+    QVERIFY2(waitForVisibleChoice(window, sheet, distanceChoiceName, choice),
+             "Wrapped distance choice did not remain touchable");
     tap(choice);
+    QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::NauticalFeet));
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     tap(item("cancelProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     tap(item("profileDistanceUnitMobile"));
     QTRY_VERIFY(sheet->property("visible").toBool());
-    QTRY_VERIFY(choice->isVisible());
-    revealControl(choice);
+    QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersMeters));
+    QVERIFY2(prepareChoice(window, sheet, distanceChoiceName, choice), "Reopened distance choice did not become touchable");
     tap(choice);
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
@@ -2182,17 +2186,18 @@ void MapViewTest::changesUnitsWithTouch()
     QCOMPARE(altitudeAccessible->text(QAccessible::Name), QStringLiteral("Altitude: Feet"));
     revealControl(altitudeRow);
     saveScreenshot(window, QStringLiteral("phone-profile-unit-rows.png"));
+    altitudeRow = item("profileAltitudeUnitMobile");
+    QVERIFY2(QTest::qWaitFor([&] { return controlInViewport(window, altitudeRow); }), "Altitude row did not remain touchable");
     tap(altitudeRow);
     QTRY_VERIFY(sheet->property("opened").toBool());
-    auto *meters = item(qPrintable(QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))));
-    QTRY_VERIFY(meters && meters->isVisible());
+    const auto metersName = QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters));
+    QQuickItem *meters = nullptr;
+    QVERIFY2(prepareChoice(window, sheet, metersName, meters), "Altitude choice did not become touchable");
     auto *accessibleChoice = QAccessible::queryAccessibleInterface(meters);
     QVERIFY(accessibleChoice);
     QCOMPARE(accessibleChoice->role(), QAccessible::RadioButton);
     QCOMPARE(accessibleChoice->text(QAccessible::Name), QStringLiteral("Meters"));
     // The reused sheet can open before its new delegates have filled the layout.
-    QTRY_COMPARE(meters->width(), sheet->property("width").toReal());
-    revealControl(meters);
     tap(meters);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Meters));
     QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
@@ -2202,11 +2207,7 @@ void MapViewTest::changesUnitsWithTouch()
     altitudeRow->forceActiveFocus();
     tap(altitudeRow);
     QTRY_VERIFY(sheet->property("opened").toBool());
-    meters = item(qPrintable(QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))));
-    QVERIFY(meters);
-    QTRY_VERIFY(meters->isVisible());
-    QTRY_COMPARE(meters->width(), sheet->property("width").toReal());
-    revealControl(meters);
+    QVERIFY2(prepareChoice(window, sheet, metersName, meters), "Reopened altitude choice did not become touchable");
     tap(meters);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Meters));
     QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
@@ -2220,11 +2221,7 @@ void MapViewTest::changesUnitsWithTouch()
     tap(altitudeRow);
     QTRY_VERIFY(sheet->property("opened").toBool());
     QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Feet));
-    meters = item(qPrintable(QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))));
-    QVERIFY(meters);
-    QTRY_VERIFY(meters->isVisible());
-    QTRY_COMPARE(meters->width(), sheet->property("width").toReal());
-    revealControl(meters);
+    QVERIFY2(prepareChoice(window, sheet, metersName, meters), "Reopened altitude choice did not become touchable");
     tap(meters);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Meters));
     QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
@@ -2236,15 +2233,15 @@ void MapViewTest::changesUnitsWithTouch()
     QCOMPARE(settings.value(QStringLiteral("units/default/altitude"), -1).toInt(),
              int(UnitFormatter::Meters));
     revealControl(speedRow);
-    QTest::qWait(300);
+    QVERIFY2(QTest::qWaitFor([&] { return controlInViewport(window, speedRow); }), "Speed row did not become touchable");
     saveScreenshot(window, QStringLiteral("phone-profile-speed-row.png"));
+    speedRow = item("profileSpeedUnitMobile");
+    QVERIFY2(QTest::qWaitFor([&] { return controlInViewport(window, speedRow); }), "Speed row did not remain touchable");
     tap(speedRow);
     QTRY_VERIFY(sheet->property("visible").toBool());
-    auto *kmh = item(qPrintable(QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::KilometersPerHour))));
-    QTRY_VERIFY(kmh && kmh->isVisible());
-    QTest::qWait(300);
-    revealControl(kmh);
-    qInfo() << "Speed choice touch" << sceneCenter(kmh) << "size" << kmh->size();
+    const auto kmhName = QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::KilometersPerHour));
+    QQuickItem *kmh = nullptr;
+    QVERIFY2(prepareChoice(window, sheet, kmhName, kmh), "Speed choice did not become touchable");
     tap(kmh);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersPerHour));
     QCOMPARE(profiles.speedUnit(), UnitFormatter::Knots);
@@ -2255,9 +2252,7 @@ void MapViewTest::changesUnitsWithTouch()
     tap(speedRow);
     QTRY_VERIFY(sheet->property("opened").toBool());
     QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Knots));
-    QTRY_VERIFY(kmh->isVisible());
-    QTRY_COMPARE(kmh->width(), sheet->property("width").toReal());
-    revealControl(kmh);
+    QVERIFY2(prepareChoice(window, sheet, kmhName, kmh), "Reopened speed choice did not become touchable");
     tap(kmh);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersPerHour));
     tap(item("applyProfileDistance"));
@@ -2274,12 +2269,16 @@ void MapViewTest::changesUnitsWithTouch()
     QVERIFY(angleAccessible);
     QCOMPARE(angleAccessible->text(QAccessible::Name), QStringLiteral("Angular unit: Degrees"));
     saveScreenshot(window, QStringLiteral("phone-profile-angle-row.png"));
+    angleRow = item("profileAngleUnitMobile");
+    QVERIFY2(QTest::qWaitFor([&] { return controlInViewport(window, angleRow); }), "Angle row did not remain touchable");
     tap(angleRow);
     QTRY_VERIFY(sheet->property("visible").toBool());
-    auto *mils = item(qPrintable(QStringLiteral("profileAngleChoice-%1").arg(int(UnitFormatter::Mils))));
-    QTRY_VERIFY(mils && mils->isVisible());
-    revealControl(mils);
+    const auto milsName = QStringLiteral("profileAngleChoice-%1").arg(int(UnitFormatter::Mils));
+    QQuickItem *mils = nullptr;
+    QVERIFY2(prepareChoice(window, sheet, milsName, mils), "Angle choice did not become touchable");
     saveScreenshot(window, QStringLiteral("phone-profile-angle-sheet.png"));
+    QVERIFY2(waitForVisibleChoice(window, sheet, milsName, mils),
+             "Mils choice did not remain touchable");
     tap(mils);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Mils));
     tap(item("cancelProfileDistance"));
@@ -2289,8 +2288,7 @@ void MapViewTest::changesUnitsWithTouch()
     tap(angleRow);
     QTRY_VERIFY(sheet->property("visible").toBool());
     QCOMPARE(sheet->property("selectedUnit").toInt(), int(originalAngle));
-    QTRY_VERIFY(mils->isVisible());
-    revealControl(mils);
+    QVERIFY2(prepareChoice(window, sheet, milsName, mils), "Reopened angle choice did not become touchable");
     tap(mils);
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
