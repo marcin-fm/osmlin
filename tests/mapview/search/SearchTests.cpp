@@ -1465,27 +1465,24 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     waitForLayers(window);
-    for (const auto *text : {"Riga", "56 Riga", "90.1", "56.95,24.1", "S -12",
-                             "12 Main Street", "12 N", ".5", "https://example.org/12"}) {
+    // Each edit must dismiss a visible offer, even when it completes a valid pair.
+    for (const auto &[partial, text] : {std::pair{"56", "56 Riga"}, {"90", "90.1"},
+                                       {"56.95", "56.95,24.1"}, {"S 12", "S -12"},
+                                       {"12", "12 Main Street"}, {"12", "12 N"},
+                                       {"0.5", ".5"}, {"12", "https://example.org/12"},
+                                       {"12.5", "12.5.6"}, {"12.5", "12-3"}, {"12.5", "Riga"}}) {
+        map->search()->setQuery(QString::fromLatin1(partial));
+        QTRY_VERIFY(offersCompletion());
         map->search()->setQuery(QString::fromLatin1(text));
         QVERIFY2(!offersCompletion(), text);
+        map->search()->setQuery(QString::fromLatin1(partial));
+        QTRY_VERIFY2(offersCompletion(), partial);
     }
     // An overflowing numeric token must not become a coordinate completion.
     map->search()->setQuery(QStringLiteral("56.95"));
     QTRY_VERIFY(offersCompletion());
     map->search()->setQuery(QStringLiteral("9").repeated(400));
     QTRY_VERIFY(!offersCompletion());
-
-    // A malformed numeric token must clear a previously valid offer; correcting
-    // it must restore the offer rather than leaving search in a stale state.
-    for (const auto *malformed : {"12.5.6", "12-3"}) {
-        map->search()->setQuery(QStringLiteral("12.5"));
-        QTRY_VERIFY(offersCompletion());
-        map->search()->setQuery(QString::fromLatin1(malformed));
-        QTRY_VERIFY(!offersCompletion());
-        map->search()->setQuery(QStringLiteral("12.5"));
-        QTRY_VERIFY(offersCompletion());
-    }
 
     // At the pole the completion is valid, but a value just beyond it and
     // a signed hemisphere token are rejected rather than silently rewritten.
