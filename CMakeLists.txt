@@ -661,6 +661,9 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmPoiTests.cpp
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/plugins/PluginFilterTests.cpp
+        tests/mapview/plugins/PluginFilterTest.h
+        tests/mapview/plugins/PluginFilterTokens.h
         tests/mapview/astronomy/AstronomyTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
         tests/mapview/settings/MapActionTests.cpp
@@ -744,6 +747,9 @@ if(BUILD_TESTING)
     add_test(NAME track-recovery-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite track-recovery-gui)
     set_tests_properties(track-recovery-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:tracks;qt-test;launcher-unwrap")
+    add_test(NAME plugin-filter-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite plugin-filter-gui)
+    set_tests_properties(plugin-filter-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:plugins;qt-test;launcher-unwrap")
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
