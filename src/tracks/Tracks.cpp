@@ -60,6 +60,15 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <unistd.h>
 
 namespace {
+TrackWaypoints::Point waypointPoint(const QVariantMap &data)
+{
+    return {data.value(QStringLiteral("location")).toPointF(),
+            data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
+            data.value(QStringLiteral("description")).toString(),
+            data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
+            data.value(QStringLiteral("background")).toString(), data.value(QStringLiteral("address")).toString()};
+}
+
 // A destination created after validation must survive the rename, including an empty directory.
 bool renameWithoutReplacement(const QString &source, const QString &destination)
 {
@@ -2390,13 +2399,9 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
         const auto data = item.toMap();
         if (data.value(QStringLiteral("category")).toString() != group) continue;
         const int pointIndex = data.value(QStringLiteral("index")).toInt();
-        TrackWaypoints::Point point{data.value(QStringLiteral("location")).toPointF(),
-            data.value(QStringLiteral("name")).toString(), group,
-            data.value(QStringLiteral("description")).toString(), data.value(QStringLiteral("color")).toString(),
-            data.value(QStringLiteral("icon")).toString(), data.value(QStringLiteral("background")).toString(),
-            data.value(QStringLiteral("address")).toString()};
+        auto point = waypointPoint(data);
         originals.insert(pointIndex, point);
-        if (changes.contains(QStringLiteral("category"))) point.category = changes.value(QStringLiteral("category")).toString().trimmed();
+        if (renameGroup) point.category = newGroup;
         if (updatePointsAppearance && changes.contains(QStringLiteral("color"))) point.color = changes.value(QStringLiteral("color")).toString();
         if (updatePointsAppearance && changes.contains(QStringLiteral("icon"))) point.icon = changes.value(QStringLiteral("icon")).toString();
         if (updatePointsAppearance && changes.contains(QStringLiteral("background"))) point.background = changes.value(QStringLiteral("background")).toString();
@@ -2499,15 +2504,8 @@ bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, 
         return false;
     }
 
-    const auto toPoint = [](const QVariantMap &data) {
-        return TrackWaypoints::Point{data.value(QStringLiteral("location")).toPointF(),
-            data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
-            data.value(QStringLiteral("description")).toString(),
-            data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
-            data.value(QStringLiteral("background")).toString(), data.value(QStringLiteral("address")).toString()};
-    };
-    const auto previous = toPoint(original);
-    auto next = toPoint(replacement);
+    const auto previous = waypointPoint(original);
+    auto next = waypointPoint(replacement);
     const auto &track = m_tracks.at(row);
     bool indexValid = false;
     const int waypoint = original.value(QStringLiteral("index")).toInt(&indexValid);
