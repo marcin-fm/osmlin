@@ -689,6 +689,8 @@ if(BUILD_TESTING)
         tests/mapview/search/SearchTests.cpp
         tests/mapview/search/PoiFilterTests.cpp
         tests/mapview/search/PoiFilterTest.h
+        tests/mapview/articles/ArticleImageTests.cpp
+        tests/mapview/articles/ArticleImageTest.h
         tests/mapview/search/PoiCatalogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTests.cpp
         tests/mapview/tracks/TrackAnalysisTests.cpp
@@ -759,6 +761,9 @@ if(BUILD_TESTING)
     add_test(NAME poi-filter-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite poi-filter-gui)
     set_tests_properties(poi-filter-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:search;qt-test;launcher-unwrap")
+    add_test(NAME article-image-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite article-image-gui)
+    set_tests_properties(article-image-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:articles;qt-test;launcher-unwrap")
     add_test(NAME track-recovery-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite track-recovery-gui)
     set_tests_properties(track-recovery-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:tracks;qt-test;launcher-unwrap")

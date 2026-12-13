@@ -162,7 +162,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Label {
                     objectName: "wikiImageUnavailable"
-                    visible: !parent.resolvedSource || wikiImage.status === Image.Error
+                    visible: parent.resolvedSource.toString().length === 0 || wikiImage.status === Image.Error
                     text: modelData.alt ? qsTr("Image unavailable: %1").arg(modelData.alt) : qsTr("Image unavailable")
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true

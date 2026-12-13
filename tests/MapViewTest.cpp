@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/articles/ArticleImageTest.h"
 #include "mapview/help/HelpTest.h"
 #include "mapview/settings/MapActionTest.h"
 #include "mapview/search/PoiFilterTest.h"
@@ -58,6 +59,7 @@ int main(int argc, char **argv)
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
+        {"article-image-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ArticleImageTest>(); }},
         {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
         {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
