@@ -125,13 +125,14 @@ def registered_suites(build):
 def discover(suites, env):
     map_owners = {}
     gui_sources = ROOT / "tests/mapview"
-    for source in sorted(gui_sources.rglob("*Tests.cpp")):
-        feature = source.relative_to(gui_sources).parts[0]
-        for function in SOURCE_CASE.findall(source.read_text()):
-            if not function.endswith("_data"):
-                if function in map_owners:
-                    raise ValueError(f"multiple GUI feature owners for {function}")
-                map_owners[function] = feature
+    if any(suite.name == "map-view" for suite in suites):
+        for source in sorted(gui_sources.rglob("*Tests.cpp")):
+            feature = source.relative_to(gui_sources).parts[0]
+            for function in SOURCE_CASE.findall(source.read_text()):
+                if not function.endswith("_data"):
+                    if function in map_owners:
+                        raise ValueError(f"multiple GUI feature owners for {function}")
+                    map_owners[function] = feature
 
     cases = []
     for suite in suites:
@@ -375,9 +376,9 @@ def main():
                         help="reuse a private, per-invocation Qt QML compilation cache")
     parser.add_argument("--allow-no-oauth", action="store_true", help="allow named Qt NetworkAuth skips")
     subcommands = parser.add_subparsers(dest="mode", required=True)
-    for mode in ("list", "gate", "feature", "case"):
+    for mode in ("list", "gate", "feature", "case", "suite"):
         command = subcommands.add_parser(mode)
-        if mode in ("feature", "case"):
+        if mode in ("feature", "case", "suite"):
             command.add_argument("value")
     args = parser.parse_args()
     if args.batch_size is not None and args.batch_size < 1:
@@ -386,6 +387,12 @@ def main():
     if args.build_first:
         subprocess.run(["cmake", "--build", str(build)], check=True)
     suites = registered_suites(build)
+    if args.mode == "suite":
+        suites = [suite for suite in suites if suite.name == args.value]
+        if len(suites) != 1:
+            raise ValueError(f"expected exactly one registered suite named {args.value!r}")
+        if "qt-test" not in suites[0].labels:
+            raise ValueError(f"{args.value} is not a QtTest suite")
     parent = args.artifacts or build / "test-artifacts"
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="discovery-", dir=parent) as discovery:

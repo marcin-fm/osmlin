@@ -166,8 +166,19 @@ Use the test launcher to discover cases, run a feature, or run the promotion gat
 scripts/test list
 scripts/test --build-first case searchesCoordinates:origin
 scripts/test feature search
+scripts/test suite poi-filter-rules
 scripts/test gate
 ```
+
+`suite` runs every runtime-discovered QtTest function and data row in the
+exact CTest-registered suite, with the same per-batch audit and fixture checks.
+Only that suite's executable must be built, for example
+`cmake --build build --target osmlin-poi-filter-test` before the command above.
+An unknown, non-QtTest, missing, or invalid suite fails. Unlike `list`,
+`feature`, `case`, and `gate`, this mode does not discover other suites.
+For `suite map-view`, the launcher still validates GUI feature ownership and
+groups cases by feature. It is not a substitute for the full gate.
+`--build-first` still builds the default targets; omit it for a targeted build.
 
 The coordinate case runs without Weston. The launcher starts a private display
 for touch tests and creates a separate home and XDG directories for each test

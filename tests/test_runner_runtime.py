@@ -4,8 +4,12 @@
 import errno
 import importlib.machinery
 import importlib.util
+import json
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -137,6 +141,91 @@ class BatchTest(unittest.TestCase):
         audio_batches = [batch for batch in batches if batch[0].function in runner.AUDIO_CASES]
         self.assertEqual({case.function for batch in audio_batches for case in batch}, runner.AUDIO_CASES)
         self.assertTrue(all(case.function in runner.AUDIO_CASES for batch in audio_batches for case in batch))
+
+
+class SuiteSelectionTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.build = Path(self.temporary.name)
+        (self.build / "CTestTestfile.cmake").write_text(
+            'add_test(selected "' + str(self.build / "selected") + '")\n'
+            'set_tests_properties(selected PROPERTIES LABELS "unit;feature:sample;qt-test")\n'
+            'add_test(unrelated "' + str(self.build / "unrelated") + '")\n'
+            'set_tests_properties(unrelated PROPERTIES LABELS "qt-test")\n'
+            'add_test(not-qt "' + str(self.build / "unrelated") + '")\n'
+        )
+        self.executable = self.build / "selected"
+        self.executable.write_text("""#!/usr/bin/env python3
+import os
+import sys
+if '-datatags' in sys.argv:
+    print('SampleTest example first')
+    print('SampleTest example second')
+else:
+    path = sys.argv[sys.argv.index('-o') + 1].removesuffix(',xml')
+    tags = ['first'] if os.environ.get('OMIT_ROW') else ['first', 'second']
+    outcomes = ''.join('<Incident type="pass"><DataTag>' + tag + '</DataTag></Incident>'
+                       for tag in tags)
+    open(path, 'w').write('<TestCase><TestFunction name="example"><Duration msecs="1"/>'
+                          + outcomes + '</TestFunction></TestCase>')
+""")
+        self.executable.chmod(0o755)
+
+    def launch(self, *args, env=None):
+        return subprocess.run([sys.executable, str(script), "--build-dir", str(self.build), *args],
+                              text=True, capture_output=True, env=env)
+
+    def test_selected_suite_ignores_missing_unrelated_binaries_and_audits_rows(self):
+        result = self.launch("suite", "selected")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        audit_path = next((self.build / "test-artifacts").glob("suite-*/audit.json"))
+        audit = json.loads(audit_path.read_text())
+        self.assertEqual(audit["selected"], 2)
+        self.assertEqual(audit["outcomes"], {"pass": 2})
+        self.assertEqual(audit["missing"], 0)
+        self.assertEqual(set(audit["runs"][0]["results"]), {"example:first", "example:second"})
+        self.assertNotEqual(self.launch("list").returncode, 0)
+
+    def test_missing_selected_and_unknown_or_non_qt_suite_fail(self):
+        self.executable.unlink()
+        result = self.launch("suite", "selected")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("executable missing", result.stderr)
+        self.assertNotEqual(self.launch("suite", "unknown").returncode, 0)
+        self.assertNotEqual(self.launch("suite", "not-qt").returncode, 0)
+
+    def test_missing_data_row_fails_audit(self):
+        result = self.launch("suite", "selected", env={**os.environ, "OMIT_ROW": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        audit_path = next((self.build / "test-artifacts").glob("suite-*/audit.json"))
+        audit = json.loads(audit_path.read_text())
+        self.assertEqual(audit["selected"], 2)
+        self.assertEqual(audit["outcomes"], {"pass": 1})
+        self.assertEqual(audit["missing"], 1)
+
+    def test_map_view_preserves_ownership_validation_and_feature_batches(self):
+        sources = self.build / "tests" / "mapview"
+        first = sources / "first"
+        second = sources / "second"
+        first.mkdir(parents=True)
+        second.mkdir()
+        (first / "FirstTests.cpp").write_text("void MapViewTest::example() {}\n")
+        (second / "SecondTests.cpp").write_text("void MapViewTest::other() {}\n")
+        executable = self.build / "map-inventory"
+        executable.write_text("#!/bin/sh\nprintf 'SampleTest example first\\nSampleTest example second\\nSampleTest other\\n'\n")
+        executable.chmod(0o755)
+        suite = runner.Suite("map-view", [str(executable)], {"gui", "qt-test"})
+        with patch.object(runner, "ROOT", self.build):
+            cases = runner.discover([suite], os.environ.copy())
+            self.assertEqual([(case.feature, case.selector) for case in cases],
+                             [("first", "example:first"), ("first", "example:second"),
+                              ("second", "other")])
+            self.assertEqual([[case.selector for case in batch] for batch in runner.groups(cases, "serial")],
+                             [["example:first", "example:second"], ["other"]])
+            (second / "SecondTests.cpp").write_text("")
+            with self.assertRaisesRegex(ValueError, "GUI ownership differs"):
+                runner.discover([suite], os.environ.copy())
 
 
 if __name__ == "__main__":
