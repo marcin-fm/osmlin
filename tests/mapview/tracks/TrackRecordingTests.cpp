@@ -145,6 +145,43 @@ void MapViewTest::recordsStaleProviderCallbacks()
     QCOMPARE(processed.size(), 2);
 }
 
+void MapViewTest::rebindsRecorderToLiveProviderAfterTeardown()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    const auto now = QDateTime::currentDateTimeUtc();
+
+    {
+        TrackRecorder recorder(tracks, location, database);
+        QVERIFY(recorder.setOptions(0, 0, 0, 0));
+        recorder.start();
+        emit source->positionUpdated(
+            QGeoPositionInfo(QGeoCoordinate(56.93, 24.16), now));
+        QCOMPARE(recorder.pointCount(), 1);
+    }
+
+    // The provider and MapLocation outlive the recorder. Its signal connection
+    // must be gone until a replacement recorder binds to the same live source.
+    const QGeoPositionInfo duringGap(QGeoCoordinate(56.94, 24.17), now.addSecs(1));
+    emit source->positionUpdated(duringGap);
+
+    {
+        TrackRecorder recorder(tracks, location, database);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QCOMPARE(recorder.pointCount(), 1);
+        QVERIFY(recorder.setOptions(0, 0, 0, 0));
+        recorder.start();
+        const QGeoPositionInfo rebound(QGeoCoordinate(56.95, 24.18), now.addSecs(2));
+        emit source->positionUpdated(rebound);
+        QCOMPARE(recorder.pointCount(), 2);
+        QCOMPARE(recorder.recordedPositions().last(), rebound);
+    }
+}
+
 void MapViewTest::filtersRecordingMotionThreshold()
 {
     const QTemporaryDir directory;

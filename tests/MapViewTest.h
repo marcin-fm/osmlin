@@ -418,6 +418,7 @@ private slots:
     void filtersRecordingFixes();
     void recordsStaleProviderCallbacks();
     void excludesCachedFixAfterServiceLoss();
+    void rebindsRecorderToLiveProviderAfterTeardown();
     void filtersRecordingMotionThreshold();
     void recoversRecordingWaypoints();
     void recordingActivityProfileDefaults();
