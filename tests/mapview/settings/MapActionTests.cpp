@@ -46,7 +46,7 @@ public:
 
     explicit MapActionFixture(QTemporaryDir &dir) : directory(dir) {}
 
-    void setup()
+    void setup(bool requiresMap = true)
     {
         QVERIFY(installSurvey(sources, directory.filePath("catalog.xml")));
         profiles.setQuickActionsEnabled(true);
@@ -56,11 +56,13 @@ public:
         profiles.setMapQuickActionChoices("mapoverlay.change", {"online:Survey", "none"});
         profiles.setMapQuickActionChoices("mapsource.change", {QString::number(MapView::OfflineVector), "online:Survey"});
         profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
-        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                     {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                     {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                     {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)},
-                                     {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
+        QVariantMap properties{{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                               {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                               {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                               {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)}};
+        if (requiresMap)
+            properties.insert(QStringLiteral("startupMaps"), QVariantList{testMap()});
+        engine.setInitialProperties(properties);
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -69,10 +71,12 @@ public:
         QTRY_COMPARE(window->visibility(), QWindow::Maximized);
         map = window->findChild<MapView *>();
         QVERIFY(map);
-        QTRY_VERIFY(map->mapAvailable());
-        map->setRasterLayersEnabled(true);
-        session = std::make_unique<MapSession>(*map, settings, &profiles, &sources);
-        session->restore();
+        if (requiresMap) {
+            QTRY_VERIFY(map->mapAvailable());
+            map->setRasterLayersEnabled(true);
+            session = std::make_unique<MapSession>(*map, settings, &profiles, &sources);
+            session->restore();
+        }
         waitForLayers(window);
         if (QTest::currentTestFailed())
             return;
@@ -313,7 +317,7 @@ void MapActionTest::quickActionOptionsWithTouch()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     MapActionFixture ui(directory);
-    ui.setup();
+    ui.setup(false);
     if (QTest::currentTestFailed())
         return;
     const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
