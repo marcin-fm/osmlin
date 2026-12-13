@@ -34,6 +34,7 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -2936,6 +2937,66 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     const auto location = item("placePanel")->property("location").toPointF();
     QVERIFY(std::abs(location.x() - 1) < 1e-6);
     QVERIFY(std::abs(location.y() - 1) < 1e-6);
+}
+
+void MapViewTest::opensArabicDrawerSearchWithTouch()
+{
+    const QLocale previousLocale;
+    const auto previousDirection = QGuiApplication::layoutDirection();
+    const auto restore = qScopeGuard([previousLocale, previousDirection] {
+        QLocale::setDefault(previousLocale);
+        QGuiApplication::setLayoutDirection(previousDirection);
+    });
+    QLocale::setDefault(QLocale(QLocale::Arabic));
+    QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+    QCOMPARE(QLocale().textDirection(), Qt::RightToLeft);
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral("osmlin_ar"), QCoreApplication::applicationDirPath()));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const auto removeTranslator = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    const QString expected = QString::fromUtf8("بحث");
+    QCOMPARE(QCoreApplication::translate("Main", "Search"), expected);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && !drawer->property("isMenu").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action);
+    QCOMPARE(action->property("text").toString(), expected);
+    auto *row = sceneItem(content, QStringLiteral("compactDrawerAction-searchAction"));
+    auto *label = sceneItem(content, QStringLiteral("compactDrawerAction-searchAction-label"));
+    QVERIFY(row && label);
+    QTRY_VERIFY(row->isVisible() && row->isEnabled() && label->isVisible());
+    QCOMPARE(row->property("text").toString(), expected);
+    QCOMPARE(label->property("text").toString(), expected);
+    QSignalSpy clicked(row, SIGNAL(clicked()));
+    QSignalSpy triggered(action, SIGNAL(triggered(QObject*)));
+    QVERIFY(clicked.isValid());
+    QVERIFY(triggered.isValid());
+    const auto point = sceneCenter(row);
+    QVERIFY(QRect(QPoint(), window->size()).contains(point));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_COMPARE(clicked.count(), 1);
+    QTRY_COMPARE(triggered.count(), 1);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("searchPage"))->isVisible());
 }
 
 void MapViewTest::switchesDrawerProfileInRtlWithTouch()

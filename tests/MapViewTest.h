@@ -622,6 +622,7 @@ private slots:
     void opensProfilesAndLauncherActions();
     void profileHeaderLargeTextWithTouch();
     void switchesDrawerProfileInRtlWithTouch();
+    void opensArabicDrawerSearchWithTouch();
     void opensDashboardAndMyPlacesWithTouch();
     void opensDashboardFromDrawerWithTouch();
     void orientsMapWithTouchAndBearing();
