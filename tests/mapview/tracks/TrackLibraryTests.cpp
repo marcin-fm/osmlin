@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -392,6 +393,18 @@ void MapViewTest::selectsSlopeWithTouch()
     tap(sceneCenter(item("saveTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("slope"));
     QCOMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("custom"));
+    // Read a separate copy of the actual file, not Tracks' in-memory state or
+    // QSettings' cache for the original path.
+    QFile persisted(QDir(trackPath).filePath("selection.ini"));
+    QVERIFY(persisted.open(QIODevice::ReadOnly));
+    const QByteArray persistedBytes = persisted.readAll();
+    QVERIFY(!persistedBytes.isEmpty());
+    const auto oraclePath = directory.filePath("persisted-oracle.ini");
+    QVERIFY(MapDownloadFixtures::writeFile(oraclePath, persistedBytes));
+    QSettings oracle(oraclePath, QSettings::IniFormat);
+    const auto savedAppearance = oracle.value("appearance").toMap().value("slope.gpx").toMap();
+    QCOMPARE(savedAppearance.value("coloring").toString(), QStringLiteral("slope"));
+    QCOMPARE(savedAppearance.value("gradientPalette").toString(), QStringLiteral("custom"));
     QTRY_VERIFY(!tracks.visibleSegments().isEmpty() && tracks.visibleSegments().first().colors.size() == 5);
     const auto customColors = tracks.visibleSegments().first().colors;
     QCOMPARE(customColors.first(), qRgba(10, 20, 30, 255));
