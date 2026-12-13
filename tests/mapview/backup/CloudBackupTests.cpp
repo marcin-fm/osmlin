@@ -2340,7 +2340,7 @@ void MapViewTest::mergesCloudHistoryConflict()
         entry("Tie", 200, "location#Tie", "cloud"),
         entry("Cloud newer", 400, "location#Cloud newer", "cloud")};
     const QByteArray remote = QJsonDocument(QJsonObject{{"items", incoming}}).toJson();
-    const QByteArray inventory = R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":1235}]})";
+    const QByteArray inventory = R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":1234},{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":1235}]})";
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -2401,6 +2401,7 @@ void MapViewTest::mergesCloudHistoryConflict()
     cloud.resolveConflictWithCloud();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.last().fields.queryItemValue("updatetime"), QStringLiteral("1235"));
     QVERIFY(cloud.conflict().isEmpty());
     QVERIFY(!cloud.autoSync());
     const auto merged = history.backupEntries();
