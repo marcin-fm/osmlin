@@ -97,6 +97,7 @@ private slots:
     void searchesLocalizedPoiCategoriesWithTouch();
     void reopensRealPoiHistoryWithLocale();
     void clearsCompactSearchQueryWithTouch();
+    void opensHistoryFromWhitespaceSearchWithTouch();
     void opensWideSearchHeaderWithinWindow();
     void clearsWideSearchHeaderAfterReopen();
     void preservesAddressQueryOnTouchReopen_data();

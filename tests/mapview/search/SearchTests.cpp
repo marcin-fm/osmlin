@@ -2570,6 +2570,56 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds()));
 }
 
+void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QCOMPARE(window->width(), 390);
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("placeQuery") && item("searchTabs"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible());
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *tabs = item("searchTabs");
+    auto *query = item("placeQuery");
+    tap(item("searchCategories"));
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 1);
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("  "));
+    QVERIFY(tabs->isVisible());
+    QVERIFY(item("clearPlaceQuery") && item("clearPlaceQuery")->isVisible());
+    auto *historyTab = item("searchHistoryTab");
+    QVERIFY(historyTab && historyTab->isVisible());
+    tap(historyTab);
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QTRY_VERIFY(item("searchHistoryFilter") && item("searchHistoryFilter")->isVisible());
+    QVERIFY(!item("clearPlaceQuery")->isVisible());
+    QVERIFY(tabs->isVisible());
+}
+
 void MapViewTest::clearsCompactSearchQueryWithTouch()
 {
     const QTemporaryDir directory;
