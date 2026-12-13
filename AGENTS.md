@@ -1,9 +1,8 @@
 # Repository guidance
 
-- Before project work, read the osmlin wiki router at `/srv/wikis/osmlin/README.md` and `/srv/wikis/osmlin/policies.md`; then load the pages for the area and checks you will touch. For ownership and layout read `code-organization.md`; for refactors read `refactor-draft.md`; for test placement/discovery read `test-system.md`; for check selection read `verification.md`. The wiki is guidance; verify paths and behavior against this checkout.
 - In an isolated or otherwise external worktree, inspect and read every applicable `AGENTS.md` from that worktree's root through the target directory before editing; the primary checkout's nested instructions do not carry over.
 - Prioritize OsmAnd behavior parity, then interface parity, task completion, and maintainability. When behavior is uncertain, compare the equivalent OsmAnd Android flow. Record remaining behavior gaps in `MISSING_FUNCTIONALITY.md`; a structural refactor alone does not complete one.
 - Follow the existing ownership boundaries and keep related implementation, headers, and tests together where the build layout permits. Preserve `Osmlin`, resource URLs/aliases and relative imports, settings keys, file formats, test selectors, and native/render-thread lifetimes. Keep mechanical moves separate from behavior changes; after a QML/resource move, verify app startup as well as a test that loads the UI.
 - Prefer readable code and visible control flow over line-count targets or forwarding layers. Extend existing build and test definitions rather than creating parallel targets or selectors.
-- Use `docs/guide.md` as the source of truth for build and launcher commands; use the osmlin wiki's remote-builder and verification workflows for agent execution. Choose the narrowest check that proves the change; a focused check is not the full gate.
-- Put task scratch files under a task-specific `/srv/tmp/osmlin/<date>/` directory when available; elsewhere use a private `mktemp` location under `${TMPDIR:-/tmp}`.
+- For build and test commands, see `docs/guide.md`. Choose the narrowest check that proves the change; a focused check is not the full gate.
+- When writing tests, including feature-local tests, follow `tests/AGENTS.md`.
