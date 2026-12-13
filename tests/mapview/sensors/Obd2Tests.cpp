@@ -276,6 +276,83 @@ void MapViewTest::pollsObd2AdapterVoltage()
     QCOMPARE(adapter.state(), Obd2Adapter::Idle);
 }
 
+void MapViewTest::reconnectsObd2AdapterVoltage()
+{
+    using Reading = Obd2Session::Reading;
+    TestAdapter oldTransport;
+    TestAdapter freshTransport;
+    Obd2Session session;
+    QSignalSpy initialized(&session, &Obd2Session::initialized);
+    QSignalSpy readings(&session, &Obd2Session::readingsChanged);
+    QSignalSpy failures(&session, &Obd2Session::failed);
+
+    const auto initialize = [&](TestAdapter &transport) {
+        QVERIFY(!transport.requests.isEmpty());
+        QCOMPARE(transport.requests.constLast(), QByteArray("ATZ\r"));
+        transport.respond("ELM327\r>");
+        for (const QByteArray &command : {"ATE0\r", "ATL0\r", "ATSP0\r", "ATH0\r", "ATS0\r"}) {
+            QVERIFY(!transport.requests.isEmpty());
+            QCOMPARE(transport.requests.constLast(), command);
+            transport.respond("OK\r>");
+        }
+        QVERIFY(!transport.requests.isEmpty());
+        QCOMPARE(transport.requests.constLast(), QByteArray("010D\r"));
+    };
+    const auto reachVoltage = [&](TestAdapter &transport) {
+        for (int i = 0; i < 48; ++i) {
+            QVERIFY(!transport.requests.isEmpty());
+            if (transport.requests.constLast() == "ATRV\r")
+                break;
+            transport.respond("?\r>");
+            QVERIFY(session.m_poll.isActive());
+            session.m_poll.stop();
+            session.sendCommand();
+        }
+        QVERIFY(!transport.requests.isEmpty());
+        QCOMPARE(transport.requests.constLast(), QByteArray("ATRV\r"));
+    };
+
+    session.start(oldTransport);
+    initialize(oldTransport);
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(initialized.size(), 1);
+    reachVoltage(oldTransport);
+    QVERIFY(!QTest::currentTestFailed());
+    oldTransport.respond("ATRV\r12.6V\r>");
+    QCOMPARE(session.reading(Reading::AdapterBatteryVoltage), 12.6);
+    QVERIFY(session.m_poll.isActive());
+    session.m_poll.stop();
+    session.sendCommand();
+    reachVoltage(oldTransport);
+    QVERIFY(!QTest::currentTestFailed());
+    oldTransport.respond("ATRV\r99.");
+    QCOMPARE(session.reading(Reading::AdapterBatteryVoltage), 12.6);
+
+    session.start(freshTransport);
+    QVERIFY(!session.reading(Reading::AdapterBatteryVoltage));
+    const auto afterReplacement = readings.size();
+    oldTransport.respond("9V\r>");
+    QCOMPARE(readings.size(), afterReplacement);
+    QVERIFY(!session.reading(Reading::AdapterBatteryVoltage));
+    QCOMPARE(initialized.size(), 1);
+    initialize(freshTransport);
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(initialized.size(), 2);
+    reachVoltage(freshTransport);
+    QVERIFY(!QTest::currentTestFailed());
+    freshTransport.respond("ATRV\r14.2V\r>");
+    QCOMPARE(session.reading(Reading::AdapterBatteryVoltage), 14.2);
+    const auto afterFresh = readings.size();
+    oldTransport.respond("ATRV\r17.5V\r>");
+    oldTransport.close();
+    QCOMPARE(readings.size(), afterFresh);
+    QCOMPARE(failures.size(), 0);
+    QCOMPARE(session.reading(Reading::AdapterBatteryVoltage), 14.2);
+    freshTransport.close();
+    QCOMPARE(failures.size(), 1);
+    QVERIFY(!session.reading(Reading::AdapterBatteryVoltage));
+}
+
 void MapViewTest::pollsObd2Adapter()
 {
     TestAdapter adapter;

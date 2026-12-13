@@ -523,6 +523,7 @@ private slots:
     void receivesAntHeartRateFrames();
     void decodesObd2Readings();
     void pollsObd2AdapterVoltage();
+    void reconnectsObd2AdapterVoltage();
     void pollsObd2Adapter();
     void handlesObd2ConnectionFailures();
     void restoresObd2ConnectionTransport();
