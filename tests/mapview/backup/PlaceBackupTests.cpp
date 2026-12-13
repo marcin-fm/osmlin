@@ -1073,6 +1073,44 @@ void MapViewTest::roundTripsBackupSearchHistory()
                                         {QStringLiteral("poi#Second cafe"), secondId}}));
 }
 
+void MapViewTest::roundTripsUnnamedNavigationHistoryLocally()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory navigation(directory.filePath("navigation.json"), nullptr, nullptr,
+                             SearchHistory::Source::Navigation);
+    const QJsonObject entry{{"latitude", 56.9}, {"longitude", 24.1},
+                            {"pointDescription", "location#"},
+                            {"lastAccessedTime", 1234567890}, {"source", "NAVIGATION"}};
+    QVERIFY(navigation.importBackup(QJsonArray{entry}));
+    PlaceBackup backup(favorites, tracks);
+    backup.setNavigationHistory(&navigation);
+    const auto archive = QUrl::fromLocalFile(directory.filePath("navigation.osf"));
+    QVERIFY2(backup.exportSelected(archive, false, false, false, false, false, false, false, false, true),
+             qPrintable(backup.error()));
+
+    SearchHistory restored(directory.filePath("restored/navigation.json"), nullptr, nullptr,
+                           SearchHistory::Source::Navigation);
+    PlaceBackup restore(favorites, tracks);
+    restore.setNavigationHistory(&restored);
+    QVERIFY2(restore.importSelected(archive, false, false, false, false, false, false, false, false, true),
+             qPrintable(restore.error()));
+    SearchHistory reopened(directory.filePath("restored/navigation.json"), nullptr, nullptr,
+                           SearchHistory::Source::Navigation);
+    QCOMPARE(reopened.count(), 1);
+    const auto matches = reopened.matching(QStringLiteral("56.90000, 24.10000"));
+    QCOMPARE(matches.size(), 1);
+    QCOMPARE(matches.first().toMap().value(QStringLiteral("location")).toPointF(), QPointF(24.1, 56.9));
+    const auto saved = reopened.backupEntries().first().toObject();
+    QCOMPARE(saved.value("pointDescription").toString(), QStringLiteral("location#"));
+    QCOMPARE(saved.value("source").toString(), QStringLiteral("NAVIGATION"));
+    QCOMPARE(saved.value("lastAccessedTime").toInteger(), qint64(1234567890));
+    QCOMPARE(saved.value("latitude").toDouble(), 56.9);
+    QCOMPARE(saved.value("longitude").toDouble(), 24.1);
+}
+
 void MapViewTest::roundTripsBackupNavigationHistory()
 {
     using namespace MapDownloadFixtures;

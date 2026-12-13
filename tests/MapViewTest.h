@@ -299,6 +299,7 @@ private slots:
     void recoversInterruptedBackupResources();
     void roundTripsBackupSearchHistory();
     void roundTripsBackupNavigationHistory();
+    void roundTripsUnnamedNavigationHistoryLocally();
     void defersNavigationHistoryAddress();
     void preservesNamedTargetAfterEmptyLookup();
     void rejectsMixedRoadsAndHistoryRestore();
