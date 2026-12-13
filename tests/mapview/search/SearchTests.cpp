@@ -3306,6 +3306,22 @@ void MapViewTest::storesCustomPoiFilters()
 
 void MapViewTest::matchesCustomPoiConditions()
 {
+    // Android checks the selected additional key first; a raw tag is not a
+    // substitute for a non-text additional, even when its value matches.
+    const auto conflictTime = QDateTime(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
+    const auto rawKey = QStringLiteral("wheelchair");
+    const auto selectedKey = QStringLiteral("wheelchair_yes");
+    PoiConditions conflict;
+    conflict.groups.insert(rawKey, {{selectedKey, rawKey, QStringLiteral("yes")}});
+    OsmAnd::Amenity conflictingPlace(nullptr);
+    conflictingPlace.decodedValuesOverride.insert(rawKey, QStringLiteral("yes"));
+    QVERIFY(!conflict.matches(conflictingPlace, conflictTime));
+    conflictingPlace.decodedValuesOverride.insert(selectedKey, QStringLiteral(""));
+    conflictingPlace.decodedValuesOverride[rawKey] = QStringLiteral("no");
+    QVERIFY(conflict.matches(conflictingPlace, conflictTime));
+    conflictingPlace.decodedValuesOverride.remove(selectedKey);
+    QVERIFY(!conflict.matches(conflictingPlace, conflictTime));
+
     OsmAnd::Amenity place(nullptr);
     place.nativeName = QStringLiteral("Local name");
     place.localizedNames.insert(QStringLiteral("name:de"), QStringLiteral("Deutscher Name"));
@@ -3427,6 +3443,7 @@ void MapViewTest::matchesCustomPoiConditions()
     QVERIFY(conditions.matches(place, midday));
     place.decodedValuesOverride[cuisine] = QStringLiteral("german; regionally inspired");
     QVERIFY(!conditions.matches(place, midday));
+
 }
 
 void MapViewTest::editsCustomPoiFiltersWithTouch()
