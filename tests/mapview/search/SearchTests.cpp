@@ -36,12 +36,10 @@
 #include <QTemporaryDir>
 #include <QTranslator>
 #include <QTimeZone>
-#include <QXmlStreamReader>
 #include <QtTest>
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/Data/Amenity.h>
-#include <OsmAndCore/ICoreResourcesProvider.h>
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <algorithm>
@@ -2309,99 +2307,26 @@ void MapViewTest::searchesLocalizedPoiFilters()
 {
     const auto previousLocale = QLocale();
     const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
-    const QLocale french(QLocale::French);
-    // A missing entry in a supported locale falls back to the English resource.
-    QVERIFY(poiTypePhrases(french).value(QStringLiteral("check_date")).toString().isEmpty());
-    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("check_date"), french), QStringLiteral("Check date"));
-    // An unsupported locale uses the English phrase and its synonyms.
-    const auto englishRestaurant = localizedPoiTypePhrases(QStringLiteral("restaurant"), QLocale(QLocale::English));
-    QVERIFY(englishRestaurant.split(QLatin1Char(';')).contains(QStringLiteral("eatery")));
-    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("restaurant"), QLocale(QLocale::Polish)), englishRestaurant);
-    // Ordinary keys are formatted as in Android's AbstractPoiType, not treated
-    // as language variants merely because they contain a colon.
-    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("osmand_restaurant"), french),
-             localizedPoiTypePhrases(QStringLiteral("restaurant"), french));
-    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("bicycle:track"), french),
-             localizedPoiTypePhrases(QStringLiteral("bicycle_track"), french));
-    QVERIFY(!localizedPoiTypePhrases(QStringLiteral("bicycle:track"), french).isEmpty());
-    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("restaurant:fr"), french), QString());
-    QCOMPARE(poiTypePhrase(QStringLiteral("unknown_poi_type"), french), QStringLiteral("Unknown poi type"));
-    QCOMPARE(poiTypePhrase(QStringLiteral("osmand_foot_prohibited_tunnel"), QLocale::c()),
-             QStringLiteral("Foot prohibited tunnel"));
-    // Android resource escaping must not leak into extracted POI labels.
-    QCOMPARE(poiTypePhrase(QStringLiteral("birds_nest"), QLocale(QLocale::English)),
-             QStringLiteral("Bird's nest"));
-    QCOMPARE(poiTypePhrase(QStringLiteral("abandoned_poi"), french),
-             QStringLiteral("Structure à l'abandon"));
-    QCOMPARE(poiTypePhrase(QStringLiteral("node_networks"), QLocale(QLocale::Arabic)),
-             QStringLiteral("مجموعة نقاط المشي الخلوي \"الهايكنق\"/ركوب الدراجات"));
     QLocale::setDefault(QLocale(QLocale::German));
     QCOMPARE(poiTypePhrase(QStringLiteral("parking")), QStringLiteral("Parkplatz"));
     MapSearch search;
     const auto suggestionRole = search.roleNames().key("categorySuggestion");
     const auto titleRole = search.roleNames().key("placeTitle");
-    const auto parkingSuggestions = [&] {
+    const auto suggestionCount = [&](const QString &expectedTitle) {
         int count = 0;
         for (int row = 0; row < search.rowCount(); ++row) {
             const auto index = search.index(row);
             if (search.data(index, suggestionRole).toBool()
-                && search.data(index, titleRole).toString() == u"Parking")
+                && search.data(index, titleRole).toString() == expectedTitle)
                 ++count;
         }
         return count;
     };
     search.setQuery(QStringLiteral("Parkhaus"));
-    QTRY_COMPARE(parkingSuggestions(), 1);
+    QTRY_COMPARE(suggestionCount(QStringLiteral("Parking")), 1);
     // Restaurant is found by a German synonym while retaining its display title.
     search.setQuery(QStringLiteral("Gasthaus"));
-    const auto restaurantSuggestions = [&] {
-        int count = 0;
-        for (int row = 0; row < search.rowCount(); ++row) {
-            const auto index = search.index(row);
-            if (search.data(index, suggestionRole).toBool()
-                && search.data(index, titleRole).toString() == u"Restaurant")
-                ++count;
-        }
-        return count;
-    };
-    QTRY_COMPARE(restaurantSuggestions(), 1);
-    // Verify the actual core catalog and English phrase used by this query.
-    const auto resources = OsmAnd::getCoreResourcesProvider();
-    QVERIFY(resources);
-    QXmlStreamReader xml(resources->getResource(QStringLiteral("poi/poi_types.xml")));
-    bool descriptionIsTextAdditional = false;
-    QSet<QString> nonTopCategories;
-    QSet<QString> visibleTypes;
-    QSet<QString> topFilters;
-    QSet<QString> allFilters;
-    while (!xml.atEnd()) {
-        xml.readNext();
-        if (xml.isStartElement()) {
-            const auto attributes = xml.attributes();
-            const auto name = attributes.value(u"name").toString();
-            if (xml.name() == u"poi_category" && attributes.value(u"top") != u"true"
-                && name != u"osmwiki" && name != u"other")
-                nonTopCategories.insert(name);
-            if (xml.name() == u"poi_type" && attributes.value(u"hidden") != u"true"
-                && !attributes.hasAttribute(u"deprecated_of"))
-                visibleTypes.insert(name);
-            if (xml.name() == u"poi_filter" && attributes.value(u"top") == u"true")
-                topFilters.insert(name);
-            if (xml.name() == u"poi_filter")
-                allFilters.insert(name);
-        }
-        if (xml.isStartElement() && xml.name() == u"poi_additional"
-            && xml.attributes().value(u"name") == u"description"
-            && xml.attributes().value(u"type") == u"text")
-            descriptionIsTextAdditional = true;
-    }
-    QVERIFY(!xml.hasError());
-    QVERIFY(descriptionIsTextAdditional);
-    QVERIFY(nonTopCategories.contains(QStringLiteral("user_defined_other")));
-    QVERIFY(!nonTopCategories.contains(QStringLiteral("other")));
-    QVERIFY((nonTopCategories & visibleTypes).isEmpty());
-    QVERIFY((nonTopCategories & topFilters).isEmpty());
-    QVERIFY((nonTopCategories & allFilters).isEmpty());
+    QTRY_COMPARE(suggestionCount(QStringLiteral("Restaurant")), 1);
     QLocale::setDefault(QLocale(QLocale::English));
     QCOMPARE(poiTypePhrase(QStringLiteral("description")), QStringLiteral("Description"));
     // The existing Restaurant suggestion makes the following model reset observable.
@@ -2419,12 +2344,12 @@ void MapViewTest::searchesLocalizedPoiFilters()
     search.setCategory({});
     QLocale::setDefault(QLocale(QLocale::French));
     search.setQuery(QStringLiteral("stationnement"));
-    QTRY_COMPARE(parkingSuggestions(), 1);
+    QTRY_COMPARE(suggestionCount(QStringLiteral("Parking")), 1);
     search.setQuery(QStringLiteral("parking"));
-    QTRY_COMPARE(parkingSuggestions(), 1);
+    QTRY_COMPARE(suggestionCount(QStringLiteral("Parking")), 1);
     QLocale::setDefault(QLocale(QLocale::German));
     search.setQuery(QStringLiteral("definitely-not-a-poi-filter"));
-    QTRY_COMPARE(parkingSuggestions(), 0);
+    QTRY_COMPARE(suggestionCount(QStringLiteral("Parking")), 0);
 
     QLocale::setDefault(QLocale(QLocale::English));
     const auto categoriesBefore = search.categories();

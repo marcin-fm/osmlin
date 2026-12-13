@@ -10,4 +10,6 @@ private slots:
     void storesCustomPoiFilters();
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
+    void resolvesLocalizedPoiPhrases();
+    void checksPoiCatalogVisibility();
 };

@@ -689,6 +689,7 @@ if(BUILD_TESTING)
         tests/mapview/search/SearchTests.cpp
         tests/mapview/search/PoiFilterTests.cpp
         tests/mapview/search/PoiFilterTest.h
+        tests/mapview/search/PoiCatalogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTests.cpp
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackFilterTests.cpp
