@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/help/HelpTest.h"
+#include "mapview/settings/MapActionTest.h"
 #include "mapview/search/PoiFilterTest.h"
 #include "desktop/PhonePalette.h"
 #include "desktop/TouchpadScroll.h"
@@ -55,6 +56,7 @@ int main(int argc, char **argv)
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
         {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
+        {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
     };
     QByteArray suite = "map-view";

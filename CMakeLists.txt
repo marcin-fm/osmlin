@@ -645,6 +645,8 @@ if(BUILD_TESTING)
         tests/mapview/plugins/PluginTests.cpp
         tests/mapview/astronomy/AstronomyTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/settings/MapActionTests.cpp
+        tests/mapview/settings/MapActionTest.h
         tests/mapview/desktop/ScreenWakeTests.cpp
         tests/mapview/backup/ProfileArchiveTests.cpp
         tests/mapview/transport/PublicTransportTests.cpp
@@ -711,6 +713,9 @@ if(BUILD_TESTING)
     add_test(NAME help-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite help-gui)
     set_tests_properties(help-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:help;qt-test;launcher-unwrap")
+    add_test(NAME map-action-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite map-action-gui)
+    set_tests_properties(map-action-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:settings;qt-test;launcher-unwrap")
     add_test(NAME poi-filter-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite poi-filter-gui)
     set_tests_properties(poi-filter-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:search;qt-test;launcher-unwrap")
