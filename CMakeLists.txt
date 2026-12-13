@@ -615,12 +615,15 @@ if(BUILD_TESTING)
         tests/mapview/routing/RoutePlacesTests.cpp
         tests/mapview/location/LocationTests.cpp
         tests/mapview/map/MapAppearanceTests.cpp
+        tests/mapview/map/AppearancePortalTests.cpp
+        tests/mapview/map/MockAppearancePortal.h
         tests/mapview/map/MapLanguageTests.cpp
         tests/mapview/routing/RouteLayerTests.cpp
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
         tests/mapview/routing/MeasureRouteTests.cpp
+        tests/mapview/routing/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTests.cpp
         tests/mapview/imagery/PanoramaxTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
