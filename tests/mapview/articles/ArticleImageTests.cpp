@@ -1,9 +1,11 @@
 #include "ArticleImageTest.h"
+#include "ArticleImageServer.h"
 #include "articles/TravelGuide.h"
 
 #include <QAccessible>
 #include <QBuffer>
 #include <QImage>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -31,7 +33,9 @@ void ArticleImageTest::displaysArticleImages()
     QVERIFY(buffer.open(QIODevice::WriteOnly));
     QVERIFY(image.save(&buffer, "PNG"));
     const auto source = QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64());
-    const QString uncached = QStringLiteral("https://upload.wikimedia.org/wikipedia/commons/a/a0/Article-test.png");
+    ArticleImageServer server(png);
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto uncached = server.imageUrl();
     const QVariantList images{
         QVariantMap{{"source", source}, {"alt", "Loaded article image"}},
         QVariantMap{{"source", uncached}, {"alt", "Fallback alt"}},
@@ -40,8 +44,10 @@ void ArticleImageTest::displaysArticleImages()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     TravelGuide guide(settings);
     guide.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
+    guide.setImageFixtureOrigin(server.origin());
     guide.setImageDownloadPolicy(0);
     QVERIFY(guide.cachedArticleImage(uncached).isEmpty());
+    QVERIFY(guide.cachedArticleImage(QStringLiteral("https://upload.wikimedia.org/wikipedia/commons/a/a0/Article-test.png")).isEmpty());
     const QVariantMap translation{
         {"title", "Fixture article"}, {"body", "Fixture body"}, {"parent", QString()},
         {"sections", QVariantList{}}, {"links", QVariantList{}},
@@ -100,4 +106,18 @@ void ArticleImageTest::displaysArticleImages()
         QCOMPARE(accessible->text(QAccessible::Name), i == 1
                  ? QStringLiteral("Image unavailable: Fallback alt") : QStringLiteral("Image unavailable"));
     }
+    QCOMPARE(server.requestCount(), 0);
+    QPointer<QQuickItem> refreshedImage = imageItems.at(1);
+    QPointer<QQuickItem> refreshedLabel = labels.at(1);
+    QSignalSpy changed(&guide, &TravelGuide::articleImageChanged);
+    guide.setImageDownloadPolicy(1);
+    QTRY_COMPARE(changed.size(), 1);
+    QCOMPARE(changed.constFirst().constFirst().toString(), uncached);
+    QCOMPARE(server.requestCount(), 1);
+    const auto cached = guide.cachedArticleImage(uncached);
+    QVERIFY(cached.isLocalFile());
+    QTRY_VERIFY(refreshedImage && refreshedImage->property("status").toInt() == 1);
+    QTRY_VERIFY(refreshedImage && refreshedImage->height() > 0);
+    QCOMPARE(refreshedImage->property("source").toUrl(), cached);
+    QTRY_VERIFY(refreshedLabel && !refreshedLabel->isVisible());
 }

@@ -14,6 +14,7 @@
 #include "articles/TravelGuide.h"
 #include "tracks/Tracks.h"
 #include "articles/OfflineArticleText.h"
+#include "ArticleImageServer.h"
 
 #include <QAccessible>
 #include <QFile>
@@ -24,8 +25,6 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -39,46 +38,32 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     guide.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
     bool wifi = false;
     guide.setImageWifiProvider([&wifi] { return wifi; });
-    QTcpServer server;
+    ArticleImageServer server(QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII="));
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    int requests = 0;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        while (auto *socket = server.nextPendingConnection()) {
-            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-                if (!socket->readAll().contains("\r\n\r\n"))
-                    return;
-                ++requests;
-                const auto png = QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=");
-                socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: " + QByteArray::number(png.size()) + "\r\nConnection: close\r\n\r\n" + png);
-                socket->disconnectFromHost();
-            });
-            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-        }
-    });
-    const QUrl origin(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
-    const auto url = origin.resolved(QUrl(QStringLiteral("/image.png"))).toString();
+    const auto origin = server.origin();
+    const auto url = server.imageUrl();
     QCOMPARE(guide.imageDownloadPolicy(), 2);
     wifi = true;
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
     QVERIFY(guide.cachedArticleImage(QStringLiteral("data:image/svg+xml;base64,PHN2Zy8+")).isEmpty());
     QTest::qWait(50);
-    QCOMPARE(requests, 0);
+    QCOMPARE(server.requestCount(), 0);
     guide.setImageFixtureOrigin(origin);
     wifi = false;
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
     QCoreApplication::processEvents();
-    QCOMPARE(requests, 0);
+    QCOMPARE(server.requestCount(), 0);
     wifi = true;
     QSignalSpy finished(&guide, &TravelGuide::articleImageChanged);
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
     QTRY_COMPARE(finished.size(), 1);
-    QCOMPARE(requests, 1);
+    QCOMPARE(server.requestCount(), 1);
     QVERIFY(guide.cachedArticleImage(url).isLocalFile());
     guide.setImageDownloadPolicy(0);
     wifi = false;
     QVERIFY(guide.cachedArticleImage(url).isLocalFile());
     QVERIFY(guide.cachedArticleImage(url + QStringLiteral("?new")).isEmpty());
-    QCOMPARE(requests, 1);
+    QCOMPARE(server.requestCount(), 1);
     TravelGuide reopened(settings);
     reopened.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
     reopened.setImageFixtureOrigin(origin);
