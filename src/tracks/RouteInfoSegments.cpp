@@ -3,6 +3,31 @@
 
 #include <limits>
 
+QList<int> RouteInfoSegments::routePointIndexes(const QList<OsmAnd::Ref<OsmAnd::GpxDocument::WptPt>> &points)
+{
+    QList<int> indexes;
+    for (const auto &point : points) {
+        bool ok = false;
+        const int index = point ? point->getValues().value(QStringLiteral("trkpt_idx")).toInt(&ok) : -1;
+        indexes.append(ok ? index : -1);
+    }
+    return indexes;
+}
+
+bool RouteInfoSegments::appendCovered(QList<Range> &destination, const std::optional<QList<Range>> &ranges,
+                                      qsizetype pointCount, qsizetype offset)
+{
+    if (!ranges || ranges->isEmpty() || ranges->first().firstEdge != 0
+        || ranges->last().endEdge != pointCount - 1)
+        return false;
+    for (auto range : *ranges) {
+        range.firstEdge += offset;
+        range.endEdge += offset;
+        destination.append(range);
+    }
+    return true;
+}
+
 std::optional<QList<RouteInfoSegments::Range>> RouteInfoSegments::decode(
     const OsmAnd::GpxDocument::TrkSegment &segment, const QList<int> &routePointIndexes)
 {

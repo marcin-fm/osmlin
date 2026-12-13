@@ -15,7 +15,47 @@ private slots:
     void realSurfaceAndFallback();
     void decodesRouteSegments();
     void findsContainingRange();
+    void extractsRoutePointIndexes();
+    void copiesCoveredRanges();
 };
+
+void RouteInfoClassifierTest::extractsRoutePointIndexes()
+{
+    QByteArray data = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><rte>
+      <rtept lat="0" lon="0"><extensions><osmand:trkpt_idx>0</osmand:trkpt_idx></extensions></rtept>
+      <rtept lat="0" lon="1"><extensions><osmand:trkpt_idx>bad</osmand:trkpt_idx></extensions></rtept>
+      <rtept lat="0" lon="2"/><rtept lat="0" lon="3"><extensions><osmand:trkpt_idx>3</osmand:trkpt_idx></extensions></rtept>
+      </rte></gpx>)";
+    QBuffer buffer(&data);
+    QVERIFY(buffer.open(QIODevice::ReadOnly));
+    const auto doc = OsmAnd::GpxDocument::loadFrom(buffer);
+    QVERIFY(doc);
+    QCOMPARE(doc->routes.size(), 1);
+    QVERIFY(doc->routes.first());
+    QCOMPARE(RouteInfoSegments::routePointIndexes(doc->routes.first()->points), (QList<int>{0, -1, -1, 3}));
+}
+
+void RouteInfoClassifierTest::copiesCoveredRanges()
+{
+    const std::optional<QList<RouteInfoRange>> ranges = QList<RouteInfoRange>{
+        {0, 2, {{"surface", "gravel"}}}, {3, 5, {{"surface", "asphalt"}}}};
+    QList<RouteInfoRange> output{{9, 10, {}}};
+    QVERIFY(RouteInfoSegments::appendCovered(output, ranges, 6, 12));
+    QCOMPARE(output.size(), 3);
+    QCOMPARE(output[1].firstEdge, 12);
+    QCOMPARE(output[1].endEdge, 14);
+    QCOMPARE(output[2].firstEdge, 15);
+    QCOMPARE(output[2].endEdge, 17);
+    QCOMPARE(output[2].tags.first().second, QStringLiteral("asphalt"));
+    QCOMPARE(ranges->first().firstEdge, 0);
+    QCOMPARE(ranges->last().endEdge, 5);
+    QCOMPARE(ranges->first().tags.first().second, QStringLiteral("gravel"));
+    QVERIFY(!RouteInfoSegments::appendCovered(output, ranges, 7, 0));
+    QVERIFY(!RouteInfoSegments::appendCovered(output, QList<RouteInfoRange>{{1, 5, {}}}, 6, 0));
+    QVERIFY(!RouteInfoSegments::appendCovered(output, std::nullopt, 6, 0));
+    QVERIFY(!RouteInfoSegments::appendCovered(output, QList<RouteInfoRange>{}, 6, 0));
+    QCOMPARE(output.size(), 3);
+}
 
 void RouteInfoClassifierTest::findsContainingRange()
 {

@@ -1688,11 +1688,7 @@ void Tracks::startFilteredDisplay()
                         }
                         QList<int> routePointIndexes;
                         if (routeSegmentIndex < source->routes.size() && source->routes.at(routeSegmentIndex))
-                            for (const auto &point : source->routes.at(routeSegmentIndex)->points) {
-                                bool ok = false;
-                                const int index = point ? point->getValues().value(QStringLiteral("trkpt_idx")).toInt(&ok) : -1;
-                                routePointIndexes.append(ok ? index : -1);
-                            }
+                            routePointIndexes = RouteInfoSegments::routePointIndexes(source->routes.at(routeSegmentIndex)->points);
                         const auto routeInfo = RouteInfoSegments::decode(*original, routePointIndexes);
                         const auto previousCount = segments.size();
                         joined.append(segment->points);
@@ -1714,16 +1710,10 @@ void Tracks::startFilteredDisplay()
                             if (a.latitude != b.latitude || a.longitude != b.longitude)
                                 joinedRouteInfoComplete = false;
                         }
-                        if (!routeInfo || routeInfo->isEmpty() || routeInfo->first().firstEdge != 0
-                            || routeInfo->last().endEdge != original->points.size() - 1
-                            || indices.size() != segment->points.size())
+                        if (indices.size() != segment->points.size()
+                            || !RouteInfoSegments::appendCovered(joinedRouteInfo, routeInfo,
+                                                                  original->points.size(), sourceOffset))
                             joinedRouteInfoComplete = false;
-                        else
-                            for (auto range : *routeInfo) {
-                                range.firstEdge += sourceOffset;
-                                range.endEdge += sourceOffset;
-                                joinedRouteInfo.append(range);
-                            }
                         for (int index : indices)
                             joinedOriginalIndices.append(sourceOffset + index);
                         sourceOffset += original->points.size();
@@ -3093,11 +3083,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
             QList<int> routePointIndexes;
             if (!segment->points.isEmpty() && routeSegmentIndex < document->routes.size()
                 && document->routes.at(routeSegmentIndex)) {
-                for (const auto &point : document->routes.at(routeSegmentIndex)->points) {
-                    bool ok = false;
-                    const int index = point ? point->getValues().value(QStringLiteral("trkpt_idx")).toInt(&ok) : -1;
-                    routePointIndexes.append(ok ? index : -1);
-                }
+                routePointIndexes = RouteInfoSegments::routePointIndexes(document->routes.at(routeSegmentIndex)->points);
             }
             const auto routeInfo = RouteInfoSegments::decode(*segment, routePointIndexes);
             if (routeInfo) {
@@ -3115,16 +3101,9 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
                         if (previous.latitude != next.latitude || previous.longitude != next.longitude)
                             joinedRouteInfoComplete = false;
                     }
-                    if (!routeInfo || routeInfo->isEmpty() || routeInfo->first().firstEdge != 0
-                        || routeInfo->last().endEdge != segment->points.size() - 1) {
+                    if (!RouteInfoSegments::appendCovered(joinedRouteInfo, routeInfo, segment->points.size(),
+                                                          generalPoints.size())) {
                         joinedRouteInfoComplete = false;
-                    } else {
-                        const auto offset = generalPoints.size();
-                        for (auto range : *routeInfo) {
-                            range.firstEdge += offset;
-                            range.endEdge += offset;
-                            joinedRouteInfo.append(range);
-                        }
                     }
                     generalPoints.append(segment->points);
                 }
