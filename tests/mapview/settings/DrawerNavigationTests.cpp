@@ -1,0 +1,155 @@
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "ProfilesTestSupport.h"
+
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QLocale>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTranslator>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::opensArabicDrawerSearchWithTouch()
+{
+    const QLocale previousLocale;
+    const auto previousDirection = QGuiApplication::layoutDirection();
+    const auto restore = qScopeGuard([previousLocale, previousDirection] {
+        QLocale::setDefault(previousLocale);
+        QGuiApplication::setLayoutDirection(previousDirection);
+    });
+    QLocale::setDefault(QLocale(QLocale::Arabic));
+    QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+    QCOMPARE(QLocale().textDirection(), Qt::RightToLeft);
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral("osmlin_ar"), QCoreApplication::applicationDirPath()));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const auto removeTranslator = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    const QString expected = QString::fromUtf8("بحث");
+    QCOMPARE(QCoreApplication::translate("Main", "Search"), expected);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    loadPhoneProfilesWindow(engine, profiles);
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && !drawer->property("isMenu").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action);
+    QCOMPARE(action->property("text").toString(), expected);
+    auto *row = sceneItem(content, QStringLiteral("compactDrawerAction-searchAction"));
+    auto *label = sceneItem(content, QStringLiteral("compactDrawerAction-searchAction-label"));
+    QVERIFY(row && label);
+    QTRY_VERIFY(row->isVisible() && row->isEnabled() && label->isVisible());
+    QCOMPARE(row->property("text").toString(), expected);
+    QCOMPARE(label->property("text").toString(), expected);
+    QSignalSpy clicked(row, SIGNAL(clicked()));
+    QSignalSpy triggered(action, SIGNAL(triggered(QObject*)));
+    QVERIFY(clicked.isValid());
+    QVERIFY(triggered.isValid());
+    const auto point = sceneCenter(row);
+    QVERIFY(QRect(QPoint(), window->size()).contains(point));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_COMPARE(clicked.count(), 1);
+    QTRY_COMPARE(triggered.count(), 1);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("searchPage"))->isVisible());
+}
+
+void MapViewTest::switchesDrawerProfileInRtlWithTouch()
+{
+    const auto previousDirection = QGuiApplication::layoutDirection();
+    const auto restore = qScopeGuard([previousDirection] {
+        QGuiApplication::setLayoutDirection(previousDirection);
+    });
+    QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+    QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    loadPhoneProfilesWindow(engine, profiles);
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && !drawer->property("isMenu").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *profileSwitch = sceneItem(content, QStringLiteral("drawerProfileSwitch"));
+    QVERIFY(profileSwitch && profileSwitch->isVisible() && profileSwitch->isEnabled());
+    QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
+    auto *icon = sceneItem(content, QStringLiteral("drawerProfileIcon"));
+    auto *backing = sceneItem(content, QStringLiteral("drawerProfileIconBacking"));
+    auto *name = sceneItem(content, QStringLiteral("drawerProfileName"));
+    QVERIFY(icon && backing && name && icon->isVisible() && backing->isVisible() && name->isVisible());
+    QCOMPARE(icon->width(), 24.0);
+    QCOMPARE(icon->height(), 24.0);
+    QVERIFY(backing->width() > icon->width() && backing->height() > icon->height());
+    QCOMPARE(backing->mapToScene(backing->boundingRect().center()),
+             icon->mapToScene(icon->boundingRect().center()));
+    QTRY_VERIFY(sceneCenter(icon).x() > sceneCenter(name).x());
+    const auto point = sceneCenter(profileSwitch);
+    QVERIFY(QRect(QPoint(), window->size()).contains(point));
+    for (auto *ancestor = profileSwitch; ancestor; ancestor = ancestor->parentItem())
+        if (ancestor->clip())
+            QVERIFY(ancestor->contains(ancestor->mapFromScene(point)));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(drawer->property("choosingProfile").toBool());
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(!drawer->property("choosingProfile").toBool());
+    QVERIFY(drawer->property("opened").toBool());
+    auto *configure = sceneItem(content, QStringLiteral("drawerConfigureProfile"));
+    QVERIFY(configure && configure->isVisible() && configure->isEnabled());
+    const auto configurePoint = sceneCenter(configure);
+    QTest::touchEvent(window, touch).press(0, configurePoint, window);
+    QTest::touchEvent(window, touch).release(0, configurePoint, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
+}
+
+void MapViewTest::opensDashboardFromDrawerWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    loadPhoneProfilesWindow(engine, profiles);
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    QVERIFY(dashboard);
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    auto *touch = QTest::createTouchDevice();
+    tapDrawerAction(window, drawer, dashboard, touch,
+                    QStringLiteral("phone-drawer-dashboard-icon.png"));
+    if (QTest::currentTestFailed()) return;
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))->isVisible());
+}

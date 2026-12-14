@@ -1,11 +1,22 @@
 #pragma once
 
 #include "mapview/TestSupport.h"
+#include "settings/ApplicationProfiles.h"
 
+#include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QUrl>
+#include <QVariant>
 #include <QtTest>
 
 namespace MapViewTestSupport {
+
+inline void loadPhoneProfilesWindow(QQmlApplicationEngine &engine, ApplicationProfiles &profiles)
+{
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+}
 
 inline bool controlInViewport(QQuickWindow *window, QQuickItem *control)
 {
