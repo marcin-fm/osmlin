@@ -21,6 +21,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QPointingDevice>
 #include <QQmlApplicationEngine>
 #include <QProcess>
 #include <QQuickWindow>
@@ -41,6 +42,8 @@
 using namespace MapViewTestSupport;
 
 namespace {
+enum class TapInputMode { QtTouch, CompositorWhenConfigured };
+
 bool compositorTap(const QPoint &position, qreal scale)
 {
     const auto path = qgetenv("XDG_RUNTIME_DIR") + "/osmlin-touch.sock";
@@ -58,6 +61,30 @@ bool compositorTap(const QPoint &position, qreal scale)
                            reinterpret_cast<sockaddr *>(&address), sizeof(address)) == message.size();
     close(fd);
     return ok;
+}
+
+bool tapControl(QQuickWindow *window, QPointingDevice *touch, const char *name,
+                TapInputMode inputMode = TapInputMode::QtTouch)
+{
+    QQuickItem *control = nullptr;
+    const bool ready = QTest::qWaitFor([&] {
+        control = sceneItem(window->contentItem(), QString::fromLatin1(name));
+        return control && control->isVisible() && control->isEnabled();
+    }, 5000);
+    if (!ready)
+        return false;
+
+    const auto position = sceneCenter(control);
+    if (!window->contentItem()->contains(position))
+        return false;
+
+    if (inputMode == TapInputMode::CompositorWhenConfigured
+        && qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
+        return compositorTap(position, window->devicePixelRatio());
+
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    return true;
 }
 
 class CloudServer : public QTcpServer
@@ -381,17 +408,10 @@ void MapViewTest::reportsCloudSubscriptionAccountWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
-        const auto position = sceneCenter(item(name));
-        QVERIFY(window->contentItem()->contains(position));
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
     QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("test@example.org")));
     for (int i = 0; i < 4; ++i) {
-        tap("cloudSignIn");
+        QVERIFY(tapControl(window, touch, "cloudSignIn"));
         QTRY_COMPARE(server.requests.size(), i + 1);
         QTRY_VERIFY(!cloud.busy());
         QCOMPARE(cloud.state(), CloudBackup::SignedOut);
@@ -408,7 +428,9 @@ void MapViewTest::reportsCloudSubscriptionAccountWithTouch()
         if (i == 0) {
             QTest::qWait(1000); // Allow the inline-message reveal animation to finish.
             saveScreenshot(window, QStringLiteral("phone-cloud-linked-account.png"));
-            auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
+            auto *page = item("cloudBackupPage");
+            QVERIFY(page);
+            auto *scroll = page->property("flickable").value<QQuickItem *>();
             QVERIFY(scroll);
             const QPoint bottom = scroll->mapToScene({8, scroll->height() * 3 / 4}).toPoint();
             const QPoint top = scroll->mapToScene({8, scroll->height() / 4}).toPoint();
@@ -420,21 +442,24 @@ void MapViewTest::reportsCloudSubscriptionAccountWithTouch()
                 QTest::touchEvent(window, touch).move(0, to, window);
                 QTest::qWait(50);
                 QTest::touchEvent(window, touch).release(0, to, window);
-                QTRY_VERIFY(!scroll->property("moving").toBool());
             };
             const bool scrollable = !scroll->property("atYEnd").toBool();
-            for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture)
+            for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture) {
                 swipe(bottom, top);
+                QTRY_VERIFY(!scroll->property("moving").toBool());
+            }
             QVERIFY(scroll->property("atYEnd").toBool());
             if (scrollable) {
                 saveScreenshot(window, QStringLiteral("phone-cloud-linked-account-bottom.png"));
-                for (int gesture = 0; gesture < 8 && !scroll->property("atYBeginning").toBool(); ++gesture)
+                for (int gesture = 0; gesture < 8 && !scroll->property("atYBeginning").toBool(); ++gesture) {
                     swipe(top, bottom);
+                    QTRY_VERIFY(!scroll->property("moving").toBool());
+                }
                 QVERIFY(scroll->property("atYBeginning").toBool());
             }
         }
     }
-    tap("cloudSignIn");
+    QVERIFY(tapControl(window, touch, "cloudSignIn"));
     QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(cloud.error().isEmpty());
@@ -1838,14 +1863,7 @@ void MapViewTest::confirmsCloudSignOutWithTouch()
     }
     QVERIFY(scroll->property("atYEnd").toBool());
     revealControl(item("cloudSignOut"));
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
-        const QPoint point = sceneCenter(item(name));
-        QVERIFY2(window->contentItem()->contains(point), name);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap("cloudSignOut");
+    QVERIFY(tapControl(window, touch, "cloudSignOut"));
     auto *signOutDialog = window->findChild<QObject *>(QStringLiteral("confirmCloudSignOutDialog"));
     QTRY_VERIFY(signOutDialog && signOutDialog->property("opened").toBool());
     QCOMPARE(backup.state(), CloudBackup::SignedIn);
@@ -1854,13 +1872,13 @@ void MapViewTest::confirmsCloudSignOutWithTouch()
     const qreal right = left + signOutDialog->property("width").toReal();
     QVERIFY2(left > 0 && right < window->width(),
              qPrintable(QStringLiteral("Dialog [%1, %2] in window width %3").arg(left).arg(right).arg(window->width())));
-    tap("cancelCloudSignOut");
+    QVERIFY(tapControl(window, touch, "cancelCloudSignOut"));
     QTRY_VERIFY(!signOutDialog->property("visible").toBool());
     QCOMPARE(backup.state(), CloudBackup::SignedIn);
     QCOMPARE(server.requests.size(), 2);
-    tap("cloudSignOut");
+    QVERIFY(tapControl(window, touch, "cloudSignOut"));
     QTRY_VERIFY(signOutDialog->property("opened").toBool());
-    tap("confirmCloudSignOut");
+    QVERIFY(tapControl(window, touch, "confirmCloudSignOut"));
     QTRY_VERIFY(item("cloudEmail")->isVisible());
     QCOMPARE(backup.state(), CloudBackup::SignedOut);
 }
@@ -1910,19 +1928,10 @@ void MapViewTest::reviewsCloudConflictWithTouch()
     QVERIFY(item("cloudConflictSourceModified")->property("text").toString().startsWith(QStringLiteral("Cloud source modified:")));
     saveScreenshot(window, QStringLiteral("phone-cloud-conflict-review.png"));
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
-        const auto position = sceneCenter(item(name));
-        QVERIFY(window->contentItem()->contains(position));
-        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
-            QVERIFY(compositorTap(position, window->devicePixelRatio()));
-        else {
-            QTest::touchEvent(window, touch).press(0, position, window);
-            QTest::touchEvent(window, touch).release(0, position, window);
-        }
-    };
-    tap("resolveCloudConflictLocal");
-    tap("confirmCloudConflictLocal");
+    QVERIFY(tapControl(window, touch, "resolveCloudConflictLocal",
+                       TapInputMode::CompositorWhenConfigured));
+    QVERIFY(tapControl(window, touch, "confirmCloudConflictLocal",
+                       TapInputMode::CompositorWhenConfigured));
     QTRY_VERIFY(!backup.busy() && backup.conflict().isEmpty());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
     QCOMPARE(backup.files().size(), 2);
@@ -1969,22 +1978,13 @@ void MapViewTest::reviewsCloudFavoriteChoiceWithTouch()
     QTRY_VERIFY(item("resolveCloudConflictCloud") && item("resolveCloudConflictCloud")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-cloud-favorites-conflict.png"));
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
-        const auto position = sceneCenter(item(name));
-        QVERIFY(window->contentItem()->contains(position));
-        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
-            QVERIFY(compositorTap(position, window->devicePixelRatio()));
-        else {
-            QTest::touchEvent(window, touch).press(0, position, window);
-            QTest::touchEvent(window, touch).release(0, position, window);
-        }
-    };
-    tap("resolveCloudConflictCloud");
+    QVERIFY(tapControl(window, touch, "resolveCloudConflictCloud",
+                       TapInputMode::CompositorWhenConfigured));
     auto *dialog = window->findChild<QObject *>("confirmCloudConflictCloudDialog");
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
-    tap("confirmCloudConflictCloud");
+    QVERIFY(tapControl(window, touch, "confirmCloudConflictCloud",
+                       TapInputMode::CompositorWhenConfigured));
     QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(server.requests.size() >= 4, 5000);
     QTRY_VERIFY_WITH_TIMEOUT(!backup.busy(), 5000);
