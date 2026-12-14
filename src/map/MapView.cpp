@@ -7,6 +7,7 @@
 #include "overlay-icons/OverlayIconProviders.h"
 #include "marker-artwork/MarkerArtwork.h"
 #include "elevation/ElevationGeoTiff.h"
+#include "elevation/TerrainRenderer.h"
 #include "TerrainPaletteFiles.h"
 #include <QSettings>
 #include "MapRenderAttributes.h"
@@ -42,22 +43,18 @@
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QSurfaceFormat>
-#include <QTemporaryDir>
 #include <QtMath>
 #include <QtConcurrentRun>
 #include <limits>
 
 #include <OsmAndCore/Data/Amenity.h>
 #include <OsmAndCore/Data/TransportStop.h>
-#include <OsmAndCore/GeoTiffCollection.h>
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/Map/AmenitySymbolsProvider.h>
 #include <OsmAndCore/Map/AtlasMapRendererConfiguration.h>
 #include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/IFavoriteLocationsCollection.h>
 #include <OsmAndCore/Map/GeoTileObjectsProvider.h>
-#include <OsmAndCore/Map/HeightRasterMapLayerProvider.h>
-#include <OsmAndCore/Map/HillshadeRasterMapLayerProvider.h>
 #include <OsmAndCore/Map/IMapRenderer.h>
 #include <OsmAndCore/Map/MapMarkerBuilder.h>
 #include <OsmAndCore/Map/MapMarkersCollection.h>
@@ -73,7 +70,6 @@
 #include <OsmAndCore/Map/ObfMapObjectsProvider.h>
 #include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
 #include <OsmAndCore/Map/OnlineTileSources.h>
-#include <OsmAndCore/Map/SlopeRasterMapLayerProvider.h>
 #include <OsmAndCore/Map/TransportStopSymbolsProvider.h>
 #include <OsmAndCore/Map/VectorLineBuilder.h>
 #include <OsmAndCore/Map/VectorLinesCollection.h>
@@ -95,7 +91,6 @@ namespace {
 using namespace MarkerArtwork;
 
 constexpr int baseTileSize = 256;
-constexpr int terrainLayer = 2;
 constexpr int lowWeatherLayer = 3;
 constexpr int highWeatherLayer = 4;
 constexpr int weatherContourLayer = 5;
@@ -126,17 +121,6 @@ QDir terrainPaletteDirectory()
     return QDir(QSettings().value(QStringLiteral("storage/data"),
                                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).toString()
         + QStringLiteral("/color-palette"));
-}
-
-template<typename Provider, typename... Palette>
-std::shared_ptr<OsmAnd::IRasterMapLayerProvider> terrainProvider(
-    const std::shared_ptr<const OsmAnd::GeoTiffCollection> &collection,
-    int minimumZoom, int maximumZoom, const Palette &...palette)
-{
-    auto provider = std::make_shared<Provider>(collection, palette...);
-    provider->setMinVisibleZoom(OsmAnd::ZoomLevel(minimumZoom));
-    provider->setMaxVisibleZoom(OsmAnd::ZoomLevel(maximumZoom));
-    return provider;
 }
 
 struct FrameRequest {
@@ -268,31 +252,10 @@ public:
             m_contourZoom = contourZoom;
             m_stylePending = true;
         }
-        const auto terrainMode = view->m_topographyEnabled ? view->m_terrainMode : MapView::NoTerrain;
-        if (m_terrainFiles != view->m_terrainFiles || m_terrainMode != terrainMode
-            || m_terrainOpacity != view->terrainOpacity()
-            || m_terrainPaletteFiles != view->m_terrainPaletteFiles
-            || m_terrainPaletteRevision != view->m_terrainPaletteRevision
-            || m_terrainMinimumZoom != view->terrainMinimumZoom()
-            || m_terrainMaximumZoom != view->terrainMaximumZoom()) {
-            m_terrainSourcesChanged |= m_terrainFiles != view->m_terrainFiles;
-            if (m_terrainMinimumZoom != view->terrainMinimumZoom()
-                || m_terrainMaximumZoom != view->terrainMaximumZoom())
-                m_terrainProviders.clear();
-            if (m_terrainPaletteFiles != view->m_terrainPaletteFiles
-                || m_terrainPaletteRevision != view->m_terrainPaletteRevision) {
-                m_terrainProviders.remove(m_terrainMode);
-                m_terrainProviders.remove(terrainMode);
-                m_terrainPaletteFiles = view->m_terrainPaletteFiles;
-                m_terrainPaletteRevision = view->m_terrainPaletteRevision;
-            }
-            m_terrainFiles = view->m_terrainFiles;
-            m_terrainMode = terrainMode;
-            m_terrainOpacity = view->terrainOpacity();
-            m_terrainMinimumZoom = view->terrainMinimumZoom();
-            m_terrainMaximumZoom = view->terrainMaximumZoom();
-            m_terrainPending = true;
-        }
+        m_terrainRenderer.synchronize({view->m_terrainFiles,
+            view->m_topographyEnabled ? view->m_terrainMode : MapView::NoTerrain,
+            view->terrainOpacity(), view->m_terrainPaletteFiles, view->m_terrainPaletteRevision,
+            view->terrainMinimumZoom(), view->terrainMaximumZoom()});
         const auto weather = view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{};
         if (!(weather == m_weather)) {
             m_weather = weather;
@@ -452,7 +415,7 @@ public:
                 m_renderer->resetMapLayerProvider(-1);
                 m_renderer->resetMapLayerProvider(0);
                 m_renderer->resetMapLayerProvider(1);
-                m_renderer->resetMapLayerProvider(terrainLayer);
+                m_terrainRenderer.reset(*m_renderer);
                 m_renderer->resetMapLayerProvider(lowWeatherLayer);
                 m_renderer->resetMapLayerProvider(highWeatherLayer);
                 clearWeatherContours();
@@ -464,8 +427,7 @@ public:
             updateRasterLayers();
         bool available = m_renderer && (hasRasterLayer() || m_mapObjects);
         if (available) {
-            if (std::exchange(m_terrainPending, false))
-                updateTerrainLayer();
+            m_terrainRenderer.updateIfPending(*m_renderer);
             if (std::exchange(m_weatherPending, false))
                 updateWeatherLayers();
             m_renderer->setWindowSize({size.width(), size.height()});
@@ -1687,63 +1649,6 @@ private:
             m_onlineTiles.reset();
     }
 
-    void updateTerrainLayer()
-    {
-        if (std::exchange(m_terrainSourcesChanged, false)) {
-            m_terrainProviders.clear();
-            m_terrainCollection = std::make_shared<OsmAnd::GeoTiffCollection>(false);
-            for (const auto &file : m_terrainFiles)
-                m_terrainCollection->addFile(file.toLocalFile());
-        }
-        if (m_terrainMode == MapView::NoTerrain || m_terrainFiles.isEmpty()) {
-            m_renderer->resetMapLayerProvider(terrainLayer);
-            return;
-        }
-
-        auto &provider = m_terrainProviders[m_terrainMode];
-        if (!provider) {
-            // Native GDAL color relief reads the same palette files as Android.
-            if (!m_terrainPalettes) {
-                auto directory = std::make_unique<QTemporaryDir>();
-                const QDir resources(QStringLiteral(":/terrain"));
-                if (!directory->isValid())
-                    return;
-                for (const auto &name : resources.entryList(QDir::Files)) {
-                    if (!QFile::copy(resources.filePath(name), directory->filePath(name)))
-                        return;
-                }
-                m_terrainPalettes = std::move(directory);
-            }
-            const auto paletteFile = [this](qsizetype index, const QString &fallback) {
-                return m_terrainPaletteFiles.isEmpty()
-                    ? m_terrainPalettes->filePath(fallback) : m_terrainPaletteFiles.at(index);
-            };
-            switch (m_terrainMode) {
-            case MapView::Hillshade:
-                 provider = terrainProvider<OsmAnd::HillshadeRasterMapLayerProvider>(m_terrainCollection,
-                     m_terrainMinimumZoom, m_terrainMaximumZoom,
-                     paletteFile(0, QStringLiteral("hillshade_main_default.txt")),
-                     paletteFile(1, QStringLiteral("hillshade_color_default.txt")));
-                break;
-            case MapView::Slope:
-                 provider = terrainProvider<OsmAnd::SlopeRasterMapLayerProvider>(m_terrainCollection,
-                     m_terrainMinimumZoom, m_terrainMaximumZoom,
-                     paletteFile(0, QStringLiteral("slope_default.txt")));
-                break;
-            case MapView::Altitude:
-                 provider = terrainProvider<OsmAnd::HeightRasterMapLayerProvider>(m_terrainCollection,
-                     m_terrainMinimumZoom, m_terrainMaximumZoom,
-                     paletteFile(0, QStringLiteral("height_altitude_default.txt")));
-                break;
-            case MapView::NoTerrain:
-                return;
-            }
-        }
-        m_renderer->setMapLayerProvider(terrainLayer, provider);
-        m_renderer->setMapLayerConfiguration(terrainLayer,
-            OsmAnd::MapLayerConfiguration().setOpacityFactor(m_terrainOpacity / 100.0f));
-    }
-
     void updateCoordinateGrid()
     {
         const float scale = m_scale * m_appearance.textScale / 100;
@@ -1842,7 +1747,7 @@ private:
         m_style = m_styles->getResolvedStyleByName(m_appearance.style);
         if (!m_style)
             m_style = m_styles->getResolvedStyleByName(QStringLiteral("default"));
-        m_terrainPending = true;
+        m_terrainRenderer.invalidate();
         m_weatherPending = true;
         m_tracksPending = true;
         m_routePending |= !m_route.isEmpty() || !m_transitLegs.isEmpty();
@@ -2238,18 +2143,7 @@ private:
     std::array<std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider>, MapView::UnderlayRaster + 1> m_onlineRasterSources;
     MapView::RasterLayers m_rasterLayers;
     bool m_rasterPending = false;
-    MapView::TerrainMode m_terrainMode = MapView::NoTerrain;
-    QStringList m_terrainPaletteFiles;
-    quint64 m_terrainPaletteRevision = 0;
-    QList<QUrl> m_terrainFiles;
-    int m_terrainOpacity = 100;
-    int m_terrainMinimumZoom = MapView::TerrainMinimumZoom;
-    int m_terrainMaximumZoom = MapView::TerrainDefaultMaximumZoom;
-    bool m_terrainPending = false;
-    bool m_terrainSourcesChanged = false;
-    std::unique_ptr<QTemporaryDir> m_terrainPalettes;
-    std::shared_ptr<OsmAnd::GeoTiffCollection> m_terrainCollection;
-    QHash<MapView::TerrainMode, std::shared_ptr<OsmAnd::IRasterMapLayerProvider>> m_terrainProviders;
+    MapViewPrivate::TerrainRenderer m_terrainRenderer;
     WeatherForecast::Layer m_weather;
     std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_weatherContourSymbols;
     bool m_weatherPending = false;

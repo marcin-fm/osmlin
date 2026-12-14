@@ -54,6 +54,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.h
     src/map/MapView.cpp
     src/map/coordinate-grid/CoordinateGrid.cpp src/map/coordinate-grid/CoordinateGrid.h
+    src/map/elevation/TerrainRenderer.cpp src/map/elevation/TerrainRenderer.h
     src/map/open/MapOpenScan.cpp src/map/open/MapOpenScan.h src/map/Track3DPolicy.h
     src/map/overlay-icons/OverlayIconProviders.cpp src/map/overlay-icons/OverlayIconProviders.h
     src/map/marker-artwork/MarkerArtwork.cpp src/map/marker-artwork/MarkerArtwork.h
