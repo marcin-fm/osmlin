@@ -498,7 +498,7 @@ Kirigami.ApplicationWindow {
         windowWidth: root.width
         title: root.quickActionName(mapActionChooser.actionId)
         choices: {
-            root.profiles.quickActions
+            root.profiles?.quickActions
             return root.availableMapActionChoices(mapActionChooser.actionId)
         }
         onOptionChosen: (action, option) => root.runQuickAction(action, false, undefined, undefined, option)
