@@ -719,6 +719,7 @@ if(BUILD_TESTING)
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
         tests/mapview/location/LocationTests.cpp
+        tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
         tests/mapview/map/AppearancePortalTests.cpp
         tests/mapview/map/MockAppearancePortal.h
@@ -845,6 +846,7 @@ if(BUILD_TESTING)
     endfunction()
 
     add_map_gui_suite(astronomy-gui astronomy)
+    add_map_gui_suite(location-gui location)
     add_map_gui_suite(editing-gui editing)
     add_map_gui_suite(weather-gui weather)
     add_map_gui_suite(track-target-gui routing)

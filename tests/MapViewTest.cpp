@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/location/LocationTest.h"
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/editing/OsmEditingTest.h"
@@ -68,6 +69,7 @@ int main(int argc, char **argv)
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
+        {"location-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<LocationTest>(); }},
         {"article-image-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ArticleImageTest>(); }},
         {"astronomy-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<AstronomyTest>(); }},
         {"editing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OsmEditingTest>(); }},

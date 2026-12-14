@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "LocationTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocationRadius.h"
@@ -64,7 +64,7 @@ void captureLocationDiagnostic(QtMsgType, const QMessageLogContext &context, con
 }
 }
 
-void MapViewTest::locationDiagnosticIsOptInAndCoordinateFree()
+void LocationTest::locationDiagnosticIsOptInAndCoordinateFree()
 {
     QStringList messages;
     locationDiagnosticMessages = &messages;
@@ -130,7 +130,7 @@ void MapViewTest::locationDiagnosticIsOptInAndCoordinateFree()
     }
 }
 
-void MapViewTest::locationRadiusProfile()
+void LocationTest::locationRadiusProfile()
 {
     for (bool moving : {false, true}) {
         for (int option = 0; option <= 3; ++option) {
@@ -231,7 +231,7 @@ void MapViewTest::locationRadiusProfile()
     }
 }
 
-void MapViewTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()
+void LocationTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()
 {
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -248,7 +248,7 @@ void MapViewTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()
     QTRY_COMPARE(location.fix(), update);
 }
 
-void MapViewTest::rejectsStaleInitialDeviceFix()
+void LocationTest::rejectsStaleInitialDeviceFix()
 {
     const auto now = QDateTime::currentDateTimeUtc();
     const QGeoPositionInfo stale(QGeoCoordinate(1, 1), now.addSecs(-3600));
@@ -298,7 +298,7 @@ void MapViewTest::rejectsStaleInitialDeviceFix()
     QCOMPARE(callbackNavigation.size(), 1);
 }
 
-void MapViewTest::rejectsFutureDatedDeviceFix()
+void LocationTest::rejectsFutureDatedDeviceFix()
 {
     const auto now = QDateTime::currentDateTimeUtc();
     const QGeoPositionInfo future(QGeoCoordinate(1, 1), now.addDays(1));
@@ -339,7 +339,7 @@ void MapViewTest::rejectsFutureDatedDeviceFix()
     QCOMPARE(updates.size(), 3);
 }
 
-void MapViewTest::showsWideDesktopCompass()
+void LocationTest::showsWideDesktopCompass()
 {
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 700}});
@@ -369,7 +369,7 @@ void MapViewTest::showsWideDesktopCompass()
                 && sceneItem(window->contentItem(), QStringLiteral("orientation0"))->isVisible());
 }
 
-void MapViewTest::locationSuspendDoesNotRestoreStaleFix()
+void LocationTest::locationSuspendDoesNotRestoreStaleFix()
 {
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -402,7 +402,7 @@ void MapViewTest::locationSuspendDoesNotRestoreStaleFix()
     QCOMPARE(location.fix(), freshFix);
 }
 
-void MapViewTest::locationRequestsAvailableMethods()
+void LocationTest::locationRequestsAvailableMethods()
 {
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -416,7 +416,7 @@ void MapViewTest::locationRequestsAvailableMethods()
     QCOMPARE(source->methodsAtStart, QGeoPositionInfoSource::AllPositioningMethods);
 }
 
-void MapViewTest::nearbyIgnoresRejectedDeviceFixes()
+void LocationTest::nearbyIgnoresRejectedDeviceFixes()
 {
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -437,7 +437,7 @@ void MapViewTest::nearbyIgnoresRejectedDeviceFixes()
     QCOMPARE(qvariant_cast<QGeoCoordinate>(updates.last().at(0)), QGeoCoordinate(5, 5, 35));
 }
 
-void MapViewTest::restoredCenterAndDeviceFixesAreDistinct()
+void LocationTest::restoredCenterAndDeviceFixesAreDistinct()
 {
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -501,7 +501,7 @@ void MapViewTest::restoredCenterAndDeviceFixesAreDistinct()
 }
 
 
-void MapViewTest::restoredCenterWaitsForLocationTouch()
+void LocationTest::restoredCenterWaitsForLocationTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -553,7 +553,7 @@ void MapViewTest::restoredCenterWaitsForLocationTouch()
     QTRY_VERIFY(QLineF(map->center(), newer).length() < 0.00001);
 }
 
-void MapViewTest::followsLocationWithTouch()
+void LocationTest::followsLocationWithTouch()
 {
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -738,7 +738,7 @@ void MapViewTest::followsLocationWithTouch()
     QCOMPARE(location.message(), QStringLiteral("Location access is unavailable. Check location permissions and services."));
 }
 
-void MapViewTest::filtersSpeedsForAutoZoom()
+void LocationTest::filtersSpeedsForAutoZoom()
 {
     NavigationZoom zoom;
     QVERIFY(!zoom.lookAhead(0, NavigationZoom::far, {}));
@@ -753,7 +753,7 @@ void MapViewTest::filtersSpeedsForAutoZoom()
     QVERIFY(!zoom.lookAhead(10, NavigationZoom::far, {}));
 }
 
-void MapViewTest::autoZoomsWhileFollowing()
+void LocationTest::autoZoomsWhileFollowing()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -996,7 +996,7 @@ void MapViewTest::autoZoomsWhileFollowing()
     QCOMPARE(restored.autoZoomScale(), RoutePlanner::ZoomFar);
 }
 
-void MapViewTest::autoFollowAfterManualMovement()
+void LocationTest::autoFollowAfterManualMovement()
 {
     QTemporaryDir directory;
     QSettings settings(directory.filePath(QStringLiteral("follow.ini")), QSettings::IniFormat);
@@ -1055,7 +1055,7 @@ void MapViewTest::autoFollowAfterManualMovement()
     QVERIFY(!location.following());
 }
 
-void MapViewTest::arrivalDistanceProfilesAndThresholds()
+void LocationTest::arrivalDistanceProfilesAndThresholds()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1095,7 +1095,7 @@ void MapViewTest::arrivalDistanceProfilesAndThresholds()
     QCOMPARE(restored.arrivalDistance(), RoutePlanner::ArrivalNormal);
 }
 
-void MapViewTest::orientsMapWithTouchAndBearing()
+void LocationTest::orientsMapWithTouchAndBearing()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1291,7 +1291,7 @@ void MapViewTest::orientsMapWithTouchAndBearing()
     QTRY_COMPARE(map.azimuth(), 64);
 }
 
-void MapViewTest::selectsMapOrientationOnDesktop()
+void LocationTest::selectsMapOrientationOnDesktop()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1337,7 +1337,7 @@ void MapViewTest::selectsMapOrientationOnDesktop()
     QTRY_COMPARE(map->azimuth(), 0);
 }
 
-void MapViewTest::showsLiveLocationWidgets()
+void LocationTest::showsLiveLocationWidgets()
 {
     const QByteArray type(QCompass::sensorType);
     const QByteArray identifier("osmlin-test-relative-bearing");
@@ -1549,7 +1549,7 @@ void MapViewTest::showsLiveLocationWidgets()
     }));
 }
 
-void MapViewTest::showsCoordinateWidgetsWithTouch()
+void LocationTest::showsCoordinateWidgetsWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

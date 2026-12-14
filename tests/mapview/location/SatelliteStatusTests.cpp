@@ -2,7 +2,7 @@
 
 #include "settings/ApplicationProfiles.h"
 #include "map/MapView.h"
-#include "MapViewTest.h"
+#include "LocationTest.h"
 #include "location/SatelliteStatus.h"
 #include "mapview/TestSupport.h"
 
@@ -31,7 +31,7 @@ public:
 
 } // namespace
 
-void MapViewTest::showsSatelliteStatusWithTouch()
+void LocationTest::showsSatelliteStatusWithTouch()
 {
     using namespace MapViewTestSupport;
     QTemporaryDir directory;
