@@ -667,6 +667,17 @@ void MediaNotesTest::selectsMediaStorageWithTouch()
     QTRY_VERIFY(!storage.pending());
 }
 
+static bool tapCaptureControl(QQuickWindow *window, QPointingDevice *touch, const char *name)
+{
+    auto *control = mediaItem(window, name);
+    if (!control || !control->isVisible())
+        return false;
+    const auto point = sceneCenter(control);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    return true;
+}
+
 static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
 {
     QTemporaryDir directory;
@@ -691,17 +702,8 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        QVERIFY(control && control->isVisible());
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     map->restoreMaps({testMap()}, location, 16);
     QTRY_VERIFY(map->mapAvailable());
     QTRY_COMPARE(map->zoom(), 16);
@@ -714,21 +716,23 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     const auto dialog = window->findChild<QObject *>(QStringLiteral("mediaCaptureDialog"));
     QVERIFY(dialog);
     openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!item("recordAudioNoteAtPlace") || !item("recordAudioNoteAtPlace")->isVisible());
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
     QTRY_VERIFY(item("recordAudioNoteAtPlace") && item("recordAudioNoteAtPlace")->isVisible());
     window->grabWindow();
-    tap("recordAudioNoteAtPlace");
+    QVERIFY(tapCaptureControl(window, touch, "recordAudioNoteAtPlace"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("startAudioNote") && item("startAudioNote")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-start-audio-note.png"));
 
     if (device.isNull()) {
-        tap("startAudioNote");
+        QVERIFY(tapCaptureControl(window, touch, "startAudioNote"));
         QTRY_COMPARE(capture.state(), MediaCapture::Idle);
         QTRY_COMPARE(capture.error(), QStringLiteral("No microphone is available."));
         QVERIFY(notes.notes().isEmpty());
-        tap("cancelAudioNote");
+        QVERIFY(tapCaptureControl(window, touch, "cancelAudioNote"));
         QTRY_VERIFY(!item("startAudioNote") || !item("startAudioNote")->isVisible());
         return;
     }
@@ -746,12 +750,12 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
 
     QTRY_VERIFY(item("startAudioNote") && item("startAudioNote")->isVisible());
     window->grabWindow();
-    tap("startAudioNote");
+    QVERIFY(tapCaptureControl(window, touch, "startAudioNote"));
     QTRY_VERIFY2(capture.state() == MediaCapture::Recording, qPrintable(capture.error()));
     QTRY_VERIFY(capture.duration() >= 5000);
     saveScreenshot(window, QStringLiteral("phone-recording-audio-note.png"));
     QTRY_VERIFY(item("saveAudioNote") && item("saveAudioNote")->isEnabled());
-    tap("saveAudioNote");
+    QVERIFY(tapCaptureControl(window, touch, "saveAudioNote"));
     QTRY_VERIFY2(saved.size() == 1, qPrintable(capture.error()));
     QCOMPARE(capture.state(), MediaCapture::Idle);
     QTRY_VERIFY(!item("startAudioNote") || !item("startAudioNote")->isVisible());
@@ -769,7 +773,7 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     QVERIFY(libraryAction && QMetaObject::invokeMethod(libraryAction, "trigger"));
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     waitForLayers(window);
-    tap("mediaNote-0");
+    QVERIFY(tapCaptureControl(window, touch, "mediaNote-0"));
     QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
     QTRY_VERIFY(item("mediaNoteSeek") && item("mediaNoteSeek")->isVisible());
     auto *control = item("openMediaNote");
@@ -794,7 +798,7 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     QTRY_VERIFY(sameActivePlayer() && player->playbackState() == QMediaPlayer::PlayingState);
     QTRY_VERIFY(sameActivePlayer() && player->position() > 0);
     QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
-    tap("openMediaNote");
+    QVERIFY(tapCaptureControl(window, touch, "openMediaNote"));
     QTRY_VERIFY(sameActivePlayer() && player->playbackState() == QMediaPlayer::PausedState);
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     QVERIFY(sameActivePlayer());
@@ -823,7 +827,7 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
         for (const auto &change : positionChanges)
             QCOMPARE(change.first().toLongLong(), pausedPosition);
     }
-    tap("openMediaNote");
+    QVERIFY(tapCaptureControl(window, touch, "openMediaNote"));
     QTRY_VERIFY(sameActivePlayer() && player->playbackState() == QMediaPlayer::PlayingState);
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     QTRY_VERIFY(sameActivePlayer() && player->position() > pausedPosition);
@@ -873,17 +877,8 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        QVERIFY(control && control->isVisible());
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     QTRY_VERIFY(map->mapAvailable());
     QTRY_COMPARE(map->zoom(), 16);
@@ -894,6 +889,8 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QTest::touchEvent(window, touch).release(0, center, window);
     const char *contextAction = video ? "recordVideoNoteAtPlace" : "takePhotoNoteAtPlace";
     openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!item(contextAction) || !item(contextAction)->isVisible());
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
     QTRY_VERIFY(item(contextAction) && item(contextAction)->isVisible());
@@ -919,7 +916,7 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QVERIFY(placePanel);
     QSignalSpy videoRequested(placePanel, SIGNAL(videoNoteRequested()));
     QVERIFY(videoRequested.isValid());
-    tap(contextAction);
+    QVERIFY2(tapCaptureControl(window, touch, contextAction), contextAction);
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mediaCaptureDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -930,14 +927,14 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QTRY_VERIFY(item(startAction) && item(startAction)->isVisible());
     window->grabWindow();
     QSignalSpy startClicked(item(startAction), SIGNAL(clicked()));
-    tap(startAction);
+    QVERIFY2(tapCaptureControl(window, touch, startAction), startAction);
     QTRY_COMPARE(startClicked.size(), 1);
     QTRY_COMPARE(capture.error(), QStringLiteral("No camera is available."));
     QCOMPARE(capture.state(), MediaCapture::Idle);
     QTRY_VERIFY(item("mediaCaptureError") && item("mediaCaptureError")->isVisible());
     saveScreenshot(window, video ? QStringLiteral("phone-video-no-camera.png")
                                  : QStringLiteral("phone-photo-no-camera.png"));
-    tap("cancelAudioNote");
+    QVERIFY(tapCaptureControl(window, touch, "cancelAudioNote"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(saved.isEmpty());
     QVERIFY(notes.notes().isEmpty());
