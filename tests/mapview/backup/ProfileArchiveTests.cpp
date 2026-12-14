@@ -44,46 +44,82 @@ bool writeProfiles(const QString &path)
     }));
 }
 
-void exercisesAlternateProfileImportChoiceSignals(QObject *choice, QQuickWindow *window)
+QStringList profileIds(const ApplicationProfiles &profiles)
 {
-    QSignalSpy copies(choice, SIGNAL(copiesRequested()));
-    QSignalSpy skips(choice, SIGNAL(skipExistingRequested()));
-    QSignalSpy rejected(choice, SIGNAL(rejected()));
-    QVERIFY(copies.isValid());
-    QVERIFY(skips.isValid());
-    QVERIFY(rejected.isValid());
+    QStringList ids;
+    for (const auto &entry : profiles.profiles())
+        ids.append(entry.toMap().value(QStringLiteral("id")).toString());
+    ids.sort();
+    return ids;
+}
 
-    QVERIFY(QMetaObject::invokeMethod(choice, "open"));
-    QTRY_VERIFY(choice->property("opened").toBool());
-    auto *skip = MapViewTestSupport::sceneItem(window->contentItem(), QStringLiteral("skipConflictingProfiles"));
-    QTRY_VERIFY(skip && skip->isVisible() && skip->isEnabled());
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, MapViewTestSupport::sceneCenter(skip));
-    QTRY_VERIFY(!choice->property("visible").toBool());
-    QCOMPARE(copies.count(), 0);
-    QCOMPARE(skips.count(), 1);
-    QCOMPARE(rejected.count(), 0);
+void openProfileSettings(QQmlApplicationEngine &engine, ApplicationProfiles &profiles, QQuickWindow *&window)
+{
+    engine.setInitialProperties({{QStringLiteral("width"), 400}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    MapViewTestSupport::waitForLayers(window);
+}
 
-    QVERIFY(QMetaObject::invokeMethod(choice, "open"));
+void openProfileImportPicker(QQuickWindow *window, const QString &path)
+{
+    using namespace MapViewTestSupport;
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("importApplicationProfiles"));
+    QTRY_VERIFY(button && button->isVisible());
+    auto *picker = window->findChild<QObject *>(QStringLiteral("profileBackupPicker"));
+    QVERIFY(picker);
+    constexpr int dontUseNativeDialog = 0x00000008;
+    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
+    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(QFileInfo(path).absolutePath())));
+    auto *touch = QTest::createTouchDevice();
+    const auto bounds = QRect(QPoint(), window->size());
+    revealControl(button);
+    QTRY_VERIFY(bounds.contains(sceneCenter(button)));
+    window->grabWindow();
+    const auto position = sceneCenter(button);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(picker->property("visible").toBool());
+    QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QFileInfo(path).fileName()));
+    auto *entry = visibleItemWithTextInVisibleWindows(QFileInfo(path).fileName());
+    auto *dialogWindow = entry->window();
+    dialogWindow->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(dialogWindow));
+    QTest::mouseClick(dialogWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
+    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(path));
+    auto *open = visibleItemWithText(dialogWindow, QStringLiteral("Open"));
+    QVERIFY(open);
+    QTRY_VERIFY(open->isEnabled());
+    QTest::mouseClick(dialogWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
+    QTRY_VERIFY(!picker->property("visible").toBool());
+    auto *choice = window->findChild<QObject *>(QStringLiteral("profileImportChoice"));
+    QVERIFY(choice);
     QTRY_VERIFY(choice->property("opened").toBool());
-    const auto buttons = choice->property("standardButtons");
+}
+
+void exerciseCancelProfileImportChoice(QObject *choice, QQuickWindow *window)
+{
     const auto buttonProperty = choice->metaObject()->indexOfProperty("standardButtons");
     QVERIFY(buttonProperty >= 0);
     const auto flags = choice->metaObject()->property(buttonProperty).enumerator();
     bool found = false;
     const int cancelFlag = flags.keyToValue("Cancel", &found);
     QVERIFY(found);
-    QCOMPARE(buttons.toInt(), cancelFlag);
-    QQmlExpression cancelExpression(QQmlEngine::contextForObject(choice), choice,
-                                   QStringLiteral("standardButton(standardButtons)"));
-    auto *cancel = cancelExpression.evaluate().value<QQuickItem *>();
-    QVERIFY2(cancel, qPrintable(cancelExpression.error().toString()));
+    QCOMPARE(choice->property("standardButtons").toInt(), cancelFlag);
+    QQmlExpression expression(QQmlEngine::contextForObject(choice), choice,
+                              QStringLiteral("standardButton(standardButtons)"));
+    auto *cancel = expression.evaluate().value<QQuickItem *>();
+    QVERIFY2(cancel, qPrintable(expression.error().toString()));
     QTRY_VERIFY(cancel->isVisible() && cancel->isEnabled());
-    QCOMPARE(cancelExpression.evaluate().value<QQuickItem *>(), cancel);
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, MapViewTestSupport::sceneCenter(cancel));
+    QCOMPARE(expression.evaluate().value<QQuickItem *>(), cancel);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      MapViewTestSupport::sceneCenter(cancel));
     QTRY_VERIFY(!choice->property("visible").toBool());
-    QCOMPARE(copies.count(), 0);
-    QCOMPARE(skips.count(), 1);
-    QCOMPARE(rejected.count(), 1);
 }
 }
 
@@ -413,50 +449,27 @@ void MapViewTest::opensProfileImportWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 400}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-    auto *button = sceneItem(window->contentItem(), QStringLiteral("importApplicationProfiles"));
-    QTRY_VERIFY(button && button->isVisible());
-    auto *picker = window->findChild<QObject *>(QStringLiteral("profileBackupPicker"));
-    QVERIFY(picker);
-    constexpr int dontUseNativeDialog = 0x00000008;
-    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
-    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
-    auto *touch = QTest::createTouchDevice();
-    const auto bounds = QRect(QPoint(), window->size());
-    revealControl(button);
-    QTRY_VERIFY(bounds.contains(sceneCenter(button)));
-    window->grabWindow();
-    const auto position = sceneCenter(button);
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
-    QTRY_VERIFY(picker->property("visible").toBool());
-    QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("reference.osf")));
-    auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("reference.osf"));
-    auto *dialogWindow = entry->window();
-    dialogWindow->requestActivate();
-    QVERIFY(QTest::qWaitForWindowActive(dialogWindow));
-    QTest::mouseClick(dialogWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
-    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(path));
-    auto *open = visibleItemWithText(dialogWindow, QStringLiteral("Open"));
-    QVERIFY(open);
-    QTRY_VERIFY(open->isEnabled());
-    QTest::mouseClick(dialogWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
-    QTRY_VERIFY(!picker->property("visible").toBool());
+    QQuickWindow *window = nullptr;
+    openProfileSettings(engine, profiles, window);
+    QVERIFY(!QTest::currentTestFailed());
+    openProfileImportPicker(window, path);
+    QVERIFY(!QTest::currentTestFailed());
     auto *choice = window->findChild<QObject *>(QStringLiteral("profileImportChoice"));
     QVERIFY(choice);
     QTRY_VERIFY(choice->property("visible").toBool());
     auto *copy = sceneItem(window->contentItem(), QStringLiteral("copyConflictingProfiles"));
     QTRY_VERIFY(copy && copy->isVisible());
+    QSignalSpy copies(choice, SIGNAL(copiesRequested()));
+    QSignalSpy skips(choice, SIGNAL(skipExistingRequested()));
+    QSignalSpy rejected(choice, SIGNAL(rejected()));
+    QVERIFY(skips.isValid() && rejected.isValid());
+    QVERIFY(copies.isValid());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(copy));
     QTRY_VERIFY(!choice->property("visible").toBool());
+    QCOMPARE(copies.count(), 1);
+    QCOMPARE(skips.count(), 0);
+    QCOMPARE(rejected.count(), 0);
+    QVERIFY(profileIds(profiles).contains(QStringLiteral("car_1")));
     profiles.setActive(QStringLiteral("winter_bike"));
     QCOMPARE(profiles.active(), QStringLiteral("winter_bike"));
     auto *icon = sceneItem(window->contentItem(), QStringLiteral("activeProfileIcon"));
@@ -469,7 +482,75 @@ void MapViewTest::opensProfileImportWithTouch()
     QVERIFY(window->findChild<MapView *>());
     QTRY_COMPARE(window->findChild<MapView *>()->routePlanner()->profile(), QStringLiteral("bicycle"));
     saveScreenshot(window, QStringLiteral("phone-imported-profiles.png"));
-    exercisesAlternateProfileImportChoiceSignals(choice, window);
+}
+
+void MapViewTest::resolvesMixedProfileImportChoice_data()
+{
+    QTest::addColumn<bool>("skip");
+    QTest::newRow("cancel") << false;
+    QTest::newRow("skip") << true;
+}
+
+void MapViewTest::resolvesMixedProfileImportChoice()
+{
+    using namespace MapViewTestSupport;
+    QFETCH(bool, skip);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("reference.osf"));
+    QVERIFY(writeProfiles(path));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setActive(QStringLiteral("car"));
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QCOMPARE(profiles.active(), QStringLiteral("car"));
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    const auto before = profileIds(profiles);
+    QVERIFY(before.contains(QStringLiteral("car")));
+    QVERIFY(!before.contains(QStringLiteral("winter_bike")));
+    QVERIFY(!before.contains(QStringLiteral("car_1")));
+    QVERIFY(!settings.contains(QStringLiteral("profiles/androidPreferences/winter_bike")));
+    QVERIFY(!settings.contains(QStringLiteral("profiles/androidPreferences/car_1")));
+
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    openProfileSettings(engine, profiles, window);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *choice = window->findChild<QObject *>(QStringLiteral("profileImportChoice"));
+    QVERIFY(choice);
+    QSignalSpy copies(choice, SIGNAL(copiesRequested()));
+    QSignalSpy skips(choice, SIGNAL(skipExistingRequested()));
+    QSignalSpy rejected(choice, SIGNAL(rejected()));
+    QVERIFY(copies.isValid() && skips.isValid() && rejected.isValid());
+
+    openProfileImportPicker(window, path);
+    QVERIFY(!QTest::currentTestFailed());
+    if (skip) {
+        auto *button = sceneItem(window->contentItem(), QStringLiteral("skipConflictingProfiles"));
+        QTRY_VERIFY(button && button->isVisible() && button->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(button));
+        QTRY_VERIFY(!choice->property("visible").toBool());
+    } else {
+        exerciseCancelProfileImportChoice(choice, window);
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    QCOMPARE(copies.count(), 0);
+    QCOMPARE(skips.count(), skip ? 1 : 0);
+    QCOMPARE(rejected.count(), skip ? 0 : 1);
+    QCOMPARE(profiles.active(), QStringLiteral("car"));
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    const auto after = profileIds(profiles);
+    if (skip) {
+        auto expected = before;
+        expected.append(QStringLiteral("winter_bike"));
+        std::sort(expected.begin(), expected.end());
+        QCOMPARE(after, expected);
+        QVERIFY(!after.contains(QStringLiteral("car_1")));
+    } else {
+        QCOMPARE(after, before);
+    }
+    QVERIFY(!settings.contains(QStringLiteral("profiles/androidPreferences/car_1")));
+    QCOMPARE(settings.contains(QStringLiteral("profiles/androidPreferences/winter_bike")), skip);
 }
 
 void MapViewTest::managesCustomApplicationProfiles()

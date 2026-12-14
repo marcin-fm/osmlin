@@ -415,6 +415,8 @@ private slots:
     void rejectsInvalidProfileArchives();
     void suggestsActiveProfileExportFilename();
     void opensProfileImportWithTouch();
+    void resolvesMixedProfileImportChoice_data();
+    void resolvesMixedProfileImportChoice();
     void managesCustomApplicationProfiles();
     void editsApplicationProfilesWithTouch();
     void cyclesOrientationWithQuickAction();
