@@ -280,6 +280,7 @@ set(osmlin_qml_files
     qml/routing/AccessibleLocationDialog.qml
     qml/routing/NavigationInfoDialog.qml
     qml/routing/NavigationTurn.qml
+    qml/routing/OnlineRoutingControls.qml
     qml/routing/RouteLayersDialog.qml
     qml/routing/RoutePanel.qml
     qml/routing/RoutePlacesPage.qml
