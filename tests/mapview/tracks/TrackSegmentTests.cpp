@@ -35,6 +35,33 @@ QVariantList choices(const Tracks &tracks)
 }
 }
 
+void MapViewTest::reportsGpsTrackForImportedRawTrackOnly_data()
+{
+    QTest::addColumn<QByteArray>("gpx");
+    QTest::addColumn<bool>("expected");
+    QTest::newRow("single-track-point")
+        << QByteArray(R"(<gpx><trk><trkseg><trkpt lat="56" lon="24"/></trkseg></trk></gpx>)") << true;
+    QTest::newRow("route-only")
+        << QByteArray(R"(<gpx><rte><rtept lat="56" lon="24"/><rtept lat="57" lon="25"/></rte></gpx>)") << false;
+    QTest::newRow("waypoint-only")
+        << QByteArray(R"(<gpx><wpt lat="56" lon="24"/></gpx>)") << false;
+}
+
+void MapViewTest::reportsGpsTrackForImportedRawTrackOnly()
+{
+    QFETCH(QByteArray, gpx);
+    QFETCH(bool, expected);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(name);
+    QVERIFY(writeFile(source, gpx));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY2(tracks.importGpx(QUrl::fromLocalFile(source)), qPrintable(tracks.error()));
+    const int row = tracks.rowForFile(name);
+    QVERIFY(row >= 0);
+    QCOMPARE(tracks.overview(row).value(QStringLiteral("hasGpsTrack")), QVariant(expected));
+}
+
 void MapViewTest::deletesSavedTrackSegments()
 {
     QTemporaryDir directory;

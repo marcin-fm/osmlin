@@ -279,6 +279,8 @@ private slots:
     void backsUpLinkedGpxMarkers();
     void inheritsWaypointGroupAppearance();
     void editsWaypointGroupWithTouch();
+    void reportsGpsTrackForImportedRawTrackOnly_data();
+    void reportsGpsTrackForImportedRawTrackOnly();
     void deletesSavedTrackSegments();
     void ignoresMalformedGpxNumericPointsAndKeepsBoundaries();
     void deletesTrackSegmentWithTouch();
