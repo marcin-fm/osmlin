@@ -1356,39 +1356,10 @@ Kirigami.ApplicationWindow {
         compactLayout: !root.globalDrawer.isMenu
     }
 
-    QQC.Dialog {
+    AccessibleLocationDialog {
         id: accessibleLocationDialog
-        objectName: "accessibleLocationDialog"
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 20)
-        modal: true
-        title: qsTr("My location")
-        onOpened: accessibleShowPosition.forceActiveFocus(Qt.PopupFocusReason)
-
-        contentItem: ColumnLayout {
-            QQC.Button {
-                id: accessibleShowPosition
-                objectName: "accessibleShowPosition"
-                Layout.fillWidth: true
-                text: qsTr("Show your position")
-                Accessible.name: text
-                onClicked: {
-                    accessibleLocationDialog.close()
-                    root.location?.recenter()
-                }
-            }
-            QQC.Button {
-                objectName: "accessibleShowLocationDetails"
-                Layout.fillWidth: true
-                text: qsTr("Show details")
-                Accessible.name: text
-                onClicked: {
-                    accessibleLocationDialog.close()
-                    navigationInfoAction.trigger()
-                }
-            }
-        }
+        onShowPositionRequested: root.location?.recenter()
+        onShowDetailsRequested: navigationInfoAction.trigger()
     }
 
     Kirigami.Action {
