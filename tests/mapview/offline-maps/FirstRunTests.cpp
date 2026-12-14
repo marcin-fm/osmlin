@@ -76,15 +76,19 @@ void OfflineMapsTest::firstRunRestoreNavigation()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     auto *touch = QTest::createTouchDevice();
+    auto *locationTimer = window->findChild<QObject *>("firstRunLocationTimer");
+    QVERIFY(locationTimer);
     // File restore cancels location and ignores a late fix.
     const auto file = [window] { return sceneItem(window->contentItem(), "firstRunRestoreFile"); };
     QTRY_VERIFY(file() && file()->isVisible());
     auto *locate = sceneItem(window->contentItem(), "firstRunLocation");
     QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
     QVERIFY(window->property("firstRunLocating").toBool());
+    QVERIFY(locationTimer->property("running").toBool());
     tap(window, touch, file());
     QTRY_VERIFY(window->property("firstRunRestoring").toBool());
     QVERIFY(!window->property("firstRunLocating").toBool());
+    QVERIFY(!locationTimer->property("running").toBool());
     source->report(QPointF(2.0, 48.0), 1);
     QVERIFY(window->property("firstRunRestoring").toBool());
     QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
@@ -95,6 +99,7 @@ void OfflineMapsTest::firstRunRestoreNavigation()
     locate = sceneItem(window->contentItem(), "firstRunLocation");
     QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
     QVERIFY(window->property("firstRunLocating").toBool());
+    QVERIFY(locationTimer->property("running").toBool());
     // Storage navigation also cancels location.
     auto *storageButton = sceneItem(window->contentItem(), "firstRunStorage");
     QVERIFY(storageButton && storageButton->isVisible());
@@ -102,6 +107,7 @@ void OfflineMapsTest::firstRunRestoreNavigation()
     auto *storagePage = window->findChild<QObject *>("storageLocationPage");
     QTRY_VERIFY(storagePage);
     QVERIFY(!window->property("firstRunLocating").toBool());
+    QVERIFY(!locationTimer->property("running").toBool());
     source->report(QPointF(4.0, 48.0), 3);
     QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
     QVERIFY(QMetaObject::invokeMethod(storagePage, "closeRequested"));
@@ -109,12 +115,14 @@ void OfflineMapsTest::firstRunRestoreNavigation()
     locate = sceneItem(window->contentItem(), "firstRunLocation");
     QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
     QVERIFY(window->property("firstRunLocating").toBool());
+    QVERIFY(locationTimer->property("running").toBool());
     // Cloud restore retains the first-run state after a late fix.
     auto *cloudButton = sceneItem(window->contentItem(), "firstRunRestoreCloud");
     QVERIFY(cloudButton && cloudButton->isVisible());
     tap(window, touch, cloudButton);
     QTRY_VERIFY(window->property("firstRunRestoring").toBool());
     QVERIFY(!window->property("firstRunLocating").toBool());
+    QVERIFY(!locationTimer->property("running").toBool());
     source->report(QPointF(3.0, 48.0), 2);
     QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
     auto *cloudPage = window->findChild<QObject *>("cloudBackupPage");
