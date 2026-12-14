@@ -66,9 +66,18 @@ void TwoFingerGesturePolicyTest::classifiesPendingGestures_data()
         << QPointF(0, 0) << pointAtDegrees(20.01) << QPointF(0, 11)
         << pointAtDegrees(20.01) + QPointF(0, 11) << Mode::Transform;
 
-    QTest::newRow("first-finger-horizontal-motion-40-pixels-selects-transform")
-        << QPointF(0, 0) << QPointF(100, 0) << QPointF(40, 0) << QPointF(140, 0)
-        << Mode::Transform;
+    QTest::newRow("first-finger-reaches-horizontal-limit")
+        << QPointF(0, 0) << QPointF(100, 0) << QPointF(40, 11) << QPointF(139, 11) << Mode::Transform;
+    QTest::newRow("second-finger-reaches-horizontal-limit")
+        << QPointF(0, 0) << QPointF(100, 0) << QPointF(39, 11) << QPointF(140, 11) << Mode::Transform;
+    QTest::newRow("scale-change-overrides-vertical-tilt")
+        << QPointF(0, 0) << QPointF(100, 0) << QPointF(0, 11) << QPointF(105, 11) << Mode::Transform;
+
+    // Keep rotation below four degrees so only the difference in travel decides tilt.
+    QTest::newRow("vertical-travel-differs-by-39-pixels")
+        << QPointF(0, 0) << QPointF(600, 0) << QPointF(0, 11) << QPointF(600, 50) << Mode::Tilt;
+    QTest::newRow("vertical-travel-differs-by-40-pixels")
+        << QPointF(0, 0) << QPointF(600, 0) << QPointF(0, 11) << QPointF(600, 51) << Mode::Pending;
     QTest::newRow("opposite-vertical-directions-select-transform")
         << QPointF(0, 0) << QPointF(100, 0) << QPointF(0, 11) << QPointF(100, -11)
         << Mode::Transform;
