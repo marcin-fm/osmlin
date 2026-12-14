@@ -6,8 +6,9 @@ The check snapshots the index plus working-tree edits and non-ignored untracked
 files into a temporary index; the real index is unchanged. Renames detected by
 Git are compared to their original file. The base must be an available commit.
 
-The check covers `.cpp`, `.h`, `.qml` and `.js` files below `src/`, `qml/`,
-`tests/` and `features/` (including feature-local tests), excluding directories named `fixtures`, `data`, `generated`,
+The check covers `.cpp`, `.h`, `.qml` and `.js` files below `src/`, `qml/`
+and `tests/`, as well as the historical `features/` root so comparisons to
+older commits recognize moves. It excludes directories named `fixtures`, `data`, `generated`,
 `third_party` or `translations`. Only these files count toward the 20 direct
 source files per directory limit; assets, generated code, third-party code and
 fixture data are not measured. File limits are 1,000 C++ lines, 500 header

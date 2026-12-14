@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 
+# Keep the historical root so rename comparisons work against older commits.
 ROOTS = ("src", "qml", "tests", "features")
 LIMITS = {".cpp": 1000, ".h": 500, ".qml": 800, ".js": 800}
 EXCLUDED = {"fixtures", "data", "generated", "third_party", "translations"}

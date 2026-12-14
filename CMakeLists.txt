@@ -32,7 +32,7 @@ set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 add_library(osmlin-astronomy-engine STATIC third_party/astronomy-engine/astronomy.c)
 target_include_directories(osmlin-astronomy-engine PUBLIC third_party/astronomy-engine)
 
-include(features/help/HelpSources.cmake)
+include(cmake/HelpSources.cmake)
 
 set(osmlin_shared_sources
     ${help_sources}
@@ -146,10 +146,10 @@ set(osmlin_shared_sources
     src/search/ProjectedCoordinates.h
     src/search/PoiConditions.cpp
     src/search/PoiConditions.h
-    features/search/filters/PoiCatalog.cpp
-    features/search/filters/PoiCatalog.h
-    features/search/filters/PoiFilterRules.cpp
-    features/search/filters/PoiFilterRules.h
+    src/search/filters/PoiCatalog.cpp
+    src/search/filters/PoiCatalog.h
+    src/search/filters/PoiFilterRules.cpp
+    src/search/filters/PoiFilterRules.h
     src/articles/OfflineArticleText.cpp
     src/articles/OfflineArticleText.h
     src/articles/WikiArticle.cpp
@@ -251,8 +251,8 @@ set(osmlin_qml_files
     qml/editing/OsmPoiEditor.qml
     qml/editing/OsmPoiEditsPage.qml
     ${help_qml_files}
-    features/drawer/MainDrawer.qml
-    features/offline-maps/DownloadConfirmationDialog.qml
+    qml/drawer/MainDrawer.qml
+    qml/offline-maps/DownloadConfirmationDialog.qml
     qml/imagery/MapillarySettingsDialog.qml
     qml/imagery/PanoramaxPictureDialog.qml
     qml/map/ConfigureMapPage.qml
@@ -389,7 +389,7 @@ set(osmlin_shared_implementation ${osmlin_shared_sources})
 list(FILTER osmlin_shared_implementation EXCLUDE REGEX "\\.h$")
 add_library(osmlin-shared-objects OBJECT ${osmlin_shared_implementation})
 set_target_properties(osmlin-shared-objects PROPERTIES AUTOMOC OFF)
-target_include_directories(osmlin-shared-objects PRIVATE src features)
+target_include_directories(osmlin-shared-objects PRIVATE src)
 target_link_libraries(osmlin-shared-objects PRIVATE
     osmlin-astronomy-engine
     Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network
@@ -429,7 +429,7 @@ qt_add_translations(osmlin
     TS_FILES translations/osmlin_fr.ts translations/osmlin_de.ts translations/osmlin_ar.ts
     RESOURCE_PREFIX "/i18n"
 )
-target_include_directories(osmlin PRIVATE src features)
+target_include_directories(osmlin PRIVATE src)
 set(map_styles_dir "${OSMAND_ROOT}/resources/rendering_styles")
 set(map_styles
     contourlines.addon.render.xml
@@ -531,7 +531,7 @@ if(BUILD_TESTING)
     add_test(NAME launch-file COMMAND osmlin-launch-file-test)
 
     add_executable(osmlin-help-test ${help_test_sources} ${help_sources})
-    target_include_directories(osmlin-help-test PRIVATE src features)
+    target_include_directories(osmlin-help-test PRIVATE src)
     target_link_libraries(osmlin-help-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
     add_test(NAME help-content COMMAND osmlin-help-test)
 
@@ -546,7 +546,7 @@ if(BUILD_TESTING)
     add_test(NAME flatpak-renderer COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/desktop/flatpak_renderer_test.py")
     add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
-        "${PROJECT_SOURCE_DIR}/features/help/HelpCatalogTest.js")
+        "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
     add_test(NAME live-update-cli COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/offline-maps/live_update_cli_fixture.py" $<TARGET_FILE:osmlin>)
     add_test(NAME startup-backup-recovery COMMAND Python3::Interpreter
@@ -559,9 +559,9 @@ if(BUILD_TESTING)
     set_tests_properties(live-update-cli startup-backup-recovery PROPERTIES TIMEOUT 150)
     set_tests_properties(desktop-activation PROPERTIES TIMEOUT 150 LABELS "process;feature:desktop;wayland")
 
-    add_executable(osmlin-poi-filter-test features/search/filters/PoiFilterRulesTest.cpp
-        features/search/filters/PoiCatalog.cpp
-        features/search/filters/PoiFilterRules.cpp)
+    add_executable(osmlin-poi-filter-test tests/search/filters/PoiFilterRulesTest.cpp
+        src/search/filters/PoiCatalog.cpp
+        src/search/filters/PoiFilterRules.cpp)
     target_include_directories(osmlin-poi-filter-test PRIVATE src)
     target_link_libraries(osmlin-poi-filter-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME poi-filter-rules COMMAND osmlin-poi-filter-test)
@@ -821,7 +821,7 @@ if(BUILD_TESTING)
     )
     qt_add_resources(osmlin-map-test test_ui PREFIX "/qt/qml/Osmlin"
         FILES ${osmlin_qml_files} ${osmlin_qml_resources})
-    target_include_directories(osmlin-map-test PRIVATE src features tests)
+    target_include_directories(osmlin-map-test PRIVATE src tests)
     qt_add_resources(osmlin-map-test map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
     qt_add_resources(osmlin-map-test poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
     qt_add_resources(osmlin-map-test direction_sounds PREFIX "/direction-sounds"

@@ -1,6 +1,6 @@
 # Test guidance
 
-- Keep behavior tests with the feature they verify. Use an existing feature-local test directory even when it is outside `tests/`; in the current layout, non-GUI tests commonly live under `tests/<feature>/`, while map-view GUI cases live under `tests/mapview/<feature>/`. Keep shared setup and data in shared locations only when multiple features use them.
+- Keep behavior tests with the feature they verify: non-GUI tests under `tests/<feature>/`, map-view GUI cases under `tests/mapview/<feature>/`. Keep shared setup and data in shared locations only when multiple features use them.
 - State observable behavior in test names and keep condition, action, and expected result visible. Assert independent literal outcomes, not values recomputed by the implementation under test. Include negative controls and failure paths where they define the contract; use named data rows for variations.
 - Choose the lightest valid environment: app-less for pure calculations, `QCoreApplication` for event-loop behavior, real fixture/native data only when required, and private Weston for rendering, touch, focus, or navigation. Keep writable state, sockets, and artifacts private. Never silently skip a capability assertion because its fixture is absent.
 - Use bounded waits for observable events. For GUI checks, establish that the intended control received input and assert the resulting state; screenshots alone or a final state that could arise from an earlier event are insufficient.

@@ -1,5 +1,5 @@
-#include "PoiFilterRules.h"
-#include "PoiCatalog.h"
+#include "search/filters/PoiFilterRules.h"
+#include "search/filters/PoiCatalog.h"
 
 #include <QtTest>
 
