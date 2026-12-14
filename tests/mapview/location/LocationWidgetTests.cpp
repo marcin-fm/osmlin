@@ -163,6 +163,15 @@ void LocationTest::showsLiveLocationWidgets()
     QCOMPARE(speedChanges.size(), 1);
     source->report(origin, 102, 20, -1, 2.52);
     QCOMPARE(speedChanges.size(), 2);
+    profiles.setSpeedUnit(UnitFormatter::MilesPerHour);
+    const auto visibleSpeedText = [&] {
+        auto *speed = item("mapWidget-speed");
+        return speed && speed->isVisible() ? speed->property("text").toString() : QString();
+    };
+    QTRY_COMPARE(visibleSpeedText(), QStringLiteral("6 mph"));
+    profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
+    QTRY_COMPARE(visibleSpeedText(), QStringLiteral("9 km/h"));
+    QCOMPARE(speedChanges.size(), 2);
     QVERIFY(!item("mapWidget-trueBearing")->isVisible());
     QVERIFY(!item("mapWidget-magnetic_bearing")->isVisible());
     QVERIFY(markers.add(QStringLiteral("North"), origin + QPointF(0, 0.01)));
