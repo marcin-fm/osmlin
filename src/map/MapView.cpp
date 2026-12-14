@@ -1165,14 +1165,8 @@ private:
         const auto icon = placePin(m_scale, QColor::fromRgba(overlay.color));
         int markerId = 0;
         for (const auto &picture : overlay.features.pictures) {
-            OsmAnd::MapMarkerBuilder()
-                .setMarkerId(markerId++)
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31(pinLocation(picture)))
-                .setBaseOrder(-85000)
-                .setPinIcon(icon)
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(overlay.pins);
+            addCenteredPin(overlay.pins, markerId++,
+                           OsmAnd::Utilities::convertLatLonTo31(pinLocation(picture)), -85000, icon);
         }
         m_renderer->addSymbolsProvider(overlay.pins, true);
     }
