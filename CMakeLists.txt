@@ -250,6 +250,7 @@ set(osmlin_qml_files
     qml/map/MapRenderAttributesDialog.qml
     qml/map/PlacePanel.qml
     qml/map/RadiusRuler.qml
+    qml/map/TapDistanceRuler.qml
     qml/marine/AisReceiverPage.qml
     qml/media/MediaCaptureDialog.qml
     qml/media/MediaNotesPage.qml

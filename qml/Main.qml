@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import QtQuick.Shapes
 import QtCore
 import org.kde.kirigami as Kirigami
 import Osmlin
@@ -4580,59 +4579,15 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        Item {
-            id: ruler
-            objectName: "tapDistanceRuler"
+        TapDistanceRuler {
             anchors.fill: map
-            clip: true
             visible: map.rulerDistance > 0 && !root.measuring && !map.pickingRoutePoint
-            readonly property color ink: map.rulerNight ? "#e5e5e5" : "#222222"
-            readonly property color outline: map.rulerNight ? "#222222" : "#f7f7f7"
-            readonly property real angle: Math.atan2(map.rulerEnd.y - map.rulerStart.y,
-                                                     map.rulerEnd.x - map.rulerStart.x) * 180 / Math.PI
-
-            Shape {
-                anchors.fill: parent
-                ShapePath {
-                    fillColor: "transparent"
-                    strokeColor: ruler.ink
-                    strokeWidth: 3
-                    strokeStyle: ShapePath.DashLine
-                    dashPattern: [2, 1.5]
-                    startX: map.rulerStart.x
-                    startY: map.rulerStart.y
-                    PathLine { x: map.rulerEnd.x; y: map.rulerEnd.y }
-                }
-            }
-
-            Repeater {
-                model: [map.rulerStart, map.rulerEnd]
-                delegate: Rectangle {
-                    required property point modelData
-                    x: modelData.x - width / 2
-                    y: modelData.y - height / 2
-                    width: 14
-                    height: width
-                    radius: width / 2
-                    color: "transparent"
-                    border.color: ruler.ink
-                    border.width: 2
-                }
-            }
-
-            QQC.Label {
-                objectName: "tapDistanceLabel"
-                x: (map.rulerStart.x + map.rulerEnd.x - width) / 2
-                y: (map.rulerStart.y + map.rulerEnd.y - height) / 2
-                rotation: ruler.angle > 90 ? ruler.angle - 180 : ruler.angle < -90 ? ruler.angle + 180 : ruler.angle
-                color: ruler.ink
-                style: Text.Outline
-                styleColor: ruler.outline
-                font.pixelSize: map.distanceByTapLarge ? 22 : 16
-                font.bold: true
-                text: UnitFormatter.distance(map.rulerDistance,
-                    root.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
-            }
+            start: map.rulerStart
+            end: map.rulerEnd
+            distance: map.rulerDistance
+            night: map.rulerNight
+            large: map.distanceByTapLarge
+            distanceUnit: root.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
         }
 
         Rectangle {
