@@ -3538,74 +3538,28 @@ Kirigami.ApplicationWindow {
             ? [dashboardAction, searchAction, routeAction, myPlacesAction, configureMapAction]
             : [searchAction, routeAction, myPlacesAction, configureMapAction]
 
-        RowLayout {
-            objectName: "compactMapActions"
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.smallSpacing
-            visible: page.compactMapChrome && root.pageStack.layers.depth === 1
-                     && !placePanel.visible && !routePanel.visible && !root.measuring
-            z: 40
-            QQC.ToolButton {
-                objectName: "compactMapMenu"
-                text: "☰"
-                Accessible.name: qsTr("Menu")
-                palette.buttonText: map.nightColors ? "#cccccc" : "#727272"
-                Layout.preferredWidth: 48
-                Layout.preferredHeight: 48
-                font.pixelSize: 24
-                background: Rectangle { color: map.nightColors ? "#cc222222" : "white"; radius: 4 }
-                contentItem: QQC.Label {
-                    text: parent.text
-                    font: parent.font
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    color: map.nightColors ? "#cccccc" : "#727272"
-                }
-                onClicked: root.globalDrawer.open()
-            }
-            QQC.ToolButton {
-                objectName: "compactAction-" + routeAction.objectName
-                action: routeAction
-                display: QQC.AbstractButton.IconOnly
-                Accessible.name: routeAction.text
-                Layout.preferredWidth: 48
-                Layout.preferredHeight: 48
-                background: Rectangle { color: map.nightColors ? "#cc222222" : "white"; radius: 4 }
-            }
+        CompactMapActions {
+            compactMapChrome: page.compactMapChrome
+            layerDepth: root.pageStack.layers.depth
+            placeVisible: placePanel.visible
+            routeVisible: routePanel.visible
+            measuring: root.measuring
+            nightColors: map.nightColors
+            routeAction: routeAction
+            onMenuRequested: root.globalDrawer.open()
         }
 
-        RowLayout {
-            objectName: "compactMapTopActions"
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.largeSpacing
-            visible: page.compactMapChrome && root.pageStack.layers.depth === 1
-                     && !placePanel.detailsExpanded
-            z: 40
-            MapHudButton {
-                nightColors: map.nightColors
-                objectName: "compactConfigureMap"
-                Accessible.name: qsTr("Configure map")
-                onClicked: configureMapAction.trigger()
-                contentItem: Kirigami.Icon {
-                    source: root.globalDrawer.titleIcon
-                    isMask: true
-                    color: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
-                }
-            }
-            MapHudButton {
-                nightColors: map.nightColors
-                objectName: "compactAction-searchAction"
-                Accessible.name: qsTr("Search")
-                onClicked: searchAction.trigger()
-                contentItem: Kirigami.Icon {
-                    source: map.nightColors ? Qt.resolvedUrl("drawer-search-dark.svg")
-                                            : Qt.resolvedUrl("drawer-search-light.svg")
-                }
-            }
+        CompactMapTopActions {
+            compactMapChrome: page.compactMapChrome
+            layerDepth: root.pageStack.layers.depth
+            placeDetailsExpanded: placePanel.detailsExpanded
+            nightColors: map.nightColors
+            configureMapIcon: root.globalDrawer.titleIcon
+            activeProfileColor: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
+            searchIcon: map.nightColors ? Qt.resolvedUrl("drawer-search-dark.svg")
+                                        : Qt.resolvedUrl("drawer-search-light.svg")
+            onConfigureMapRequested: configureMapAction.trigger()
+            onSearchRequested: searchAction.trigger()
         }
 
         PanoramaxPictureDialog {

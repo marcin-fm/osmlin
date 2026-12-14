@@ -255,6 +255,8 @@ set(osmlin_qml_files
     qml/offline-maps/DownloadConfirmationDialog.qml
     qml/imagery/MapillarySettingsDialog.qml
     qml/imagery/PanoramaxPictureDialog.qml
+    qml/map/CompactMapActions.qml
+    qml/map/CompactMapTopActions.qml
     qml/map/ConfigureMapPage.qml
     qml/map/MapQuickActionChooser.qml
     qml/map/ContrastSwitchDelegate.qml
