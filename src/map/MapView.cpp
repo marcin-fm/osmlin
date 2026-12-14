@@ -4458,7 +4458,7 @@ void MapView::beginGesture(const QPointF &position, bool dragging)
     clearRuler();
     pauseAutoZoom();
     m_gestureActive = true;
-    m_twoFingerMode = TwoFingerMode::Pending;
+    m_twoFingerMode = TwoFingerGesturePolicy::Mode::Pending;
     if (dragging && m_location) {
         const bool wasFollowing = m_location->following();
         m_location->unlink();
@@ -4483,35 +4483,19 @@ void MapView::moveTwoFingerGesture(const QPointF &firstStart, const QPointF &sec
                                   qreal scale, qreal rotation)
 {
     const auto anchor = (firstStart + secondStart) / 2;
-    const auto firstDelta = first - firstStart;
-    const auto secondDelta = second - secondStart;
-    if (m_twoFingerMode == TwoFingerMode::Pending) {
-        const auto initial = secondStart - firstStart;
-        const auto current = second - first;
-        const auto distance = std::hypot(initial.x(), initial.y());
-        if (distance == 0)
-            return;
-        const auto angle = qRadiansToDegrees(std::atan2(initial.y(), initial.x()));
-        const auto currentAngle = qRadiansToDegrees(std::atan2(current.y(), current.x()));
-        const bool transform = std::abs(std::hypot(current.x(), current.y()) / distance - 1) > 0.04
-            || std::abs(std::remainder(currentAngle - angle, 360)) > 4;
-        const bool horizontalStart = std::abs(std::remainder(angle, 180)) < 20;
-        const bool verticalMotion = std::abs(firstDelta.x()) < 40 && std::abs(secondDelta.x()) < 40
-            && std::abs(firstDelta.y()) > 10 && std::abs(secondDelta.y()) > 10
-            && firstDelta.y() * secondDelta.y() > 0 && std::abs(secondDelta.y() - firstDelta.y()) < 40;
-        if (!transform && horizontalStart && verticalMotion) {
-            m_twoFingerMode = TwoFingerMode::Tilt;
-            m_gestureElevation = m_elevation;
-            m_inputs.append(Input{Input::Begin, anchor});
-        } else if (transform || !horizontalStart
-                   || std::abs(firstDelta.x()) >= 40 || std::abs(secondDelta.x()) >= 40) {
-            m_twoFingerMode = TwoFingerMode::Transform;
-        }
+    const auto previousMode = m_twoFingerMode;
+    m_twoFingerMode = TwoFingerGesturePolicy::classify(
+        m_twoFingerMode, firstStart, secondStart, first, second);
+    if (previousMode == TwoFingerGesturePolicy::Mode::Pending
+        && m_twoFingerMode == TwoFingerGesturePolicy::Mode::Tilt) {
+        m_gestureElevation = m_elevation;
+        m_inputs.append(Input{Input::Begin, anchor});
     }
 
-    if (m_twoFingerMode == TwoFingerMode::Tilt)
+    const auto secondDelta = second - secondStart;
+    if (m_twoFingerMode == TwoFingerGesturePolicy::Mode::Tilt)
         elevateTo(m_gestureElevation + secondDelta.y() / 8, anchor);
-    else if (m_twoFingerMode == TwoFingerMode::Transform)
+    else if (m_twoFingerMode == TwoFingerGesturePolicy::Mode::Transform)
         moveGesture((first + second) / 2, std::clamp<qreal>(1.5 * std::log2(scale), -4, 4), rotation);
 }
 
@@ -4519,11 +4503,11 @@ void MapView::endGesture()
 {
     m_manualZoom.start();
     m_gestureActive = false;
-    if (m_twoFingerMode == TwoFingerMode::Tilt) {
+    if (m_twoFingerMode == TwoFingerGesturePolicy::Mode::Tilt) {
         m_preferredTilt = m_elevation;
         emit tiltPreferenceChanged();
     }
-    m_twoFingerMode = TwoFingerMode::Pending;
+    m_twoFingerMode = TwoFingerGesturePolicy::Mode::Pending;
     m_inputs.append(Input{Input::End, {}});
     update();
 }
@@ -4544,7 +4528,7 @@ void MapView::elevateTo(float elevation, const std::optional<QPointF> &anchor)
 void MapView::restoreTilt(float elevation, float preferredTilt)
 {
     if (m_gestureActive)
-        m_twoFingerMode = TwoFingerMode::Transform;
+        m_twoFingerMode = TwoFingerGesturePolicy::Mode::Transform;
     m_preferredTilt = std::isfinite(preferredTilt) ? std::clamp(preferredTilt, 10.0f, 90.0f) : 90;
     elevateTo(std::isfinite(elevation) ? elevation : 90);
 }

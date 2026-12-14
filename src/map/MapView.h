@@ -4,6 +4,7 @@
 #include "marine/AisReceiver.h"
 #include "offline-maps/MapDownloads.h"
 #include "MapLabelPreferences.h"
+#include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
@@ -775,8 +776,7 @@ private:
     bool m_wikipediaEnabled = true;
     bool m_night = false;
     bool m_gestureActive = false;
-    enum class TwoFingerMode { Pending, Transform, Tilt };
-    TwoFingerMode m_twoFingerMode = TwoFingerMode::Pending;
+    TwoFingerGesturePolicy::Mode m_twoFingerMode = TwoFingerGesturePolicy::Mode::Pending;
     float m_gestureElevation = 90;
     float m_elevation = 90;
     float m_preferredTilt = 90;
