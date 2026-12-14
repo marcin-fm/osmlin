@@ -694,6 +694,8 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/places/FavoritesTests.cpp
         tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/routing/TrackTargetTest.h
+        tests/mapview/routing/TrackTargetTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
         tests/mapview/help/HelpTests.cpp
         tests/mapview/help/HelpTest.h
@@ -824,6 +826,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(astronomy-gui astronomy)
     add_map_gui_suite(editing-gui editing)
     add_map_gui_suite(weather-gui weather)
+    add_map_gui_suite(track-target-gui routing)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(raster-gui map)
