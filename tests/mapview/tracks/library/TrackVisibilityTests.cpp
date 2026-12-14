@@ -1,0 +1,195 @@
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
+#include "tracks/Tracks.h"
+#include "fixtures/MapDownloadFixtures.h"
+
+#include <QAccessible>
+#include <QDir>
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::persistsTrackVisibilitySelection()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(root);
+    for (const auto &name : {QStringLiteral("River.gpx"), QStringLiteral("Coast.gpx")}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(writeFile(source, waypointGroupGpx));
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    }
+
+    QSignalSpy changed(&tracks, &Tracks::visibilityChanged);
+    QVERIFY(!tracks.setShownFiles({"missing.gpx"}));
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(tracks.shownFiles().size(), 2);
+    const auto selection = QDir(root).filePath(QStringLiteral("selection.ini"));
+    QVERIFY(QDir().mkdir(selection));
+    QVERIFY(!tracks.setShownFiles({"River.gpx"}));
+    QVERIFY(!tracks.error().isEmpty());
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(tracks.shownFiles().size(), 2);
+    QVERIFY(QDir().rmdir(selection));
+    QVERIFY(tracks.setShownFiles({"River.gpx", "River.gpx"}));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(tracks.shownFiles(), QStringList{"River.gpx"});
+    QVERIFY(tracks.setShownFiles({"River.gpx"}));
+    QCOMPARE(changed.count(), 1);
+    Tracks restarted(root);
+    QCOMPARE(restarted.shownFiles(), QStringList{"River.gpx"});
+}
+
+void MapViewTest::stagesTrackVisibilityWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto river = directory.filePath(QStringLiteral("River.gpx"));
+    const auto coast = directory.filePath(QStringLiteral("Coast.gpx"));
+    QVERIFY(writeFile(river, waypointGroupGpx));
+    QVERIFY(writeFile(coast, waypointGroupGpx));
+    QVERIFY(tracks.createFolder({}, "Hikes"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(river), "Hikes"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coast)));
+    QVERIFY(tracks.setShownFiles({"Coast.gpx"}));
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        if (!control || !control->isVisible() || !control->isEnabled()) {
+            return false;
+        }
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+        return true;
+    };
+    QTRY_VERIFY(item("tracksOnMap") && item("tracksOnMap")->isVisible());
+    waitForLayers(window);
+    QVERIFY(tap("tracksOnMap"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("trackVisibilityDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("visibilityTrackList")
+                && item("visibilityTrackList")->property("count").toInt() == 1);
+    QVERIFY(tap("stageAllTrackVisibility"));
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    QVERIFY(tap("cancelTrackVisibility"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+
+    QVERIFY(tap("tracksOnMap"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(tap("allVisibilityTracksTab"));
+    QTRY_VERIFY(item("visibilityTrackList")
+                && item("visibilityTrackList")->property("count").toInt() == 2);
+    QTRY_VERIFY(item("stageTrackVisibility-Hikes/River.gpx"));
+    auto *riverCheck = QAccessible::queryAccessibleInterface(item("stageTrackVisibility-Hikes/River.gpx"));
+    auto *coastCheck = QAccessible::queryAccessibleInterface(item("stageTrackVisibility-Coast.gpx"));
+    QVERIFY(riverCheck && coastCheck);
+    QCOMPARE(riverCheck->role(), QAccessible::CheckBox);
+    QCOMPARE(riverCheck->text(QAccessible::Name), QStringLiteral("Show track on map: Hikes/River.gpx"));
+    QCOMPARE(coastCheck->role(), QAccessible::CheckBox);
+    QCOMPARE(coastCheck->text(QAccessible::Name),
+             QStringLiteral("Show track on map: %1").arg(item("stageTrackVisibility-Coast.gpx")->property("text").toString()));
+    QVERIFY(!riverCheck->state().checked);
+    QVERIFY(coastCheck->state().checked);
+    QVERIFY(tap("stageTrackVisibility-Hikes/River.gpx"));
+    QVERIFY(tap("stageTrackVisibility-Coast.gpx"));
+    QTRY_VERIFY(riverCheck->state().checked);
+    QTRY_VERIFY(!coastCheck->state().checked);
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    saveScreenshot(window, QStringLiteral("phone-tracks-on-map.png"));
+    const auto selection = directory.filePath(QStringLiteral("tracks/selection.ini"));
+    const auto parkedSelection = directory.filePath(QStringLiteral("tracks/selection.ini.parked"));
+    QVERIFY(QFile::rename(selection, parkedSelection));
+    QVERIFY(QDir().mkdir(selection));
+    QVERIFY(tap("applyTrackVisibility"));
+    auto *visibilityError = item("trackVisibilityError");
+    QTRY_VERIFY(visibilityError && visibilityError->isVisible());
+    auto *accessibleVisibilityError = QAccessible::queryAccessibleInterface(visibilityError);
+    QVERIFY(accessibleVisibilityError);
+    QCOMPARE(accessibleVisibilityError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleVisibilityError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    QVERIFY(dialog->property("opened").toBool());
+    QVERIFY(QDir().rmdir(selection));
+    QVERIFY(QFile::rename(parkedSelection, selection));
+    QVERIFY(tap("applyTrackVisibility"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Hikes/River.gpx"});
+
+    QVERIFY(tracks.setShownFiles({"Coast.gpx"}));
+    QVERIFY(tap("trackFolder-Hikes"));
+    QVERIFY(tap("manageTrackFolders"));
+    QTRY_VERIFY(item("showTrackFolderOnMap") && item("showTrackFolderOnMap")->isVisible());
+    QVERIFY(tap("showTrackFolderOnMap"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("visibilityTrackList")
+                && item("visibilityTrackList")->property("count").toInt() == 1);
+    QTRY_VERIFY(item("stageTrackVisibility-Hikes/River.gpx")
+                && item("stageTrackVisibility-Hikes/River.gpx")->property("checked").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    QVERIFY(tap("applyTrackVisibility"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(tracks.shownFiles().size(), 2);
+
+    // Populate the scrollable list after checking the two-track interaction.
+    for (int i = 0; i < 20; ++i) {
+        const auto extra = directory.filePath(QStringLiteral("Track%1.gpx").arg(i, 2, 10, QLatin1Char('0')));
+        QVERIFY(writeFile(extra, waypointGroupGpx));
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(extra), "Hikes"));
+    }
+    const QStringList shownBeforeScroll{"Coast.gpx", "Hikes/River.gpx"};
+    QVERIFY(tracks.setShownFiles(shownBeforeScroll));
+    const auto shownBeforeCancel = tracks.shownFiles();
+
+    QVERIFY(tap("manageTrackFolders"));
+    QTRY_VERIFY(item("showTrackFolderOnMap") && item("showTrackFolderOnMap")->isVisible());
+    QVERIFY(tap("showTrackFolderOnMap"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("visibilityTrackList"));
+    auto *visibilityList = item("visibilityTrackList");
+    QTRY_VERIFY(visibilityList && visibilityList->property("count").toInt() == 21);
+    QTRY_VERIFY(visibilityList->property("contentHeight").toReal() > visibilityList->height());
+    saveScreenshot(window, QStringLiteral("track-visibility-initial.png"));
+
+    const QPoint start = visibilityList->mapToScene(
+        QPointF(visibilityList->width() / 2, visibilityList->height() * 0.8)).toPoint();
+    const QPoint end = visibilityList->mapToScene(
+        QPointF(visibilityList->width() / 2, visibilityList->height() * 0.2)).toPoint();
+    const auto atEnd = [visibilityList] { return visibilityList->property("atYEnd").toBool(); };
+    for (int swipe = 0; swipe < 12 && !atEnd(); ++swipe) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(30);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!visibilityList->property("moving").toBool());
+    }
+    QVERIFY(atEnd());
+    saveScreenshot(window, QStringLiteral("track-visibility-scrolled.png"));
+    QVERIFY(tap("cancelTrackVisibility"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(tracks.shownFiles(), shownBeforeCancel);
+}
