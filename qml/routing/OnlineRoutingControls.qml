@@ -10,18 +10,30 @@ ColumnLayout {
 
     required property RoutePlanner planner
 
+    readonly property bool routingAvailable: !planner.publicTransport && !planner.followingTrack
+    readonly property bool controlsEnabled: !planner.guiding && !planner.guidancePaused
+    readonly property bool onlineProviderSelected: planner.routingProvider !== "offline"
+    readonly property bool onlineRoutingVisible: routingAvailable && onlineProviderSelected
+    readonly property bool instanceSelected: planner.onlineRoutingInstance !== ""
+    readonly property bool selectedInstanceVisible: onlineRoutingVisible && instanceSelected
+    readonly property bool vehicleVisible: onlineRoutingVisible && planner.routingProvider !== "gpx"
+    readonly property bool apiKeyVisible: routingAvailable
+        && (planner.routingProvider === "graphhopper" || planner.routingProvider === "ors")
+    readonly property bool gpxProviderVisible: routingAvailable && planner.routingProvider === "gpx"
+    readonly property bool approximationProfileVisible: gpxProviderVisible && planner.onlineGpxApproximate
+
     spacing: 0
 
     QQC.Label {
-        visible: !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
+        visible: onlineRoutingControls.routingAvailable
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         text: qsTranslate("Main", "Routing provider. Online routing sends your start, destination and stops to the selected server.")
     }
     QQC.ComboBox {
         objectName: "routingProvider"
-        visible: !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.routingAvailable
+        enabled: onlineRoutingControls.controlsEnabled
         Layout.fillWidth: true
         textRole: "label"
         valueRole: "id"
@@ -35,8 +47,8 @@ ColumnLayout {
     }
     QQC.ComboBox {
         objectName: "onlineRoutingInstance"
-        visible: onlineRoutingControls.planner.routingProvider !== "offline" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.onlineRoutingVisible
+        enabled: onlineRoutingControls.controlsEnabled
         Layout.fillWidth: true
         model: {
             // Refer to the current name so renaming refreshes the labels.
@@ -49,30 +61,30 @@ ColumnLayout {
     }
     QQC.Button {
         objectName: "addOnlineRoutingInstance"
-        visible: onlineRoutingControls.planner.routingProvider !== "offline" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.onlineRoutingVisible
+        enabled: onlineRoutingControls.controlsEnabled
         text: qsTranslate("Main", "Add routing provider configuration")
         onClicked: onlineRoutingControls.planner.addOnlineRoutingInstance()
     }
     QQC.TextField {
         objectName: "onlineRoutingInstanceName"
-        visible: onlineRoutingControls.planner.routingProvider !== "offline" && onlineRoutingControls.planner.onlineRoutingInstance !== "" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.selectedInstanceVisible
+        enabled: onlineRoutingControls.controlsEnabled
         Layout.fillWidth: true
         placeholderText: qsTranslate("Main", "Configuration name")
         text: onlineRoutingControls.planner.onlineRoutingInstanceName
         onEditingFinished: onlineRoutingControls.planner.onlineRoutingInstanceName = text
     }
     QQC.Button {
-        visible: onlineRoutingControls.planner.routingProvider !== "offline" && onlineRoutingControls.planner.onlineRoutingInstance !== "" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.selectedInstanceVisible
+        enabled: onlineRoutingControls.controlsEnabled
         text: qsTranslate("Main", "Remove routing provider configuration")
         onClicked: onlineRoutingControls.planner.removeOnlineRoutingInstance()
     }
     QQC.TextField {
         objectName: "onlineRoutingUrl"
-        visible: onlineRoutingControls.planner.routingProvider !== "offline" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.onlineRoutingVisible
+        enabled: onlineRoutingControls.controlsEnabled
         Layout.fillWidth: true
         placeholderText: qsTranslate("Main", "Server URL")
         text: onlineRoutingControls.planner.onlineRoutingUrl
@@ -80,9 +92,8 @@ ColumnLayout {
     }
     QQC.ComboBox {
         objectName: "onlineRoutingVehicle"
-        visible: onlineRoutingControls.planner.routingProvider !== "offline" && onlineRoutingControls.planner.routingProvider !== "gpx"
-                 && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.vehicleVisible
+        enabled: onlineRoutingControls.controlsEnabled
         Layout.fillWidth: true
         textRole: "label"
         valueRole: "id"
@@ -103,9 +114,8 @@ ColumnLayout {
     }
     QQC.TextField {
         objectName: "onlineRoutingApiKey"
-        visible: (onlineRoutingControls.planner.routingProvider === "graphhopper" || onlineRoutingControls.planner.routingProvider === "ors")
-                 && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.apiKeyVisible
+        enabled: onlineRoutingControls.controlsEnabled
         Layout.fillWidth: true
         placeholderText: qsTranslate("Main", "API key (optional)")
         echoMode: TextInput.Password
@@ -115,8 +125,8 @@ ColumnLayout {
     QQC.SwitchDelegate {
         objectName: "onlineGpxApproximate"
         Layout.fillWidth: true
-        visible: onlineRoutingControls.planner.routingProvider === "gpx" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.gpxProviderVisible
+        enabled: onlineRoutingControls.controlsEnabled
         text: qsTranslate("Main", "Approximate GPX to offline roads")
         checked: onlineRoutingControls.planner.onlineGpxApproximate
         onToggled: onlineRoutingControls.planner.onlineGpxApproximate = checked
@@ -124,8 +134,8 @@ ColumnLayout {
     QQC.SwitchDelegate {
         objectName: "onlineGpxTimestamps"
         Layout.fillWidth: true
-        visible: onlineRoutingControls.planner.routingProvider === "gpx" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.gpxProviderVisible
+        enabled: onlineRoutingControls.controlsEnabled
         text: qsTranslate("Main", "Use GPX timestamps")
         checked: onlineRoutingControls.planner.onlineGpxTimestamps
         onToggled: onlineRoutingControls.planner.onlineGpxTimestamps = checked
@@ -133,9 +143,8 @@ ColumnLayout {
     QQC.ComboBox {
         objectName: "onlineGpxApproximationProfile"
         Layout.fillWidth: true
-        visible: onlineRoutingControls.planner.routingProvider === "gpx" && onlineRoutingControls.planner.onlineGpxApproximate
-                 && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.approximationProfileVisible
+        enabled: onlineRoutingControls.controlsEnabled
         textRole: "label"
         valueRole: "id"
         model: [{id:"", label:qsTranslate("Main", "Current profile")}, {id:"car", label:qsTranslate("Main", "Car")},
@@ -146,8 +155,8 @@ ColumnLayout {
     QQC.SwitchDelegate {
         objectName: "onlineGpxFallback"
         Layout.fillWidth: true
-        visible: onlineRoutingControls.planner.routingProvider === "gpx" && !onlineRoutingControls.planner.publicTransport && !onlineRoutingControls.planner.followingTrack
-        enabled: !onlineRoutingControls.planner.guiding && !onlineRoutingControls.planner.guidancePaused
+        visible: onlineRoutingControls.gpxProviderVisible
+        enabled: onlineRoutingControls.controlsEnabled
         text: qsTranslate("Main", "Use offline routing on failure")
         checked: onlineRoutingControls.planner.onlineGpxFallback
         onToggled: onlineRoutingControls.planner.onlineGpxFallback = checked
