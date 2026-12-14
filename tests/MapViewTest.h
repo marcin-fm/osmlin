@@ -87,6 +87,7 @@ private slots:
     void arrivalParkingTouch();
     void pausesAndResumesNavigationWithTouch();
     void rejectsInvalidNavigationResume();
+    void resumesNavigationFromGpx();
     void selectsLinkedRoadSpeedByBearing();
     void showsLinkedRoadSpeedOnPhone();
     void preservesNativeLaneDirectionsInGpx_data();
