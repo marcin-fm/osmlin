@@ -1649,49 +1649,16 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    QQC.Dialog {
+    NewOsmNoteDialog {
         id: newOsmNote
-        objectName: "newOsmNote"
-        property point location
         parent: QQC.Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 26)
-        modal: true
-        title: qsTr("Open an OpenStreetMap note")
-        onOpened: osmNoteText.forceActiveFocus()
-        contentItem: ColumnLayout {
-            QQC.Label {
-                Layout.fillWidth: true
-                text: qsTr("Describe the map problem. The note will be saved as a local draft.")
-                wrapMode: Text.Wrap
-            }
-            QQC.TextField {
-                id: osmNoteText
-                objectName: "newOsmNoteText"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Map problem")
-                Accessible.name: placeholderText
-                maximumLength: 1000
-            }
-        }
-        footer: QQC.DialogButtonBox {
-            QQC.Button {
-                objectName: "saveNewOsmNote"
-                text: qsTr("Save draft")
-                enabled: osmNoteText.text.trim().length > 0
-                onClicked: {
-                    if (root.osmNotes.saveDraft("", newOsmNote.location, "CREATE", osmNoteText.text)) {
-                        newOsmNote.close()
-                        placePanel.dismiss()
-                    } else {
-                        root.showPassiveNotification(root.osmNotes.error)
-                    }
-                }
-            }
-            QQC.Button {
-                objectName: "cancelNewOsmNote"
-                text: qsTr("Cancel")
-                onClicked: newOsmNote.close()
+        onSaveRequested: (location, text) => {
+            if (root.osmNotes.saveDraft("", location, "CREATE", text)) {
+                newOsmNote.close()
+                placePanel.dismiss()
+            } else {
+                root.showPassiveNotification(root.osmNotes.error)
             }
         }
     }
@@ -5286,9 +5253,7 @@ Kirigami.ApplicationWindow {
                 mediaCaptureDialog.open()
             }
             onOsmNoteRequested: {
-                newOsmNote.location = location
-                osmNoteText.clear()
-                newOsmNote.open()
+                newOsmNote.showFor(location)
             }
             onOsmPoiRequested: {
                 const draft = osmPoi.id ? root.osmPoiEdits.draft(osmPoi.id) : ({})

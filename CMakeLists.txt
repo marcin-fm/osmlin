@@ -234,6 +234,7 @@ set(osmlin_qml_files
     qml/astronomy/SolarWidgetPanel.qml
     qml/backup/CloudBackupPage.qml
     qml/backup/PlaceBackupDialog.qml
+    qml/editing/NewOsmNoteDialog.qml
     qml/editing/OsmBulkUploadPage.qml
     qml/editing/OsmGpxUploadDialog.qml
     qml/editing/OsmNotesPage.qml
