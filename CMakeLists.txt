@@ -770,37 +770,23 @@ if(BUILD_TESTING)
     add_test(NAME map-view COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test>)
     set_tests_properties(map-view PROPERTIES TIMEOUT 600)
-    add_test(NAME astronomy-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite astronomy-gui)
-    set_tests_properties(astronomy-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:astronomy;qt-test;launcher-unwrap")
-    add_test(NAME editing-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite editing-gui)
-    set_tests_properties(editing-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:editing;qt-test;launcher-unwrap")
-    add_test(NAME imagery-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite imagery-gui)
-    set_tests_properties(imagery-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:imagery;qt-test;launcher-unwrap")
-    add_test(NAME help-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite help-gui)
-    set_tests_properties(help-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:help;qt-test;launcher-unwrap")
-    add_test(NAME map-action-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite map-action-gui)
-    set_tests_properties(map-action-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:settings;qt-test;launcher-unwrap")
-    add_test(NAME poi-filter-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite poi-filter-gui)
-    set_tests_properties(poi-filter-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:search;qt-test;launcher-unwrap")
-    add_test(NAME article-image-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite article-image-gui)
-    set_tests_properties(article-image-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:articles;qt-test;launcher-unwrap")
-    add_test(NAME track-recovery-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite track-recovery-gui)
-    set_tests_properties(track-recovery-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:tracks;qt-test;launcher-unwrap")
-    add_test(NAME plugin-filter-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite plugin-filter-gui)
-    set_tests_properties(plugin-filter-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:plugins;qt-test;launcher-unwrap")
-    add_test(NAME track-recording-filter-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
-        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite track-recording-filter-gui)
-    set_tests_properties(track-recording-filter-gui PROPERTIES TIMEOUT 600
-        LABELS "gui;wayland;feature:tracks;qt-test;launcher-unwrap")
+    function(add_map_gui_suite suite feature)
+        add_test(NAME "${suite}" COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+            "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite "${suite}")
+        set_tests_properties("${suite}" PROPERTIES TIMEOUT 600
+            LABELS "gui;wayland;feature:${feature};qt-test;launcher-unwrap")
+    endfunction()
+
+    add_map_gui_suite(astronomy-gui astronomy)
+    add_map_gui_suite(editing-gui editing)
+    add_map_gui_suite(imagery-gui imagery)
+    add_map_gui_suite(help-gui help)
+    add_map_gui_suite(map-action-gui settings)
+    add_map_gui_suite(poi-filter-gui search)
+    add_map_gui_suite(article-image-gui articles)
+    add_map_gui_suite(track-recovery-gui tracks)
+    add_map_gui_suite(plugin-filter-gui plugins)
+    add_map_gui_suite(track-recording-filter-gui tracks)
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
