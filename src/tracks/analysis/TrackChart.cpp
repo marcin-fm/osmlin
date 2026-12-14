@@ -113,10 +113,21 @@ void TrackChart::appendSection(const QList<Sample> &section, bool generalTimedSl
 
 void TrackChart::appendGeneralSlope(QList<Sample> &input, QVariantList &slopeSections) const
 {
-    if (input.first().distance > sections.first().first().distance)
-        prependSlopeEndpoint(input, sections.first().first());
-    if (input.last().distance < sections.last().last().distance)
-        appendSlopeEndpoint(input, sections.last().last());
+    const Sample *first = nullptr;
+    const Sample *last = nullptr;
+    for (const auto &section : sections) {
+        if (section.isEmpty())
+            continue;
+        if (!first)
+            first = &section.first();
+        last = &section.last();
+    }
+    if (!first)
+        return;
+    if (input.first().distance > first->distance)
+        prependSlopeEndpoint(input, *first);
+    if (input.last().distance < last->distance)
+        appendSlopeEndpoint(input, *last);
     const auto slopes = slopeChart(input, firstTime.toMSecsSinceEpoch(),
                                    firstTime.msecsTo(lastTime));
     if (!slopes.isEmpty())
