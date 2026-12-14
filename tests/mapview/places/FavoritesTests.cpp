@@ -332,16 +332,7 @@ void MapViewTest::exportsFavoritesFromPhone()
                            Qt::Key_Period, Qt::Key_G, Qt::Key_P, Qt::Key_X})
         QTest::keyClick(dialogWindow, key);
     QCOMPARE(fileName()->property("text").toString(), QStringLiteral("export.gpx"));
-    const auto findSave = [](auto &search, QQuickItem *item) -> QQuickItem * {
-        if (item->isVisible() && item->property("text") == QStringLiteral("Save"))
-            return item;
-        for (auto *child : item->childItems()) {
-            if (auto *button = search(search, child))
-                return button;
-        }
-        return nullptr;
-    };
-    auto *save = findSave(findSave, dialogWindow->contentItem());
+    auto *save = visibleItemWithText(dialogWindow, QStringLiteral("Save"));
     QVERIFY(save);
     QTRY_VERIFY(save->isEnabled());
     saveScreenshot(dialogWindow, QStringLiteral("phone-favorites-save-dialog.png"));
