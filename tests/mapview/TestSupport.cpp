@@ -138,6 +138,19 @@ QQuickItem *visibleItemWithTextInVisibleWindows(const QString &text)
     return nullptr;
 }
 
+QQuickItem *fileNameTextField(PickerWindows scope)
+{
+    for (auto *topLevel : QGuiApplication::topLevelWindows()) {
+        if (auto *window = qobject_cast<QQuickWindow *>(topLevel);
+            window && (scope == PickerWindows::All || window->isVisible())) {
+            if (auto *item = sceneItem(window->contentItem(), QStringLiteral("fileNameTextField"));
+                item && item->isVisible())
+                return item;
+        }
+    }
+    return nullptr;
+}
+
 QPoint sceneCenter(const QQuickItem *item)
 {
     return item->mapToScene({item->width() / 2, item->height() / 2}).toPoint();

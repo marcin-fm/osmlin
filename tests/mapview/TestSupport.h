@@ -51,6 +51,8 @@ QUrl testMap();
 QQuickItem *sceneItem(QQuickItem *item, const QString &name);
 QQuickItem *visibleItemWithText(QQuickWindow *window, const QString &text);
 QQuickItem *visibleItemWithTextInVisibleWindows(const QString &text);
+enum class PickerWindows { All, Visible };
+QQuickItem *fileNameTextField(PickerWindows scope);
 QPoint sceneCenter(const QQuickItem *item);
 void revealControl(QQuickItem *item);
 void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,

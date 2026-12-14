@@ -311,16 +311,7 @@ void MapViewTest::exportsFavoritesFromPhone()
     QVERIFY(picker->setProperty("options", dontUseNativeDialog));
     QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    const auto fileName = [] {
-        for (auto *topLevel : QGuiApplication::topLevelWindows()) {
-            if (auto *quick = qobject_cast<QQuickWindow *>(topLevel)) {
-                if (auto *field = sceneItem(quick->contentItem(), QStringLiteral("fileNameTextField"));
-                    field && field->isVisible())
-                    return field;
-            }
-        }
-        return static_cast<QQuickItem *>(nullptr);
-    };
+    const auto fileName = [] { return fileNameTextField(PickerWindows::All); };
     QTRY_VERIFY(fileName());
     auto *dialogWindow = fileName()->window();
     dialogWindow->requestActivate();
