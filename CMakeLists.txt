@@ -244,6 +244,7 @@ set(osmlin_qml_files
     qml/imagery/PanoramaxPictureDialog.qml
     qml/map/ConfigureMapPage.qml
     qml/map/ContrastSwitchDelegate.qml
+    qml/map/MapHudButton.qml
     qml/map/MapLanguageDialog.qml
     qml/map/MapRenderAttributesDialog.qml
     qml/map/PlacePanel.qml

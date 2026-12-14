@@ -3046,84 +3046,6 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    component MapHudButton: QQC.ToolButton {
-        id: hudButton
-        property bool opaqueSurface: false
-        property int zoomStep: 0
-        property bool locationGlyph: false
-        readonly property color ink: map.nightColors ? "#cccccc" : "#727272"
-        Layout.preferredWidth: 48
-        Layout.preferredHeight: 48
-        implicitWidth: 48
-        implicitHeight: 48
-        focusPolicy: Qt.StrongFocus
-        background: Rectangle {
-            radius: width / 2
-            color: hudButton.down ? (map.nightColors ? "#80aaaaaa" : "#e5e5e5")
-                               : map.nightColors
-                                 ? Qt.rgba(0, 0, 0, hudButton.opaqueSurface ? 1 : 0.5)
-                                 : Qt.rgba(1, 1, 1, hudButton.opaqueSurface ? 1 : 0.5)
-            border.width: hudButton.visualFocus || map.nightColors ? 1 : 0
-            border.color: hudButton.visualFocus ? Kirigami.Theme.highlightColor : "#80ffffff"
-        }
-        contentItem: Item {
-            QQC.Label {
-                anchors.fill: parent
-                visible: hudButton.zoomStep === 0 && !hudButton.locationGlyph
-                text: hudButton.text
-                color: hudButton.ink
-                font.pixelSize: 18
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                visible: hudButton.zoomStep !== 0
-                width: 20
-                height: 2
-                color: hudButton.ink
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                visible: hudButton.zoomStep > 0
-                width: 2
-                height: 20
-                color: hudButton.ink
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                visible: hudButton.locationGlyph
-                width: 16
-                height: 16
-                radius: 8
-                color: "transparent"
-                border.width: 2
-                border.color: hudButton.ink
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                visible: hudButton.locationGlyph
-                width: 4
-                height: 4
-                radius: 2
-                color: hudButton.ink
-            }
-            Rectangle {
-                objectName: "locationFollowingIndicator"
-                visible: hudButton.locationGlyph && hudButton.checked
-                width: 8
-                height: 8
-                radius: 4
-                anchors.right: parent.right
-                anchors.top: parent.top
-                color: Kirigami.Theme.highlightColor
-                border.width: 1
-                border.color: map.nightColors ? "white" : "black"
-            }
-        }
-    }
-
     Component {
         id: routePlacesPage
         RoutePlacesPage {
@@ -4243,6 +4165,7 @@ Kirigami.ApplicationWindow {
                      && !placePanel.detailsExpanded
             z: 40
             MapHudButton {
+                nightColors: map.nightColors
                 objectName: "compactConfigureMap"
                 Accessible.name: qsTr("Configure map")
                 onClicked: configureMapAction.trigger()
@@ -4253,6 +4176,7 @@ Kirigami.ApplicationWindow {
                 }
             }
             MapHudButton {
+                nightColors: map.nightColors
                 objectName: "compactAction-searchAction"
                 Accessible.name: qsTr("Search")
                 onClicked: searchAction.trigger()
@@ -5000,6 +4924,7 @@ Kirigami.ApplicationWindow {
                         visible: !placePanel.visible || (root.navigationInfo?.enabled ?? false)
                         spacing: 16
                         MapHudButton {
+                            nightColors: map.nightColors
                             objectName: "mapTilt"
                             visible: !placePanel.visible
                             text: map.elevation === 90 ? "3D" : "2D"
@@ -5007,6 +4932,7 @@ Kirigami.ApplicationWindow {
                             onClicked: map.toggleTilt()
                         }
                         MapHudButton {
+                            nightColors: map.nightColors
                             objectName: "myLocation"
                             visible: root.location !== null
                             opaqueSurface: true
@@ -5025,12 +4951,14 @@ Kirigami.ApplicationWindow {
                     ColumnLayout {
                         spacing: 16
                         MapHudButton {
+                            nightColors: map.nightColors
                             objectName: "mapZoomIn"
                             zoomStep: 1
                             Accessible.name: qsTr("Zoom in")
                             onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), 1)
                         }
                         MapHudButton {
+                            nightColors: map.nightColors
                             objectName: "mapZoomOut"
                             zoomStep: -1
                             Accessible.name: qsTr("Zoom out")
