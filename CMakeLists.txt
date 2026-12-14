@@ -93,6 +93,7 @@ set(osmlin_shared_sources
     src/backup/OsfArchive.cpp
     src/backup/OsfArchive.h
     src/plugins/PluginPackages.cpp
+    src/plugins/PluginFeedMapping.cpp
     src/plugins/PluginPackages.h
     src/media/MediaNotes.cpp
     src/media/MediaNotes.h
@@ -496,6 +497,12 @@ if(BUILD_TESTING)
         tests/map/AndroidGeomagneticFieldTest.cpp src/map/AndroidGeomagneticField.cpp)
     add_test(NAME geomagnetic-model COMMAND osmlin-geomagnetic-test)
     find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(osmlin-plugin-feed-test tests/plugins/PluginFeedMappingTest.cpp
+        src/plugins/PluginFeedMapping.cpp)
+    target_include_directories(osmlin-plugin-feed-test PRIVATE src)
+    target_link_libraries(osmlin-plugin-feed-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME plugin-feed-mapping COMMAND osmlin-plugin-feed-test)
+    set_tests_properties(plugin-feed-mapping PROPERTIES LABELS "unit;feature:plugins;qt-test")
     add_executable(osmlin-launch-file-test tests/desktop/LaunchFileTest.cpp src/desktop/LaunchFile.h)
     target_include_directories(osmlin-launch-file-test PRIVATE src)
     target_link_libraries(osmlin-launch-file-test PRIVATE Qt6::Core Qt6::Test)

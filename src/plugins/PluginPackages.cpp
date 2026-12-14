@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "PluginPackages.h"
+#include "PluginFeedMapping.h"
 #include "PluginFeedNumber.h"
 #include "search/MapSearch.h"
 
@@ -36,7 +37,6 @@ constexpr qint64 maxPackageBytes = 1024 * 1024 * 1024;
 constexpr qsizetype maxPlugins = 64;
 constexpr qsizetype maxPluginStyleBytes = 24 * 1024 * 1024;
 constexpr qsizetype maxFeedBytes = 2 * 1024 * 1024;
-constexpr qsizetype maxFeedItems = 4096;
 const auto enabledStylesKey = QStringLiteral("plugins/customRendering");
 
 QString localized(const QJsonValue &value)
@@ -114,55 +114,6 @@ bool isWebUrl(const QUrl &url)
 {
     return url.isValid() && !url.host().isEmpty() && url.userInfo().isEmpty()
         && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"));
-}
-
-QUrl downloadFeedUrl(const QJsonObject &feed)
-{
-    const QUrl url(feed.value(QStringLiteral("url")).toString(), QUrl::StrictMode);
-    if (!isWebUrl(url) || feed.value(QStringLiteral("format")).toString().compare(u"json", Qt::CaseInsensitive) != 0
-        || feed.value(QStringLiteral("items-path")).toString().isEmpty()
-        || feed.value(QStringLiteral("mapping")).toObject().isEmpty())
-        return {};
-    return url;
-}
-
-bool validFeedMapping(const QJsonValue &mapping, int depth = 0)
-{
-    if (depth > 8)
-        return false;
-    if (mapping.isObject()) {
-        const auto fields = mapping.toObject();
-        return std::all_of(fields.begin(), fields.end(),
-                           [depth](const auto &field) { return validFeedMapping(field, depth + 1); });
-    }
-    if (mapping.isArray()) {
-        const auto values = mapping.toArray();
-        return std::all_of(values.begin(), values.end(),
-                           [depth](const auto &value) { return validFeedMapping(value, depth + 1); });
-    }
-    return true;
-}
-
-QJsonValue mapFeedValue(const QJsonValue &mapping, const QJsonObject &item)
-{
-    if (mapping.isString()) {
-        const auto key = mapping.toString();
-        return item.value(key.mid(key.indexOf(u'@') + 1));
-    }
-    if (mapping.isObject()) {
-        const auto fields = mapping.toObject();
-        QJsonObject result;
-        for (auto it = fields.begin(); it != fields.end(); ++it)
-            result.insert(it.key(), mapFeedValue(it.value(), item));
-        return result;
-    }
-    if (mapping.isArray()) {
-        QJsonArray result;
-        for (const auto &value : mapping.toArray())
-            result.append(mapFeedValue(value, item));
-        return result;
-    }
-    return mapping;
 }
 
 std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &owner, const QString &sourceName,
@@ -628,7 +579,7 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
             const bool hasFeeds = std::any_of(regions.cbegin(), regions.cend(), [](const QJsonValue &region) {
                 const auto object = region.toObject();
                 return !object.value(QStringLiteral("dynamic-items")).isArray()
-                    && !downloadFeedUrl(object.value(QStringLiteral("items-url")).toObject()).isEmpty();
+                    && !PluginFeedMapping::downloadUrl(object.value(QStringLiteral("items-url")).toObject()).isEmpty();
             });
             if (!m_downloads || !imported || (imported->entries.isEmpty() && !hasFeeds)) {
                 error = tr("This plugin contains unsupported offline map downloads.");
@@ -861,7 +812,7 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
     for (qsizetype index = 0; index < plugin.downloadRegions.size(); ++index) {
         const auto region = plugin.downloadRegions.at(index).toObject();
         const auto feed = region.value(QStringLiteral("items-url")).toObject();
-        const auto url = downloadFeedUrl(feed);
+        const auto url = PluginFeedMapping::downloadUrl(feed);
         const auto feedKey = plugin.id + u'/' + QString::number(index);
         const auto pending = m_downloadFeeds.values(plugin.id);
         const bool inFlight = std::any_of(pending.cbegin(), pending.cend(), [&feedKey](QNetworkReply *reply) {
@@ -893,25 +844,10 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
                 failed();
                 return;
             }
-            const auto document = QJsonDocument::fromJson(reply->readAll());
-            const auto items = document.object().value(feed.value(QStringLiteral("items-path")).toString());
-            if (!items.isArray() || items.toArray().size() > maxFeedItems) {
+            const auto mapped = PluginFeedMapping::decode(reply->readAll(), feed);
+            if (!mapped) {
                 failed();
                 return;
-            }
-
-            const auto mapping = feed.value(QStringLiteral("mapping"));
-            if (!validFeedMapping(mapping)) {
-                failed();
-                return;
-            }
-            QJsonArray mapped;
-            for (const auto &item : items.toArray()) {
-                if (!item.isObject()) {
-                    failed();
-                    return;
-                }
-                mapped.append(mapFeedValue(mapping, item.toObject()));
             }
             for (auto &package : m_packages) {
                 for (auto &active : package.plugins) {
@@ -919,7 +855,7 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
                         continue;
                     auto regions = active.activeDownloadRegions;
                     auto target = regions.at(index).toObject();
-                    target.insert(QStringLiteral("dynamic-items"), mapped);
+                    target.insert(QStringLiteral("dynamic-items"), *mapped);
                     regions.replace(index, target);
                     if (auto catalog = readDownloadRegions(owner, active.name, regions)) {
                         active.activeDownloadRegions = std::move(regions);
