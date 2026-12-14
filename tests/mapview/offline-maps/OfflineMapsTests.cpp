@@ -780,7 +780,7 @@ void OfflineMapsTest::togglesDownloadedMapBoundariesWithTouch()
     const auto withoutBoundaries = mapImage(window);
     QVERIFY(!withoutBoundaries.isNull());
     map->setShowDownloadedRegions(true);
-    QTRY_VERIFY(mapImage(window) != withoutBoundaries);
+    QTRY_VERIFY(!changedMapImage(window, {withoutBoundaries}).isNull());
     saveScreenshot(window, QStringLiteral("phone-downloaded-map-boundaries.png"));
 
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
