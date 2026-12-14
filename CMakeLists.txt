@@ -889,7 +889,9 @@ if(BUILD_TESTING)
         tests/mapview/widgets/DeviceWidgetTests.cpp
         tests/mapview/location/SatelliteStatusTests.cpp
         tests/mapview/weather/WeatherTest.h
+        tests/mapview/weather/WeatherTestSupport.h
         tests/mapview/weather/WeatherTests.cpp
+        tests/mapview/weather/WeatherTouchTests.cpp
         ${osmlin_shared_headers}
         $<TARGET_OBJECTS:osmlin-shared-objects>
     )

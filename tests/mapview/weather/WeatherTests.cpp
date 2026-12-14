@@ -1,7 +1,9 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "WeatherTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "mapview/weather/WeatherTestSupport.h"
 #include "map/MapView.h"
 #include "weather/WeatherForecast.h"
 #include "settings/ApplicationProfiles.h"
@@ -127,12 +129,6 @@ public:
     mutable std::atomic_int calls{0};
 };
 
-QColor changedMapPixel(QQuickWindow *window, const QColor &plain = {}, const QColor &previous = {})
-{
-    const auto image = mapImage(window);
-    const auto pixel = image.isNull() ? QColor() : image.pixelColor(image.width() / 2, image.height() / 2);
-    return pixel == plain || pixel == previous ? QColor() : pixel;
-}
 }
 
 void WeatherTest::importedWeatherContourNetworkBoundary()
@@ -837,7 +833,7 @@ void WeatherTest::downloadsWeatherWithTouch()
     map->restoreMaps({testMap()}, riga, 7);
     QTRY_VERIFY(map->mapAvailable() && QLineF(map->center(), riga).length() < 0.00005);
     QColor plain;
-    QTRY_VERIFY((plain = changedMapPixel(window)).isValid());
+    QTRY_VERIFY((plain = WeatherTestSupport::changedMapPixel(window)).isValid());
     auto *action = window->findChild<QObject *>(QStringLiteral("weatherAction"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("weatherForecastDialog"));
     QVERIFY(action && dialog && QMetaObject::invokeMethod(action, "trigger"));
@@ -846,31 +842,29 @@ void WeatherTest::downloadsWeatherWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
-        QVERIFY2(item && item->isVisible() && item->isEnabled(), name);
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+        return item && item->isVisible() && item->isEnabled()
+            && CheckedTouch::tapControl(window, touch, item);
     };
     auto *sourceSheet = window->findChild<QObject *>(QStringLiteral("weatherSourceSheet"));
     QVERIFY(sourceSheet);
-    tap("openWeatherSource");
+    QVERIFY(tap("openWeatherSource"));
     QTRY_VERIFY(sourceSheet->property("opened").toBool());
     waitForLayers(window);
-    tap("selectWeatherSource-ECMWF");
+    QVERIFY(tap("selectWeatherSource-ECMWF"));
     QTRY_VERIFY(!sourceSheet->property("visible").toBool());
     QVERIFY(forecast.ecmwfSelected());
     waitForLayers(window);
-    tap("openWeatherSource");
+    QVERIFY(tap("openWeatherSource"));
     QTRY_VERIFY(sourceSheet->property("opened").toBool());
     waitForLayers(window);
-    tap("cancelWeatherSource");
+    QVERIFY(tap("cancelWeatherSource"));
     QTRY_VERIFY(!sourceSheet->property("visible").toBool());
     QVERIFY(forecast.ecmwfSelected());
     waitForLayers(window);
-    tap("openWeatherSource");
+    QVERIFY(tap("openWeatherSource"));
     QTRY_VERIFY(sourceSheet->property("opened").toBool());
     waitForLayers(window);
-    tap("selectWeatherSource-GFS");
+    QVERIFY(tap("selectWeatherSource-GFS"));
     QTRY_VERIFY(!sourceSheet->property("visible").toBool());
     QVERIFY(!forecast.ecmwfSelected());
     waitForLayers(window);
@@ -885,7 +879,7 @@ void WeatherTest::downloadsWeatherWithTouch()
     auto *button = sceneItem(window->contentItem(), QStringLiteral("downloadRegionalWeatherForecast"));
     QVERIFY(button && button->isVisible());
     QCOMPARE(button->property("text").toString(), QStringLiteral("Download for Country"));
-    tap("downloadRegionalWeatherForecast");
+    QVERIFY(tap("downloadRegionalWeatherForecast"));
     QTRY_COMPARE(forecast.times().size(), 2);
     QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
     QTRY_VERIFY(!error->property("visible").toBool());
@@ -925,7 +919,7 @@ void WeatherTest::downloadsWeatherWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     waitForLayers(window);
-    QTRY_VERIFY_WITH_TIMEOUT(changedMapPixel(window, plain).isValid(), 12000);
+    QTRY_VERIFY_WITH_TIMEOUT(WeatherTestSupport::changedMapPixel(window, plain).isValid(), 12000);
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -1559,123 +1553,4 @@ void WeatherTest::weatherOpacityIsProfileScoped()
     QCOMPARE(weather.opacity(), .8f);
     weather.setBand(WeatherForecast::Precipitation);
     QCOMPARE(weather.opacity(), .42f);
-}
-
-void WeatherTest::showsOfflineWeatherWithTouch()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
-    WeatherForecast weather(settings);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("weather"), QVariant::fromValue(&weather)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 7);
-    QTRY_VERIFY(map->mapAvailable());
-    QTest::qWait(400);
-
-    const auto open = window->findChild<QObject *>(QStringLiteral("weatherAction"));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("weatherForecastDialog"));
-    QVERIFY(open && dialog);
-    const auto openDialog = [&] {
-        QVERIFY(QMetaObject::invokeMethod(open, "trigger"));
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        waitForLayers(window);
-    };
-    const auto closeDialog = [&] {
-        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        waitForLayers(window);
-    };
-    QColor plain;
-    QTRY_VERIFY((plain = changedMapPixel(window)).isValid());
-    openDialog();
-    QVariant loaded;
-    const QUrl source = QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
-    QVERIFY(QMetaObject::invokeMethod(dialog, "useForecast", Q_RETURN_ARG(QVariant, loaded),
-                                      Q_ARG(QVariant, QVariant::fromValue(source))));
-    QVERIFY(loaded.toBool());
-    QTRY_VERIFY(!weather.busy());
-    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
-    waitForLayers(window);
-    auto *stale = sceneItem(window->contentItem(), QStringLiteral("staleWeatherForecast"));
-    QVERIFY(stale && stale->isVisible());
-    saveScreenshot(window, QStringLiteral("phone-weather-controls.png"));
-    closeDialog();
-    QTRY_VERIFY_WITH_TIMEOUT(changedMapPixel(window, plain).isValid(), 12000);
-    QTest::qWait(300);
-    QColor first;
-    QTRY_VERIFY((first = changedMapPixel(window, plain)).isValid());
-    saveScreenshot(window, QStringLiteral("phone-weather-temperature.png"));
-
-    openDialog();
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
-        QVERIFY2(item && item->isVisible(), name);
-        revealControl(item);
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap("weatherUnit");
-    auto *unit = sceneItem(window->contentItem(), QStringLiteral("weatherUnit"));
-    QVERIFY(unit);
-    QTRY_VERIFY(unit->property("popup").value<QObject *>()->property("visible").toBool());
-    QTest::keyClick(window, Qt::Key_End);
-    QTest::keyClick(window, Qt::Key_Return);
-    QTRY_COMPARE(weather.unitChoice(WeatherForecast::Temperature), QStringLiteral("°F"));
-    tap("nextForecastTime");
-    QTRY_COMPARE(weather.selectedTime(), 1);
-    closeDialog();
-    QTRY_VERIFY_WITH_TIMEOUT(changedMapPixel(window, plain, first).isValid(), 12000);
-
-    openDialog();
-    tap("weatherBand");
-    auto *band = sceneItem(window->contentItem(), QStringLiteral("weatherBand"));
-    QVERIFY(band);
-    QTRY_VERIFY(band->property("popup").value<QObject *>()->property("visible").toBool());
-    QTest::keyClick(window, Qt::Key_Home);
-    QTest::keyClick(window, Qt::Key_Return);
-    QTRY_COMPARE(weather.band(), WeatherForecast::Off);
-    closeDialog();
-    QTRY_COMPARE(changedMapPixel(window), plain);
-
-    openDialog();
-    tap("weatherContourBand");
-    auto *contours = sceneItem(window->contentItem(), QStringLiteral("weatherContourBand"));
-    QVERIFY(contours);
-    auto *contourPopup = contours->property("popup").value<QObject *>();
-    QVERIFY(contourPopup);
-    QTRY_VERIFY(contourPopup->property("visible").toBool());
-    auto *off = sceneItem(window->contentItem(), QStringLiteral("weatherContourOption-0"));
-    QVERIFY(off && off->property("checked").toBool());
-    saveScreenshot(window, QStringLiteral("phone-weather-contour-menu.png"));
-    tap("weatherContourOption-2");
-    QTRY_COMPARE(weather.contourBand(), WeatherForecast::Temperature);
-    QTRY_VERIFY(!contourPopup->property("visible").toBool());
-    QCOMPARE(weather.layer().band, WeatherForecast::Off);
-    QCOMPARE(weather.layer().contourUnit, QStringLiteral("°F"));
-    QVERIFY(weather.layer().resources);
-    auto *transparency = sceneItem(window->contentItem(), QStringLiteral("weatherContourTransparency"));
-    QVERIFY(transparency && transparency->isVisible());
-    QCOMPARE(transparency->property("value").toInt(), 50);
-    revealControl(transparency);
-    transparency->forceActiveFocus();
-    QTRY_VERIFY(transparency->hasActiveFocus());
-    QTest::keyClick(window, Qt::Key_Right);
-    QTRY_COMPARE(transparency->property("value").toInt(), 51);
-    QVERIFY(qAbs(weather.contourOpacity() - 0.49f) < 0.001f);
-    saveScreenshot(window, QStringLiteral("phone-weather-contour-controls.png"));
-    closeDialog();
-    QTRY_VERIFY_WITH_TIMEOUT(!weather.layer().resources->getBandSettings()
-                                  .value(WeatherForecast::Temperature)->contourLevels.isEmpty(), 12000);
-    weather.setContourBand(WeatherForecast::Off);
-    QTRY_VERIFY(!weather.layer().resources);
 }
