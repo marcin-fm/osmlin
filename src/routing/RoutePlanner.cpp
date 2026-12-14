@@ -4,6 +4,7 @@
 #include "RoutePlanner.h"
 #include "desktop/GeoLink.h"
 #include "RouteProjection.h"
+#include "ordering/RouteStopOrder.h"
 
 #include "tracks/Tracks.h"
 
@@ -21,7 +22,6 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include <type_traits>
 #include <utility>
@@ -81,12 +81,6 @@ QString speakableExit(QString ref)
         if (ref.at(i).isLetter() && ref.at(i - 1).isDigit())
             ref.insert(i, u' ');
     return ref;
-}
-
-double stopDistance(const QGeoCoordinate &from, const QGeoCoordinate &to)
-{
-    return std::nearbyint(OsmAnd::Utilities::distance(
-        from.longitude(), from.latitude(), to.longitude(), to.latitude()));
 }
 
 bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionInfo &fix)
@@ -3977,119 +3971,13 @@ void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
     if (m_guiding || m_guidancePaused || followingTrack() || publicTransport() || !m_destinationSet || stops.size() < 2)
         return;
 
-    // SortTargetPointsTask uses straight-line costs with fixed endpoints. Improve the
-    // existing order with segment reversals, keeping equal-cost stops in their current order.
-    QList<QGeoCoordinate> path;
-    path.reserve(stops.size() + 2);
     const QPointF fallbackStart = m_editingStops ? m_draftStart.value_or(stops.first())
         : m_state == PickStart ? stops.first() : m_start;
-    path.append(currentLocation.isValid()
-                    ? currentLocation
-                    : QGeoCoordinate(fallbackStart.y(), fallbackStart.x()));
-    for (const auto &stop : std::as_const(stops))
-        path.append(QGeoCoordinate(stop.y(), stop.x()));
     const QPointF end = m_editingStops ? m_draftEnd : m_end;
-    path.append(QGeoCoordinate(end.y(), end.x()));
-
-    // For ordinary itineraries solve the fixed-endpoint path exactly. A 2-opt
-    // reversal alone can be trapped in a local minimum even with five stops.
-    // Keep the existing order on ties, as with the fallback below.
-    const int count = stops.size();
-    if (count <= 12) {
-        const int states = 1 << count;
-        const double infinity = std::numeric_limits<double>::infinity();
-        QVector<double> distances(path.size() * path.size());
-        for (int i = 0; i < path.size(); ++i)
-            for (int j = 0; j < path.size(); ++j)
-                distances[i * path.size() + j] = stopDistance(path.at(i), path.at(j));
-        const auto distance = [&distances, &path](int i, int j) {
-            return distances[i * path.size() + j];
-        };
-        QVector<double> costs(states * count, infinity);
-        QVector<int> previous(states * count, -1);
-        for (int i = 0; i < count; ++i)
-            costs[(1 << i) * count + i] = distance(0, i + 1);
-        for (int mask = 1; mask < states; ++mask) {
-            for (int last = 0; last < count; ++last) {
-                if (!(mask & (1 << last)))
-                    continue;
-                const int rest = mask ^ (1 << last);
-                if (!rest)
-                    continue;
-                for (int prior = 0; prior < count; ++prior) {
-                    if (!(rest & (1 << prior)))
-                        continue;
-                    const double candidate = costs[rest * count + prior]
-                        + distance(prior + 1, last + 1);
-                    const int index = mask * count + last;
-                    if (candidate < costs[index]) {
-                        costs[index] = candidate;
-                        previous[index] = prior;
-                    }
-                }
-            }
-        }
-        double existing = 0;
-        for (int i = 0; i + 1 < path.size(); ++i)
-            existing += distance(i, i + 1);
-        double best = existing;
-        int last = -1;
-        for (int i = 0; i < count; ++i) {
-            const double candidate = costs[(states - 1) * count + i]
-                + distance(i + 1, count + 1);
-            if (candidate < best) {
-                best = candidate;
-                last = i;
-            }
-        }
-        if (last == -1)
-            return;
-        QList<QPointF> sorted(count, QPointF());
-        int mask = states - 1;
-        for (int i = count - 1; i >= 0; --i) {
-            sorted[i] = stops.at(last);
-            const int prior = previous[mask * count + last];
-            mask ^= 1 << last;
-            last = prior;
-        }
-        stops = std::move(sorted);
-        if (m_editingStops)
-            emit draftStopsChanged();
-        else {
-            emit stopsChanged();
-            if (m_state != PickStart && m_state != PickDestination)
-                calculate();
-        }
+    const auto resolvedStart = currentLocation.isValid()
+        ? currentLocation : QGeoCoordinate(fallbackStart.y(), fallbackStart.x());
+    if (!RouteStopOrder::improve(stops, resolvedStart, end))
         return;
-    }
-
-    constexpr int maxPasses = 8;
-    constexpr qsizetype maxSpan = 64;
-    bool changed = false;
-    for (int pass = 0; pass < maxPasses; ++pass) {
-        bool improved = false;
-        for (qsizetype first = 1; first < path.size() - 2; ++first) {
-            const auto &before = path.at(first - 1);
-            for (qsizetype last = first + 1; last < std::min(first + maxSpan, path.size() - 1); ++last) {
-                const auto &a = path.at(first);
-                const auto &b = path.at(last);
-                const auto &after = path.at(last + 1);
-                const auto original = stopDistance(before, a) + stopDistance(b, after);
-                const auto reversed = stopDistance(before, b) + stopDistance(a, after);
-                if (reversed < original) {
-                    std::reverse(path.begin() + first, path.begin() + last + 1);
-                    improved = true;
-                }
-            }
-        }
-        if (!improved)
-            break;
-        changed = true;
-    }
-    if (!changed)
-        return;
-    for (qsizetype i = 0; i < stops.size(); ++i)
-        stops[i] = {path.at(i + 1).longitude(), path.at(i + 1).latitude()};
     if (m_editingStops) {
         emit draftStopsChanged();
         return;
