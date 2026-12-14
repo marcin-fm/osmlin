@@ -1910,11 +1910,14 @@ void RoutePlanner::setSettings(QSettings &settings)
         }
     }
     settings.endGroup();
+    const auto readNavigationFlags = [&](const QString &group, auto &flags) {
+        settings.beginGroup(QStringLiteral("navigation/") + group);
+        for (const auto &profile : settings.childKeys())
+            flags.insert(profile, settings.value(profile).toBool());
+        settings.endGroup();
+    };
     m_voiceMuted.clear();
-    settings.beginGroup(QStringLiteral("navigation/voiceMute"));
-    for (const auto &profile : settings.childKeys())
-        m_voiceMuted.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("voiceMute"), m_voiceMuted);
     m_voiceProviders.clear();
     settings.beginGroup(QStringLiteral("navigation/voiceProvider"));
     for (const auto &profile : settings.childKeys()) {
@@ -1924,20 +1927,11 @@ void RoutePlanner::setSettings(QSettings &settings)
     }
     settings.endGroup();
     m_speakStreetNames.clear();
-    settings.beginGroup(QStringLiteral("navigation/speakStreetNames"));
-    for (const auto &profile : settings.childKeys())
-        m_speakStreetNames.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("speakStreetNames"), m_speakStreetNames);
     m_speakExitNumbers.clear();
-    settings.beginGroup(QStringLiteral("navigation/speakExitNumbers"));
-    for (const auto &profile : settings.childKeys())
-        m_speakExitNumbers.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("speakExitNumbers"), m_speakExitNumbers);
     m_turnByTurnDirections.clear();
-    settings.beginGroup(QStringLiteral("navigation/turnByTurnDirections"));
-    for (const auto &profile : settings.childKeys())
-        m_turnByTurnDirections.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("turnByTurnDirections"), m_turnByTurnDirections);
     m_keepInforming.clear();
     settings.beginGroup(QStringLiteral("navigation/keepInforming"));
     for (const auto &profile : settings.childKeys()) {
@@ -1949,10 +1943,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     settings.endGroup();
     m_spokenWarnings.clear();
     m_speakGpsStatus.clear();
-    settings.beginGroup(QStringLiteral("navigation/speakGpsStatus"));
-    for (const auto &profile : settings.childKeys())
-        m_speakGpsStatus.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("speakGpsStatus"), m_speakGpsStatus);
     m_speedLimitTolerances.clear();
     settings.beginGroup(QStringLiteral("navigation/speedLimitTolerance"));
     for (const auto &profile : settings.childKeys()) {
@@ -1973,21 +1964,12 @@ void RoutePlanner::setSettings(QSettings &settings)
         m_spokenWarnings.insert(profile, roadWarnings | (settings.value(profile).toInt() & routeEventWarnings));
     }
     settings.endGroup();
-    settings.beginGroup(QStringLiteral("navigation/showArrivalTime"));
-    for (const auto &profile : settings.childKeys())
-        m_showArrivalTime.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("showArrivalTime"), m_showArrivalTime);
     m_showIntermediateArrivalTime.clear();
-    settings.beginGroup(QStringLiteral("navigation/showIntermediateArrivalTime"));
-    for (const auto &profile : settings.childKeys())
-        m_showIntermediateArrivalTime.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("showIntermediateArrivalTime"), m_showIntermediateArrivalTime);
     m_arrivalDistances.clear();
     m_snapToRoad.clear();
-    settings.beginGroup(QStringLiteral("navigation/snapToRoad"));
-    for (const auto &profile : settings.childKeys())
-        m_snapToRoad.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("snapToRoad"), m_snapToRoad);
     settings.beginGroup(QStringLiteral("navigation/arrivalDistance"));
     for (const auto &profile : settings.childKeys()) {
         bool valid = false;
@@ -1997,10 +1979,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     }
     settings.endGroup();
     m_alwaysShowSpeedLimit.clear();
-    settings.beginGroup(QStringLiteral("navigation/alwaysShowSpeedLimit"));
-    for (const auto &profile : settings.childKeys())
-        m_alwaysShowSpeedLimit.insert(profile, settings.value(profile).toBool());
-    settings.endGroup();
+    readNavigationFlags(QStringLiteral("alwaysShowSpeedLimit"), m_alwaysShowSpeedLimit);
     m_autoZoomScales.clear();
     settings.beginGroup(QStringLiteral("navigation/autoZoom"));
     for (const auto &profile : settings.childKeys()) {
