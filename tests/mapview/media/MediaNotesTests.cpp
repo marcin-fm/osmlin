@@ -987,42 +987,41 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     saveScreenshot(window, QStringLiteral("phone-media-audio-autoplay.png"));
     QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
-    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
-    const auto copyDuration = [&]() {
-        QTRY_VERIFY(item("mediaNoteDuration") && item("mediaNoteDuration")->isVisible());
-        auto *detail = item("mediaNoteDuration");
-        revealControl(detail);
-        const auto value = detail->property("detailValue").toString();
-        QVERIFY(!value.isEmpty());
-        QGuiApplication::clipboard()->clear();
-        const auto point = sceneCenter(detail);
+    const auto longPress = [&](const QPoint &point) {
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
         QTest::touchEvent(window, touch).release(0, point, window);
-        QTRY_COMPARE(QGuiApplication::clipboard()->text(), value);
+    };
+    const auto copyDuration = [&](const QString &expected) {
+        QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+        QTRY_VERIFY(item("mediaNoteDuration") && item("mediaNoteDuration")->isVisible());
+        auto *detail = item("mediaNoteDuration");
+        revealControl(detail);
+        QTRY_COMPARE(detail->property("detailValue").toString(), expected);
+        QGuiApplication::clipboard()->clear();
+        longPress(sceneCenter(detail));
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
         QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     };
-    copyDuration();
-    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("00:30"));
-    auto *diagnosticPlayer = window->findChild<QObject *>(QStringLiteral("mediaNotePlayer"));
-    QVERIFY(diagnosticPlayer);
+    copyDuration(QStringLiteral("00:30"));
+    if (QTest::currentTestFailed())
+        return;
+    auto *player = window->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer"));
+    QVERIFY(player);
     auto *duration = item("mediaNoteDuration");
     const auto stalePoint = sceneCenter(duration);
-    QVERIFY(diagnosticPlayer->setProperty("durationNoteId", QStringLiteral("another-note")));
+    QVERIFY(player->setProperty("durationNoteId", QStringLiteral("another-note")));
     QVERIFY(!duration->isVisible());
     QVERIFY(duration->property("detailValue").toString().isEmpty());
     QGuiApplication::clipboard()->setText(QStringLiteral("unchanged"));
-    QTest::touchEvent(window, touch).press(0, stalePoint, window);
-    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-    QTest::touchEvent(window, touch).release(0, stalePoint, window);
+    longPress(stalePoint);
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unchanged"));
-    QVERIFY(diagnosticPlayer->setProperty("durationNoteId", QStringLiteral("A.wav")));
+    QVERIFY(player->setProperty("durationNoteId", QStringLiteral("A.wav")));
     QTRY_COMPARE(duration->property("detailValue").toString(), QStringLiteral("00:30"));
     bool sawLoading = false;
     bool staleDuringLoading = false;
-    auto *player = qobject_cast<QMediaPlayer *>(diagnosticPlayer);
-    QVERIFY(player);
-    const auto loadingConnection = connect(player, &QMediaPlayer::mediaStatusChanged, window,
+    QObject loadingContext;
+    const auto loadingConnection = connect(player, &QMediaPlayer::mediaStatusChanged, &loadingContext,
         [&](QMediaPlayer::MediaStatus status) {
             if (status == QMediaPlayer::LoadingMedia) {
                 sawLoading = true;
@@ -1035,10 +1034,9 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(sawLoading);
     QVERIFY(!staleDuringLoading);
     disconnect(loadingConnection);
-    QTRY_COMPARE(item("mediaNoteDuration")->property("detailValue").toString(), QStringLiteral("00:02"));
-    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
-    copyDuration();
-    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("00:02"));
+    copyDuration(QStringLiteral("00:02"));
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-media-duration-copy.png"));
     QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
@@ -1047,6 +1045,8 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
     QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
+    QTRY_COMPARE(player->source(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("avnotes/C.wav"))));
+    QTRY_COMPARE(player->mediaStatus(), QMediaPlayer::InvalidMedia);
     QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
     QVERIFY(!item("mediaNoteDuration")->isVisible());
     QVERIFY(item("mediaNoteDuration")->property("detailValue").toString().isEmpty());
@@ -1061,9 +1061,7 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QGuiApplication::clipboard()->setText(QStringLiteral("unavailable-sentinel"));
     QVERIFY(QMetaObject::invokeMethod(durationTapHandler, "longPressed"));
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
-    QTest::touchEvent(window, touch).press(0, stalePoint, window);
-    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-    QTest::touchEvent(window, touch).release(0, stalePoint, window);
+    longPress(stalePoint);
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
     QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
     QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
