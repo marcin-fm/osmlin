@@ -10,6 +10,7 @@
 #include "routing/RecordedVoice.h"
 #include "settings/ApplicationProfiles.h"
 #include "tracks/TrackStartPointFinder.h"
+#include "mapview/routing/TimedGpxFixture.h"
 
 #include <QByteArray>
 #include <QAccessible>
@@ -375,14 +376,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     // A standalone GPX simulation uses the same location provider without
     // replacing its underlying real fix, and rejects invalid input atomically.
     const auto gpxPath = directory.filePath(QStringLiteral("simulation.gpx"));
-    QFile gpx(gpxPath);
-    QVERIFY(gpx.open(QIODevice::WriteOnly));
-    QVERIFY(gpx.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
-        <trkpt lat="56.9000" lon="24.1500"><time>2020-01-01T00:00:00Z</time></trkpt>
-        <trkpt lat="56.9010" lon="24.1500"><time>2020-01-01T00:00:01Z</time><hdop>7</hdop></trkpt>
-        <trkpt lat="56.9020" lon="24.1500"><time>2020-01-01T00:00:02Z</time></trkpt>
-        </trkseg></trk></gpx>)") > 0);
-    gpx.close();
+    QVERIFY(MapDownloadFixtures::writeFile(gpxPath, TimedGpxFixture::withMiddlePointHdop()));
     QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 9, 0));
     QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 1, 100000));
     QVERIFY(map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 2, 50));
@@ -412,24 +406,24 @@ void MapViewTest::timedGpxSimulationUsesSeed()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QFile gpx(directory.filePath(QStringLiteral("timed.gpx")));
-    QVERIFY(gpx.open(QIODevice::WriteOnly));
-    QVERIFY(gpx.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
-        <trkpt lat="56.9000" lon="24.1500"><time>2020-01-01T00:00:00Z</time></trkpt>
-        <trkpt lat="56.9010" lon="24.1500"><time>2020-01-01T00:00:01Z</time></trkpt>
-        <trkpt lat="56.9020" lon="24.1500"><time>2020-01-01T00:00:02Z</time></trkpt>
-        </trkseg></trk></gpx>)") > 0);
-    gpx.close();
+    const auto gpxPath = directory.filePath(QStringLiteral("timed.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(gpxPath, TimedGpxFixture::withoutMiddlePointHdop()));
     MapLocation location(new TestPositionSource);
     MapView map;
     map.setLocation(&location);
-    QVERIFY(map.startGpxSimulation(QUrl::fromLocalFile(gpx.fileName()), 2, 50));
+    QSignalSpy simulatedFixes(&location, &MapLocation::recordingFix);
+    QVERIFY(simulatedFixes.isValid());
+    QVERIFY(map.startGpxSimulation(QUrl::fromLocalFile(gpxPath), 2, 50));
+    QVERIFY(map.gpxSimulationActive());
     QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.902) < 0.00001);
     QVERIFY(location.fix().hasAttribute(QGeoPositionInfo::GroundSpeed));
     QVERIFY(location.fix().attribute(QGeoPositionInfo::GroundSpeed) > 200);
     QVERIFY(location.fix().hasAttribute(QGeoPositionInfo::Direction));
     QVERIFY(qAbs(location.fix().attribute(QGeoPositionInfo::Direction)) < 0.1);
-    map.stopGpxSimulation();
+    QCOMPARE(simulatedFixes.size(), 1);
+    QCOMPARE(qvariant_cast<QGeoPositionInfo>(simulatedFixes.constFirst().constFirst()), location.fix());
+    QTRY_VERIFY(!map.gpxSimulationActive());
+    QCOMPARE(simulatedFixes.size(), 1);
 }
 
 void MapViewTest::findsSpeedAtMatchedRoadEdge()
