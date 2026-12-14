@@ -2671,174 +2671,28 @@ Kirigami.ApplicationWindow {
     Component {
         id: directionsPage
 
-        Kirigami.ScrollablePage {
-            objectName: "routeDirectionsPage"
-            title: map.routePlanner.publicTransport ? qsTr("Public transport") : qsTr("Directions")
-            header: ColumnLayout {
-                visible: map.routePlanner.publicTransport || map.routePlanner.routeAlternatives.length > 1
-                QQC.ComboBox {
-                    objectName: "transitChoices"
-                    Layout.fillWidth: true
-                    Layout.margins: Kirigami.Units.smallSpacing
-                    visible: map.routePlanner.publicTransport && count > 1
-                    Accessible.name: qsTr("Itinerary")
-                    model: map.routePlanner.transitChoices
-                    textRole: "title"
-                    currentIndex: map.routePlanner.transitIndex
-                    onActivated: map.routePlanner.transitIndex = currentIndex
-                }
-                QQC.ComboBox {
-                    objectName: "routeAlternativeChoices"
-                    Layout.fillWidth: true
-                    Layout.margins: Kirigami.Units.smallSpacing
-                    visible: !map.routePlanner.publicTransport && count > 1
-                    enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
-                    Accessible.name: qsTr("Alternative route")
-                    model: map.routePlanner.routeAlternatives
-                    textRole: "label"
-                    currentIndex: map.routePlanner.routeAlternativeIndex
-                    onActivated: map.routePlanner.routeAlternativeIndex = currentIndex
-                }
-                QQC.Label {
-                    Layout.fillWidth: true
-                    Layout.margins: Kirigami.Units.smallSpacing
-                    wrapMode: Text.Wrap
-                    visible: map.routePlanner.publicTransport
-                    text: map.routePlanner.summary
-                }
-                QQC.Label {
-                    objectName: "transitSingleInterval"
-                    Layout.fillWidth: true
-                    Layout.margins: Kirigami.Units.smallSpacing
-                    wrapMode: Text.Wrap
-                    visible: map.routePlanner.transitChoices.length === 1
-                             && (map.routePlanner.transitChoices[0].intervals ?? "").length > 0
-                    text: visible ? qsTr("Interval: %1").arg(map.routePlanner.transitChoices[0].intervals) : ""
-                }
+        RouteDirectionsPage {
+            planner: map.routePlanner
+            tracksAvailable: root.tracks !== null
+            onElevationRequested: root.pageStack.layers.push(routeElevationPage)
+            onMapRequested: {
+                if (map.routePlanner.publicTransport)
+                    map.showTransitRoute()
+                root.pageStack.layers.pop()
             }
-            actions: [
-                Kirigami.Action {
-                    objectName: "routeElevationAction"
-                    text: qsTr("Elevation")
-                    icon.name: "office-chart-line"
-                    visible: !map.routePlanner.publicTransport
-                             && (map.routePlanner.elevationChart.elevation?.length ?? 0) > 0
-                    onTriggered: root.pageStack.layers.push(routeElevationPage)
-                },
-                Kirigami.Action {
-                    objectName: "routeDirectionsMapAction"
-                    text: map.routePlanner.publicTransport ? qsTr("Show on map") : qsTr("Back to map")
-                    icon.name: "go-previous"
-                    onTriggered: {
-                        if (map.routePlanner.publicTransport)
-                            map.showTransitRoute()
-                        root.pageStack.layers.pop()
-                    }
-                },
-                Kirigami.Action {
-                    objectName: "exportDirectionsAction"
-                    text: qsTr("Save directions as PDF")
-                    icon.name: "application-pdf"
-                    visible: !map.routePlanner.publicTransport
-                    enabled: map.routePlanner.steps.length > 0
-                    onTriggered: directionsExport.open()
-                },
-                Kirigami.Action {
-                    objectName: "saveRouteAction"
-                    text: qsTr("Save as GPX")
-                    icon.name: "document-save"
-                    visible: root.tracks !== null && !map.routePlanner.publicTransport
-                    enabled: map.routePlanner.canSaveTrack
-                    onTriggered: saveRouteDialog.openForName(root.tracks.suggestedRouteName())
-                }
-            ]
-
-            ListView {
-                model: map.routePlanner.publicTransport ? map.routePlanner.transitLegs : map.routePlanner.steps
-                QQC.Label {
-                    anchors.centerIn: parent
-                    width: parent.width - Kirigami.Units.largeSpacing * 2
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    visible: map.routePlanner.publicTransport && map.routePlanner.state !== RoutePlanner.Ready
-                    text: map.routePlanner.state === RoutePlanner.Calculating
-                          ? qsTr("Updating itinerary…")
-                          : map.routePlanner.error || qsTr("Itinerary is no longer available.")
-                }
-                delegate: QQC.ItemDelegate {
-                    id: direction
-                    objectName: "routeDirectionRow-" + index
-                    required property var modelData
-                    required property int index
-                    property bool stopsExpanded: false
-                    width: ListView.view.width
-                    text: modelData.title ?? modelData.instruction
-                    contentItem: ColumnLayout {
-                        QQC.Label {
-                            objectName: "routeDirectionTitle-" + direction.index
-                            Layout.fillWidth: true
-                            text: direction.text
-                            wrapMode: Text.Wrap
-                        }
-                        QQC.Label {
-                            objectName: "routeDirectionDescription-" + direction.index
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            text: direction.modelData.description ?? ""
-                            wrapMode: Text.Wrap
-                            opacity: 0.75
-                        }
-                        QQC.Button {
-                            objectName: "transitBoardingStop-" + direction.index
-                            visible: map.routePlanner.publicTransport && !direction.modelData.walking
-                                     && (direction.modelData.stops?.length ?? 0) > 0
-                            text: visible ? qsTr("Board: %1").arg(direction.modelData.stops[0].name || qsTr("Unnamed stop")) : ""
-                            onClicked: {
-                                map.showPlace(direction.modelData.stops[0].location)
-                                root.pageStack.layers.pop()
-                            }
-                        }
-                        QQC.Button {
-                            objectName: "transitExpandStops-" + direction.index
-                            visible: map.routePlanner.publicTransport && !direction.modelData.walking
-                                     && (direction.modelData.stops?.length ?? 0) > 2
-                            text: direction.stopsExpanded ? qsTr("Hide intermediate stops")
-                                                          : qsTr("Show intermediate stops")
-                            onClicked: direction.stopsExpanded = !direction.stopsExpanded
-                        }
-                        Repeater {
-                            model: direction.stopsExpanded ? direction.modelData.stops.slice(1, -1) : []
-                            delegate: QQC.ItemDelegate {
-                                required property var modelData
-                                required property int index
-                                objectName: "transitIntermediateStop-" + direction.index + "-" + index
-                                Layout.fillWidth: true
-                                text: modelData.name || qsTr("Unnamed stop")
-                                onClicked: {
-                                    map.showPlace(modelData.location)
-                                    root.pageStack.layers.pop()
-                                }
-                            }
-                        }
-                        QQC.Button {
-                            objectName: "transitAlightingStop-" + direction.index
-                            visible: map.routePlanner.publicTransport && !direction.modelData.walking
-                                     && (direction.modelData.stops?.length ?? 0) > 1
-                            text: visible ? qsTr("Exit: %1").arg(direction.modelData.stops[direction.modelData.stops.length - 1].name || qsTr("Unnamed stop")) : ""
-                            onClicked: {
-                                map.showPlace(direction.modelData.stops[direction.modelData.stops.length - 1].location)
-                                root.pageStack.layers.pop()
-                            }
-                        }
-                    }
-                    onClicked: {
-                        if (map.routePlanner.publicTransport)
-                            map.showTransitLeg(index)
-                        else
-                            map.showRouteManeuver(modelData.location, modelData.caption)
-                        root.pageStack.layers.pop()
-                    }
-                }
+            onExportRequested: directionsExport.open()
+            onSaveRequested: saveRouteDialog.openForName(root.tracks.suggestedRouteName())
+            onPlaceRequested: location => {
+                map.showPlace(location)
+                root.pageStack.layers.pop()
+            }
+            onLegRequested: index => {
+                map.showTransitLeg(index)
+                root.pageStack.layers.pop()
+            }
+            onManeuverRequested: (location, caption) => {
+                map.showRouteManeuver(location, caption)
+                root.pageStack.layers.pop()
             }
         }
     }
