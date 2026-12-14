@@ -765,6 +765,8 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackRecordingTests.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.h
+        tests/mapview/tracks/TrackBackupExportTest.cpp
+        tests/mapview/tracks/TrackBackupExportTest.h
         tests/mapview/tracks/TrackRecoveryTest.h
         tests/mapview/tracks/TrackRecoveryTests.cpp
         tests/mapview/tracks/TrackRecoveryReadTests.cpp
@@ -841,6 +843,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-recovery-gui tracks)
     add_map_gui_suite(plugin-filter-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)
+    add_map_gui_suite(track-backup-export-gui tracks)
 
     add_executable(osmlin-track-intervals-test
         tests/tracks/TrackIntervalsTest.cpp src/tracks/analysis/TrackIntervals.cpp)

@@ -15,6 +15,7 @@
 #include "mapview/tracks/TrackRecoveryTest.h"
 #include "mapview/plugins/PluginFilterTest.h"
 #include "mapview/tracks/TrackRecordingFilterTest.h"
+#include "mapview/tracks/TrackBackupExportTest.h"
 #include "desktop/PhonePalette.h"
 #include "desktop/TouchpadScroll.h"
 #include "settings/ApplicationProfiles.h"
@@ -83,6 +84,9 @@ int main(int argc, char **argv)
         {"plugin-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginFilterTest>(); }},
         {"track-recording-filter-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<TrackRecordingFilterTest>();
+         }},
+        {"track-backup-export-gui", []() -> std::unique_ptr<QObject> {
+             return std::make_unique<TrackBackupExportTest>();
          }},
     };
     QByteArray suite = "map-view";
