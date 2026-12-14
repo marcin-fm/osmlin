@@ -1202,11 +1202,11 @@ private:
             painter.end();
             builder.setPathIcon(symbolImage(image)).setPathIconStep(48 * m_scale).setShouldShowArrows(true);
         }
+        QList<OsmAnd::FColorARGB> lineMapping;
         if (colors.size() == points.size()) {
-            QList<OsmAnd::FColorARGB> mapping;
             for (const auto color : colors)
-                mapping.append(OsmAnd::FColorARGB(color));
-            builder.setColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
+                lineMapping.append(OsmAnd::FColorARGB(color));
+            builder.setColorizationMapping(lineMapping).setColorizationScheme(solidColors ? 2 : 1);
         }
         if (track && !track->visualization.isEmpty()) {
             const auto heights = Track3DPolicy::heights(*track, points.size());
@@ -1220,10 +1220,7 @@ private:
                     mapping.append(OsmAnd::FColorARGB(color));
                 builder.setOutlineColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
             } else if (wallMapping == Track3DPolicy::WallMapping::Line) {
-                QList<OsmAnd::FColorARGB> mapping;
-                for (const auto value : colors)
-                    mapping.append(OsmAnd::FColorARGB(value));
-                builder.setOutlineColorizationMapping(mapping);
+                builder.setOutlineColorizationMapping(lineMapping);
             }
             const float nearAlpha = Track3DPolicy::nearAlpha(wall, alpha);
             const float farAlpha = Track3DPolicy::farAlpha(wall, alpha);
