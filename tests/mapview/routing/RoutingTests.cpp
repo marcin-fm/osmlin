@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include "desktop/GeoLink.h"
@@ -1090,13 +1091,10 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QVERIFY(directory.isValid());
     SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
@@ -1258,16 +1256,13 @@ void MapViewTest::plansRouteWithTouch()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({fixture}, start, 16);
@@ -1304,12 +1299,17 @@ void MapViewTest::plansRouteWithTouch()
         map->showPlace(original.at(index));
         const auto center = sceneCenter(map);
         QTest::touchEvent(window, touch).press(0, center, window);
-        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+        const auto panel = [window] { return sceneItem(window->contentItem(), QStringLiteral("placePanel")); };
+        QTRY_VERIFY(panel() && panel()->isVisible());
         QTest::touchEvent(window, touch).release(0, center, window);
-        const auto selected = sceneItem(window->contentItem(), QStringLiteral("placePanel"))->property("location").toPointF();
+        auto *place = panel();
+        QVERIFY(place);
+        const auto selected = place->property("location").toPointF();
         QVERIFY(!selectedStops.contains(selected));
         selectedStops.append(selected);
         tapPlaceAction(window, touch, "addRouteStop");
+        if (QTest::currentTestFailed())
+            return;
         QQuickItem *insertLast = nullptr;
         QTRY_VERIFY((insertLast = sceneItem(window->contentItem(), QStringLiteral("insertLastStop")))
                     && insertLast->isVisible());

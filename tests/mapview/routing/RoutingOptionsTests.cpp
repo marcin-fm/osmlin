@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include "routing/RouteProvider.h"
@@ -1066,12 +1067,8 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QVERIFY(!RouteProvider::roadOnRoute(baseline, QPointF(), 100));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({fixture}, middle, 18);
@@ -1099,8 +1096,10 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, point, window);
     openPlaceActions(window, touch);
-    QVERIFY(item("avoidRoadAtPlace") && item("avoidRoadAtPlace")->isVisible());
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(item("avoidRoadAtPlace") && item("avoidRoadAtPlace")->isVisible());
     tap(item("avoidRoadAtPlace"));
     QTRY_COMPARE(planner->avoidedRoads().size(), 1);
     settings.sync();
