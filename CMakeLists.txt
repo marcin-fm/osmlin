@@ -193,6 +193,7 @@ set(osmlin_shared_sources
     src/tracks/RouteInfoClassifier.cpp src/tracks/RouteInfoClassifier.h
     src/tracks/RouteInfoSegments.cpp src/tracks/RouteInfoSegments.h
     src/tracks/Tracks.cpp
+    src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
     src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
