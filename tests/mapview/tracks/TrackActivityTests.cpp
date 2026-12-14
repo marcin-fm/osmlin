@@ -8,7 +8,7 @@
 #include "tracks/TrackActivity.h"
 #include "tracks/Tracks.h"
 #include "fixtures/MapDownloadFixtures.h"
-#include "mapview/tracks/TrackTestSupport.h"
+#include "mapview/MainWindow.h"
 
 #include <QAccessible>
 #include <QDir>
@@ -21,7 +21,6 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
-using namespace TrackTestSupport;
 
 void MapViewTest::editsTrackActivityWithoutChangingOtherGpxData()
 {

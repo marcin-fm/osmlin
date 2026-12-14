@@ -3,7 +3,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
-#include "mapview/tracks/TrackTestSupport.h"
+#include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "backup/PlaceBackup.h"
 #include "backup/OsfArchive.h"
@@ -34,7 +34,6 @@
 #include <algorithm>
 
 using namespace MapViewTestSupport;
-using namespace TrackTestSupport;
 
 namespace
 {

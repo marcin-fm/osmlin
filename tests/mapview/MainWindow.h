@@ -1,12 +1,13 @@
 #pragma once
 
+#include <QDebug>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTest>
 #include <QUrl>
 #include <QVariantMap>
 
-namespace TrackTestSupport
+namespace MapViewTestSupport
 {
 enum class MainWindowReady {
     Active,
@@ -20,18 +21,25 @@ inline QQuickWindow *loadMainWindow(QQmlApplicationEngine &engine, const QVarian
     engine.setInitialProperties(properties);
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     const auto roots = engine.rootObjects();
-    if (roots.size() != 1)
+    if (roots.size() != 1) {
+        qWarning() << "Main window load expected exactly one root object, found" << roots.size();
         return nullptr;
+    }
     auto *window = qobject_cast<QQuickWindow *>(roots.constFirst());
-    if (window && ready == MainWindowReady::ActiveMaximized
+    if (!window) {
+        qWarning() << "Main window load root object is not a QQuickWindow";
+        return nullptr;
+    }
+    if (ready == MainWindowReady::ActiveMaximized
         && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
         window->showMaximized();
-    if (!window)
-        return nullptr;
     const bool readyForInput = ready == MainWindowReady::Exposed
         ? QTest::qWaitForWindowExposed(window) : QTest::qWaitForWindowActive(window);
-    if (!readyForInput)
+    if (!readyForInput) {
+        qWarning() << "Main window did not become"
+                   << (ready == MainWindowReady::Exposed ? "exposed" : "active");
         return nullptr;
+    }
     return window;
 }
-} // namespace TrackTestSupport
+} // namespace MapViewTestSupport

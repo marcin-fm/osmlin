@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
 #include "search/NavigationHistoryRecorder.h"
@@ -354,13 +355,9 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QVERIFY(markers.setFavoriteGroupEnabled(group, true));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                          {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -616,13 +613,9 @@ void MapViewTest::filtersFavoritesFromPhone()
     QVERIFY(favorites.add(QStringLiteral("City park"), QStringLiteral("Outdoors"), {24.16, 56.94}));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                          {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteList")));
@@ -660,12 +653,9 @@ void MapViewTest::favoriteGroupDesktopKeyboard()
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     QVERIFY(favorites.add(QStringLiteral("Bridge"), QString(), {24.15, 56.93}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("width"), 1280}, {QStringLiteral("height"), 960}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                          {QStringLiteral("width"), 1280}, {QStringLiteral("height"), 960}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
@@ -696,12 +686,9 @@ void MapViewTest::favoriteGroupActionsKeyboard()
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Walks"), {24.15, 56.93}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                          {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);

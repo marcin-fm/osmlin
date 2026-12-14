@@ -5,6 +5,7 @@
 #include "map/MapSession.h"
 #include "location/MapLocation.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -249,12 +250,10 @@ void MapMarkerTest::sortsMapMarkersWithTouch()
     QVERIFY(markers.add(QStringLiteral("alpha"), {25, 57}));
     QVERIFY(markers.add(QStringLiteral("Zulu"), {24, 56}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
     waitForLayers(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("sortMarkersAction"));
@@ -326,13 +325,11 @@ void MapMarkerTest::savesMarkerTrackWithTouch()
     MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), nullptr, &tracks);
     QVERIFY(markers.add(QStringLiteral("Bridge"), {24.1, 56.9}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
     waitForLayers(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("saveMarkersAsTrackAction"));
@@ -1114,14 +1111,11 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
     MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), nullptr, &tracks);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Active);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("markersAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
