@@ -138,27 +138,31 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     };
     const auto trigger = [window](const char *name) {
         auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
-        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        return action && QMetaObject::invokeMethod(action, "trigger");
     };
     const auto selectAll = [&] {
         QTRY_VERIFY(item("tracksPage") && !item("tracksPage")->property("selecting").toBool());
         QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("batchTrackAppearance"))
                     || !window->findChild<QObject *>(QStringLiteral("batchTrackAppearance"))->property("visible").toBool());
         waitForLayers(window);
-        trigger("selectTracksAction");
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(trigger("selectTracksAction"));
         QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
         QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("selectAllTracks"))));
         // Wait for the newly inserted selection toolbar to reach a rendered frame.
         window->grabWindow();
         tap(sceneCenter(item("selectAllTracks")));
         QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+        QTRY_VERIFY(item("selectedTracksOptions") && item("selectedTracksOptions")->isVisible());
     };
-    trigger("tracksAction");
+    QVERIFY(trigger("tracksAction"));
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
     tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
     QTRY_VERIFY(item("editTrackActivity") && item("editTrackActivity")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
     QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
@@ -187,16 +191,11 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_COMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("hiking"));
     QCOMPARE(item("editTrackActivity")->property("text").toString(), QStringLiteral("Activity: Hiking"));
     QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
-    trigger("closeTrackOverviewAction");
+    QVERIFY(trigger("closeTrackOverviewAction"));
     QTRY_VERIFY(!item("editTrackActivity") || !item("editTrackActivity")->isVisible());
-    waitForLayers(window);
 
-    trigger("selectTracksAction");
-    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("selectAllTracks"))));
-    window->grabWindow();
-    tap(sceneCenter(item("selectAllTracks")));
-    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    selectAll();
+    if (QTest::currentTestFailed()) return;
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackActivity") && item("setSelectedTrackActivity")->isVisible());
     tap(sceneCenter(item("setSelectedTrackActivity")));
@@ -222,6 +221,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_COMPARE(tracks.activity(tracks.rowForFile("Trips/River.gpx")), QStringLiteral("car"));
     QTRY_VERIFY(!item("trackActivityError") || !item("trackActivityError")->isVisible());
     selectAll();
+    if (QTest::currentTestFailed()) return;
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
@@ -233,6 +233,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QCOMPARE(accessibleColor->role(), QAccessible::ComboBox);
     QCOMPARE(accessibleColor->text(QAccessible::Name), QStringLiteral("Track color"));
     auto *coloring = item("batchTrackColoring");
+    QVERIFY(coloring);
     auto *accessibleColoring = QAccessible::queryAccessibleInterface(coloring);
     QVERIFY(accessibleColoring);
     QCOMPARE(accessibleColoring->role(), QAccessible::ComboBox);
@@ -296,6 +297,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QTRY_VERIFY(control->isVisible() && window->contentItem()->contains(sceneCenter(control)));
     };
     revealBatch("batchTrackLineStyle");
+    if (QTest::currentTestFailed()) return;
     auto *lineStyle = item("batchTrackLineStyle");
     auto *accessibleLineStyle = QAccessible::queryAccessibleInterface(lineStyle);
     QVERIFY(accessibleLineStyle);
@@ -310,6 +312,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(lineStyle->property("currentValue").toString(), QStringLiteral("solid"));
     revealBatch("batchTrackArrows");
+    if (QTest::currentTestFailed()) return;
     auto *arrows = item("batchTrackArrows");
     auto *accessibleArrows = QAccessible::queryAccessibleInterface(arrows);
     QVERIFY(accessibleArrows);
@@ -320,6 +323,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(item("batchTrackArrows-show")));
     QTRY_COMPARE(arrows->property("currentValue").toString(), QStringLiteral("show"));
     revealBatch("batchTrackEndpoints");
+    if (QTest::currentTestFailed()) return;
     auto *endpoints = item("batchTrackEndpoints");
     auto *accessibleEndpoints = QAccessible::queryAccessibleInterface(endpoints);
     QVERIFY(accessibleEndpoints);
@@ -330,6 +334,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(item("batchTrackEndpoints-hide")));
     QTRY_COMPARE(item("batchTrackEndpoints")->property("currentValue").toString(), QStringLiteral("hide"));
     revealBatch("batchTrack3d");
+    if (QTest::currentTestFailed()) return;
     auto *visualization = item("batchTrack3d");
     auto *accessibleVisualization = QAccessible::queryAccessibleInterface(visualization);
     QVERIFY(accessibleVisualization);
@@ -342,6 +347,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     for (const auto &entry : {qMakePair("batchTrack3dLine", "Track 3D line position"),
                               qMakePair("batchTrack3dWall", "Track 3D wall color")}) {
         revealBatch(entry.first);
+        if (QTest::currentTestFailed()) return;
         auto *control = item(entry.first);
         auto *accessible = QAccessible::queryAccessibleInterface(control);
         QVERIFY(accessible);
@@ -370,8 +376,10 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     for (const auto &entry : {qMakePair("batchTrack3dHeightEnabled", "batchTrack3dHeight"),
                               qMakePair("batchTrack3dScaleEnabled", "batchTrack3dScale")}) {
         revealBatch(entry.first);
+        if (QTest::currentTestFailed()) return;
         auto *toggle = item(entry.first);
         auto *control = item(entry.second);
+        QVERIFY(control);
         toggle->forceActiveFocus();
         QTRY_VERIFY(toggle->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Space);
@@ -383,6 +391,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_COMPARE(item("batchTrack3dHeight")->property("value").toInt(), 1001);
     QTRY_COMPARE(item("batchTrack3dScale")->property("value").toInt(), 11);
     revealBatch("batchTrackSplit");
+    if (QTest::currentTestFailed()) return;
     auto *split = item("batchTrackSplit");
     auto *accessibleSplit = QAccessible::queryAccessibleInterface(split);
     QVERIFY(accessibleSplit);
@@ -483,23 +492,33 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(splitOptions.value("type").toString(), QStringLiteral("distance"));
         QCOMPARE(splitOptions.value("interval").toDouble(), 1001.0);
     }
-    selectAll();
-    tap(sceneCenter(item("selectedTracksOptions")));
-    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
-    tap(sceneCenter(item("setSelectedTrackAppearance")));
-    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
-    tap(sceneCenter(item("batchTrackColoring")));
+    const auto openColoring = [&] {
+        selectAll();
+        if (QTest::currentTestFailed()) return;
+        tap(sceneCenter(item("selectedTracksOptions")));
+        QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+        tap(sceneCenter(item("setSelectedTrackAppearance")));
+        QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
+        tap(sceneCenter(item("batchTrackColoring")));
+    };
+    const auto applyColoring = [&] {
+        auto *scroll = item("batchTrackAppearanceScroll");
+        QVERIFY(scroll);
+        auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(flick);
+        flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+        QTRY_VERIFY(item("applyBatchTrackAppearance")
+                    && window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
+        tap(sceneCenter(item("applyBatchTrackAppearance")));
+    };
+    openColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("batchTrackColoring-routeInfo_surface") && item("batchTrackColoring-routeInfo_surface")->isVisible());
     tap(sceneCenter(item("batchTrackColoring-routeInfo_surface")));
     QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_surface"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-surface.png"));
-    auto *surfaceScroll = item("batchTrackAppearanceScroll");
-    QVERIFY(surfaceScroll);
-    auto *surfaceFlick = surfaceScroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(surfaceFlick);
-    surfaceFlick->setProperty("contentY", surfaceFlick->property("contentHeight").toReal() - surfaceFlick->height());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    applyColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
     Tracks surfaceReopened(directory.filePath("tracks"));
     for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
@@ -508,23 +527,14 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
     }
-    selectAll();
-    tap(sceneCenter(item("selectedTracksOptions")));
-    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
-    tap(sceneCenter(item("setSelectedTrackAppearance")));
-    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
-    tap(sceneCenter(item("batchTrackColoring")));
+    openColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("batchTrackColoring-routeInfo_smoothness") && item("batchTrackColoring-routeInfo_smoothness")->isVisible());
     tap(sceneCenter(item("batchTrackColoring-routeInfo_smoothness")));
     QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_smoothness"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-smoothness.png"));
-    auto *smoothScroll = item("batchTrackAppearanceScroll");
-    QVERIFY(smoothScroll);
-    auto *smoothFlick = smoothScroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(smoothFlick);
-    smoothFlick->setProperty("contentY", smoothFlick->property("contentHeight").toReal() - smoothFlick->height());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    applyColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("coloring").toString(),
                  QStringLiteral("routeInfo_smoothness"));
     QVERIFY(tracks.setBatchAppearance({"River.gpx"}, {{"coloring", "routeInfo_roadClass"}}));
@@ -533,23 +543,14 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
              QStringLiteral("routeInfo_roadClass"));
     QCOMPARE(typesReopened.appearance(typesReopened.rowForFile("Trips/River.gpx")).value("coloring").toString(),
              QStringLiteral("routeInfo_smoothness"));
-    selectAll();
-    tap(sceneCenter(item("selectedTracksOptions")));
-    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
-    tap(sceneCenter(item("setSelectedTrackAppearance")));
-    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
-    tap(sceneCenter(item("batchTrackColoring")));
+    openColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("batchTrackColoring-routeInfo_tracktype") && item("batchTrackColoring-routeInfo_tracktype")->isVisible());
     tap(sceneCenter(item("batchTrackColoring-routeInfo_tracktype")));
     QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_tracktype"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-firmness.png"));
-    auto *firmScroll = item("batchTrackAppearanceScroll");
-    QVERIFY(firmScroll);
-    auto *firmFlick = firmScroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(firmFlick);
-    firmFlick->setProperty("contentY", firmFlick->property("contentHeight").toReal() - firmFlick->height());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    applyColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
                  QStringLiteral("routeInfo_tracktype"));
     Tracks firmReopened(directory.filePath("tracks"));
@@ -558,24 +559,15 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_tracktype"));
         QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
     }
-    selectAll();
-    tap(sceneCenter(item("selectedTracksOptions")));
-    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
-    tap(sceneCenter(item("setSelectedTrackAppearance")));
-    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
-    tap(sceneCenter(item("batchTrackColoring")));
+    openColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("batchTrackColoring-routeInfo_winter_ice_road")
                 && item("batchTrackColoring-routeInfo_winter_ice_road")->isVisible());
     tap(sceneCenter(item("batchTrackColoring-routeInfo_winter_ice_road")));
     QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_winter_ice_road"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-winter.png"));
-    auto *winterScroll = item("batchTrackAppearanceScroll");
-    QVERIFY(winterScroll);
-    auto *winterFlick = winterScroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(winterFlick);
-    winterFlick->setProperty("contentY", winterFlick->property("contentHeight").toReal() - winterFlick->height());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    applyColoring();
+    if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
                  QStringLiteral("routeInfo_winter_ice_road"));
     Tracks winterReopened(directory.filePath("tracks"));
