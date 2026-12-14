@@ -1314,9 +1314,8 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     auto *options = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
     QVERIFY(options);
     auto *provider = item("voiceProvider");
-    const auto point = provider->mapToItem(options, QPointF(0, provider->height() / 2));
-    options->setProperty("contentY", options->property("contentY").toReal() + point.y() - options->height() / 2);
-    QTest::qWait(250);
+    QTRY_VERIFY_WITH_TIMEOUT(provider->isVisible()
+                             && options->contains(options->mapFromScene(sceneCenter(provider))), 3000);
     QVERIFY(tapControl(window, touch, provider));
     auto *popup = qvariant_cast<QObject *>(provider->property("popup"));
     QVERIFY(popup);
