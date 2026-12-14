@@ -1334,31 +1334,25 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     waitForLayers(window);
     tap(sceneCenter(item("trackAppearance")));
     QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
-    tap(sceneCenter(item("trackColoring")));
-    QTRY_VERIFY(item("trackColoring-routeInfo_surface") && item("trackColoring-routeInfo_surface")->isVisible());
-    tap(sceneCenter(item("trackColoring-routeInfo_surface")));
-    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_surface"));
-    saveScreenshot(window, QStringLiteral("track-route-surface-choice.png"));
-    tap(sceneCenter(item("trackColoring")));
-    QTRY_VERIFY(item("trackColoring-routeInfo_roadClass") && item("trackColoring-routeInfo_roadClass")->isVisible());
-    tap(sceneCenter(item("trackColoring-routeInfo_roadClass")));
-    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_roadClass"));
-    saveScreenshot(window, QStringLiteral("track-route-road-type-choice.png"));
-    tap(sceneCenter(item("trackColoring")));
-    QTRY_VERIFY(item("trackColoring-routeInfo_smoothness") && item("trackColoring-routeInfo_smoothness")->isVisible());
-    tap(sceneCenter(item("trackColoring-routeInfo_smoothness")));
-    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_smoothness"));
-    tap(sceneCenter(item("trackColoring")));
-    QTRY_VERIFY(item("trackColoring-routeInfo_tracktype") && item("trackColoring-routeInfo_tracktype")->isVisible());
-    tap(sceneCenter(item("trackColoring-routeInfo_tracktype")));
-    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_tracktype"));
-    tap(sceneCenter(item("trackColoring")));
-    QTRY_VERIFY(item("trackColoring-routeInfo_winter_ice_road") && item("trackColoring-routeInfo_winter_ice_road")->isVisible());
-    tap(sceneCenter(item("trackColoring-routeInfo_winter_ice_road")));
-    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_winter_ice_road"));
-    tap(sceneCenter(item("trackColoring")));
-    QTRY_VERIFY(item("trackColoring-routeInfo_roadClass") && item("trackColoring-routeInfo_roadClass")->isVisible());
-    tap(sceneCenter(item("trackColoring-routeInfo_roadClass")));
+    const QList<QPair<QString, QString>> colorings{
+        {QStringLiteral("routeInfo_surface"), QStringLiteral("track-route-surface-choice.png")},
+        {QStringLiteral("routeInfo_roadClass"), QStringLiteral("track-route-road-type-choice.png")},
+        {QStringLiteral("routeInfo_smoothness"), {}},
+        {QStringLiteral("routeInfo_tracktype"), {}},
+        {QStringLiteral("routeInfo_winter_ice_road"), {}},
+        {QStringLiteral("routeInfo_roadClass"), {}},
+    };
+    for (const auto &[value, screenshot] : colorings) {
+        tap(sceneCenter(item("trackColoring")));
+        const auto selector = QStringLiteral("trackColoring-") + value;
+        QTRY_VERIFY(item(selector.toLatin1().constData())
+                    && item(selector.toLatin1().constData())->isVisible()
+                    && item(selector.toLatin1().constData())->isEnabled());
+        tap(sceneCenter(item(selector.toLatin1().constData())));
+        QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), value);
+        if (!screenshot.isEmpty())
+            saveScreenshot(window, screenshot);
+    }
     auto *scroll = item("trackAppearanceScroll");
     QVERIFY(scroll);
     auto *flick = scroll->property("contentItem").value<QQuickItem *>();
