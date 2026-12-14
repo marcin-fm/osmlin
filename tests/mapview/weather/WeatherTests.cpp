@@ -126,6 +126,13 @@ public:
     { ++calls; return -1; }
     mutable std::atomic_int calls{0};
 };
+
+QColor changedMapPixel(QQuickWindow *window, const QColor &plain = {}, const QColor &previous = {})
+{
+    const auto image = mapImage(window);
+    const auto pixel = image.isNull() ? QColor() : image.pixelColor(image.width() / 2, image.height() / 2);
+    return pixel == plain || pixel == previous ? QColor() : pixel;
+}
 }
 
 void WeatherTest::importedWeatherContourNetworkBoundary()
@@ -829,12 +836,8 @@ void WeatherTest::downloadsWeatherWithTouch()
     const QPointF riga(24.159547, 56.92607);
     map->restoreMaps({testMap()}, riga, 7);
     QTRY_VERIFY(map->mapAvailable() && QLineF(map->center(), riga).length() < 0.00005);
-    const auto pixel = [window] {
-        const auto image = mapImage(window);
-        return image.isNull() ? QColor() : image.pixelColor(image.width() / 2, image.height() / 2);
-    };
-    QTRY_VERIFY(pixel().isValid());
-    const auto plain = pixel();
+    QColor plain;
+    QTRY_VERIFY((plain = changedMapPixel(window)).isValid());
     auto *action = window->findChild<QObject *>(QStringLiteral("weatherAction"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("weatherForecastDialog"));
     QVERIFY(action && dialog && QMetaObject::invokeMethod(action, "trigger"));
@@ -922,7 +925,7 @@ void WeatherTest::downloadsWeatherWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     waitForLayers(window);
-    QTRY_VERIFY_WITH_TIMEOUT(pixel().isValid() && pixel() != plain, 12000);
+    QTRY_VERIFY_WITH_TIMEOUT(changedMapPixel(window, plain).isValid(), 12000);
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -1573,8 +1576,7 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    const auto base = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    map->restoreMaps({base}, {24.159547, 56.92607}, 7);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 7);
     QTRY_VERIFY(map->mapAvailable());
     QTest::qWait(400);
 
@@ -1591,11 +1593,8 @@ void WeatherTest::showsOfflineWeatherWithTouch()
         QTRY_VERIFY(!dialog->property("visible").toBool());
         waitForLayers(window);
     };
-    const auto mapPixel = [&] {
-        const auto image = mapImage(window);
-        return image.isNull() ? QColor() : image.pixelColor(image.width() / 2, image.height() / 2);
-    };
-    const auto plain = mapPixel();
+    QColor plain;
+    QTRY_VERIFY((plain = changedMapPixel(window)).isValid());
     openDialog();
     QVariant loaded;
     const QUrl source = QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
@@ -1609,9 +1608,10 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     QVERIFY(stale && stale->isVisible());
     saveScreenshot(window, QStringLiteral("phone-weather-controls.png"));
     closeDialog();
-    QTRY_VERIFY_WITH_TIMEOUT(mapPixel().isValid() && mapPixel() != plain, 12000);
+    QTRY_VERIFY_WITH_TIMEOUT(changedMapPixel(window, plain).isValid(), 12000);
     QTest::qWait(300);
-    const auto first = mapPixel();
+    QColor first;
+    QTRY_VERIFY((first = changedMapPixel(window, plain)).isValid());
     saveScreenshot(window, QStringLiteral("phone-weather-temperature.png"));
 
     openDialog();
@@ -1634,7 +1634,7 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     tap("nextForecastTime");
     QTRY_COMPARE(weather.selectedTime(), 1);
     closeDialog();
-    QTRY_VERIFY_WITH_TIMEOUT(mapPixel() != plain && mapPixel() != first, 12000);
+    QTRY_VERIFY_WITH_TIMEOUT(changedMapPixel(window, plain, first).isValid(), 12000);
 
     openDialog();
     tap("weatherBand");
@@ -1645,7 +1645,7 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(weather.band(), WeatherForecast::Off);
     closeDialog();
-    QTRY_COMPARE(mapPixel(), plain);
+    QTRY_COMPARE(changedMapPixel(window), plain);
 
     openDialog();
     tap("weatherContourBand");
