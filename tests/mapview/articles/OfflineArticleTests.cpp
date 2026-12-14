@@ -94,6 +94,13 @@ void MapViewTest::extractsOfflineArticleHeadingsAndSafeLinks()
              QStringLiteral("https://en.wikipedia.org/wiki/Port"));
 }
 
+static auto articleItemLookup(QQuickWindow *window)
+{
+    return [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+}
+
 void MapViewTest::readsOfflineArticleWithTouch()
 {
     const auto wiki = qEnvironmentVariable("OSMLIN_TEST_WIKIPEDIA");
@@ -121,9 +128,7 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QTRY_COMPARE(map->openedMaps(), maps);
     auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
     QVERIFY(searchAction && QMetaObject::invokeMethod(searchAction, "trigger"));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = articleItemLookup(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](QQuickItem *control) {
         QVERIFY(control && control->isVisible());
@@ -241,9 +246,7 @@ void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = articleItemLookup(window);
     QTRY_VERIFY(item("wikiArticlePage"));
     auto *page = item("wikiArticlePage");
     auto *loading = item("wikiArticleLoading");
@@ -271,30 +274,33 @@ void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
     QCOMPARE(headingAccessible->text(QAccessible::Name), QStringLiteral("History"));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
-        auto *target = item(name);
-        QVERIFY2(target && target->isVisible(), name);
         // Article model changes create delegates and relayout the scroll view on the next frame.
-        const auto frame = window->grabWindow();
-        QVERIFY(!frame.isNull());
+        if (window->grabWindow().isNull())
+            return false;
+        auto *target = item(name);
+        if (!target || !target->isVisible() || !target->isEnabled())
+            return false;
         const auto point = sceneCenter(target);
-        QVERIFY2(window->contentItem()->contains(point), name);
+        if (!window->contentItem()->contains(point))
+            return false;
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
     };
     QTRY_VERIFY(item("wikiArticleContents") && item("wikiArticleContents")->isVisible());
     auto *outline = page->findChild<QObject *>(QStringLiteral("wikiArticleOutline"));
     QVERIFY(outline);
-    tap("wikiArticleContents");
+    QVERIFY(tap("wikiArticleContents"));
     QTRY_VERIFY(outline->property("opened").toBool());
     QTRY_VERIFY(item("wikiArticleHeading0") && item("wikiArticleHeading0")->isVisible());
-    tap("wikiArticleHeading0");
+    QVERIFY(tap("wikiArticleHeading0"));
     QTRY_VERIFY(!outline->property("visible").toBool());
-    tap("wikiArticleLink1");
+    QVERIFY(tap("wikiArticleLink1"));
     auto *external = page->findChild<QObject *>(QStringLiteral("wikiExternalLink"));
     QTRY_VERIFY(external && external->property("opened").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!external->property("visible").toBool());
-    tap("wikiArticleLink0");
+    QVERIFY(tap("wikiArticleLink0"));
     QTRY_VERIFY(item("wikiArticleUnavailable") && item("wikiArticleUnavailable")->isVisible());
     auto *back = page->findChild<QObject *>(QStringLiteral("closeWikiArticle"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
@@ -331,9 +337,7 @@ void MapViewTest::showsWikipediaLayerWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = articleItemLookup(window);
     QTRY_VERIFY(item("mapConfigurationList"));
     auto *list = item("mapConfigurationList");
     const auto entries = list->property("model").toList();
@@ -714,9 +718,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(map->mapAvailable());
     auto *open = window->findChild<QObject *>(QStringLiteral("travelGuideAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = articleItemLookup(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *target = item(name);
@@ -994,9 +996,7 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *open = window->findChild<QObject *>(QStringLiteral("travelGuideAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
+    const auto item = articleItemLookup(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *target) {
         const auto point = sceneCenter(target);
