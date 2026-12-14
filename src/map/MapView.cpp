@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "overlay-icons/OverlayIconProviders.h"
 #include "marker-artwork/MarkerArtwork.h"
 #include "TerrainPaletteFiles.h"
 #include <QSettings>
@@ -18,7 +19,6 @@
 #include "tracks/RouteInfoClassifier.h"
 
 #include <QCoreApplication>
-#include <QBuffer>
 #include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
@@ -84,7 +84,6 @@
 #include "weather/WeatherContours.h"
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
-#include <OsmAndCore/SkiaUtilities.h>
 #include <OsmAndCore/Utilities.h>
 #include <gdal_priv.h>
 #include <ogr_spatialref.h>
@@ -235,79 +234,7 @@ std::optional<OsmAnd::AreaI> sectionBounds(const Sections &sections)
 }
 
 
-class PoiIcons final : public OsmAnd::CoreResourcesAmenityIconProvider
-{
-public:
-    explicit PoiIcons(qreal scale, bool labels)
-        : CoreResourcesAmenityIconProvider(OsmAnd::getCoreResourcesProvider(), scale), m_labels(labels)
-    {
-        QImage image(qRound(18 * scale), qRound(18 * scale), QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.scale(scale, scale);
-        painter.setPen(QPen(Qt::white, 2));
-        painter.setBrush(QColor(QStringLiteral("#9d4f16")));
-        painter.drawEllipse(QPointF(9, 9), 7, 7);
-        painter.end();
-        QBuffer buffer;
-        buffer.open(QIODevice::WriteOnly);
-        image.save(&buffer, "PNG");
-        m_fallback = OsmAnd::SkiaUtilities::createImageFromData(buffer.data());
-    }
 
-    sk_sp<SkImage> getIcon(const std::shared_ptr<const OsmAnd::Amenity> &poi,
-                           OsmAnd::ZoomLevel zoom, bool large) override
-    {
-        auto icon = CoreResourcesAmenityIconProvider::getIcon(poi, zoom, large);
-        return icon ? icon : m_fallback;
-    }
-
-    QString getCaption(const std::shared_ptr<const OsmAnd::Amenity> &poi,
-                       OsmAnd::ZoomLevel zoom) const override
-    {
-        return m_labels && poi ? poi->getName(QString(), false) : QString();
-    }
-
-private:
-    sk_sp<SkImage> m_fallback;
-    bool m_labels;
-};
-
-class TransportStopIcons final : public OsmAnd::ITransportRouteIconProvider
-{
-public:
-    explicit TransportStopIcons(qreal scale, bool night)
-    {
-        QImage image(qRound(16 * scale), qRound(16 * scale), QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.scale(scale, scale);
-        painter.setPen(QPen(night ? Qt::black : Qt::white, 1));
-        painter.setBrush(night ? QColor(69, 130, 186) : QColor(32, 90, 150));
-        painter.drawRoundedRect(QRectF(1, 1, 14, 14), 3, 3);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::white);
-        painter.drawRoundedRect(QRectF(4, 4, 8, 7), 1, 1);
-        painter.drawEllipse(QRectF(4, 11, 2, 2));
-        painter.drawEllipse(QRectF(10, 11, 2, 2));
-        painter.end();
-        QBuffer buffer;
-        buffer.open(QIODevice::WriteOnly);
-        image.save(&buffer, "PNG");
-        m_icon = OsmAnd::SkiaUtilities::createImageFromData(buffer.data());
-    }
-
-    sk_sp<const SkImage> getIcon(const std::shared_ptr<const OsmAnd::TransportRoute> &,
-                                 OsmAnd::ZoomLevel, bool) const override
-    {
-        return m_icon;
-    }
-
-private:
-    sk_sp<const SkImage> m_icon;
-};
 }
 
 class MapViewRenderer : public QQuickFramebufferObject::Renderer
