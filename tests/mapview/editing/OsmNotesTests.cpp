@@ -272,6 +272,7 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     QVERIFY(QMetaObject::invokeMethod(item("osmNotesPage"), "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
 
     const auto position = sceneCenter(map) + QPoint(40, 35);
     QTest::touchEvent(window, touch).press(0, position, window);
@@ -280,6 +281,7 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
     QVERIFY(actionsSheet);
     tapPlaceAction(window, touch, "addOsmNote");
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("newOsmNoteText") && item("newOsmNoteText")->isVisible());
     auto *editor = window->findChild<QObject *>(QStringLiteral("newOsmNote"));
@@ -303,6 +305,7 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     QTRY_VERIFY(!editor->property("visible").toBool());
     QCOMPARE(notes.drafts().size(), 1);
     tapPlaceAction(window, touch, "addOsmNote");
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("newOsmNoteText") && item("newOsmNoteText")->isVisible());
     QCOMPARE(item("newOsmNoteText")->property("text").toString(), QString());

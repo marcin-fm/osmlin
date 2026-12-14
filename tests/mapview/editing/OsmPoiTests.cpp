@@ -311,6 +311,7 @@ void OsmEditingTest::draftsOsmPoiWithTouch()
     auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
     QVERIFY(actionsSheet);
     tapPlaceAction(window, touch, "editOsmPoi");
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("osmPoiName") && item("osmPoiName")->isVisible());
     QVERIFY(item("osmPoiName")->setProperty("text", QStringLiteral("Coffee & Friends")));
