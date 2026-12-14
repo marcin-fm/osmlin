@@ -1,5 +1,6 @@
 #include "offline-maps/MapCatalog.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include <QMap>
 #include <QTest>
 #include <QUrlQuery>
 #include <algorithm>
@@ -96,26 +97,50 @@ void MapCatalogReaderTest::parsesSpecializedMaps()
     QCOMPARE(index.entries.size(), 7);
     QVERIFY(index.entries.first().description.isEmpty());
     const auto endpoint = QUrl(QStringLiteral("https://example.test/download"));
-    QStringList contourNames;
-    for (const auto &entry : std::as_const(index.entries)) {
-        const QUrlQuery query(MapCatalog::downloadUrl(endpoint, entry));
-        if (entry.type == MapCatalog::Type::Roads) {
-            QCOMPARE(entry.fileName, QStringLiteral("Monaco_europe.road.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("road")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::Contours) {
-            contourNames.append(entry.fileName);
-            QCOMPARE(query.queryItemValue(QStringLiteral("srtmcountry")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::Wikipedia) {
-            QCOMPARE(entry.fileName, QStringLiteral("Monaco_europe.wiki.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("wiki")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::Depth) {
-            QCOMPARE(entry.fileName, QStringLiteral("Great_Lakes_contours.depth.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("depth")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::DepthContour) {
-            QCOMPARE(entry.fileName, QStringLiteral("Sea.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("inapp")), QStringLiteral("depth"));
-        }
+    struct ExpectedEntry {
+        QString fileName;
+        MapCatalog::Type type;
+        QString queryKey;
+        QString queryValue;
+    };
+    const QMap<QString, ExpectedEntry> expected{
+        {QStringLiteral("Monaco_europe_2.obf.zip"),
+         {QStringLiteral("Monaco_europe.obf"), MapCatalog::Type::Standard, QStringLiteral("file"),
+          QStringLiteral("Monaco_europe_2.obf.zip")}},
+        {QStringLiteral("Monaco_europe_2.road.obf.zip"),
+         {QStringLiteral("Monaco_europe.road.obf"), MapCatalog::Type::Roads, QStringLiteral("road"),
+          QStringLiteral("yes")}},
+        {QStringLiteral("Monaco_europe_2.srtm.obf.zip"),
+         {QStringLiteral("Monaco_europe.srtm.obf"), MapCatalog::Type::Contours, QStringLiteral("srtmcountry"),
+          QStringLiteral("yes")}},
+        {QStringLiteral("Monaco_europe_2.srtmf.obf.zip"),
+         {QStringLiteral("Monaco_europe.srtmf.obf"), MapCatalog::Type::Contours, QStringLiteral("srtmcountry"),
+          QStringLiteral("yes")}},
+        {QStringLiteral("Monaco_europe_2.wiki.obf.zip"),
+         {QStringLiteral("Monaco_europe.wiki.obf"), MapCatalog::Type::Wikipedia, QStringLiteral("wiki"),
+          QStringLiteral("yes")}},
+        {QStringLiteral("Great_Lakes_contours_2.depth.obf.zip"),
+         {QStringLiteral("Great_Lakes_contours.depth.obf"), MapCatalog::Type::Depth, QStringLiteral("depth"),
+          QStringLiteral("yes")}},
+        {QStringLiteral("Sea_2.obf.zip"),
+         {QStringLiteral("Sea.obf"), MapCatalog::Type::DepthContour, QStringLiteral("inapp"),
+          QStringLiteral("depth")}},
+    };
+    for (auto expectedEntry = expected.cbegin(); expectedEntry != expected.cend(); ++expectedEntry) {
+        const auto entry = std::find_if(index.entries.cbegin(), index.entries.cend(),
+                                        [&expectedEntry](const auto &candidate) {
+                                            return candidate.archiveName == expectedEntry.key();
+                                        });
+        QVERIFY2(entry != index.entries.cend(), qPrintable(expectedEntry.key()));
+        QCOMPARE(entry->fileName, expectedEntry->fileName);
+        QCOMPARE(entry->type, expectedEntry->type);
+        const QUrlQuery query(MapCatalog::downloadUrl(endpoint, *entry));
+        QCOMPARE(query.queryItemValue(expectedEntry->queryKey), expectedEntry->queryValue);
     }
+    QStringList contourNames;
+    for (const auto &entry : std::as_const(index.entries))
+        if (entry.type == MapCatalog::Type::Contours)
+            contourNames.append(entry.fileName);
     QCOMPARE(contourNames, (QStringList{QStringLiteral("Monaco_europe.srtmf.obf"),
                                         QStringLiteral("Monaco_europe.srtm.obf")}));
 
