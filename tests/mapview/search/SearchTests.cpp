@@ -48,6 +48,22 @@
 using namespace MapViewTestSupport;
 
 namespace {
+// The connection retains the observation state until the search is destroyed,
+// including when an assertion returns from the test early.
+std::shared_ptr<bool> observePublishedTitle(MapSearch &search, const QString &title)
+{
+    const auto published = std::make_shared<bool>(false);
+    const int titleRole = search.roleNames().key("placeTitle");
+    QObject::connect(&search, &QAbstractItemModel::modelReset, &search,
+                     [&search, title, titleRole, published] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            if (search.data(search.index(row), titleRole).toString() == title)
+                *published = true;
+        }
+    });
+    return published;
+}
+
 struct SearchMapWindow {
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -478,15 +494,8 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
 {
     MapSearch search;
     search.setQuery(QStringLiteral("unmatched collection fixture"));
-    bool publishedStaleResult = false;
     const auto staleTitle = QStringLiteral("Stale worker result");
-    const int titleRole = search.roleNames().key("placeTitle");
-    connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
-        for (int row = 0; row < search.rowCount(); ++row) {
-            if (search.data(search.index(row), titleRole).toString() == staleTitle)
-                publishedStaleResult = true;
-        }
-    });
+    const auto publishedStaleResult = observePublishedTitle(search, staleTitle);
 
     // Let the old worker finish only after replacing the collection, so
     // its completion runs while the replacement query is queued.
@@ -503,7 +512,7 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
     QVERIFY(oldController->isAborted());
     QVERIFY(search.busy());
     QTRY_VERIFY(!search.busy());
-    QVERIFY(!publishedStaleResult);
+    QVERIFY(!*publishedStaleResult);
     QCOMPARE(search.rowCount(), 0);
 
     // A changed origin also cancels the worker and queues a replacement.
@@ -522,13 +531,7 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
     originSearch.m_controller = originController;
     originSearch.m_runningOrigin = originSearch.searchOrigin();
     originSearch.m_worker.setFuture(originWorker.future());
-    bool publishedOldOrigin = false;
-    connect(&originSearch, &QAbstractItemModel::modelReset, &originSearch, [&] {
-        for (int row = 0; row < originSearch.rowCount(); ++row) {
-            if (originSearch.data(originSearch.index(row), titleRole).toString() == staleTitle)
-                publishedOldOrigin = true;
-        }
-    });
+    const auto publishedOldOrigin = observePublishedTitle(originSearch, staleTitle);
     originSearch.searchAround(&owner, newOrigin, false);
     QVERIFY(originController->isAborted());
     QVERIFY(originSearch.m_queued);
@@ -538,7 +541,7 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
     originWorker.addResult(QList<MapSearch::Result>{{staleTitle, {}, {0, 0}, 0, true}});
     originWorker.finish();
     QTRY_VERIFY(!originSearch.busy());
-    QVERIFY(!publishedOldOrigin);
+    QVERIFY(!*publishedOldOrigin);
     QCOMPARE(originSearch.rowCount(), 0);
     QCOMPARE(originSearch.resultOrigin(), newOrigin);
     QVERIFY(!originSearch.resultUsesMapCenter());
@@ -592,34 +595,36 @@ void MapViewTest::searchRankingStrictOrder()
     }
 }
 
+void MapViewTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
+{
+    bool replaced = false;
+    MapSearch search;
+    search.m_collection = std::make_shared<OsmAnd::ObfsCollection>();
+    search.setQuery(QStringLiteral("initial query"));
+    search.m_debounce.stop();
+    search.m_queued = false;
+    search.m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<MapSearch::Result>> pending;
+    pending.start();
+    search.m_worker.setFuture(pending.future());
+    connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
+        if (!replaced) {
+            replaced = true;
+            search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+        }
+    });
+    QSignalSpy finished(&search.m_worker, &QFutureWatcherBase::finished);
+    pending.addResult({MapSearch::Result{QStringLiteral("old result"), {}, {0, 0}, 0, true}});
+    pending.finish();
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(replaced);
+    QVERIFY(search.busy());
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+}
+
 void MapViewTest::searchesNamedPointsOfInterest()
 {
-    {
-        MapSearch search;
-        search.m_collection = std::make_shared<OsmAnd::ObfsCollection>();
-        search.setQuery(QStringLiteral("initial query"));
-        search.m_debounce.stop();
-        search.m_queued = false;
-        search.m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
-        QPromise<QList<MapSearch::Result>> pending;
-        pending.start();
-        search.m_worker.setFuture(pending.future());
-        bool replaced = false;
-        connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
-            if (!replaced) {
-                replaced = true;
-                search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
-            }
-        });
-        QSignalSpy finished(&search.m_worker, &QFutureWatcherBase::finished);
-        pending.addResult({MapSearch::Result{QStringLiteral("old result"), {}, {0, 0}, 0, true}});
-        pending.finish();
-        QTRY_COMPARE(finished.size(), 1);
-        QVERIFY(replaced);
-        QVERIFY(search.busy());
-        QTRY_VERIFY(!search.busy());
-        QCOMPARE(search.rowCount(), 0);
-    }
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("en_US"))), QStringLiteral("Tourist attraction"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("fr_CA"))), QStringLiteral("Attraction touristique"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("pl_PL"))), QStringLiteral("Tourist attraction"));
@@ -2543,38 +2548,6 @@ void MapViewTest::searchesLocalizedPoiFilters()
         return false;
     };
     QTRY_VERIFY_WITH_TIMEOUT(hasTransport(), 10000);
-}
-
-void MapViewTest::searchesEnglishFallbackPoiTypeSuggestions()
-{
-    const auto previousLocale = QLocale();
-    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
-    const QLocale french(QLocale::French);
-    QVERIFY(poiTypePhrases(french).value(QStringLiteral("historic_building")).toString().isEmpty());
-    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("historic_building"), french),
-             QStringLiteral("Historic building"));
-
-    QLocale::setDefault(french);
-    MapSearch search;
-    const auto suggestionRole = search.roleNames().key("categorySuggestion");
-    const auto titleRole = search.roleNames().key("placeTitle");
-    const auto matchingTitleRows = [&] {
-        QPair<int, int> counts;
-        for (int row = 0; row < search.rowCount(); ++row) {
-            const auto index = search.index(row);
-            if (search.data(index, titleRole).toString() == u"Historic building") {
-                if (search.data(index, suggestionRole).toBool())
-                    ++counts.first;
-                else
-                    ++counts.second;
-            }
-        }
-        return counts;
-    };
-
-    search.setQuery(QStringLiteral("Historic building"));
-    QTRY_COMPARE(matchingTitleRows().first, 1);
-    QCOMPARE(matchingTitleRows().second, 0);
 }
 
 void MapViewTest::rejectsReentrantSearchHistoryWrites()

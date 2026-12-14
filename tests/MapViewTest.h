@@ -70,6 +70,7 @@ private slots:
     void resolvesNearbyShortPlusCodeAgainstMapCenter();
     void searchesPlusCodeLocalitiesInObf();
     void discardsSearchResultsFromReplacedCollection();
+    void keepsReplacementSearchBusyWhenCollectionChangesDuringReset();
     void searchesNamedPointsOfInterest();
     void searchRankingStrictOrder();
     void showsPoiNamesWithTouch();
@@ -92,7 +93,6 @@ private slots:
     void preservesAddressQueryOnTouchReopen_data();
     void preservesAddressQueryOnTouchReopen();
     void searchesLocalizedPoiFilters();
-    void searchesEnglishFallbackPoiTypeSuggestions();
     void storesSearchHistory();
     void accessesExactSearchHistoryEntry();
     void rejectsReentrantSearchHistoryWrites();
