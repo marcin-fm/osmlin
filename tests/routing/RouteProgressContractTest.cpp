@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QGeoPositionInfo>
 #include <QtTest>
+#include <cmath>
 
 class RouteProgressContractTest : public QObject
 {
@@ -12,7 +13,28 @@ private slots:
     void associatesIntermediateDirections();
     void preservesForwardGuidanceProgressUntilReset();
     void measuresDistanceToFollowingTurn();
+    void measuresGeometryAtStartAndAgainstDeviationLimit();
+    void advancesGeometryAlongRouteAndArrives();
 };
+
+static RouteProvider::Route geometryRoute()
+{
+    RouteProvider::Route route{
+        {{0, 0}, {0.003, 0}, {0.003, 0.003}},
+        {{{0, 0}, QStringLiteral("Head east"), 334, 0},
+         {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
+    route.stopIndices = {1};
+    route.edgeTimes = {60, 300};
+    return route;
+}
+
+static QGeoPositionInfo geometryFix(double lon, double lat, double bearing)
+{
+    QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
+    result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    result.setAttribute(QGeoPositionInfo::Direction, bearing);
+    return result;
+}
 
 void RouteProgressContractTest::associatesIntermediateDirections()
 {
@@ -151,6 +173,79 @@ void RouteProgressContractTest::measuresDistanceToFollowingTurn()
     QCOMPARE(second.spokenStep, 3);
     QCOMPARE(second.followingStep, -1);
     QCOMPARE(second.followingDistance, 0);
+}
+
+void RouteProgressContractTest::measuresGeometryAtStartAndAgainstDeviationLimit()
+{
+    const auto route = geometryRoute();
+    RouteProgress progress;
+    progress.reset(route);
+
+    // At the exact start currentNode remains zero even though the first edge
+    // is matched, as in Android's routeIndex == currentRoute handling.
+    const auto atStart = progress.advance(geometryFix(0, 0, 90), route, 12);
+    QCOMPARE(atStart.currentNode, qsizetype(0));
+    QCOMPARE(atStart.matchedEdge, qsizetype(0));
+
+    // At node zero, deviation is measured from the first route point.
+    const auto nearStart = progress.advance(geometryFix(0.00027, 0, 90), route, 12, 20);
+    QCOMPARE(nearStart.currentNode, qsizetype(0));
+    QVERIFY(nearStart.offRoute);
+    const auto withinLimit = progress.advance(geometryFix(0.00027, 0, 90), route, 12, 40);
+    QCOMPARE(withinLimit.currentNode, qsizetype(0));
+    QVERIFY(!withinLimit.offRoute);
+}
+
+void RouteProgressContractTest::advancesGeometryAlongRouteAndArrives()
+{
+    const auto route = geometryRoute();
+    RouteProgress progress;
+    progress.reset(route);
+
+    const auto start = progress.advance(geometryFix(0.001, 0, 90), route, 12, 20);
+    QCOMPARE(start.currentNode, qsizetype(1));
+    QCOMPARE(start.matchedEdge, qsizetype(0));
+    QVERIFY(!start.offRoute);
+
+    // Android's distance-to-point calculation starts at node 1, not at the
+    // projected waypoint on edge 0.
+    const QGeoCoordinate fixOnFirstEdge(0, 0.001);
+    const QGeoCoordinate firstEdgeEnd(0, 0.003);
+    const QGeoCoordinate waypointProjection(0, 0.0015);
+    const int androidDistance = int(fixOnFirstEdge.distanceTo(firstEdgeEnd));
+    const double projectedWaypointDistance = fixOnFirstEdge.distanceTo(waypointProjection);
+    QVERIFY(androidDistance > 220 && androidDistance < 225);
+    QVERIFY(projectedWaypointDistance > 55 && projectedWaypointDistance < 57);
+    QVERIFY(androidDistance > projectedWaypointDistance + 160);
+    QCOMPARE(start.instruction, QStringLiteral("Turn left"));
+    QVERIFY(start.nextTurn > 210 && start.nextTurn < 230);
+    QVERIFY(start.remaining > 550 && start.remaining < 570);
+    QVERIFY(std::abs(start.remainingSeconds - 340) < 1);
+    QCOMPARE(start.passedStops, 0);
+
+    QVERIFY(progress.advance(geometryFix(0.001, -0.003, 90), route, 12).offRoute);
+    progress.reset(route);
+    QVERIFY(!progress.advance(geometryFix(0.001, -0.0005, 90), route, 12).offRoute);
+    progress.reset(route);
+    QVERIFY(progress.advance(geometryFix(0.001, -0.0005, 90), route, 12, 50).offRoute);
+    progress.reset(route);
+    QVERIFY(!progress.advance(geometryFix(0.001, -0.0005, 90), route, 12, 100).offRoute);
+
+    progress.reset(route);
+    progress.advance(geometryFix(0.001, 0, 90), route, 12);
+    const auto afterTurn = progress.advance(geometryFix(0.003, 0.001, 0), route, 12);
+    QCOMPARE(afterTurn.currentNode, qsizetype(2));
+    QCOMPARE(afterTurn.matchedEdge, qsizetype(1));
+    QVERIFY(afterTurn.instruction.isEmpty());
+    QVERIFY(!afterTurn.offRoute);
+    QVERIFY(!afterTurn.arrived);
+    QVERIFY(afterTurn.remaining > 210 && afterTurn.remaining < 230);
+    QVERIFY(std::abs(afterTurn.remainingSeconds - 200) < 1);
+    QCOMPARE(afterTurn.passedStops, 1);
+
+    const auto exactDestination = progress.advance(geometryFix(0.003, 0.003, 0), route, 12);
+    QVERIFY(exactDestination.arrived);
+    QCOMPARE(exactDestination.spokenDistance, 0.0);
 }
 QTEST_GUILESS_MAIN(RouteProgressContractTest)
 #include "RouteProgressContractTest.moc"

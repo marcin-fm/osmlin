@@ -782,28 +782,12 @@ void MapViewTest::tracksRouteProgress()
          {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
     route.stopIndices = {1};
     route.edgeTimes = {60, 300};
-    RouteProgress progress;
-    progress.reset(route);
     auto fix = [](double lon, double lat, double bearing) {
         QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
         result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
         result.setAttribute(QGeoPositionInfo::Direction, bearing);
         return result;
     };
-    // Android retains routeIndex == currentRoute and skips only earlier points.
-    // At the exact start currentRoute is zero even though a first edge is matched.
-    const auto atStart = progress.advance(fix(0, 0, 90), route, 12);
-    QCOMPARE(atStart.currentNode, qsizetype(0));
-    QCOMPARE(atStart.matchedEdge, qsizetype(0));
-    QVERIFY(qsizetype(1) >= atStart.currentNode);
-
-    // At node zero, deviation is measured from the first route point.
-    const auto nearStart = progress.advance(fix(0.00027, 0, 90), route, 12, 20);
-    QCOMPARE(nearStart.currentNode, qsizetype(0));
-    QVERIFY(nearStart.offRoute);
-    const auto withinLimit = progress.advance(fix(0.00027, 0, 90), route, 12, 40);
-    QCOMPARE(withinLimit.currentNode, qsizetype(0));
-    QVERIFY(!withinLimit.offRoute);
 
     // The first-node deviation obeys the same recalculation preference as
     // deviations after the route has advanced.
@@ -827,52 +811,6 @@ void MapViewTest::tracksRouteProgress()
         planner.updatePosition(firstFix);
         QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
     }
-
-    progress.reset(route);
-    const auto start = progress.advance(fix(0.001, 0, 90), route, 12, 20);
-    QCOMPARE(start.currentNode, qsizetype(1));
-    QCOMPARE(start.matchedEdge, qsizetype(0));
-    QVERIFY(!start.offRoute);
-    QVERIFY(qsizetype(1) >= start.currentNode);
-    // For routeIndex 1 Android asks getDistanceToPoint(projection, 0).
-    // Its integer route-distance part is zero because 0 <= currentRoute;
-    // it then adds distance to node 1, before subtracting lateral deviation.
-    const QGeoCoordinate fixOnFirstEdge(0, 0.001);
-    const QGeoCoordinate firstEdgeEnd(0, 0.003);
-    const QGeoCoordinate waypointProjection(0, 0.0015);
-    const int androidDistance = int(fixOnFirstEdge.distanceTo(firstEdgeEnd));
-    const double projectedWaypointDistance = fixOnFirstEdge.distanceTo(waypointProjection);
-    QVERIFY(androidDistance > 220 && androidDistance < 225);
-    QVERIFY(projectedWaypointDistance > 55 && projectedWaypointDistance < 57);
-    QVERIFY(androidDistance > projectedWaypointDistance + 160);
-    QCOMPARE(start.instruction, QStringLiteral("Turn left"));
-    QVERIFY(start.nextTurn > 210 && start.nextTurn < 230);
-    QVERIFY(start.remaining > 550 && start.remaining < 570);
-    QVERIFY(std::abs(start.remainingSeconds - 340) < 1);
-    QCOMPARE(start.passedStops, 0);
-    QVERIFY(progress.advance(fix(0.001, -0.003, 90), route, 12).offRoute);
-    progress.reset(route);
-    QVERIFY(!progress.advance(fix(0.001, -0.0005, 90), route, 12).offRoute);
-    progress.reset(route);
-    QVERIFY(progress.advance(fix(0.001, -0.0005, 90), route, 12, 50).offRoute);
-    progress.reset(route);
-    QVERIFY(!progress.advance(fix(0.001, -0.0005, 90), route, 12, 100).offRoute);
-    progress.reset(route);
-    progress.advance(fix(0.001, 0, 90), route, 12);
-    const auto afterTurn = progress.advance(fix(0.003, 0.001, 0), route, 12);
-    QCOMPARE(afterTurn.currentNode, qsizetype(2));
-    QCOMPARE(afterTurn.matchedEdge, qsizetype(1));
-    QVERIFY(qsizetype(1) < afterTurn.currentNode);
-    QVERIFY(qsizetype(2) >= afterTurn.currentNode);
-    QVERIFY(afterTurn.instruction.isEmpty());
-    QVERIFY(!afterTurn.offRoute);
-    QVERIFY(!afterTurn.arrived);
-    QVERIFY(afterTurn.remaining > 210 && afterTurn.remaining < 230);
-    QVERIFY(std::abs(afterTurn.remainingSeconds - 200) < 1);
-    QCOMPARE(afterTurn.passedStops, 1);
-    const auto exactDestination = progress.advance(fix(0.003, 0.003, 0), route, 12);
-    QVERIFY(exactDestination.arrived);
-    QCOMPARE(exactDestination.spokenDistance, 0.0);
 
     // Exercise the planner transitions, not just the geometry counter.
     QTemporaryDir navigationDirectory;
