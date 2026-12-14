@@ -317,43 +317,63 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
+    const auto layersReady = [window] {
+        waitForLayers(window);
+        return !QTest::currentTestFailed();
+    };
     const auto tap = [&](const char *name) {
-        auto *control = item(name);
-        QVERIFY(control && control->isVisible() && control->isEnabled());
-        revealControl(control);
-        QTest::qWait(500);
-        control = item(name);
-        QVERIFY(control && control->isVisible() && control->isEnabled());
-        revealControl(control);
-        QTest::qWait(100);
-        const auto point = sceneCenter(control);
+        QPoint point;
+        const auto ready = [&] {
+            auto *control = item(name);
+            if (!control || !control->isVisible() || !control->isEnabled())
+                return false;
+            revealControl(control);
+            if (item(name) != control || control->width() <= 0 || control->height() <= 0)
+                return false;
+            point = sceneCenter(control);
+            for (auto *parent = control; parent; parent = parent->parentItem()) {
+                if (parent->opacity() <= 0 || (parent->clip() && !parent->contains(parent->mapFromScene(point))))
+                    return false;
+            }
+            return QRect(QPoint(), window->size()).contains(point);
+        };
+        if (!QTest::qWaitFor(ready))
+            return false;
         qInfo() << "coordinate widget touch" << name << point << window->size();
-        QVERIFY(QRect(QPoint(), window->size()).contains(point));
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
     };
     auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
-    waitForLayers(window);
-    tap("configureMapWidgets");
-    waitForLayers(window);
+    QVERIFY(layersReady());
+    QVERIFY(tap("configureMapWidgets"));
+    QVERIFY(layersReady());
     QTRY_VERIFY(item("showWidget-coordinates_current_location"));
-    tap("showWidget-coordinates_map_center");
+    QVERIFY(tap("showWidget-coordinates_map_center"));
     QTRY_VERIFY(item("showWidget-coordinates_map_center")
                 && item("showWidget-coordinates_map_center")->property("checked").toBool());
-    tap("showWidget-coordinates_current_location");
+    QVERIFY(tap("showWidget-coordinates_current_location"));
     QTRY_VERIFY(item("showWidget-coordinates_current_location")
                 && item("showWidget-coordinates_current_location")->property("checked").toBool());
-    tap("widgetFormat-coordinates_map_center");
-    QTRY_VERIFY(item("widgetCoordinateFormatChoice"));
-    tap("widgetCoordinateFormatChoice");
-    QTRY_VERIFY(item("widgetCoordinateFormat-builtin:dms"));
-    tap("widgetCoordinateFormat-builtin:dms");
-    tap("applyWidgetCoordinateFormat");
+    QVERIFY(tap("widgetFormat-coordinates_map_center"));
+    QVERIFY(tap("widgetCoordinateFormatChoice"));
+    const auto choice = [&] { return item("widgetCoordinateFormatChoice"); };
+    QVERIFY(choice());
+    auto *popup = choice()->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QVERIFY(tap("widgetCoordinateFormat-builtin:dms"));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QTRY_VERIFY(choice() && choice()->property("currentValue").toString() == dms);
+    QVERIFY(tap("applyWidgetCoordinateFormat"));
+    QTRY_VERIFY(!item("applyWidgetCoordinateFormat")
+                || !item("applyWidgetCoordinateFormat")->isVisible());
+    QVERIFY(layersReady());
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady());
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady());
     QCOMPARE(source->starts, 1);
 
     const auto centerText = CoordinateFormats::format(dms, map->center());
@@ -369,9 +389,9 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
     const auto currentText = CoordinateFormats::format(ddd, fix);
     QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), currentText);
     saveScreenshot(window, QStringLiteral("phone-coordinate-widgets.png"));
-    tap("mapWidget-coordinates_map_center");
+    QVERIFY(tap("mapWidget-coordinates_map_center"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), centerText);
-    tap("mapWidget-coordinates_current_location");
+    QVERIFY(tap("mapWidget-coordinates_current_location"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), currentText);
 
     ApplicationProfiles reopened(settings);
