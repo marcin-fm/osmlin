@@ -671,6 +671,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/MeasureRouteTests.cpp
         tests/mapview/routing/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
         tests/imagery/StreetImageryTileFixtures.cpp
@@ -767,6 +768,9 @@ if(BUILD_TESTING)
     add_test(NAME map-view COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test>)
     set_tests_properties(map-view PROPERTIES TIMEOUT 600)
+    add_test(NAME imagery-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite imagery-gui)
+    set_tests_properties(imagery-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:imagery;qt-test;launcher-unwrap")
     add_test(NAME help-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite help-gui)
     set_tests_properties(help-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:help;qt-test;launcher-unwrap")

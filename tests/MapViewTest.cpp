@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/help/HelpTest.h"
+#include "mapview/imagery/StreetImageryTest.h"
 #include "mapview/settings/MapActionTest.h"
 #include "mapview/search/PoiFilterTest.h"
 #include "mapview/tracks/TrackRecoveryTest.h"
@@ -60,6 +61,7 @@ int main(int argc, char **argv)
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
         {"article-image-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ArticleImageTest>(); }},
+        {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},
         {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
         {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},

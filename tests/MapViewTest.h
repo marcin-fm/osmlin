@@ -485,17 +485,6 @@ private slots:
     void managesMediaNotes();
     void migratesMediaLibrary();
     void selectsMediaStorageWithTouch();
-    void formatsPanoramaxViewerUrl();
-    void reloadsMapillaryCreatorAttribution();
-    void loadsMapillaryWithFilters();
-    void persistsMapillaryProviderAcrossPluginRestart();
-    void navigatesLoadedImagerySequence();
-    void retriesFailedImageryTile();
-    void opensMapillaryPictureWithTouch();
-    void loadsPanoramaxViewport();
-    void opensPanoramaxPictureWithTouch();
-    void showsPanoramaxCaptureDate_data();
-    void showsPanoramaxCaptureDate();
     void recordsAudioNoteWithTouch();
     void recordsSyntheticAudioNoteWithTouch();
     void opensPhotoCaptureWithoutCamera();

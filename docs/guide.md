@@ -213,10 +213,11 @@ cmake --build build --target osmlin-map-test osmlin-download-test osmlin-live-sc
 bash scripts/test-headless.sh build
 ```
 
-The unfiltered CTest run includes both `map-view` and `help-gui`. Direct
+The unfiltered CTest run includes `map-view`, `help-gui`, and `imagery-gui`. Direct
 `bash scripts/test-headless.sh build --map-test` runs only `map-view`; to run
 the feature-owned Help GUI cases as well, additionally run
 `bash scripts/test-headless.sh build --executable build/osmlin-map-test --suite help-gui`.
+Imagery GUI tests similarly use `--suite imagery-gui`; direct `--map-test` excludes them.
 The launcher can also select them with `scripts/test suite help-gui`, or
 alongside the other Help cases with `scripts/test feature help`.
 

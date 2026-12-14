@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/imagery/StreetImageryTest.h"
 #include "imagery/StreetImageryTileFixtures.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -28,7 +28,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::navigatesLoadedImagerySequence()
+void StreetImageryTest::navigatesLoadedImagerySequence()
 {
     {
         StreetImageryTileServer standaloneServer(sampleMapillaryTile(true, ""), QStringLiteral("/tiles/"));
@@ -262,7 +262,7 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QVERIFY(layer.pictureDetails(QStringLiteral("10000")).isEmpty());
 }
 
-void MapViewTest::retriesFailedImageryTile()
+void StreetImageryTest::retriesFailedImageryTile()
 {
     StreetImageryTileServer server(sampleMapillaryTile(), QStringLiteral("/tiles/"));
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -288,7 +288,7 @@ void MapViewTest::retriesFailedImageryTile()
     }
 }
 
-void MapViewTest::reloadsMapillaryCreatorAttribution()
+void StreetImageryTest::reloadsMapillaryCreatorAttribution()
 {
     OsmAnd::VectorTile::Tile creators;
     QVERIFY(creators.ParseFromString(sampleMapillaryTile().toStdString()));
@@ -334,7 +334,7 @@ void MapViewTest::reloadsMapillaryCreatorAttribution()
 
 }
 
-void MapViewTest::loadsMapillaryWithFilters()
+void StreetImageryTest::loadsMapillaryWithFilters()
 {
     OsmAnd::VectorTile::Tile source;
     QVERIFY(source.ParseFromString(sampleMapillaryTile().toStdString()));
@@ -455,7 +455,7 @@ void MapViewTest::loadsMapillaryWithFilters()
     QVERIFY(layer.panoramaOnly());
 }
 
-void MapViewTest::persistsMapillaryProviderAcrossPluginRestart()
+void StreetImageryTest::persistsMapillaryProviderAcrossPluginRestart()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -491,7 +491,7 @@ void MapViewTest::persistsMapillaryProviderAcrossPluginRestart()
     QVERIFY(restoredLayer.showOnMap());
 }
 
-void MapViewTest::opensMapillaryPictureWithTouch()
+void StreetImageryTest::opensMapillaryPictureWithTouch()
 {
     const QByteArray tile = sampleMapillaryTile();
     StreetImageryTileServer server(tile, QStringLiteral("/tiles/"));

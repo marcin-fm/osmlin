@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/imagery/StreetImageryTest.h"
 #include "imagery/StreetImageryTileFixtures.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -26,7 +26,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::opensPanoramaxPictureWithTouch()
+void StreetImageryTest::opensPanoramaxPictureWithTouch()
 {
     StreetImageryTileServer server(sampleTile());
     server.selectedPath = "/api/map/2/17/74332/40204.mvt";
@@ -352,7 +352,7 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     saveScreenshot(window, QStringLiteral("phone-panoramax-picture.png"));
 }
 
-void MapViewTest::showsPanoramaxCaptureDate_data()
+void StreetImageryTest::showsPanoramaxCaptureDate_data()
 {
     QTest::addColumn<QByteArray>("timestamp");
     QTest::addColumn<QDateTime>("expectedDate");
@@ -368,7 +368,7 @@ void MapViewTest::showsPanoramaxCaptureDate_data()
     QTest::newRow("invalid") << QByteArray("not-a-date") << QDateTime();
 }
 
-void MapViewTest::showsPanoramaxCaptureDate()
+void StreetImageryTest::showsPanoramaxCaptureDate()
 {
     QFETCH(QByteArray, timestamp);
     QFETCH(QDateTime, expectedDate);
@@ -426,7 +426,7 @@ void MapViewTest::showsPanoramaxCaptureDate()
                                .arg(QString::fromLatin1(QTest::currentDataTag())));
 }
 
-void MapViewTest::formatsPanoramaxViewerUrl()
+void StreetImageryTest::formatsPanoramaxViewerUrl()
 {
     const QUrl url = StreetImageryLayer::viewerUrl(QStringLiteral("one&pic=two"));
     QCOMPARE(url.host(), QStringLiteral("api.panoramax.xyz"));
@@ -436,7 +436,7 @@ void MapViewTest::formatsPanoramaxViewerUrl()
     QVERIFY(StreetImageryLayer::viewerUrl({}).isEmpty());
 }
 
-void MapViewTest::loadsPanoramaxViewport()
+void StreetImageryTest::loadsPanoramaxViewport()
 {
     StreetImageryTileServer server(sampleTile());
     QVERIFY(server.listen(QHostAddress::LocalHost));

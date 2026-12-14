@@ -1,0 +1,21 @@
+#pragma once
+
+#include <QObject>
+
+class StreetImageryTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void formatsPanoramaxViewerUrl();
+    void reloadsMapillaryCreatorAttribution();
+    void loadsMapillaryWithFilters();
+    void persistsMapillaryProviderAcrossPluginRestart();
+    void navigatesLoadedImagerySequence();
+    void retriesFailedImageryTile();
+    void opensMapillaryPictureWithTouch();
+    void loadsPanoramaxViewport();
+    void opensPanoramaxPictureWithTouch();
+    void showsPanoramaxCaptureDate_data();
+    void showsPanoramaxCaptureDate();
+};
