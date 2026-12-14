@@ -51,6 +51,25 @@ inline QByteArray archiveBytes(const QByteArray &name, const QByteArray &data, b
     return archiveBytes({{name, data}}, gzip);
 }
 
+inline QByteArray specializedCatalog()
+{
+    return archiveBytes("index.xml",
+        "<osmand_regions>"
+        "<region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/>"
+        "<road_region type=\"road_map\" name=\"Monaco_europe_2.road.obf.zip\"/>"
+        "<road_region type=\"road_map\" name=\"Other_2.obf.zip\"/>"
+        "<srtmcountry type=\"srtm_map\" name=\"Monaco_europe_2.srtm.obf.zip\"/>"
+        "<srtmfeetcountry type=\"srtm_map\" name=\"Monaco_europe_2.srtmf.obf.zip\"/>"
+        "<srtmcountry type=\"srtm_map\" name=\"../Other_2.srtm.obf.zip\"/>"
+        "<srtmcountry type=\"srtm_map\" name=\"Hidden_2.srtm.obf.zip\" isHidden=\"true\"/>"
+        "<wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\"/>"
+        "<depth type=\"depthmap\" name=\"Great_Lakes_contours_2.depth.obf.zip\"/>"
+        "<depth type=\"depth\" name=\"Obsolete_2.depth.obf.zip\"/>"
+        "<depth type=\"depth\" name=\"Sea_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Invalid_2.wiki.obf.zip\"/>"
+        "</osmand_regions>", true);
+}
+
 inline QByteArray obfDateField(quint64 timestamp)
 {
     // OBF.OsmAndStructure.dateCreated is protobuf varint field 18.

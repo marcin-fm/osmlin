@@ -352,6 +352,9 @@ foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)
     set_source_files_properties("${source}" PROPERTIES QT_RESOURCE_ALIAS "${resource_name}")
 endforeach()
 
+add_library(osmlin-map-catalog-reader STATIC src/offline-maps/MapCatalogReader.cpp)
+target_link_libraries(osmlin-map-catalog-reader PUBLIC Qt6::Core LibArchive::LibArchive)
+
 # Keep the headers on each executable: AUTOMOC and the QML type registrar
 # belong to those targets. Compile the shared implementation only once.
 set(osmlin_shared_headers ${osmlin_shared_sources})
@@ -456,6 +459,7 @@ list(TRANSFORM weather_palettes PREPEND "${OSMAND_ROOT}/resources/color-palette/
 qt_add_resources(osmlin weather_palettes PREFIX "/weather" BASE "${OSMAND_ROOT}/resources/color-palette"
     FILES ${weather_palettes})
 target_link_libraries(osmlin PRIVATE
+    osmlin-map-catalog-reader
     osmlin-astronomy-engine
     KF6::ColorScheme
     Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
@@ -564,6 +568,7 @@ if(BUILD_TESTING)
     )
     target_include_directories(osmlin-coordinate-search-test PRIVATE src)
     target_link_libraries(osmlin-coordinate-search-test PRIVATE
+        osmlin-map-catalog-reader
         osmlin-astronomy-engine
         Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning
         Qt6::Sensors Qt6::Sql Qt6::Bluetooth Qt6::DBus Qt6::Multimedia Qt6::TextToSpeech
@@ -751,6 +756,7 @@ if(BUILD_TESTING)
     qt_add_resources(osmlin-map-test weather_palettes PREFIX "/weather"
         BASE "${OSMAND_ROOT}/resources/color-palette" FILES ${weather_palettes})
     target_link_libraries(osmlin-map-test PRIVATE
+        osmlin-map-catalog-reader
         osmlin-astronomy-engine
         KF6::ColorScheme
         Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
@@ -792,11 +798,18 @@ if(BUILD_TESTING)
     add_map_gui_suite(plugin-filter-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)
 
+    add_executable(osmlin-map-catalog-reader-test tests/offline-maps/MapCatalogReaderTest.cpp)
+    target_include_directories(osmlin-map-catalog-reader-test PRIVATE src tests)
+    target_link_libraries(osmlin-map-catalog-reader-test PRIVATE osmlin-map-catalog-reader Qt6::Test)
+    add_test(NAME map-catalog-reader COMMAND osmlin-map-catalog-reader-test)
+    set_tests_properties(map-catalog-reader PROPERTIES LABELS "unit;feature:offline-maps;qt-test")
+
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     add_dependencies(osmlin-download-test osmlin-proj-data)
     target_include_directories(osmlin-download-test PRIVATE src tests)
     target_link_libraries(osmlin-download-test PRIVATE
+        osmlin-map-catalog-reader
         Qt6::Gui Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared
     )
     add_test(NAME map-downloads COMMAND osmlin-download-test)

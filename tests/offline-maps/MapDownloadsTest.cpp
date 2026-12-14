@@ -42,7 +42,6 @@ private slots:
     void packagedRegionFallbackAndUpdates();
     void downloadsRegionBoundariesAndRetries();
     void matchesDownloadedMapBoundaries();
-    void parsesOrdinaryMapEntries();
     void parsesNestedCatalogEntries();
     void showsCatalogItemDetails();
     void parsesAndFiltersSpecializedMaps();
@@ -56,8 +55,6 @@ private slots:
     void managesRecordedVoiceCatalog();
     void installsValidatedVoiceSnapshot();
     void managesTravelResources();
-    void fileType_data();
-    void fileType();
     void installsAndListsMap();
     void preservesExistingMapOnInvalidArchive();
     void preservesExistingMapWhenInstallationCancelled();
@@ -3328,70 +3325,9 @@ void MapDownloadsTest::showsCatalogItemDetails()
     QVERIFY(!details.value(QStringLiteral("installed")).toBool());
 }
 
-void MapDownloadsTest::parsesOrdinaryMapEntries()
-{
-    const auto index = MapCatalog::readIndex(catalog());
-    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
-    QCOMPARE(index.entries.size(), 1);
-    const auto &monaco = index.entries.first();
-    QCOMPARE(monaco.title, QStringLiteral("Monaco europe"));
-    QCOMPARE(monaco.archiveName, archiveName);
-    QCOMPARE(monaco.fileName, fileName);
-    QCOMPARE(monaco.description, QStringLiteral("Map & guide"));
-    QCOMPARE(monaco.installedSize, mapBytes.size());
-    QCOMPARE(monaco.timestamp, mapTimestamp);
-    const auto url = MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), monaco);
-    QCOMPARE(QUrlQuery(url).queryItemValue(QStringLiteral("event")), QStringLiteral("2"));
-    QCOMPARE(QUrlQuery(url).queryItemValue(QStringLiteral("file")), archiveName);
-    QVERIFY(!MapCatalog::readIndex("broken").error.isEmpty());
-    QVERIFY(!MapCatalog::readIndex(archiveBytes("index.xml", "<osmand_regions><region>", true)).error.isEmpty());
-}
-
 void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
 {
-    const auto gzip = archiveBytes("index.xml",
-        "<osmand_regions>"
-        "<region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/>"
-        "<road_region type=\"road_map\" name=\"Monaco_europe_2.road.obf.zip\"/>"
-        "<road_region type=\"road_map\" name=\"Other_2.obf.zip\"/>"
-        "<srtmcountry type=\"srtm_map\" name=\"Monaco_europe_2.srtm.obf.zip\"/>"
-        "<srtmfeetcountry type=\"srtm_map\" name=\"Monaco_europe_2.srtmf.obf.zip\"/>"
-        "<srtmcountry type=\"srtm_map\" name=\"../Other_2.srtm.obf.zip\"/>"
-        "<srtmcountry type=\"srtm_map\" name=\"Hidden_2.srtm.obf.zip\" isHidden=\"true\"/>"
-        "<wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\"/>"
-        "<depth type=\"depthmap\" name=\"Great_Lakes_contours_2.depth.obf.zip\"/>"
-        "<depth type=\"depth\" name=\"Obsolete_2.depth.obf.zip\"/>"
-        "<depth type=\"depth\" name=\"Sea_2.obf.zip\"/>"
-        "<region type=\"map\" name=\"Invalid_2.wiki.obf.zip\"/>"
-        "</osmand_regions>", true);
-    auto index = MapCatalog::readIndex(gzip);
-    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
-    QCOMPARE(index.entries.size(), 7);
-    QVERIFY(index.entries.first().description.isEmpty());
-    const auto endpoint = QUrl(QStringLiteral("https://example.test/download"));
-    QStringList contourNames;
-    for (const auto &entry : std::as_const(index.entries)) {
-        const QUrlQuery query(MapCatalog::downloadUrl(endpoint, entry));
-        if (entry.type == MapCatalog::Type::Roads) {
-            QCOMPARE(entry.fileName, QStringLiteral("Monaco_europe.road.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("road")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::Contours) {
-            contourNames.append(entry.fileName);
-            QCOMPARE(query.queryItemValue(QStringLiteral("srtmcountry")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::Wikipedia) {
-            QCOMPARE(entry.fileName, QStringLiteral("Monaco_europe.wiki.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("wiki")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::Depth) {
-            QCOMPARE(entry.fileName, QStringLiteral("Great_Lakes_contours.depth.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("depth")), QStringLiteral("yes"));
-        } else if (entry.type == MapCatalog::Type::DepthContour) {
-            QCOMPARE(entry.fileName, QStringLiteral("Sea.obf"));
-            QCOMPARE(query.queryItemValue(QStringLiteral("inapp")), QStringLiteral("depth"));
-        }
-    }
-    QCOMPARE(contourNames, (QStringList{QStringLiteral("Monaco_europe.srtmf.obf"),
-                                        QStringLiteral("Monaco_europe.srtm.obf")}));
-
+    const auto gzip = MapDownloadFixtures::specializedCatalog();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
@@ -3524,42 +3460,6 @@ void MapDownloadsTest::managesTravelResources()
     QVERIFY(QFile::exists(directory.filePath(installed)));
     downloads.changeLocalMap(installed, false, MapDownloads::Delete);
     QVERIFY(!QFile::exists(directory.filePath(installed)));
-}
-
-void MapDownloadsTest::fileType_data()
-{
-    QTest::addColumn<QString>("fileName");
-    QTest::addColumn<int>("type");
-
-    QTest::newRow("standard") << QStringLiteral("France_europe.obf")
-                              << int(MapCatalog::Type::Standard);
-    QTest::newRow("roads") << QStringLiteral("France_europe.road.obf")
-                           << int(MapCatalog::Type::Roads);
-    QTest::newRow("roads case insensitive") << QStringLiteral("France_europe.ROAD.OBF")
-                                            << int(MapCatalog::Type::Roads);
-    QTest::newRow("contours meters") << QStringLiteral("France_europe.srtm.obf")
-                                     << int(MapCatalog::Type::Contours);
-    QTest::newRow("contours feet") << QStringLiteral("France_europe.srtmf.obf")
-                                   << int(MapCatalog::Type::Contours);
-    QTest::newRow("contours case insensitive") << QStringLiteral("France_europe.SRTMF.OBF")
-                                              << int(MapCatalog::Type::Contours);
-    QTest::newRow("wikipedia") << QStringLiteral("France_europe.wiki.obf")
-                              << int(MapCatalog::Type::Wikipedia);
-    QTest::newRow("depth") << QStringLiteral("Great_Lakes.depth.obf")
-                            << int(MapCatalog::Type::Depth);
-    QTest::newRow("travel") << QStringLiteral("World.travel.obf")
-                             << int(MapCatalog::Type::Travel);
-    QTest::newRow("unrecognized suffix") << QStringLiteral("France_europe.roadmap.obf")
-                                         << int(MapCatalog::Type::Standard);
-    QTest::newRow("depth contours are standard maps") << QStringLiteral("France_europe.depthcontours.obf")
-                                                      << int(MapCatalog::Type::Standard);
-}
-
-void MapDownloadsTest::fileType()
-{
-    QFETCH(QString, fileName);
-    QFETCH(int, type);
-    QCOMPARE(int(MapCatalog::fileType(fileName)), type);
 }
 
 void MapDownloadsTest::installsAndListsMap()
