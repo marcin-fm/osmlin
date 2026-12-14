@@ -586,10 +586,12 @@ void MapViewTest::addsTrackWaypointWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch, &item](const char *name) {
         auto *control = item(name);
-        QVERIFY(control && control->isVisible());
+        if (!control || !control->isVisible() || !control->isEnabled())
+            return false;
         const auto position = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
+        return true;
     };
     map->restoreMaps({testMap()}, QPointF(24.1601, 56.9272), 16);
     QTRY_VERIFY(map->mapAvailable());
@@ -601,27 +603,29 @@ void MapViewTest::addsTrackWaypointWithTouch()
     QTest::touchEvent(window, touch).release(0, center, window);
     const auto location = item("placePanel")->property("location").toPointF();
     openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     window->grabWindow();
-    tap("saveWaypointAtPlace");
+    QVERIFY(tap("saveWaypointAtPlace"));
     QTRY_VERIFY(item("trackWaypointName") && item("trackWaypointName")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-add-track-waypoint-top.png"));
-    tap("trackWaypointName");
-    QTRY_VERIFY(item("trackWaypointName")->hasActiveFocus());
+    QVERIFY(tap("trackWaypointName"));
+    QTRY_VERIFY(item("trackWaypointName") && item("trackWaypointName")->hasActiveFocus());
     for (const char key : QByteArray("field report"))
         QTest::keyClick(window, key);
     QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("field report"));
     QVERIFY(item("trackWaypointCategory"));
     revealControl(item("trackWaypointCategory"));
-    tap("trackWaypointCategory");
+    QVERIFY(tap("trackWaypointCategory"));
     for (const char key : QByteArray("walk"))
         QTest::keyClick(window, key);
     QVERIFY(item("trackWaypointColor"));
     revealControl(item("trackWaypointColor"));
-    tap("trackWaypointColor");
+    QVERIFY(tap("trackWaypointColor"));
     for (const char key : QByteArray("#123456"))
         QTest::keyClick(window, key);
     saveScreenshot(window, QStringLiteral("phone-add-track-waypoint.png"));
-    tap("saveTrackWaypoint");
+    QVERIFY(tap("saveTrackWaypoint"));
     QTRY_COMPARE(trackWaypoints(tracks).size(), 2);
     const auto appended = trackWaypoints(tracks).last().toMap();
     QCOMPARE(appended.value(QStringLiteral("name")).toString(), QStringLiteral("field report"));
@@ -680,8 +684,10 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QTRY_VERIFY(panel && panel->isVisible());
     openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     auto *edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
-    QVERIFY(edit && edit->isVisible());
+    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
     QCOMPARE(edit->property("text").toString(), QStringLiteral("Edit waypoint"));
     QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
 
@@ -697,9 +703,13 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
              QStringLiteral("Draft bridge"));
     QTRY_VERIFY(panel->isVisible());
     openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
-    QVERIFY(edit && edit->isVisible());
+    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
     window->grabWindow();
+    edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
+    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
     tap(sceneCenter(edit));
     auto *name = sceneItem(window->contentItem(), QStringLiteral("trackWaypointName"));
     QTRY_VERIFY(name && name->isVisible());
