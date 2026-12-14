@@ -10,7 +10,7 @@
 #include "tracks/TrackList.h"
 #include <QSemaphore>
 #include "tracks/TrackActivity.h"
-#include "tracks/RouteInfoClassifier.h"
+#include "tracks/route-info/RouteInfoClassifier.h"
 #include "map/MapStyles.h"
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>

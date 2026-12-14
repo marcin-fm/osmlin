@@ -10,7 +10,7 @@
 #include "export/TrackExport.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
-#include "RouteInfoSegments.h"
+#include "route-info/RouteInfoSegments.h"
 #include "ElevationAnalysis.h"
 
 #include <OsmAndCore/GpxDocument.h>

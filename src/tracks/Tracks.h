@@ -2,7 +2,7 @@
 #include <atomic>
 
 #include "SmartTrackFolders.h"
-#include "RouteInfoRange.h"
+#include "route-info/RouteInfoRange.h"
 
 #include <QAbstractListModel>
 #include <QFutureWatcher>

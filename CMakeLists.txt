@@ -196,8 +196,8 @@ set(osmlin_shared_sources
     src/backup/PlaceBackup.h
     src/places/MapMarkers.cpp
     src/places/MapMarkers.h
-    src/tracks/RouteInfoClassifier.cpp src/tracks/RouteInfoClassifier.h
-    src/tracks/RouteInfoSegments.cpp src/tracks/RouteInfoSegments.h
+    src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
+    src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h
     src/tracks/Tracks.cpp
     src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
@@ -618,8 +618,8 @@ if(BUILD_TESTING)
     add_test(NAME coordinate-search COMMAND osmlin-coordinate-search-test)
 
     add_executable(osmlin-route-info-test tests/tracks/RouteInfoClassifierTest.cpp
-        src/tracks/RouteInfoClassifier.cpp src/tracks/RouteInfoClassifier.h
-        src/tracks/RouteInfoSegments.cpp src/tracks/RouteInfoSegments.h)
+        src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
+        src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h)
     target_include_directories(osmlin-route-info-test PRIVATE src)
     target_link_libraries(osmlin-route-info-test PRIVATE Qt6::Test OsmAndCore_shared)
     target_compile_definitions(osmlin-route-info-test PRIVATE

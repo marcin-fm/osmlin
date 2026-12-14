@@ -3,8 +3,8 @@
 #include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
-#include "tracks/RouteInfoClassifier.h"
-#include "tracks/RouteInfoSegments.h"
+#include "tracks/route-info/RouteInfoClassifier.h"
+#include "tracks/route-info/RouteInfoSegments.h"
 #include <QBuffer>
 #include <QtTest>
 

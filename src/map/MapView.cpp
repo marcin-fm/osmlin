@@ -23,7 +23,7 @@
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "astronomy/SunriseSunset.h"
-#include "tracks/RouteInfoClassifier.h"
+#include "tracks/route-info/RouteInfoClassifier.h"
 
 #include <QCoreApplication>
 #include <QClipboard>
