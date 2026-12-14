@@ -793,6 +793,7 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/plugins/PluginPackageUiTests.cpp
         tests/mapview/plugins/PluginProfileTests.cpp
         tests/mapview/plugins/PluginFeedTests.cpp
         tests/mapview/plugins/PluginPackageTests.cpp
