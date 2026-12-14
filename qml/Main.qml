@@ -400,9 +400,9 @@ Kirigami.ApplicationWindow {
         if (id === "gpx.showhide")
             return (root.tracks?.shownFiles.length ?? 0) > 0 ? qsTr("Hide all tracks") : qsTr("Show all tracks")
         if (id === "tracks.showhide") {
-            if (root.profiles?.savedQuickActionOptions(id).ask)
+            if (root.profiles?.trackQuickActionAsk)
                 return qsTr("Select tracks on map")
-            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
+            const choices = root.profiles?.trackQuickActionChoices ?? []
             const existing = choices.filter(file => file === "@current-recording"
                 ? root.recorder !== null : root.tracks && root.tracks.rowForFile(file) >= 0)
             if (!existing.length)

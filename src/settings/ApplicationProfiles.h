@@ -28,6 +28,8 @@ class ApplicationProfiles : public QObject
     Q_PROPERTY(QVariantList widgets READ widgets NOTIFY widgetsChanged FINAL)
     Q_PROPERTY(bool quickActionsEnabled READ quickActionsEnabled WRITE setQuickActionsEnabled NOTIFY quickActionsChanged FINAL)
     Q_PROPERTY(QStringList quickActions READ quickActions NOTIFY quickActionsChanged FINAL)
+    Q_PROPERTY(bool trackQuickActionAsk READ trackQuickActionAsk NOTIFY quickActionsChanged FINAL)
+    Q_PROPERTY(QStringList trackQuickActionChoices READ trackQuickActionChoices NOTIFY quickActionsChanged FINAL)
     Q_PROPERTY(bool showFavorites READ showFavorites WRITE setShowFavorites NOTIFY showFavoritesChanged FINAL)
     Q_PROPERTY(QVariantMap keyboardActions READ keyboardActions NOTIFY keyboardActionsChanged FINAL)
     Q_PROPERTY(QString inputDeviceProfile READ inputDeviceProfile NOTIFY keyboardActionsChanged FINAL)
@@ -104,6 +106,14 @@ public:
     Q_INVOKABLE void setMapQuickActionChoices(const QString &id, const QStringList &choices);
     Q_INVOKABLE QVariantMap savedQuickActionOptions(const QString &id) const;
     Q_INVOKABLE void setSavedQuickActionOptions(const QString &id, const QVariantMap &options);
+    bool trackQuickActionAsk() const
+    {
+        return savedQuickActionOptions(QStringLiteral("tracks.showhide")).value(QStringLiteral("ask")).toBool();
+    }
+    QStringList trackQuickActionChoices() const
+    {
+        return mapQuickActionChoices(QStringLiteral("tracks.showhide"));
+    }
     void relocateQuickActionTracks(const QMap<QString, QString> &paths);
     Q_INVOKABLE bool navigationQuickActionManual(const QString &id) const;
     Q_INVOKABLE void setNavigationQuickActionManual(const QString &id, bool manual);
