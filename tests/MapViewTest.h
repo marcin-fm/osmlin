@@ -262,6 +262,8 @@ private slots:
     void rendersRaisedTrackAndRestoresFlatLine();
     void colorsTracksByElevationWithTouch();
     void rendersImportedRouteInfo();
+    void importedRouteInfoMetadata_data();
+    void importedRouteInfoMetadata();
     void selectsRouteSurfaceWithTouch();
     void trackAppearanceKeyboardFocusAndCancel();
     void batchTrackAppearanceKeyboardFocusAndCancel();
