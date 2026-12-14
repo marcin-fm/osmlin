@@ -773,8 +773,9 @@ if(BUILD_TESTING)
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
-        tests/mapview/routing/MeasureRouteTests.cpp
-        tests/mapview/routing/MeasurementProviderTests.cpp
+        tests/mapview/routing/measurement/MeasureRouteTests.cpp
+        tests/mapview/routing/measurement/MeasurementModelTests.cpp
+        tests/mapview/routing/measurement/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTest.h
         tests/mapview/media/MediaNotesTests.cpp
         tests/mapview/imagery/StreetImageryTest.h

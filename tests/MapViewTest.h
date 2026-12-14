@@ -375,6 +375,7 @@ private slots:
     void normalizesPlainTrackExtensionsOnSave();
     void discardsCancelledApproximation();
     void coalescesApproximationDialogRequests();
+    void appliesMeasurementProfileScopeAndUndoRedo();
     void editsMeasurementSegments();
     void removesSingletonMiddleMeasurementSegment();
     void updatesMixedTimeMeasurementWarningOnRemoval();
@@ -387,6 +388,7 @@ private slots:
     void reversesMixedMeasurementGeometry();
     void rejectsInvalidMeasurementProviderRequests();
     void approximatesMeasurementProviderGeometry();
+    void preservesMeasurementEpochAndMissingTimestamps();
     void snapsMeasuredRouteWithTouch();
     void exportsMeasuredApproximationTimeAcrossGaps();
     void savesMeasuredRouteWithTouch();
