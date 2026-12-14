@@ -39,6 +39,23 @@ bool writeFixture(const QString &path, const QByteArray &contents)
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.flush();
 }
 
+bool writeWaveFixture(const QString &path, quint32 milliseconds)
+{
+    QByteArray wave;
+    const quint32 dataSize = 16 * milliseconds;
+    QDataStream out(&wave, QIODevice::WriteOnly);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.writeRawData("RIFF", 4);
+    out << quint32(36 + dataSize);
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
+        << quint32(16000) << quint16(2) << quint16(16);
+    out.writeRawData("data", 4);
+    out << dataSize;
+    wave.append(QByteArray(dataSize, '\0'));
+    return writeFixture(path, wave);
+}
+
 void openMediaNotesAction(QQmlApplicationEngine &engine, BundledPlugins &plugins,
                           MediaNotes &notes, QQuickWindow *&window, Favorites *favorites = nullptr)
 {
@@ -436,21 +453,9 @@ void MediaNotesTest::managesMediaNotes()
     QVERIFY(!notes.removeNote(expired, &selection));
     QVERIFY(favorites.hasMediaLink(expiredHref));
 
-    const auto importWave = [&](const QString &name, int milliseconds) {
-        QByteArray wave;
-        const quint32 dataSize = 16 * milliseconds;
-        QDataStream out(&wave, QIODevice::WriteOnly);
-        out.setByteOrder(QDataStream::LittleEndian);
-        out.writeRawData("RIFF", 4);
-        out << quint32(36 + dataSize);
-        out.writeRawData("WAVEfmt ", 8);
-        out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
-            << quint32(16000) << quint16(2) << quint16(16);
-        out.writeRawData("data", 4);
-        out << dataSize;
-        wave.append(QByteArray(dataSize, '\0'));
+    const auto importWave = [&](const QString &name, quint32 milliseconds) {
         const auto path = directory.filePath(name);
-        return writeFixture(path, wave) && notes.importFile(QUrl::fromLocalFile(path));
+        return writeWaveFixture(path, milliseconds) && notes.importFile(QUrl::fromLocalFile(path));
     };
     const auto shortName = QStringLiteral("Short.wav");
     const auto longName = QStringLiteral("Long.wav");
@@ -1450,25 +1455,13 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     ApplicationProfiles profiles(settings);
     MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
     BundledPlugins plugins(settings);
-    QByteArray wave;
-    QDataStream out(&wave, QIODevice::WriteOnly);
-    out.setByteOrder(QDataStream::LittleEndian);
-    constexpr quint32 dataSize = 16000 * 30;
-    out.writeRawData("RIFF", 4);
-    out << quint32(36 + dataSize);
-    out.writeRawData("WAVEfmt ", 8);
-    out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
-        << quint32(16000) << quint16(2) << quint16(16);
-    out.writeRawData("data", 4);
-    out << dataSize;
-    wave.append(QByteArray(dataSize, '\0'));
     const auto source = directory.filePath(QStringLiteral("A.wav"));
-    QVERIFY(writeFixture(source, wave));
+    QVERIFY(writeWaveFixture(source, 30000));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
     const auto corrupt = directory.filePath(QStringLiteral("C.wav"));
     const auto missing = directory.filePath(QStringLiteral("D.wav"));
     QVERIFY(writeFixture(corrupt, "not audio"));
-    QVERIFY(writeFixture(missing, wave));
+    QVERIFY(writeWaveFixture(missing, 30000));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(corrupt)));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(missing)));
     const auto video = directory.filePath(QStringLiteral("B.webm"));
@@ -1867,19 +1860,7 @@ void MediaNotesTest::selectsMediaWithLongPress()
     BundledPlugins plugins(settings);
     for (const auto &name : {QStringLiteral("A.wav"), QStringLiteral("B.wav")}) {
         const auto path = directory.filePath(name);
-        QByteArray wave;
-        const quint32 dataSize = 16000 * 2;
-        QDataStream out(&wave, QIODevice::WriteOnly);
-        out.setByteOrder(QDataStream::LittleEndian);
-        out.writeRawData("RIFF", 4);
-        out << quint32(36 + dataSize);
-        out.writeRawData("WAVEfmt ", 8);
-        out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
-            << quint32(16000) << quint16(2) << quint16(16);
-        out.writeRawData("data", 4);
-        out << dataSize;
-        wave.append(QByteArray(dataSize, '\0'));
-        QVERIFY(writeFixture(path, wave));
+        QVERIFY(writeWaveFixture(path, 2000));
         QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
     }
     QQmlApplicationEngine engine;
