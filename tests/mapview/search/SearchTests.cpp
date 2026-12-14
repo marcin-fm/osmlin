@@ -48,6 +48,40 @@
 using namespace MapViewTestSupport;
 
 namespace {
+struct SearchMapWindow {
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+
+    void open(const QUrl &fixtureMap, const QPointF &center,
+              ApplicationProfiles *profiles = nullptr)
+    {
+        QVariantMap properties{{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}};
+        if (profiles)
+            properties.insert(QStringLiteral("profiles"), QVariant::fromValue(profiles));
+        engine.setInitialProperties(properties);
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        map = window->findChild<MapView *>();
+        QVERIFY(map);
+        const QList<QUrl> maps{testMap(), fixtureMap};
+        map->restoreMaps(maps, center, 16);
+        QTRY_COMPARE(map->openedMaps(), maps);
+    }
+};
+
+void tapSearchItem(QQuickWindow *window, QPointingDevice *touch, const QString &name)
+{
+    auto *item = sceneItem(window->contentItem(), name);
+    QVERIFY(item && item->isVisible());
+    const auto position = sceneCenter(item);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+}
+
 int firstPoiSuggestionRow(const MapSearch &search, const QString &expectedTitle)
 {
     const auto suggestionRole = search.roleNames().key("categorySuggestion");
@@ -1980,19 +2014,13 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QVERIFY(directory.isValid());
     const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
     QVERIFY(poiMap.isLocalFile());
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
     const QPointF center(13.73815, 51.04933);
-    const QList<QUrl> maps{testMap(), poiMap};
-    map->restoreMaps(maps, center, 16);
-    QTRY_COMPARE(map->openedMaps(), maps);
+    SearchMapWindow fixture;
+    fixture.open(poiMap, center);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001);
     auto *search = map->search();
     QVERIFY(search->categories().size() > 5);
@@ -2001,13 +2029,7 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     waitForLayers(window);
 
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QString &name) {
-        auto *item = sceneItem(window->contentItem(), name);
-        QVERIFY(item && item->isVisible());
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
+    const auto tap = [window, touch](const QString &name) { tapSearchItem(window, touch, name); };
     tap(QStringLiteral("searchCategories"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-sustenance")));
     saveScreenshot(window, QStringLiteral("phone-search-categories.png"));
@@ -2169,18 +2191,12 @@ void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
     QLocale::setDefault(QLocale(QLocale::German));
     QCOMPARE(poiTypePhrase(QStringLiteral("parking")), QStringLiteral("Parkplatz"));
 
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const QList<QUrl> maps{testMap(), poiMap};
-    map->restoreMaps(maps, QPointF(13.73815, 51.04933), 16);
-    QTRY_COMPARE(map->openedMaps(), maps);
+    SearchMapWindow fixture;
+    fixture.open(poiMap, QPointF(13.73815, 51.04933));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     auto *search = map->search();
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
@@ -3744,19 +3760,12 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
         QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
                  QStringLiteral("Westbrook"));
     }
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const QList<QUrl> maps{testMap(), file};
-    map->restoreMaps(maps, QPointF(-70.46783, 43.75258), 16);
-    QTRY_COMPARE(map->openedMaps(), maps);
+    SearchMapWindow fixture;
+    fixture.open(file, QPointF(-70.46783, 43.75258), &profiles);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchAddress")));
     waitForLayers(window);
@@ -3765,13 +3774,7 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
     search->setSettings(settings);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QString &name) {
-        auto *item = sceneItem(window->contentItem(), name);
-        QVERIFY(item && item->isVisible());
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
+    const auto tap = [window, touch](const QString &name) { tapSearchItem(window, touch, name); };
     const auto titleRole = search->roleNames().key("placeTitle");
     const auto firstTitle = [search, titleRole] { return search->data(search->index(0), titleRole).toString(); };
     tap(QStringLiteral("searchAddress"));
@@ -3986,18 +3989,12 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QVERIFY(directory.isValid());
     const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
     QVERIFY(file.isLocalFile());
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const QList<QUrl> maps{testMap(), file};
-    map->restoreMaps(maps, QPointF(-70.46783, 43.75258), 16);
-    QTRY_COMPARE(map->openedMaps(), maps);
+    SearchMapWindow fixture;
+    fixture.open(file, QPointF(-70.46783, 43.75258));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
