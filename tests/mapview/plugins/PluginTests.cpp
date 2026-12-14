@@ -3026,19 +3026,23 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
     QTRY_VERIFY(scroll->property("atYBeginning").toBool());
     saveScreenshot(window, QStringLiteral("phone-plugin-description-top.png"));
-    for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
-        const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
-        const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
-        QTest::touchEvent(window, touch).press(0, start, window);
-        for (int step = 1; step <= 5; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+    const auto scrollToEnd = [&](QQuickItem *scroll) {
+        for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
+            const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
+            const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
+            QTest::touchEvent(window, touch).press(0, start, window);
+            for (int step = 1; step <= 5; ++step) {
+                QTest::qWait(16);
+                QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+            }
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTest::qWait(300);
         }
-        QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(300);
-    }
-    QTRY_VERIFY(scroll->property("atYEnd").toBool());
-    QTRY_VERIFY(!scroll->property("moving").toBool());
+        QTRY_VERIFY(scroll->property("atYEnd").toBool());
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    };
+    scrollToEnd(scroll);
+    if (QTest::currentTestFailed()) return;
     saveScreenshot(window, QStringLiteral("phone-plugin-description-bottom.png"));
     auto *link = sceneItem(window->contentItem(), QStringLiteral("offlineMapDescriptionLink"));
     QVERIFY(link && link->isVisible());
@@ -3080,19 +3084,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QTest::touchEvent(window, touch).release(2, reopenedPosition, window);
     QTRY_VERIFY(description->isVisible());
     QTest::qWait(500);
-    for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
-        const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
-        const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
-        QTest::touchEvent(window, touch).press(0, start, window);
-        for (int step = 1; step <= 5; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
-        }
-        QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(300);
-    }
-    QTRY_VERIFY(scroll->property("atYEnd").toBool());
-    QTRY_VERIFY(!scroll->property("moving").toBool());
+    scrollToEnd(scroll);
+    if (QTest::currentTestFailed()) return;
     auto *downloadButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
     QVERIFY(downloadButton && downloadButton->isVisible());
     QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(downloadButton))));
@@ -3135,19 +3128,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     scroll = scrollView->property("contentItem").value<QQuickItem *>();
     QVERIFY(scroll);
     QTest::qWait(500);
-    for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
-        const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
-        const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
-        QTest::touchEvent(window, touch).press(0, start, window);
-        for (int step = 1; step <= 5; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
-        }
-        QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(300);
-    }
-    QTRY_VERIFY(scroll->property("atYEnd").toBool());
-    QTRY_VERIFY(!scroll->property("moving").toBool());
+    scrollToEnd(scroll);
+    if (QTest::currentTestFailed()) return;
     downloadButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
     QVERIFY(downloadButton && downloadButton->isVisible() && downloadButton->isEnabled());
     QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(downloadButton))));
