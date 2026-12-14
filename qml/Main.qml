@@ -1393,21 +1393,19 @@ Kirigami.ApplicationWindow {
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl(root.palette.window.hslLightness < 0.5
                                                 ? "menu-dark.svg" : "menu.svg")
+        readonly property var sharedActions: [astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction, osmBulkUploadAction,
+                  placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
+                  obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
+                  pluginsAction, storageAction, languageAction, helpAction]
         readonly property var compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, openMapsAction]
-                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction, osmBulkUploadAction,
-                  placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
-                  obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
-                  pluginsAction, storageAction, languageAction, helpAction])
+                  .concat(sharedActions)
         actions: choosingProfile || !isMenu ? [] :
                   [desktopProfileAction, dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                       measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                       openMapsAction, weatherAction, travelAction]
-                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction, osmBulkUploadAction,
-                  placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
-                  obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
-                  pluginsAction, storageAction, languageAction, helpAction])
+                  .concat(sharedActions)
     }
 
     Kirigami.Action {
