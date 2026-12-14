@@ -758,6 +758,7 @@ if(BUILD_TESTING)
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
         tests/mapview/location/LocationTests.cpp
+        tests/mapview/location/LocationWidgetTests.cpp
         tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
         tests/mapview/map/AppearancePortalTests.cpp

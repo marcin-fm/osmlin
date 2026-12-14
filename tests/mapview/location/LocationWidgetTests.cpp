@@ -1,0 +1,367 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "LocationTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "settings/ApplicationProfiles.h"
+#include "search/CoordinateFormats.h"
+
+#include <QAccessible>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QScopeGuard>
+#include <QSensorBackend>
+#include <QSensorManager>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <cmath>
+#include <limits>
+
+using namespace MapViewTestSupport;
+
+namespace {
+class TestCompass : public QSensorBackend
+{
+public:
+    explicit TestCompass(QSensor *sensor) : QSensorBackend(sensor), reading(setReading<QCompassReading>(nullptr)) {}
+    void start() override { ++starts; }
+    void stop() override { ++stops; }
+    void report(double angle) {
+        reading->setTimestamp(++timestamp);
+        reading->setAzimuth(angle);
+        newReadingAvailable();
+    }
+    QCompassReading *reading;
+    quint64 timestamp = 0;
+    int starts = 0;
+    int stops = 0;
+};
+class TestCompassFactory : public QSensorBackendFactory
+{
+public:
+    QSensorBackend *createBackend(QSensor *sensor) override {
+        backend = new TestCompass(sensor);
+        return backend;
+    }
+    TestCompass *backend = nullptr;
+};
+}
+
+void LocationTest::showsLiveLocationWidgets()
+{
+    const QByteArray type(QCompass::sensorType);
+    const QByteArray identifier("osmlin-test-relative-bearing");
+    const auto previousDefault = QSensor::defaultSensorForType(type);
+    TestCompassFactory factory;
+    QSensorManager::registerBackend(type, identifier, &factory);
+    QSensorManager::setDefaultBackend(type, identifier);
+    const auto cleanup = qScopeGuard([&] {
+        QSensorManager::setDefaultBackend(type, previousDefault);
+        QSensorManager::unregisterBackend(type, identifier);
+    });
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
+    profiles.setAltitudeUnit(UnitFormatter::Meters);
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    const QPointF origin(24.16, 56.93);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    const QSignalSpy speedChanges(&location, &MapLocation::displaySpeedChanged);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QVERIFY(!factory.backend);
+    const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
+    map->restoreMaps(maps, origin, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        const auto center = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+    };
+    QTRY_VERIFY(item("configureMapWidgets"));
+    waitForLayers(window);
+    tap("configureMapWidgets");
+    QTRY_VERIFY(item("showWidget-altitude"));
+    waitForLayers(window);
+    QVERIFY(!item("showWidget-altitude")->property("checked").toBool());
+    tap("showWidget-altitude");
+    QTRY_VERIFY(item("showWidget-altitude")->property("checked").toBool());
+    tap("showWidget-trueBearing");
+    QTRY_VERIFY(item("showWidget-trueBearing")->property("checked").toBool());
+    tap("showWidget-magnetic_bearing");
+    QTRY_VERIFY(item("showWidget-magnetic_bearing")->property("checked").toBool());
+    tap("showWidget-relative_bearing");
+    QTRY_VERIFY(item("showWidget-relative_bearing")->property("checked").toBool());
+    QVERIFY(map->relativeBearingEnabled());
+    QVERIFY(factory.backend);
+    QCOMPARE(factory.backend->starts, 1);
+    tap("widgetPlacement-trueBearing");
+    auto *placementDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
+    QVERIFY(placementDialog);
+    QTRY_VERIFY(placementDialog->property("opened").toBool());
+    auto *placementChoice = item("widgetPlacementChoice");
+    QVERIFY(placementChoice);
+    tap("widgetPlacementChoice");
+    QTRY_VERIFY(item("widgetPlacementOption-left") && item("widgetPlacementOption-left")->isVisible());
+    tap("widgetPlacementOption-left");
+    QTRY_COMPARE(placementChoice->property("currentValue").toString(), QStringLiteral("left"));
+    tap("widgetPlacementConfirm");
+    QTRY_VERIFY(!placementDialog->property("opened").toBool());
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("plain_time"), QStringLiteral("left")));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("plain_time"), true));
+    const auto leftIds = [&profiles](const QString &layout) {
+        QStringList ids;
+        for (const auto &entry : profiles.widgetsForLayout(layout)) {
+            const auto widget = entry.toMap();
+            if (widget.value(QStringLiteral("placement")) == QLatin1String("left"))
+                ids.append(widget.value(QStringLiteral("id")).toString());
+        }
+        return ids;
+    };
+    const auto landscape = leftIds(QStringLiteral("landscape"));
+    QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("plain_time"), -1, QStringLiteral("portrait")));
+    const auto portrait = leftIds(QStringLiteral("portrait"));
+    QVERIFY(portrait.indexOf(QStringLiteral("plain_time")) < portrait.indexOf(QStringLiteral("trueBearing")));
+    QVERIFY(landscape.indexOf(QStringLiteral("plain_time")) > landscape.indexOf(QStringLiteral("trueBearing")));
+    QCOMPARE(leftIds(QStringLiteral("landscape")), landscape);
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+    tap("myLocation");
+    QTRY_COMPARE(source->starts, 1);
+    source->report(origin, 100);
+    QTRY_VERIFY(item("mapWidget-altitude") && item("mapWidget-altitude")->isVisible());
+    QCOMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("35 m"));
+    QVERIFY(item("mapWidget-speed")->property("text").toString().startsWith(QStringLiteral("9")));
+    QCOMPARE(speedChanges.size(), 1);
+    source->report(origin, 101, 20, -1, 2.507);
+    QCOMPARE(speedChanges.size(), 1);
+    source->report(origin, 102, 20, -1, 2.52);
+    QCOMPARE(speedChanges.size(), 2);
+    QVERIFY(!item("mapWidget-trueBearing")->isVisible());
+    QVERIFY(!item("mapWidget-magnetic_bearing")->isVisible());
+    QVERIFY(markers.add(QStringLiteral("North"), origin + QPointF(0, 0.01)));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0°"));
+    QTRY_VERIFY(item("mapWidget-magnetic_bearing")->isVisible());
+    const auto expectedMagnetic = [&](const QPointF &target) {
+        const double value = location.magneticBearing(QGeoCoordinate(origin.y(), origin.x()),
+            QGeoCoordinate(target.y(), target.x()), QDateTime::currentMSecsSinceEpoch());
+        return UnitFormatter::azimuth(value, profiles.angleUnit()) + QStringLiteral(" M");
+    };
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
+                 expectedMagnetic(origin + QPointF(0, 0.01)));
+    QVERIFY(!item("mapWidget-relative_bearing")->isVisible());
+    const auto target = QGeoCoordinate(origin.y() + 0.01, origin.x());
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    map->setOrientation(MapView::NorthUp);
+    factory.backend->report(0);
+    QTRY_VERIFY(item("mapWidget-relative_bearing")->isVisible());
+    QCOMPARE(item("mapWidget-relative_bearing")->property("text").toString(),
+             UnitFormatter::azimuth(location.relativeBearing(target, 0, now), profiles.angleUnit()));
+    const auto compassValue = location.relativeBearing(target, 0, now);
+    const auto west = QGeoCoordinate(origin.y(), origin.x() - 0.01);
+    const auto westRelative = location.relativeBearing(west, 359, now);
+    QVERIFY(westRelative >= -180 && westRelative <= 180);
+    QVERIFY(westRelative < 0);
+    source->report(origin, 103, 20, 90, 0.5);
+    QCOMPARE(location.relativeBearing(target, 0, now), compassValue);
+    source->report(origin, 104, 20, 90, 1.0);
+    QVERIFY(location.relativeBearing(target, 0, now) != compassValue);
+    QTRY_COMPARE(item("mapWidget-relative_bearing")->property("text").toString(),
+                 UnitFormatter::azimuth(location.relativeBearing(target, 0, now), profiles.angleUnit()));
+    QCOMPARE(location.relativeBearing(target, nan, now), location.relativeBearing(target, 0, now));
+    source->report(origin, 105, 20, -1, 3.0);
+    QCOMPARE(location.relativeBearing(target, 0, now), compassValue);
+    QTRY_COMPARE(item("mapWidget-relative_bearing")->property("text").toString(),
+                 UnitFormatter::azimuth(compassValue, profiles.angleUnit()));
+    QVERIFY(std::isnan(location.relativeBearing(target, nan, now)));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("relative_bearing"), false));
+    QCOMPARE(factory.backend->stops, 1);
+    QVERIFY(std::isnan(map->compassHeading()));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("relative_bearing"), true));
+    QTRY_COMPARE(factory.backend->starts, 2);
+    QTRY_VERIFY(!item("mapWidget-relative_bearing")->isVisible());
+    QCOMPARE(location.magneticBearing(QGeoCoordinate(0, -1), QGeoCoordinate(0, 0), 1577836800000LL), 94.0);
+    QVERIFY(std::isnan(location.magneticBearing(QGeoCoordinate(), QGeoCoordinate(0, 0), 1577836800000LL)));
+    auto *bearingAccessible = QAccessible::queryAccessibleInterface(item("mapWidget-trueBearing"));
+    QVERIFY(bearingAccessible);
+    QCOMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 0°"));
+    QVERIFY(item("mapWidget-trueBearing")->mapToScene(QPointF()).x() < window->width() / 2);
+    QTRY_VERIFY(item("mapWidget-plain_time") && item("mapWidget-plain_time")->isVisible());
+    QTRY_VERIFY(item("mapWidget-plain_time")->mapToScene(QPointF()).y()
+                < item("mapWidget-trueBearing")->mapToScene(QPointF()).y());
+    auto *compass = item("mapCompass");
+    QVERIFY(compass && compass->isVisible());
+    QTRY_VERIFY(item("mapWidget-plain_time")->mapToScene(QPointF()).y()
+                >= compass->mapToScene(QPointF()).y() + compass->height());
+    profiles.setAngleUnit(UnitFormatter::Mils);
+    const auto stop = origin + QPointF(0, -0.01);
+    QVERIFY(map->routePlanner()->beginThrough({origin, stop, origin + QPointF(0, 0.02)}));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("3200 mil"));
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(), expectedMagnetic(stop));
+    QTRY_COMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 3200 mil"));
+    profiles.setAltitudeUnit(UnitFormatter::Feet);
+    QTRY_COMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("115 ft"));
+    map->routePlanner()->clear();
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
+                 expectedMagnetic(origin + QPointF(0, 0.01)));
+    const auto eastMarker = origin + QPointF(0.01, 0);
+    QVERIFY(markers.add(QStringLiteral("East"), eastMarker));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("1582 mil"));
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(), expectedMagnetic(eastMarker));
+    QVERIFY(markers.setPassed(0, true));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0 mil"));
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
+                 expectedMagnetic(origin + QPointF(0, 0.01)));
+    saveScreenshot(window, QStringLiteral("phone-location-widgets.png"));
+    source->report(origin, 106, 20, -1, -1, std::numeric_limits<double>::quiet_NaN());
+    QTRY_VERIFY(!item("mapWidget-speed")->isVisible() && !item("mapWidget-altitude")->isVisible());
+    QVERIFY(markers.setPassed(0, true));
+    QTRY_VERIFY(!item("mapWidget-trueBearing")->isVisible());
+    QTRY_VERIFY(!item("mapWidget-magnetic_bearing")->isVisible());
+    profiles.setActive(QStringLiteral("car"));
+    QTRY_VERIFY(!item("mapWidget-altitude"));
+    QCOMPARE(profiles.angleUnit(), UnitFormatter::SignedDegrees);
+    profiles.setActive(QStringLiteral("default"));
+    QTRY_VERIFY(item("mapWidget-altitude"));
+    QCOMPARE(profiles.angleUnit(), UnitFormatter::Mils);
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.widgets(), profiles.widgets());
+    QCOMPARE(reopened.widgetsForLayout(QStringLiteral("landscape")), profiles.widgetsForLayout(QStringLiteral("landscape")));
+    reopened.resetWidgets();
+    const auto widgets = reopened.widgets();
+    QVERIFY(std::none_of(widgets.cbegin(), widgets.cend(), [](const QVariant &entry) {
+        const auto widget = entry.toMap();
+        return widget.value(QStringLiteral("panel")) == QStringLiteral("location")
+            && widget.value(QStringLiteral("enabled")).toBool();
+    }));
+}
+
+void LocationTest::showsCoordinateWidgetsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const QString centerId = QStringLiteral("coordinates_map_center");
+    const QString currentId = QStringLiteral("coordinates_current_location");
+    const QString ddd = QStringLiteral("builtin:ddd");
+    const QString dms = QStringLiteral("builtin:dms");
+    QVERIFY(!profiles.setWidgetCoordinateFormat(QStringLiteral("altitude"), dms));
+    QVERIFY(!profiles.setWidgetCoordinateFormat(centerId, QStringLiteral("epsg:0")));
+
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF focus(24.159547, 56.92607);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, focus, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        revealControl(control);
+        QTest::qWait(500);
+        control = item(name);
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        revealControl(control);
+        QTest::qWait(100);
+        const auto point = sceneCenter(control);
+        qInfo() << "coordinate widget touch" << name << point << window->size();
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    waitForLayers(window);
+    tap("configureMapWidgets");
+    waitForLayers(window);
+    QTRY_VERIFY(item("showWidget-coordinates_current_location"));
+    tap("showWidget-coordinates_map_center");
+    QTRY_VERIFY(item("showWidget-coordinates_map_center")
+                && item("showWidget-coordinates_map_center")->property("checked").toBool());
+    tap("showWidget-coordinates_current_location");
+    QTRY_VERIFY(item("showWidget-coordinates_current_location")
+                && item("showWidget-coordinates_current_location")->property("checked").toBool());
+    tap("widgetFormat-coordinates_map_center");
+    QTRY_VERIFY(item("widgetCoordinateFormatChoice"));
+    tap("widgetCoordinateFormatChoice");
+    QTRY_VERIFY(item("widgetCoordinateFormat-builtin:dms"));
+    tap("widgetCoordinateFormat-builtin:dms");
+    tap("applyWidgetCoordinateFormat");
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+    QCOMPARE(source->starts, 1);
+
+    const auto centerText = CoordinateFormats::format(dms, map->center());
+    const auto widgetText = [&](const char *name) {
+        auto *button = item(name);
+        return button && button->isVisible() ? button->property("text").toString() : QString();
+    };
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), centerText);
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), QStringLiteral("Searching for GPS…"));
+    QVERIFY(!item("mapWidget-coordinates_current_location")->isEnabled());
+    const QPointF fix(24.171577, 56.92507);
+    source->report(fix, 120);
+    const auto currentText = CoordinateFormats::format(ddd, fix);
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), currentText);
+    saveScreenshot(window, QStringLiteral("phone-coordinate-widgets.png"));
+    tap("mapWidget-coordinates_map_center");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), centerText);
+    tap("mapWidget-coordinates_current_location");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), currentText);
+
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.widgets(), profiles.widgets());
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_VERIFY(widgetText("mapWidget-coordinates_map_center").isEmpty());
+    profiles.setActive(QStringLiteral("default"));
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), centerText);
+    profiles.resetWidgets();
+    QVERIFY(profiles.setWidgetVisible(centerId, true));
+    QVERIFY(profiles.setWidgetVisible(currentId, true));
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), CoordinateFormats::format(ddd, map->center()));
+    QCOMPARE(source->starts, 1);
+}
