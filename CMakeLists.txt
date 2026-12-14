@@ -714,6 +714,7 @@ if(BUILD_TESTING)
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/routing/GpsWarningTests.cpp
         tests/mapview/routing/TrackTargetTest.h
         tests/mapview/routing/TrackTargetTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
