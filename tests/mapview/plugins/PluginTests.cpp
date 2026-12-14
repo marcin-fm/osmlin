@@ -6,6 +6,7 @@
 
 #include "mapview/plugins/PluginTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/TerrainGeoTiffFixture.h"
 #include "plugins/BundledPlugins.h"
 #include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -2371,21 +2372,10 @@ void PluginTest::downloadsPluginFeedGeoTiff()
     PluginFeedFixture fixture(directory);
     GDALAllRegister();
     const auto path = directory.filePath(QStringLiteral("source.tif"));
-    {
-        auto *driver = GetGDALDriverManager()->GetDriverByName("GTiff");
-        QVERIFY(driver);
-        std::unique_ptr<GDALDataset, decltype(&GDALClose)> dataset(
-            driver->Create(QFile::encodeName(path).constData(), 4, 4, 1, GDT_Float32, nullptr), GDALClose);
-        QVERIFY(dataset);
-        OGRSpatialReference mercator;
-        QCOMPARE(mercator.importFromEPSG(3857), OGRERR_NONE);
-        char *projection = nullptr;
-        QCOMPARE(mercator.exportToWkt(&projection), OGRERR_NONE);
-        QCOMPARE(dataset->SetProjection(projection), CE_None);
-        CPLFree(projection);
-        double transform[] = {0, 10, 0, 0, 0, -10};
-        QCOMPARE(dataset->SetGeoTransform(transform), CE_None);
-    }
+    double transform[] = {0, 10, 0, 0, 0, -10};
+    writeTerrainGeoTiff(path, 4, transform);
+    if (QTest::currentTestFailed())
+        return;
     QFile input(path);
     QVERIFY(input.open(QIODevice::ReadOnly));
     const auto good = input.readAll();

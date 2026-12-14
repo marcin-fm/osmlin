@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "MapComboTouch.h"
 #include "mapview/TestSupport.h"
+#include "mapview/TerrainGeoTiffFixture.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/ProjectedCoordinates.h"
@@ -164,6 +165,27 @@ void MapViewTest::nativePaletteFallback()
 }
 
 namespace {
+bool showsTerrainRamp(const QImage &image, Qt::GlobalColor expected)
+{
+    if (!hasMapDetail(image))
+        return false;
+
+    // Both ends of the red-to-green ramp suppress blue, unlike the old magenta palette.
+    int matches = 0;
+    int samples = 0;
+    for (int y = 0; y < image.height(); y += 3) {
+        for (int x = 0; x < image.width(); x += 3) {
+            const auto pixel = image.pixel(x, y);
+            const int dominant = expected == Qt::green ? qGreen(pixel) : qRed(pixel);
+            const int other = expected == Qt::green ? qRed(pixel) : qGreen(pixel);
+            if (dominant > other && dominant > qBlue(pixel) + 40 && qBlue(pixel) < 120)
+                ++matches;
+            ++samples;
+        }
+    }
+    return matches > samples / 2;
+}
+
 bool hasNightMapColors(const QImage &image)
 {
     if (image.isNull())
@@ -1170,33 +1192,17 @@ void MapViewTest::readsGeoTiffElevation()
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("elevation.tif"));
     GDALAllRegister();
-    const auto driver = GetGDALDriverManager()->GetDriverByName("GTiff");
-    QVERIFY(driver);
     constexpr int width = 512;
     constexpr int margin = 16;
     constexpr double earthHalf = 20037508.342789244;
     constexpr double tileSpan = 2 * earthHalf / 512;
     constexpr double spacing = tileSpan / (width - 2 * margin);
-    {
-        std::unique_ptr<GDALDataset, decltype(&GDALClose)> file(
-            driver->Create(QFile::encodeName(path).constData(), width, width, 1, GDT_Float32, nullptr), GDALClose);
-        QVERIFY(file);
-        OGRSpatialReference mercator;
-        QCOMPARE(mercator.importFromEPSG(3857), OGRERR_NONE);
-        char *projection = nullptr;
-        QCOMPARE(mercator.exportToWkt(&projection), OGRERR_NONE);
-        const auto freeProjection = qScopeGuard([&] { CPLFree(projection); });
-        QCOMPARE(file->SetProjection(projection), CE_None);
-        // Tile (256, 256) at zoom 9 starts at the Web Mercator origin.
-        double transform[] = {-margin * spacing, spacing, 0, margin * spacing, 0, -spacing};
-        QCOMPARE(file->SetGeoTransform(transform), CE_None);
-        QVector<float> height(width * width);
-        for (int y = 0; y < width; ++y)
-            for (int x = 0; x < width; ++x)
-                height[y * width + x] = 100.0f + x + y * 0.5f;
-        QCOMPARE(file->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, width, width, height.data(),
-            width, width, GDT_Float32, 0, 0, nullptr), CE_None);
-    }
+    // Tile (256, 256) at zoom 9 starts at the Web Mercator origin.
+    double transform[] = {-margin * spacing, spacing, 0, margin * spacing, 0, -spacing};
+    writeTerrainGeoTiff(path, width, transform,
+                        [](int x, int y) { return 100.0f + x + y * 0.5f; });
+    if (QTest::currentTestFailed())
+        return;
 
     auto collection = std::make_shared<OsmAnd::GeoTiffCollection>(false);
     collection->addFile(path);
@@ -1258,28 +1264,14 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     const double centerY = radius * std::asinh(std::tan(qDegreesToRadians(location.y())));
     constexpr int width = 512;
     constexpr double spacing = 5;
-    const auto driver = GetGDALDriverManager()->GetDriverByName("GTiff");
-    QVERIFY(driver);
-    {
-        std::unique_ptr<GDALDataset, decltype(&GDALClose)> file(
-            driver->Create(QFile::encodeName(path).constData(), width, width, 1, GDT_Float32, nullptr), GDALClose);
-        QVERIFY(file);
-        OGRSpatialReference mercator;
-        QCOMPARE(mercator.importFromEPSG(3857), OGRERR_NONE);
-        char *projection = nullptr;
-        QCOMPARE(mercator.exportToWkt(&projection), OGRERR_NONE);
-        const auto freeProjection = qScopeGuard([&] { CPLFree(projection); });
-        QCOMPARE(file->SetProjection(projection), CE_None);
-        double transform[] = {centerX - width * spacing / 2, spacing, 0,
-                              centerY + width * spacing / 2, 0, -spacing};
-        QCOMPARE(file->SetGeoTransform(transform), CE_None);
-        QVector<float> height(width * width);
-        for (int y = 0; y < width; ++y)
-            for (int x = 0; x < width; ++x)
-                height[y * width + x] = 220 + 160 * std::sin(x / 60.0) + 60 * std::cos(y / 30.0);
-        QCOMPARE(file->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, width, width, height.data(),
-            width, width, GDT_Float32, 0, 0, nullptr), CE_None);
-    }
+    double transform[] = {centerX - width * spacing / 2, spacing, 0,
+                          centerY + width * spacing / 2, 0, -spacing};
+    writeTerrainGeoTiff(path, width, transform,
+                        [](int x, int y) -> float {
+                            return 220 + 160 * std::sin(x / 60.0) + 60 * std::cos(y / 30.0);
+                        });
+    if (QTest::currentTestFailed())
+        return;
 
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
@@ -1455,15 +1447,17 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QTRY_VERIFY(!changedMapImage(window, {altitudeImage, plain}).isNull());
     QTest::qWait(400);
     QImage firstSourceImage;
-    QTRY_VERIFY(!(firstSourceImage = changedMapImage(window, {altitudeImage, plain})).isNull());
+    QTRY_VERIFY(showsTerrainRamp(firstSourceImage = changedMapImage(window, {altitudeImage, plain}),
+                                 Qt::red));
     const QUrl secondElevation = QUrl::fromLocalFile(secondPath);
     QImage expectedSecondImage;
     for (int i = 0; i < 3; ++i) {
         QVERIFY(map->setTerrainFiles({secondElevation}));
         QTRY_VERIFY(!changedMapImage(window, {firstSourceImage, plain}).isNull());
         QTest::qWait(400);
-        const auto secondSourceImage = changedMapImage(window, {firstSourceImage, plain});
-        QVERIFY(!secondSourceImage.isNull());
+        QImage secondSourceImage;
+        QTRY_VERIFY(showsTerrainRamp(secondSourceImage = changedMapImage(window, {firstSourceImage, plain}),
+                                     Qt::green));
         if (i == 0) {
             expectedSecondImage = secondSourceImage;
             saveScreenshot(window, QStringLiteral("phone-terrain-second-source.png"));
