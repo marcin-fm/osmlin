@@ -3244,29 +3244,12 @@ void MapViewTest::opensDashboardFromDrawerWithTouch()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    QVERIFY(dashboard);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(dashboard && drawer && QMetaObject::invokeMethod(drawer, "open"));
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    auto *content = drawer->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    const auto findDashboard = [dashboard](auto &&find, QQuickItem *parent) -> QQuickItem * {
-        if (parent->property("tAction").value<QObject *>() == dashboard
-            && parent->property("pressed").isValid() && parent->isVisible())
-            return parent;
-        for (auto *child : parent->childItems()) {
-            if (auto *match = find(find, child))
-                return match;
-        }
-        return nullptr;
-    };
-    QTRY_VERIFY(findDashboard(findDashboard, content));
-    auto *entry = findDashboard(findDashboard, content);
-    revealControl(entry);
-    saveScreenshot(window, QStringLiteral("phone-drawer-dashboard-icon.png"));
     auto *touch = QTest::createTouchDevice();
-    const auto position = sceneCenter(entry);
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    tapDrawerAction(window, drawer, dashboard, touch,
+                    QStringLiteral("phone-drawer-dashboard-icon.png"));
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))
                 && sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))->isVisible());
 }

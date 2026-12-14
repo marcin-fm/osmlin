@@ -314,28 +314,10 @@ void MapViewTest::opensRecordingFromDrawerWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
     QVERIFY(action);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
-    QVERIFY(drawerContent);
-    const auto findAction = [action](auto &&find, QQuickItem *parent) -> QQuickItem * {
-        if (parent->property("tAction").value<QObject *>() == action
-            && parent->property("pressed").isValid() && parent->isVisible())
-            return parent;
-        for (auto *child : parent->childItems()) {
-            if (auto *match = find(find, child))
-                return match;
-        }
-        return nullptr;
-    };
-    QTRY_VERIFY(findAction(findAction, drawerContent));
-    auto *entry = findAction(findAction, drawerContent);
-    revealControl(entry);
-    saveScreenshot(window, QStringLiteral("phone-drawer-record-icon.png"));
     auto *touch = QTest::createTouchDevice();
-    const auto entryPoint = sceneCenter(entry);
-    QTest::touchEvent(window, touch).press(0, entryPoint, window);
-    QTest::touchEvent(window, touch).release(0, entryPoint, window);
+    tapDrawerAction(window, drawer, action, touch,
+                    QStringLiteral("phone-drawer-record-icon.png"));
+    if (QTest::currentTestFailed()) return;
     auto *dialog = window->findChild<QObject *>(QStringLiteral("recordingDialog"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
 }

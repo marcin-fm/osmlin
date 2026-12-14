@@ -1,6 +1,7 @@
 #include "mapview/TestSupport.h"
 
 #include <QDir>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QTimeZone>
 #include <QtTest>
@@ -117,6 +118,46 @@ void revealControl(QQuickItem *item)
         parent->setProperty("contentY",
                             qBound(origin, offset.toReal() + center.y() - parent->height() / 2, end));
     }
+}
+
+static QQuickItem *drawerActionItem(QQuickItem *parent, QObject *action)
+{
+    if (!parent)
+        return nullptr;
+    if (parent->property("tAction").value<QObject *>() == action
+        && parent->property("pressed").isValid() && parent->isVisible())
+        return parent;
+    for (auto *child : parent->childItems())
+        if (auto *match = drawerActionItem(child, action))
+            return match;
+    return nullptr;
+}
+
+void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,
+                     QPointingDevice *touch, const QString &screenshot)
+{
+    QVERIFY(window && drawer && action && touch);
+    const QPointer<QObject> guardedDrawer(drawer), guardedAction(action);
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(guardedDrawer && guardedDrawer->property("opened").toBool());
+    const auto entry = [&]() -> QQuickItem * {
+        if (!guardedDrawer || !guardedAction || !guardedDrawer->property("opened").toBool())
+            return nullptr;
+        return drawerActionItem(guardedDrawer->property("contentItem").value<QQuickItem *>(),
+                                guardedAction);
+    };
+    QTRY_VERIFY(entry());
+    auto *item = entry();
+    QVERIFY(item);
+    revealControl(item);
+    saveScreenshot(window, screenshot);
+    if (QTest::currentTestFailed()) return;
+    item = entry();
+    QVERIFY(item && item->isEnabled());
+    const auto point = sceneCenter(item);
+    QVERIFY(QRect(QPoint(), window->size()).contains(point));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
 }
 
 void openPlaceActions(QQuickWindow *window, QPointingDevice *touch)

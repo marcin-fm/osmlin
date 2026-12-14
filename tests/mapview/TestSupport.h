@@ -49,6 +49,8 @@ QUrl testMap();
 QQuickItem *sceneItem(QQuickItem *item, const QString &name);
 QPoint sceneCenter(const QQuickItem *item);
 void revealControl(QQuickItem *item);
+void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,
+                     QPointingDevice *touch, const QString &screenshot);
 void openPlaceActions(QQuickWindow *window, QPointingDevice *touch);
 void tapPlaceAction(QQuickWindow *window, QPointingDevice *touch, const char *name);
 void waitForLayers(QQuickWindow *window);
