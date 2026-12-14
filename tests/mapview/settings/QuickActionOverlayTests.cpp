@@ -138,7 +138,13 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_COMPARE(actionText("tracks.showhide"), QStringLiteral("Hide selected tracks"));
     profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "c.gpx", "missing.gpx"});
     QTRY_COMPARE(actionText("tracks.showhide"), QStringLiteral("Show selected tracks"));
+    auto *menuItem = qobject_cast<QQuickItem *>(menu);
+    auto *activeFocusItem = window->activeFocusItem();
+    QVERIFY(menuItem && menuItem->isVisible());
+    QVERIFY(activeFocusItem
+            && (activeFocusItem == menuItem || menuItem->isAncestorOf(activeFocusItem)));
     QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
     run("tracks.showhide", QStringLiteral("Show selected tracks"));
     QTRY_COMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
     run("tracks.showhide", QStringLiteral("Hide selected tracks"));
