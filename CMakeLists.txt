@@ -693,6 +693,8 @@ if(BUILD_TESTING)
         tests/mapview/TestSupport.h
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/places/FavoritesTests.cpp
+        tests/mapview/places/FavoriteAppearanceTest.h
+        tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/routing/GuidanceTests.cpp
         tests/mapview/routing/TrackTargetTest.h
         tests/mapview/routing/TrackTargetTests.cpp
@@ -829,6 +831,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-target-gui routing)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
+    add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(raster-gui map)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)

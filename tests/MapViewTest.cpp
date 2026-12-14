@@ -4,6 +4,7 @@
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/editing/OsmEditingTest.h"
+#include "mapview/places/FavoriteAppearanceTest.h"
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/routing/TrackTargetTest.h"
 #include "mapview/help/HelpTest.h"
@@ -68,6 +69,9 @@ int main(int argc, char **argv)
         {"article-image-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ArticleImageTest>(); }},
         {"astronomy-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<AstronomyTest>(); }},
         {"editing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OsmEditingTest>(); }},
+        {"favorite-appearance-gui", []() -> std::unique_ptr<QObject> {
+             return std::make_unique<FavoriteAppearanceTest>();
+         }},
         {"weather-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<WeatherTest>(); }},
         {"track-target-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackTargetTest>(); }},
         {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},
