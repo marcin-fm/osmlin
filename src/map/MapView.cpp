@@ -1418,39 +1418,11 @@ private:
             const auto [color, width] = style.value();
             auto colors = segment.colors;
             bool solidColors = false;
-            if (!segment.routeInfoAttribute.isEmpty() && !segment.routeInfo.isEmpty()
-                && segment.originalIndices.size() == segment.points.size()
-                && segment.originalFirstIndices.size() == segment.points.size()) {
-                QList<quint32> routeColors;
-                bool complete = true;
-                const RouteInfoRange *previousRange = nullptr;
-                quint32 previousColor = 0;
-                for (qsizetype i = 0; i + 1 < segment.originalIndices.size(); ++i) {
-                    const auto *matched = findRouteInfoRange(segment.routeInfo,
-                        segment.originalIndices.at(i), segment.originalFirstIndices.at(i + 1));
-                    if (!matched) {
-                        complete = false;
-                        break;
-                    }
-                    if (matched != previousRange) {
-                        const auto value = RouteInfoClassifier::classify(m_style, fallbackStyle,
-                            segment.routeInfoAttribute, matched->tags, m_night, renderSettings);
-                        if (!value) {
-                            complete = false;
-                            break;
-                        }
-                        // Android's ColorPalette.LIGHT_GREY is used per road when
-                        // the matched route-info attribute has no color.
-                        previousColor = value->color ? value->color : 0xffc8c8c8;
-                        previousRange = matched;
-                    }
-                    routeColors.append(previousColor);
-                }
-                if (complete && !routeColors.isEmpty()) {
-                    routeColors.append(routeColors.last());
-                    colors = routeColors;
-                    solidColors = true;
-                }
+            if (const auto routeColors = RouteInfoClassifier::colorsForPoints({
+                    segment.routeInfo, segment.originalIndices, segment.originalFirstIndices, segment.points.size(),
+                    segment.routeInfoAttribute, m_style, fallbackStyle, m_night, renderSettings})) {
+                colors = *routeColors;
+                solidColors = true;
             }
             addLine(m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
                     false, colors, segment.showArrows, &segment, solidColors);

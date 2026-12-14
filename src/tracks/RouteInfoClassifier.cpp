@@ -6,6 +6,37 @@
 #include <OsmAndCore/Map/MapStyleEvaluator.h>
 #include <OsmAndCore/Map/MapPresentationEnvironment.h>
 
+std::optional<QList<quint32>> RouteInfoClassifier::colorsForPoints(const ColorInput &input)
+{
+    if (input.attribute.isEmpty() || input.ranges.isEmpty()
+        || input.indices.size() != input.pointCount || input.firstIndices.size() != input.pointCount)
+        return std::nullopt;
+
+    QList<quint32> colors;
+    const RouteInfoRange *previousRange = nullptr;
+    quint32 previousColor = 0;
+    for (qsizetype i = 0; i + 1 < input.indices.size(); ++i) {
+        const auto *matched = findRouteInfoRange(input.ranges, input.indices.at(i), input.firstIndices.at(i + 1));
+        if (!matched)
+            return std::nullopt;
+        if (matched != previousRange) {
+            const auto value = classify(input.style, input.fallbackStyle,
+                input.attribute, matched->tags, input.night, input.settings);
+            if (!value)
+                return std::nullopt;
+            // Android's ColorPalette.LIGHT_GREY is used per road when
+            // the matched route-info attribute has no color.
+            previousColor = value->color ? value->color : 0xffc8c8c8;
+            previousRange = matched;
+        }
+        colors.append(previousColor);
+    }
+    if (colors.isEmpty())
+        return std::nullopt;
+    colors.append(colors.last());
+    return colors;
+}
+
 std::optional<RouteInfoClassifier::Result> RouteInfoClassifier::classify(
     const std::shared_ptr<const OsmAnd::IMapStyle> &current,
     const std::shared_ptr<const OsmAnd::IMapStyle> &fallback,

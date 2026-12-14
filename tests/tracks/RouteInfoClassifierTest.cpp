@@ -8,6 +8,15 @@
 #include <QBuffer>
 #include <QtTest>
 
+struct RouteColorCase {
+    QList<RouteInfoRange> ranges{{0, 2, {{"surface", "gravel"}}}, {2, 3, {{"surface", "asphalt"}}}};
+    QList<int> indices{0, 1, 2, 3};
+    QList<int> firstIndices{0, 1, 2, 3};
+    qsizetype pointCount = 4;
+    QString attribute = QStringLiteral("routeInfo_surface");
+};
+Q_DECLARE_METATYPE(RouteColorCase)
+
 class RouteInfoClassifierTest : public QObject
 {
     Q_OBJECT
@@ -17,7 +26,80 @@ private slots:
     void findsContainingRange();
     void extractsRoutePointIndexes();
     void copiesCoveredRanges();
+    void colorsCompleteRoute_data();
+    void colorsCompleteRoute();
 };
+
+void RouteInfoClassifierTest::colorsCompleteRoute_data()
+{
+    QTest::addColumn<RouteColorCase>("input");
+    QTest::addColumn<QList<quint32>>("expected");
+    const RouteColorCase defaults;
+    QTest::newRow("consecutive-edges-share-first-range") << defaults
+        << QList<quint32>{0xff112233, 0xff112233, 0xff445566, 0xff445566};
+
+    auto uncolored = defaults;
+    uncolored.ranges[1].tags = {{"surface", "unknown"}};
+    QTest::newRow("uncolored-classification-is-grey") << uncolored
+        << QList<quint32>{0xff112233, 0xff112233, 0xffc8c8c8, 0xffc8c8c8};
+    const QList<quint32> noMapping;
+    auto gap = defaults;
+    gap.ranges = {{0, 1, {{"surface", "gravel"}}}, {2, 3, {{"surface", "asphalt"}}}};
+    QTest::newRow("internal-gap-rejects-whole-list") << gap << noMapping;
+    auto absentClassification = defaults;
+    absentClassification.attribute = QStringLiteral("routeInfo_missing");
+    QTest::newRow("absent-classification-rejects-whole-list") << absentClassification << noMapping;
+    auto mismatchedIndices = defaults;
+    mismatchedIndices.indices.removeLast();
+    QTest::newRow("mismatched-indices") << mismatchedIndices << noMapping;
+    auto mismatchedFirstIndices = defaults;
+    mismatchedFirstIndices.firstIndices.removeLast();
+    QTest::newRow("mismatched-first-indices") << mismatchedFirstIndices << noMapping;
+    auto noPoints = defaults;
+    noPoints.indices.clear();
+    noPoints.firstIndices.clear();
+    noPoints.pointCount = 0;
+    QTest::newRow("no-points") << noPoints << noMapping;
+    auto onePoint = defaults;
+    onePoint.indices = {0};
+    onePoint.firstIndices = {0};
+    onePoint.pointCount = 1;
+    QTest::newRow("one-point") << onePoint << noMapping;
+    auto emptyAttribute = defaults;
+    emptyAttribute.attribute.clear();
+    QTest::newRow("empty-attribute") << emptyAttribute << noMapping;
+    auto emptyRanges = defaults;
+    emptyRanges.ranges.clear();
+    QTest::newRow("empty-ranges") << emptyRanges << noMapping;
+    auto extendedFirstIndex = defaults;
+    extendedFirstIndex.firstIndices[1] = 3;
+    QTest::newRow("first-index-controls-edge-end") << extendedFirstIndex << noMapping;
+}
+
+void RouteInfoClassifierTest::colorsCompleteRoute()
+{
+    QFETCH(RouteColorCase, input);
+    QFETCH(QList<quint32>, expected);
+    OsmAnd::MapStylesCollection styles;
+    QVERIFY(styles.addStyleFromByteArray(R"(
+      <renderingStyle name="colors" version="1">
+        <renderingConstant name="default3DBuildingHeight" value="3.0"/>
+        <renderingConstant name="default3DBuildingLevelHeight" value="3.0"/>
+        <renderingAttribute name="routeInfo_surface">
+          <case additional="surface=gravel" attrColorValue="#112233" attrStringValue="gravel"/>
+          <case additional="surface=asphalt" attrColorValue="#445566" attrStringValue="asphalt"/>
+          <case additional="surface=unknown" attrStringValue="unknown"/>
+        </renderingAttribute>
+      </renderingStyle>)", QStringLiteral("colors.render.xml")));
+    const std::shared_ptr<const OsmAnd::IMapStyle> style = styles.getResolvedStyleByName(QStringLiteral("colors"));
+    QVERIFY(style);
+    const QHash<QString, QString> settings;
+    const auto colors = RouteInfoClassifier::colorsForPoints(
+        {input.ranges, input.indices, input.firstIndices, input.pointCount, input.attribute, style, style, false, settings});
+    QCOMPARE(colors.has_value(), !expected.isEmpty());
+    if (colors)
+        QCOMPARE(*colors, expected);
+}
 
 void RouteInfoClassifierTest::extractsRoutePointIndexes()
 {
@@ -84,6 +166,8 @@ void RouteInfoClassifierTest::realSurfaceAndFallback()
     QVERIFY(styles.addStyleFromFile(QStringLiteral(OSMLIN_TEST_DEFAULT_STYLE)));
     QVERIFY(styles.addStyleFromByteArray(R"(
       <renderingStyle name="custom" version="1">
+        <renderingConstant name="default3DBuildingHeight" value="3.0"/>
+        <renderingConstant name="default3DBuildingLevelHeight" value="3.0"/>
         <renderingProperty attr="specialRoad" type="boolean" category="details"/>
         <renderingAttribute name="routeInfo_surface">
           <case additional="surface=gravel" specialRoad="true" attrColorValue="#abcdef" attrStringValue="custom_special"/>
