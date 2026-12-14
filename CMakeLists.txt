@@ -740,6 +740,7 @@ if(BUILD_TESTING)
         tests/mapview/astronomy/AstronomyTest.h
         tests/mapview/astronomy/SunriseSunsetTests.cpp
         tests/mapview/articles/OfflineArticleTests.cpp
+        tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
         tests/mapview/offline-maps/MapRestoreTests.cpp
         tests/mapview/offline-maps/FirstRunTests.cpp
