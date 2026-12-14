@@ -2993,11 +2993,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
         {QStringLiteral("filterDuration"), analysis.firstTime.isValid() && analysis.lastTime.isValid()
              ? std::max(qint64(0), analysis.firstTime.msecsTo(analysis.lastTime)) / 1000.0 : 0.0},
         {QStringLiteral("points"), analysis.coordinates.size()},
-        {QStringLiteral("hasGpsTrack"), std::any_of(document->tracks.cbegin(), document->tracks.cend(),
-             [](const auto &track) {
-                 return std::any_of(track->segments.cbegin(), track->segments.cend(),
-                     [](const auto &segment) { return !segment->points.isEmpty(); });
-             })},
+        {QStringLiteral("hasGpsTrack"), rawNonemptySegments > 0},
         {QStringLiteral("hasElevation"), std::isfinite(analysis.minElevation)},
         {QStringLiteral("hasSpeed"), analysis.hasSpeed},
         {QStringLiteral("hasCharts"), std::isfinite(analysis.minElevation) || analysis.hasSpeed},
