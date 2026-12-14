@@ -290,6 +290,7 @@ set(osmlin_qml_files
     qml/routing/NavigationTurn.qml
     qml/routing/OnlineRoutingControls.qml
     qml/routing/RouteDirectionsPage.qml
+    qml/routing/RouteOptionsPage.qml
     qml/routing/GuidancePreferences.qml
     qml/routing/RouteLayersDialog.qml
     qml/routing/RoutePanel.qml
