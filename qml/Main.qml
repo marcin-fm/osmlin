@@ -3956,18 +3956,6 @@ Kirigami.ApplicationWindow {
             anchors.margins: Kirigami.Units.largeSpacing
         }
 
-        component HudValueLabel: QQC.Label {
-            required property var modelData
-            objectName: "mapWidget-" + modelData.id
-            Layout.alignment: Qt.AlignRight
-            padding: Kirigami.Units.smallSpacing
-            Accessible.name: qsTranslate("Main", "%1: %2").arg(modelData.label).arg(text)
-            background: Rectangle {
-                color: Kirigami.Theme.backgroundColor
-                radius: Kirigami.Units.cornerRadius
-            }
-        }
-
         ColumnLayout {
             id: vehicleWidgets
             anchors.top: deviceWidgets.visible ? deviceWidgets.bottom : solarWidgets.visible ? solarWidgets.bottom
@@ -3994,69 +3982,19 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        ColumnLayout {
+        LocationWidgetPanel {
             id: locationWidgets
+            mapView: map
+            profiles: root.profiles
+            location: root.location
+            markers: root.markers
+            placePanelVisible: placePanel.visible
             anchors.top: vehicleWidgets.visible ? vehicleWidgets.bottom
                 : deviceWidgets.visible ? deviceWidgets.bottom
                 : solarWidgets.visible ? solarWidgets.bottom
                 : markerWidgets.visible ? markerWidgets.bottom
                 : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
-            anchors.margins: Kirigami.Units.largeSpacing
-            visible: map.mapAvailable && !!root.location && !placePanel.visible
-                && map.error.length === 0 && root.location.message.length === 0
-
-            readonly property var coordinate: root.location?.coordinate
-            readonly property var target: map.routePlanner.nextTarget.isValid
-                ? map.routePlanner.nextTarget : root.markers?.firstActiveLocation
-            readonly property var magneticTarget: map.routePlanner.bearingTarget.isValid
-                ? map.routePlanner.bearingTarget : root.markers?.firstActiveLocation
-            readonly property var values: ({
-                speed: !map.routePlanner.guiding && root.location
-                    ? UnitFormatter.speed(root.location.displaySpeed,
-                                          root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour,
-                                          map.routePlanner.fastProfile) : "",
-                altitude: coordinate?.isValid
-                    ? UnitFormatter.altitude(coordinate.altitude,
-                                             root.profiles?.altitudeUnit ?? UnitFormatter.Meters) : "",
-                trueBearing: bearingText()
-            })
-
-            function bearingText(): string {
-                if (!coordinate?.isValid || !target?.isValid)
-                    return ""
-                const bearing = coordinate.azimuthTo(target)
-                return UnitFormatter.azimuth(Math.trunc(bearing > 180 ? bearing - 360 : bearing),
-                                             root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees)
-            }
-
-            function relativeBearingText(): string {
-                // Reading coordinate subscribes to fixChanged even when only course or speed changes.
-                const origin = root.location?.coordinate
-                if (!origin?.isValid || !magneticTarget?.isValid || !root.location)
-                    return ""
-                const relative = root.location.relativeBearing(magneticTarget, map.compassHeading, Date.now())
-                return isFinite(relative)
-                    ? UnitFormatter.azimuth(relative, root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees) : ""
-            }
-
-            function magneticBearingText(): string {
-                if (!coordinate?.isValid || !magneticTarget?.isValid || !root.location)
-                    return ""
-                const magnetic = root.location.magneticBearing(coordinate, magneticTarget, Date.now())
-                return isFinite(magnetic)
-                    ? UnitFormatter.azimuth(magnetic, root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees) + " M" : ""
-            }
-
-            Repeater {
-                model: root.profiles?.widgets.filter(widget =>
-                    widget.enabled && ((widget.panel === "location" && widget.id !== "trueBearing"
-                                        && widget.id !== "magnetic_bearing" && widget.id !== "relative_bearing") || widget.id === "speed")) ?? []
-                delegate: HudValueLabel {
-                    visible: text.length > 0
-                    text: locationWidgets.values[modelData.id] ?? ""
-                }
-            }
         }
 
         RoutePanel {
