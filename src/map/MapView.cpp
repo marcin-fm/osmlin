@@ -24,6 +24,7 @@
 #include "OnlineRasterSources.h"
 #include "astronomy/SunriseSunset.h"
 #include "tracks/route-info/RouteInfoClassifier.h"
+#include "routing/rendering/RouteLineStyle.h"
 
 #include <QCoreApplication>
 #include <QClipboard>
@@ -1249,50 +1250,6 @@ private:
         m_renderer->addSymbolsProvider(m_trackEndpoints);
     }
 
-    QPair<quint32, float> transitStyle(const RouteProvider::TransitLeg &leg, int zoom) const
-    {
-        static const QHash<QString, QString> modeColors{
-            {QStringLiteral("bus"), QStringLiteral("routeBusColor")},
-            {QStringLiteral("ferry"), QStringLiteral("routeFerryColor")},
-            {QStringLiteral("funicular"), QStringLiteral("routeFunicularColor")},
-            {QStringLiteral("light_rail"), QStringLiteral("routeLightrailColor")},
-            {QStringLiteral("monorail"), QStringLiteral("routeLightrailColor")},
-            {QStringLiteral("railway"), QStringLiteral("routeTrainColor")},
-            {QStringLiteral("share_taxi"), QStringLiteral("routeShareTaxiColor")},
-            {QStringLiteral("subway"), QStringLiteral("routeTrainColor")},
-            {QStringLiteral("train"), QStringLiteral("routeTrainColor")},
-            {QStringLiteral("tram"), QStringLiteral("routeTramColor")},
-            {QStringLiteral("trolleybus"), QStringLiteral("routeTrolleybusColor")},
-        };
-        const auto definitions = OsmAnd::MapStyleBuiltinValueDefinitions::get();
-        OsmAnd::MapStyleEvaluator evaluator(m_style, 1);
-        evaluator.setBooleanValue(definitions->id_INPUT_NIGHT_MODE, m_night);
-        evaluator.setIntegerValue(definitions->id_INPUT_MINZOOM, zoom);
-        evaluator.setIntegerValue(definitions->id_INPUT_MAXZOOM, zoom);
-        evaluator.setStringValue(definitions->id_INPUT_TAG, QStringLiteral("pt_line"));
-        evaluator.setStringValue(definitions->id_INPUT_VALUE, leg.type);
-        const auto lineStyle = leg.walking()
-            ? (leg.estimated ? QStringLiteral("straightWalkingRouteLine") : QStringLiteral("walkingRouteLine"))
-            : QStringLiteral("publicTransportLine");
-
-        quint32 color = leg.walking() ? 0xff407ef5 : 0xcc2f7af5;
-        float width = 8;
-        OsmAnd::MapStyleEvaluationResult result(m_style->getValueDefinitionsCount());
-        const auto attribute = m_style->getAttribute(lineStyle);
-        if (attribute && evaluator.evaluate(attribute, &result)) {
-            result.getIntegerValue(definitions->id_OUTPUT_COLOR, color);
-            result.getFloatValue(definitions->id_OUTPUT_STROKE_WIDTH, width);
-        }
-        if (modeColors.contains(leg.type)) {
-            const auto colorName = leg.colorAttribute.isEmpty() ? modeColors.value(leg.type) : leg.colorAttribute;
-            const auto colorRule = m_style->getAttribute(colorName);
-            OsmAnd::MapStyleEvaluationResult routeColor(m_style->getValueDefinitionsCount());
-            if (colorRule && evaluator.evaluate(colorRule, &routeColor))
-                routeColor.getIntegerValue(definitions->id_OUTPUT_ATTR_COLOR_VALUE, color);
-        }
-        return {color, width};
-    }
-
     OsmAnd::SingleSkImage transitStopIcon(quint32 color, bool endpoint) const
     {
         const int size = endpoint ? 14 : 9;
@@ -1331,16 +1288,7 @@ private:
 
         m_routeLines = std::make_shared<OsmAnd::VectorLinesCollection>();
         if (m_route.size() >= 2) {
-            const auto definitions = OsmAnd::MapStyleBuiltinValueDefinitions::get();
-            OsmAnd::MapStyleEvaluator evaluator(m_style, 1);
-            evaluator.setBooleanValue(definitions->id_INPUT_NIGHT_MODE, m_night);
-            evaluator.setIntegerValue(definitions->id_INPUT_MINZOOM, zoom);
-            evaluator.setIntegerValue(definitions->id_INPUT_MAXZOOM, zoom);
-            quint32 color = 0xff2678e5;
-            OsmAnd::MapStyleEvaluationResult result(m_style->getValueDefinitionsCount());
-            const auto attribute = m_style->getAttribute(QStringLiteral("route"));
-            if (attribute && evaluator.evaluate(attribute, &result))
-                result.getIntegerValue(definitions->id_OUTPUT_COLOR, color);
+            const auto color = RouteLineStyle::routeColor(m_style, m_night, zoom);
             addLine(m_routeLines, m_route, color, 0, 6, -100000);
         }
         if (!m_transitLegs.isEmpty())
@@ -1348,7 +1296,7 @@ private:
         int order = -100000;
         int markerId = 0;
         for (const auto &leg : std::as_const(m_transitLegs)) {
-            const auto [color, width] = transitStyle(leg, zoom);
+            const auto [color, width] = RouteLineStyle::transit(m_style, m_night, zoom, leg);
             for (const auto &path : leg.paths)
                 addLine(m_routeLines, path, color, 0, width, order++, leg.walking());
             if (leg.stopLocations.isEmpty())

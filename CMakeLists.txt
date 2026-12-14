@@ -167,6 +167,8 @@ set(osmlin_shared_sources
     src/search/SearchHistory.h
     src/routing/RouteProvider.cpp
     src/routing/RouteProvider.h
+    src/routing/rendering/RouteLineStyle.cpp
+    src/routing/rendering/RouteLineStyle.h
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
@@ -633,6 +635,16 @@ if(BUILD_TESTING)
         OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>")
     add_dependencies(osmlin-route-info-test OsmAndCore_ResourcesBundle_shared)
     add_test(NAME route-info-classifier COMMAND osmlin-route-info-test)
+
+    add_executable(osmlin-route-line-style-test tests/routing/RouteLineStyleTest.cpp
+        src/routing/rendering/RouteLineStyle.cpp)
+    target_include_directories(osmlin-route-line-style-test PRIVATE src)
+    target_link_libraries(osmlin-route-line-style-test PRIVATE Qt6::Test Qt6::Positioning OsmAndCore_shared)
+    target_compile_definitions(osmlin-route-line-style-test PRIVATE
+        OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>")
+    add_dependencies(osmlin-route-line-style-test OsmAndCore_ResourcesBundle_shared)
+    add_test(NAME route-line-style COMMAND osmlin-route-line-style-test)
+    set_tests_properties(route-line-style PROPERTIES LABELS "unit;feature:routing;qt-test")
 
     add_executable(osmlin-track-slope-test tests/tracks/AndroidSlopeReferenceTest.cpp
         src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h)
