@@ -114,6 +114,64 @@ class RuntimeCleanupTest(unittest.TestCase):
 
 
 class BatchTest(unittest.TestCase):
+    def test_unmanaged_palette_cases_partition_only_for_explicit_preview(self):
+        suite = runner.Suite("map-view", ["map-test"], {"gui", "qt-test"})
+        names = ["visual", "effectiveAppTheme", "missingBreezeScheme",
+                 "nativePaletteFallback", "otherVisual"]
+        cases = [runner.Case(suite, "map", name) for name in names]
+        with patch.dict(os.environ, {"OSMLIN_BREEZE_PREVIEW": ""}):
+            self.assertEqual(runner.groups(cases, "serial"), [cases])
+        with patch.dict(os.environ, {"OSMLIN_BREEZE_PREVIEW": "light"}):
+            batches = runner.groups(runner.select(cases, "feature", "map"), "serial")
+            self.assertEqual([[case.selector for case in batch] for batch in batches],
+                             [["visual", "otherVisual"], names[1:4]])
+            for name in names[1:4]:
+                self.assertEqual(runner.groups(runner.select(cases, "case", name), "serial"),
+                                 [[next(case for case in cases if case.selector == name)]])
+
+    def test_appearance_fixtures_are_isolated_without_losing_rows(self):
+        suite = runner.Suite("map-view", ["map-test"], {"gui", "qt-test"})
+        names = ["ordinary", "previewAppTheme:light", "portalAppTheme",
+                 "previewAppTheme:dark", "other"]
+        cases = [runner.Case(suite, "map", name) for name in names]
+        for order in ("serial", "reverse", "isolated"):
+            for size in (None, 2):
+                batches = runner.groups(cases, order, size)
+                self.assertCountEqual([c.selector for batch in batches for c in batch], names)
+                self.assertTrue(all(len(batch) == 1 for batch in batches
+                                    if batch[0].function in (runner.PREVIEW_CASE, runner.PORTAL_CASE)))
+        for selector in ("previewAppTheme", "portalAppTheme"):
+            selected = runner.select(cases, "case", selector)
+            self.assertTrue(all(len(batch) == 1 for batch in runner.groups(selected, "serial")))
+        self.assertCountEqual(runner.select(cases, "feature", "map"), cases)
+
+    def test_appearance_environment_and_private_bus(self):
+        suite = runner.Suite("map-view", ["map-test"], {"gui", "qt-test"})
+        with tempfile.TemporaryDirectory() as parent:
+            root = Path(parent)
+            for index, (name, preview, expected_preview, expected_mock) in enumerate((
+                ("previewAppTheme", "", "dark", None),
+                ("previewAppTheme", "light", "light", None),
+                ("previewAppTheme", "dark", "dark", None),
+                ("portalAppTheme", "light", None, "1"),
+                ("ordinary", "light", "light", None),
+                ("effectiveAppTheme", "light", None, None),
+                ("missingBreezeScheme", "light", None, None),
+                ("nativePaletteFallback", "light", None, None),
+            )):
+                case = runner.Case(suite, "map", name)
+                with self.subTest(name=name, preview=preview), \
+                     patch.dict(os.environ, {"OSMLIN_BREEZE_PREVIEW": preview,
+                                             "OSMLIN_TEST_MOCK_SCHEME_PORTAL": "outside"}), \
+                     patch.object(runner.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+                     patch.object(runner, "qt_results", return_value=({}, True)):
+                    runner.run_batch_with_runtime(root, root / str(index), [case], False, root)
+                    command = run.call_args.args[0]
+                    env = run.call_args.kwargs["env"]
+                    self.assertEqual(env.get("OSMLIN_BREEZE_PREVIEW"), expected_preview)
+                    self.assertEqual(env.get("OSMLIN_TEST_MOCK_SCHEME_PORTAL"), expected_mock)
+                    self.assertEqual(command[:2], ["dbus-run-session", "--"])
+
     def test_partition_preserves_order_and_inventory(self):
         suite = SimpleNamespace(name="map", labels={"gui"})
         cases = [SimpleNamespace(suite=suite, feature="map", function=f"f{i}", selector=f"f{i}")

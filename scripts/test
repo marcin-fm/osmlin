@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 SOURCE_CASE = re.compile(r"^void MapViewTest::(\w+)\(", re.MULTILINE)
 RESTART_CASE = "firstRunNearbyProcessRestart"
+PREVIEW_CASE = "previewAppTheme"
+PORTAL_CASE = "portalAppTheme"
+UNMANAGED_PALETTE_CASES = frozenset(("effectiveAppTheme", "missingBreezeScheme",
+                                     "nativePaletteFallback"))
 FIXTURES = {}
 for cases, variables in (
     (("matchesDownloadedMapBoundaries", "weatherRealRegionManifest", "togglesDownloadedMapBoundariesWithTouch"),
@@ -79,7 +83,8 @@ def private_environment(directory, runtime, qml_cache=None):
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS",
                 "PULSE_SERVER", "PULSE_SOURCE", "PULSE_SINK", "PIPEWIRE_REMOTE",
                 "PIPEWIRE_RUNTIME_DIR", "OSMLIN_TEST_AUDIO_INPUT", "OSMLIN_TEST_SETTINGS_DIR",
-                "OSMLIN_TEST_RESTART_DIR", "OSMLIN_TEST_RESTART_PHASE"):
+                "OSMLIN_TEST_RESTART_DIR", "OSMLIN_TEST_RESTART_PHASE",
+                "OSMLIN_TEST_MOCK_SCHEME_PORTAL"):
         env.pop(key, None)
     test_regions = env.get("OSMLIN_TEST_REGIONS") or env.get("OSMLIN_REGIONS_FILE")
     if test_regions:
@@ -199,7 +204,10 @@ def groups(cases, order, batch_size=None, parallel_reviewed=False):
     for case in cases:
         feature = case.feature if "gui" in case.suite.labels else ""
         key = (case.suite.name, feature, case.function in AUDIO_CASES)
+        if os.environ.get("OSMLIN_BREEZE_PREVIEW") and case.suite.name == "map-view":
+            key += (case.function in UNMANAGED_PALETTE_CASES,)
         if (order == "isolated" or case.function == RESTART_CASE
+                or (case.suite.name == "map-view" and case.function in (PREVIEW_CASE, PORTAL_CASE))
                 or (parallel_reviewed and case.selector in REVIEWED_CASES)):
             key += (case.selector,)
         batches[key].append(case)
@@ -326,6 +334,15 @@ def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml
     env = private_environment(directory, runtime, qml_cache)
     if extra_env:
         env.update(extra_env)
+    if suite.name == "map-view" and cases[0].function == PREVIEW_CASE:
+        env["OSMLIN_BREEZE_PREVIEW"] = env.get("OSMLIN_BREEZE_PREVIEW") or "dark"
+    elif suite.name == "map-view" and cases[0].function == PORTAL_CASE:
+        if not {"gui", "qt-test"} <= suite.labels:
+            raise ValueError("the mock appearance portal requires a private GUI session bus")
+        env.pop("OSMLIN_BREEZE_PREVIEW", None)
+        env["OSMLIN_TEST_MOCK_SCHEME_PORTAL"] = "1"
+    elif suite.name == "map-view" and cases[0].function in UNMANAGED_PALETTE_CASES:
+        env.pop("OSMLIN_BREEZE_PREVIEW", None)
     xml = directory / "results.xml"
     if "qt-test" in suite.labels:
         selectors = [case.selector for case in cases]
