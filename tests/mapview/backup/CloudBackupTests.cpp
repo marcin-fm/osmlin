@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/backup/CloudServer.h"
 #include "mapview/TestSupport.h"
 #include "places/Favorites.h"
 #include "places/MapMarkers.h"
@@ -40,6 +41,7 @@
 #include <unistd.h>
 
 using namespace MapViewTestSupport;
+using CloudBackupTestSupport::CloudServer;
 
 namespace {
 enum class TapInputMode { QtTouch, CompositorWhenConfigured };
@@ -86,108 +88,6 @@ bool tapControl(QQuickWindow *window, QPointingDevice *touch, const char *name,
     QTest::touchEvent(window, touch).release(0, position, window);
     return true;
 }
-
-class CloudServer : public QTcpServer
-{
-public:
-    struct Request {
-        QByteArray method;
-        QString path;
-        QUrlQuery fields;
-        QByteArray contentType;
-        QByteArray body;
-    };
-
-    struct Response {
-        QByteArray status;
-        QByteArray body;
-        bool truncated = false;
-        std::function<void()> beforeSend = {};
-    };
-
-    CloudServer()
-    {
-        connect(this, &QTcpServer::newConnection, this, [this] {
-            while (hasPendingConnections()) {
-                auto *socket = nextPendingConnection();
-                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-                connect(socket, &QTcpSocket::readyRead, this, [this, socket, bytes = QByteArray()]() mutable {
-                    bytes += socket->readAll();
-                    const auto end = bytes.indexOf("\r\n\r\n");
-                    if (end < 0)
-                        return;
-                    const auto headers = bytes.left(end).split('\n');
-                    qsizetype size = 0;
-                    QByteArray contentType;
-                    for (const auto &header : headers) {
-                        if (header.toLower().startsWith("content-length:"))
-                            size = header.mid(15).trimmed().toLongLong();
-                        if (header.toLower().startsWith("content-type:"))
-                            contentType = header.mid(13).trimmed();
-                    }
-                    if (bytes.size() < end + 4 + size)
-                        return;
-                    const auto firstLine = headers.first().split(' ');
-                    const auto url = QUrl::fromEncoded(firstLine.value(1));
-                    const auto method = firstLine.value(0);
-                    const auto payload = bytes.mid(end + 4, size);
-                    const auto fields = contentType.startsWith("application/x-www-form-urlencoded")
-                        ? QUrlQuery(QString::fromLatin1(payload)) : QUrlQuery(url);
-                    requests.append({method, url.path(), fields, contentType, payload});
-                    const auto [status, body, truncated, beforeSend] =
-                        results.value(requests.size() - 1, {"500 Unexpected", "{}"});
-                    if (beforeSend)
-                        beforeSend();
-                    socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n"
-                                  "Connection: close\r\nContent-Length: " + QByteArray::number(body.size() + (truncated || requests.size() == truncatedResponse ? 10 : 0))
-                                  + "\r\n\r\n" + body);
-                    socket->disconnectFromHost();
-                });
-            }
-        });
-    }
-
-    QUrl endpoint() const
-    {
-        return QUrl(QStringLiteral("http://127.0.0.1:%1/userdata/").arg(serverPort()));
-    }
-
-    QList<Request> requests;
-    QList<Response> results;
-    qsizetype truncatedResponse = 0;
-};
-
-struct CloudSidecarFixture
-{
-    const QTemporaryDir &directory;
-    QSettings settings{directory.filePath("settings.ini"), QSettings::IniFormat};
-    Favorites favorites{directory.filePath("favorites.gpx")};
-    Tracks tracks{directory.filePath("tracks")};
-    CloudServer server;
-
-    void prepare()
-    {
-        const auto source = directory.filePath(QStringLiteral("Trip.gpx"));
-        QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
-        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
-        QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
-        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
-    }
-
-    void signInForTrackSync(CloudBackup &cloud)
-    {
-        cloud.begin("test@example.org", true);
-        QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-        cloud.setSyncCategoryEnabled("GPX", true);
-        cloud.setAutoSync(true);
-    }
-
-    QString pendingKey(const QString &syncKey, const QString &type, const QString &name) const
-    {
-        return syncKey + "/items/" + QString::fromLatin1(
-            QCryptographicHash::hash((type + QChar(0) + name).toUtf8(), QCryptographicHash::Sha256).toHex());
-    }
-};
 
 const QByteArray cloudInventory = R"({"allFiles":[
     {"type":"GPX","name":"Trips/River.gpx","filesize":400,"zipSize":123,"clienttimems":"1785339500000","updatetimems":1785339600000},
@@ -3785,171 +3685,6 @@ void MapViewTest::schedulesCloudSyncSoonAfterLocalChange()
     QVERIFY(favorites.add("Third", "Trips", {24.13, 56.96}));
     QVERIFY(!cloud.m_syncTimer.isActive());
     QCOMPARE(server.requests.size(), 3);
-}
-
-void MapViewTest::stopsCloudSidecarWhenCategoryDisabled()
-{
-    for (const bool remoteChanged : {false, true}) {
-        const QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        CloudSidecarFixture fixture{directory};
-        fixture.prepare();
-        if (QTest::currentTestFailed()) return;
-        PlaceBackup local(fixture.favorites, fixture.tracks);
-        CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-        cloud.setLocalBackup(local);
-        const QByteArray empty = R"({"allFiles":[]})";
-        const QByteArray remote = R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234}]})";
-        fixture.server.results = {
-            {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-            {"200 OK", empty},
-            {"200 OK", R"({"status":"ok","updatetime":1234})", false,
-             [&cloud] { cloud.setSyncCategoryEnabled("GPX", false); }},
-            {"200 OK", remoteChanged ? remote : empty}
-        };
-        fixture.signInForTrackSync(cloud);
-        if (QTest::currentTestFailed()) return;
-        const auto item = local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
-        QVERIFY(!item.info.isEmpty());
-        const auto key = fixture.pendingKey(cloud.syncKey(), item.type, item.name);
-        cloud.syncNow();
-        QTRY_VERIFY(!cloud.busy());
-        QCOMPARE(fixture.server.requests.size(), 4);
-        QVERIFY(cloud.error().contains("category"));
-        QVERIFY(fixture.settings.value(key + "/pending").toBool());
-        QCOMPARE(cloud.lastSyncTime(), 0);
-        cloud.setSyncCategoryEnabled("GPX", true);
-        cloud.syncNow();
-        QTRY_VERIFY(!cloud.busy());
-        QCOMPARE(fixture.server.requests.size(), 5);
-        QVERIFY(fixture.settings.value(key + "/pending").toBool());
-        QVERIFY(cloud.error().contains(remoteChanged ? "conflict" : "previous upload"));
-    }
-}
-
-void MapViewTest::stopsCloudSidecarAfterCategoryReenabled()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    CloudSidecarFixture fixture{directory};
-    fixture.prepare();
-    if (QTest::currentTestFailed()) return;
-    PlaceBackup local(fixture.favorites, fixture.tracks);
-    CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-    cloud.setLocalBackup(local);
-    const QByteArray empty = R"({"allFiles":[]})";
-    fixture.server.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty},
-        {"200 OK", R"({"status":"ok","updatetime":1234})", false, [&cloud] {
-             cloud.setSyncCategoryEnabled("GPX", false);
-             cloud.setSyncCategoryEnabled("GPX", true);
-         }},
-        {"200 OK", empty}, {"200 OK", empty},
-        {"200 OK", R"({"status":"ok","updatetime":1234})"},
-        {"200 OK", R"({"status":"ok","updatetime":1235})"},
-        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1235}]})"}
-    };
-    fixture.signInForTrackSync(cloud);
-    if (QTest::currentTestFailed()) return;
-    const auto item = local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
-    QVERIFY(!item.info.isEmpty());
-    const auto key = fixture.pendingKey(cloud.syncKey(), item.type, item.name);
-    cloud.syncNow();
-    QTRY_VERIFY(!cloud.busy());
-    QCOMPARE(fixture.server.requests.size(), 4);
-    QVERIFY(cloud.error().contains("category"));
-    QVERIFY(fixture.settings.value(key + "/pending").toBool());
-    QCOMPARE(cloud.lastSyncTime(), 0);
-    cloud.syncNow();
-    QTRY_VERIFY(!cloud.busy());
-    QCOMPARE(fixture.server.requests.size(), 5);
-    QVERIFY(cloud.error().contains("previous upload"));
-    cloud.retryPendingUpload();
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
-    QCOMPARE(fixture.server.requests.size(), 9);
-    QCOMPARE(fixture.server.requests.at(7).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
-    QVERIFY(!fixture.settings.value(key + "/pending").toBool());
-    QVERIFY(cloud.lastSyncTime() > 0);
-}
-
-void MapViewTest::stopsCloudSidecarAfterAutoSyncReenabled()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    CloudSidecarFixture fixture{directory};
-    fixture.prepare();
-    if (QTest::currentTestFailed()) return;
-    PlaceBackup local(fixture.favorites, fixture.tracks);
-    CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-    cloud.setLocalBackup(local);
-    const QByteArray empty = R"({"allFiles":[]})";
-    fixture.server.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty},
-        {"200 OK", R"({"status":"ok","updatetime":1234})", false, [&cloud] {
-             cloud.setAutoSync(false);
-             cloud.setAutoSync(true);
-         }},
-        {"200 OK", empty}, {"200 OK", empty},
-        {"200 OK", R"({"status":"ok","updatetime":1234})"},
-        {"200 OK", R"({"status":"ok","updatetime":1235})"},
-        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1235}]})"}
-    };
-    fixture.signInForTrackSync(cloud);
-    if (QTest::currentTestFailed()) return;
-    const auto item = local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
-    QVERIFY(!item.info.isEmpty());
-    const auto key = fixture.pendingKey(cloud.syncKey(), item.type, item.name);
-    cloud.syncNow();
-    QTRY_VERIFY(!cloud.busy());
-    QCOMPARE(fixture.server.requests.size(), 4);
-    QVERIFY(cloud.error().contains("stopped"));
-    QVERIFY(fixture.settings.value(key + "/pending").toBool());
-    QCOMPARE(cloud.lastSyncTime(), 0);
-    cloud.syncNow();
-    QTRY_VERIFY(!cloud.busy());
-    QCOMPARE(fixture.server.requests.size(), 5);
-    QVERIFY(cloud.error().contains("previous upload"));
-    cloud.retryPendingUpload();
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
-    QCOMPARE(fixture.server.requests.size(), 9);
-    QCOMPARE(fixture.server.requests.at(7).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
-    QVERIFY(!fixture.settings.value(key + "/pending").toBool());
-    QVERIFY(cloud.lastSyncTime() > 0);
-}
-
-void MapViewTest::cloudSidecarIgnoresOtherCategoryToggle()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    CloudSidecarFixture fixture{directory};
-    fixture.prepare();
-    if (QTest::currentTestFailed()) return;
-    PlaceBackup local(fixture.favorites, fixture.tracks);
-    CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-    cloud.setLocalBackup(local);
-    const QByteArray empty = R"({"allFiles":[]})";
-    fixture.server.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty},
-        {"200 OK", R"({"status":"ok","updatetime":1234})", false, [&cloud] {
-             cloud.setSyncCategoryEnabled("FAVOURITES", false);
-             cloud.setSyncCategoryEnabled("FAVOURITES", true);
-         }},
-        {"200 OK", R"({"status":"ok","updatetime":1235})"},
-        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1235}]})"}
-    };
-    fixture.signInForTrackSync(cloud);
-    if (QTest::currentTestFailed()) return;
-    cloud.syncNow();
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
-    QCOMPARE(fixture.server.requests.size(), 6);
-    QCOMPARE(fixture.server.requests.at(4).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
-    QVERIFY(cloud.lastSyncTime() > 0);
 }
 
 void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()

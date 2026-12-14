@@ -692,6 +692,8 @@ if(BUILD_TESTING)
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
         tests/mapview/backup/CloudBackupTests.cpp
+        tests/mapview/backup/CloudSidecarTests.cpp
+        tests/mapview/backup/CloudServer.h
         tests/mapview/places/FavoritesTests.cpp
         tests/mapview/places/FavoriteAppearanceTest.h
         tests/mapview/places/FavoriteAppearanceTests.cpp
