@@ -584,12 +584,20 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     QCOMPARE(planner->transitIndex(), 1);
     QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("interval")).toString(), QStringLiteral("20"));
+    QSignalSpy visibility(map, &MapView::transitLineVisibleChanged);
+    QVERIFY(!map->transitLineVisible());
     map->showTransitLeg(1);
     QVERIFY(map->transitLineVisible());
+    QCOMPARE(visibility.count(), 1);
+    map->showTransitLeg(2);
+    QVERIFY(map->transitLineVisible());
+    QCOMPARE(visibility.count(), 1);
     planner->clear();
     QVERIFY(!map->transitLineVisible());
+    QCOMPARE(visibility.count(), 2);
     QVERIFY(planner->transitLegs().isEmpty());
     QVERIFY(!planner->transitItinerary());
     map->showTransitLeg(1);
     QVERIFY(!map->transitLineVisible());
+    QCOMPARE(visibility.count(), 2);
 }
