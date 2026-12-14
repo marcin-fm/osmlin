@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "raster/RasterSourceSelection.h"
 #include "overlay-icons/OverlayIconProviders.h"
 #include "marker-artwork/MarkerArtwork.h"
 #include "elevation/ElevationGeoTiff.h"
@@ -258,18 +259,18 @@ public:
         }
         m_orientation = view->m_orientation;
         m_orientationRevision = view->m_orientationRevision;
-        if (m_localRasterSources != view->m_localRasterSources) {
-            m_stylePending |= m_localRasterSources[MapView::BaseRaster] != view->m_localRasterSources[MapView::BaseRaster];
-            m_localRasterSources = view->m_localRasterSources;
+        if (m_localRasterSources != view->m_rasterSelection->localProviders()) {
+            m_stylePending |= m_localRasterSources[MapView::BaseRaster] != view->m_rasterSelection->localProviders()[MapView::BaseRaster];
+            m_localRasterSources = view->m_rasterSelection->localProviders();
             m_rasterPending = true;
         }
-        if (m_onlineRasterSources != view->m_onlineRasterSources) {
-            m_stylePending |= m_onlineRasterSources[MapView::BaseRaster] != view->m_onlineRasterSources[MapView::BaseRaster];
-            m_onlineRasterSources = view->m_onlineRasterSources;
+        if (m_onlineRasterSources != view->m_rasterSelection->onlineProviders()) {
+            m_stylePending |= m_onlineRasterSources[MapView::BaseRaster] != view->m_rasterSelection->onlineProviders()[MapView::BaseRaster];
+            m_onlineRasterSources = view->m_rasterSelection->onlineProviders();
             m_rasterPending = true;
         }
-        if (m_mapSource != view->m_mapSource) {
-            m_mapSource = view->m_mapSource;
+        if (m_mapSource != view->m_rasterSelection->mapSource()) {
+            m_mapSource = view->m_rasterSelection->mapSource();
             m_stylePending = true;
         }
         const auto rasterLayers = view->m_rasterLayersEnabled ? view->m_rasterLayers : MapView::RasterLayers{};
@@ -2540,7 +2541,7 @@ private:
     QElapsedTimer m_autoZoomFrame;
 };
 
-MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
+MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this))
 {
     connect(&m_search, &MapSearch::categoriesChanged, this, [this] {
         ++m_poiFilterRevision;
@@ -2732,32 +2733,12 @@ bool MapView::mapAvailable() const
 
 MapView::MapSource MapView::mapSource() const
 {
-    return m_mapSource;
+    return m_rasterSelection->mapSource();
 }
 
 void MapView::setMapSource(MapSource source)
 {
-    if (source < OfflineVector || source > OnlineRaster
-        || (source == LocalRaster && !m_localRasterSources[BaseRaster])
-        || (source == OnlineRaster && !m_onlineRasterSources[BaseRaster]))
-        return;
-    if (source != LocalRaster && m_suspendedPluginBaseActive) {
-        m_suspendedPluginBaseActive = false;
-        m_suspendedPluginRasterIdentities[BaseRaster] = QUrl();
-        emit suspendedPluginRasterSourcesChanged();
-    }
-    if (source == m_mapSource)
-        return;
-    m_mapSource = source;
-    if (source == LocalRaster && !m_mapAvailable && !mapsLoading() && m_restoreZoom <= 0) {
-        const auto &raster = m_localRasterSources[BaseRaster];
-        if (raster->initialZoom() > 0)
-            restoreMaps(requestedMaps(), raster->center(), raster->initialZoom());
-        else
-            restoreMaps(requestedMaps(), m_center, m_zoom > 0 ? m_zoom : std::max(1, int(raster->getMinZoom())));
-    }
-    update();
-    emit mapSourceChanged();
+    m_rasterSelection->setMapSource(source);
 }
 
 void MapView::setRasterLayersEnabled(bool enabled)
@@ -2771,209 +2752,82 @@ void MapView::setRasterLayersEnabled(bool enabled)
 
 QString MapView::localBaseTitle() const
 {
-    const auto &source = m_localRasterSources[BaseRaster];
-    return source ? source->title() : QString();
+    return m_rasterSelection->localTitle(BaseRaster);
 }
 
 QString MapView::localOverlayTitle() const
 {
-    const auto &source = m_localRasterSources[OverlayRaster];
-    return source ? source->title() : QString();
+    return m_rasterSelection->localTitle(OverlayRaster);
 }
 
 QString MapView::localUnderlayTitle() const
 {
-    const auto &source = m_localRasterSources[UnderlayRaster];
-    return source ? source->title() : QString();
+    return m_rasterSelection->localTitle(UnderlayRaster);
 }
 
 QUrl MapView::localRasterSource(RasterRole role) const
 {
-    if (role < BaseRaster || role > UnderlayRaster || !m_localRasterSources[role])
-        return {};
-    return m_localRasterIdentities[role];
+    return m_rasterSelection->localRasterSource(role);
 }
 
 bool MapView::setLocalRasterSource(RasterRole role, const QUrl &path)
 {
-    if (role < BaseRaster || role > UnderlayRaster)
-        return false;
-    QString file = path.toLocalFile();
-    if (!path.isEmpty() && !path.isLocalFile()) {
-        for (const auto &row : pluginRasterSources()) {
-            const auto entry = row.toMap();
-            if (entry.value(QStringLiteral("url")).toUrl() == path) {
-                file = entry.value(QStringLiteral("path")).toString();
-                break;
-            }
-        }
-        if (file.isEmpty())
-            return false;
-    }
-    auto source = path.isEmpty() ? nullptr : LocalRasterSource::open(file);
-    if (!path.isEmpty() && !source)
-        return false;
-    if (!m_suspendedPluginRasterIdentities[role].isEmpty()) {
-        m_suspendedPluginRasterIdentities[role] = QUrl();
-        if (role == BaseRaster)
-            m_suspendedPluginBaseActive = false;
-        emit suspendedPluginRasterSourcesChanged();
-    }
-    const bool clearOnline = role != BaseRaster && m_onlineRasterSources[role];
-    if (clearOnline) {
-        m_onlineRasterSources[role].reset();
-        m_onlineRasterNames[role].clear();
-    }
-    m_localRasterSources[role] = std::move(source);
-    m_localRasterIdentities[role] = path;
-    if (role == BaseRaster && path.isEmpty() && m_mapSource == LocalRaster)
-        setMapSource(OfflineVector);
-    update();
-    emit localRasterSourcesChanged();
-    if (clearOnline)
-        emit onlineRasterSourcesChanged();
-    return true;
+    return m_rasterSelection->setLocalRasterSource(role, path);
 }
 
 QVariantList MapView::pluginRasterSources() const
 {
-    QVariantList result;
-    for (const auto &sources : m_pluginRasterSources)
-        result.append(sources);
-    return result;
+    return m_rasterSelection->pluginRasterSources();
 }
 
 QUrl MapView::suspendedPluginRasterSource(RasterRole role) const
 {
-    return role >= BaseRaster && role <= UnderlayRaster ? m_suspendedPluginRasterIdentities[role] : QUrl();
+    return m_rasterSelection->suspendedPluginRasterSource(role);
 }
 
 bool MapView::suspendedPluginBaseActive() const
 {
-    return m_suspendedPluginBaseActive;
+    return m_rasterSelection->suspendedPluginBaseActive();
 }
 
 void MapView::restoreSuspendedPluginRasterSource(RasterRole role, const QUrl &url, bool baseActive)
 {
-    if (role < BaseRaster || role > UnderlayRaster || url.scheme() != QStringLiteral("plugin-raster"))
-        return;
-    m_suspendedPluginRasterIdentities[role] = url;
-    if (role == BaseRaster)
-        m_suspendedPluginBaseActive = baseActive;
-    for (const auto &entry : pluginRasterSources()) {
-        if (entry.toMap().value(QStringLiteral("url")).toUrl() == url) {
-            if (setLocalRasterSource(role, url) && role == BaseRaster && baseActive)
-                setMapSource(LocalRaster);
-            return;
-        }
-    }
+    m_rasterSelection->restoreSuspendedPluginRasterSource(role, url, baseActive);
 }
 
 void MapView::setPluginRasterSources(const QString &owner, const QVariantList &sources)
 {
-    const auto previous = m_pluginRasterSources.take(owner);
-    for (const auto &entry : previous) {
-        const auto id = entry.toMap().value(QStringLiteral("url")).toUrl();
-        for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster}) {
-            if (m_localRasterIdentities[role] == id) {
-                const bool active = role == BaseRaster && m_mapSource == LocalRaster;
-                setLocalRasterSource(role, {});
-                m_suspendedPluginRasterIdentities[role] = id;
-                if (active)
-                    m_suspendedPluginBaseActive = true;
-                emit suspendedPluginRasterSourcesChanged();
-            }
-        }
-    }
-    if (!sources.isEmpty())
-        m_pluginRasterSources.insert(owner, sources);
-    for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster}) {
-        const auto id = m_suspendedPluginRasterIdentities[role];
-        if (id.isEmpty())
-            continue;
-        const bool available = std::any_of(sources.cbegin(), sources.cend(), [&id](const QVariant &entry) {
-            return entry.toMap().value(QStringLiteral("url")).toUrl() == id;
-        });
-        const bool restoreBase = role == BaseRaster && m_suspendedPluginBaseActive;
-        if (available && setLocalRasterSource(role, id) && restoreBase) {
-            setMapSource(LocalRaster);
-            m_suspendedPluginBaseActive = false;
-        }
-    }
+    m_rasterSelection->setPluginRasterSources(owner, sources);
 }
 
 void MapView::discardMissingPluginRasterSources(const QString &owner)
 {
-    const auto sources = m_pluginRasterSources.value(owner);
-    bool changed = false;
-    for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster}) {
-        const auto id = m_suspendedPluginRasterIdentities[role];
-        if (id.scheme() != QStringLiteral("plugin-raster") || !id.path().startsWith(owner + u'/'))
-            continue;
-        const bool available = std::any_of(sources.cbegin(), sources.cend(), [&id](const QVariant &entry) {
-            return entry.toMap().value(QStringLiteral("url")).toUrl() == id;
-        });
-        if (!available) {
-            m_suspendedPluginRasterIdentities[role] = QUrl();
-            if (role == BaseRaster)
-                m_suspendedPluginBaseActive = false;
-            changed = true;
-        }
-    }
-    if (changed)
-        emit suspendedPluginRasterSourcesChanged();
+    m_rasterSelection->discardMissingPluginRasterSources(owner);
 }
 
 QString MapView::onlineBaseTitle() const
 {
-    const auto &source = m_onlineRasterSources[BaseRaster];
-    return source ? source->name : QString();
+    return m_rasterSelection->onlineTitle(BaseRaster);
 }
 
 QString MapView::onlineOverlayTitle() const
 {
-    const auto &source = m_onlineRasterSources[OverlayRaster];
-    return source ? source->name : QString();
+    return m_rasterSelection->onlineTitle(OverlayRaster);
 }
 
 QString MapView::onlineUnderlayTitle() const
 {
-    const auto &source = m_onlineRasterSources[UnderlayRaster];
-    return source ? source->name : QString();
+    return m_rasterSelection->onlineTitle(UnderlayRaster);
 }
 
 QString MapView::onlineRasterSource(RasterRole role) const
 {
-    return role >= BaseRaster && role <= UnderlayRaster ? m_onlineRasterNames[role] : QString();
+    return m_rasterSelection->onlineRasterSource(role);
 }
 
 bool MapView::setOnlineRasterSource(RasterRole role, OnlineRasterSources *catalog, const QString &name)
 {
-    if (role < BaseRaster || role > UnderlayRaster || (!name.isEmpty() && !catalog))
-        return false;
-    auto source = name.isEmpty() ? nullptr : catalog->provider(name);
-    if (!name.isEmpty() && !source)
-        return false;
-    const bool clearLocal = role != BaseRaster && source && m_localRasterSources[role];
-    if (clearLocal) {
-        m_localRasterSources[role].reset();
-        m_localRasterIdentities[role] = QUrl();
-    }
-    if (source && !m_suspendedPluginRasterIdentities[role].isEmpty()) {
-        m_suspendedPluginRasterIdentities[role] = QUrl();
-        if (role == BaseRaster)
-            m_suspendedPluginBaseActive = false;
-        emit suspendedPluginRasterSourcesChanged();
-    }
-    m_onlineRasterSources[role] = std::move(source);
-    m_onlineRasterNames[role] = name;
-    if (role == BaseRaster && name.isEmpty() && m_mapSource == OnlineRaster)
-        setMapSource(OfflineVector);
-    update();
-    if (clearLocal)
-        emit localRasterSourcesChanged();
-    emit onlineRasterSourcesChanged();
-    return true;
+    return m_rasterSelection->setOnlineRasterSource(role, catalog, name);
 }
 
 void MapView::setRasterLayers(const RasterLayers &layers)
@@ -2998,7 +2852,7 @@ void MapView::setRasterUnderlay(bool enabled)
     layers.underlay = enabled;
     setRasterLayers(layers);
     if (enabled && !m_mapAvailable && !mapsLoading() && m_restoreZoom <= 0) {
-        if (const auto &underlay = m_localRasterSources[UnderlayRaster]) {
+        if (const auto &underlay = m_rasterSelection->localProviders()[UnderlayRaster]) {
             if (underlay->initialZoom() > 0)
                 restoreMaps(requestedMaps(), underlay->center(), underlay->initialZoom());
             else

@@ -36,6 +36,7 @@
 #include <limits>
 
 class LocalRasterSource;
+class RasterSourceSelection;
 class OnlineRasterSources;
 
 namespace OsmAnd {
@@ -549,6 +550,7 @@ protected:
 private:
     void updateCompassHeading(double heading);
     friend class MapViewRenderer;
+    friend class RasterSourceSelection;
     void startTunnelEstimate();
     void stopTunnelEstimate();
     void setMapStyleError(QString error);
@@ -679,14 +681,7 @@ private:
     bool m_discardPrevious = false;
     QString m_mapName;
     bool m_mapAvailable = false;
-    MapSource m_mapSource = OfflineVector;
-    std::array<std::shared_ptr<LocalRasterSource>, UnderlayRaster + 1> m_localRasterSources;
-    std::array<QUrl, UnderlayRaster + 1> m_localRasterIdentities;
-    std::array<QUrl, UnderlayRaster + 1> m_suspendedPluginRasterIdentities;
-    bool m_suspendedPluginBaseActive = false;
-    QMap<QString, QVariantList> m_pluginRasterSources;
-    std::array<std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider>, UnderlayRaster + 1> m_onlineRasterSources;
-    std::array<QString, UnderlayRaster + 1> m_onlineRasterNames;
+    std::unique_ptr<RasterSourceSelection> m_rasterSelection;
     RasterLayers m_rasterLayers;
     bool m_rasterLayersEnabled = true;
     QString m_error;
