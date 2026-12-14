@@ -1057,23 +1057,8 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
     tap(QStringLiteral("importMapStyle"));
     QTRY_VERIFY(picker->property("visible").toBool());
-    const auto controlWithText = [](auto &search, QQuickItem *item, const QString &text) -> QQuickItem * {
-        if (item->isVisible() && item->property("text").toString() == text)
-            return item;
-        for (auto *child : item->childItems()) {
-            if (auto *control = search(search, child, text))
-                return control;
-        }
-        return nullptr;
-    };
     const auto findEntry = [&]() -> QQuickItem * {
-        for (auto *topLevel : QGuiApplication::topLevelWindows()) {
-            if (auto *quick = qobject_cast<QQuickWindow *>(topLevel); quick && quick->isVisible()) {
-                if (auto *entry = controlWithText(controlWithText, quick->contentItem(), QStringLiteral("rose-map.render.xml")))
-                    return entry;
-            }
-        }
-        return nullptr;
+        return visibleItemWithTextInVisibleWindows(QStringLiteral("rose-map.render.xml"));
     };
     QTRY_VERIFY(findEntry());
     auto *entry = findEntry();
@@ -1082,7 +1067,7 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(QTest::qWaitForWindowActive(importWindow));
     QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
     QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(source));
-    auto *open = controlWithText(controlWithText, importWindow->contentItem(), QStringLiteral("Open"));
+    auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
     QVERIFY(open);
     QTRY_VERIFY(open->isEnabled());
     QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));

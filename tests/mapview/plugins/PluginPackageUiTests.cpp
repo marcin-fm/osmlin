@@ -245,20 +245,8 @@ void PluginTest::opensPluginPackageWithTouch()
     QTRY_VERIFY(!scroll->property("moving").toBool());
     tap(item("importPluginPackage"));
     QTRY_VERIFY(picker->property("visible").toBool());
-    const auto itemWithText = [](auto &find, QQuickItem *root, const QString &text) -> QQuickItem * {
-        if (root->isVisible() && root->property("text").toString() == text)
-            return root;
-        for (auto *child : root->childItems())
-            if (auto *result = find(find, child, text))
-                return result;
-        return nullptr;
-    };
-    const auto entry = [&] {
-        for (auto *topLevel : QGuiApplication::topLevelWindows())
-            if (auto *quick = qobject_cast<QQuickWindow *>(topLevel); quick && quick->isVisible())
-                if (auto *found = itemWithText(itemWithText, quick->contentItem(), QStringLiteral("example.osf")))
-                    return found;
-        return static_cast<QQuickItem *>(nullptr);
+    const auto entry = [] {
+        return visibleItemWithTextInVisibleWindows(QStringLiteral("example.osf"));
     };
     QTRY_VERIFY(entry());
     auto *pickerWindow = entry()->window();
@@ -266,7 +254,7 @@ void PluginTest::opensPluginPackageWithTouch()
     QVERIFY(QTest::qWaitForWindowActive(pickerWindow));
     tap(entry());
     QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(input.fileName()));
-    auto *open = itemWithText(itemWithText, pickerWindow->contentItem(), QStringLiteral("Open"));
+    auto *open = visibleItemWithText(pickerWindow, QStringLiteral("Open"));
     QTRY_VERIFY(open && open->isEnabled());
     tap(open);
     QTRY_VERIFY2(packages.packages().size() == 1, qPrintable(packages.error()));
@@ -341,20 +329,8 @@ void PluginTest::opensPluginUpdateWithTouch()
         QTest::touchEvent(target, touch).press(0, point, target);
         QTest::touchEvent(target, touch).release(0, point, target);
     };
-    const auto findText = [](auto &find, QQuickItem *root, const QString &text) -> QQuickItem * {
-        if (root->isVisible() && root->property("text").toString() == text)
-            return root;
-        for (auto *child : root->childItems())
-            if (auto *found = find(find, child, text))
-                return found;
-        return nullptr;
-    };
-    const auto visibleText = [&](const QString &text) -> QQuickItem * {
-        for (auto *top : QGuiApplication::topLevelWindows())
-            if (auto *quick = qobject_cast<QQuickWindow *>(top); quick && quick->isVisible())
-                if (auto *found = findText(findText, quick->contentItem(), text))
-                    return found;
-        return nullptr;
+    const auto visibleText = [](const QString &text) {
+        return visibleItemWithTextInVisibleWindows(text);
     };
     const auto selectFile = [&](QObject *picker, const QString &name) {
         QTRY_VERIFY(visibleText(name));

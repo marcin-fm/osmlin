@@ -2180,27 +2180,15 @@ void MapViewTest::opensPlaceBackupWithTouch()
         }
         return nullptr;
     };
-    const auto controlWithText = [](auto &search, QQuickItem *item, const QString &text) -> QQuickItem * {
-        if (item->isVisible() && item->property("text").toString() == text)
-            return item;
-        for (auto *child : item->childItems()) {
-            if (auto *control = search(search, child, text))
-                return control;
-        }
-        return nullptr;
-    };
     if (import) {
-        const auto fileEntry = [&](QQuickItem *root) {
-            return controlWithText(controlWithText, root, QStringLiteral("walk.osf"));
-        };
-        QTRY_VERIFY(visibleItem(fileEntry));
-        auto *entry = visibleItem(fileEntry);
+        QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf")));
+        auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf"));
         auto *importWindow = entry->window();
         importWindow->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(importWindow));
         QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
         QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(target));
-        auto *open = controlWithText(controlWithText, importWindow->contentItem(), QStringLiteral("Open"));
+        auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
         QVERIFY(open);
         QTRY_VERIFY(open->isEnabled());
         QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
@@ -2221,7 +2209,7 @@ void MapViewTest::opensPlaceBackupWithTouch()
                                Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F})
             QTest::keyClick(exportWindow, key);
         QCOMPARE(field->property("text").toString(), QStringLiteral("walk.osf"));
-        auto *save = controlWithText(controlWithText, exportWindow->contentItem(), QStringLiteral("Save"));
+        auto *save = visibleItemWithText(exportWindow, QStringLiteral("Save"));
         QVERIFY(save);
         QTRY_VERIFY(save->isEnabled());
         QTest::mouseClick(exportWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(save));

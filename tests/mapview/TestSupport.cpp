@@ -1,6 +1,7 @@
 #include "mapview/TestSupport.h"
 
 #include <QDir>
+#include <QGuiApplication>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTimeZone>
@@ -106,6 +107,34 @@ QQuickItem *sceneItem(QQuickItem *item, const QString &name)
     for (auto *child : item->childItems())
         if (auto *result = sceneItem(child, name))
             return result;
+    return nullptr;
+}
+
+namespace {
+QQuickItem *visibleItemWithText(QQuickItem *item, const QString &text)
+{
+    if (!item || !item->isVisible())
+        return nullptr;
+    if (item->property("text").toString() == text)
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *found = visibleItemWithText(child, text))
+            return found;
+    return nullptr;
+}
+}
+
+QQuickItem *visibleItemWithText(QQuickWindow *window, const QString &text)
+{
+    return window ? visibleItemWithText(window->contentItem(), text) : nullptr;
+}
+
+QQuickItem *visibleItemWithTextInVisibleWindows(const QString &text)
+{
+    for (auto *topLevel : QGuiApplication::topLevelWindows())
+        if (auto *window = qobject_cast<QQuickWindow *>(topLevel); window && window->isVisible())
+            if (auto *found = visibleItemWithText(window, text))
+                return found;
     return nullptr;
 }
 

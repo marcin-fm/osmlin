@@ -49,6 +49,8 @@ bool showsTrack(const QImage &image, QRgb color);
 void saveScreenshot(QQuickWindow *window, const QString &name);
 QUrl testMap();
 QQuickItem *sceneItem(QQuickItem *item, const QString &name);
+QQuickItem *visibleItemWithText(QQuickWindow *window, const QString &text);
+QQuickItem *visibleItemWithTextInVisibleWindows(const QString &text);
 QPoint sceneCenter(const QQuickItem *item);
 void revealControl(QQuickItem *item);
 void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,
