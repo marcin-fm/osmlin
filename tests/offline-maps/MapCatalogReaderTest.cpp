@@ -25,6 +25,7 @@ private slots:
     void parsesSpecializedMaps();
     void fileType_data();
     void fileType();
+    void selectsLiveSeries();
 };
 
 void MapCatalogReaderTest::parsesOrdinaryMapEntries()
@@ -114,6 +115,41 @@ void MapCatalogReaderTest::fileType()
     QFETCH(QString, fileName);
     QFETCH(int, type);
     QCOMPARE(int(MapCatalog::fileType(fileName)), type);
+}
+
+void MapCatalogReaderTest::selectsLiveSeries()
+{
+    const auto item = [](const char *date, int timestamp) {
+        return liveIndexEntry("Monaco_europe", date, 20, 40, timestamp);
+    };
+    const auto series = [&](const QByteArray &entries) {
+        return MapCatalog::readLiveIndex("<updates>" + entries + "</updates>", "Monaco_europe", 100);
+    };
+    auto index = series(item("24_02_03", 143) + item("24_01_00", 132) + item("24_01_01", 101)
+        + item("24_02_02", 142) + item("24_02_00", 141) + item("24_01_29", 133));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QList<qint64> selected;
+    for (const auto &entry : std::as_const(index.entries))
+        selected.append(entry.timestamp);
+    QCOMPARE(selected, (QList<qint64>{132, 133, 142, 143}));
+    QCOMPARE(index.entries.constLast().fileName, QStringLiteral("Monaco_europe_24_02_03.live.obf"));
+    QVERIFY(index.entries.constLast().incremental);
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl("https://example.test/download"), index.entries.constLast()))
+                 .queryItemValue("aosmc"), QStringLiteral("yes"));
+    QCOMPARE(QUrlQuery(MapCatalog::liveIndexUrl(QUrl("https://example.test/check_live"), "Monaco europe", 143))
+                 .queryItemValue("timestamp"), QStringLiteral("143"));
+    QVERIFY(!series(item("24_01_01", 110) + item("24_02_01", 120)).error.isEmpty());
+    QVERIFY(!series(item("24_02_01", 110) + item("24_02_01", 112)).error.isEmpty());
+    QVERIFY(!series(liveIndexEntry("../Monaco_europe", "24_02_01", 20, 40, 130)).error.isEmpty());
+    QVERIFY(!series(item("24_02_01", 111) + item("24_02_02", 112) + item("24_02_03", 113)
+                    + item("24_02_04", 114)).error.isEmpty());
+    index = series(item("24_02_00", 113) + item("24_02_01", 111) + item("24_02_02", 112)
+        + item("24_02_03", 113) + item("24_02_04", 114));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 2);
+    QCOMPARE(index.entries.first().archiveName, QStringLiteral("Monaco_europe_24_02_00.obf.gz"));
+    QCOMPARE(index.entries.last().archiveName, QStringLiteral("Monaco_europe_24_02_04.obf.gz"));
+    QVERIFY(series(item("24_01_01", 100)).entries.isEmpty());
 }
 
 QTEST_APPLESS_MAIN(MapCatalogReaderTest)
