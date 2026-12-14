@@ -251,7 +251,6 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(item("batchTrackPalette-test")));
     QTRY_COMPARE(item("batchTrackPalette")->property("currentValue").toString(), QStringLiteral("test"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-palette.png"));
-    saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
     tap(sceneCenter(item("batchTrackWidth")));
     auto *combo = item("batchTrackWidth");
     auto *accessibleWidth = QAccessible::queryAccessibleInterface(combo);
