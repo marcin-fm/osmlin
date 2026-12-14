@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QGeoPositionInfoSource>
 #include <QImage>
+#include <initializer_list>
 #include <QPoint>
 #include <QQuickItem>
 #include <QTimeZone>
@@ -42,6 +43,7 @@ public:
 
 QImage mapImage(QQuickWindow *window);
 bool hasMapDetail(const QImage &image);
+QImage changedMapImage(QQuickWindow *window, std::initializer_list<QImage> excluded);
 bool showsRoute(const QImage &image);
 bool showsTrack(const QImage &image, QRgb color);
 void saveScreenshot(QQuickWindow *window, const QString &name);

@@ -45,6 +45,17 @@ bool hasMapDetail(const QImage &image)
     return false;
 }
 
+QImage changedMapImage(QQuickWindow *window, std::initializer_list<QImage> excluded)
+{
+    const auto image = mapImage(window);
+    if (image.isNull())
+        return {};
+    for (const auto &excludedImage : excluded)
+        if (excludedImage.isNull() || image == excludedImage)
+            return {};
+    return image;
+}
+
 bool showsRoute(const QImage &image)
 {
     int routePixels = 0;

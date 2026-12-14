@@ -164,7 +164,11 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QTRY_VERIFY(showsTrack(mapImage(window), color));
 
         map->setRasterLayersEnabled(false);
-        QTRY_VERIFY(hasMapDetail(mapImage(window)) && !showsTrack(mapImage(window), color));
+        const auto mapHasDetailWithoutTrack = [window, color] {
+            const auto image = mapImage(window);
+            return hasMapDetail(image) && !showsTrack(image, color);
+        };
+        QTRY_VERIFY(mapHasDetailWithoutTrack());
         QVERIFY(map->rasterOverlay());
         QCOMPARE(map->overlayOpacity(), 255);
         QCOMPARE(map->mapSource(), MapView::OfflineVector);

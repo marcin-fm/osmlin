@@ -70,7 +70,7 @@ void MapViewTest::rendersAndRespondsToInput()
     QTest::mouseMove(window, start + QPoint(110, 20));
     QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start + QPoint(110, 20));
     QTRY_VERIFY(map->center() != previousCenter);
-    QTRY_VERIFY(hasMapDetail(mapImage(window)) && mapImage(window) != previous);
+    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {previous})));
 
     window->resize(390, 720);
     QTRY_COMPARE(window->width(), 390);
@@ -114,8 +114,8 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         MapSession session(*map, settings, &profiles);
         map->restoreMaps({fixture}, location, 16);
         QTRY_COMPARE(map->zoom(), 16);
-        QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
-        const auto flatMap = mapImage(window);
+        QImage flatMap;
+        QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(flatMap = mapImage(window)), 15000);
         const auto initialCenter = map->center();
         auto *touch = QTest::createTouchDevice();
         auto *zoomIn = sceneItem(window->contentItem(), QStringLiteral("mapZoomIn"));
@@ -167,7 +167,7 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         QCOMPARE(map->elevation(), 90);
         toggle();
         QTRY_COMPARE(map->elevation(), 20);
-        QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)) && mapImage(window) != flatMap, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(changedMapImage(window, {flatMap})), 15000);
         toggle();
         QTRY_COMPARE(map->elevation(), 90);
         const auto center = sceneCenter(map);

@@ -893,7 +893,7 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
-    QTRY_VERIFY(hasMapDetail(mapImage(window)) && mapImage(window) != original);
+    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {original})));
     QTest::qWait(300);
     saveScreenshot(window, QStringLiteral("phone-topo-map.png"));
     const auto topo = mapImage(window);
@@ -905,7 +905,7 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QCOMPARE(map->mapMagnifier(), 100);
     QCOMPARE(map->mapTextScale(), 100);
     QCOMPARE(map->palette(), MapView::Day);
-    QTRY_VERIFY(hasMapDetail(mapImage(window)) && mapImage(window) != topo);
+    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {topo})));
     profiles.setActive(QStringLiteral("car"));
     QCOMPARE(map->mapStyle(), QStringLiteral("topo"));
 
@@ -1155,10 +1155,9 @@ void MapViewTest::rendersOfflineContourLines()
     saveScreenshot(window, QStringLiteral("phone-contours-off.png"));
 
     map->setContourZoom(11);
-    QTRY_VERIFY(hasMapDetail(mapImage(window)) && mapImage(window) != withoutContours);
+    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {withoutContours})));
     QTest::qWait(400);
-    const auto withContours = mapImage(window);
-    QVERIFY(withContours != withoutContours);
+    QVERIFY(hasMapDetail(changedMapImage(window, {withoutContours})));
     saveScreenshot(window, QStringLiteral("phone-contours-on.png"));
 
     map->setContourZoom(0);
@@ -1433,10 +1432,10 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
-    QTRY_VERIFY(hasMapDetail(mapImage(window)) && mapImage(window) != plain);
+    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {plain})));
     QTest::qWait(300);
-    const auto altitudeImage = mapImage(window);
-    QVERIFY(altitudeImage != plain);
+    const auto altitudeImage = changedMapImage(window, {plain});
+    QVERIFY(hasMapDetail(altitudeImage));
     saveScreenshot(window, QStringLiteral("phone-terrain-altitude.png"));
     // Alternate two covered sources repeatedly: each replacement must render
     // its own data rather than retaining tiles from the previous provider.
@@ -1453,17 +1452,18 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"),
                          QByteArray("0 230 20 20\n1000 20 230 20\nnv 0 0 0 0\n")));
     map->refreshTerrainPalettes();
-    QTRY_VERIFY(mapImage(window) != altitudeImage && mapImage(window) != plain);
+    QTRY_VERIFY(!changedMapImage(window, {altitudeImage, plain}).isNull());
     QTest::qWait(400);
-    const auto firstSourceImage = mapImage(window);
+    QImage firstSourceImage;
+    QTRY_VERIFY(!(firstSourceImage = changedMapImage(window, {altitudeImage, plain})).isNull());
     const QUrl secondElevation = QUrl::fromLocalFile(secondPath);
     QImage expectedSecondImage;
     for (int i = 0; i < 3; ++i) {
         QVERIFY(map->setTerrainFiles({secondElevation}));
-        QTRY_VERIFY(mapImage(window) != firstSourceImage && mapImage(window) != plain);
+        QTRY_VERIFY(!changedMapImage(window, {firstSourceImage, plain}).isNull());
         QTest::qWait(400);
-        const auto secondSourceImage = mapImage(window);
-        QVERIFY(secondSourceImage != firstSourceImage);
+        const auto secondSourceImage = changedMapImage(window, {firstSourceImage, plain});
+        QVERIFY(!secondSourceImage.isNull());
         if (i == 0) {
             expectedSecondImage = secondSourceImage;
             saveScreenshot(window, QStringLiteral("phone-terrain-second-source.png"));
@@ -1480,7 +1480,7 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"),
                          QByteArray("0 20 230 30\n1000 20 230 30\nnv 0 0 0 0\n")));
     map->refreshTerrainPalettes();
-    QTRY_VERIFY(mapImage(window) != altitudeImage && mapImage(window) != plain);
+    QTRY_VERIFY(!changedMapImage(window, {altitudeImage, plain}).isNull());
     QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
     map->refreshTerrainPalettes();
     QTRY_COMPARE(mapImage(window), altitudeImage);
@@ -1493,7 +1493,7 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QCOMPARE(map->terrainPalette(), QStringLiteral("test_magenta"));
     profiles.setActive(QStringLiteral("car"));
     QCOMPARE(map->terrainPalette(), QString());
-    QTRY_VERIFY(mapImage(window) != altitudeImage && mapImage(window) != plain);
+    QTRY_VERIFY(!changedMapImage(window, {altitudeImage, plain}).isNull());
     profiles.setActive(QStringLiteral("default"));
     QCOMPARE(map->terrainPalette(), QStringLiteral("test_magenta"));
     QSignalSpy paletteListChanged(map, &MapView::terrainPalettesChanged);
@@ -1525,7 +1525,7 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QCOMPARE(map->terrainOpacity(), 80);
     QCOMPARE(map->terrainFiles(), QList<QUrl>{elevation});
     map->setTopographyEnabled(true);
-    QTRY_VERIFY(mapImage(window) != plain);
+    QTRY_VERIFY(!changedMapImage(window, {plain}).isNull());
 
     map->setTerrainOpacity(0);
     QTRY_COMPARE(mapImage(window), plain);
@@ -1534,12 +1534,12 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QCOMPARE(map->terrainPalettes().size(), 1);
     map->setTerrainPalette(QStringLiteral("without_companion"));
     QVERIFY(map->terrainPalette().isEmpty());
-    QTRY_VERIFY(mapImage(window) != plain);
+    QTRY_VERIFY(!changedMapImage(window, {plain}).isNull());
     QTest::qWait(300);
     const auto hillshadeImage = mapImage(window);
     saveScreenshot(window, QStringLiteral("phone-terrain-hillshade.png"));
     map->setTerrainMode(MapView::Slope);
-    QTRY_VERIFY(mapImage(window) != plain && mapImage(window) != altitudeImage && mapImage(window) != hillshadeImage);
+    QTRY_VERIFY(!changedMapImage(window, {plain, altitudeImage, hillshadeImage}).isNull());
     map->setTerrainOpacity(54);
 
     MapView restored;
