@@ -247,7 +247,7 @@ private:
     bool removeEmptyFolder(const QString &folder);
     void removeEntry(int row);
     bool editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement);
-    void reloadAfterWaypointEdit(int row, const QString &path, const QString &fileName);
+    void reloadAfterEdit(int row, const QString &path, const QString &fileName);
     bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
