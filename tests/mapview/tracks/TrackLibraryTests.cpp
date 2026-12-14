@@ -34,6 +34,33 @@
 
 using namespace MapViewTestSupport;
 
+namespace
+{
+
+struct TrackRenderingWindow {
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+
+    void open(Tracks &tracks, const QPointF &center)
+    {
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                     {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+            window->showMaximized();
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        map = window->findChild<MapView *>();
+        QVERIFY(map);
+        map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, center, 16);
+        QTRY_VERIFY(map->mapAvailable());
+    }
+};
+
+}
+
 void MapViewTest::importsKmlAndKmzTracks()
 {
     const QTemporaryDir directory;
@@ -295,19 +322,11 @@ void MapViewTest::rendersSlopeGradient()
     QTRY_VERIFY(!tracks.visibleSegments().first().colors.isEmpty());
     const auto color = tracks.visibleSegments().first().colors[2];
     QVERIFY(color != quint32(0xffc8c8c8));
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
-    QTRY_VERIFY(map->mapAvailable());
+    TrackRenderingWindow rendering;
+    rendering.open(tracks, {0, 0});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = rendering.window;
     QTRY_VERIFY(showsTrack(mapImage(window), color));
     saveScreenshot(window, QStringLiteral("track-slope-rendered.png"));
     QVERIFY(tracks.setShown(tracks.rowForFile("slope.gpx"), false));
@@ -703,19 +722,12 @@ void MapViewTest::rendersImportedRouteInfo()
     const auto second = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[1].tags, false);
     QVERIFY(first && second);
     QVERIFY(first->color && second->color && first->color != second->color);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
-    QTRY_VERIFY(map->mapAvailable());
+    TrackRenderingWindow rendering;
+    rendering.open(tracks, {0, 0});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = rendering.window;
+    auto *map = rendering.map;
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-info.png"));
@@ -1303,19 +1315,11 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     tracks.setShown(row, true);
     QVERIFY(!tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_nonexistent"}}));
     QVERIFY(tracks.appearance(row).value("coloring").toString().isEmpty());
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
-    QTRY_VERIFY(map->mapAvailable());
+    TrackRenderingWindow rendering;
+    rendering.open(tracks, {0, 0});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = rendering.window;
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
@@ -1403,19 +1407,12 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     tracks.setShown(row, true);
     QVERIFY(tracks.setGradientAppearance(row, {}, "bold", "elevation"));
     QVERIFY(tracks.setBatchAppearance({"elevation.gpx"}, {{"gradientPalette", "initial"}}));
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0.002, 0}, 16);
-    QTRY_VERIFY(map->mapAvailable());
+    TrackRenderingWindow rendering;
+    rendering.open(tracks, {0.002, 0});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = rendering.window;
+    auto *map = rendering.map;
     saveScreenshot(window, QStringLiteral("track-palette-before-initial.png"));
     QTRY_VERIFY(showsTrack(mapImage(window), 0xffff00ff));
     saveScreenshot(window, QStringLiteral("track-palette-before.png"));
