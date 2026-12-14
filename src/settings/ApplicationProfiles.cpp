@@ -1,4 +1,5 @@
 #include "ApplicationProfiles.h"
+#include "AndroidProfilePreferences.h"
 #include "search/CoordinateFormats.h"
 #include "routing/NavigationInfo.h"
 #include "backup/ProfileArchive.h"
@@ -211,202 +212,6 @@ bool hasProfileSettings(const QSettings &settings, const QString &id)
     return false;
 }
 
-struct EnumPreference {
-    const char *path;
-    const char *androidKey;
-    std::initializer_list<const char *> values;
-};
-
-const EnumPreference enumPreferences[]{
-    {"units/%1/distance", "default_metric_system",
-     {"KILOMETERS_AND_METERS", "MILES_AND_FEET", "MILES_AND_METERS", "MILES_AND_YARDS",
-      "NAUTICAL_MILES_AND_METERS", "NAUTICAL_MILES_AND_FEET"}},
-    {"units/%1/speed", "default_speed_system",
-     {"KILOMETERS_PER_HOUR", "MILES_PER_HOUR", "METERS_PER_SECOND", "MINUTES_PER_MILE",
-      "MINUTES_PER_KILOMETER", "NAUTICALMILES_PER_HOUR"}},
-    {"units/%1/altitude", "altitude_metrics", {"METERS", "FEET"}},
-    {"units/%1/angle", "angular_measurement", {"DEGREES", "DEGREES360", "MILLIRADS"}},
-    {"map/appearance/%1/palette", "daynight_mode", {"DAY", "NIGHT", "APP_THEME", "AUTO", "SENSOR"}},
-    {"map/appearance/%1/locationRadiusVisibility", "location_radius_visibility",
-     {"OFF", "RESTING", "NAVIGATION", "RESTING_NAVIGATION"}},
-    {"map/orientationByProfile/%1/mode", "rotate_map", {"0", "1", "2", "3"}},
-    {"profiles/%1/accessibility/mode", "accessibility_mode", {"DEFAULT", "ON", "OFF"}},
-};
-
-constexpr const char *accessibilityFlags[][2]{
-    {"smartAnnouncements", "accessibility_smart_autoannounce"},
-    {"directionHaptics", "direction_haptic_feedback"},
-    {"directionAudio", "direction_audio_feedback"},
-};
-
-struct ScalePreference {
-    const char *path;
-    const char *androidKey;
-    int minimum;
-    int maximum;
-};
-
-constexpr double speechRates[]{0.5, 0.75, 1.0, 1.25, 1.5, 2.0};
-
-bool validSpeechRate(double rate)
-{
-    return std::find(std::begin(speechRates), std::end(speechRates), rate) != std::end(speechRates);
-}
-
-constexpr ScalePreference scalePreferences[]{
-    {"map/appearance/%1/magnifier", "map_density_n", 25, 400},
-    {"map/appearance/%1/textScale", "text_scale", 33, 300},
-};
-
-struct RecordingPreference {
-    const char *androidKey;
-    const char *optionKey;
-    int maximum;
-};
-
-constexpr RecordingPreference recordingPreferences[]{
-    {"save_track_min_distance", "distance", 50},
-    {"save_track_precision", "accuracy", 100},
-};
-
-const QHash<QString, QString> androidRenderers{
-    {QStringLiteral("OsmAnd"), QStringLiteral("default")},
-    {QStringLiteral("Touring view (contrast and details)"), QStringLiteral("Touring-view_(more-contrast-and-details)")},
-    {QStringLiteral("Winter and ski"), QStringLiteral("skimap")},
-    {QStringLiteral("Topo"), QStringLiteral("topo")},
-    {QStringLiteral("Nautical"), QStringLiteral("nautical")},
-    {QStringLiteral("Marine"), QStringLiteral("marine")},
-    {QStringLiteral("OSM-carto"), QStringLiteral("osm-carto")},
-    {QStringLiteral("Offroad"), QStringLiteral("offroad")},
-    {QStringLiteral("Desert"), QStringLiteral("desert")},
-    {QStringLiteral("Snowmobile"), QStringLiteral("snowmobile")},
-    {QStringLiteral("LightRS"), QStringLiteral("LightRS")},
-    {QStringLiteral("UniRS"), QStringLiteral("UniRS")}
-};
-
-void restoreProfilePreferences(QSettings &settings, const QString &id, const QJsonObject &prefs, bool onlyMissing = false)
-{
-    const auto put = [&](const QString &key, const QVariant &value) {
-        if (!onlyMissing || !settings.contains(key))
-            settings.setValue(key, value);
-    };
-    // Enum preferences in Android .osf files store their enum names as strings.
-    for (const auto &pref : enumPreferences) {
-        const auto &choices = pref.values;
-        const auto value = prefs.value(QLatin1StringView(pref.androidKey)).toVariant().toString();
-        const auto found = std::find_if(choices.begin(), choices.end(),
-                                        [&value](const char *choice) { return value == QLatin1StringView(choice); });
-        if (found != choices.end())
-            put(QString::fromLatin1(pref.path).arg(id), int(found - choices.begin()));
-    }
-    for (const auto &pref : scalePreferences) {
-        const double percent = prefs.value(QLatin1StringView(pref.androidKey)).toVariant().toDouble() * 100;
-        if (std::isfinite(percent) && percent >= pref.minimum - 0.5 && percent < pref.maximum + 0.5)
-            put(QString::fromLatin1(pref.path).arg(id), qRound(percent));
-    }
-    const auto accessibility = QStringLiteral("profiles/%1/accessibility/").arg(id);
-    const auto directionStyle = prefs.value("direction_style").toString();
-    if (directionStyle == u"CLOCKWISE" || directionStyle == u"SIDEWISE")
-        put(accessibility + u"clockDirections", directionStyle == u"CLOCKWISE");
-    for (const auto &[setting, androidKey] : accessibilityFlags) {
-        const auto value = prefs.value(QLatin1StringView(androidKey)).toVariant().toString();
-        if (value == u"true" || value == u"false")
-            put(accessibility + QLatin1StringView(setting), value == u"true");
-    }
-    bool validPeriod = false;
-    const int milliseconds = prefs.value("accessibility_autoannounce_period").toVariant().toInt(&validPeriod);
-    if (validPeriod && milliseconds % 1000 == 0
-        && NavigationInfo::isAnnouncementIntervalSupported(milliseconds / 1000))
-        put(accessibility + u"announcementSeconds", milliseconds / 1000);
-    const auto speechRate = prefs.value("speech_rate").toVariant().toDouble();
-    if (validSpeechRate(speechRate))
-        put(accessibility + u"speechRate", speechRate);
-    const auto appearance = QStringLiteral("map/appearance/%1/").arg(id);
-    const auto renderer = prefs.value("renderer").toString();
-    if (!renderer.isEmpty())
-        put(appearance + u"style", androidRenderers.value(renderer, renderer));
-    const auto language = prefs.value("map_preferred_locale").toString();
-    if (!language.isEmpty())
-        put(appearance + u"labelLanguage", language);
-    // Android records milliseconds; the recorder stores whole seconds.
-    bool validInterval = false;
-    const double intervalMs = prefs.value("save_track_interval").toVariant().toDouble(&validInterval);
-    if (validInterval && std::isfinite(intervalMs) && intervalMs >= 0 && intervalMs <= 300000
-        && std::fmod(intervalMs, 1000.0) == 0) {
-        const auto key = QStringLiteral("recording/options/%1").arg(id);
-        auto options = settings.value(key).toMap();
-        if (!onlyMissing || !options.contains(QStringLiteral("interval")))
-            options.insert(QStringLiteral("interval"), int(intervalMs / 1000));
-        settings.setValue(key, options);
-    }
-    for (const auto &pref : recordingPreferences) {
-        bool valid = false;
-        const double value = prefs.value(QLatin1StringView(pref.androidKey)).toVariant().toDouble(&valid);
-        if (valid && std::isfinite(value) && value >= 0 && value <= pref.maximum && std::trunc(value) == value) {
-            const auto key = QStringLiteral("recording/options/%1").arg(id);
-            auto options = settings.value(key).toMap();
-            if (!onlyMissing || !options.contains(QLatin1StringView(pref.optionKey)))
-                options.insert(QLatin1StringView(pref.optionKey), int(value));
-            settings.setValue(key, options);
-        }
-    }
-}
-
-QJsonObject profilePreferences(const QSettings &settings, const QString &id)
-{
-    const auto key = QStringLiteral("profiles/androidPreferences/%1").arg(id);
-    auto prefs = QJsonDocument::fromJson(settings.value(key).toByteArray()).object();
-    for (const auto &pref : enumPreferences) {
-        bool valid = false;
-        const int index = settings.value(QString::fromLatin1(pref.path).arg(id)).toInt(&valid);
-        if (valid && index >= 0 && size_t(index) < pref.values.size())
-            prefs.insert(QLatin1StringView(pref.androidKey), QString::fromLatin1(pref.values.begin()[index]));
-    }
-    for (const auto &pref : scalePreferences) {
-        const int percent = settings.value(QString::fromLatin1(pref.path).arg(id)).toInt();
-        if (percent >= pref.minimum && percent <= pref.maximum)
-            prefs.insert(QLatin1StringView(pref.androidKey), QString::number(percent / 100.0));
-    }
-    const auto accessibility = QStringLiteral("profiles/%1/accessibility/").arg(id);
-    const auto clockKey = accessibility + u"clockDirections";
-    if (settings.contains(clockKey))
-        prefs.insert("direction_style", settings.value(clockKey).toBool()
-                         ? QStringLiteral("CLOCKWISE") : QStringLiteral("SIDEWISE"));
-    for (const auto &[setting, androidKey] : accessibilityFlags) {
-        const auto key = accessibility + QLatin1StringView(setting);
-        if (settings.contains(key))
-            prefs.insert(QLatin1StringView(androidKey), settings.value(key).toBool()
-                             ? QStringLiteral("true") : QStringLiteral("false"));
-    }
-    const auto announcementKey = accessibility + u"announcementSeconds";
-    const int seconds = settings.value(announcementKey).toInt();
-    if (settings.contains(announcementKey) && NavigationInfo::isAnnouncementIntervalSupported(seconds))
-        prefs.insert("accessibility_autoannounce_period", QString::number(seconds * 1000));
-    const auto speechRateKey = accessibility + u"speechRate";
-    const auto speechRate = settings.value(speechRateKey).toDouble();
-    if (settings.contains(speechRateKey) && validSpeechRate(speechRate))
-        prefs.insert(QStringLiteral("speech_rate"), speechRate);
-    const auto appearance = QStringLiteral("map/appearance/%1/").arg(id);
-    const auto style = settings.value(appearance + u"style").toString();
-    if (!style.isEmpty())
-        prefs.insert("renderer", androidRenderers.key(style, style));
-    const auto languageKey = appearance + u"labelLanguage";
-    if (settings.contains(languageKey))
-        prefs.insert("map_preferred_locale", settings.value(languageKey).toString());
-    const auto options = settings.value(QStringLiteral("recording/options/%1").arg(id)).toMap();
-    bool validInterval = false;
-    const int recordingSeconds = options.value(QStringLiteral("interval")).toInt(&validInterval);
-    if (validInterval && recordingSeconds >= 0 && recordingSeconds <= 300)
-        prefs.insert("save_track_interval", QString::number(recordingSeconds * 1000));
-    for (const auto &pref : recordingPreferences) {
-        bool valid = false;
-        const int value = options.value(QLatin1StringView(pref.optionKey)).toInt(&valid);
-        if (valid && value >= 0 && value <= pref.maximum)
-            prefs.insert(QLatin1StringView(pref.androidKey), QString::number(value));
-    }
-    return prefs;
-}
-
 struct Widget {
     const char *id;
     const char *label;
@@ -519,7 +324,7 @@ ApplicationProfiles::ApplicationProfiles(QSettings &settings)
         const auto key = QStringLiteral("profiles/androidPreferences/%1").arg(id);
         if (!settings.contains(key))
             continue;
-        restoreProfilePreferences(settings, id, QJsonDocument::fromJson(settings.value(key).toByteArray()).object(), true);
+        AndroidProfilePreferences::restore(settings, id, QJsonDocument::fromJson(settings.value(key).toByteArray()).object(), true);
     }
     m_startup = availableOrDefault(settings.value(QStringLiteral("profiles/default")).toString());
     m_active = m_rememberLast
@@ -822,7 +627,7 @@ void ApplicationProfiles::addProfiles(const QList<ProfileArchive::Profile> &prof
         }
         ids.insert(newId);
         names.insert(newName.toCaseFolded());
-        restoreProfilePreferences(m_settings, newId, profile.preferences);
+        AndroidProfilePreferences::restore(m_settings, newId, profile.preferences);
         m_settings.setValue(QStringLiteral("profiles/androidPreferences/%1").arg(newId),
                             QJsonDocument(profile.preferences).toJson(QJsonDocument::Compact));
         m_settings.setValue(QStringLiteral("profiles/androidModeMetadata/%1").arg(newId),
@@ -863,7 +668,7 @@ ProfileArchive::Profile ApplicationProfiles::activeProfileForBackup() const
     const auto itemMetadata = QJsonDocument::fromJson(
         m_settings.value(QStringLiteral("profiles/androidItemMetadata/%1").arg(m_active)).toByteArray()).object();
     const auto routing = custom.value("pluginRoutingProfile", routingProfile()).toString();
-    return {m_active, name, parent, routing, profilePreferences(m_settings, m_active),
+    return {m_active, name, parent, routing, AndroidProfilePreferences::exportPreferences(m_settings, m_active),
             modeMetadata, itemMetadata};
 }
 
@@ -1749,7 +1554,7 @@ double ApplicationProfiles::accessibilitySpeechRate() const
 {
     const auto key = QStringLiteral("profiles/%1/accessibility/speechRate").arg(m_active);
     const double rate = m_settings.value(key, 1.0).toDouble();
-    return validSpeechRate(rate) ? rate : 1.0;
+    return AndroidProfilePreferences::validSpeechRate(rate) ? rate : 1.0;
 }
 
 bool ApplicationProfiles::systemScreenTimeout() const
@@ -1791,7 +1596,7 @@ void ApplicationProfiles::setScreenWakeInstructions(bool value)
 
 bool ApplicationProfiles::setAccessibilitySpeechRate(double rate)
 {
-    if (!validSpeechRate(rate))
+    if (!AndroidProfilePreferences::validSpeechRate(rate))
         return false;
     const auto key = QStringLiteral("profiles/%1/accessibility/speechRate").arg(m_active);
     if (accessibilitySpeechRate() != rate)
@@ -1802,5 +1607,5 @@ bool ApplicationProfiles::setAccessibilitySpeechRate(double rate)
 
 double ApplicationProfiles::qtSpeechRate(double rate)
 {
-    return validSpeechRate(rate) ? std::log2(rate) : 0.0;
+    return AndroidProfilePreferences::validSpeechRate(rate) ? std::log2(rate) : 0.0;
 }
