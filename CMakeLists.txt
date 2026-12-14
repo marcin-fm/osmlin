@@ -726,6 +726,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/LiveMonitoringTests.cpp
         tests/mapview/widgets/DeviceWidgetTests.cpp
         tests/mapview/location/SatelliteStatusTests.cpp
+        tests/mapview/weather/WeatherTest.h
         tests/mapview/weather/WeatherTests.cpp
         ${osmlin_shared_headers}
         $<TARGET_OBJECTS:osmlin-shared-objects>
@@ -779,6 +780,7 @@ if(BUILD_TESTING)
 
     add_map_gui_suite(astronomy-gui astronomy)
     add_map_gui_suite(editing-gui editing)
+    add_map_gui_suite(weather-gui weather)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(map-action-gui settings)

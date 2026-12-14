@@ -220,7 +220,8 @@ include those separate suites. Select a GUI suite directly, for example
 or use the launcher to run one suite or all cases owned by a feature:
 `scripts/test suite editing-gui` or `scripts/test feature editing`. The same
 selection works for `help-gui`/`help`, `imagery-gui`/`imagery`, and
-`astronomy-gui`/`astronomy`.
+`astronomy-gui`/`astronomy`, and `weather-gui`/`weather`. This includes
+`webClientReplyLifetimeLoopback`, which is no longer selected by `--map-test`.
 
 The tests load the Kirigami window with upstream `.obf` fixtures and exercise mouse and multitouch input, including map updates, backups, restores, and delete confirmation. The download tests cover date matching, cancellation, preserving existing maps on failed updates, and conflicting local copies. Set `OSMLIN_TEST_MAP` to use another local `.obf` for general map tests, and `OSMLIN_TEST_SCREENSHOTS` to an existing directory to save desktop and phone-size captures.
 

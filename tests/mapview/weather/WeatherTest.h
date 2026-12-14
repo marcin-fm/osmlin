@@ -1,0 +1,34 @@
+#pragma once
+
+#include <QObject>
+
+class WeatherTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void webClientReplyLifetimeLoopback();
+    void managesOfflineWeatherForecast();
+    void preservesWeatherTileRequestCachePolicy();
+    void separatesWeatherPackageSources();
+    void importsCatalogWeatherAfterRestart();
+    void replacesOpenCatalogWeatherSafely();
+    void managesOpenCatalogWeatherLifecycle();
+    void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
+    void playsOfflineWeatherForecast();
+    void importedWeatherContourNetworkBoundary();
+    void weatherOpacityIsProfileScoped();
+    void downloadsWeatherForecast();
+    void refreshesRegionalWeatherForecast();
+    void preservesWeatherOnIncompleteRefresh();
+    void weatherFramesRequireCompleteCoverage();
+    void weatherRegionBounds();
+    void weatherRealRegionManifest();
+    void weatherRefreshRecoveryAcrossRestart();
+    void refreshesInactiveWeatherRegion();
+    void refreshesQueuedWeatherRegionsWithoutOpenForecast();
+    void weatherWifiOnlyDefersUpdates();
+    void retainsDownloadedWeatherRegions();
+    void downloadsWeatherWithTouch();
+    void showsOfflineWeatherWithTouch();
+};

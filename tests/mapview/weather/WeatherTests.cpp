@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "WeatherTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "weather/WeatherForecast.h"
@@ -128,7 +128,7 @@ public:
 };
 }
 
-void MapViewTest::importedWeatherContourNetworkBoundary()
+void WeatherTest::importedWeatherContourNetworkBoundary()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -179,7 +179,7 @@ void MapViewTest::importedWeatherContourNetworkBoundary()
     }
 }
 
-void MapViewTest::webClientReplyLifetimeLoopback()
+void WeatherTest::webClientReplyLifetimeLoopback()
 {
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -217,7 +217,7 @@ void MapViewTest::webClientReplyLifetimeLoopback()
     QVERIFY(future.get());
 }
 
-void MapViewTest::downloadsWeatherForecast()
+void WeatherTest::downloadsWeatherForecast()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -285,7 +285,7 @@ void MapViewTest::downloadsWeatherForecast()
     QVERIFY(!QFileInfo::exists(path));
 }
 
-void MapViewTest::refreshesRegionalWeatherForecast()
+void WeatherTest::refreshesRegionalWeatherForecast()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -334,7 +334,7 @@ void MapViewTest::refreshesRegionalWeatherForecast()
     }
 }
 
-void MapViewTest::preservesWeatherOnIncompleteRefresh()
+void WeatherTest::preservesWeatherOnIncompleteRefresh()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -377,7 +377,7 @@ void MapViewTest::preservesWeatherOnIncompleteRefresh()
     QCOMPARE(restored.times(), forecast.times());
 }
 
-void MapViewTest::weatherFramesRequireCompleteCoverage()
+void WeatherTest::weatherFramesRequireCompleteCoverage()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -396,7 +396,7 @@ void MapViewTest::weatherFramesRequireCompleteCoverage()
     QVERIFY(!forecast.downloadSummary().isEmpty());
 }
 
-void MapViewTest::weatherRegionBounds()
+void WeatherTest::weatherRegionBounds()
 {
     const QTemporaryDir directory;
     MapDownloads maps(directory.path());
@@ -425,7 +425,7 @@ void MapViewTest::weatherRegionBounds()
     QVERIFY(bounds.at(2).toRectF().contains(QPointF(-99.5, 40.5)));
 }
 
-void MapViewTest::weatherRealRegionManifest()
+void WeatherTest::weatherRealRegionManifest()
 {
     const auto regionsFile = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
     if (!QFileInfo::exists(regionsFile))
@@ -466,7 +466,7 @@ void MapViewTest::weatherRealRegionManifest()
     QVERIFY(QFileInfo::exists(manifest.value(QStringLiteral("path")).toString()));
 }
 
-void MapViewTest::weatherRefreshRecoveryAcrossRestart()
+void WeatherTest::weatherRefreshRecoveryAcrossRestart()
 {
     const QTemporaryDir directory;
     const auto ini = directory.filePath(QStringLiteral("weather.ini"));
@@ -534,7 +534,7 @@ void MapViewTest::weatherRefreshRecoveryAcrossRestart()
     }
 }
 
-void MapViewTest::retainsDownloadedWeatherRegions()
+void WeatherTest::retainsDownloadedWeatherRegions()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -627,7 +627,7 @@ void MapViewTest::retainsDownloadedWeatherRegions()
     QVERIFY(client->urls.isEmpty());
 }
 
-void MapViewTest::refreshesInactiveWeatherRegion()
+void WeatherTest::refreshesInactiveWeatherRegion()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -686,7 +686,7 @@ void MapViewTest::refreshesInactiveWeatherRegion()
     QCOMPARE(client->urls.size(), 73);
 }
 
-void MapViewTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
+void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -747,7 +747,7 @@ void MapViewTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
     }
 }
 
-void MapViewTest::weatherWifiOnlyDefersUpdates()
+void WeatherTest::weatherWifiOnlyDefersUpdates()
 {
     const QTemporaryDir directory;
     QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
@@ -792,7 +792,7 @@ void MapViewTest::weatherWifiOnlyDefersUpdates()
     }
 }
 
-void MapViewTest::downloadsWeatherWithTouch()
+void WeatherTest::downloadsWeatherWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -944,7 +944,7 @@ void MapViewTest::downloadsWeatherWithTouch()
     QVERIFY(!QFileInfo::exists(path));
 }
 
-void MapViewTest::managesOpenCatalogWeatherLifecycle()
+void WeatherTest::managesOpenCatalogWeatherLifecycle()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -992,7 +992,7 @@ void MapViewTest::managesOpenCatalogWeatherLifecycle()
     QVERIFY(restored.error().isEmpty());
 }
 
-void MapViewTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
+void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1054,7 +1054,7 @@ void MapViewTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     QCoreApplication::processEvents();
 }
 
-void MapViewTest::importsCatalogWeatherAfterRestart()
+void WeatherTest::importsCatalogWeatherAfterRestart()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1097,7 +1097,7 @@ void MapViewTest::importsCatalogWeatherAfterRestart()
     QCOMPARE(restored.times().size(), 2);
 }
 
-void MapViewTest::replacesOpenCatalogWeatherSafely()
+void WeatherTest::replacesOpenCatalogWeatherSafely()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1180,7 +1180,7 @@ void MapViewTest::replacesOpenCatalogWeatherSafely()
     QCOMPARE(restored.times().size(), 1);
 }
 
-void MapViewTest::separatesWeatherPackageSources()
+void WeatherTest::separatesWeatherPackageSources()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1210,7 +1210,7 @@ void MapViewTest::separatesWeatherPackageSources()
     QCOMPARE(weather.times().first().toDateTime().toMSecsSinceEpoch(), 1742472000000LL);
 }
 
-void MapViewTest::managesOfflineWeatherForecast()
+void WeatherTest::managesOfflineWeatherForecast()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1277,7 +1277,7 @@ void MapViewTest::managesOfflineWeatherForecast()
     QVERIFY(!settings.contains(QStringLiteral("weather/file")));
 }
 
-void MapViewTest::preservesWeatherTileRequestCachePolicy()
+void WeatherTest::preservesWeatherTileRequestCachePolicy()
 {
     using Manager = OsmAnd::WeatherTileResourcesManager;
     Manager::TileRequest request;
@@ -1452,7 +1452,7 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
     QCOMPARE(loopbackClient->connections, 2);
 }
 
-void MapViewTest::playsOfflineWeatherForecast()
+void WeatherTest::playsOfflineWeatherForecast()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1482,7 +1482,7 @@ void MapViewTest::playsOfflineWeatherForecast()
     QCOMPARE(weather.selectedTime(), 1);
 }
 
-void MapViewTest::weatherOpacityIsProfileScoped()
+void WeatherTest::weatherOpacityIsProfileScoped()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1558,7 +1558,7 @@ void MapViewTest::weatherOpacityIsProfileScoped()
     QCOMPARE(weather.opacity(), .42f);
 }
 
-void MapViewTest::showsOfflineWeatherWithTouch()
+void WeatherTest::showsOfflineWeatherWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -11,7 +11,6 @@ private slots:
     void portalAppTheme();
     void missingBreezeScheme();
     void nativePaletteFallback();
-    void webClientReplyLifetimeLoopback();
     void managesPointCueStreams();
     void screenWakeProfilesAndRelease();
     // Implemented by feature in tests/mapview/; order is the QtTest run order.
@@ -410,28 +409,6 @@ private slots:
     void readsGeoTiffElevation();
     void terrainZoomRangeModel();
     void terrainOpacityProfiles();
-    void managesOfflineWeatherForecast();
-    void preservesWeatherTileRequestCachePolicy();
-    void separatesWeatherPackageSources();
-    void importsCatalogWeatherAfterRestart();
-    void replacesOpenCatalogWeatherSafely();
-    void managesOpenCatalogWeatherLifecycle();
-    void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
-    void playsOfflineWeatherForecast();
-    void importedWeatherContourNetworkBoundary();
-    void weatherOpacityIsProfileScoped();
-    void downloadsWeatherForecast();
-    void refreshesRegionalWeatherForecast();
-    void preservesWeatherOnIncompleteRefresh();
-    void weatherFramesRequireCompleteCoverage();
-    void weatherRegionBounds();
-    void weatherRealRegionManifest();
-    void weatherRefreshRecoveryAcrossRestart();
-    void refreshesInactiveWeatherRegion();
-    void refreshesQueuedWeatherRegionsWithoutOpenForecast();
-    void weatherWifiOnlyDefersUpdates();
-    void retainsDownloadedWeatherRegions();
-    void downloadsWeatherWithTouch();
     void persistsBundledPlugins();
     void skiPluginProfileLifecycle();
     void nauticalPluginProfileLifecycle();
@@ -510,7 +487,6 @@ private slots:
     void selectsMediaWithLongPress();
     void reportsPhotoLibraryFailuresWithTouch();
     void zoomsMediaPhotoWithTouch();
-    void showsOfflineWeatherWithTouch();
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();
     void showsLocalRasterWithTouch();
