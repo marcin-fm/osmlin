@@ -4786,9 +4786,8 @@ Kirigami.ApplicationWindow {
                     Accessible.name: qsTr("Dismiss transport line")
                     onClicked: map.clearTransitLine()
                 }
-                QQC.Control {
+                MapCompass {
                     id: compass
-                    objectName: "mapCompass"
                     parent: page.compactMapChrome ? page : zoomControls
                     x: page.compactMapChrome
                         ? (Qt.application.layoutDirection === Qt.RightToLeft
@@ -4800,78 +4799,24 @@ Kirigami.ApplicationWindow {
                     height: page.compactMapChrome ? 48 : implicitHeight
                     visible: !page.compactMapChrome
                              || (root.pageStack.layers.depth === 1 && !placePanel.detailsExpanded)
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                    focusPolicy: Qt.StrongFocus
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Map orientation")
-                    Accessible.onPressAction: orientationMenu.open()
-                    Keys.onSpacePressed: orientationMenu.open()
-                    Keys.onReturnPressed: orientationMenu.open()
-
-                    background: Rectangle {
-                        visible: page.compactMapChrome
-                        radius: width / 2
-                        color: map.nightColors ? "#80000000" : "#80ffffff"
+                    compact: page.compactMapChrome
+                    nightColors: map.nightColors
+                    azimuth: map.azimuth
+                    orientation: map.orientation
+                    orientationModes: root.orientationModes
+                    iconSource: Qt.resolvedUrl("compass-"
+                        + (map.orientation === MapView.NorthUp ? "north"
+                           : map.orientation === MapView.MovementDirection ? "bearing"
+                           : map.orientation === MapView.CompassDirection ? "direction" : "manual")
+                        + (map.nightColors ? "-night.svg" : "-day.svg"))
+                    onSingleTapped: {
+                        if (map.orientation === MapView.NorthUp)
+                            root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
+                        else
+                            map.resetRotation()
                     }
-                    contentItem: Item {
-                        Image {
-                            objectName: "compactCompassIcon"
-                            visible: page.compactMapChrome
-                            anchors.centerIn: parent
-                            width: 24
-                            height: 24
-                            rotation: -map.azimuth
-                            source: Qt.resolvedUrl("compass-"
-                                + (map.orientation === MapView.NorthUp ? "north"
-                                   : map.orientation === MapView.MovementDirection ? "bearing"
-                                   : map.orientation === MapView.CompassDirection ? "direction" : "manual")
-                                + (map.nightColors ? "-night.svg" : "-day.svg"))
-                        }
-                        QQC.Label {
-                            objectName: "desktopCompassArrow"
-                            visible: !page.compactMapChrome
-                            anchors.fill: parent
-                            text: "↑"
-                            rotation: -map.azimuth
-                            color: map.nightColors ? "#cccccc" : "#727272"
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
-                            font.bold: true
-                        }
-                    }
-
-                    TapHandler {
-                        exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
-                        onSingleTapped: {
-                            if (map.orientation === MapView.NorthUp)
-                                root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
-                            else
-                                map.resetRotation()
-                        }
-                        onDoubleTapped: map.cycleOrientation()
-                        onLongPressed: orientationMenu.open()
-                    }
-
-                    QQC.Menu {
-                        id: orientationMenu
-                        title: qsTr("Map orientation")
-
-                        Instantiator {
-                            model: root.orientationModes
-                            delegate: QQC.MenuItem {
-                                required property var modelData
-                                objectName: "orientation" + modelData.mode
-                                text: modelData.name
-                                checkable: true
-                                checked: map.orientation === modelData.mode
-                                onTriggered: map.orientation = modelData.mode
-                            }
-                            onObjectAdded: (index, object) => orientationMenu.insertItem(index, object)
-                            onObjectRemoved: (index, object) => orientationMenu.removeItem(object)
-                        }
-                    }
+                    onDoubleTapped: map.cycleOrientation()
+                    onOrientationSelected: mode => map.orientation = mode
                 }
                 RowLayout {
                     spacing: 16
