@@ -1,5 +1,5 @@
 #include "MapViewTest.h"
-#include "GuidanceTouch.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
@@ -17,7 +17,7 @@
 #include <algorithm>
 
 using namespace MapViewTestSupport;
-using GuidanceTouch::tapControl;
+using CheckedTouch::tapControl;
 
 void MapViewTest::findsSpeedAtMatchedRoadEdge()
 {

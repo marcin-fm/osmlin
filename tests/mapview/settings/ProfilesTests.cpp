@@ -5,6 +5,7 @@
 #include "desktop/TouchpadScroll.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
 #include "settings/ApplicationProfiles.h"
@@ -368,25 +369,20 @@ auto *map = window->findChild<MapView *>();
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
-    const auto tap = [window, touch](QQuickItem *target) {
-        const auto point = sceneCenter(target);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-daynight.switch") && item("quickActionRun-daynight.switch")->isVisible());
-    tap(item("quickActionRun-daynight.switch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-daynight.switch")));
     QTRY_COMPARE(map->palette(), MapView::Night);
     saveScreenshot(window, QStringLiteral("phone-quick-map-night.png"));
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-daynight.switch") && item("quickActionRun-daynight.switch")->isVisible());
-    tap(item("quickActionRun-daynight.switch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-daynight.switch")));
     QTRY_COMPARE(map->palette(), MapView::Day);
     const auto center = map->center();
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-map.scroll.right") && item("quickActionRun-map.scroll.right")->isVisible());
-    tap(item("quickActionRun-map.scroll.right"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-map.scroll.right")));
     QTRY_VERIFY(map->center() != center);
 }
 
@@ -428,25 +424,20 @@ void MapViewTest::quickMapActions()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [window, touch](QQuickItem *target) {
-        const auto point = sceneCenter(target);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     const auto zoom = map->zoom();
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-zoomIn") && item("quickActionRun-zoomIn")->isVisible());
-    tap(item("quickActionRun-zoomIn"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-zoomIn")));
     QTRY_VERIFY(map->zoom() > zoom);
     const auto zoomedIn = map->zoom();
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-zoomOut") && item("quickActionRun-zoomOut")->isVisible());
-    tap(item("quickActionRun-zoomOut"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-zoomOut")));
     QTRY_VERIFY(map->zoom() < zoomedIn);
 
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-myLocation") && item("quickActionRun-myLocation")->isVisible());
-    tap(item("quickActionRun-myLocation"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-myLocation")));
     QTRY_VERIFY(location.following());
     QCOMPARE(source->starts, 1);
     const QPointF fix(24.159547, 56.92607);
@@ -458,21 +449,21 @@ void MapViewTest::quickMapActions()
     QTest::keyClick(window, Qt::Key_C);
     QTRY_VERIFY(QLineF(map->center(), fix).length() < 0.00001);
     QTest::keyClick(window, Qt::Key_N);
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
+    QTRY_VERIFY(item("routePanel") && item("routePanel")->isVisible());
     auto *planner = map->routePlanner();
     planner->clear();
     QVERIFY(profiles.addQuickAction(QStringLiteral("navigation.view.showhide")));
     const auto openNavigation = [&] {
-        tap(item("quickActionsButton"));
-        QTRY_VERIFY(item("quickActionRun-navigation.view.showhide")
-                    && item("quickActionRun-navigation.view.showhide")->isVisible());
-        tap(item("quickActionRun-navigation.view.showhide"));
+        const auto action = [&] { return item("quickActionRun-navigation.view.showhide"); };
+        return CheckedTouch::tapControl(window, touch, item("quickActionsButton"))
+            && QTest::qWaitFor([&] { return action() && action()->isVisible(); })
+            && CheckedTouch::tapControl(window, touch, action());
     };
-    openNavigation();
+    QVERIFY(openNavigation());
     QTRY_COMPARE(planner->state(), RoutePlanner::PickStart);
     planner->choosePoint(fix);
     QTRY_COMPARE(planner->state(), RoutePlanner::PickDestination);
-    openNavigation();
+    QVERIFY(openNavigation());
     QCOMPARE(planner->state(), RoutePlanner::PickDestination);
     map->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_S);
@@ -565,14 +556,9 @@ void MapViewTest::quickActionsWithTouch()
     QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *target) {
-        const auto point = sceneCenter(target);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap(item("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-tilt") && item("quickActionRun-tilt")->isVisible());
-    tap(item("quickActionRun-tilt"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-tilt")));
     QTRY_COMPARE(item("mapTilt")->property("text").toString(), QStringLiteral("2D"));
     QVERIFY(profiles.addQuickAction(QStringLiteral("search")));
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
@@ -610,7 +596,7 @@ void MapViewTest::quickActionsWithTouch()
     QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(manual)));
     QVERIFY(window->contentItem()->contains(sceneCenter(manual)));
     QVERIFY(manual->property("checked").toBool());
-    tap(manual);
+    QVERIFY(CheckedTouch::tapControl(window, touch, manual));
     QTRY_VERIFY(!profiles.navigationQuickActionManual(QStringLiteral("nav.destination.replace")));
     ApplicationProfiles optionsReloaded(settings);
     QVERIFY(!optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.destination.replace")));

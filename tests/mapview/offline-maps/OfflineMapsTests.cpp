@@ -2,6 +2,7 @@
 #include <OsmAndCore/Utilities.h>
 
 #include "OfflineMapsTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -161,19 +162,14 @@ void OfflineMapsTest::firstRunLocationDeniedAndRetry()
     const auto button = [window] { return sceneItem(window->contentItem(), "firstRunLocation"); };
     QTRY_VERIFY(button() && button()->isVisible());
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *item) {
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap(button());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
     QTRY_VERIFY(window->property("firstRunLocating").toBool());
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
     QTRY_VERIFY(!window->property("firstRunLocating").toBool());
     QVERIFY(window->property("firstRunLocationTimedOut").toBool());
     QCOMPARE(location.message(), QStringLiteral("Location access is unavailable. Check location permissions and services."));
     QVERIFY(button()->isEnabled());
-    tap(button());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
     QTRY_VERIFY(window->property("firstRunLocating").toBool());
     source->report(QPointF(2.0, 48.0), 1);
     QTRY_VERIFY(!window->property("firstRunLocating").toBool());
@@ -187,7 +183,7 @@ void OfflineMapsTest::firstRunLocationDeniedAndRetry()
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-first-run-nearby-map.png"));
     revealControl(browseAll());
-    tap(browseAll());
+    QVERIFY(CheckedTouch::tapControl(window, touch, browseAll()));
     QTRY_COMPARE(downloads.rowCount(), 2);
     QTRY_VERIFY(!window->property("firstRunNearby").toBool());
     QVERIFY(window->property("firstRun").toBool());
@@ -844,14 +840,9 @@ void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
                                            {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *item) {
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
     QVERIFY(menu && menu->isVisible());
-    tap(menu);
+    QVERIFY(CheckedTouch::tapControl(window, touch, menu));
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
     QTRY_VERIFY(drawer->property("opened").toBool());
@@ -860,7 +851,7 @@ void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
     QCOMPARE(row->property("text").toString(), QStringLiteral("Offline maps"));
     saveScreenshot(window, QStringLiteral("phone-drawer-before-catalog.png"));
 
-    tap(row);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row));
     waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType")));
     QTRY_COMPARE(downloads.drawerUpdateCount(), 1);
@@ -868,13 +859,13 @@ void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);
     QTRY_VERIFY(menu->isVisible() && !drawer->property("opened").toBool());
-    tap(menu);
+    QVERIFY(CheckedTouch::tapControl(window, touch, menu));
     QTRY_VERIFY(drawer->property("opened").toBool());
     row = sceneItem(window->contentItem(), QStringLiteral("compactDrawerAction-offlineMapsAction"));
     QVERIFY(row && row->isVisible());
     QCOMPARE(row->property("text").toString(), QStringLiteral("Offline maps (1)"));
     saveScreenshot(window, QStringLiteral("phone-drawer-offline-count.png"));
-    tap(row);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row));
     waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType")));
 }
@@ -899,11 +890,6 @@ void OfflineMapsTest::navigatesDownloadRegionsOnPhone()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *item) {
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
     const auto storage = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineStorageSummary")); };
     QTRY_VERIFY(storage() && storage()->isVisible());
@@ -913,26 +899,26 @@ void OfflineMapsTest::navigatesDownloadRegionsOnPhone()
     QVERIFY(usage && usage->isVisible());
     saveScreenshot(window, QStringLiteral("phone-offline-storage-downloads.png"));
     QTRY_VERIFY(row() && row()->isVisible());
-    tap(row());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
     QTRY_VERIFY(row() && row()->isVisible());
-    tap(row());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("France"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton")));
     saveScreenshot(window, QStringLiteral("phone-offline-regions.png"));
     auto *back = sceneItem(window->contentItem(), QStringLiteral("offlineRegionBack"));
     QVERIFY(back && back->isVisible());
-    tap(back);
+    QVERIFY(CheckedTouch::tapControl(window, touch, back));
     QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
 
     const auto local = [window] { return sceneItem(window->contentItem(), QStringLiteral("localMapsTab")); };
     QTRY_VERIFY(local() && local()->isVisible());
-    tap(local());
+    QVERIFY(CheckedTouch::tapControl(window, touch, local()));
     QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
     QTRY_VERIFY(storage() && !storage()->isVisible());
     const auto updates = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapUpdatesTab")); };
     QTRY_VERIFY(updates() && updates()->isVisible());
-    tap(updates());
+    QVERIFY(CheckedTouch::tapControl(window, touch, updates()));
     QTRY_COMPARE(downloads.view(), MapDownloads::Updates);
     QTRY_VERIFY(storage() && storage()->isVisible());
     saveScreenshot(window, QStringLiteral("phone-offline-storage-updates.png"));
@@ -994,11 +980,6 @@ void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
     QTRY_VERIFY(request);
 
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     QVERIFY(QMetaObject::invokeMethod(window, "updateBackgroundNotifications"));
     window->close();
     const auto keepRunning = [window] {
@@ -1006,7 +987,7 @@ void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
     };
     QTRY_VERIFY(keepRunning() && keepRunning()->isVisible() && keepRunning()->isEnabled());
     window->grabWindow();
-    tap(keepRunning());
+    QVERIFY(CheckedTouch::tapControl(window, touch, keepRunning()));
     QTRY_VERIFY(!window->isVisible());
     QVERIFY(downloads.canCancel());
     QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",
@@ -1027,7 +1008,7 @@ void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
     auto *progressAccessible = QAccessible::queryAccessibleInterface(progress);
     QVERIFY(progressAccessible);
     QCOMPARE(progressAccessible->text(QAccessible::Name), downloads.activity());
-    tap(cancel());
+    QVERIFY(CheckedTouch::tapControl(window, touch, cancel()));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("confirmCancelDownloadDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -1035,15 +1016,15 @@ void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(downloads.canCancel());
 
-    tap(cancel());
+    QVERIFY(CheckedTouch::tapControl(window, touch, cancel()));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    tap(sceneItem(window->contentItem(), QStringLiteral("keepDownloadButton")));
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("keepDownloadButton"))));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(downloads.canCancel());
 
-    tap(cancel());
+    QVERIFY(CheckedTouch::tapControl(window, touch, cancel()));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    tap(sceneItem(window->contentItem(), QStringLiteral("confirmCancelDownloadButton")));
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("confirmCancelDownloadButton"))));
     QTRY_VERIFY(downloads.activity().isEmpty());
     QTRY_VERIFY(storage() && storage()->isVisible());
     QVERIFY(!downloads.canCancel());
@@ -1072,7 +1053,7 @@ void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
     QTRY_VERIFY(row() && row()->isVisible());
     QCOMPARE(row()->property("archiveName").toString(), QStringLiteral("New_region_2.wiki.obf.zip"));
     QVERIFY(!window->grabWindow().isNull());
-    tap(row());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_VERIFY(downloads.canCancel());
     QVERIFY(!window->close());
     auto *closeDialog = window->findChild<QObject *>(QStringLiteral("backgroundCloseDialog"));
@@ -1081,7 +1062,7 @@ void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
     auto *stop = sceneItem(window->contentItem(), QStringLiteral("stopOperationsAndClose"));
     QVERIFY(stop && stop->isEnabled());
     QVERIFY(!window->grabWindow().isNull());
-    tap(stop);
+    QVERIFY(CheckedTouch::tapControl(window, touch, stop));
     QTRY_VERIFY(downloads.activity().isEmpty());
     QTRY_VERIFY(!window->isVisible());
     QVERIFY(downloads.installedMaps().isEmpty());
@@ -1596,22 +1577,17 @@ void OfflineMapsTest::sortsLocalResourcesWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *local = sceneItem(window->contentItem(), "localMapsTab");
     QTRY_VERIFY(local && local->isVisible());
-    tap(local);
+    QVERIFY(CheckedTouch::tapControl(window, touch, local));
     QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
     auto *sort = sceneItem(window->contentItem(), "offlineLocalSort");
     QTRY_VERIFY(sort && sort->isVisible());
     revealControl(sort);
-    tap(sort);
+    QVERIFY(CheckedTouch::tapControl(window, touch, sort));
     auto *largest = sceneItem(window->contentItem(), "offlineLocalSort1");
     QTRY_VERIFY(largest && largest->isVisible());
-    tap(largest);
+    QVERIFY(CheckedTouch::tapControl(window, touch, largest));
     QTRY_COMPARE(downloads.localSort(), MapDownloads::LargestFirst);
     const int fileRole = downloads.roleNames().key("fileName");
     const int groupRole = downloads.roleNames().key("localGroup");
@@ -1625,10 +1601,10 @@ void OfflineMapsTest::sortsLocalResourcesWithTouch()
     QCOMPARE(groups.at(0), groups.at(1));
     QVERIFY(groups.at(1) != groups.at(2));
     QVERIFY(groups.at(2) != groups.at(3));
-    tap(sort);
+    QVERIFY(CheckedTouch::tapControl(window, touch, sort));
     auto *reverse = sceneItem(window->contentItem(), "offlineLocalSort2");
     QTRY_VERIFY(reverse && reverse->isVisible());
-    tap(reverse);
+    QVERIFY(CheckedTouch::tapControl(window, touch, reverse));
     QTRY_COMPARE(downloads.localSort(), MapDownloads::NameDescending);
     auto *sortPopup = sort->property("popup").value<QObject *>();
     QVERIFY(sortPopup);
@@ -1731,21 +1707,16 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
     QTRY_VERIFY(row() && row()->isEnabled());
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     auto *type = sceneItem(window->contentItem(), QStringLiteral("offlineMapType"));
     QVERIFY(type);
-    tap(type);
+    QVERIFY(CheckedTouch::tapControl(window, touch, type));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType1")));
-    tap(sceneItem(window->contentItem(), QStringLiteral("offlineMapType1")));
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("offlineMapType1"))));
     QCOMPARE(downloads.catalogType(), int(MapCatalog::Type::Roads));
     QTRY_VERIFY(!row() || !row()->isVisible());
-    tap(type);
+    QVERIFY(CheckedTouch::tapControl(window, touch, type));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType0")));
-    tap(sceneItem(window->contentItem(), QStringLiteral("offlineMapType0")));
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("offlineMapType0"))));
     QTRY_COMPARE(downloads.catalogType(), int(MapCatalog::Type::Standard));
     QTRY_VERIFY(row() && row()->isEnabled() && row()->isVisible());
     connect(&downloads, &MapDownloads::stateChanged, window, [&] {
@@ -1753,7 +1724,7 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
             window->hide();
     });
     saveScreenshot(window, QStringLiteral("phone-nested-catalog.png"));
-    tap(row());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     if (lowSpace) {
         auto *dialog = window->findChild<QObject *>(QStringLiteral("lowSpaceDownloadDialog"));
         QVERIFY(dialog);
@@ -1764,13 +1735,13 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
         QVERIFY(downloads.activity().isEmpty());
         saveScreenshot(window, QStringLiteral("phone-low-space-download.png"));
         QTRY_VERIFY(control("cancelLowSpaceMapDownload"));
-        tap(control("cancelLowSpaceMapDownload"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, control("cancelLowSpaceMapDownload")));
         QTRY_VERIFY(!dialog->property("opened").toBool());
         QVERIFY(downloads.installedMaps().isEmpty());
-        tap(row());
+        QVERIFY(CheckedTouch::tapControl(window, touch, row()));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QTRY_VERIFY(control("confirmLowSpaceMapDownload"));
-        tap(control("confirmLowSpaceMapDownload"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, control("confirmLowSpaceMapDownload")));
     }
     if (metered) {
         auto *dialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));
@@ -1782,13 +1753,13 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
         QVERIFY(downloads.activity().isEmpty());
         QVERIFY(downloads.installedMaps().isEmpty());
         QTRY_VERIFY(control("cancelMeteredMapDownload"));
-        tap(control("cancelMeteredMapDownload"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, control("cancelMeteredMapDownload")));
         QTRY_VERIFY(!dialog->property("opened").toBool());
         QVERIFY(downloads.activity().isEmpty());
-        tap(row());
+        QVERIFY(CheckedTouch::tapControl(window, touch, row()));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QTRY_VERIFY(control("confirmMeteredMapDownload"));
-        tap(control("confirmMeteredMapDownload"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, control("confirmMeteredMapDownload")));
     }
     QTRY_VERIFY(notificationFixture->property("sawDownload").toBool());
     if (!validArchive) {

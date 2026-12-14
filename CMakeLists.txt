@@ -757,6 +757,7 @@ if(BUILD_TESTING)
         tests/MapViewTest.h
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
+        tests/mapview/CheckedTouch.h
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/backup/CloudSyncSchedulingTests.cpp
         tests/mapview/backup/CloudBackupTestSupport.cpp

@@ -6,7 +6,7 @@
 #include <QQuickWindow>
 #include <QTest>
 
-namespace GuidanceTouch {
+namespace CheckedTouch {
 
 inline bool tapControl(QQuickWindow *window, QPointingDevice *touch, QQuickItem *control)
 {
@@ -25,4 +25,4 @@ inline bool tapControl(QQuickWindow *window, QPointingDevice *touch, QQuickItem 
     return true;
 }
 
-} // namespace GuidanceTouch
+} // namespace CheckedTouch
