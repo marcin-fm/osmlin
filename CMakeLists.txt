@@ -843,6 +843,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackChartTests.cpp
         tests/mapview/tracks/TrackChartTouchTests.cpp
+        tests/mapview/tracks/appearance/TrackKeyboardTests.cpp
         tests/mapview/tracks/appearance/TrackSlopeTests.cpp
         tests/mapview/tracks/filter/TrackFilterTests.cpp
         tests/mapview/tracks/filter/TrackFilterTouchTests.cpp
