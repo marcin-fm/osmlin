@@ -1014,14 +1014,7 @@ private:
                 cached->second = favoritePin(m_scale, QColor::fromRgba(color), shape, icon);
             const auto &image = cached->second;
             if (image)
-                OsmAnd::MapMarkerBuilder()
-                    .setMarkerId(id++)
-                    .setBaseOrder(0)
-                    .setPosition(favorite->getPosition31())
-                    .setPinIcon(OsmAnd::SingleSkImage(image))
-                    .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                    .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                    .buildAndAddToCollection(m_favoritePins);
+                addCenteredPin(m_favoritePins, id++, favorite->getPosition31(), 0, OsmAnd::SingleSkImage(image));
         }
         m_renderer->addSymbolsProvider(m_favoritePins);
     }
