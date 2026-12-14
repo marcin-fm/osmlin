@@ -21,6 +21,33 @@ private slots:
     void insufficientSpaceCanRetryWithTouch();
 };
 
+struct StorageMigrationUi
+{
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+
+    void open(StorageLocation &storage)
+    {
+        engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
+        engine.load(QUrl::fromLocalFile(QStringLiteral(STORAGE_MIGRATION_QML)));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->showMaximized();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+    }
+};
+
+static bool tap(QQuickWindow *window, QPointingDevice *touch, QQuickItem *item)
+{
+    const auto point = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+    if (!QRect(QPoint(0, 0), window->size()).contains(point))
+        return false;
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    return true;
+}
+
 void StorageMigrationUiTest::progressAndCancelWithTouch()
 {
     QTemporaryDir directory;
@@ -35,21 +62,12 @@ void StorageMigrationUiTest::progressAndCancelWithTouch()
     QSettings settings(directory.filePath("storage.ini"), QSettings::IniFormat);
     StorageLocation storage(settings, directory.filePath("data"));
     QVERIFY(storage.schedule(QUrl::fromLocalFile(directory.filePath("destination")), false));
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
-    engine.load(QUrl::fromLocalFile(QStringLiteral(STORAGE_MIGRATION_QML)));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    if (window)
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    StorageMigrationUi ui;
+    ui.open(storage);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = ui.window;
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *item) {
-        const auto point = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
-        QVERIFY(QRect(QPoint(0, 0), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     bool sentCancel = false;
     connect(&storage, &StorageLocation::changed, window, [&] {
         auto *progress = window->findChild<QQuickItem *>("storageMigrationProgress");
@@ -63,12 +81,12 @@ void StorageMigrationUiTest::progressAndCancelWithTouch()
             const auto screenshot = qEnvironmentVariable("OSMLIN_STORAGE_SCREENSHOT");
             if (!screenshot.isEmpty())
                 QVERIFY(window->grabWindow().save(screenshot));
-            tap(cancel);
+            QVERIFY(tap(window, touch, cancel));
         }
     });
     auto *start = window->findChild<QQuickItem *>("storageCopyButton");
     QVERIFY(start && start->isVisible());
-    tap(start);
+    QVERIFY(tap(window, touch, start));
     QVERIFY(sentCancel);
     QVERIFY(storage.pending());
     QVERIFY(!storage.busy());
@@ -77,7 +95,7 @@ void StorageMigrationUiTest::progressAndCancelWithTouch()
     QVERIFY(storage.error().contains(QStringLiteral("cancelled"), Qt::CaseInsensitive));
     auto *keep = window->findChild<QQuickItem *>("storageKeepCurrent");
     QVERIFY(keep && keep->isVisible());
-    tap(keep);
+    QVERIFY(tap(window, touch, keep));
     QTRY_VERIFY(!storage.pending());
     QVERIFY(window->property("continueStartup").toBool());
     QSettings reopened(directory.filePath("storage.ini"), QSettings::IniFormat);
@@ -100,24 +118,15 @@ void StorageMigrationUiTest::disconnectedDestinationCanRetryWithTouch()
     QVERIFY(storage.schedule(QUrl::fromLocalFile(directory.filePath("destination")), false));
     QVERIFY(QDir(directory.path()).rename("destination", "disconnected"));
 
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
-    engine.load(QUrl::fromLocalFile(QStringLiteral(STORAGE_MIGRATION_QML)));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    if (window)
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    StorageMigrationUi ui;
+    ui.open(storage);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = ui.window;
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *item) {
-        const auto point = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
-        QVERIFY(QRect(QPoint(0, 0), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *copy = window->findChild<QQuickItem *>("storageCopyButton");
     QVERIFY(copy && copy->isVisible());
-    tap(copy);
+    QVERIFY(tap(window, touch, copy));
     QVERIFY(storage.pending());
     QVERIFY(storage.error().contains(QStringLiteral("unavailable"), Qt::CaseInsensitive));
     auto *error = window->findChild<QQuickItem *>("storageMigrationError");
@@ -128,7 +137,7 @@ void StorageMigrationUiTest::disconnectedDestinationCanRetryWithTouch()
     QCOMPARE(accessible->text(QAccessible::Name), storage.error());
     QVERIFY(QFile::exists(directory.filePath("data/item")));
     QVERIFY(QDir(directory.path()).rename("disconnected", "destination"));
-    tap(copy);
+    QVERIFY(tap(window, touch, copy));
     QTRY_VERIFY(!storage.pending());
     QVERIFY(storage.error().isEmpty());
     QVERIFY(!error->isVisible());
@@ -149,30 +158,21 @@ void StorageMigrationUiTest::disconnectedActiveLocationCanRetryWithTouch()
     const auto selected = storage.dataPath();
     QVERIFY(QDir(directory.path()).rename("destination", "disconnected"));
 
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
-    engine.load(QUrl::fromLocalFile(QStringLiteral(STORAGE_MIGRATION_QML)));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    if (window)
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    StorageMigrationUi ui;
+    ui.open(storage);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = ui.window;
     auto *touch = QTest::createTouchDevice();
     auto *retry = window->findChild<QQuickItem *>("storageKeepCurrent");
     QVERIFY(retry && retry->isVisible());
-    const auto tap = [&] {
-        const auto point = retry->mapToScene(QPointF(retry->width() / 2, retry->height() / 2)).toPoint();
-        QVERIFY(QRect(QPoint(0, 0), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap();
+    QVERIFY(tap(window, touch, retry));
     QVERIFY(!window->property("continueStartup").toBool());
     auto *error = window->findChild<QQuickItem *>("storageMigrationError");
     QVERIFY(error && error->isVisible());
     QVERIFY(storage.error().contains(QStringLiteral("still unavailable")));
     QVERIFY(QDir(directory.path()).rename("disconnected", "destination"));
-    tap();
+    QVERIFY(tap(window, touch, retry));
     QTRY_VERIFY(window->property("continueStartup").toBool());
     QVERIFY(storage.error().isEmpty());
     QCOMPARE(storage.dataPath(), selected);
@@ -195,31 +195,22 @@ void StorageMigrationUiTest::insufficientSpaceCanRetryWithTouch()
     QSettings settings(directory.filePath("storage.ini"), QSettings::IniFormat);
     StorageLocation storage(settings, directory.filePath("data"));
     QVERIFY(storage.schedule(QUrl::fromLocalFile(directory.filePath("destination")), false));
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
-    engine.load(QUrl::fromLocalFile(QStringLiteral(STORAGE_MIGRATION_QML)));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    if (window)
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    StorageMigrationUi ui;
+    ui.open(storage);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = ui.window;
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *item) {
-        const auto point = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
-        QVERIFY(QRect(QPoint(0, 0), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *copy = window->findChild<QQuickItem *>("storageCopyButton");
     QVERIFY(copy && copy->isVisible());
-    tap(copy);
+    QVERIFY(tap(window, touch, copy));
     QVERIFY(storage.pending());
     QVERIFY(storage.error().contains(QStringLiteral("insufficient space"), Qt::CaseInsensitive));
     QVERIFY(source.exists());
     QVERIFY(source.open(QIODevice::WriteOnly));
     QVERIFY(source.resize(16));
     source.close();
-    tap(copy);
+    QVERIFY(tap(window, touch, copy));
     QTRY_VERIFY(!storage.pending());
     QVERIFY(window->property("continueStartup").toBool());
     QCOMPARE(QFileInfo(storage.dataPath() + "/large").size(), qint64(16));
