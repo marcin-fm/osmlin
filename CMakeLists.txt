@@ -893,9 +893,9 @@ if(BUILD_TESTING)
         tests/backup/profile_archive_isolated.cpp
         src/backup/ProfileArchive.cpp src/backup/OsfArchive.cpp)
     target_include_directories(osmlin-profile-archive-test PRIVATE src)
-    target_link_libraries(osmlin-profile-archive-test PRIVATE Qt6::Core LibArchive::LibArchive)
+    target_link_libraries(osmlin-profile-archive-test PRIVATE Qt6::Core Qt6::Test LibArchive::LibArchive)
     add_test(NAME profile-archive COMMAND osmlin-profile-archive-test)
-    set_tests_properties(profile-archive PROPERTIES LABELS "unit;feature:backup")
+    set_tests_properties(profile-archive PROPERTIES LABELS "unit;feature:backup;qt-test")
 
     qt_add_executable(osmlin-parking-gpx-test tests/places/ParkingGpxCodecTest.cpp)
     target_include_directories(osmlin-parking-gpx-test PRIVATE src)
