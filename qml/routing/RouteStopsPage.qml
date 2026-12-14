@@ -90,6 +90,7 @@ Kirigami.ScrollablePage {
             }
             QQC.Label {
                 id: staleStopEdit
+                objectName: "staleRouteStopEdit"
                 Layout.fillWidth: true
                 visible: false
                 wrapMode: Text.Wrap

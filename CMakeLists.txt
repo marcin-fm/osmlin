@@ -773,6 +773,7 @@ if(BUILD_TESTING)
         tests/mapview/map/RasterMapTests.cpp
         tests/mapview/map/RasterTest.h
         tests/mapview/routing/RoutingOptionsTests.cpp
+        tests/mapview/routing/RouteStopsPageTests.cpp
         tests/mapview/routing/RoutingTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
         tests/mapview/search/SearchTests.cpp

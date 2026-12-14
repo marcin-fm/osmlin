@@ -139,6 +139,7 @@ private slots:
     void recalculatesAnOfflineRoute();
     void recalculatesWrongDirectionIndependently();
     void plansRouteWithTouch();
+    void rejectsStaleRouteStopsWithTouch();
     void replacesRouteEndpointsWithTouch();
     void sortsRouteStopsByDistance();
     void storesAndImportsFavorites();
