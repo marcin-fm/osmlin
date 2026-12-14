@@ -1,0 +1,435 @@
+#include <OsmAndCore/Utilities.h>
+
+#include "MapDownloadsTest.h"
+#include "fixtures/MapDownloadFixtures.h"
+
+#include <QDir>
+#include <QFile>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+
+void MapDownloadsTest::selectsStandardCoverageAndFallback()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Germany_europe_2.obf.zip\"/>"
+        "<wiki type=\"wikimap\" name=\"France_europe_2.wiki.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = point.x, y = point.y;
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    // The catalog can arrive after the location: retain the nearby selection.
+    QVERIFY(downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.rowCount(), 1);
+    const auto role = downloads.roleNames().key("fileName");
+    downloads.selectStandardMapAt(QPointF(2.0, 48.0), QStringLiteral("Germany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("France_europe.obf"));
+    QVERIFY(downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.browseStandardMaps();
+    // Reset even when the filter and catalog type were already at their defaults.
+    QCOMPARE(downloads.rowCount(), 2);
+    downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("Germany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.obf"));
+    downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("no match"));
+    QCOMPARE(downloads.rowCount(), 0);
+    QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(0, 0)));
+    QVERIFY(downloads.rowCount() > 0);
+    downloads.setRegions({{QStringLiteral("unlisted"), {}, QStringLiteral("Unlisted"),
+                           QStringLiteral("Unlisted_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    QVERIFY(downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.setRegions({});
+    QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 2);
+    QVERIFY(!downloads.canGoBack());
+    downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("Germany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.obf"));
+}
+
+void MapDownloadsTest::ranksWikipediaArticleCoverage()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, archiveBytes("index.xml",
+        "<osmand_regions><wiki type=\"wikimap\" name=\"Parent_2.wiki.obf.zip\" contentSize=\"100\"/>"
+        "<wiki type=\"wikimap\" name=\"Child_2.wiki.obf.zip\" contentSize=\"20\"/>"
+        "<wiki type=\"wikimap\" name=\"Other_2.wiki.obf.zip\" contentSize=\"1\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = point.x, y = point.y;
+    downloads.setRegions({
+        {QStringLiteral("parent"), {}, QStringLiteral("Parent"), QStringLiteral("Parent"), {}},
+        {QStringLiteral("child"), QStringLiteral("parent"), QStringLiteral("Child"), QStringLiteral("Child"),
+         {{{x - 1000, y - 1000}, {x + 1000, y - 1000}, {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}
+    });
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    downloads.selectWikipediaAt(QPointF(2.0, 48.0), {});
+    QCOMPARE(downloads.rowCount(), 2);
+    const auto role = downloads.roleNames().key("fileName");
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Child.wiki.obf"));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Parent.wiki.obf")), "installed"));
+    downloads.selectWikipediaAt(QPointF(2.0, 48.0), {});
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Parent.wiki.obf"));
+}
+
+void MapDownloadsTest::selectsWikipediaCoverageAndFallback()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, archiveBytes("index.xml",
+        "<osmand_regions><wiki type=\"wikimap\" name=\"France_europe_2.wiki.obf.zip\"/>"
+        "<wiki type=\"wikimap\" name=\"Germany_europe_2.wiki.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = point.x, y = point.y;
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    downloads.selectWikipediaAt(QPointF(2.0, 48.0), QStringLiteral("Germany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    const auto role = downloads.roleNames().key("fileName");
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("France_europe.wiki.obf"));
+    downloads.selectWikipediaAt(QPointF(0, 0), QStringLiteral("Germany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.wiki.obf"));
+    downloads.selectWikipediaAt(QPointF(0, 0), QStringLiteral("no match"));
+    QCOMPARE(downloads.rowCount(), 0);
+    QVERIFY(downloads.activity().isEmpty());
+}
+
+void MapDownloadsTest::packagedRegionFallbackAndUpdates()
+{
+    const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    if (fixture.isEmpty())
+        QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
+    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto restore = qScopeGuard([&] {
+        if (wasSet) qputenv("OSMLIN_REGIONS_FILE", old);
+        else qunsetenv("OSMLIN_REGIONS_FILE");
+    });
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto writable = directory.filePath("maps/regions.ocbf");
+    const auto packaged = directory.filePath("packaged.ocbf");
+    QVERIFY(QFile::copy(fixture, packaged));
+    MapDownloads downloads(directory.filePath("maps"), {}, {}, {}, packaged);
+    QCOMPARE(downloads.regionBoundariesPath(), writable);
+    QVERIFY(downloads.regionBoundariesAvailable());
+    QVERIFY(!QFile::exists(writable));
+    downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
+    downloads.downloadRegionBoundaries();
+    QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
+    QVERIFY2(downloads.regionDownloadError().isEmpty(), qPrintable(downloads.regionDownloadError()));
+    QVERIFY(QFile::exists(writable));
+    QVERIFY(QFile::remove(packaged));
+    {
+        MapDownloads reopened(directory.filePath("maps"), {}, {}, {}, packaged);
+        QVERIFY(reopened.regionBoundariesAvailable());
+    }
+    QVERIFY(QFile::remove(writable));
+    QVERIFY(QFile::copy(fixture, packaged));
+    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("missing-explicit.ocbf").toUtf8());
+    MapDownloads explicitMissing(directory.filePath("maps"), {}, {}, {}, packaged);
+    QVERIFY(!explicitMissing.regionBoundariesAvailable());
+    QCOMPARE(explicitMissing.regionBoundariesPath(), directory.filePath("missing-explicit.ocbf"));
+
+    // A present but invalid explicit path also suppresses the packaged fallback.
+    const auto invalidExplicit = directory.filePath("invalid-explicit.ocbf");
+    QVERIFY(MapDownloadFixtures::writeFile(invalidExplicit, "invalid explicit"));
+    qputenv("OSMLIN_REGIONS_FILE", invalidExplicit.toUtf8());
+    MapDownloads explicitInvalid(directory.filePath("maps"), {}, {}, {}, packaged);
+    QVERIFY(!explicitInvalid.regionBoundariesAvailable());
+    QCOMPARE(explicitInvalid.regionBoundariesPath(), invalidExplicit);
+
+    // An unreadable writable file must not mask a valid packaged fallback.
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    const auto invalidMaps = directory.filePath("invalid-maps");
+    QVERIFY(QDir().mkpath(invalidMaps));
+    const auto invalidWritable = QDir(invalidMaps).filePath("regions.ocbf");
+    QVERIFY(MapDownloadFixtures::writeFile(invalidWritable, "invalid writable"));
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(invalidMaps).filePath("France_ile-de-france_europe.obf"), "fixture"));
+    MapDownloads invalidFallback(invalidMaps, {}, {}, {}, packaged);
+    QVERIFY(invalidFallback.regionBoundariesAvailable());
+    QCOMPARE(invalidFallback.regionBoundariesPath(), invalidWritable);
+    const auto fallbackRegions = invalidFallback.downloadedRegions();
+    QCOMPARE(fallbackRegions.size(), 1);
+    QCOMPARE(fallbackRegions.first().state, MapDownloads::DownloadedRegion::Installed);
+    QVERIFY(!fallbackRegions.first().boundaries.isEmpty());
+    QFile invalidFile(invalidWritable);
+    QVERIFY(invalidFile.open(QIODevice::ReadOnly));
+    QCOMPARE(invalidFile.readAll(), QByteArray("invalid writable"));
+
+    // Both failed reads must not prevent a later supported download from
+    // loading boundaries usable for an installed map.
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    const auto retryMaps = directory.filePath("retry-maps");
+    QVERIFY(QDir().mkpath(retryMaps));
+    const auto retryWritable = QDir(retryMaps).filePath("regions.ocbf");
+    const auto retryPackaged = directory.filePath("invalid-packaged.ocbf");
+    QVERIFY(MapDownloadFixtures::writeFile(retryWritable, "invalid writable"));
+    QVERIFY(MapDownloadFixtures::writeFile(retryPackaged, "invalid packaged"));
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(retryMaps).filePath("France_ile-de-france_europe.obf"), "fixture"));
+    MapDownloads retry(retryMaps, {}, {}, {}, retryPackaged);
+    QVERIFY(!retry.regionBoundariesAvailable());
+    QVERIFY(retry.downloadedRegions().isEmpty());
+    retry.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
+    retry.downloadRegionBoundaries();
+    QTRY_VERIFY_WITH_TIMEOUT(!retry.regionDownloadActive(), 30000);
+    QVERIFY2(retry.regionDownloadError().isEmpty(), qPrintable(retry.regionDownloadError()));
+    QVERIFY(retry.regionBoundariesAvailable());
+    const auto recovered = retry.downloadedRegions();
+    QCOMPARE(recovered.size(), 1);
+    QCOMPARE(recovered.first().state, MapDownloads::DownloadedRegion::Installed);
+    QVERIFY(!recovered.first().boundaries.isEmpty());
+}
+
+void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
+{
+    const auto fixturePath = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    if (fixturePath.isEmpty())
+        QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
+    QFile fixture(fixturePath);
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    const auto validData = fixture.readAll();
+    QVERIFY(!validData.isEmpty());
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto oldValue = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto path = directory.filePath(QStringLiteral("regions.ocbf"));
+    qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QByteArray response = "invalid";
+    bool fail = true;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            socket->readAll();
+            if (fail)
+                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            else
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(response.size())
+                              + "\r\nConnection: close\r\n\r\n" + response);
+            socket->disconnectFromHost();
+        });
+    });
+    {
+        MapDownloads downloads(directory.path());
+        downloads.setRegionDownloadUrl(QUrl(QStringLiteral("http://127.0.0.1:%1/regions").arg(server.serverPort())));
+        downloads.downloadRegionBoundaries();
+        QVERIFY(downloads.regionDownloadActive());
+        QTRY_VERIFY(!downloads.regionDownloadActive());
+        QVERIFY(!downloads.regionDownloadError().isEmpty());
+        QVERIFY(!QFile::exists(path));
+        fail = false;
+        downloads.downloadRegionBoundaries();
+        QTRY_VERIFY(!downloads.regionDownloadActive());
+        QVERIFY(!downloads.regionDownloadError().isEmpty());
+        QVERIFY(!QFile::exists(path));
+        response = validData;
+        downloads.downloadRegionBoundaries();
+        QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
+        QVERIFY2(downloads.regionDownloadError().isEmpty(), qPrintable(downloads.regionDownloadError()));
+        QVERIFY(downloads.regionBoundariesAvailable());
+        QFile installed(path);
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), validData);
+        installed.close();
+        response = "bad replacement";
+        downloads.downloadRegionBoundaries();
+        QTRY_VERIFY(!downloads.regionDownloadActive());
+        QVERIFY(!downloads.regionDownloadError().isEmpty());
+        QVERIFY(downloads.regionBoundariesAvailable());
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), validData);
+        installed.close();
+        response = QByteArray(32 * 1024 * 1024 + 1, 'x');
+        downloads.downloadRegionBoundaries();
+        QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
+        QVERIFY(downloads.regionDownloadError().contains(QStringLiteral("size limit")));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), validData);
+    }
+    {
+        const auto blocker = directory.filePath(QStringLiteral("not-a-directory"));
+        QFile file(blocker);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        qputenv("OSMLIN_REGIONS_FILE", (blocker + QStringLiteral("/regions.ocbf")).toUtf8());
+        MapDownloads downloads(directory.path());
+        downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixturePath));
+        downloads.downloadRegionBoundaries();
+        QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
+        QVERIFY(downloads.regionDownloadError().contains(QStringLiteral("stage")));
+        QVERIFY(QFileInfo(blocker).isFile());
+    }
+    if (wasSet)
+        qputenv("OSMLIN_REGIONS_FILE", oldValue);
+    else
+        qunsetenv("OSMLIN_REGIONS_FILE");
+}
+
+void MapDownloadsTest::reportsMissingRegionBoundaries()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto oldValue = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto path = directory.filePath(QStringLiteral("missing.ocbf"));
+    qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
+    {
+        MapDownloads downloads(directory.path());
+        QCOMPARE(downloads.regionBoundariesPath(), path);
+        QVERIFY(!downloads.regionBoundariesAvailable());
+        QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+        QCOMPARE(downloads.rowCount(), 0);
+    }
+    QVERIFY(MapDownloadFixtures::writeFile(path, QByteArray("not an obf")));
+    {
+        MapDownloads downloads(directory.path());
+        QVERIFY(!downloads.regionBoundariesAvailable());
+        QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+        QCOMPARE(downloads.rowCount(), 0);
+    }
+    if (wasSet)
+        qputenv("OSMLIN_REGIONS_FILE", oldValue);
+    else
+        qunsetenv("OSMLIN_REGIONS_FILE");
+}
+
+void MapDownloadsTest::matchesDownloadedMapBoundaries()
+{
+    if (qEnvironmentVariableIsEmpty("OSMLIN_REGIONS_FILE"))
+        QSKIP("Set OSMLIN_REGIONS_FILE to the upstream regions.ocbf fixture");
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString name = QStringLiteral("France_ile-de-france_europe.obf");
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(name), "fixture"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("Unknown.obf")), "fixture"));
+    MapDownloads downloads(directory.path());
+    QVERIFY(downloads.regionBoundariesAvailable());
+    const auto regions = downloads.downloadedRegions();
+    QCOMPARE(regions.size(), 1);
+    QCOMPARE(regions.first().state, MapDownloads::DownloadedRegion::Installed);
+    QVERIFY(!regions.first().boundaries.isEmpty());
+    QVERIFY(regions.first().boundaries.first().size() >= 3);
+
+    QSignalSpy changed(&downloads, &MapDownloads::downloadedRegionsChanged);
+    downloads.changeLocalMap(name, false, MapDownloads::Backup);
+    QCOMPARE(changed.size(), 1);
+    const auto backedUp = downloads.downloadedRegions();
+    QCOMPARE(backedUp.size(), 1);
+    QCOMPARE(backedUp.first().state, MapDownloads::DownloadedRegion::BackedUp);
+    QCOMPARE(backedUp.first().boundaries, regions.first().boundaries);
+}
+
+void MapDownloadsTest::navigatesCatalogRegions()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Brittany_france_europe_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Unknown_2.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
+    const QList<MapDownloads::Region> regions{
+        {QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
+        {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe")},
+        {QStringLiteral("brittany"), QStringLiteral("france"), QStringLiteral("Brittany"), QStringLiteral("Brittany_france_europe")},
+    };
+    downloads.setRegions(regions);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    const auto role = [&](const QByteArray &name) { return downloads.roleNames().key(name); };
+    QCOMPARE(downloads.rowCount(), 2);
+    QCOMPARE(downloads.data(downloads.index(0), role("mapTitle")).toString(), QStringLiteral("Europe"));
+    downloads.enterRegion(QStringLiteral("europe"));
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.enterRegion(QStringLiteral("france"));
+    QCOMPARE(downloads.rowCount(), 2);
+    QCOMPARE(downloads.regionTitle(), QStringLiteral("France"));
+    downloads.setFilter(QStringLiteral("Brittany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QVERIFY(!downloads.data(downloads.index(0), role("isRegion")).toBool());
+    downloads.setFilter({});
+    downloads.backRegion();
+    QCOMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
+    downloads.backRegion();
+    QVERIFY(!downloads.canGoBack());
+    QSignalSpy regionsChanged(&downloads, &MapDownloads::regionChanged);
+    QSignalSpy modelReset(&downloads, &QAbstractItemModel::modelReset);
+    const QStringList pathToFrance{QStringLiteral("europe"), QStringLiteral("france")};
+    QVERIFY(downloads.restoreBrowsePath(pathToFrance));
+    QCOMPARE(downloads.browsePath(), pathToFrance);
+    QCOMPARE(downloads.regionTitle(), QStringLiteral("France"));
+    QCOMPARE(regionsChanged.size(), 1);
+    QCOMPARE(modelReset.size(), 1);
+    QVERIFY(!downloads.restoreBrowsePath({QStringLiteral("europe"), QStringLiteral("missing")}));
+    QCOMPARE(downloads.browsePath(), pathToFrance);
+    QCOMPARE(regionsChanged.size(), 1);
+    QCOMPARE(modelReset.size(), 1);
+
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads browser(directory.path(), QUrl::fromLocalFile(path));
+        browser.setRegions(regions);
+        browser.setSettings(settings);
+        browser.openBrowser();
+        browser.refresh();
+        QTRY_VERIFY(browser.activity().isEmpty());
+        browser.enterRegion(QStringLiteral("europe"));
+        browser.enterRegion(QStringLiteral("france"));
+        QCOMPARE(browser.browsePath(), pathToFrance);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads browser(directory.path(), QUrl::fromLocalFile(path));
+        browser.setRegions(regions);
+        browser.setSettings(settings);
+        browser.openBrowser();
+        browser.refresh();
+        QTRY_VERIFY(browser.activity().isEmpty());
+        QCOMPARE(browser.browsePath(), pathToFrance);
+        QCOMPARE(browser.regionTitle(), QStringLiteral("France"));
+    }
+
+    downloads.setRegions({});
+    QCOMPARE(downloads.rowCount(), 3);
+}

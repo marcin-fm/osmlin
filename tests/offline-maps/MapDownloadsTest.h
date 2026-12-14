@@ -1,0 +1,107 @@
+#pragma once
+
+#include "offline-maps/MapDownloads.h"
+
+#include <QObject>
+
+class MapDownloadsTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    void verifyDelayedAlarmKeepsAnchorAfterRestart(
+        LiveUpdateSchedule::Frequency frequency, const QDateTime &anchor,
+        const QDateTime &expected, const QString &generationKey = {});
+
+private slots:
+    void initTestCase();
+    void reportsMissingRegionBoundaries();
+    void packagedRegionFallbackAndUpdates();
+    void downloadsRegionBoundariesAndRetries();
+    void matchesDownloadedMapBoundaries();
+    void parsesNestedCatalogEntries();
+    void showsCatalogItemDetails();
+    void parsesAndFiltersSpecializedMaps();
+    void managesStarCatalog();
+    void managesFont();
+    void managesRasterCatalog();
+    void managesElevationCatalog();
+    void managesGpxCatalog();
+    void managesWeatherCatalog();
+    void managesRecordedVoiceCatalog();
+    void installsValidatedVoiceSnapshot();
+    void managesTravelResources();
+    void installsAndListsMap();
+    void preservesExistingMapOnInvalidArchive();
+    void preservesExistingMapWhenInstallationCancelled();
+    void corruptUpdateLeavesInstalledMapUntouched();
+    void checksStorageBeforeReplacingMap();
+    void reportsDownloadStorageSummary();
+    void warnsBeforeFirstTrackDownload();
+    void checksFirstTrackDestinationAncestor();
+    void firstTrackHardFailureAndPrecedence();
+    void duplicateMapKeepBoth_data();
+    void duplicateMapKeepBoth();
+    void duplicateConsentClearedOnDecline_data();
+    void duplicateConsentClearedOnDecline();
+    void duplicateMapFailureSurvivesRestart_data();
+    void duplicateMapFailureSurvivesRestart();
+    void queuedUpdateStopsForNewCounterpart();
+    void duplicateApprovalClearedWhenEntryDisappears();
+    void rejectsChangedCatalogDuringDuplicateConfirmation();
+    void warnsBeforeDownloadLeavesLittleSpace();
+    void rejectsReplacedPluginDuringConfirmation();
+    void rejectsReaddedPluginDuringConfirmation();
+    void meteredDeclineResumesOneShotCheck();
+    void retainsMultipleFailedDownloadsAcrossRestart();
+    void migratesLegacyDownloadRecovery();
+    void specializedResourcePreflightAndRetry();
+    void failedPartialDownloadAndCancellation();
+    void retriesNetworkFailureAfterRestart();
+    void downloadsWithUnknownCatalogSizes();
+    void identifiesAvailableUpdates_data();
+    void identifiesAvailableUpdates();
+    void matchingBackupSuppressesUpdate();
+    void countsActiveNetworkCatalogUpdates();
+    void countsAuxiliaryMapUpdatesInDrawer();
+    void replacesMapAndClearsUpdate();
+    void identifiesWikipediaArticleUpdate();
+    void updatesAllRegionsDespiteOneFailedDownload();
+    void updateAllPreflightsAggregateSpace();
+    void updateAllWarnsWhenSpaceIsLow();
+    void updateAllRejectsChangedDeferredBatch();
+    void cancelUpdateLeavesInstalledMapUntouched();
+    void managesLocalMapsAndRejectsConflicts();
+    void retainsLocalConflictAcrossRestart();
+    void managesLocalMapsInBatch();
+    void groupsInstalledResources();
+    void sortsLocalResourcesBySize();
+    void preservesInstalledPluginSource();
+    void rejectsAmbiguousManualDownload();
+    void installsLiveUpdateAndTracksBaseMap();
+    void stopsLiveSeriesIfAnyPatchFails();
+    void checksDueLiveMapsAfterRestart();
+    void weeklyInitialScheduleSurvivesRestart();
+    void manualWeeklyCheckPreservesPendingAlarm();
+    void elapsedWeeklyRetryRunsAfterRestart();
+    void delayedWeeklyAlarmKeepsAnchorAfterRestart();
+    void delayedHourlyAlarmKeepsAnchorAfterRestart();
+    void delayedDailyAlarmKeepsAnchorAfterRestart();
+    void dailyFailureAndLegacyMigrationSurviveRestart();
+    void upgradesLegacyWeeklySchedules();
+    void weeklyMigrationRetriesSettingsWrite();
+    void wifiPreferenceRetriesSettingsWrite();
+    void nativeSettingsSharePendingWrites();
+    void upgradesLegacyWeeklyMissingAlarm_data();
+    void upgradesLegacyWeeklyMissingAlarm();
+    void pausesAutomaticLiveUpdatesAcrossRestart();
+    void aggregateLiveSpaceRejectsAndRetries();
+    void wifiRestrictionRetriesPerRegionAndAllowsManualChecks();
+    void wifiLossAfterLiveIndexStopsScheduledDownload();
+    void cancelledLiveCheckIsRetried();
+    void earlyLiveFailureAfterCancellationIsRetried();
+    void navigatesCatalogRegions();
+    void selectsWikipediaCoverageAndFallback();
+    void selectsStandardCoverageAndFallback();
+    void ranksWikipediaArticleCoverage();
+};
