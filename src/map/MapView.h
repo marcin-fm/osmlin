@@ -4,6 +4,7 @@
 #include "marine/AisReceiver.h"
 #include "offline-maps/MapDownloads.h"
 #include "MapLabelPreferences.h"
+#include "coordinate-grid/CoordinateGrid.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
@@ -570,23 +571,7 @@ private:
     void setRouteLayers(const RouteLayers &layers);
     RouteLayers m_routeLayers;
     bool m_transliterationConfigured = false;
-    struct CoordinateGrid {
-        bool enabled = false;
-        QString format = QStringLiteral("builtin:ddd");
-        int minZoom = 0;
-        int maxZoom = 22;
-        bool centered = false;
-        QColor dayColor{26, 0, 204};
-        QColor nightColor{26, 0, 204};
-
-        bool operator==(const CoordinateGrid &other) const
-        {
-            return enabled == other.enabled && format == other.format && minZoom == other.minZoom
-                && maxZoom == other.maxZoom && centered == other.centered
-                && dayColor == other.dayColor && nightColor == other.nightColor;
-        }
-    };
-    CoordinateGrid m_grid;
+    MapViewPrivate::CoordinateGrid m_grid;
     struct RulerDisplay {
         QPointF start;
         QPointF end;

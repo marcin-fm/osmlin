@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "coordinate-grid/CoordinateGrid.h"
 #include "open/MapOpenScan.h"
 #include "raster/RasterSourceSelection.h"
 #include "overlay-icons/OverlayIconProviders.h"
@@ -55,7 +56,6 @@
 #include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/IFavoriteLocationsCollection.h>
 #include <OsmAndCore/Map/GeoTileObjectsProvider.h>
-#include <OsmAndCore/Map/GridMarksProvider.h>
 #include <OsmAndCore/Map/HeightRasterMapLayerProvider.h>
 #include <OsmAndCore/Map/HillshadeRasterMapLayerProvider.h>
 #include <OsmAndCore/Map/IMapRenderer.h>
@@ -105,52 +105,6 @@ constexpr int trackWaypointMinimumZoom = 7;
 constexpr int aisMinimumZoom = 6;
 constexpr int aisProjectionLimit = 4000;
 constexpr int aisMarkerLimit = 1000;
-
-using GridProjection = OsmAnd::GridConfiguration::Projection;
-using GridFormat = OsmAnd::GridConfiguration::Format;
-
-struct GridFormatChoice {
-    QLatin1StringView id;
-    GridProjection projection;
-    GridFormat format = GridFormat::Decimal;
-};
-
-constexpr GridFormatChoice gridFormats[] = {
-    {QLatin1StringView("builtin:ddd"), GridProjection::WGS84},
-    {QLatin1StringView("builtin:ddm"), GridProjection::WGS84, GridFormat::DM},
-    {QLatin1StringView("builtin:dms"), GridProjection::WGS84, GridFormat::DMS},
-    {QLatin1StringView("builtin:utm"), GridProjection::UTM},
-    {QLatin1StringView("builtin:olc"), GridProjection::OLC},
-    {QLatin1StringView("builtin:mgrs"), GridProjection::MGRS},
-    {QLatin1StringView("builtin:maidenhead"), GridProjection::MLS},
-};
-
-const GridFormatChoice *coordinateGridChoice(const QString &id)
-{
-    const auto *choice = std::find_if(std::begin(gridFormats), std::end(gridFormats),
-        [&id](const GridFormatChoice &item) { return item.id == id; });
-    return choice != std::end(gridFormats) ? choice : nullptr;
-}
-
-int coordinateGridEpsgCode(const QString &format)
-{
-    if (format == QLatin1String("builtin:swiss_grid"))
-        return 21781;
-    if (format == QLatin1String("builtin:swiss_grid_plus"))
-        return 2056;
-    return ProjectedCoordinates::code(format);
-}
-
-bool configureCoordinateGrid(const QString &format, OsmAnd::GridConfiguration &grid)
-{
-    if (const auto *choice = coordinateGridChoice(format)) {
-        grid.primaryFormat = grid.secondaryFormat = choice->format;
-        grid.secondaryProjection = choice->projection;
-        grid.setProjectionParameters();
-        return true;
-    }
-    return ProjectedCoordinates::configureGrid(coordinateGridEpsgCode(format), grid);
-}
 
 QStringList terrainPalettePrefixes(MapView::TerrainMode mode)
 {
@@ -1792,43 +1746,8 @@ private:
 
     void updateCoordinateGrid()
     {
-        if (m_gridMarks) {
-            m_renderer->removeSymbolsProvider(m_gridMarks);
-            m_gridMarks.reset();
-        }
-        OsmAnd::GridConfiguration configuration;
-        if (!m_grid.enabled || !configureCoordinateGrid(m_grid.format, configuration)) {
-            m_renderer->setGridConfiguration(configuration);
-            return;
-        }
-
-        const auto supportedMinimum = configuration.gridParameters[1].minZoom;
-        configuration.primaryMinZoomLevel = configuration.secondaryMinZoomLevel =
-            std::max(supportedMinimum, OsmAnd::ZoomLevel(m_grid.minZoom));
-        configuration.primaryMaxZoomLevel = configuration.secondaryMaxZoomLevel =
-            std::max(supportedMinimum, OsmAnd::ZoomLevel(m_grid.maxZoom));
-        const auto color = (m_night ? m_grid.nightColor : m_grid.dayColor).rgba();
-        configuration.primaryColor = configuration.secondaryColor = OsmAnd::FColorARGB(color);
-        configuration.primaryGrid = configuration.secondaryGrid = true;
-        m_renderer->setGridConfiguration(configuration);
-
         const float scale = m_scale * m_appearance.textScale / 100;
-        const int brightness = qGray(color);
-        OsmAnd::TextRasterizer::Style style;
-        style.setColor(OsmAnd::ColorARGB(color))
-            .setHaloColor(OsmAnd::ColorARGB(brightness < 128 ? 0xffffffffu : 0xff000000u))
-            .setHaloRadius(qRound(3 * scale)).setSize(16 * scale).setBold(true);
-        m_gridMarks = std::make_shared<OsmAnd::GridMarksProvider>();
-        auto primary = style;
-        primary.setTextAlignment(OsmAnd::TextRasterizer::Style::TextAlignment::Under);
-        m_gridMarks->setPrimaryStyle(primary, 2 * scale, true);
-        m_gridMarks->setPrimary(false, MapView::tr("Equator"), {}, MapView::tr("Prime meridian"), MapView::tr("180° meridian"));
-        m_gridMarks->setSecondaryStyle(style, 2 * scale, m_grid.centered);
-        if (configuration.secondaryProjection == GridProjection::WGS84)
-            m_gridMarks->setSecondary(true, MapView::tr("N"), MapView::tr("S"), MapView::tr("E"), MapView::tr("W"));
-        else
-            m_gridMarks->setSecondary(true, {}, {}, {}, {});
-        m_renderer->addSymbolsProvider(m_gridMarks);
+        m_coordinateGridRenderer.update(*m_renderer, m_grid, m_night, scale);
     }
 
     void updateWeatherLayers()
@@ -2305,12 +2224,12 @@ private:
     MapView::Appearance m_appearance;
     MapLabelPreferences m_labels;
     bool m_basemapLabels = false;
-    MapView::CoordinateGrid m_grid;
+    MapViewPrivate::CoordinateGrid m_grid;
     std::optional<std::pair<OsmAnd::PointI, OsmAnd::PointI>> m_rulerPoints;
     MapView::RulerDisplay m_reportedRuler;
     bool m_rulerFromTwoFingers = false;
     uint m_rulerRevision = 0;
-    std::shared_ptr<OsmAnd::GridMarksProvider> m_gridMarks;
+    MapViewPrivate::CoordinateGridRenderer m_coordinateGridRenderer;
     bool m_gridPending = false;
     std::shared_ptr<OsmAnd::ObfMapObjectsProvider> m_mapObjects;
     std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider> m_onlineTiles;
@@ -3358,11 +3277,11 @@ QVariantList MapView::coordinateGridFormats() const
         choices.append(QVariantMap{{QStringLiteral("id"), id},
             {QStringLiteral("title"), CoordinateFormats::title(id)}});
     };
-    for (const auto &format : gridFormats)
-        append(QString(format.id));
+    for (const auto &format : MapViewPrivate::CoordinateGridFormats::builtinIds())
+        append(format);
     for (const auto &id : {QStringLiteral("builtin:swiss_grid"), QStringLiteral("builtin:swiss_grid_plus")}) {
         OsmAnd::GridConfiguration grid;
-        if (configureCoordinateGrid(id, grid))
+        if (MapViewPrivate::CoordinateGridFormats::configure(id, grid))
             append(id);
     }
     if (ProjectedCoordinates::code(m_grid.format) > 0)
@@ -3380,10 +3299,10 @@ bool MapView::setCoordinateGrid(bool enabled, const QString &format, int minZoom
 {
     OsmAnd::GridConfiguration gridConfiguration;
     if (minZoom < 0 || maxZoom > 22 || minZoom > maxZoom || !dayColor.isValid() || !nightColor.isValid()
-        || !configureCoordinateGrid(format, gridConfiguration))
+        || !MapViewPrivate::CoordinateGridFormats::configure(format, gridConfiguration))
         return false;
     const int epsg = ProjectedCoordinates::code(format);
-    const CoordinateGrid grid{enabled, epsg > 0 ? ProjectedCoordinates::id(epsg) : format,
+    const MapViewPrivate::CoordinateGrid grid{enabled, epsg > 0 ? ProjectedCoordinates::id(epsg) : format,
                               minZoom, maxZoom, centered, dayColor, nightColor};
     if (!(m_grid == grid)) {
         m_grid = grid;
