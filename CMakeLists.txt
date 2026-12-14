@@ -742,6 +742,7 @@ if(BUILD_TESTING)
         tests/mapview/astronomy/AstronomyTest.h
         tests/mapview/astronomy/SunriseSunsetTests.cpp
         tests/mapview/articles/OfflineArticleTests.cpp
+        tests/mapview/offline-maps/OfflineMapsTest.h
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
         tests/mapview/offline-maps/MapRestoreTests.cpp
@@ -864,6 +865,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(plugin-filter-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)
     add_map_gui_suite(track-backup-export-gui tracks)
+    add_map_gui_suite(offline-maps-gui offline-maps)
 
     add_executable(osmlin-track-intervals-test
         tests/tracks/TrackIntervalsTest.cpp src/tracks/analysis/TrackIntervals.cpp)

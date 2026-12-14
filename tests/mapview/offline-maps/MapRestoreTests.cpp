@@ -1,11 +1,10 @@
-#include "MapViewTest.h"
+#include "OfflineMapsTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
 
 #include <QDir>
 #include <QFile>
-#include <QProcess>
 #include <QProcessEnvironment>
 #include <QQmlApplicationEngine>
 #include <QSettings>
@@ -14,7 +13,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::preservesUnavailableMapsOnRestore()
+void OfflineMapsTest::preservesUnavailableMapsOnRestore()
 {
     const auto reopenRoot = qEnvironmentVariable("OSMLIN_MAP_REOPEN_FIXTURE");
     if (!reopenRoot.isEmpty()) {
@@ -34,6 +33,9 @@ void MapViewTest::preservesUnavailableMapsOnRestore()
         const auto dotted = reopenRoot + "/./External.obf";
         QTRY_VERIFY(!reopened.value(QStringLiteral("map/files")).toStringList().contains(relative));
         QVERIFY(!reopened.value(QStringLiteral("map/files")).toStringList().contains(dotted));
+        QFile completion(reopenRoot + "/map-reopen-complete");
+        QVERIFY2(completion.open(QIODevice::WriteOnly), qPrintable(completion.errorString()));
+        QCOMPARE(completion.write("complete"), qint64(8));
         return;
     }
     QTemporaryDir directory;
@@ -81,12 +83,5 @@ void MapViewTest::preservesUnavailableMapsOnRestore()
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("OSMLIN_MAP_REOPEN_FIXTURE"), directory.path());
     child.setProcessEnvironment(environment);
-    child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("preservesUnavailableMapsOnRestore")});
-    QVERIFY(child.waitForStarted());
-    QVERIFY2(child.waitForFinished(60000), qPrintable(child.errorString()));
-    QCOMPARE(child.exitStatus(), QProcess::NormalExit);
-    const auto output = child.readAllStandardOutput() + child.readAllStandardError();
-    if (child.exitCode() != 0)
-        qWarning().noquote() << output;
-    QCOMPARE(child.exitCode(), 0);
+    QVERIFY(restartCurrentCase(child, directory.filePath(QStringLiteral("map-reopen-complete"))));
 }

@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "OfflineMapsTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/TestSupport.h"
 #include "offline-maps/MapDownloads.h"
@@ -16,7 +16,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::selectsLocalMapsOnPhone()
+void OfflineMapsTest::selectsLocalMapsOnPhone()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

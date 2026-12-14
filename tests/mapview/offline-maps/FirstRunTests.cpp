@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "OfflineMapsTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "offline-maps/MapDownloads.h"
@@ -54,7 +54,7 @@ void tap(QQuickWindow *window, QPointingDevice *touch, QQuickItem *item)
 }
 }
 
-void MapViewTest::firstRunRestoreNavigation()
+void OfflineMapsTest::firstRunRestoreNavigation()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -124,7 +124,7 @@ void MapViewTest::firstRunRestoreNavigation()
     QVERIFY(window->property("firstRun").toBool());
 }
 
-void MapViewTest::firstRunContinueKeepsDownload()
+void OfflineMapsTest::firstRunContinueKeepsDownload()
 {
     resetFirstRunSettings();
     QTcpServer server;
@@ -179,7 +179,7 @@ void MapViewTest::firstRunContinueKeepsDownload()
     downloads.cancel();
 }
 
-void MapViewTest::firstRunDownloadCancelAndStorage()
+void OfflineMapsTest::firstRunDownloadCancelAndStorage()
 {
     resetFirstRunSettings();
     QTcpServer server;
@@ -237,7 +237,7 @@ void MapViewTest::firstRunDownloadCancelAndStorage()
     QVERIFY(window->property("firstRun").toBool());
 }
 
-void MapViewTest::firstRunResumesMapSelection()
+void OfflineMapsTest::firstRunResumesMapSelection()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -376,7 +376,7 @@ void MapViewTest::firstRunResumesMapSelection()
     resetFirstRunSettings();
 }
 
-void MapViewTest::firstRunLowSpaceRecovery()
+void OfflineMapsTest::firstRunLowSpaceRecovery()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -416,7 +416,7 @@ void MapViewTest::firstRunLowSpaceRecovery()
     QTRY_VERIFY(storageButton() && storageButton()->isVisible());
 }
 
-void MapViewTest::firstRunManualAndOfflineFailure()
+void OfflineMapsTest::firstRunManualAndOfflineFailure()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -449,7 +449,7 @@ void MapViewTest::firstRunManualAndOfflineFailure()
     QTRY_VERIFY(!window->property("firstRun").toBool());
 }
 
-void MapViewTest::firstRunSkip()
+void OfflineMapsTest::firstRunSkip()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -480,7 +480,7 @@ void MapViewTest::firstRunSkip()
     QVERIFY(downloads.error().isEmpty());
 }
 
-void MapViewTest::firstRunIgnoresNonStandardMapInstalls()
+void OfflineMapsTest::firstRunIgnoresNonStandardMapInstalls()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -503,7 +503,7 @@ void MapViewTest::firstRunIgnoresNonStandardMapInstalls()
     resetFirstRunSettings();
 }
 
-void MapViewTest::firstRunOpensInstalledMap()
+void OfflineMapsTest::firstRunOpensInstalledMap()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;

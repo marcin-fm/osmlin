@@ -1,0 +1,79 @@
+#pragma once
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QProcess>
+#include <QTest>
+
+class OfflineMapsTest : public QObject
+{
+    Q_OBJECT
+
+    static bool restartCurrentCase(QProcess &child, const QString &completionMarker)
+    {
+        child.start(QCoreApplication::applicationFilePath(),
+                    {QStringLiteral("--suite"), QStringLiteral("offline-maps-gui"),
+                     QString::fromLatin1(QTest::currentTestFunction())});
+        if (!child.waitForStarted()) {
+            qWarning().noquote() << "Could not start child test:" << child.errorString();
+            return false;
+        }
+        if (!child.waitForFinished(60000)) {
+            child.kill();
+            child.waitForFinished();
+            const auto output = child.readAllStandardOutput() + child.readAllStandardError();
+            qWarning().noquote() << "Child test did not finish:" << child.errorString() << output;
+            return false;
+        }
+
+        const auto output = child.readAllStandardOutput() + child.readAllStandardError();
+        if (child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0) {
+            qWarning().noquote() << "Child test failed:" << output;
+            return false;
+        }
+        if (!QFile::exists(completionMarker)) {
+            qWarning().noquote() << "Child test did not complete its fixture:" << output;
+            return false;
+        }
+        return true;
+    }
+
+private slots:
+    void includesManagedMapsOnRestore();
+    void preservesUnavailableMapsOnRestore();
+    void opensDownloadDetailsOnPhone();
+    void navigatesDownloadRegionsOnPhone();
+    void opensDrawerUpdateCountWithTouch();
+    void firstRunManualAndOfflineFailure();
+    void firstRunSkip();
+    void firstRunOpensInstalledMap();
+    void firstRunIgnoresNonStandardMapInstalls();
+    void firstRunLocationDeniedAndRetry();
+    void firstRunDownloadsRegionsAndRetries();
+    void firstRunWaitsForPositionUpdate();
+    void firstRunRestoreNavigation();
+    void firstRunContinueKeepsDownload();
+    void firstRunDownloadCancelAndStorage();
+    void firstRunResumesMapSelection();
+    void firstRunNearbyProcessRestart();
+    void firstRunManualNavigationCancelsNearby();
+    void firstRunManualAfterNearbyFallback();
+    void firstRunLowSpaceRecovery();
+    void storageSettingsRestartWithTouch();
+    void migratedStorageReopensLibraries();
+    void confirmsActiveDownloadCancellationOnPhone();
+    void opensInstalledMapOnPhone();
+    void togglesDownloadedMapBoundariesWithTouch();
+    void managesLocalMapOnPhone();
+    void selectsLocalMapsOnPhone();
+    void activatesNewDownloadOnPhone_data();
+    void activatesNewDownloadOnPhone();
+    void sortsLocalResourcesWithTouch();
+    void duplicateMapConfirmationOnPhone();
+    void retriesOfflineDownloadAfterRestartWithTouch();
+    void preservesRasterOnFailedUpdateWithTouch();
+    void validatesRasterCatalogZoomDefaults();
+    void appliesLiveMapUpdateWithTouch();
+    void updatesOpenMapOnPhone();
+    void protectsLinkedDownloadedTrackWithTouch();
+};

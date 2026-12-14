@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 #include <OsmAndCore/Utilities.h>
 
-#include "MapViewTest.h"
+#include "OfflineMapsTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "offline-maps/MapDownloads.h"
@@ -29,7 +29,6 @@
 #include <QJsonObject>
 #include <QInputMethodEvent>
 #include <QLocale>
-#include <QProcess>
 #include <QProcessEnvironment>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -50,7 +49,7 @@ static void resetFirstRunSettings()
     settings.sync();
 }
 
-void MapViewTest::firstRunWaitsForPositionUpdate()
+void OfflineMapsTest::firstRunWaitsForPositionUpdate()
 {
     const auto now = QDateTime::currentDateTimeUtc().addSecs(-10);
     const auto fix = [now](double lon, int seconds) {
@@ -130,7 +129,7 @@ void MapViewTest::firstRunWaitsForPositionUpdate()
     resetFirstRunSettings();
 }
 
-void MapViewTest::firstRunLocationDeniedAndRetry()
+void OfflineMapsTest::firstRunLocationDeniedAndRetry()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -214,7 +213,7 @@ void MapViewTest::firstRunLocationDeniedAndRetry()
     resetFirstRunSettings();
 }
 
-void MapViewTest::firstRunDownloadsRegionsAndRetries()
+void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
 {
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
     if (fixture.isEmpty())
@@ -285,7 +284,7 @@ void MapViewTest::firstRunDownloadsRegionsAndRetries()
     resetFirstRunSettings();
 }
 
-void MapViewTest::firstRunNearbyProcessRestart()
+void OfflineMapsTest::firstRunNearbyProcessRestart()
 {
     const auto phase = qEnvironmentVariable("OSMLIN_TEST_RESTART_PHASE");
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
@@ -355,7 +354,7 @@ void MapViewTest::firstRunNearbyProcessRestart()
     saveScreenshot(window, QStringLiteral("phone-nearby-process-restart.png"));
 }
 
-void MapViewTest::firstRunManualNavigationCancelsNearby()
+void OfflineMapsTest::firstRunManualNavigationCancelsNearby()
 {
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
     if (fixture.isEmpty())
@@ -460,7 +459,7 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
     resetFirstRunSettings();
 }
 
-void MapViewTest::firstRunManualAfterNearbyFallback()
+void OfflineMapsTest::firstRunManualAfterNearbyFallback()
 {
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
     if (fixture.isEmpty())
@@ -528,7 +527,7 @@ void MapViewTest::firstRunManualAfterNearbyFallback()
     resetFirstRunSettings();
 }
 
-void MapViewTest::storageSettingsRestartWithTouch()
+void OfflineMapsTest::storageSettingsRestartWithTouch()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -669,7 +668,7 @@ void MapViewTest::storageSettingsRestartWithTouch()
     QTRY_VERIFY(!storage.pending());
 }
 
-void MapViewTest::migratedStorageReopensLibraries()
+void OfflineMapsTest::migratedStorageReopensLibraries()
 {
     using namespace MapDownloadFixtures;
     const auto reopenRoot = qEnvironmentVariable("OSMLIN_STORAGE_REOPEN_FIXTURE");
@@ -710,6 +709,9 @@ void MapViewTest::migratedStorageReopensLibraries()
         plugins.restoreEnabledStyles(map, reopened);
         QVERIFY2(plugins.error().isEmpty(), qPrintable(plugins.error()));
         QVERIFY(map.setMapAppearance(QStringLiteral("storage_style"), 100, 100));
+        QFile completion(reopenRoot + "/storage-reopen-complete");
+        QVERIFY2(completion.open(QIODevice::WriteOnly), qPrintable(completion.errorString()));
+        QCOMPARE(completion.write("complete"), qint64(8));
         return;
     }
     QTemporaryDir directory;
@@ -760,14 +762,10 @@ void MapViewTest::migratedStorageReopensLibraries()
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("OSMLIN_STORAGE_REOPEN_FIXTURE"), root.path());
     child.setProcessEnvironment(environment);
-    child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("migratedStorageReopensLibraries")});
-    QVERIFY(child.waitForStarted());
-    QVERIFY2(child.waitForFinished(60000), qPrintable(child.errorString()));
-    QCOMPARE(child.exitStatus(), QProcess::NormalExit);
-    QVERIFY2(child.exitCode() == 0, child.readAllStandardOutput().constData());
+    QVERIFY(restartCurrentCase(child, root.filePath("storage-reopen-complete")));
 }
 
-void MapViewTest::togglesDownloadedMapBoundariesWithTouch()
+void OfflineMapsTest::togglesDownloadedMapBoundariesWithTouch()
 {
     if (qEnvironmentVariableIsEmpty("OSMLIN_REGIONS_FILE"))
         QSKIP("Set OSMLIN_REGIONS_FILE to the upstream regions.ocbf fixture");
@@ -836,7 +834,7 @@ void MapViewTest::togglesDownloadedMapBoundariesWithTouch()
     QTRY_VERIFY(map->showDownloadedRegions());
 }
 
-void MapViewTest::opensDrawerUpdateCountWithTouch()
+void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
 {
     using namespace MapDownloadFixtures;
     constexpr qint64 mapTimestamp = 1704067200000;
@@ -903,7 +901,7 @@ void MapViewTest::opensDrawerUpdateCountWithTouch()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType")));
 }
 
-void MapViewTest::navigatesDownloadRegionsOnPhone()
+void OfflineMapsTest::navigatesDownloadRegionsOnPhone()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -965,7 +963,7 @@ void MapViewTest::navigatesDownloadRegionsOnPhone()
     saveScreenshot(window, QStringLiteral("phone-offline-storage-updates.png"));
 }
 
-void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
+void OfflineMapsTest::confirmsActiveDownloadCancellationOnPhone()
 {
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -1114,7 +1112,7 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QVERIFY(downloads.installedMaps().isEmpty());
 }
 
-void MapViewTest::opensDownloadDetailsOnPhone()
+void OfflineMapsTest::opensDownloadDetailsOnPhone()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1164,7 +1162,7 @@ void MapViewTest::opensDownloadDetailsOnPhone()
     saveScreenshot(window, QStringLiteral("phone-offline-map-details.png"));
 }
 
-void MapViewTest::opensInstalledMapOnPhone()
+void OfflineMapsTest::opensInstalledMapOnPhone()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1197,7 +1195,7 @@ void MapViewTest::opensInstalledMapOnPhone()
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{QUrl::fromLocalFile(path)});
 }
 
-void MapViewTest::managesLocalMapOnPhone()
+void OfflineMapsTest::managesLocalMapOnPhone()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1270,7 +1268,7 @@ void MapViewTest::managesLocalMapOnPhone()
     QTRY_VERIFY(map->openedMaps().isEmpty());
 }
 
-void MapViewTest::includesManagedMapsOnRestore()
+void OfflineMapsTest::includesManagedMapsOnRestore()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1294,7 +1292,7 @@ void MapViewTest::includesManagedMapsOnRestore()
     QVERIFY(QLineF(map->center(), center).length() < 0.00001);
 }
 
-void MapViewTest::protectsLinkedDownloadedTrackWithTouch()
+void OfflineMapsTest::protectsLinkedDownloadedTrackWithTouch()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1347,7 +1345,7 @@ void MapViewTest::protectsLinkedDownloadedTrackWithTouch()
     QCoreApplication::processEvents();
 }
 
-void MapViewTest::validatesRasterCatalogZoomDefaults()
+void OfflineMapsTest::validatesRasterCatalogZoomDefaults()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1405,7 +1403,7 @@ void MapViewTest::validatesRasterCatalogZoomDefaults()
     QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(target)));
 }
 
-void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
+void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1476,7 +1474,7 @@ void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
     QCoreApplication::processEvents();
 }
 
-void MapViewTest::retriesOfflineDownloadAfterRestartWithTouch()
+void OfflineMapsTest::retriesOfflineDownloadAfterRestartWithTouch()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1536,7 +1534,7 @@ void MapViewTest::retriesOfflineDownloadAfterRestartWithTouch()
     QCoreApplication::processEvents();
 }
 
-void MapViewTest::duplicateMapConfirmationOnPhone()
+void OfflineMapsTest::duplicateMapConfirmationOnPhone()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1597,7 +1595,7 @@ void MapViewTest::duplicateMapConfirmationOnPhone()
     QCoreApplication::processEvents();
 }
 
-void MapViewTest::activatesNewDownloadOnPhone_data()
+void OfflineMapsTest::activatesNewDownloadOnPhone_data()
 {
     QTest::addColumn<bool>("validArchive");
     QTest::addColumn<bool>("metered");
@@ -1608,7 +1606,7 @@ void MapViewTest::activatesNewDownloadOnPhone_data()
     QTest::newRow("low-space-download") << true << false << true;
 }
 
-void MapViewTest::sortsLocalResourcesWithTouch()
+void OfflineMapsTest::sortsLocalResourcesWithTouch()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1700,7 +1698,7 @@ void MapViewTest::sortsLocalResourcesWithTouch()
     saveScreenshot(window, QStringLiteral("phone-offline-local-reverse-bottom.png"));
 }
 
-void MapViewTest::activatesNewDownloadOnPhone()
+void OfflineMapsTest::activatesNewDownloadOnPhone()
 {
     using namespace MapDownloadFixtures;
     QFETCH(bool, validArchive);
@@ -1857,7 +1855,7 @@ void MapViewTest::activatesNewDownloadOnPhone()
     saveScreenshot(window, QStringLiteral("phone-managed-maps.png"));
 }
 
-void MapViewTest::updatesOpenMapOnPhone()
+void OfflineMapsTest::updatesOpenMapOnPhone()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
@@ -1954,7 +1952,7 @@ void MapViewTest::updatesOpenMapOnPhone()
     QVERIFY(map->error().isEmpty());
 }
 
-void MapViewTest::appliesLiveMapUpdateWithTouch()
+void OfflineMapsTest::appliesLiveMapUpdateWithTouch()
 {
     using namespace MapDownloadFixtures;
     QTemporaryDir directory;
