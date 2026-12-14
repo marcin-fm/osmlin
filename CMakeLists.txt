@@ -846,6 +846,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/appearance/TrackKeyboardTests.cpp
         tests/mapview/tracks/appearance/TrackRouteInfoTests.cpp
         tests/mapview/tracks/appearance/TrackSlopeTests.cpp
+        tests/mapview/tracks/appearance/TrackSpeedTests.cpp
         tests/mapview/tracks/folders/TrackFolderTouchTests.cpp
         tests/mapview/tracks/folders/TrackFolderStorageTests.cpp
         tests/mapview/tracks/filter/TrackFilterTests.cpp
