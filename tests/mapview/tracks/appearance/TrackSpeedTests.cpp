@@ -23,13 +23,17 @@ void MapViewTest::speedGradientPersistence()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    const auto tracksPath = directory.filePath("tracks");
+    const auto palettePath = directory.filePath("color-palette");
+    QVERIFY(QDir().mkpath(tracksPath));
+    QVERIFY(QDir().mkpath(palettePath));
     const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
         "<trkpt lat=\"56\" lon=\"24\"><time>2020-01-01T00:00:00Z</time></trkpt>"
         "<trkpt lat=\"56\" lon=\"24.001\"><time>2020-01-01T00:00:10Z</time></trkpt>"
         "<trkpt lat=\"56\" lon=\"24.003\"><time>2020-01-01T00:00:20Z</time></trkpt>"
         "</trkseg></trk></gpx>";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("speed.gpx"), gpx));
-    Tracks tracks(directory.path());
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(tracksPath).filePath("speed.gpx"), gpx));
+    Tracks tracks(tracksPath);
     const int row = tracks.rowForFile("speed.gpx");
     QVERIFY(row >= 0);
     QVERIFY(tracks.setShown(row, true));
@@ -40,24 +44,51 @@ void MapViewTest::speedGradientPersistence()
     QCOMPARE(segments.first().colors.size(), segments.first().points.size());
     QCOMPARE(segments.first().colors.first(), quint32(0xffc8c8c8));
     QCOMPARE(segments.first().colors.last(), quint32(0xfff3374d));
-    Tracks reopened(directory.path());
+    Tracks reopened(tracksPath);
     const int restored = reopened.rowForFile("speed.gpx");
     QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("speed"));
     QCOMPARE(reopened.visibleSegments().first().colors, segments.first().colors);
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(palettePath).filePath("route_speed_custom.txt"),
+                                           "0,0,0,255\n1,255,255,0\n"));
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"gradientPalette", "custom"}}));
+    const auto customSegments = reopened.visibleSegments();
+    QCOMPARE(customSegments.size(), 1);
+    QCOMPARE(customSegments.first().colors.size(), customSegments.first().points.size());
+    QCOMPARE(customSegments.first().colors.first(), quint32(0xffc8c8c8));
+    QCOMPARE(customSegments.first().colors.last(), quint32(0xffffff00));
+    QVERIFY(customSegments.first().colors != segments.first().colors);
+    Tracks customReopened(tracksPath);
+    const int customRow = customReopened.rowForFile("speed.gpx");
+    QCOMPARE(customReopened.appearance(customRow).value("gradientPalette").toString(), QStringLiteral("custom"));
+    const auto reopenedCustomSegments = customReopened.visibleSegments();
+    QCOMPARE(reopenedCustomSegments.size(), 1);
+    QCOMPARE(reopenedCustomSegments.first().colors.size(), reopenedCustomSegments.first().points.size());
+    QCOMPARE(reopenedCustomSegments.first().colors, customSegments.first().colors);
+    QVERIFY(QFile::remove(QDir(palettePath).filePath("route_speed_custom.txt")));
+    Tracks paletteRemovedReopened(tracksPath);
+    const int paletteRemovedRow = paletteRemovedReopened.rowForFile("speed.gpx");
+    QCOMPARE(paletteRemovedReopened.appearance(paletteRemovedRow).value("gradientPalette").toString(),
+             QStringLiteral("custom"));
+    const auto builtInSegments = paletteRemovedReopened.visibleSegments();
+    QCOMPARE(builtInSegments.size(), 1);
+    QCOMPARE(builtInSegments.first().colors.size(), builtInSegments.first().points.size());
+    QCOMPARE(builtInSegments.first().colors.first(), quint32(0xffc8c8c8));
+    QCOMPARE(builtInSegments.first().colors.last(), quint32(0xfff3374d));
+    QCOMPARE(builtInSegments.first().colors, segments.first().colors);
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx", "missing.gpx"}, {{"width", "thin"}}));
     QCOMPARE(reopened.appearance(restored).value("width").toString(), QStringLiteral("bold"));
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"width", "100"}}));
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", "true"}}));
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", true}}));
     QVERIFY(reopened.visibleSegments().first().showArrows);
-    QVERIFY(Tracks(directory.path()).visibleSegments().first().showArrows);
+    QVERIFY(Tracks(tracksPath).visibleSegments().first().showArrows);
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx", "missing.gpx"}, {{"showStartFinish", false}}));
     QVERIFY(reopened.visibleSegments().first().start);
     QVERIFY(reopened.visibleSegments().first().finish);
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showStartFinish", false},
         {"visualization", "speed"}, {"lineStyle", "dashed"}, {"linePosition", "top_bottom"}, {"wallColor", "solid"},
         {"exaggeration", 2.0}, {"fixedHeight", 200.0}}));
-    const auto styled = Tracks(directory.path()).visibleSegments().first();
+    const auto styled = Tracks(tracksPath).visibleSegments().first();
     QVERIFY(!styled.start && !styled.finish);
     QCOMPARE(styled.visualization, QStringLiteral("speed"));
     QCOMPARE(styled.lineStyle, QStringLiteral("dashed"));
@@ -69,18 +100,18 @@ void MapViewTest::speedGradientPersistence()
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"fixedHeight", -1}}));
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"split", QVariantMap{{"type", "distance"}, {"interval", -1}}}}));
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"split", QVariantMap{{"type", "distance"}, {"interval", 1000}}}}));
-    QCOMPARE(Tracks(directory.path()).splitOptions(restored).value("interval").toDouble(), 1000.0);
+    QCOMPARE(Tracks(tracksPath).splitOptions(restored).value("interval").toDouble(), 1000.0);
     QVERIFY(reopened.setBatchAppearance({"speed.gpx", "speed.gpx"}, {{"width", "thin"}}));
     QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("speed"));
     QCOMPARE(reopened.appearance(restored).value("color").toString(), QStringLiteral("#d00d0d"));
-    QCOMPARE(Tracks(directory.path()).appearance(restored).value("width").toString(), QStringLiteral("thin"));
+    QCOMPARE(Tracks(tracksPath).appearance(restored).value("width").toString(), QStringLiteral("thin"));
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"coloring", ""}}));
     QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QString());
     QVERIFY(reopened.setAppearance(restored, {}, {}));
     QVERIFY(reopened.visibleSegments().first().colors.isEmpty());
     QVERIFY(reopened.visibleSegments().first().showArrows);
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", false}}));
-    QVERIFY(!Tracks(directory.path()).visibleSegments().first().showArrows);
+    QVERIFY(!Tracks(tracksPath).visibleSegments().first().showArrows);
     const auto importedRoot = directory.filePath("imported");
     QVERIFY(QDir().mkpath(importedRoot));
     const QByteArray styledGpx = "<gpx version=\"1.1\" xmlns:custom=\"urn:custom\"><extensions>"
@@ -167,7 +198,7 @@ void MapViewTest::speedGradientPersistence()
     QFile protectedOutput(protectedPath);
     QVERIFY(protectedOutput.open(QIODevice::ReadOnly));
     QCOMPARE(protectedOutput.readAll(), QByteArray("existing output"));
-    QFile file(directory.filePath("speed.gpx"));
+    QFile file(QDir(tracksPath).filePath("speed.gpx"));
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), gpx);
 }
