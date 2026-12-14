@@ -25,9 +25,11 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStorageInfo>
+#include <QStringList>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <utility>
 
 #include <limits>
 
@@ -2060,21 +2062,16 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
     BundledPlugins plugins(settings);
     const auto fileName = QStringLiteral("River Photo_2024-02-29_09-10-11_wAAAAAAA--_2.png");
-    const auto source = directory.filePath(fileName);
     QImage photo(8, 8, QImage::Format_RGB32);
     photo.fill(Qt::red);
-    QVERIFY(photo.save(source));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
-    QVERIFY(photo.save(directory.filePath(QStringLiteral("Second.png"))));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("Second.png")))));
-    QVERIFY(photo.save(directory.filePath(QStringLiteral("Temporary.png"))));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("Temporary.png")))));
-    QVERIFY(photo.save(directory.filePath(QStringLiteral("Duplicate.png"))));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("Duplicate.png")))));
-    for (int i = 0; i < 12; ++i) {
-        const auto extra = directory.filePath(QStringLiteral("Z%1.png").arg(i, 2, 10, QLatin1Char('0')));
-        QVERIFY(photo.save(extra));
-        QVERIFY(notes.importFile(QUrl::fromLocalFile(extra)));
+    QStringList photos{fileName, QStringLiteral("Second.png"), QStringLiteral("Temporary.png"),
+                       QStringLiteral("Duplicate.png")};
+    for (int i = 0; i < 12; ++i)
+        photos.append(QStringLiteral("Z%1.png").arg(i, 2, 10, QLatin1Char('0')));
+    for (const auto &name : std::as_const(photos)) {
+        const auto path = directory.filePath(name);
+        QVERIFY2(photo.save(path), qPrintable(name));
+        QVERIFY2(notes.importFile(QUrl::fromLocalFile(path)), qPrintable(name));
     }
     QVERIFY(!notes.details(QStringLiteral("Second.png")).value(QStringLiteral("hasLocation")).toBool());
     const auto target = notes.details(fileName).value(QStringLiteral("location")).toPointF();
@@ -2091,9 +2088,13 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QVERIFY(map && action);
     map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     QTRY_VERIFY(map->mapAvailable());
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QTRY_VERIFY(!layers->property("busy").toBool());
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -2101,18 +2102,19 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     const auto rowMenuButton = [&] { return sceneItem(window->contentItem(), menuName); };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [touch](QQuickItem *control) {
+        if (!control)
+            return false;
         auto *targetWindow = control->window();
+        if (!targetWindow)
+            return false;
         const auto point = sceneCenter(control);
         QTest::touchEvent(targetWindow, touch).press(0, point, targetWindow);
         QTest::touchEvent(targetWindow, touch).release(0, point, targetWindow);
+        return true;
     };
     auto *page = window->findChild<QObject *>(QStringLiteral("mediaNotesPage"));
     QVERIFY(page);
     QPointer<QObject> pageGuard(page);
-    auto *stack = window->property("pageStack").value<QObject *>();
-    QVERIFY(stack);
-    auto *layers = stack->property("layers").value<QObject *>();
-    QVERIFY(layers);
     auto *menu = page->findChild<QObject *>(QStringLiteral("mediaLibraryItemMenu"));
     QVERIFY(menu);
     QSignalSpy requests(page, SIGNAL(mapRequested(QPointF)));
@@ -2141,19 +2143,20 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QTRY_VERIFY(flickable->property("contentY").toReal() > initialY);
     QTRY_VERIFY(lastMenu->mapToItem(window->contentItem(), QPointF()).y() < window->height());
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-bottom.png"));
-    tap(lastMenu);
+    QVERIFY(tap(lastMenu));
     QTRY_VERIFY(menu->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-last-menu.png"));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!menu->property("opened").toBool());
     QTRY_VERIFY(!menu->property("visible").toBool());
-    revealControl(item("selectMediaNotes"));
-    waitForLayers(window);
+    if (auto *selectMediaNotes = item("selectMediaNotes"))
+        revealControl(selectMediaNotes);
+    QTRY_VERIFY(!layers->property("busy").toBool());
     QTRY_VERIFY(!flickable->property("moving").toBool());
     QTRY_VERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
-    tap(item("selectMediaNotes"));
+    QVERIFY(tap(item("selectMediaNotes")));
     QTRY_VERIFY(!rowMenuButton() || !rowMenuButton()->isVisible());
-    tap(item("selectMediaNotes"));
+    QVERIFY(tap(item("selectMediaNotes")));
     QTRY_VERIFY(rowMenuButton() && rowMenuButton()->isVisible());
     auto *temporaryMenu = sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Temporary.png"));
     QVERIFY(temporaryMenu);
@@ -2164,25 +2167,28 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     flickable->setProperty("contentY", qBound(flickable->property("originY").toReal(),
         flickable->property("contentY").toReal() + temporaryCenter.y() - flickable->height() / 2,
         scrollEndY));
-    waitForLayers(window);
+    QTRY_VERIFY(!layers->property("busy").toBool());
     QTRY_VERIFY(!flickable->property("moving").toBool());
     QTRY_VERIFY(window->contentItem()->contains(temporaryMenu->mapToItem(window->contentItem(),
                     QPointF(temporaryMenu->width() / 2, temporaryMenu->height() / 2))));
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-temporary.png"));
-    tap(temporaryMenu);
+    QVERIFY(tap(temporaryMenu));
     QTRY_VERIFY(menu->property("opened").toBool());
-    auto *temporaryContent = menu->property("contentItem").value<QQuickItem *>();
-    QVERIFY(temporaryContent);
-    auto *temporaryRename = sceneItem(temporaryContent, QStringLiteral("mediaLibraryRename"));
+    const auto menuItem = [menu](const QString &name) {
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        return content ? sceneItem(content, name) : nullptr;
+    };
+    const auto renameAction = QStringLiteral("mediaLibraryRename");
+    auto *temporaryRename = menuItem(renameAction);
     QVERIFY(temporaryRename && temporaryRename->isVisible());
-    tap(temporaryRename);
+    QVERIFY(tap(temporaryRename));
     auto *renameDialog = page->findChild<QObject *>(QStringLiteral("mediaRenameDialog"));
     QVERIFY(renameDialog);
     QTRY_VERIFY(renameDialog->property("opened").toBool());
     QVERIFY(notes.removeNote(QStringLiteral("Temporary.png")));
     QTRY_VERIFY(item("mediaNoteDescription") && item("mediaNoteDescription")->isVisible());
     QVERIFY(item("mediaNoteDescription")->setProperty("text", QStringLiteral("Wrong target")));
-    tap(item("confirmMediaNoteRename"));
+    QVERIFY(tap(item("confirmMediaNoteRename")));
     QTRY_VERIFY(!renameDialog->property("opened").toBool());
     QTRY_VERIFY(!renameDialog->property("visible").toBool());
     QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Wrong target.png"))));
@@ -2191,57 +2197,50 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"))
                 && sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"))->isVisible());
     auto *secondMenu = sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"));
-    revealControl(secondMenu);
-    waitForLayers(window);
-    tap(secondMenu);
+    if (secondMenu)
+        revealControl(secondMenu);
+    QTRY_VERIFY(!layers->property("busy").toBool());
+    QVERIFY(tap(secondMenu));
     QTRY_VERIFY(menu->property("opened").toBool());
-    auto *renameMenuContent = menu->property("contentItem").value<QQuickItem *>();
-    QVERIFY(renameMenuContent);
-    auto *renameItem = sceneItem(renameMenuContent, QStringLiteral("mediaLibraryRename"));
-    auto *locationItem = sceneItem(renameMenuContent, QStringLiteral("mediaLibraryShowOnMap"));
+    auto *renameItem = menuItem(renameAction);
+    auto *locationItem = menuItem(QStringLiteral("mediaLibraryShowOnMap"));
     QVERIFY(renameItem && renameItem->isVisible());
     QVERIFY(locationItem && !locationItem->isVisible());
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-menu.png"));
     QVERIFY(menu->setProperty("targetId", QStringLiteral("missing.png")));
-    tap(renameItem);
+    QVERIFY(tap(renameItem));
     QTRY_VERIFY(!menu->property("opened").toBool());
     QTRY_VERIFY(!menu->property("visible").toBool());
     QVERIFY(!renameDialog->property("opened").toBool());
-    tap(secondMenu);
+    QVERIFY(tap(secondMenu));
     QTRY_VERIFY(menu->property("opened").toBool());
-    renameMenuContent = menu->property("contentItem").value<QQuickItem *>();
-    renameItem = sceneItem(renameMenuContent, QStringLiteral("mediaLibraryRename"));
-    QVERIFY(renameItem);
-    tap(renameItem);
+    QVERIFY(tap(menuItem(renameAction)));
     QTRY_VERIFY(renameDialog->property("opened").toBool());
     QTRY_VERIFY(item("mediaNoteDescription") && item("mediaNoteDescription")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-dialog.png"));
-    tap(item("cancelMediaNoteRename"));
+    QVERIFY(tap(item("cancelMediaNoteRename")));
     QTRY_VERIFY(!renameDialog->property("opened").toBool());
     QTRY_VERIFY(!renameDialog->property("visible").toBool());
     QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Second.png"))));
     secondMenu = sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"));
     QVERIFY(secondMenu);
-    tap(secondMenu);
+    QVERIFY(tap(secondMenu));
     QTRY_VERIFY(menu->property("opened").toBool());
-    renameMenuContent = menu->property("contentItem").value<QQuickItem *>();
-    renameItem = sceneItem(renameMenuContent, QStringLiteral("mediaLibraryRename"));
-    QVERIFY(renameItem);
-    tap(renameItem);
+    QVERIFY(tap(menuItem(renameAction)));
     QTRY_VERIFY(renameDialog->property("opened").toBool());
     QVERIFY(item("mediaNoteDescription")->setProperty("text", QStringLiteral("../invalid")));
-    tap(item("confirmMediaNoteRename"));
+    QVERIFY(tap(item("confirmMediaNoteRename")));
     QTRY_VERIFY(!notes.error().isEmpty());
     QVERIFY(renameDialog->property("opened").toBool());
     QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Second.png"))));
     QVERIFY(item("mediaNoteDescription")->setProperty("text", QStringLiteral("Duplicate")));
-    tap(item("confirmMediaNoteRename"));
+    QVERIFY(tap(item("confirmMediaNoteRename")));
     QVERIFY(renameDialog->property("opened").toBool());
     QVERIFY(!notes.error().isEmpty());
     QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Second.png"))));
     QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Duplicate.png"))));
     QVERIFY(item("mediaNoteDescription")->setProperty("text", QStringLiteral("Renamed")));
-    tap(item("confirmMediaNoteRename"));
+    QVERIFY(tap(item("confirmMediaNoteRename")));
     QTRY_VERIFY(!renameDialog->property("opened").toBool());
     QTRY_VERIFY(!renameDialog->property("visible").toBool());
     QTRY_VERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Renamed.png"))));
@@ -2249,18 +2248,17 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     MediaNotes reopened(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
     QVERIFY(!reopened.details(QStringLiteral("Renamed.png")).isEmpty());
     QVERIFY(!reopened.details(QStringLiteral("Renamed.png")).value(QStringLiteral("hasLocation")).toBool());
+    QVERIFY(rowMenuButton());
     revealControl(rowMenuButton());
-    waitForLayers(window);
+    QTRY_VERIFY(!layers->property("busy").toBool());
     QTRY_VERIFY(!flickable->property("moving").toBool());
-    QTRY_VERIFY(window->contentItem()->contains(rowMenuButton()->mapToItem(window->contentItem(),
+    QTRY_VERIFY(rowMenuButton() && window->contentItem()->contains(rowMenuButton()->mapToItem(window->contentItem(),
                      QPointF(rowMenuButton()->width() / 2, rowMenuButton()->height() / 2))));
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-media-row-map-before.png"));
-    tap(rowMenuButton());
+    QVERIFY(tap(rowMenuButton()));
     QTRY_VERIFY(menu->property("opened").toBool());
-    auto *content = menu->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    auto *mapItem = sceneItem(content, QStringLiteral("mediaLibraryShowOnMap"));
+    auto *mapItem = menuItem(QStringLiteral("mediaLibraryShowOnMap"));
     QVERIFY(mapItem && mapItem->isVisible() && mapItem->window());
     saveScreenshot(window, QStringLiteral("phone-media-row-map-menu.png"));
     QCOMPARE(requests.size(), 0);
@@ -2271,7 +2269,7 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     map->setLocation(&location);
     location.recenter();
     QVERIFY(location.following());
-    tap(mapItem);
+    QVERIFY(tap(mapItem));
     QTRY_VERIFY(!location.following());
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), target).length() < 0.0001, 10000);
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
