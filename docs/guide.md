@@ -206,10 +206,12 @@ in two processes with private shared settings and maps, and saves logs and XML
 for both phases. The gate also runs the synthetic microphone and OAuth tests,
 requiring the audio tools below and Qt NetworkAuth 6.9 or later.
 
-With Weston and Qt's Wayland runtime installed, run the map-view tests on a private headless display:
+With testing enabled, build all targets before running the registered CTest
+suites on a private headless display. Install Weston, Qt's Wayland runtime,
+and the audio tools listed below.
 
 ```sh
-cmake --build build --target osmlin-map-test osmlin-download-test osmlin-live-schedule-test
+cmake --build build
 bash scripts/test-headless.sh build
 ```
 
