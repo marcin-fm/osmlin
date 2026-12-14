@@ -181,6 +181,14 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         window->grabWindow();
         tap(item("rasterOverlay"));
         QTRY_VERIFY(!map->rasterOverlay());
+        QVERIFY(closeConfigureMap());
+        waitForLayers(window);
+        QTRY_VERIFY(mapHasDetailWithoutTrack());
+
+        action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        QTRY_VERIFY(item("rasterUnderlay") && item("rasterUnderlay")->isVisible());
         tap(item("rasterUnderlay"));
         QTRY_VERIFY(map->rasterUnderlay());
         QVERIFY(item("underlayPolygons")->isVisible());
