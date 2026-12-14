@@ -37,6 +37,33 @@ using namespace MapViewTestSupport;
 namespace
 {
 
+enum class MainWindowReady {
+    Active,
+    Exposed,
+    ActiveMaximized,
+};
+
+QQuickWindow *loadMainWindow(QQmlApplicationEngine &engine, const QVariantMap &properties,
+                             MainWindowReady ready = MainWindowReady::Active)
+{
+    engine.setInitialProperties(properties);
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    const auto roots = engine.rootObjects();
+    if (roots.size() != 1)
+        return nullptr;
+    auto *window = qobject_cast<QQuickWindow *>(roots.constFirst());
+    if (window && ready == MainWindowReady::ActiveMaximized
+        && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
+    if (!window)
+        return nullptr;
+    const bool readyForInput = ready == MainWindowReady::Exposed
+        ? QTest::qWaitForWindowExposed(window) : QTest::qWaitForWindowActive(window);
+    if (!readyForInput)
+        return nullptr;
+    return window;
+}
+
 struct TrackRenderingWindow {
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -44,14 +71,10 @@ struct TrackRenderingWindow {
 
     void open(Tracks &tracks, const QPointF &center)
     {
-        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                     {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-            window->showMaximized();
-        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                         {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                MainWindowReady::ActiveMaximized);
+        QVERIFY(window);
         map = window->findChild<MapView *>();
         QVERIFY(map);
         map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, center, 16);
@@ -134,12 +157,9 @@ void MapViewTest::rendersRaisedTrackAndRestoresFlatLine()
     QVERIFY(row >= 0);
     QVERIFY(tracks.setShown(row, true));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.1595, 56.926}, 16);
@@ -376,12 +396,9 @@ void MapViewTest::selectsSlopeWithTouch()
     QVERIFY(row >= 0);
     QVERIFY(tracks.setShown(row, true));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
@@ -964,14 +981,10 @@ void MapViewTest::trackAppearanceKeyboardFocusAndCancel()
     QVERIFY(row >= 0);
     const auto original = tracks.appearance(row);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
@@ -1098,14 +1111,10 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QVERIFY(row >= 0);
     tracks.setShown(row, true);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
@@ -1243,13 +1252,10 @@ void MapViewTest::batchTrackAppearanceKeyboardFocusAndCancel()
     const auto first = tracks.appearance(tracks.rowForFile("River.gpx"));
     const auto second = tracks.appearance(tracks.rowForFile("Trips/River.gpx"));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                          {"tracks", QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
@@ -1700,12 +1706,9 @@ void MapViewTest::colorsTracksBySpeedWithTouch()
     tracks.setShown(row, true);
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
@@ -1837,14 +1840,12 @@ void MapViewTest::sortsSavedTracksWithTouch()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 1200}, {QStringLiteral("height"), 900},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1200}, {QStringLiteral("height"), 900},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, riga, 16);
@@ -2184,13 +2185,11 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Trips")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -2407,12 +2406,11 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(tracks.setShownFiles({"Archive/River.gpx"}));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)},
-                                 {"placeBackup", QVariant::fromValue(&backup)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                          {"tracks", QVariant::fromValue(&tracks)},
+                                          {"placeBackup", QVariant::fromValue(&backup)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -2686,13 +2684,10 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips"));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                          {"tracks", QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -3207,12 +3202,10 @@ void MapViewTest::stagesTrackVisibilityWithTouch()
     QVERIFY(tracks.setShownFiles({"Coast.gpx"}));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
