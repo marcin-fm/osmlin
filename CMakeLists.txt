@@ -722,6 +722,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/FirstRunTests.cpp
         tests/mapview/editing/OsmNotesTests.cpp
         tests/mapview/editing/OsmPoiTests.cpp
+        tests/mapview/editing/OsmPoiConfirmationTests.cpp
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
