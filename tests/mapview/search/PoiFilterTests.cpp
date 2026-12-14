@@ -27,6 +27,31 @@
 
 using namespace MapViewTestSupport;
 
+void PoiFilterTest::preservesNamedPlaceIdentity()
+{
+    MapSearch::Result address{QStringLiteral("Station"), {}, {13, 51}, 0, true};
+    address.source = MapSearch::Result::Source::Address;
+    QVERIFY(address.sameSourcePlace(MapSearch::Result::Source::Address, {13, 51}, QStringLiteral("station")));
+    QVERIFY(!address.sameSourcePlace(MapSearch::Result::Source::Poi, {13, 51}, QStringLiteral("station")));
+    QVERIFY(!address.sameSourcePlace(MapSearch::Result::Source::Address, {14, 51}, QStringLiteral("station")));
+
+    auto poi = address;
+    poi.source = MapSearch::Result::Source::Poi;
+    poi.poiCategoryKey = QStringLiteral("transport");
+    poi.poiSubtypeKey = QStringLiteral("station");
+    poi.poiObjectId = 42;
+    const auto duplicate = [&](const QString &category, const QString &subtype, std::optional<quint64> id) {
+        return poi.sameSourcePlace(MapSearch::Result::Source::Poi, poi.location, poi.title, category, subtype, id);
+    };
+    QVERIFY(duplicate(QStringLiteral("transport"), QStringLiteral("platform"), 43));
+    QVERIFY(!duplicate(QStringLiteral("sustenance"), QStringLiteral("cafe"), 43));
+    QVERIFY(!duplicate(QStringLiteral("sustenance"), QStringLiteral("cafe"), 42));
+    QVERIFY(!duplicate(QStringLiteral("sustenance"), QStringLiteral("cafe"), std::nullopt));
+    QVERIFY(!duplicate(QStringLiteral("building"), QStringLiteral("historic_building"), 43));
+    QVERIFY(duplicate(QStringLiteral("building"), QStringLiteral("historic_building"), 42));
+    QVERIFY(duplicate({}, {}, std::nullopt));
+}
+
 void PoiFilterTest::storesCustomPoiFilters()
 {
     const QTemporaryDir directory;

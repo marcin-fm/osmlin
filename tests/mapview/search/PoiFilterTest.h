@@ -11,6 +11,7 @@ private slots:
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
     void resolvesLocalizedPoiPhrases();
+    void preservesNamedPlaceIdentity();
     void checksPoiCatalogVisibility();
     void searchesEnglishFallbackPoiTypeSuggestions();
 };

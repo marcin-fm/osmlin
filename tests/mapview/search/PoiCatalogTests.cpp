@@ -14,6 +14,14 @@
 void PoiFilterTest::resolvesLocalizedPoiPhrases()
 {
     const QLocale french(QLocale::French);
+    QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("en_US"))),
+             QStringLiteral("Tourist attraction"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("fr_CA"))),
+             QStringLiteral("Attraction touristique"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("pl_PL"))),
+             QStringLiteral("Tourist attraction"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("unknown_poi_type"), QLocale(QStringLiteral("fr_FR"))),
+             QStringLiteral("Unknown poi type"));
     // A missing entry in a supported locale falls back to the English resource.
     QVERIFY(poiTypePhrases(french).value(QStringLiteral("check_date")).toString().isEmpty());
     QCOMPARE(localizedPoiTypePhrases(QStringLiteral("check_date"), french), QStringLiteral("Check date"));
