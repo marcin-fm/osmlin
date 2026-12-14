@@ -3306,7 +3306,8 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
+    const auto tap = [touch](QQuickItem *control) {
+        auto *window = control->window();
         const auto position = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
@@ -3483,23 +3484,19 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     const auto restartedItem = [restartedWindow](const char *name) {
         return sceneItem(restartedWindow->contentItem(), QString::fromLatin1(name));
     };
-    const auto tapRestarted = [restartedWindow, touch](QQuickItem *control) {
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(restartedWindow, touch).press(0, position, restartedWindow);
-        QTest::touchEvent(restartedWindow, touch).release(0, position, restartedWindow);
-    };
     QTRY_VERIFY(restartedItem("dashboardPage"));
     waitForLayers(restartedWindow);
     QTRY_VERIFY(restartedItem("dashboardRunDiagnostics") && restartedItem("dashboardRunDiagnostics")->isVisible());
-    tapRestarted(restartedItem("dashboardRunDiagnostics"));
+    tap(restartedItem("dashboardRunDiagnostics"));
     auto *diagnostics = restartedWindow->findChild<QObject *>(QStringLiteral("dashboardRunDiagnosticsDialog"));
     QVERIFY(diagnostics);
     QTRY_VERIFY(diagnostics->property("opened").toBool());
+    const auto started = QLocale().toString(previousStart.toLocalTime(), QLocale::ShortFormat);
     QTRY_VERIFY(restartedItem("dashboardRunDiagnosticsText"));
-    QVERIFY(restartedItem("dashboardRunDiagnosticsText")->property("text").toString().contains(QStringLiteral("2026")));
+    QVERIFY(restartedItem("dashboardRunDiagnosticsText")->property("text").toString().contains(started));
     QVERIFY(QMetaObject::invokeMethod(diagnostics, "close"));
     QTRY_VERIFY(!diagnostics->property("visible").toBool());
-    tapRestarted(restartedItem("dismissDashboardRunNotice"));
+    tap(restartedItem("dismissDashboardRunNotice"));
     QTRY_VERIFY(!restartedItem("dashboardRunDiagnostics") || !restartedItem("dashboardRunDiagnostics")->isVisible());
 
     QSettings menuSettings(directory.filePath(QStringLiteral("menu.ini")), QSettings::IniFormat);
