@@ -277,6 +277,7 @@ set(osmlin_qml_files
     qml/places/AddFavoriteDialog.qml
     qml/places/FavoritesPage.qml
     qml/places/MapMarkersPage.qml
+    qml/places/MarkerWidgetPanel.qml
     qml/places/MyPlacesPage.qml
     qml/places/ParkingDialog.qml
     qml/places/PlaceLibraryEmptyState.qml

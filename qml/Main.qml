@@ -4167,48 +4167,19 @@ Kirigami.ApplicationWindow {
                 && (root.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
         }
 
-        ColumnLayout {
+        MarkerWidgetPanel {
             id: markerWidgets
             anchors.top: coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
-            readonly property var entries: root.markers?.sideMarkers ?? []
-            readonly property var widgets: root.profiles?.widgets.filter(widget => widget.enabled && widget.panel === "markers") ?? []
-            property double now: Date.now()
-            Timer {
-                interval: 1000
-                running: markerWidgets.visible
-                repeat: true
-                onTriggered: markerWidgets.now = Date.now()
-            }
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
-                && entries.length > 0 && widgets.length > 0
-            Repeater {
-                model: markerWidgets.widgets
-                delegate: QQC.Button {
-                    required property var modelData
-                    readonly property int markerIndex: modelData.id === "side_marker_1" ? 0 : 1
-                    readonly property var marker: markerWidgets.entries[markerIndex]
-                    readonly property var coordinate: root.location?.coordinate
-                    readonly property point origin: coordinate?.isValid
-                        ? Qt.point(coordinate.longitude, coordinate.latitude) : map.center
-                    readonly property real averageSpeed: {
-                        const fix = root.location?.coordinate
-                        return root.location?.averageSpeed(markerWidgets.now) ?? NaN
-                    }
-                    objectName: "mapWidget-" + modelData.id
-                    Layout.alignment: Qt.AlignRight
-                    visible: !!marker
-                    text: !marker ? "" : modelData.markerMode === "eta" ? qsTr("ETA · %1").arg((coordinate?.isValid ? root.markers.sideMarkerEta(markerIndex, origin, averageSpeed, markerWidgets.now) : "") || "—")
-                        : qsTr("%1 · %2").arg(marker.name).arg(root.markers.sideMarkerDistance(markerIndex, origin, root.profiles.distanceUnit))
-                    onClicked: {
-                        if (modelData.markerClick === "location")
-                            map.showLinkedPlace(marker.location, 15)
-                        else
-                            root.profiles.setMarkerWidgetOption(modelData.id, "mode", modelData.markerMode === "distance" ? "eta" : "distance")
-                    }
-                }
-            }
+            mapView: map
+            markers: root.markers
+            profiles: root.profiles
+            location: root.location
+            blocked: placePanel.visible || root.measuring
+            onLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
+            onModeToggleRequested: (widgetId, currentMode) =>
+                root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")
         }
 
         SolarWidgetPanel {
