@@ -38,10 +38,8 @@ void MapViewTest::opensArabicDrawerSearchWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    loadPhoneProfilesWindow(engine, profiles);
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer && !drawer->property("isMenu").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
@@ -86,10 +84,8 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    loadPhoneProfilesWindow(engine, profiles);
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer && !drawer->property("isMenu").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
@@ -139,10 +135,8 @@ void MapViewTest::opensDashboardFromDrawerWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    loadPhoneProfilesWindow(engine, profiles);
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
     auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
     QVERIFY(dashboard);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));

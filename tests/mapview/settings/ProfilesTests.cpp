@@ -60,10 +60,8 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    loadPhoneProfilesWindow(engine, profiles);
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer && !drawer->property("isMenu").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
@@ -531,10 +529,8 @@ void MapViewTest::changesAccessibilitySpeechRateWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("speech-rate.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    loadPhoneProfilesWindow(engine, profiles);
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto item = [window](const char *name) {
@@ -1417,10 +1413,8 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
     profiles.setAltitudeUnit(altitude ? UnitFormatter::Meters : UnitFormatter::Feet);
     QQmlApplicationEngine engine;
-    loadPhoneProfilesWindow(engine, profiles);
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto item = [window](const char *name) {
