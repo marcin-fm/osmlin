@@ -832,6 +832,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackFilterTests.cpp
         tests/mapview/tracks/TrackLibraryTests.cpp
+        tests/mapview/tracks/TrackActivityTests.cpp
         tests/mapview/tracks/TrackRecordingTests.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.h
