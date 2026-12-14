@@ -420,13 +420,22 @@ void MediaNotesTest::placeActionsTouchCancel()
     QVERIFY(panel->setProperty("opened", false));
     QTRY_VERIFY(!panel->property("opened").toBool());
     QTest::qWait(800);
+    QVERIFY(!drag->property("active").toBool());
+    QVERIFY(!map->property("mapGestureBegun").toBool());
     const auto fresh = map->center();
     QTest::touchEvent(window, touch).press(0, origin, window);
+    const auto pressed = map->center();
     for (int step = 1; step <= 8; ++step) {
         QTest::qWait(30);
         QTest::touchEvent(window, touch).move(0, origin + QPoint(0, step * 20), window);
     }
+    const bool dragging = drag->property("active").toBool() && map->property("mapGestureBegun").toBool();
+    const auto dragged = map->center();
     QTest::touchEvent(window, touch).release(0, origin + QPoint(0, 160), window);
+    QCOMPARE(pressed, fresh);
+    QVERIFY(dragging);
+    QVERIFY(dragged != fresh);
+    QTRY_VERIFY(!drag->property("active").toBool() && !map->property("mapGestureBegun").toBool());
     QTRY_VERIFY(map->center() != fresh);
 }
 
