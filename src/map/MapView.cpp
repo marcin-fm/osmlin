@@ -752,10 +752,7 @@ private:
 
     void updateWaypointPins(bool visible)
     {
-        if (m_waypointPins) {
-            m_renderer->removeSymbolsProvider(m_waypointPins);
-            m_waypointPins.reset();
-        }
+        removeSymbolsProvider(m_waypointPins);
         if (!visible)
             return;
 
@@ -1198,14 +1195,8 @@ private:
     void updateTracks(int zoom)
     {
         m_trackZoom = zoom;
-        if (m_trackLines) {
-            m_renderer->removeSymbolsProvider(m_trackLines);
-            m_trackLines.reset();
-        }
-        if (m_trackEndpoints) {
-            m_renderer->removeSymbolsProvider(m_trackEndpoints);
-            m_trackEndpoints.reset();
-        }
+        removeSymbolsProvider(m_trackLines);
+        removeSymbolsProvider(m_trackEndpoints);
         if (m_tracks.isEmpty())
             return;
         const bool raised = std::any_of(m_tracks.cbegin(), m_tracks.cend(), [](const Tracks::Segment &segment) {
