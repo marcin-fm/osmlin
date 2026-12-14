@@ -1006,14 +1006,12 @@ void MapViewTest::findsPoisAlongRoute()
 
 void MapViewTest::opensGeoLinksOnPhone()
 {
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    SearchMapWindow phone;
+    phone.initialize({});
+    if (QTest::currentTestFailed()) return;
+    auto *window = phone.window;
+    auto *map = phone.map;
+    QVERIFY(QTest::qWaitForWindowActive(window));
     const QPointF location(24.159547, 56.92607);
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     map->restoreMaps({fixture}, location + QPointF(0.01, 0), 16);
@@ -1133,14 +1131,12 @@ void MapViewTest::waitsForLinkedRouteStart()
 
 void MapViewTest::opensNavigationLinkOnPhone()
 {
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    SearchMapWindow phone;
+    phone.initialize({});
+    if (QTest::currentTestFailed()) return;
+    auto *window = phone.window;
+    auto *map = phone.map;
+    QVERIFY(QTest::qWaitForWindowActive(window));
     map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
     QVERIFY(map->mapsLoading());
     const QUrl url(QStringLiteral("https://osmand.net/map/navigate?start=56.92607,24.159547"
