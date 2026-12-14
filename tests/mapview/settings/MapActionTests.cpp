@@ -317,15 +317,23 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     ui.setup();
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(ui.item("quickActionsButton") && ui.item("quickActionsButton")->isVisible());
-    ui.tap(ui.item("quickActionsButton"));
-    QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
-    ui.tap(ui.item("quickActionRun-mapstyle.change"));
+    const auto runStyleAction = [&] {
+        if (!QTest::qWaitFor([&] { return ui.item("quickActionsButton") && ui.item("quickActionsButton")->isVisible(); }))
+            return false;
+        ui.tap(ui.item("quickActionsButton"));
+        if (!QTest::qWaitFor([&] { return ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible(); }))
+            return false;
+        auto *action = ui.item("quickActionRun-mapstyle.change");
+        QSignalSpy clicked(action, SIGNAL(clicked()));
+        if (!clicked.isValid())
+            return false;
+        ui.tap(action);
+        return clicked.count() == 1;
+    };
+    QVERIFY(runStyleAction());
     QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
-    ui.tap(ui.item("quickActionsButton"));
-    QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
-    ui.tap(ui.item("quickActionRun-mapstyle.change"));
+    QVERIFY(runStyleAction());
     QTRY_VERIFY(ui.item("mapQuickActionChoose-default") && ui.item("mapQuickActionChoose-default")->isVisible());
     auto *chooser = ui.window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
     QVERIFY(chooser);
@@ -346,28 +354,22 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
         QCOMPARE(clicked.count(), 1);
     };
     tapChoice(defaultChoice);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(!chooser->property("visible").toBool());
     QTRY_VERIFY2_WITH_TIMEOUT(ui.map->mapStyle() == QStringLiteral("default"), qPrintable(ui.map->mapStyleError()), 5000);
     // Cycling skips a disabled plugin style while retaining the configured choice.
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
     const QStringList cycleStyles{"nautical", "topo"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", cycleStyles);
-    ui.tap(ui.item("quickActionsButton"));
-    QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
-    ui.tap(ui.item("quickActionRun-mapstyle.change"));
+    QVERIFY(runStyleAction());
     QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), cycleStyles);
     QVERIFY(ui.map->setMapAppearance(QStringLiteral("default"), ui.map->mapMagnifier(), ui.map->mapTextScale()));
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
-    const auto runStyleAction = [&] {
-        ui.tap(ui.item("quickActionsButton"));
-        QTRY_VERIFY(ui.item("quickActionRun-mapstyle.change") && ui.item("quickActionRun-mapstyle.change")->isVisible());
-        ui.tap(ui.item("quickActionRun-mapstyle.change"));
-    };
     const QStringList unavailableStyles{"removed-custom-style", "nautical"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
-    runStyleAction();
+    QVERIFY(runStyleAction());
     QTest::qWait(300);
     QVERIFY(!chooser->property("visible").toBool());
     QCOMPARE(ui.map->mapStyle(), QStringLiteral("default"));
@@ -375,27 +377,29 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
 
     const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
-    runStyleAction();
+    QVERIFY(runStyleAction());
     QTRY_VERIFY(chooser->property("opened").toBool());
     QVERIFY(!ui.item("mapQuickActionChoose-removed-custom-style"));
     QVERIFY(!ui.item("mapQuickActionChoose-nautical"));
     QTRY_VERIFY(ui.item("mapQuickActionChoose-topo") && ui.item("mapQuickActionChoose-topo")->isVisible());
     saveScreenshot(ui.window, QStringLiteral("phone-quick-style-nautical-disabled.png"));
     tapChoice(ui.item("mapQuickActionChoose-topo"));
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(!chooser->property("visible").toBool());
     QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
 
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
     QVERIFY(ui.plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), true));
-    runStyleAction();
+    QVERIFY(runStyleAction());
     QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("nautical"));
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
-    runStyleAction();
+    QVERIFY(runStyleAction());
     QTRY_VERIFY(chooser->property("opened").toBool());
     QTRY_VERIFY(ui.item("mapQuickActionChoose-nautical") && ui.item("mapQuickActionChoose-nautical")->isVisible());
     QTRY_VERIFY(ui.item("mapQuickActionChoose-topo") && ui.item("mapQuickActionChoose-topo")->isVisible());
     saveScreenshot(ui.window, QStringLiteral("phone-quick-style-nautical-enabled.png"));
     tapChoice(ui.item("mapQuickActionChoose-nautical"));
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(!chooser->property("visible").toBool());
 
     // The chosen value can outlive the menu snapshot when a plugin is disabled.
@@ -406,7 +410,7 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
         Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QStringLiteral("nautical"))));
     QCOMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
-    runStyleAction();
+    QVERIFY(runStyleAction());
     QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), savedStyles);
     ui.settings.sync();
@@ -416,13 +420,33 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     QSettings reopenedStyles(copiedSettings, QSettings::IniFormat);
     ApplicationProfiles restoredStyles(reopenedStyles);
     QCOMPARE(restoredStyles.mapQuickActionChoices("mapstyle.change"), savedStyles);
+    // Unlike Nautical, a saved Skimap remains eligible after its plugin is disabled.
+    const QStringList skiStyles{"nautical", "skimap", "topo"};
+    QVERIFY(ui.plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", skiStyles);
+    QVERIFY(ui.plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    QVERIFY(runStyleAction());
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    QVERIFY(!ui.item("mapQuickActionChoose-nautical"));
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-skimap") && ui.item("mapQuickActionChoose-skimap")->isVisible());
+    tapChoice(ui.item("mapQuickActionChoose-skimap"));
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("skimap"));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), skiStyles);
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    QVERIFY(ui.map->setMapAppearance(QStringLiteral("topo"), ui.map->mapMagnifier(), ui.map->mapTextScale()));
+    QVERIFY(runStyleAction());
+    QTRY_COMPARE(ui.map->mapStyle(), QStringLiteral("skimap"));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), skiStyles);
     ui.profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
     // A removed custom style must not prevent choosing the remaining valid styles.
     const QStringList mixedStyles{"removed-custom-style", "default", "topo"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", mixedStyles);
-    runStyleAction();
+    QVERIFY(runStyleAction());
     QTRY_VERIFY(chooser->property("opened").toBool());
     QVERIFY(!ui.item("mapQuickActionChoose-removed-custom-style"));
     QTRY_VERIFY(ui.item("mapQuickActionChoose-default") && ui.item("mapQuickActionChoose-default")->isVisible());
@@ -430,6 +454,7 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(ui.item("mapQuickActionChoose-default")))));
     saveScreenshot(ui.window, QStringLiteral("phone-quick-style-mixed.png"));
     tapChoice(ui.item("mapQuickActionChoose-default"));
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(!chooser->property("visible").toBool());
     QTRY_VERIFY2_WITH_TIMEOUT(ui.map->mapStyle() == QStringLiteral("default"), qPrintable(ui.map->mapStyleError()), 5000);
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), mixedStyles);
