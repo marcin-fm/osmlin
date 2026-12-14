@@ -846,33 +846,33 @@ void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
     QVERIFY(QFile::rename(path, originalPath));
     QVERIFY(QDir().mkdir(path));
     tap("cloudAutoSync");
+    QTRY_VERIFY(backup.preferenceError().contains(QStringLiteral("automatic cloud backup")));
     QVERIFY(!backup.autoSync());
     QTRY_VERIFY(!item("cloudAutoSync")->property("checked").toBool());
     QTRY_VERIFY(item("cloudPreferenceError")->isVisible());
-    QVERIFY(backup.preferenceError().contains(QStringLiteral("automatic cloud backup")));
     tap("cloudCategoryNAVIGATION_HISTORY");
+    QTRY_VERIFY(backup.preferenceError().contains(QStringLiteral("category")));
     QVERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(!item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
-    QVERIFY(backup.preferenceError().contains(QStringLiteral("category")));
     QTest::qWait(250); // Allow the inline message to finish opening.
     saveScreenshot(window, QStringLiteral("phone-cloud-preference-write-error.png"));
 
     QVERIFY(QDir().rmdir(path));
     QVERIFY(QFile::rename(originalPath, path));
     tap("cloudCategoryNAVIGATION_HISTORY");
-    QVERIFY(backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
+    QTRY_VERIFY(backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(backup.preferenceError().isEmpty());
     tap("cloudAutoSync");
-    QVERIFY(backup.autoSync());
+    QTRY_VERIFY(backup.autoSync());
 
     QVERIFY(QFile::rename(path, originalPath));
     QVERIFY(QDir().mkdir(path));
     tap("cloudAutoSync");
-    QVERIFY(!backup.autoSync());
+    QTRY_VERIFY(!backup.autoSync());
     QTRY_VERIFY(!item("cloudAutoSync")->property("checked").toBool());
     QVERIFY(!backup.preferenceError().isEmpty());
     tap("cloudCategoryNAVIGATION_HISTORY");
-    QVERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
+    QTRY_VERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(!item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
     QCOMPARE(server.requests.size(), 2);
 }
@@ -1609,13 +1609,13 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_VERIFY(!emptyInventory->isVisible());
     tap("cloudAutoSync");
-    QVERIFY(backup.autoSync());
+    QTRY_VERIFY(backup.autoSync());
     tap("cloudCategoryGPX");
-    QVERIFY(backup.syncCategoryEnabled("GPX"));
+    QTRY_VERIFY(backup.syncCategoryEnabled("GPX"));
     tap("cloudCategoryGPX");
-    QVERIFY(!backup.syncCategoryEnabled("GPX"));
+    QTRY_VERIFY(!backup.syncCategoryEnabled("GPX"));
     tap("cloudAutoSync");
-    QVERIFY(!backup.autoSync());
+    QTRY_VERIFY(!backup.autoSync());
     QTRY_VERIFY(item("cloudLastManualRestoreTime") && !item("cloudLastManualRestoreTime")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-cloud-inventory.png"));
     if (!qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH")) {
@@ -1653,11 +1653,11 @@ void MapViewTest::opensCloudInventoryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-cloud-restore.png"));
     tap("uploadCloudGpx");
     tap("confirmCloudUpload");
+    QTRY_COMPARE(server.requests.size(), 10);
     QTRY_VERIFY(!backup.busy());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
     QTRY_VERIFY(item("cloudLastManualUploadTime") && item("cloudLastManualUploadTime")->isVisible());
     QVERIFY(item("cloudLastManualUploadTime")->property("text").toString().startsWith(QStringLiteral("Last completed manual item backup:")));
-    QCOMPARE(server.requests.size(), 10);
     QCOMPARE(uploadedData(server.requests.at(7), "Trips/River.gpx"), waypointGroupGpx);
     QCOMPARE(QJsonDocument::fromJson(uploadedData(server.requests.at(8), "Trips/River.gpx.info"))
                  .object().value("color").toString(), QStringLiteral("#ff123456"));
