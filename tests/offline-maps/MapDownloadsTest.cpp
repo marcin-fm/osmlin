@@ -137,12 +137,6 @@ void MapDownloadsTest::managesWeatherCatalog()
     const auto xml = QByteArray("<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\" timestamp=\"1800000000000\"/></osmand_regions>");
     QVERIFY(writeFile(catalog, archiveBytes("index.xml", xml, true)));
     QVERIFY(writeFile(source, archiveBytes("Weather_Test_country.tifsqlite", data, false)));
-    const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
-    QCOMPARE(parsed.entries.size(), 1);
-    QCOMPARE(parsed.entries.first().fileName, QStringLiteral("Test_country.tifsqlite"));
-    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")),
-                                               parsed.entries.first())).queryItemValue(QStringLiteral("weather")),
-             QStringLiteral("yes"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     {
         MapDownloads downloads(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
@@ -191,9 +185,6 @@ void MapDownloadsTest::managesGpxCatalog()
     QVERIFY(writeFile(catalog, archiveBytes("index.xml", xml, true)));
     const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
     QCOMPARE(parsed.entries.size(), 1);
-    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")),
-                                               parsed.entries.first())).queryItemValue(QStringLiteral("gpx")),
-             QStringLiteral("yes"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
     downloads.setSettings(settings);
@@ -1871,9 +1862,6 @@ void MapDownloadsTest::managesTravelResources()
     const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml",
         "<osmand_regions><travel type=\"travel\" name=\"World_2.travel.obf.zip\"/></osmand_regions>", true));
     QCOMPARE(parsed.entries.size(), 1);
-    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")),
-                                               parsed.entries.first())).queryItemValue(QStringLiteral("wikivoyage")),
-             QStringLiteral("yes"));
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));

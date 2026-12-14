@@ -25,6 +25,8 @@ private slots:
     void parsesOrdinaryMapEntries();
     void readsNestedAndDeprecatedEntries();
     void parsesSpecializedMaps();
+    void resourceDownloadQuery_data();
+    void resourceDownloadQuery();
     void fileType_data();
     void fileType();
     void selectsLiveSeries();
@@ -117,6 +119,39 @@ void MapCatalogReaderTest::parsesSpecializedMaps()
     QCOMPARE(contourNames, (QStringList{QStringLiteral("Monaco_europe.srtmf.obf"),
                                         QStringLiteral("Monaco_europe.srtm.obf")}));
 
+}
+
+void MapCatalogReaderTest::resourceDownloadQuery_data()
+{
+    QTest::addColumn<QByteArray>("xml");
+    QTest::addColumn<QString>("fileName");
+    QTest::addColumn<QString>("queryKey");
+
+    QTest::newRow("weather")
+        << QByteArray("<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\" timestamp=\"1800000000000\"/></osmand_regions>")
+        << QStringLiteral("Test_country.tifsqlite") << QStringLiteral("weather");
+    QTest::newRow("gpx")
+        << QByteArray("<osmand_regions><region type=\"gpx\" name=\"test.gpx\" timestamp=\"1800000000000\"/></osmand_regions>")
+        << QStringLiteral("test.gpx") << QStringLiteral("gpx");
+    QTest::newRow("travel")
+        << QByteArray("<osmand_regions><travel type=\"travel\" name=\"World_2.travel.obf.zip\"/></osmand_regions>")
+        << QStringLiteral("World.travel.obf") << QStringLiteral("wikivoyage");
+}
+
+void MapCatalogReaderTest::resourceDownloadQuery()
+{
+    QFETCH(QByteArray, xml);
+    QFETCH(QString, fileName);
+    QFETCH(QString, queryKey);
+
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 1);
+    const auto &entry = index.entries.first();
+    QCOMPARE(entry.fileName, fileName);
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
+                 .queryItemValue(queryKey),
+             QStringLiteral("yes"));
 }
 
 void MapCatalogReaderTest::fileType_data()
