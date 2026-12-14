@@ -1,0 +1,146 @@
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "settings/ApplicationProfiles.h"
+
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::selectsDisplayLanguageWithTouch()
+{
+    QSettings settings;
+    const auto localeKey = QStringLiteral("localization/preferredLocale");
+    const auto originalLocale = settings.value(localeKey).toString();
+    const auto nextLocale = originalLocale == QStringLiteral("ar") ? QStringLiteral("de") : QStringLiteral("ar");
+    QQmlApplicationEngine engine;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(profileSettings);
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 310},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(drawer && dialog);
+    QVERIFY(dialog->property("compactLayout").toBool());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    const auto tap = [&](QQuickItem *control) {
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        const auto point = sceneCenter(control);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto reveal = [&](QQuickItem *scroll, QQuickItem *row, qreal x) {
+        QVERIFY(scroll && row);
+        const auto rowInView = [&] {
+            return scroll->contains(row->mapToItem(scroll, row->boundingRect().center()));
+        };
+        const auto start = scroll->mapToScene({x, scroll->height() * 0.8}).toPoint();
+        const auto end = scroll->mapToScene({x, scroll->height() * 0.2}).toPoint();
+        auto gesture = QTest::touchEvent(window, touch, false);
+        for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+            gesture.press(0, start, window).commit();
+            for (int step = 1; step <= 6; ++step) {
+                QTest::qWait(16);
+                gesture.move(0, start + (end - start) * step / 6, window).commit();
+            }
+            gesture.release(0, end, window).commit();
+            QTRY_VERIFY(!scroll->property("moving").toBool());
+        }
+        QVERIFY2(rowInView(), qPrintable(QStringLiteral("%1: contentY %2, contentHeight %3, height %4, interactive %5")
+                                             .arg(scroll->objectName())
+                                             .arg(scroll->property("contentY").toReal())
+                                             .arg(scroll->property("contentHeight").toReal())
+                                             .arg(scroll->height())
+                                             .arg(scroll->property("interactive").toBool())));
+    };
+    const auto openDialog = [&] {
+        tap(item(QStringLiteral("compactMapMenu")));
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        auto *row = item(QStringLiteral("compactDrawerAction-displayLanguageAction"));
+        QVERIFY(row);
+        auto *scroll = row->parentItem();
+        while (scroll && !scroll->property("contentY").isValid())
+            scroll = scroll->parentItem();
+        QVERIFY(scroll);
+        reveal(scroll, row, scroll->width() * 0.6);
+        QVERIFY(!QTest::currentTestFailed());
+        tap(row);
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!drawer->property("visible").toBool());
+    };
+    const auto footerButton = [dialog](const QString &label) -> QQuickItem * {
+        auto *footer = dialog->property("footer").value<QQuickItem *>();
+        if (!footer)
+            return nullptr;
+        for (auto *button : footer->findChildren<QQuickItem *>()) {
+            if (button->property("text").toString().remove(QLatin1Char('&')) == label)
+                return button;
+        }
+        return nullptr;
+    };
+    QSignalSpy confirmed(dialog, SIGNAL(localeConfirmed(QString)));
+    QVERIFY(confirmed.isValid());
+    const auto choiceName = QStringLiteral("displayLanguageRadio-") + nextLocale;
+    const auto selectChoice = [&](bool firstOpening, bool capture) {
+        openDialog();
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_COMPARE(dialog->property("selectedLocale").toString(), originalLocale);
+        QTRY_VERIFY(item(choiceName) && item(choiceName)->isVisible());
+        auto *options = item(QStringLiteral("displayLanguageOptions"));
+        QVERIFY(options);
+        auto *content = dialog->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        QTRY_VERIFY(options->height() > 0 && options->property("contentHeight").toReal() > options->height()
+                    && content->boundingRect().contains(options->mapRectToItem(content, options->boundingRect())));
+        if (capture)
+            saveScreenshot(window, QStringLiteral("phone-display-language-initial.png"));
+        const auto initialScroll = options->property("contentY").toReal();
+        auto *choice = item(choiceName);
+        QVERIFY(choice);
+        const bool needsScroll = !options->contains(choice->mapToItem(options, choice->boundingRect().center()));
+        reveal(options, choice, 4);
+        QVERIFY(!QTest::currentTestFailed());
+        if (capture)
+            saveScreenshot(window, QStringLiteral("phone-display-language-scrolled.png"));
+        if (firstOpening || needsScroll)
+            QVERIFY(options->property("contentY").toReal() > initialScroll);
+        choice = item(choiceName);
+        QVERIFY(choice);
+        QSignalSpy clicked(choice, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
+        tap(choice);
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_COMPARE(clicked.size(), 1);
+        QTRY_COMPARE(dialog->property("selectedLocale").toString(), nextLocale);
+    };
+    selectChoice(true, true);
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(dialog->property("preferredLocale").toString(), originalLocale);
+    saveScreenshot(window, QStringLiteral("phone-display-language-staged.png"));
+    tap(footerButton(QStringLiteral("Cancel")));
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(confirmed.size(), 0);
+
+    selectChoice(false, false);
+    QVERIFY(!QTest::currentTestFailed());
+    tap(footerButton(QStringLiteral("Apply")));
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(confirmed.size(), 1);
+    QCOMPARE(confirmed.first().first().toString(), nextLocale);
+    QTRY_COMPARE(settings.value(localeKey).toString(), nextLocale);
+}
