@@ -127,6 +127,14 @@ QByteArray uploadedData(const CloudServer::Request &request, const QByteArray &f
     inflateEnd(&stream);
     return complete ? plain.left(size) : QByteArray{};
 }
+
+void prepareCloudFavoriteAutoSync(CloudBackup &cloud, const QString &email)
+{
+    cloud.begin(email, true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+}
 }
 
 void MapViewTest::revokesCloudConflictConsentOnDisable_data()
@@ -1814,10 +1822,8 @@ void MapViewTest::reviewsCloudConflictWithTouch()
     auto *action = window->findChild<QObject *>("cloudBackupAction");
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
-    backup.begin("sync@example.org", true);
-    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
-    backup.setSyncCategoryEnabled("FAVOURITES", true);
-    backup.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(backup, "sync@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     backup.syncNow();
     QTRY_VERIFY(!backup.busy() && !backup.conflict().isEmpty());
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
@@ -1868,10 +1874,8 @@ void MapViewTest::reviewsCloudFavoriteChoiceWithTouch()
     auto *action = window->findChild<QObject *>("cloudBackupAction");
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
-    backup.begin("personal@example.org", true);
-    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
-    backup.setSyncCategoryEnabled("FAVOURITES", true);
-    backup.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(backup, "personal@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     backup.syncNow();
     QTRY_VERIFY(!backup.busy() && !backup.conflict().isEmpty());
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
@@ -1914,10 +1918,8 @@ void MapViewTest::resolvesPersonalCloudConflict()
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
-    cloud.begin("personal@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "personal@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
     cloud.resolveConflictWithCloud();
@@ -1991,10 +1993,8 @@ void MapViewTest::persistsCloudConflictPauseBeforeRestore()
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
-    cloud.begin("pause@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "pause@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
     settings.sync();
@@ -2612,10 +2612,8 @@ void MapViewTest::clearsCloudRetryConsentOnSignOut()
         {"200 OK", empty}
     };
     cloud.setLocalBackup(local);
-    cloud.begin("sync@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "sync@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(!cloud.error().isEmpty());
@@ -2667,10 +2665,8 @@ void MapViewTest::retainsCloudUploadJournalAfterSettingsFailure()
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
-    cloud.begin("test@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 5);
@@ -2711,10 +2707,8 @@ void MapViewTest::retriesPendingCloudUploadMatchingBaseline()
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
-    cloud.begin("test@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
@@ -2768,10 +2762,8 @@ void MapViewTest::reviewsReplacedFavoriteGroupBeforeRetry()
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     const QString email = QStringLiteral("sync@example.org");
-    cloud.begin(email, true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, email);
+    QVERIFY(!QTest::currentTestFailed());
 
     const auto digest = [](const QString &text) {
         return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
@@ -2829,10 +2821,8 @@ void MapViewTest::retriesOnlyReviewedCloudUpload()
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     const QString email = QStringLiteral("sync@example.org");
-    cloud.begin(email, true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, email);
+    QVERIFY(!QTest::currentTestFailed());
 
     const auto digest = [](const QString &text) {
         return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
@@ -2906,11 +2896,8 @@ void MapViewTest::retainsCloudUploadJournalAfterTruncatedReply()
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
-    cloud.begin("test@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 4);
@@ -2946,10 +2933,8 @@ void MapViewTest::retainsCloudUploadJournalAfterMalformedError()
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
-    cloud.begin("test@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 4);
