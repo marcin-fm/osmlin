@@ -190,6 +190,7 @@ set(osmlin_shared_sources
     src/tracks/RouteInfoSegments.cpp src/tracks/RouteInfoSegments.h
     src/tracks/Tracks.cpp
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
+    src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
     src/tracks/Tracks.h
     src/tracks/KmlImport.cpp
@@ -811,6 +812,13 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-recovery-gui tracks)
     add_map_gui_suite(plugin-filter-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)
+
+    add_executable(osmlin-track-intervals-test
+        tests/tracks/TrackIntervalsTest.cpp src/tracks/analysis/TrackIntervals.cpp)
+    target_include_directories(osmlin-track-intervals-test PRIVATE src)
+    target_link_libraries(osmlin-track-intervals-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME track-intervals COMMAND osmlin-track-intervals-test)
+    set_tests_properties(track-intervals PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-map-catalog-reader-test tests/offline-maps/MapCatalogReaderTest.cpp)
     target_include_directories(osmlin-map-catalog-reader-test PRIVATE src tests)
