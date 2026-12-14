@@ -290,11 +290,6 @@ private slots:
     void addsFavoriteWithTouch();
     void favoriteGroupDesktopKeyboard();
     void favoriteGroupActionsKeyboard();
-    void storesMapMarkers();
-    void markerSideWidgetBackend();
-    void markerSideWidgetTouch();
-    void sortsActiveMapMarkers();
-    void sortsMapMarkersWithTouch();
     void sortsSavedTracks();
     void speedGradientPersistence();
     void batchTrackSettingsSignal();
@@ -348,14 +343,6 @@ private slots:
     void refreshesDownloadedTrack();
     void protectsLinkedDownloadedTrackWithTouch();
     void stagesTrackVisibilityWithTouch();
-    void savesActiveMarkersAsGpx();
-    void savesMarkerTrackWithTouch();
-    void plansMarkerRouteWithTouch();
-    void synchronizesFavoriteMarkers();
-    void enablesFavoriteMarkersWithTouch();
-    void synchronizesTrackWaypointMarkers();
-    void selectsTrackWaypointCategoriesWithTouch();
-    void managesMapMarkersWithTouch();
     void showsImportedTrack();
     void analyzesTrackSections();
     void joinsSinglePointTrackSegments();

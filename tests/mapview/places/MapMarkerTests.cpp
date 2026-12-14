@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
+#include "MapMarkerTest.h"
 
-#include "MapViewTest.h"
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
 #include "location/MapLocation.h"
@@ -17,6 +17,7 @@
 #include <QDateTime>
 #include <QLocale>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -29,7 +30,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::markerSideWidgetBackend()
+void MapMarkerTest::markerSideWidgetBackend()
 {
     const QTemporaryDir directory;
     QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
@@ -77,8 +78,7 @@ void MapViewTest::markerSideWidgetBackend()
     profiles.setActive("default");
     QCOMPARE(option(), QStringLiteral("location"));
 }
-
-void MapViewTest::markerSideWidgetTouch()
+void MapMarkerTest::markerSideWidgetTouch()
 {
     const QTemporaryDir directory;
     QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
@@ -114,8 +114,7 @@ void MapViewTest::markerSideWidgetTouch()
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.16, 56.93)).length() < 0.00001);
     saveScreenshot(window, QStringLiteral("phone-marker-widget.png"));
 }
-
-void MapViewTest::storesMapMarkers()
+void MapMarkerTest::storesMapMarkers()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -195,8 +194,7 @@ void MapViewTest::storesMapMarkers()
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), QByteArray("{invalid"));
 }
-
-void MapViewTest::sortsActiveMapMarkers()
+void MapMarkerTest::sortsActiveMapMarkers()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -243,8 +241,7 @@ void MapViewTest::sortsActiveMapMarkers()
     QVERIFY(!markers.error().isEmpty());
     QCOMPARE(names(), (QStringList{"Legacy", "Zulu", "alpha"} + history));
 }
-
-void MapViewTest::sortsMapMarkersWithTouch()
+void MapMarkerTest::sortsMapMarkersWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -277,8 +274,7 @@ void MapViewTest::sortsMapMarkersWithTouch()
     QTRY_COMPARE(markers.activeMarkers().first().name, QStringLiteral("alpha"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
 }
-
-void MapViewTest::savesActiveMarkersAsGpx()
+void MapMarkerTest::savesActiveMarkersAsGpx()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -322,8 +318,7 @@ void MapViewTest::savesActiveMarkersAsGpx()
     QVERIFY(!unavailable.error().isEmpty());
     QCOMPARE(notWritable.activeMarkers().size(), 1);
 }
-
-void MapViewTest::savesMarkerTrackWithTouch()
+void MapMarkerTest::savesMarkerTrackWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -371,8 +366,7 @@ void MapViewTest::savesMarkerTrackWithTouch()
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-saved-marker-track.png"));
 }
-
-void MapViewTest::plansMarkerRouteWithTouch()
+void MapMarkerTest::plansMarkerRouteWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -491,8 +485,7 @@ void MapViewTest::plansMarkerRouteWithTouch()
     QVERIFY(QLineF(planner->points().first(), start).length() < 0.001);
     QVERIFY(QLineF(planner->points().last(), start).length() < 0.001);
 }
-
-void MapViewTest::synchronizesFavoriteMarkers()
+void MapMarkerTest::synchronizesFavoriteMarkers()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -796,8 +789,7 @@ void MapViewTest::synchronizesFavoriteMarkers()
     MapMarkers reopenedRestore(recoveryMarkersPath, &recoveryFavorites);
     QCOMPARE(reopenedRestore.activeMarkers().first().id, recoveryMarker.id);
 }
-
-void MapViewTest::enablesFavoriteMarkersWithTouch()
+void MapMarkerTest::enablesFavoriteMarkersWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -904,8 +896,7 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QVERIFY(!favorites.markerPoints(QStringLiteral("Walks")).first().passed);
 }
-
-void MapViewTest::synchronizesTrackWaypointMarkers()
+void MapMarkerTest::synchronizesTrackWaypointMarkers()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1111,8 +1102,7 @@ void MapViewTest::synchronizesTrackWaypointMarkers()
     QVERIFY(markers.waypointTracks().isEmpty());
     QCOMPARE(markers.rowCount(), 0);
 }
-
-void MapViewTest::selectsTrackWaypointCategoriesWithTouch()
+void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1187,8 +1177,7 @@ void MapViewTest::selectsTrackWaypointCategoriesWithTouch()
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
     QVERIFY(tracks.waypoints(0).last().passed);
 }
-
-void MapViewTest::managesMapMarkersWithTouch()
+void MapMarkerTest::managesMapMarkersWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

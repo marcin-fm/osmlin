@@ -1,0 +1,23 @@
+#pragma once
+
+#include <QObject>
+
+class MapMarkerTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void storesMapMarkers();
+    void markerSideWidgetBackend();
+    void markerSideWidgetTouch();
+    void sortsActiveMapMarkers();
+    void sortsMapMarkersWithTouch();
+    void savesActiveMarkersAsGpx();
+    void savesMarkerTrackWithTouch();
+    void plansMarkerRouteWithTouch();
+    void synchronizesFavoriteMarkers();
+    void enablesFavoriteMarkersWithTouch();
+    void synchronizesTrackWaypointMarkers();
+    void selectsTrackWaypointCategoriesWithTouch();
+    void managesMapMarkersWithTouch();
+};
