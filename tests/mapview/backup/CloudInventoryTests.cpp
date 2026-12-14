@@ -32,7 +32,8 @@
 using namespace MapViewTestSupport;
 using CloudBackupTestSupport::CloudServer;
 using CloudBackupTestSupport::cloudInventory;
-using CloudBackupTestSupport::compositorTap;
+using CloudBackupTestSupport::deliverTap;
+using CloudBackupTestSupport::TapInputMode;
 using CloudBackupTestSupport::uploadedData;
 
 void MapViewTest::rejectsAmbiguousCloudVersionInventory()
@@ -618,17 +619,17 @@ void MapViewTest::opensCloudInventoryWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
+    const auto waitForControl = [&](const char *name) {
         QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
+    };
+    const auto tap = [&](const char *name) {
+        waitForControl(name);
+        if (QTest::currentTestFailed())
+            return false;
         window->grabWindow();
-        const auto position = sceneCenter(item(name));
-        QVERIFY2(window->contentItem()->contains(position), name);
-        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
-            QVERIFY(compositorTap(position, window->devicePixelRatio()));
-        else {
-            QTest::touchEvent(window, touch).press(0, position, window);
-            QTest::touchEvent(window, touch).release(0, position, window);
-        }
+        auto *control = item(name);
+        return control && control->isVisible() && control->isEnabled()
+            && deliverTap(window, touch, sceneCenter(control), TapInputMode::CompositorWhenConfigured);
     };
     QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
     backup.begin(QStringLiteral("dev@@example.org"), true);
@@ -641,7 +642,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(!backup.error().isEmpty());
     QVERIFY(server.requests.isEmpty());
     QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("dev@example.org")));
-    tap("cloudSignIn");
+    QVERIFY(tap("cloudSignIn"));
     QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
     QTRY_VERIFY(backup.error().isEmpty());
     QTRY_VERIFY(!error->isVisible());
@@ -650,18 +651,18 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(!item("cloudVerify")->isEnabled());
     QVERIFY(item("cloudResendCode") && !item("cloudResendCode")->isVisible());
     const auto requestCount = server.requests.size();
-    tap("cloudCodeMissing");
+    QVERIFY(tap("cloudCodeMissing"));
     QTRY_VERIFY(item("cloudCodeHelp") && item("cloudCodeHelp")->isVisible());
     QVERIFY(item("cloudResendCode")->isVisible());
     QCOMPARE(server.requests.size(), requestCount);
     QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
     QTRY_VERIFY(item("cloudVerify")->isEnabled());
-    tap("cloudVerify");
+    QVERIFY(tap("cloudVerify"));
     QTRY_VERIFY(!backup.busy() && !backup.error().isEmpty());
     QCOMPARE(backup.state(), CloudBackup::CodeRequired);
     QVERIFY(item("cloudVerify")->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
-    tap("cloudVerify");
+    QVERIFY(tap("cloudVerify"));
     QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
     QTRY_VERIFY(item("cloudFileSourceModified") && item("cloudFileSourceModified")->isVisible());
     const auto sourceModified = QDateTime::fromMSecsSinceEpoch(1785339500000LL);
@@ -682,7 +683,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(trashClock && !trashClock->property("running").toBool());
     const auto selectTrash = [&] {
         revealControl(versionFilter);
-        tap("cloudVersionFilter");
+        QVERIFY(tap("cloudVersionFilter"));
         auto *popup = versionFilter->property("popup").value<QObject *>();
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool());
@@ -691,6 +692,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
         QTRY_COMPARE(versionFilter->property("currentIndex").toInt(), 3);
     };
     selectTrash();
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(retention->isVisible());
     QVERIFY(retention->property("text").toString().contains(QStringLiteral("30 days")));
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("favorites.gpx"));
@@ -771,13 +773,13 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(categoryFilter->setProperty("currentIndex", 0));
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_VERIFY(!emptyInventory->isVisible());
-    tap("cloudAutoSync");
+    QVERIFY(tap("cloudAutoSync"));
     QTRY_VERIFY(backup.autoSync());
-    tap("cloudCategoryGPX");
+    QVERIFY(tap("cloudCategoryGPX"));
     QTRY_VERIFY(backup.syncCategoryEnabled("GPX"));
-    tap("cloudCategoryGPX");
+    QVERIFY(tap("cloudCategoryGPX"));
     QTRY_VERIFY(!backup.syncCategoryEnabled("GPX"));
-    tap("cloudAutoSync");
+    QVERIFY(tap("cloudAutoSync"));
     QTRY_VERIFY(!backup.autoSync());
     QTRY_VERIFY(item("cloudLastManualRestoreTime") && !item("cloudLastManualRestoreTime")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-cloud-inventory.png"));
@@ -806,7 +808,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
             drag(end, start);
         QVERIFY(inventoryView->property("atYBeginning").toBool());
     }
-    tap("restoreCloudGpx");
+    QVERIFY(tap("restoreCloudGpx"));
     QTRY_VERIFY(!backup.result().isEmpty());
     QTRY_VERIFY(item("cloudLastManualRestoreTime") && item("cloudLastManualRestoreTime")->isVisible());
     QVERIFY(item("cloudLastManualRestoreTime")->property("text").toString().startsWith(QStringLiteral("Last completed manual item restore:")));
@@ -814,8 +816,8 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QCOMPARE(tracks.appearance(0).value("color").toString(), QStringLiteral("#ff123456"));
     QTest::qWait(250); // Allow Kirigami's inline message to finish opening.
     saveScreenshot(window, QStringLiteral("phone-cloud-restore.png"));
-    tap("uploadCloudGpx");
-    tap("confirmCloudUpload");
+    QVERIFY(tap("uploadCloudGpx"));
+    QVERIFY(tap("confirmCloudUpload"));
     QTRY_COMPARE(server.requests.size(), 10);
     QTRY_VERIFY(!backup.busy());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
@@ -853,15 +855,15 @@ void MapViewTest::opensCloudInventoryWithTouch()
     const auto overflow = qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
     QVERIFY(scroll->setProperty("contentY", qBound(origin, offset, origin + overflow)));
     QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(item("deleteCloudVersion")))));
-    tap("deleteCloudVersion");
+    QVERIFY(tap("deleteCloudVersion"));
     QTRY_VERIFY(deleteDialog->property("opened").toBool());
-    tap("cancelCloudVersionDelete");
+    QVERIFY(tap("cancelCloudVersionDelete"));
     QTRY_VERIFY(!deleteDialog->property("visible").toBool());
     QCOMPARE(server.requests.size(), 10);
-    tap("deleteCloudVersion");
+    QVERIFY(tap("deleteCloudVersion"));
     QTRY_VERIFY(deleteDialog->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-cloud-delete-version.png"));
-    tap("confirmCloudVersionDelete");
+    QVERIFY(tap("confirmCloudVersionDelete"));
     QTRY_COMPARE(server.requests.size(), 12);
     QTRY_VERIFY(!backup.busy());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
@@ -871,16 +873,17 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(emptyInventory->isVisible());
     QCOMPARE(emptyInventory->property("text").toString(), QStringLiteral("No cloud files"));
     selectTrash();
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(retention->isVisible());
     QTRY_COMPARE(emptyInventory->property("text").toString(), QStringLiteral("Trash is empty"));
     saveScreenshot(window, QStringLiteral("phone-cloud-trash-empty.png"));
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_VERIFY(!retention->isVisible());
     revealControl(item("cloudSignOut"));
-    tap("cloudSignOut");
+    QVERIFY(tap("cloudSignOut"));
     auto *signOutDialog = window->findChild<QObject *>(QStringLiteral("confirmCloudSignOutDialog"));
     QTRY_VERIFY(signOutDialog && signOutDialog->property("opened").toBool());
-    tap("confirmCloudSignOut");
+    QVERIFY(tap("confirmCloudSignOut"));
     QTRY_VERIFY(item("cloudEmail")->isVisible());
     QCOMPARE(backup.state(), CloudBackup::SignedOut);
 }
