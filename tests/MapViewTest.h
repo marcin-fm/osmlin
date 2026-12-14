@@ -306,6 +306,13 @@ private slots:
     void stagesTrackVisibilityWithTouch();
     void showsImportedTrack();
     void analyzesTrackSections();
+    void analyzesTrackElevationGaps();
+    void analyzesTrackJoinedClockCorrection();
+    void analyzesTrackMissingClocks();
+    void analyzesTrackBoundaryClocks();
+    void analyzesTrackGeneralSlopes();
+    void analyzesTrackClockCorrection();
+    void analyzesTrackSparseCharts();
     void preservesTimedSlopeEndpointAcrossMalformedTail_data();
     void preservesTimedSlopeEndpointAcrossMalformedTail();
     void joinsSinglePointTrackSegments();

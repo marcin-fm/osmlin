@@ -840,6 +840,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/SmartTrackFolderTests.cpp
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackChartTests.cpp
+        tests/mapview/tracks/TrackChartTouchTests.cpp
         tests/mapview/tracks/TrackFilterTests.cpp
         tests/mapview/tracks/TrackLibraryTests.cpp
         tests/mapview/tracks/TrackActivityTests.cpp
