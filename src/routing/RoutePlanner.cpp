@@ -2201,14 +2201,7 @@ void RoutePlanner::saveNavigation()
             return;
         }
         saved.insert(QStringLiteral("track"), m_trackFile);
-        if (m_destinationSet) {
-            saved.insert(QStringLiteral("destination"), m_end);
-            saved.insert(QStringLiteral("trackTargets"), true);
-            QVariantList stops;
-            for (qsizetype i = m_passedStops; i < m_stops.size(); ++i)
-                stops.append(m_stops.at(i));
-            saved.insert(QStringLiteral("stops"), stops);
-        } else if (!m_route.points.isEmpty())
+        if (!m_destinationSet && !m_route.points.isEmpty())
             saved.insert(QStringLiteral("destination"), m_route.points.constLast());
         saved.insert(QStringLiteral("segment"), m_track.segment);
         saved.insert(QStringLiteral("route"), m_track.route);
@@ -2218,12 +2211,14 @@ void RoutePlanner::saveNavigation()
         saved.insert(QStringLiteral("connectRoutePointsStraight"), m_track.connectRoutePointsStraight);
         if (m_trackRemaining >= 0 && std::isfinite(m_trackRemaining))
             saved.insert(QStringLiteral("remaining"), m_trackRemaining);
-    } else {
-        if (!m_destinationSet) {
-            clearNavigation();
-            return;
-        }
+    } else if (!m_destinationSet) {
+        clearNavigation();
+        return;
+    }
+    if (m_destinationSet) {
         saved.insert(QStringLiteral("destination"), m_end);
+        if (followingTrack())
+            saved.insert(QStringLiteral("trackTargets"), true);
         QVariantList stops;
         for (qsizetype i = m_passedStops; i < m_stops.size(); ++i)
             stops.append(m_stops.at(i));
@@ -2250,20 +2245,16 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
         return QGeoCoordinate(point.y(), point.x()).isValid();
     };
     bool valid = RouteProvider::supportsProfile(profile) && profile != RouteProvider::transitProfile;
-    if (file.isEmpty()) {
-        valid = valid && validPoint(destination);
-        for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
-            valid = valid && validPoint(stop);
-    } else {
+    if (!file.isEmpty()) {
         bool segmentOk = false, routeOk = false;
         const int segment = saved.value(QStringLiteral("segment")).toInt(&segmentOk);
         const int route = saved.value(QStringLiteral("route")).toInt(&routeOk);
         valid = valid && segmentOk && routeOk && segment >= -1 && route >= -1;
-        if (saved.value(QStringLiteral("trackTargets")).toBool()) {
-            valid = valid && validPoint(destination);
-            for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
-                valid = valid && validPoint(stop);
-        }
+    }
+    if (file.isEmpty() || saved.value(QStringLiteral("trackTargets")).toBool()) {
+        valid = valid && validPoint(destination);
+        for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
+            valid = valid && validPoint(stop);
     }
     QString problem;
     bool blocked = false;
