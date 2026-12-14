@@ -261,6 +261,7 @@ set(osmlin_qml_files
     ${help_qml_files}
     qml/drawer/MainDrawer.qml
     qml/offline-maps/DownloadConfirmationDialog.qml
+    qml/offline-maps/DuplicateMapDialog.qml
     qml/imagery/MapillarySettingsDialog.qml
     qml/imagery/PanoramaxPictureDialog.qml
     qml/map/CompactMapActions.qml
