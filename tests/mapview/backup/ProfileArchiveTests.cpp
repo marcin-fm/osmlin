@@ -55,7 +55,7 @@ void exercisesAlternateProfileImportChoiceSignals(QObject *choice, QQuickWindow 
 
     QVERIFY(QMetaObject::invokeMethod(choice, "open"));
     QTRY_VERIFY(choice->property("opened").toBool());
-    auto *skip = window->contentItem()->findChild<QQuickItem *>(QStringLiteral("skipConflictingProfiles"));
+    auto *skip = MapViewTestSupport::sceneItem(window->contentItem(), QStringLiteral("skipConflictingProfiles"));
     QTRY_VERIFY(skip && skip->isVisible() && skip->isEnabled());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, MapViewTestSupport::sceneCenter(skip));
     QTRY_VERIFY(!choice->property("visible").toBool());
@@ -65,8 +65,16 @@ void exercisesAlternateProfileImportChoiceSignals(QObject *choice, QQuickWindow 
 
     QVERIFY(QMetaObject::invokeMethod(choice, "open"));
     QTRY_VERIFY(choice->property("opened").toBool());
+    const auto buttons = choice->property("standardButtons");
+    const auto buttonProperty = choice->metaObject()->indexOfProperty("standardButtons");
+    QVERIFY(buttonProperty >= 0);
+    const auto flags = choice->metaObject()->property(buttonProperty).enumerator();
+    bool found = false;
+    const int cancelFlag = flags.keyToValue("Cancel", &found);
+    QVERIFY(found);
+    QCOMPARE(buttons.toInt(), cancelFlag);
     QQmlExpression cancelExpression(QQmlEngine::contextForObject(choice), choice,
-                                   QStringLiteral("standardButton(QQC.Dialog.Cancel)"));
+                                   QStringLiteral("standardButton(standardButtons)"));
     auto *cancel = cancelExpression.evaluate().value<QQuickItem *>();
     QVERIFY2(cancel, qPrintable(cancelExpression.error().toString()));
     QTRY_VERIFY(cancel->isVisible() && cancel->isEnabled());
