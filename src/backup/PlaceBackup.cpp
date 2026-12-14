@@ -460,37 +460,38 @@ bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool in
     if (!readMetadata(m_metadataFile, metadata))
         return finish(tr("Could not read preserved backup metadata."));
     QSet<QString> mapPaths;
+    const auto writeSharedItems = [&](const QJsonArray &entries, const QString &name,
+                                      const QString &type, const QString &sizeError,
+                                      const QString &writeError) {
+        if (entries.isEmpty())
+            return true;
+        const auto data = QJsonDocument(QJsonObject{{"items", entries}}).toJson();
+        if (data.size() > maxManifestBytes)
+            return finish(sizeError);
+        QFile output(staging.filePath(name));
+        if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.flush())
+            return finish(writeError);
+        items.append(QJsonObject{{"type", type}, {"file", name}});
+        paths.append(name);
+        return true;
+    };
     if (includeNavigationHistory) {
         if (!m_navigationHistory || !m_navigationHistory->available())
             return finish(tr("Navigation history is not available."));
-        const auto history = m_navigationHistory->backupEntries();
-        if (!history.isEmpty()) {
-            const auto data = QJsonDocument(QJsonObject{{"items", history}}).toJson();
-            if (data.size() > maxManifestBytes)
-                return finish(tr("Navigation history exceeds the supported backup size."));
-            const auto name = QStringLiteral("navigation_history.json");
-            QFile output(staging.filePath(name));
-            if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.flush())
-                return finish(tr("Could not prepare navigation history."));
-            items.append(QJsonObject{{"type", QStringLiteral("NAVIGATION_HISTORY")}, {"file", name}});
-            paths.append(name);
-        }
+        if (!writeSharedItems(m_navigationHistory->backupEntries(), QStringLiteral("navigation_history.json"),
+                              QStringLiteral("NAVIGATION_HISTORY"),
+                              tr("Navigation history exceeds the supported backup size."),
+                              tr("Could not prepare navigation history.")))
+            return false;
     }
     if (includeAvoidedRoads) {
         if (!m_routePlanner)
             return finish(tr("Avoided roads are not available."));
-        const auto roads = m_routePlanner->avoidedRoadsForBackup();
-        if (!roads.isEmpty()) {
-            const auto data = QJsonDocument(QJsonObject{{"items", roads}}).toJson();
-            if (data.size() > maxManifestBytes)
-                return finish(tr("Avoided roads exceed the supported backup size."));
-            const auto name = QStringLiteral("avoid_roads.json");
-            QFile output(staging.filePath(name));
-            if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.flush())
-                return finish(tr("Could not prepare avoided roads."));
-            items.append(QJsonObject{{"type", QStringLiteral("AVOID_ROADS")}, {"file", name}});
-            paths.append(name);
-        }
+        if (!writeSharedItems(m_routePlanner->avoidedRoadsForBackup(), QStringLiteral("avoid_roads.json"),
+                              QStringLiteral("AVOID_ROADS"),
+                              tr("Avoided roads exceed the supported backup size."),
+                              tr("Could not prepare avoided roads.")))
+            return false;
     }
     if (includeMaps) {
         if (m_mapDirectory.isEmpty() || QFileInfo(m_mapDirectory).isSymLink())
@@ -545,18 +546,11 @@ bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool in
     if (includeSearchHistory) {
         if (!m_searchHistory || !m_searchHistory->available())
             return finish(tr("Search history is not available."));
-        const auto history = m_searchHistory->backupEntries();
-        if (!history.isEmpty()) {
-            const auto data = QJsonDocument(QJsonObject{{"items", history}}).toJson();
-            if (data.size() > maxManifestBytes)
-                return finish(tr("Search history exceeds the supported backup size."));
-            const auto name = QStringLiteral("search_history.json");
-            QFile output(staging.filePath(name));
-            if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.flush())
-                return finish(tr("Could not prepare search history."));
-            items.append(QJsonObject{{"type", QStringLiteral("SEARCH_HISTORY")}, {"file", name}});
-            paths.append(name);
-        }
+        if (!writeSharedItems(m_searchHistory->backupEntries(), QStringLiteral("search_history.json"),
+                              QStringLiteral("SEARCH_HISTORY"),
+                              tr("Search history exceeds the supported backup size."),
+                              tr("Could not prepare search history.")))
+            return false;
     }
     if (includeProfile) {
         if (!m_profiles)
