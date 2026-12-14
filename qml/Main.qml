@@ -5222,6 +5222,18 @@ Kirigami.ApplicationWindow {
             anchors.margins: Kirigami.Units.largeSpacing
         }
 
+        component HudValueLabel: QQC.Label {
+            required property var modelData
+            objectName: "mapWidget-" + modelData.id
+            Layout.alignment: Qt.AlignRight
+            padding: Kirigami.Units.smallSpacing
+            Accessible.name: qsTranslate("Main", "%1: %2").arg(modelData.label).arg(text)
+            background: Rectangle {
+                color: Kirigami.Theme.backgroundColor
+                radius: Kirigami.Units.cornerRadius
+            }
+        }
+
         ColumnLayout {
             id: vehicleWidgets
             anchors.top: deviceWidgets.visible ? deviceWidgets.bottom : solarWidgets.visible ? solarWidgets.bottom
@@ -5236,10 +5248,7 @@ Kirigami.ApplicationWindow {
 
             Repeater {
                 model: vehicleWidgets.metrics
-                delegate: QQC.Label {
-                    required property var modelData
-                    objectName: "mapWidget-" + modelData.id
-                    Layout.alignment: Qt.AlignRight
+                delegate: HudValueLabel {
                     readonly property bool speedWidget: modelData.id === "obd_speed"
                     readonly property int reading: speedWidget
                         ? root.obd2Adapter?.speedKmh ?? -1 : root.obd2Adapter?.engineRpm ?? -1
@@ -5247,12 +5256,6 @@ Kirigami.ApplicationWindow {
                         ? UnitFormatter.speed(reading / 3.6,
                             root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour, true)
                         : qsTr("%1 rpm").arg(reading)
-                    padding: Kirigami.Units.smallSpacing
-                    Accessible.name: qsTr("%1: %2").arg(modelData.label).arg(text)
-                    background: Rectangle {
-                        color: Kirigami.Theme.backgroundColor
-                        radius: Kirigami.Units.cornerRadius
-                    }
                 }
             }
         }
@@ -5315,18 +5318,9 @@ Kirigami.ApplicationWindow {
                 model: root.profiles?.widgets.filter(widget =>
                     widget.enabled && ((widget.panel === "location" && widget.id !== "trueBearing"
                                         && widget.id !== "magnetic_bearing" && widget.id !== "relative_bearing") || widget.id === "speed")) ?? []
-                delegate: QQC.Label {
-                    required property var modelData
-                    objectName: "mapWidget-" + modelData.id
-                    Layout.alignment: Qt.AlignRight
+                delegate: HudValueLabel {
                     visible: text.length > 0
                     text: locationWidgets.values[modelData.id] ?? ""
-                    padding: Kirigami.Units.smallSpacing
-                    Accessible.name: qsTr("%1: %2").arg(modelData.label).arg(text)
-                    background: Rectangle {
-                        color: Kirigami.Theme.backgroundColor
-                        radius: Kirigami.Units.cornerRadius
-                    }
                 }
             }
         }
