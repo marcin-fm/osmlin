@@ -2,6 +2,7 @@
 #include <OsmAndCore/Utilities.h>
 
 #include "OfflineMapsTest.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "offline-maps/MapDownloads.h"
@@ -760,11 +761,9 @@ void OfflineMapsTest::togglesDownloadedMapBoundariesWithTouch()
     QVERIFY(!downloads.downloadedRegions().isEmpty());
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({testMap()}, {2.35, 48.86}, 7);
@@ -841,12 +840,9 @@ void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
     });
     MapDownloads downloads(directory.path(), QUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort())));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *item) {
         const auto position = sceneCenter(item);
@@ -894,13 +890,10 @@ void OfflineMapsTest::navigatesDownloadRegionsOnPhone()
     downloads.setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
                           {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe")}});
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -1107,13 +1100,10 @@ void OfflineMapsTest::opensDownloadDetailsOnPhone()
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog));
     downloads.setFilter(QStringLiteral("Monaco"));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -1152,13 +1142,10 @@ void OfflineMapsTest::opensInstalledMapOnPhone()
     QVERIFY(QFile::link(testMap().toLocalFile(), path));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -1190,14 +1177,11 @@ void OfflineMapsTest::managesLocalMapOnPhone()
         "index.xml", "<osmand_regions mapversion=\"1\"/>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{file}},
-                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("startupMaps"), QVariantList{file}},
+                                           {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QSettings settings(directory.filePath(QStringLiteral("state.ini")), QSettings::IniFormat);
@@ -1604,12 +1588,10 @@ void OfflineMapsTest::sortsLocalResourcesWithTouch()
     MapDownloads downloads(directory.path());
     downloads.setSettings(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
@@ -1727,15 +1709,12 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
     )", QUrl());
     std::unique_ptr<QObject> notificationFixture(notifications.create());
     QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())},
-                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())},
+                                           {QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_VERIFY(map->zoom() > 0);
@@ -1864,14 +1843,11 @@ void OfflineMapsTest::updatesOpenMapOnPhone()
 
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("startupMaps"), QVariantList{file}},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("startupMaps"), QVariantList{file}},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
@@ -1958,12 +1934,9 @@ void OfflineMapsTest::appliesLiveMapUpdateWithTouch()
                            QUrl::fromLocalFile(gzipPath), QUrl::fromLocalFile(feedPath));
     downloads.setSettings(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"downloads", QVariant::fromValue(&downloads)}, {"startupMaps", QVariantList{base}},
-                                 {"width", 390}, {"height", 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"downloads", QVariant::fromValue(&downloads)}, {"startupMaps", QVariantList{base}},
+                                           {"width", 390}, {"height", 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{base});
