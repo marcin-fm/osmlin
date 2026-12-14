@@ -573,8 +573,16 @@ void MapViewTest::batchTrackSettingsSignal()
     QCOMPARE(reopened.appearance(reopened.rowForFile("two.gpx")).value("width").toString(), QStringLiteral("bold"));
     QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"width", "bold"}}));
     QCOMPARE(changed.size(), 1);
+    const QVariantMap distanceSplit{{QStringLiteral("type"), QStringLiteral("distance")},
+                                    {QStringLiteral("interval"), 500.0}};
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"split", distanceSplit}}));
+    QCOMPARE(changed.size(), 2);
+    QCOMPARE(tracks.splitOptions(one), distanceSplit);
+    QCOMPARE(tracks.splitOptions(two), distanceSplit);
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"split", distanceSplit}}));
+    QCOMPARE(changed.size(), 2);
     QVERIFY(!tracks.setBatchAppearance({"one.gpx", "missing.gpx"}, {{"width", "thin"}}));
-    QCOMPARE(changed.size(), 1);
+    QCOMPARE(changed.size(), 2);
     QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
     QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
 }
