@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
 #include "search/NavigationHistoryRecorder.h"
 
@@ -769,19 +770,8 @@ void MapViewTest::addsFavoriteWithTouch()
         auto *action = sceneItem(primaryActions, QString::fromLatin1(name));
         QVERIFY2(action && action->isVisible(), name);
     }
-    const QList<QPair<QString, QString>> accessibleActions = {
-        {QStringLiteral("favoritePlace"), QStringLiteral("Add favorite")},
-        {QStringLiteral("markPlace"), QStringLiteral("Add map marker")},
-        {QStringLiteral("sharePlace"), QStringLiteral("Share location")},
-        {QStringLiteral("openPlaceActions"), QStringLiteral("Actions")},
-    };
-    for (const auto &[name, label] : accessibleActions) {
-        auto *action = sceneItem(primaryActions, name);
-        auto *accessible = QAccessible::queryAccessibleInterface(action);
-        QVERIFY(accessible);
-        QCOMPARE(accessible->text(QAccessible::Name), label);
-        QCOMPARE(accessible->role(), QAccessible::Button);
-    }
+    FavoriteAccessibility::checkPlaceActions(primaryActions);
+    QVERIFY(!QTest::currentTestFailed());
     const auto selected = panel->property("location").toPointF();
     const auto tap = [&](const QString &name) {
         auto *item = sceneItem(window->contentItem(), name);
@@ -840,6 +830,8 @@ void MapViewTest::addsFavoriteWithTouch()
 
     tap(QStringLiteral("backFromFavorite"));
     QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    FavoriteAccessibility::checkExitConfirmation(window->contentItem());
+    QVERIFY(!QTest::currentTestFailed());
     tap(QStringLiteral("saveFavoriteFromExit"));
     QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
     QTRY_VERIFY(missingName->isVisible());

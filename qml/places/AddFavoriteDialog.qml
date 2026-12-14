@@ -373,7 +373,12 @@ QQC.Dialog {
         modal: true
         focus: true
         closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
-        Accessible.name: exitTitle.text
+        // Qt exposes the content's visual parent as the accessible dialog.
+        Binding {
+            target: exitScroll.parent
+            property: "Accessible.name"
+            value: exitTitle.text
+        }
         onAboutToShow: exitScroll.contentY = 0
 
         readonly property color actionColor: Kirigami.Theme.backgroundColor.hslLightness < 0.5
@@ -381,6 +386,7 @@ QQC.Dialog {
 
         component ExitButton: QQC.Button {
             id: control
+            Accessible.name: control.text
             property bool primary: false
             Layout.fillWidth: true
             Layout.minimumHeight: 40
