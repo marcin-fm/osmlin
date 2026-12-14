@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
@@ -47,17 +48,14 @@ void MapViewTest::overlayQuickActionsWithTouch()
     connect(&tracks, &Tracks::tracksRelocated, &profiles, &ApplicationProfiles::relocateQuickActionTracks);
     QVERIFY(tracks.setShownFiles({"a.gpx", "b.gpx"}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720},
-                                 {"startupMaps", QVariantList{testMap()}},
-                                 {"profiles", QVariant::fromValue(&profiles)},
-                                 {"tracks", QVariant::fromValue(&tracks)},
-                                 {"recorder", QVariant::fromValue(&recorder)},
-                                 {"favorites", QVariant::fromValue(&favorites)},
-                                 {"markers", QVariant::fromValue(&markers)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                           {"startupMaps", QVariantList{testMap()}},
+                                           {"profiles", QVariant::fromValue(&profiles)},
+                                           {"tracks", QVariant::fromValue(&tracks)},
+                                           {"recorder", QVariant::fromValue(&recorder)},
+                                           {"favorites", QVariant::fromValue(&favorites)},
+                                           {"markers", QVariant::fromValue(&markers)}});
+    QVERIFY(window);
     window->showFullScreen();
     QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
     auto *map = window->findChild<MapView *>();

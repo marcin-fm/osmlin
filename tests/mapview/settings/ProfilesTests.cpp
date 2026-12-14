@@ -3,6 +3,7 @@
 
 #include "MapViewTest.h"
 #include "desktop/TouchpadScroll.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
@@ -354,13 +355,10 @@ void MapViewTest::mapModeQuickActionWithTouch()
     QVERIFY(profiles.addQuickAction("daynight.switch"));
     QVERIFY(profiles.addQuickAction("map.scroll.right"));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    QVERIFY(window);
 window->showMaximized();
 QTRY_COMPARE(window->visibility(), QWindow::Maximized);
 auto *map = window->findChild<MapView *>();
@@ -405,14 +403,11 @@ void MapViewTest::quickMapActions()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                           {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
@@ -562,13 +557,10 @@ void MapViewTest::quickActionsWithTouch()
     profiles.setQuickActionsEnabled(true);
     QVERIFY(profiles.addQuickAction(QStringLiteral("tilt")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    QVERIFY(window);
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
     waitForLayers(window);
@@ -635,13 +627,10 @@ void MapViewTest::cyclesOrientationWithQuickAction()
     QVERIFY(profiles.addQuickAction(QStringLiteral("orientation")));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);
@@ -1043,16 +1032,13 @@ void MapViewTest::opensSettingsLanding()
     PlaceBackup localBackup(favorites, tracks);
     CloudBackup cloud(settings, QUrl(QStringLiteral("http://127.0.0.1:1/")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), compact ? 390 : 1280},
-                                 {QStringLiteral("height"), compact ? 720 : 800},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
-                                 {QStringLiteral("placeBackup"), QVariant::fromValue(&localBackup)},
-                                 {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), compact ? 390 : 1280},
+                                           {QStringLiteral("height"), compact ? 720 : 800},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&localBackup)},
+                                           {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1197,12 +1183,9 @@ void MapViewTest::changesUnitsOnDesktop()
     ApplicationProfiles profiles(settings);
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto item = [window](const char *name) {
@@ -1313,12 +1296,9 @@ void MapViewTest::adjustsScreenControlWithTouch()
     profiles.setScreenWakeSeconds(0);
     profiles.setScreenWakeInstructions(false);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto item = [window](const char *name) {
@@ -1602,12 +1582,9 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
                              QPointingDevice::PointerType::Finger,
                              QInputDevice::Capability::Position | QInputDevice::Capability::Scroll, 2, 0);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), width}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), width}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto row = [window, width] {
@@ -1695,12 +1672,10 @@ void MapViewTest::changesUnitsWithTouch()
     profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     QQmlApplicationEngine engine;
     const bool portrait = qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH");
-    engine.setInitialProperties({{QStringLiteral("width"), portrait ? 480 : 390}, {QStringLiteral("height"), portrait ? 853 : 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), portrait ? 480 : 390},
+                                           {QStringLiteral("height"), portrait ? 853 : 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
     if (portrait) {
         window->showFullScreen();
         QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
@@ -1985,12 +1960,10 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -2204,12 +2177,10 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -2407,13 +2378,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(favorites.specialLocation(QStringLiteral("home")).toPointF(), home);
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QCOMPARE(map->routePlanner()->profile(), QStringLiteral("pedestrian"));
@@ -3142,16 +3110,13 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(history.record(QStringLiteral("Riga"), QStringLiteral("Latvia"), location));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                           {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -3322,15 +3287,12 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
 
     QQmlApplicationEngine restarted;
     const auto previousStart = QDateTime::fromString(QStringLiteral("2026-12-03T08:30:00Z"), Qt::ISODate);
-    restarted.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                    {QStringLiteral("profiles"), QVariant::fromValue(&reopened)},
-                                    {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                    {QStringLiteral("previousRunStarted"), previousStart},
-                                    {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
-    restarted.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(restarted.rootObjects().size(), 1);
-    auto *restartedWindow = qobject_cast<QQuickWindow *>(restarted.rootObjects().constFirst());
-    QVERIFY(restartedWindow && QTest::qWaitForWindowActive(restartedWindow));
+    auto *restartedWindow = loadMainWindow(restarted, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                                       {QStringLiteral("profiles"), QVariant::fromValue(&reopened)},
+                                                       {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                                       {QStringLiteral("previousRunStarted"), previousStart},
+                                                       {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    QVERIFY(restartedWindow);
     const auto restartedItem = [restartedWindow](const char *name) {
         return sceneItem(restartedWindow->contentItem(), QString::fromLatin1(name));
     };
@@ -3352,12 +3314,8 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QSettings menuSettings(directory.filePath(QStringLiteral("menu.ini")), QSettings::IniFormat);
     ApplicationProfiles menuProfiles(menuSettings);
     QQmlApplicationEngine menuEngine;
-    menuEngine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                     {QStringLiteral("profiles"), QVariant::fromValue(&menuProfiles)}});
-    menuEngine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(menuEngine.rootObjects().size(), 1);
-    auto *menuWindow = qobject_cast<QQuickWindow *>(menuEngine.rootObjects().constFirst());
-    QVERIFY(menuWindow && QTest::qWaitForWindowActive(menuWindow));
+    auto *menuWindow = loadPhoneProfilesWindow(menuEngine, menuProfiles);
+    QVERIFY(menuWindow);
     auto *menuDashboard = menuWindow->findChild<QObject *>(QStringLiteral("dashboardAction"));
     QVERIFY(menuDashboard && QMetaObject::invokeMethod(menuDashboard, "trigger"));
     waitForLayers(menuWindow);

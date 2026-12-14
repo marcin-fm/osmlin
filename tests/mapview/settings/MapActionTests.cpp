@@ -1,5 +1,6 @@
 #include "MapActionTest.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapSession.h"
 #include "plugins/BundledPlugins.h"
@@ -65,11 +66,8 @@ public:
                                {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)}};
         if (requiresMap)
             properties.insert(QStringLiteral("startupMaps"), QVariantList{testMap()});
-        engine.setInitialProperties(properties);
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        window = loadMainWindow(engine, properties);
+        QVERIFY(window);
         window->showMaximized();
         QTRY_COMPARE(window->visibility(), QWindow::Maximized);
         map = window->findChild<MapView *>();

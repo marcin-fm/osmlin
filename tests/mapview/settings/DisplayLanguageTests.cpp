@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 
@@ -21,12 +22,9 @@ void MapViewTest::selectsDisplayLanguageWithTouch()
     QVERIFY(directory.isValid());
     QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(profileSettings);
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 310},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 310},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
     QVERIFY(drawer && dialog);
