@@ -124,6 +124,7 @@ private slots:
     void timesSpokenManeuvers();
     void announcesTrackTurns();
     void spokenStreetNames();
+    void persistsVoiceProviderPreferences();
     void speaksNamedRouteTurns();
     void speaksFollowingRightUTurnApproach();
     void selectsRecordedVoiceAndPlaysTurnWithTouch();
