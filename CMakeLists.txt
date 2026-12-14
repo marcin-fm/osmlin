@@ -176,6 +176,7 @@ set(osmlin_shared_sources
     src/routing/RouteProximity.cpp
     src/routing/RouteProximity.h
     src/routing/RouteProgress.cpp
+    src/routing/progress/IntermediateDirections.cpp
     src/routing/NavigationZoom.cpp
     src/routing/RouteProgress.h
     src/tracks/TrackStartPointFinder.cpp
@@ -664,6 +665,15 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-ais-test PRIVATE src)
     target_link_libraries(osmlin-ais-test PRIVATE Qt6::Test)
     add_test(NAME ais-decoder COMMAND osmlin-ais-test)
+    add_executable(osmlin-route-progress-contract-test
+        tests/routing/RouteProgressContractTest.cpp
+        src/routing/RouteProgress.cpp src/routing/RouteProgress.h src/routing/RouteProjection.h
+        src/routing/progress/IntermediateDirections.cpp src/routing/RouteProvider.h
+        src/routing/RouteAlarm.h)
+    target_include_directories(osmlin-route-progress-contract-test PRIVATE src)
+    target_link_libraries(osmlin-route-progress-contract-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME route-progress-contract COMMAND osmlin-route-progress-contract-test)
+    set_tests_properties(route-progress-contract PROPERTIES LABELS "qt-test;feature:routing")
     add_executable(osmlin-route-alarm-test tests/routing/RouteAlarmTest.cpp src/routing/RouteAlarm.cpp)
     target_include_directories(osmlin-route-alarm-test PRIVATE src)
     target_link_libraries(osmlin-route-alarm-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)

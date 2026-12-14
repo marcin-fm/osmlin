@@ -102,7 +102,6 @@ private slots:
     void selectsMapPoiWithTouch();
     void routesOffline();
     void preservesGpxRouteExport();
-    void associatesIntermediateDirections();
     void respectsTemporaryRoutingLimitations();
     void selectsOfflineRoutingMethod();
     void routesWithFastCoverage();
@@ -165,7 +164,6 @@ private slots:
     void showsFavoritesAlongRouteWithTouch();
     void findsPoisAlongRoute();
     void recognizesRouteAlarms();
-    void measuresDistanceToFollowingTurn();
     void timesSpokenManeuvers();
     void announcesTrackTurns();
     void spokenStreetNames();

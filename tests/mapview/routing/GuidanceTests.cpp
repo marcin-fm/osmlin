@@ -1260,41 +1260,6 @@ void MapViewTest::timesSpokenManeuvers()
     QCOMPARE(voice.update(0, 60000, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
 }
 
-void MapViewTest::measuresDistanceToFollowingTurn()
-{
-    RouteProvider::Route route;
-    route.points = {{0, 0}, {0.003, 0}, {0.003, 0.001}, {0.003, 0.003}, {0.001, 0.003}};
-    route.steps = {
-        {{0.003, 0}, QStringLiteral("Turn left"), 0, 1},
-        {{0.003, 0}, QStringLiteral("Duplicate turn"), 0, 1},
-        {{0.003, 0.001}, QStringLiteral("Keep straight"), 0, 2},
-        {{0.003, 0.003}, QStringLiteral("Turn left again"), 0, 3}
-    };
-    route.steps[2].skipSpeech = true;
-    RouteProgress progress;
-    progress.reset(route);
-    auto fix = [](double lon, double lat) {
-        return QGeoPositionInfo({lat, lon}, QDateTime::currentDateTimeUtc());
-    };
-
-    const auto first = progress.advance(fix(0.001, 0), route, 12);
-    QCOMPARE(first.spokenStep, 0);
-    // The next speakable direction shares this point. Android does not
-    // skip it to announce a later turn: its zero distance suppresses it.
-    QCOMPARE(first.followingStep, -1);
-    QCOMPARE(first.followingDistance, 0);
-    route.steps[1].skipSpeech = true;
-    RouteProgress withoutDuplicate;
-    withoutDuplicate.reset(route);
-    const auto following = withoutDuplicate.advance(fix(0.001, 0), route, 12);
-    QCOMPARE(following.followingStep, 3);
-    QVERIFY(following.followingDistance > 330 && following.followingDistance < 340);
-    const auto second = progress.advance(fix(0.003, 0.002), route, 12);
-    QCOMPARE(second.spokenStep, 3);
-    QCOMPARE(second.followingStep, -1);
-    QCOMPARE(second.followingDistance, 0);
-}
-
 void MapViewTest::spokenStreetNames()
 {
     QTemporaryDir voiceDir;
@@ -1731,31 +1696,6 @@ void MapViewTest::speaksNamedRouteTurns()
             QCOMPARE(commands.size(), 1);
         }
         QVERIFY(speech.isEmpty());
-    }
-    {
-        RouteProvider::Route route;
-        route.points = {{0, 0}, {0.001, 0}, {0.001, 0}, {0.002, 0}, {0.003, 0}, {0.004, 0}};
-        route.steps = {{route.points.at(1), QStringLiteral("Left"), 0, 1, QStringLiteral("TL")},
-                       {route.points.at(2), QStringLiteral("Right"), 0, 2, QStringLiteral("TR")},
-                       {route.points.at(3), QStringLiteral("Skip"), 0, 3, QStringLiteral("C"), true},
-                       {route.points.at(4), QStringLiteral("Left"), 0, 4, QStringLiteral("TL")}};
-        route.stopIndices = {4};
-        RouteProgress tracker;
-        tracker.reset(route, {route.points.at(4)});
-        const auto timestamp = QDateTime::currentDateTimeUtc();
-        const QGeoPositionInfo start(QGeoCoordinate(0, 0), timestamp);
-        const auto first = tracker.advance(start, route, 12);
-        QCOMPARE(first.guidanceStep, 0);
-        QCOMPARE(first.guidanceFollowingDistance, 0);
-        QCOMPARE(first.guidanceFollowingStep, -1);
-        QCOMPARE(first.followingStep, -1);
-        const QGeoPositionInfo forward(QGeoCoordinate(0, 0.002), timestamp.addSecs(1));
-        const auto progressed = tracker.advance(forward, route, 12);
-        QCOMPARE(progressed.guidanceStep, 3);
-        const auto backwards = tracker.advance(start, route, 12);
-        QCOMPARE(backwards.guidanceStep, 3);
-        tracker.reset(route, {route.points.at(4)});
-        QCOMPARE(tracker.advance(start, route, 12).guidanceStep, 0);
     }
     {
         RoutePlanner associatedPlanner;
