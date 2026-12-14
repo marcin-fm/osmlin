@@ -69,12 +69,10 @@ struct SearchMapWindow {
     QQuickWindow *window = nullptr;
     MapView *map = nullptr;
 
-    void open(const QUrl &fixtureMap, const QPointF &center,
-              ApplicationProfiles *profiles = nullptr)
+    void initialize(QVariantMap properties)
     {
-        QVariantMap properties{{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}};
-        if (profiles)
-            properties.insert(QStringLiteral("profiles"), QVariant::fromValue(profiles));
+        properties.insert(QStringLiteral("width"), 390);
+        properties.insert(QStringLiteral("height"), 720);
         engine.setInitialProperties(properties);
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
@@ -83,6 +81,26 @@ struct SearchMapWindow {
         QVERIFY(QTest::qWaitForWindowExposed(window));
         map = window->findChild<MapView *>();
         QVERIFY(map);
+    }
+
+    void openWithStartupMap(ApplicationProfiles &profiles)
+    {
+        initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                    {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    }
+
+    void open(const QUrl &fixtureMap, const QPointF &center,
+              ApplicationProfiles *profiles = nullptr)
+    {
+        QVariantMap properties;
+        if (profiles)
+            properties.insert(QStringLiteral("profiles"), QVariant::fromValue(profiles));
+        initialize(properties);
+        if (QTest::currentTestFailed())
+            return;
         const QList<QUrl> maps{testMap(), fixtureMap};
         map->restoreMaps(maps, center, 16);
         QTRY_COMPARE(map->openedMaps(), maps);
@@ -201,15 +219,13 @@ void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
     auto *source = new TestPositionSource;
     MapLocation locationSource(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("location"), QVariant::fromValue(&locationSource)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    SearchMapWindow fixture;
+    fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                        {QStringLiteral("location"), QVariant::fromValue(&locationSource)}});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.159547, 56.92607)).length() < 0.00001);
@@ -383,17 +399,14 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
         {"pointDescription", "gpx_file#Nearby.gpx"}, {"objectType", "GPX_TRACK"},
         {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
     QVERIFY(history.importBackup(QJsonArray{track}));
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
-        {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
-        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-        {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    SearchMapWindow fixture;
+    fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                        {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
     QTRY_VERIFY(hasMapDetail(mapImage(window)));
@@ -1158,18 +1171,12 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    SearchMapWindow fixture;
+    fixture.openWithStartupMap(profiles);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     const auto geoPoint = map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=56.95,24.1(Test)"));
     QVERIFY(geoPoint.isValid());
     QCOMPARE(geoPoint.toPointF(), QPointF(24.1, 56.95));
@@ -1479,17 +1486,12 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setCoordinateFormatIds({QStringLiteral("epsg:3857")});
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    SearchMapWindow fixture;
+    fixture.openWithStartupMap(profiles);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
 
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -1682,17 +1684,12 @@ void MapViewTest::completesSouthernPartialCoordinateWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setCoordinateFormatIds({QStringLiteral("epsg:3857")});
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    SearchMapWindow fixture;
+    fixture.openWithStartupMap(profiles);
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
