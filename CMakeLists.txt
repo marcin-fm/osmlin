@@ -891,6 +891,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(osmlin-profile-archive-test
         tests/backup/profile_archive_isolated.cpp
+        tests/backup/ProfileArchiveTest.h tests/backup/ProfileArchiveWriterTests.cpp
         src/backup/ProfileArchive.cpp src/backup/OsfArchive.cpp)
     target_include_directories(osmlin-profile-archive-test PRIVATE src)
     target_link_libraries(osmlin-profile-archive-test PRIVATE Qt6::Core Qt6::Test LibArchive::LibArchive)

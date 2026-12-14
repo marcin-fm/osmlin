@@ -1,3 +1,4 @@
+#include "ProfileArchiveTest.h"
 #include "backup/ProfileArchive.h"
 #include "backup/OsfArchive.h"
 #include <QBuffer>
@@ -50,18 +51,6 @@ void writeArchive(const QString &path, const QJsonArray &items,
 }
 }
 
-class ProfileArchiveTest : public QObject
-{
-    Q_OBJECT
-private slots:
-    void roundTripsProfileAndRejectsMissingArchive();
-    void inlinePreferencesOverrideBody();
-    void rejectsMalformedOwner_data() { ownerRows(); }
-    void rejectsMalformedOwner();
-    void filtersOwnersAndRejectsMalformedMixedArchive_data() { ownerRows(); }
-    void filtersOwnersAndRejectsMalformedMixedArchive();
-};
-
 void ProfileArchiveTest::roundTripsProfileAndRejectsMissingArchive()
 {
     QTemporaryDir dir;
@@ -95,6 +84,10 @@ void ProfileArchiveTest::inlinePreferencesOverrideBody()
     QVERIFY(mixed->first().preferences.value("inlineOnly").toBool());
     QVERIFY(mixed->first().preferences.value("bodyOnly").toBool());
 }
+
+void ProfileArchiveTest::rejectsMalformedOwner_data() { ownerRows(); }
+
+void ProfileArchiveTest::filtersOwnersAndRejectsMalformedMixedArchive_data() { ownerRows(); }
 
 void ProfileArchiveTest::rejectsMalformedOwner()
 {
@@ -149,4 +142,3 @@ void ProfileArchiveTest::filtersOwnersAndRejectsMalformedMixedArchive()
 }
 
 QTEST_GUILESS_MAIN(ProfileArchiveTest)
-#include "profile_archive_isolated.moc"
