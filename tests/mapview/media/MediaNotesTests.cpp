@@ -1,5 +1,6 @@
 #include "mapview/media/MediaNotesTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
 #include "places/Favorites.h"
@@ -608,14 +609,12 @@ void MediaNotesTest::selectsMediaStorageWithTouch()
     StorageLocation storage(settings, data);
     MapDownloads downloads(data, QUrl::fromLocalFile(root.filePath(QStringLiteral("missing.gz"))));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
-                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("firstRun"), true},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                           {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("firstRun"), true},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *item) {
         const auto point = sceneCenter(item);
@@ -683,14 +682,11 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     notes.setShowOnMap(false);
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
-                                 {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
+                                           {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto item = [window](const char *name) {
@@ -867,15 +863,12 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QCOMPARE(capture.error(), QStringLiteral("The camera preview is unavailable."));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
-                                 {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
+                                           {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto item = [window](const char *name) {
@@ -961,11 +954,8 @@ void MediaNotesTest::placeActionsTransitionControl()
 {
     QFETCH(int, mode);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
@@ -1085,11 +1075,8 @@ void MediaNotesTest::placeActionsHeldGesture()
     QFETCH(bool, dismissFirst);
     QFETCH(bool, move);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
@@ -1205,11 +1192,8 @@ void MediaNotesTest::placeActionsPartialRelease()
 {
     QFETCH(int, released);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
@@ -1282,11 +1266,8 @@ void MediaNotesTest::placeActionsPartialRelease()
 void MediaNotesTest::placeActionsFreshSheetPinch()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
@@ -1338,11 +1319,8 @@ void MediaNotesTest::placeActionsFreshSheetPinch()
 void MediaNotesTest::placeActionsTouchCancel()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
@@ -1389,11 +1367,8 @@ void MediaNotesTest::placeActionsTouchCancel()
 void MediaNotesTest::placeActionsDragPinchHandoff()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *drag = window->findChild<QObject *>(QStringLiteral("testMapDragHandler"));
     auto *pinch = window->findChild<QObject *>(QStringLiteral("testMapPinchHandler"));
@@ -2112,13 +2087,10 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QCOMPARE(target, QPointF(0, 0));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
     QVERIFY(map && action);
@@ -2333,14 +2305,11 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
     QVERIFY(map && action);
