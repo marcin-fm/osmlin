@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "LocationTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
@@ -96,13 +97,7 @@ void LocationTest::showsLiveLocationWidgets()
     };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        if (!control || !control->isVisible())
-            return false;
-        const auto center = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
-        return true;
+        return CheckedTouch::tapControl(window, touch, item(name));
     };
     const auto checked = [&item](const char *name) {
         const auto *choice = item(name);
