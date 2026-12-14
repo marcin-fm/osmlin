@@ -1,0 +1,42 @@
+#pragma once
+
+#include <QObject>
+
+class PluginTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void persistsBundledPlugins();
+    void skiPluginProfileLifecycle();
+    void nauticalPluginProfileLifecycle();
+    void togglesBundledPluginsWithTouch();
+    void togglesBundledPluginsOnDesktop();
+    void storesAndroidPluginPackages();
+    void activatesAndroidPluginStyles();
+    void activatesAndroidPluginRasterSources();
+    void managesPackagedSqliteRasterSources();
+    void activatesAndroidPluginProfiles();
+    void downloadsAndroidPluginMapWithTouch();
+    void parsesPluginFeedNumbers();
+    void rejectsDeepPluginFeedMapping();
+    void downloadsPluginFeedGpx();
+    void installsPluginFeedGpxInSubfolder();
+    void rejectsSwappedGpxSubfolderDuringInstall();
+    void downloadsPluginFeedGeoTiff();
+    void downloadsPluginFeedStarMap();
+    void downloadsPluginFeedWeather();
+    void downloadsPluginFeedFont();
+    void downloadsPluginFeedVoice();
+    void marksPluginDeletedMapsDeprecated();
+    void keepsFirstPluginVoiceForSameName();
+    void protectsInstalledVoiceFromOtherOwners();
+    void rejectsUnusablePluginStyles_data();
+    void rejectsUnusablePluginStyles();
+    void rejectsMalformedPluginPackages_data();
+    void rejectsMalformedPluginPackages();
+    void opensPluginPackageWithTouch();
+    void identifiesPluginPackageActions();
+    void opensPluginUpdateWithTouch();
+    void togglesPluginStylesWithTouch();
+};

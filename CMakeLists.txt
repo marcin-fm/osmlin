@@ -753,6 +753,7 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/plugins/PluginTest.h
         tests/mapview/plugins/PluginFilterTests.cpp
         tests/mapview/plugins/PluginFilterTest.h
         tests/mapview/plugins/PluginFilterTokens.h
@@ -863,6 +864,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(article-image-gui articles)
     add_map_gui_suite(track-recovery-gui tracks)
     add_map_gui_suite(plugin-filter-gui plugins)
+    add_map_gui_suite(plugin-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)
     add_map_gui_suite(track-backup-export-gui tracks)
     add_map_gui_suite(offline-maps-gui offline-maps)

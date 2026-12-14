@@ -4,7 +4,7 @@
 #include <gdal_priv.h>
 #include <ogr_spatialref.h>
 
-#include "MapViewTest.h"
+#include "mapview/plugins/PluginTest.h"
 #include "mapview/TestSupport.h"
 #include "plugins/BundledPlugins.h"
 #include "settings/ApplicationProfiles.h"
@@ -141,7 +141,7 @@ struct PluginFeedFixture
 };
 }
 
-void MapViewTest::persistsBundledPlugins()
+void PluginTest::persistsBundledPlugins()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -185,7 +185,7 @@ void MapViewTest::persistsBundledPlugins()
     QVERIFY(plugins.activeIds().contains(weatherId));
 }
 
-void MapViewTest::skiPluginProfileLifecycle()
+void PluginTest::skiPluginProfileLifecycle()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -226,7 +226,7 @@ void MapViewTest::skiPluginProfileLifecycle()
     QVERIFY(skiAvailable());
 }
 
-void MapViewTest::nauticalPluginProfileLifecycle()
+void PluginTest::nauticalPluginProfileLifecycle()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -351,7 +351,7 @@ void MapViewTest::nauticalPluginProfileLifecycle()
     QVERIFY(available());
 }
 
-void MapViewTest::togglesBundledPluginsWithTouch()
+void PluginTest::togglesBundledPluginsWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -518,7 +518,7 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
 }
 
-void MapViewTest::togglesBundledPluginsOnDesktop()
+void PluginTest::togglesBundledPluginsOnDesktop()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -596,7 +596,7 @@ void MapViewTest::togglesBundledPluginsOnDesktop()
     QCOMPARE(map->weather(), &weather);
 }
 
-void MapViewTest::storesAndroidPluginPackages()
+void PluginTest::storesAndroidPluginPackages()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -663,7 +663,7 @@ void MapViewTest::storesAndroidPluginPackages()
     QVERIFY(PluginPackages(storage).packages().isEmpty());
 }
 
-void MapViewTest::activatesAndroidPluginStyles()
+void PluginTest::activatesAndroidPluginStyles()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -757,7 +757,7 @@ void MapViewTest::activatesAndroidPluginStyles()
     QVERIFY(restored.packages().isEmpty());
 }
 
-void MapViewTest::activatesAndroidPluginProfiles()
+void PluginTest::activatesAndroidPluginProfiles()
 {
     FrenchPluginTokens translator;
     QVERIFY(QCoreApplication::installTranslator(&translator));
@@ -1246,7 +1246,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
 }
 
-void MapViewTest::managesPackagedSqliteRasterSources()
+void PluginTest::managesPackagedSqliteRasterSources()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1730,7 +1730,7 @@ void MapViewTest::managesPackagedSqliteRasterSources()
     }
 }
 
-void MapViewTest::activatesAndroidPluginRasterSources()
+void PluginTest::activatesAndroidPluginRasterSources()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1995,7 +1995,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(sources.provider(valley));
 }
 
-void MapViewTest::downloadsPluginFeedFont()
+void PluginTest::downloadsPluginFeedFont()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2040,7 +2040,7 @@ void MapViewTest::downloadsPluginFeedFont()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void MapViewTest::downloadsPluginFeedVoice()
+void PluginTest::downloadsPluginFeedVoice()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2119,7 +2119,7 @@ void MapViewTest::downloadsPluginFeedVoice()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void MapViewTest::keepsFirstPluginVoiceForSameName()
+void PluginTest::keepsFirstPluginVoiceForSameName()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2218,7 +2218,7 @@ void MapViewTest::keepsFirstPluginVoiceForSameName()
     QVERIFY(!requests.contains(QByteArrayLiteral("GET /a.plugin HTTP/1.1")));
 }
 
-void MapViewTest::protectsInstalledVoiceFromOtherOwners()
+void PluginTest::protectsInstalledVoiceFromOtherOwners()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2252,7 +2252,7 @@ void MapViewTest::protectsInstalledVoiceFromOtherOwners()
     QVERIFY(downloads.itemDetails(QStringLiteral("en_0.voice.zip")).value(QStringLiteral("sourceName")).toString().isEmpty());
 }
 
-void MapViewTest::downloadsPluginFeedWeather()
+void PluginTest::downloadsPluginFeedWeather()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2308,7 +2308,7 @@ void MapViewTest::downloadsPluginFeedWeather()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void MapViewTest::downloadsPluginFeedStarMap()
+void PluginTest::downloadsPluginFeedStarMap()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2363,7 +2363,7 @@ void MapViewTest::downloadsPluginFeedStarMap()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void MapViewTest::downloadsPluginFeedGeoTiff()
+void PluginTest::downloadsPluginFeedGeoTiff()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2426,7 +2426,7 @@ void MapViewTest::downloadsPluginFeedGeoTiff()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void MapViewTest::downloadsPluginFeedGpx()
+void PluginTest::downloadsPluginFeedGpx()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2504,7 +2504,7 @@ void MapViewTest::downloadsPluginFeedGpx()
     QVERIFY(QFile::exists(installed));
 }
 
-void MapViewTest::installsPluginFeedGpxInSubfolder()
+void PluginTest::installsPluginFeedGpxInSubfolder()
 {
     const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"><name>Summit</name><type>Walk</type></wpt></gpx>");
     QTcpServer server;
@@ -2585,7 +2585,7 @@ void MapViewTest::installsPluginFeedGpxInSubfolder()
     QVERIFY(QDir(outside.path()).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden));
 }
 
-void MapViewTest::rejectsSwappedGpxSubfolderDuringInstall()
+void PluginTest::rejectsSwappedGpxSubfolderDuringInstall()
 {
     QTemporaryDir root;
     const QTemporaryDir outside;
@@ -2625,7 +2625,7 @@ void MapViewTest::rejectsSwappedGpxSubfolderDuringInstall()
     QVERIFY(QDir(root.filePath(QStringLiteral("tracks"))).entryList(QDir::Files | QDir::Hidden).isEmpty());
 }
 
-void MapViewTest::marksPluginDeletedMapsDeprecated()
+void PluginTest::marksPluginDeletedMapsDeprecated()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2652,7 +2652,7 @@ void MapViewTest::marksPluginDeletedMapsDeprecated()
     QVERIFY(fixture.downloads.activity().isEmpty());
 }
 
-void MapViewTest::rejectsDeepPluginFeedMapping()
+void PluginTest::rejectsDeepPluginFeedMapping()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2705,7 +2705,7 @@ void MapViewTest::rejectsDeepPluginFeedMapping()
     QVERIFY(fixture.downloads.itemDetails(item("walk.gpx")).isEmpty());
 }
 
-void MapViewTest::parsesPluginFeedNumbers()
+void PluginTest::parsesPluginFeedNumbers()
 {
     constexpr auto minimum = std::numeric_limits<qint64>::min();
     constexpr auto maximum = std::numeric_limits<qint64>::max();
@@ -2725,7 +2725,7 @@ void MapViewTest::parsesPluginFeedNumbers()
         QCOMPARE(pluginFeedLong(values.at(i)), expected.at(i));
 }
 
-void MapViewTest::downloadsAndroidPluginMapWithTouch()
+void PluginTest::downloadsAndroidPluginMapWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -3223,7 +3223,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(QFile::exists(installed.toLocalFile()));
 }
 
-void MapViewTest::rejectsUnusablePluginStyles_data()
+void PluginTest::rejectsUnusablePluginStyles_data()
 {
     QTest::addColumn<QByteArray>("archive");
     using MapDownloadFixtures::archiveBytes;
@@ -3242,7 +3242,7 @@ void MapViewTest::rejectsUnusablePluginStyles_data()
                                                      {"resources/VALLEY.render.xml", valleyStyle}});
 }
 
-void MapViewTest::rejectsUnusablePluginStyles()
+void PluginTest::rejectsUnusablePluginStyles()
 {
     QFETCH(QByteArray, archive);
     const QTemporaryDir directory;
@@ -3262,7 +3262,7 @@ void MapViewTest::rejectsUnusablePluginStyles()
     QVERIFY(settings.allKeys().isEmpty());
 }
 
-void MapViewTest::rejectsMalformedPluginPackages_data()
+void PluginTest::rejectsMalformedPluginPackages_data()
 {
     QTest::addColumn<QByteArray>("archive");
     using MapDownloadFixtures::archiveBytes;
@@ -3278,7 +3278,7 @@ void MapViewTest::rejectsMalformedPluginPackages_data()
     QTest::newRow("aliased-manifest") << archiveBytes({{"items.json", packageManifest}, {"/items.json", packageManifest}});
 }
 
-void MapViewTest::rejectsMalformedPluginPackages()
+void PluginTest::rejectsMalformedPluginPackages()
 {
     QFETCH(QByteArray, archive);
     QVERIFY(!archive.isEmpty());
@@ -3297,7 +3297,7 @@ void MapViewTest::rejectsMalformedPluginPackages()
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("outside.txt"))));
 }
 
-void MapViewTest::identifiesPluginPackageActions()
+void PluginTest::identifiesPluginPackageActions()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -3426,7 +3426,7 @@ void MapViewTest::identifiesPluginPackageActions()
         QTRY_VERIFY(findNamed(verb.toLower() + QStringLiteral("PluginPackage"), verb + QStringLiteral(" package")));
 }
 
-void MapViewTest::opensPluginPackageWithTouch()
+void PluginTest::opensPluginPackageWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -3513,7 +3513,7 @@ void MapViewTest::opensPluginPackageWithTouch()
     saveScreenshot(window, QStringLiteral("phone-stored-plugin.png"));
 }
 
-void MapViewTest::opensPluginUpdateWithTouch()
+void PluginTest::opensPluginUpdateWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -3669,7 +3669,7 @@ void MapViewTest::opensPluginUpdateWithTouch()
     saveScreenshot(window, QStringLiteral("phone-plugin-reinstalled.png"));
 }
 
-void MapViewTest::togglesPluginStylesWithTouch()
+void PluginTest::togglesPluginStylesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
