@@ -11,6 +11,7 @@
 #include "routing/RoutePlanner.h"
 
 #include <QQmlApplicationEngine>
+#include <QQmlExpression>
 #include <QJsonArray>
 #include <QQuickWindow>
 #include <QSettings>
@@ -41,6 +42,40 @@ bool writeProfiles(const QString &path)
             "accessibility_autoannounce_period":"45000","save_track_interval":"12000",
             "save_track_min_distance":"5.0","save_track_precision":"25.0"})json"}
     }));
+}
+
+void exercisesAlternateProfileImportChoiceSignals(QObject *choice, QQuickWindow *window)
+{
+    QSignalSpy copies(choice, SIGNAL(copiesRequested()));
+    QSignalSpy skips(choice, SIGNAL(skipExistingRequested()));
+    QSignalSpy rejected(choice, SIGNAL(rejected()));
+    QVERIFY(copies.isValid());
+    QVERIFY(skips.isValid());
+    QVERIFY(rejected.isValid());
+
+    QVERIFY(QMetaObject::invokeMethod(choice, "open"));
+    QTRY_VERIFY(choice->property("opened").toBool());
+    auto *skip = window->contentItem()->findChild<QQuickItem *>(QStringLiteral("skipConflictingProfiles"));
+    QTRY_VERIFY(skip && skip->isVisible() && skip->isEnabled());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, MapViewTestSupport::sceneCenter(skip));
+    QTRY_VERIFY(!choice->property("visible").toBool());
+    QCOMPARE(copies.count(), 0);
+    QCOMPARE(skips.count(), 1);
+    QCOMPARE(rejected.count(), 0);
+
+    QVERIFY(QMetaObject::invokeMethod(choice, "open"));
+    QTRY_VERIFY(choice->property("opened").toBool());
+    QQmlExpression cancelExpression(QQmlEngine::contextForObject(choice), choice,
+                                   QStringLiteral("standardButton(QQC.Dialog.Cancel)"));
+    auto *cancel = cancelExpression.evaluate().value<QQuickItem *>();
+    QVERIFY2(cancel, qPrintable(cancelExpression.error().toString()));
+    QTRY_VERIFY(cancel->isVisible() && cancel->isEnabled());
+    QCOMPARE(cancelExpression.evaluate().value<QQuickItem *>(), cancel);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, MapViewTestSupport::sceneCenter(cancel));
+    QTRY_VERIFY(!choice->property("visible").toBool());
+    QCOMPARE(copies.count(), 0);
+    QCOMPARE(skips.count(), 1);
+    QCOMPARE(rejected.count(), 1);
 }
 }
 
@@ -435,6 +470,7 @@ void MapViewTest::opensProfileImportWithTouch()
     QVERIFY(window->findChild<MapView *>());
     QTRY_COMPARE(window->findChild<MapView *>()->routePlanner()->profile(), QStringLiteral("bicycle"));
     saveScreenshot(window, QStringLiteral("phone-imported-profiles.png"));
+    exercisesAlternateProfileImportChoiceSignals(choice, window);
 }
 
 void MapViewTest::managesCustomApplicationProfiles()
