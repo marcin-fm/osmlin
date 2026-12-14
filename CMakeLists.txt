@@ -201,6 +201,7 @@ set(osmlin_shared_sources
     src/tracks/Tracks.cpp
     src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
+    src/tracks/analysis/TrackChart.cpp src/tracks/analysis/TrackChart.h
     src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
     src/tracks/Tracks.h
@@ -930,7 +931,8 @@ if(BUILD_TESTING)
     add_map_gui_suite(offline-maps-gui offline-maps)
 
     add_executable(osmlin-track-intervals-test
-        tests/tracks/TrackIntervalsTest.cpp src/tracks/analysis/TrackIntervals.cpp)
+        tests/tracks/TrackIntervalsTest.cpp src/tracks/analysis/TrackIntervals.cpp
+        src/tracks/analysis/TrackChart.cpp)
     target_include_directories(osmlin-track-intervals-test PRIVATE src)
     target_link_libraries(osmlin-track-intervals-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME track-intervals COMMAND osmlin-track-intervals-test)
