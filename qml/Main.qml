@@ -3266,70 +3266,15 @@ Kirigami.ApplicationWindow {
                     text: map.linkedSpeedLimit
                     Accessible.name: qsTr("Speed limit: %1").arg(text)
                 }
-                QQC.ToolButton {
-                    id: quickActionsButton
-                    objectName: "quickActionsButton"
-                    visible: (root.profiles?.quickActionsEnabled ?? false)
-                        || (root.pluginPackages?.quickActions.length ?? 0) > 0
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                    text: "⋯"
-                    Accessible.name: qsTr("Quick actions")
-                    onClicked: {
-                        if (quickActionsMenu.opened) {
-                            quickActionsMenu.visible = false
-                        } else {
-                            quickActionsMenu.anchorPosition = quickActionsButton.mapToItem(
-                                root.contentItem, quickActionsButton.width, 0)
-                            quickActionsMenu.visible = true
-                            quickActionsMenu.forceActiveFocus()
-                        }
-                    }
-                }
-                Rectangle {
-                    id: quickActionsMenu
-                    objectName: "quickActionsMenu"
-                    parent: root.contentItem
-                    property point anchorPosition
-                    readonly property bool opened: visible
-                    readonly property Item contentItem: actionList
-                    visible: false
-                    z: 100
-                    x: Math.max(0, anchorPosition.x - width)
-                    y: Math.max(0, anchorPosition.y - height)
-                    width: Math.min(map.width, Kirigami.Units.gridUnit * 13)
-                    height: Math.min(actionList.implicitHeight, Math.max(anchorPosition.y, width))
-                    color: Kirigami.Theme.backgroundColor
-                    border.color: Kirigami.Theme.disabledTextColor
-                    radius: Kirigami.Units.cornerRadius
-                    Keys.onEscapePressed: visible = false
-
-                    QQC.ScrollView {
-                        objectName: "quickActionsScroll"
-                        anchors.fill: parent
-                        clip: true
-                        contentWidth: availableWidth
-                        Column {
-                            id: actionList
-                            width: parent.width
-                            Repeater {
-                                model: (root.profiles?.quickActionsEnabled ? root.profiles.quickActions : [])
-                                    .map(id => ({key: id, type: id, name: ""})).concat(root.pluginPackages?.quickActions ?? [])
-                                delegate: QQC.ItemDelegate {
-                                    required property var modelData
-                                    width: actionList.width
-                                    objectName: "quickActionRun-" + modelData.key
-                                    text: modelData.name || root.quickActionRunName(modelData.type)
-                                    enabled: root.quickActionEnabled(modelData.type)
-                                    onClicked: {
-                                        quickActionsMenu.visible = false
-                                        root.runQuickAction(modelData.type, modelData.confirmStop,
-                                                            modelData.manualLocation, modelData.simulation)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                MapQuickActionsOverlay {
+                    profiles: root.profiles
+                    pluginPackages: root.pluginPackages
+                    overlayParent: root.contentItem
+                    mapWidth: map.width
+                    actionName: root.quickActionRunName
+                    actionEnabled: root.quickActionEnabled
+                    onActionSelected: (type, confirmStop, manualLocation, simulation) =>
+                        root.runQuickAction(type, confirmStop, manualLocation, simulation)
                 }
                 QQC.ToolButton {
                     objectName: "clearTransitLine"

@@ -261,6 +261,7 @@ set(osmlin_qml_files
     qml/map/CompactMapTopActions.qml
     qml/map/ConfigureMapPage.qml
     qml/map/MapQuickActionChooser.qml
+    qml/map/MapQuickActionsOverlay.qml
     qml/map/ContrastSwitchDelegate.qml
     qml/map/MapCompass.qml
     qml/map/MapHudButton.qml
