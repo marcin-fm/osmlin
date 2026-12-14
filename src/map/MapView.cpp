@@ -8,6 +8,7 @@
 #include "marker-artwork/MarkerArtwork.h"
 #include "elevation/ElevationGeoTiff.h"
 #include "elevation/TerrainRenderer.h"
+#include "weather/WeatherRenderer.h"
 #include "TerrainPaletteFiles.h"
 #include <QSettings>
 #include "MapRenderAttributes.h"
@@ -54,7 +55,6 @@
 #include <OsmAndCore/Map/AtlasMapRendererConfiguration.h>
 #include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/IFavoriteLocationsCollection.h>
-#include <OsmAndCore/Map/GeoTileObjectsProvider.h>
 #include <OsmAndCore/Map/IMapRenderer.h>
 #include <OsmAndCore/Map/MapMarkerBuilder.h>
 #include <OsmAndCore/Map/MapMarkersCollection.h>
@@ -75,8 +75,6 @@
 #include <OsmAndCore/Map/VectorLinesCollection.h>
 #include <OsmAndCore/Map/PolygonBuilder.h>
 #include <OsmAndCore/Map/PolygonsCollection.h>
-#include <OsmAndCore/Map/WeatherRasterLayerProvider.h>
-#include "weather/WeatherContours.h"
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 #include <algorithm>
@@ -91,10 +89,6 @@ namespace {
 using namespace MarkerArtwork;
 
 constexpr int baseTileSize = 256;
-constexpr int lowWeatherLayer = 3;
-constexpr int highWeatherLayer = 4;
-constexpr int weatherContourLayer = 5;
-constexpr int weatherContourSubsection = 1;
 const auto transportStopsOption = QStringLiteral("transportStops");
 constexpr int trackWaypointMinimumZoom = 7;
 constexpr int aisMinimumZoom = 6;
@@ -256,11 +250,7 @@ public:
             view->m_topographyEnabled ? view->m_terrainMode : MapView::NoTerrain,
             view->terrainOpacity(), view->m_terrainPaletteFiles, view->m_terrainPaletteRevision,
             view->terrainMinimumZoom(), view->terrainMaximumZoom()});
-        const auto weather = view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{};
-        if (!(weather == m_weather)) {
-            m_weather = weather;
-            m_weatherPending = true;
-        }
+        m_weatherRenderer.synchronize(view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{});
         auto poiCategories = view->m_poiCategories;
         const auto wikipedia = QStringLiteral("osmwiki");
         if (!view->m_wikipediaEnabled)
@@ -416,10 +406,7 @@ public:
                 m_renderer->resetMapLayerProvider(0);
                 m_renderer->resetMapLayerProvider(1);
                 m_terrainRenderer.reset(*m_renderer);
-                m_renderer->resetMapLayerProvider(lowWeatherLayer);
-                m_renderer->resetMapLayerProvider(highWeatherLayer);
-                clearWeatherContours();
-                m_weatherPending = true;
+                m_weatherRenderer.reset(*m_renderer);
             }
             m_onlineTiles.reset();
         }
@@ -428,8 +415,8 @@ public:
         bool available = m_renderer && (hasRasterLayer() || m_mapObjects);
         if (available) {
             m_terrainRenderer.updateIfPending(*m_renderer);
-            if (std::exchange(m_weatherPending, false))
-                updateWeatherLayers();
+            m_weatherRenderer.updateIfPending(*m_renderer, m_style, m_scale,
+                m_appearance.magnifier / 100.0f, m_appearance.textScale / 100.0f, m_night);
             m_renderer->setWindowSize({size.width(), size.height()});
             m_renderer->setViewport({0, 0, size.height(), size.width()});
             if (!m_renderer->isRenderingInitialized() && !m_renderer->initializeRendering()) {
@@ -1655,100 +1642,13 @@ private:
         m_coordinateGridRenderer.update(*m_renderer, m_grid, m_night, scale);
     }
 
-    void updateWeatherLayers()
-    {
-        if (!m_weather.resources || m_weather.band == WeatherForecast::Off) {
-            m_renderer->resetMapLayerProvider(lowWeatherLayer);
-            m_renderer->resetMapLayerProvider(highWeatherLayer);
-        } else {
-            const QList<OsmAnd::BandIndex> bands{static_cast<OsmAnd::BandIndex>(m_weather.band)};
-            const auto provider = [&](OsmAnd::WeatherLayer layer) {
-                return std::make_shared<OsmAnd::WeatherRasterLayerProvider>(
-                    m_weather.resources, layer, m_weather.time, m_weather.time,
-                    OsmAnd::HOUR_IN_MILLISECONDS, bands, true);
-            };
-            m_renderer->setMapLayerProvider(lowWeatherLayer, provider(OsmAnd::WeatherLayer::Low));
-            m_renderer->setMapLayerProvider(highWeatherLayer, provider(OsmAnd::WeatherLayer::High));
-        }
-        updateWeatherContours();
-        if (m_weather.resources)
-            m_renderer->setDateTime(m_weather.time);
-    }
-
-    void clearWeatherContours()
-    {
-        m_renderer->resetMapLayerProvider(weatherContourLayer);
-        if (m_weatherContourSymbols)
-            m_renderer->removeSymbolsProvider(m_weatherContourSymbols);
-        m_weatherContourSymbols.reset();
-    }
-
-    void updateWeatherContours()
-    {
-        clearWeatherContours();
-        if (!m_weather.resources || !m_style || m_weather.contourBand == WeatherForecast::Off)
-            return;
-
-        const auto band = static_cast<OsmAnd::BandIndex>(m_weather.contourBand);
-        auto bands = m_weather.resources->getBandSettings();
-        const auto settings = bands.value(band);
-        if (!settings)
-            return;
-
-        const auto contourStyle = WeatherContours::style(m_weather.contourBand, m_weather.contourUnit);
-        if (contourStyle.option.isEmpty())
-            return;
-
-        const auto environment = std::make_shared<OsmAnd::MapPresentationEnvironment>(
-            m_style, m_scale, m_appearance.magnifier / 100.0f, m_appearance.textScale / 100.0f);
-        const QHash<QString, QString> styleSettings{
-            {contourStyle.option, QStringLiteral("true")},
-            {QStringLiteral("nightMode"), m_night ? QStringLiteral("true") : QStringLiteral("false")}
-        };
-        environment->setSettings(styleSettings);
-
-        QHash<OsmAnd::ZoomLevel, QList<double>> levels;
-        const auto minimum = m_weather.resources->getMinTileZoom(OsmAnd::WeatherType::Contour, OsmAnd::WeatherLayer::High);
-        const auto maximum = m_weather.resources->getMaxTileZoom(OsmAnd::WeatherType::Contour, OsmAnd::WeatherLayer::High);
-        for (int zoom = minimum; zoom <= maximum; ++zoom) {
-            const auto level = static_cast<OsmAnd::ZoomLevel>(zoom);
-            const auto values = environment->getWeatherContourLevels(contourStyle.key, level);
-            const auto thresholds = WeatherContours::thresholds(m_weather.contourBand, values,
-                                                                  m_weather.contourUnit, settings->internalUnit);
-            if (!thresholds.isEmpty())
-                levels.insert(level, thresholds);
-        }
-        if (levels.isEmpty())
-            return;
-
-        if (settings->contourLevels != levels) {
-            bands[band] = std::make_shared<const OsmAnd::GeoBandSettings>(
-                settings->unit, settings->unitFormatGeneral, settings->unitFormatPrecise,
-                settings->internalUnit, settings->opacity, settings->colorProfilePath,
-                settings->contourStyleName, levels);
-            m_weather.resources->setBandSettings(bands);
-        }
-        const auto tileSize = m_weather.resources->getTileSize();
-        const auto objects = m_weather.createContourProvider();
-        const auto primitiviser = std::make_shared<OsmAnd::MapPrimitiviser>(environment);
-        const auto primitives = std::make_shared<OsmAnd::MapPrimitivesProvider>(objects, primitiviser, tileSize);
-        m_weatherContourSymbols = std::make_shared<OsmAnd::MapObjectsSymbolsProvider>(primitives, tileSize, nullptr, true);
-        m_renderer->addSymbolsProvider(weatherContourSubsection, m_weatherContourSymbols);
-        m_renderer->setSymbolSubsectionConfiguration(weatherContourSubsection,
-            OsmAnd::SymbolSubsectionConfiguration().setOpacityFactor(m_weather.contourOpacity));
-        m_renderer->setMapLayerProvider(weatherContourLayer,
-            std::make_shared<OsmAnd::MapRasterLayerProvider_Software>(primitives, false, true));
-        m_renderer->setMapLayerConfiguration(weatherContourLayer,
-            OsmAnd::MapLayerConfiguration().setOpacityFactor(m_weather.contourOpacity));
-    }
-
     void applyStyle()
     {
         m_style = m_styles->getResolvedStyleByName(m_appearance.style);
         if (!m_style)
             m_style = m_styles->getResolvedStyleByName(QStringLiteral("default"));
         m_terrainRenderer.invalidate();
-        m_weatherPending = true;
+        m_weatherRenderer.invalidate();
         m_tracksPending = true;
         m_routePending |= !m_route.isEmpty() || !m_transitLegs.isEmpty();
         const float magnifier = m_appearance.magnifier / 100.0f;
@@ -2144,9 +2044,7 @@ private:
     MapView::RasterLayers m_rasterLayers;
     bool m_rasterPending = false;
     MapViewPrivate::TerrainRenderer m_terrainRenderer;
-    WeatherForecast::Layer m_weather;
-    std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_weatherContourSymbols;
-    bool m_weatherPending = false;
+    MapViewPrivate::WeatherRenderer m_weatherRenderer;
     std::optional<bool> m_reportedAvailability;
     QList<QList<QPointF>> m_measurementPaths;
     QList<QPointF> m_measurementPoints;
