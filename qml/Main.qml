@@ -20,13 +20,13 @@ Kirigami.ApplicationWindow {
     property bool openDashboardOnStartup: true
     property bool firstRun: false
     property bool restartForStorage: false
-    property bool firstRunLocating: false
-    property bool firstRunLocationTimedOut: false
-    property bool firstRunRestoring: false
-    property bool firstRunStorageFromMaps: false
-    property bool firstRunMapsVisited: false
-    property bool firstRunNearby: false
-    property bool firstRunNearbyFallback: false
+    readonly property alias firstRunLocating: firstRunController.locating
+    readonly property alias firstRunLocationTimedOut: firstRunController.locationTimedOut
+    readonly property alias firstRunRestoring: firstRunController.restoring
+    readonly property alias firstRunStorageFromMaps: firstRunController.storageFromMaps
+    readonly property alias firstRunMapsVisited: firstRunController.mapsVisited
+    readonly property alias firstRunNearby: firstRunController.nearby
+    readonly property alias firstRunNearbyFallback: firstRunController.nearbyFallback
     signal firstRunCompleted
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -34,10 +34,6 @@ Kirigami.ApplicationWindow {
         id: localeSettings
         category: "localization"
         property string preferredLocale: ""
-    }
-    Settings {
-        id: firstRunSettings
-        category: "firstRun"
     }
     property MapDownloads downloads
     property StorageLocation storageLocation
@@ -1148,9 +1144,9 @@ Kirigami.ApplicationWindow {
             }
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                if (root.firstRun && !root.firstRunStorageFromMaps)
-                    firstRunDialog.open()
-                root.firstRunStorageFromMaps = false
+                if (root.firstRun && !firstRunController.storageFromMaps)
+                    firstRunController.showWelcome()
+                firstRunController.storageFromMaps = false
             }
         }
     }
@@ -1414,10 +1410,10 @@ Kirigami.ApplicationWindow {
         parent: QQC.Overlay.overlay
         backup: root.placeBackup
         onClosed: {
-            if (root.firstRunRestoring) {
-                root.firstRunRestoring = false
+            if (firstRunController.restoring) {
+                firstRunController.restoring = false
                 if (root.firstRun)
-                    firstRunDialog.open()
+                    firstRunController.showWelcome()
             }
         }
     }
@@ -1443,10 +1439,10 @@ Kirigami.ApplicationWindow {
             backup: root.cloudBackup
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                if (root.firstRunRestoring) {
-                    root.firstRunRestoring = false
+                if (firstRunController.restoring) {
+                    firstRunController.restoring = false
                     if (root.firstRun)
-                        firstRunDialog.open()
+                        firstRunController.showWelcome()
                 }
             }
         }
@@ -1975,175 +1971,41 @@ Kirigami.ApplicationWindow {
         root.pageStack.layers.push(offlineMapsPage)
     }
 
-    function endFirstRunLocationWait() {
-        firstRunLocating = false
-        firstRunLocationTimer.stop()
-    }
-
     function finishFirstRun() {
-        endFirstRunLocationWait()
-        if (firstRun) {
-            firstRun = false
-            firstRunSettings.setValue("completed", true)
-            firstRunSettings.setValue("stage", "welcome")
-            firstRunSettings.setValue("nearby", false)
-            firstRunSettings.setValue("nearbyPending", false)
-            firstRunSettings.sync()
-            firstRunCompleted()
-        }
-        firstRunDialog.close()
+        firstRunController.finish()
     }
 
     function openFirstRunMaps(useLocation, position) {
-        endFirstRunLocationWait()
-        const wasNearby = firstRunNearby || firstRunNearbyFallback
-        const selectedPosition = position || (location ? location.coordinate : null)
-        firstRunNearby = useLocation && selectedPosition && selectedPosition.isValid
-        firstRunNearbyFallback = false
-        if (firstRunNearby) {
-            firstRunSettings.setValue("latitude", selectedPosition.latitude)
-            firstRunSettings.setValue("longitude", selectedPosition.longitude)
-            if (!downloads.selectNearbyStandardMaps(Qt.point(selectedPosition.longitude, selectedPosition.latitude))) {
-                firstRunNearby = false
-                firstRunNearbyFallback = true
-            }
-        } else if (!firstRunMapsVisited || wasNearby)
-            downloads.browseStandardMaps()
-        firstRunMapsVisited = true
-        firstRunSettings.setValue("stage", "maps")
-        firstRunSettings.setValue("nearby", firstRunNearby)
-        firstRunSettings.setValue("nearbyPending", firstRunNearbyFallback)
-        firstRunSettings.sync()
-        firstRunDialog.close()
-        pageStack.layers.push(offlineMapsPage)
+        firstRunController.openMaps(useLocation, position)
     }
 
     function cancelFirstRunNearby() {
-        firstRunNearby = false
-        firstRunNearbyFallback = false
-        firstRunSettings.setValue("nearby", false)
-        firstRunSettings.setValue("nearbyPending", false)
-        firstRunSettings.sync()
+        firstRunController.cancelNearby()
     }
 
-    Timer {
-        id: firstRunLocationTimer
-        objectName: "firstRunLocationTimer"
-        interval: 15000
-        onTriggered: {
-            root.firstRunLocating = false
-            root.firstRunLocationTimedOut = true
-        }
-    }
-
-    Connections {
-        target: root.location
-        function onDevicePositionUpdated(coordinate) {
-            if (root.firstRunLocating)
-                root.openFirstRunMaps(true, coordinate)
-        }
-        function onUpdatesStopped() {
-            if (root.firstRunLocating) {
-                root.endFirstRunLocationWait()
-                root.firstRunLocationTimedOut = true
-            }
-        }
-    }
-
-    Connections {
-        target: root.downloads
-        function onRegionBoundariesChanged() {
-            if (!root.firstRun || !root.firstRunNearbyFallback || !root.downloads.regionBoundariesAvailable)
-                return
-            const point = Qt.point(firstRunSettings.value("longitude", 0), firstRunSettings.value("latitude", 0))
-            if (root.downloads.selectNearbyStandardMaps(point)) {
-                root.firstRunNearby = true
-                root.firstRunNearbyFallback = false
-                firstRunSettings.setValue("nearby", true)
-                firstRunSettings.setValue("nearbyPending", false)
-                firstRunSettings.sync()
-            }
-        }
-    }
-
-    Connections {
-        target: root.downloads
-        function onMapInstalled(file) {
-            if (root.firstRun && root.downloads.isStandardMap(file))
-                root.finishFirstRun()
-        }
-    }
-
-    FirstRunDialog {
-        id: firstRunDialog
+    FirstRunController {
+        id: firstRunController
         windowWidth: root.width
-        locationMessage: root.location?.message ?? ""
-        locating: root.firstRunLocating
-        locationTimedOut: root.firstRunLocationTimedOut
-        locationAvailable: root.location !== null
+        firstRun: root.firstRun
+        downloads: root.downloads
+        location: root.location
         storageAvailable: root.storageLocation !== null
         fileRestoreAvailable: root.placeBackup !== null
         cloudRestoreAvailable: root.cloudBackup !== null
-
-        onLocationRequested: {
-            root.firstRunLocationTimedOut = false
-            root.firstRunLocating = true
-            if (!root.location.startUpdates()) {
-                root.firstRunLocating = false
-                root.firstRunLocationTimedOut = true
-            } else if (root.firstRunLocating)
-                firstRunLocationTimer.restart()
+        onCompleted: {
+            root.firstRun = false
+            root.firstRunCompleted()
         }
-        onManualRequested: root.openFirstRunMaps(false)
-        onStorageRequested: {
-            root.endFirstRunLocationWait()
-            root.firstRunStorageFromMaps = false
-            firstRunDialog.close()
-            root.pageStack.layers.push(storagePage)
-        }
-        onFileRestoreRequested: {
-            root.endFirstRunLocationWait()
-            root.firstRunRestoring = true
-            firstRunDialog.close()
-            placeBackupDialog.open()
-        }
-        onCloudRestoreRequested: {
-            root.endFirstRunLocationWait()
-            root.firstRunRestoring = true
-            firstRunDialog.close()
-            root.pageStack.layers.push(cloudBackupPage)
-        }
-        onSkipRequested: root.finishFirstRun()
+        onMapsRequested: root.pageStack.layers.push(offlineMapsPage)
+        onStorageRequested: root.pageStack.layers.push(storagePage)
+        onFileRestoreRequested: placeBackupDialog.open()
+        onCloudRestoreRequested: root.pageStack.layers.push(cloudBackupPage)
     }
 
     Component.onCompleted: {
-        if (firstRun && downloads) {
-            Qt.callLater(function() {
-                if (firstRunSettings.value("stage", "welcome") === "maps") {
-                    root.firstRunNearby = firstRunSettings.value("nearby", false)
-                        || firstRunSettings.value("nearbyPending", false)
-                    if (root.firstRunNearby) {
-                        if (!downloads.selectNearbyStandardMaps(Qt.point(firstRunSettings.value("longitude", 0),
-                                                                         firstRunSettings.value("latitude", 0)))) {
-                            root.firstRunNearby = false
-                            root.firstRunNearbyFallback = true
-                            firstRunSettings.setValue("nearby", false)
-                            firstRunSettings.setValue("nearbyPending", true)
-                            firstRunSettings.sync()
-                        } else {
-                            firstRunSettings.setValue("nearby", true)
-                            firstRunSettings.setValue("nearbyPending", false)
-                            firstRunSettings.sync()
-                        }
-                    } else
-                        downloads.browseStandardMaps()
-                    root.firstRunMapsVisited = true
-                    root.pageStack.layers.push(offlineMapsPage)
-                } else {
-                    firstRunDialog.open()
-                }
-            })
-        } else if (openDashboardOnStartup && profiles?.dashboardEntry === "dashboard") {
+        if (firstRun && downloads)
+            firstRunController.start()
+        else if (openDashboardOnStartup && profiles?.dashboardEntry === "dashboard") {
             Qt.callLater(function() {
                 if (root.pageStack.layers.depth === 1)
                     dashboardAction.trigger()
@@ -2158,8 +2020,8 @@ Kirigami.ApplicationWindow {
             downloads: root.downloads
             compactLayout: !root.globalDrawer.isMenu
             firstRun: root.firstRun
-            nearbyOffer: root.firstRunNearby
-            nearbyFallback: root.firstRunNearbyFallback
+            nearbyOffer: firstRunController.nearby
+            nearbyFallback: firstRunController.nearbyFallback
             storageAvailable: root.storageLocation !== null
             onBrowseAllRequested: {
                 root.downloads.browseStandardMaps()
@@ -2167,7 +2029,7 @@ Kirigami.ApplicationWindow {
             }
             onCancelNearbyRequested: root.cancelFirstRunNearby()
             onStorageRequested: {
-                root.firstRunStorageFromMaps = true
+                firstRunController.storageFromMaps = true
                 root.pageStack.layers.push(storagePage)
             }
             onSkipSetupRequested: {
@@ -2177,13 +2039,7 @@ Kirigami.ApplicationWindow {
             onCloseRequested: {
                 root.pageStack.layers.pop()
                 if (root.firstRun) {
-                    root.firstRunNearby = false
-                    root.firstRunNearbyFallback = false
-                    firstRunSettings.setValue("nearby", false)
-                    firstRunSettings.setValue("nearbyPending", false)
-                    firstRunSettings.setValue("stage", "welcome")
-                    firstRunSettings.sync()
-                    firstRunDialog.open()
+                    firstRunController.returnFromMaps()
                 }
             }
             onOpenMap: file => {
