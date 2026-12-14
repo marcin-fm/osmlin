@@ -18,6 +18,12 @@ QQC.Dialog {
     readonly property bool photo: mode === MediaCaptureDialog.Photo
     readonly property bool video: mode === MediaCaptureDialog.Video
 
+    function showFor(captureMode: int, targetLocation: point) {
+        mode = captureMode
+        location = targetLocation
+        open()
+    }
+
     title: photo ? qsTr("Take photo note") : video ? qsTr("Record video note") : qsTr("Record audio note")
     anchors.centerIn: parent
     width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)

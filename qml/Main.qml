@@ -3595,21 +3595,9 @@ Kirigami.ApplicationWindow {
             onParkingRequested: parkingDialog.showFor(location, parkedHere)
             onParkingReminderRequested: parkingDialog.openReminderExport()
             onTrackWaypointRequested: waypointDialog.showFor(location, placeName, detail, waypointFile, trackWaypoint)
-            onAudioNoteRequested: {
-                mediaCaptureDialog.mode = MediaCaptureDialog.Audio
-                mediaCaptureDialog.location = location
-                mediaCaptureDialog.open()
-            }
-            onPhotoNoteRequested: {
-                mediaCaptureDialog.mode = MediaCaptureDialog.Photo
-                mediaCaptureDialog.location = location
-                mediaCaptureDialog.open()
-            }
-            onVideoNoteRequested: {
-                mediaCaptureDialog.mode = MediaCaptureDialog.Video
-                mediaCaptureDialog.location = location
-                mediaCaptureDialog.open()
-            }
+            onAudioNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Audio, location)
+            onPhotoNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Photo, location)
+            onVideoNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Video, location)
             onOsmNoteRequested: osmEditing.newNote(location)
             onOsmPoiRequested: osmEditing.editPoi(location, osmPoi)
             onOsmPoiDeletionRequested: osmEditing.deletePoi(location, osmPoi)
