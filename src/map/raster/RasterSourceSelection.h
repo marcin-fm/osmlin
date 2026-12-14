@@ -2,6 +2,10 @@
 
 #include "map/MapView.h"
 
+namespace OsmAnd {
+class OnlineRasterMapLayerProvider;
+}
+
 class RasterSourceSelection
 {
 public:

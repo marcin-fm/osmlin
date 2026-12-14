@@ -43,7 +43,6 @@ class OnlineRasterSources;
 
 namespace OsmAnd {
 class IMapStyle;
-class OnlineRasterMapLayerProvider;
 class SimpleQueryController;
 }
 
@@ -654,6 +653,7 @@ private:
     void updatePaletteMode();
     Palette effectivePalette() const { return m_previewPalette < 0 ? m_palette : Palette(m_previewPalette); }
     void readAmbientLight();
+    void setTransitLine(const RouteProvider::TransitLeg &leg, bool isLeg);
     void fitTransitLegs(const QList<RouteProvider::TransitLeg> &legs);
 
     QStringList m_files;

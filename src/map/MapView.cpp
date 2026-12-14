@@ -4112,14 +4112,7 @@ void MapView::showTransitLeg(int index)
     const auto *itinerary = m_routePlanner.transitItinerary();
     if (!itinerary || index < 0 || index >= itinerary->legs.size())
         return;
-    const bool wasVisible = transitLineVisible();
-    m_transitLine = itinerary->legs.at(index);
-    m_transitLineIsLeg = true;
-    ++m_routeRevision;
-    fitTransitLegs({*m_transitLine});
-    update();
-    if (!wasVisible)
-        emit transitLineVisibleChanged();
+    setTransitLine(itinerary->legs.at(index), true);
 }
 
 void MapView::lookupWikipedia(const QPointF &location, const QString &title, const QString &reference)
@@ -4205,9 +4198,14 @@ void MapView::showTransitLine(int index)
 {
     if (index < 0 || index >= m_stop.lines.size())
         return;
+    setTransitLine(m_stop.lines.at(index).geometry, false);
+}
+
+void MapView::setTransitLine(const RouteProvider::TransitLeg &leg, bool isLeg)
+{
     const bool wasVisible = transitLineVisible();
-    m_transitLine = m_stop.lines.at(index).geometry;
-    m_transitLineIsLeg = false;
+    m_transitLine = leg;
+    m_transitLineIsLeg = isLeg;
     ++m_routeRevision;
     fitTransitLegs({*m_transitLine});
     update();
