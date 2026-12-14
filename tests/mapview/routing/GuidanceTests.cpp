@@ -38,6 +38,23 @@
 
 using namespace MapViewTestSupport;
 
+static bool tapControl(QQuickWindow *window, QPointingDevice *touch, QQuickItem *control)
+{
+    if (!control || !control->isVisible()) {
+        qWarning("Cannot tap %s control", control ? "hidden" : "missing");
+        return false;
+    }
+    const auto point = sceneCenter(control);
+    if (!window->contentItem()->contains(point)) {
+        qWarning("Cannot tap control '%s': scene point (%d, %d) is outside the window content",
+                 qPrintable(control->objectName()), point.x(), point.y());
+        return false;
+    }
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    return true;
+}
+
 void MapViewTest::announcesDestinationAfterLastTurn()
 {
     for (const bool withStop : {false, true}) {
@@ -193,16 +210,9 @@ void MapViewTest::simulatesNavigationWithTouch()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [window, touch](QQuickItem *control) {
-        QVERIFY(control && control->isVisible());
-        const auto point = sceneCenter(control);
-        QVERIFY(window->contentItem()->contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tap(item("routeOptions"));
+    QVERIFY(tapControl(window, touch, item("routeOptions")));
     QTRY_VERIFY(item("routeOptionsPage") || (item("routeSheetSimulationSettings")
                                               && item("routeSheetSimulationSettings")->isVisible()));
     const bool compact = !item("routeOptionsPage");
@@ -230,25 +240,26 @@ void MapViewTest::simulatesNavigationWithTouch()
             QTRY_VERIFY(!viewport->property("moving").toBool());
         }
         QVERIFY(viewport->contains(viewport->mapFromScene(sceneCenter(settings))));
-        tap(settings);
+        QVERIFY(tapControl(window, touch, settings));
         QTRY_VERIFY(item("simulationSettingsPage"));
     }
     QTRY_VERIFY(item("simulateNavigationOption") && item("simulateNavigationOption")->isVisible());
     waitForLayers(window);
-    tap(item("simulateNavigationOption"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(tapControl(window, touch, item("simulateNavigationOption")));
     QTRY_VERIFY(map->simulateNavigation());
     if (compact) {
         QTRY_VERIFY(item("simulationSpeedMode-1") && item("simulationSpeedMode-1")->isVisible());
-        tap(item("simulationSpeedMode-1"));
+        QVERIFY(tapControl(window, touch, item("simulationSpeedMode-1")));
         QTRY_VERIFY(item("simulationSpeedMode-1")->property("checked").toBool());
     } else {
         QTRY_VERIFY(item("navigationSimulationMode") && item("navigationSimulationMode")->isVisible());
         auto *mode = item("navigationSimulationMode");
         window->grabWindow();
-        tap(mode);
+        QVERIFY(tapControl(window, touch, mode));
         QTRY_VERIFY(item("navigationSimulationMode-1") && item("navigationSimulationMode-1")->isVisible());
         window->grabWindow();
-        tap(item("navigationSimulationMode-1"));
+        QVERIFY(tapControl(window, touch, item("navigationSimulationMode-1")));
         QCOMPARE(mode->property("currentValue").toInt(), int(MapView::FixedSpeed));
     }
     QTRY_COMPARE(map->simulationMode(), MapView::FixedSpeed);
@@ -256,7 +267,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     if (compact) {
         auto *speed = item("navigationSimulationSpeed");
         const auto initialSpeed = map->simulationSpeed();
-        tap(speed);
+        QVERIFY(tapControl(window, touch, speed));
         QTRY_VERIFY(map->simulationSpeed() != initialSpeed);
         QCOMPARE(qRound(speed->property("value").toReal()), map->simulationSpeed());
         saveScreenshot(window, QStringLiteral("phone-simulation-fixed-speed.png"));
@@ -271,16 +282,17 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(closeAction), "trigger"));
     QTRY_VERIFY(!item("routeOptionsPage") && !item("simulationSettingsPage"));
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
 
     QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
-    tap(item("startGuidance"));
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
     QTRY_VERIFY(planner->guiding() && location.fix().isValid());
     QCOMPARE(source->starts, 0);
     const auto initialFix = location.fix();
     QTRY_COMPARE(item("startGuidance")->property("text").toString(), QStringLiteral("Stop simulation"));
     QTRY_VERIFY(location.fix().coordinate() != initialFix.coordinate());
     saveScreenshot(window, QStringLiteral("phone-navigation-simulation.png"));
-    tap(item("startGuidance"));
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
     QTRY_VERIFY(!planner->guiding());
     QVERIFY(!location.fix().isValid());
 
@@ -292,7 +304,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible()
                 && item("startGuidance")->isEnabled()
                 && window->contentItem()->contains(sceneCenter(item("startGuidance"))));
-    tap(item("startGuidance"));
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
     QTRY_VERIFY(planner->guiding() && location.fix() != realFix);
     const auto simulatedFix = location.fix();
     source->report({24.15, 56.92}, 8);
@@ -484,11 +496,6 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     const auto alert = [planner] {
         return planner->navigation().value(QStringLiteral("speedLimitAlert")).toString();
     };
@@ -498,14 +505,14 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     };
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
-    tap(item("startGuidance"));
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
     QTRY_VERIFY(planner->guiding());
     QTRY_VERIFY(item("routeVoice") && item("routeVoice")->isVisible());
     QSignalSpy stopped(planner, &RoutePlanner::stopSpeaking);
-    tap(item("routeVoice"));
+    QVERIFY(tapControl(window, touch, item("routeVoice")));
     QTRY_VERIFY(planner->voiceMuted());
     QCOMPARE(stopped.count(), 1);
-    tap(item("routeVoice"));
+    QVERIFY(tapControl(window, touch, item("routeVoice")));
     QTRY_VERIFY(!planner->voiceMuted());
     QVERIFY(!planner->alwaysShowSpeedLimit());
     map->setMaximumSpeedWidgetEnabled(true);
@@ -529,19 +536,22 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
     QTRY_VERIFY(signVisible());
 
-    tap(item("startGuidance"));
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
     QTRY_VERIFY(!planner->guiding());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     revealControl(item("routeOptions"));
     QVERIFY(!window->grabWindow().isNull());
-    tap(item("routeOptions"));
+    QVERIFY(tapControl(window, touch, item("routeOptions")));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("alwaysShowSpeedLimitOption") && item("alwaysShowSpeedLimitOption")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
     revealControl(item("alwaysShowSpeedLimitOption"));
-    tap(item("alwaysShowSpeedLimitOption"));
+    QVERIFY(tapControl(window, touch, item("alwaysShowSpeedLimitOption")));
     QTRY_VERIFY(planner->alwaysShowSpeedLimit());
     auto *page = item("routeOptionsPage");
+    QVERIFY(page);
     auto *flickable = page->property("flickable").value<QQuickItem *>();
     QVERIFY(flickable);
     auto *turnOption = item("turnByTurnDirectionsOption");
@@ -557,26 +567,27 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     auto *exitOption = item("speakExitNumbersOption");
     QVERIFY(exitOption);
     positionOption(exitOption);
-    tap(exitOption);
+    QVERIFY(tapControl(window, touch, exitOption));
     QTRY_VERIFY(!planner->speakExitNumbers());
     auto *cameraOption = item("spokenWarning-cameras");
     QVERIFY(cameraOption);
     positionOption(cameraOption);
-    tap(cameraOption);
+    QVERIFY(tapControl(window, touch, cameraOption));
     QTRY_VERIFY(planner->spokenWarnings() & RoutePlanner::Cameras);
     positionOption(turnOption);
-    tap(turnOption);
+    QVERIFY(tapControl(window, touch, turnOption));
     QTRY_VERIFY(!planner->turnByTurnDirections());
     auto *gpsOption = item("spokenGpsStatus");
     QVERIFY(gpsOption);
     positionOption(gpsOption);
     saveScreenshot(window, QStringLiteral("phone-spoken-alerts.png"));
-    tap(gpsOption);
+    QVERIFY(tapControl(window, touch, gpsOption));
     QTRY_VERIFY(!planner->speakGpsStatus());
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
     QTRY_VERIFY(!item("routeOptionsPage"));
     waitForLayers(window);
-    tap(item("startGuidance"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
     QTRY_VERIFY(planner->guiding());
     source->report(position, 6, 5, -1, -1);
     QTRY_VERIFY(signVisible());
@@ -732,6 +743,7 @@ void MapViewTest::showsSilentTurnLanesDuringGuidance()
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QVERIFY(QTest::qWaitForWindowActive(window));
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
     auto *guidance = sceneItem(window->contentItem(), QStringLiteral("startGuidance"));
     QVERIFY(guidance && guidance->isVisible());
     window->contentItem()->polish();
@@ -1395,15 +1407,12 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tap(item("routeOptions"));
+    QVERIFY(tapControl(window, touch, item("routeOptions")));
     continueToRouteOptions(window, touch, QStringLiteral("routeSheetVoiceSettings"));
+    if (QTest::currentTestFailed()) return;
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("routeOptionsPage") && item("voiceProvider"));
     auto *options = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
     QVERIFY(options);
@@ -1411,13 +1420,14 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     const auto point = provider->mapToItem(options, QPointF(0, provider->height() / 2));
     options->setProperty("contentY", options->property("contentY").toReal() + point.y() - options->height() / 2);
     QTest::qWait(250);
-    tap(provider);
+    QVERIFY(tapControl(window, touch, provider));
     auto *popup = qvariant_cast<QObject *>(provider->property("popup"));
     QVERIFY(popup);
     QTRY_VERIFY(popup->property("opened").toBool());
     auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
     QTRY_VERIFY(sceneItem(choices, QStringLiteral("voiceProvider-2")));
-    tap(sceneItem(choices, QStringLiteral("voiceProvider-2")));
+    auto *recordedProvider = sceneItem(choices, QStringLiteral("voiceProvider-2"));
+    QVERIFY(tapControl(window, touch, recordedProvider));
     QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("recorded:en-gb_0.voice.zip"));
     settings.sync();
     QCOMPARE(settings.status(), QSettings::NoError);
@@ -3516,11 +3526,6 @@ void MapViewTest::savedNavigationTouch()
     planner->setSettings(settings);
     planner->restoreNavigation(nullptr, {});
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *resume = sceneItem(window->contentItem(), QStringLiteral("resumeSavedNavigation"));
     QTRY_VERIFY(resume && resume->isVisible());
     auto *heading = sceneItem(window->contentItem(), QStringLiteral("savedNavigationHeading"));
@@ -3542,14 +3547,14 @@ void MapViewTest::savedNavigationTouch()
     planner->restoreNavigation(nullptr, fix);
     QTRY_VERIFY(resume->isVisible());
     window->grabWindow();
-    tap(resume);
+    QVERIFY(tapControl(window, touch, resume));
     QVERIFY(planner->resumePending());
     QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
     auto *discard = sceneItem(window->contentItem(), QStringLiteral("discardSavedNavigation"));
     QTRY_VERIFY(discard && discard->isVisible());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-navigation-recovery.png"));
-    tap(discard);
+    QVERIFY(tapControl(window, touch, discard));
     QTRY_VERIFY(!planner->resumePending());
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
 
@@ -3577,7 +3582,7 @@ void MapViewTest::savedNavigationTouch()
     QTRY_VERIFY(resume->isVisible());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-gpx-resume-retry.png"));
-    tap(resume);
+    QVERIFY(tapControl(window, touch, resume));
     QTRY_VERIFY(planner->guidancePaused());
     QVERIFY(planner->followingTrack());
     QCOMPARE(planner->m_track.segment, 1);
@@ -3598,7 +3603,7 @@ void MapViewTest::savedNavigationTouch()
     };
     QTRY_VERIFY(keepRunning() && keepRunning()->isVisible() && keepRunning()->isEnabled());
     window->grabWindow();
-    tap(keepRunning());
+    QVERIFY(tapControl(window, touch, keepRunning()));
     QTRY_VERIFY(!window->isVisible());
     notificationAction(QStringLiteral("resume"));
     QTRY_VERIFY(planner->guiding());
@@ -3661,14 +3666,9 @@ void MapViewTest::arrivalParkingTouch()
     QCOMPARE(accessibleHeading->role(), QAccessible::Heading);
     QCOMPARE(accessibleHeading->text(QAccessible::Name), QStringLiteral("You have arrived."));
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *continuation = sceneItem(window->contentItem(), QStringLiteral("continueAfterArrival"));
     QTRY_VERIFY(continuation && continuation->isVisible());
-    tap(continuation);
+    QVERIFY(tapControl(window, touch, continuation));
     QVERIFY(!planner->arrivalPending());
     planner->startGuidance();
     planner->updatePosition(arrival);
@@ -3677,7 +3677,7 @@ void MapViewTest::arrivalParkingTouch()
     emit planner->profileChanged();
     auto *recalculate = sceneItem(window->contentItem(), QStringLiteral("recalculateAfterArrival"));
     QTRY_VERIFY(recalculate && recalculate->isVisible());
-    tap(recalculate);
+    QVERIFY(tapControl(window, touch, recalculate));
     QTRY_VERIFY(!planner->arrivalError().isEmpty());
     QVERIFY(planner->arrivalPending());
     auto *error = sceneItem(window->contentItem(), QStringLiteral("arrivalError"));
@@ -3691,13 +3691,13 @@ void MapViewTest::arrivalParkingTouch()
     saveScreenshot(window, QStringLiteral("phone-arrival-recalculate-error.png"));
     planner->m_profile = RouteProvider::aircraftProfile;
     emit planner->profileChanged();
-    tap(recalculate);
+    QVERIFY(tapControl(window, touch, recalculate));
     QTRY_VERIFY(planner->guiding());
     planner->updatePosition(arrival);
     QVERIFY(planner->arrivalPending());
     auto *finish = sceneItem(window->contentItem(), QStringLiteral("finishArrival"));
     QTRY_VERIFY(finish && finish->isVisible());
-    tap(finish);
+    QVERIFY(tapControl(window, touch, finish));
     QCOMPARE(planner->state(), RoutePlanner::Idle);
     planner->beginTo({0.02, 0.01}, start);
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
@@ -3710,7 +3710,7 @@ void MapViewTest::arrivalParkingTouch()
     QTRY_VERIFY(button && button->isVisible());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-arrival-parking.png"));
-    tap(button);
+    QVERIFY(tapControl(window, touch, button));
     QTRY_COMPARE(map->search()->category(), QStringLiteral("parking"));
     QVERIFY(!planner->arrivalPending());
 }
