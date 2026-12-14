@@ -7,6 +7,7 @@
 #include <QSettings>
 #include "MapRenderAttributes.h"
 #include "LocationRadius.h"
+#include "Track3DPolicy.h"
 #include "desktop/GeoLink.h"
 #include "desktop/EffectiveColorScheme.h"
 #include <QDynamicPropertyChangeEvent>
@@ -1230,41 +1231,29 @@ private:
             builder.setColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
         }
         if (track && !track->visualization.isEmpty()) {
-            QList<float> heights;
-            const auto values = track->visualization == QStringLiteral("speed") ? track->speeds
-                : track->visualization == QStringLiteral("altitude") ? track->elevations
-                : track->sensorValues.value(track->visualization);
-            for (int i = 0; i < points.size(); ++i) {
-                double height = track->visualization == QStringLiteral("fixed_height") ? track->fixedHeight
-                    : i < values.size() && std::isfinite(values.at(i)) ? values.at(i) : 0;
-                if (track->visualization == QStringLiteral("speed"))
-                    height *= 10;
-                heights.append(float(height));
-            }
+            const auto heights = Track3DPolicy::heights(*track, points.size());
             const QColor color = QColor::fromRgba(fill);
             const float alpha = color.alphaF();
             const auto wall = track->wallColor;
-            if (track->wallColors.size() == points.size()) {
+            const auto wallMapping = Track3DPolicy::wallMapping(*track, colors.size(), points.size());
+            if (wallMapping == Track3DPolicy::WallMapping::Wall) {
                 QList<OsmAnd::FColorARGB> mapping;
                 for (const auto color : track->wallColors)
                     mapping.append(OsmAnd::FColorARGB(color));
                 builder.setOutlineColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
-            } else if ((wall == QStringLiteral("upward_gradient") || wall == QStringLiteral("downward_gradient"))
-                       && colors.size() == points.size()) {
+            } else if (wallMapping == Track3DPolicy::WallMapping::Line) {
                 QList<OsmAnd::FColorARGB> mapping;
                 for (const auto value : colors)
                     mapping.append(OsmAnd::FColorARGB(value));
                 builder.setOutlineColorizationMapping(mapping);
             }
-            const float nearAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("upward_gradient") ? 0 : alpha;
-            const float farAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("downward_gradient") ? 0 : alpha;
-            const bool mappedWall = track->wallColors.size() == points.size()
-                || ((wall == QStringLiteral("upward_gradient") || wall == QStringLiteral("downward_gradient"))
-                    && colors.size() == points.size());
+            const float nearAlpha = Track3DPolicy::nearAlpha(wall, alpha);
+            const float farAlpha = Track3DPolicy::farAlpha(wall, alpha);
+            const bool mappedWall = wallMapping != Track3DPolicy::WallMapping::None;
             builder.setHeights(heights)
                 .setElevationScaleFactor(track->exaggeration)
-                .setElevatedLineVisibility(track->linePosition != QStringLiteral("bottom"))
-                .setSurfaceLineVisibility(track->linePosition != QStringLiteral("top"))
+                .setElevatedLineVisibility(Track3DPolicy::showElevated(track->linePosition))
+                .setSurfaceLineVisibility(Track3DPolicy::showSurface(track->linePosition))
                 .setOutlineWidth(width * lineScale / 2)
                 .setNearOutlineColor(OsmAnd::FColorARGB(nearAlpha, mappedWall ? 1 : color.redF(), mappedWall ? 1 : color.greenF(), mappedWall ? 1 : color.blueF()))
                 .setFarOutlineColor(OsmAnd::FColorARGB(farAlpha, mappedWall ? 1 : color.redF(), mappedWall ? 1 : color.greenF(), mappedWall ? 1 : color.blueF()));
