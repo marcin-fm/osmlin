@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "open/MapOpenScan.h"
 #include "raster/RasterSourceSelection.h"
 #include "overlay-icons/OverlayIconProviders.h"
 #include "marker-artwork/MarkerArtwork.h"
@@ -46,11 +47,6 @@
 #include <limits>
 
 #include <OsmAndCore/Data/Amenity.h>
-#include <OsmAndCore/Data/ObfFile.h>
-#include <OsmAndCore/Data/ObfMapSectionInfo.h>
-#include <OsmAndCore/Data/ObfPoiSectionInfo.h>
-#include <OsmAndCore/Data/ObfReader.h>
-#include <OsmAndCore/Data/ObfRoutingSectionInfo.h>
 #include <OsmAndCore/Data/TransportStop.h>
 #include <OsmAndCore/GeoTiffCollection.h>
 #include <OsmAndCore/GpxDocument.h>
@@ -85,7 +81,6 @@
 #include <OsmAndCore/Map/PolygonsCollection.h>
 #include <OsmAndCore/Map/WeatherRasterLayerProvider.h>
 #include "weather/WeatherContours.h"
-#include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 #include <algorithm>
@@ -195,24 +190,6 @@ struct FrameRequest {
     QPointer<MapView> view; // Accessed only by the GUI thread.
     std::atomic_bool pending = false;
 };
-
-template<typename Sections>
-std::optional<OsmAnd::AreaI> sectionBounds(const Sections &sections)
-{
-    std::optional<OsmAnd::AreaI> bounds;
-    for (const auto &section : sections) {
-        const auto &area = section->area31;
-        if (area.left() >= area.right() || area.top() >= area.bottom())
-            continue;
-        if (bounds)
-            bounds->enlargeToInclude(area);
-        else
-            bounds = area;
-    }
-    return bounds;
-}
-
-
 
 }
 
@@ -1636,82 +1613,8 @@ private:
             return;
         }
 
-        auto collection = std::make_shared<OsmAnd::ObfsCollection>();
-        QStringList names;
-        QList<QUrl> openedMaps;
-        QStringList unreadable;
-        std::optional<OsmAnd::AreaI> firstArea;
-        int firstMinZoom = -1;
-        int firstDetailZoom = -1;
-        int firstMaxZoom = -1;
-        bool firstHasBaseGeometry = false;
-        for (const auto &path : std::as_const(m_files)) {
-            const QFileInfo file(path);
-            if (!file.isFile() || !file.isReadable() ||
-                file.suffix().compare(QStringLiteral("obf"), Qt::CaseInsensitive) != 0) {
-                unreadable.append(file.fileName());
-                continue;
-            }
-
-            const auto obf = std::make_shared<OsmAnd::ObfFile>(file.absoluteFilePath());
-            const auto info = OsmAnd::ObfReader(obf).obtainInfo();
-            if (info && info->isLiveUpdate) {
-                collection->addFile(file);
-                openedMaps.append(QUrl::fromLocalFile(file.absoluteFilePath()));
-                continue;
-            }
-            std::optional<OsmAnd::AreaI> area;
-            int minZoom = 31;
-            int detailZoom = -1;
-            int maxZoom = -1;
-            bool hasBaseGeometry = false;
-            if (info) {
-                for (const auto &section : info->mapSections) {
-                    if (section->levels.isEmpty() || (hasBaseGeometry && section->isContourLines))
-                        continue;
-                    if (!hasBaseGeometry && !section->isContourLines) {
-                        hasBaseGeometry = true;
-                        minZoom = 31;
-                        maxZoom = -1;
-                    }
-                    for (const auto &level : section->levels) {
-                        minZoom = std::min(minZoom, int(level->minZoom));
-                        if (level->maxZoom > maxZoom) {
-                            area = level->area31;
-                            detailZoom = level->minZoom;
-                            maxZoom = level->maxZoom;
-                        }
-                    }
-                }
-            }
-            if (!area) {
-                if (info && (!info->addressSections.isEmpty() || !info->poiSections.isEmpty())) {
-                    collection->addFile(file);
-                    names.append(file.completeBaseName());
-                    openedMaps.append(QUrl::fromLocalFile(file.absoluteFilePath()));
-                } else {
-                    unreadable.append(file.fileName());
-                }
-                continue;
-            }
-            if (!firstArea || (!firstHasBaseGeometry && hasBaseGeometry)) {
-                // Map levels can include coastline and other geometry far outside the region.
-                firstArea = sectionBounds(info->poiSections);
-                if (!firstArea)
-                    firstArea = sectionBounds(info->routingSections);
-                if (!firstArea)
-                    firstArea = area;
-                firstMinZoom = minZoom;
-                firstDetailZoom = detailZoom;
-                firstMaxZoom = maxZoom;
-                firstHasBaseGeometry = hasBaseGeometry;
-            }
-            collection->addFile(file);
-            names.append(file.completeBaseName());
-            openedMaps.append(QUrl::fromLocalFile(file.absoluteFilePath()));
-        }
-
-        if (!firstArea) {
+        auto scan = MapOpenScan::scan(m_files);
+        if (!scan.fit) {
             const auto error = MapView::tr("No readable .obf map with map data was found.");
             if (m_discardPrevious || !m_mapObjects)
                 clearMaps(error);
@@ -1730,33 +1633,34 @@ private:
             m_markers.reset();
             m_placeMarker.reset();
         }
-        m_collection = collection;
+        m_collection = scan.collection;
         m_poiPending = true;
         m_stopOverlayPending = true;
         m_mapObjects = std::make_shared<OsmAnd::ObfMapObjectsProvider>(
-            collection, OsmAnd::ObfMapObjectsProvider::Mode::BinaryMapObjectsAndRoads, 2);
+            scan.collection, OsmAnd::ObfMapObjectsProvider::Mode::BinaryMapObjectsAndRoads, 2);
         m_stylePending = true;
 
         const auto tileSize = qRound(baseTileSize * m_scale);
-        const auto width = std::max<int64_t>(1, firstArea->right() - int64_t(firstArea->left()));
-        const auto height = std::max<int64_t>(1, firstArea->bottom() - int64_t(firstArea->top()));
+        const auto width = std::max<int64_t>(1, scan.fit->area.right() - int64_t(scan.fit->area.left()));
+        const auto height = std::max<int64_t>(1, scan.fit->area.bottom() - int64_t(scan.fit->area.top()));
         const double fit = 0.80 * std::min(size.width() / double(width), size.height() / double(height));
-        const double maxZoom = std::clamp(firstMaxZoom, 2, 16);
+        const double maxZoom = std::clamp(scan.fit->maxZoom, 2, 16);
         const double fitZoom = std::log2(std::ldexp(fit / tileSize, 31));
         // Compact regions benefit from street-level detail even if it crops their edges.
-        const int minZoom = fitZoom >= 13 ? firstDetailZoom : firstMinZoom;
+        const int minZoom = fitZoom >= 13 ? scan.fit->detailZoom : scan.fit->minZoom;
         if (m_restoreZoom <= 0) {
             m_renderer->resetMapTarget();
             m_renderer->setZoom(std::clamp(fitZoom, std::clamp(double(minZoom), 2.0, maxZoom), maxZoom));
-            m_renderer->setTarget(firstArea->center());
+            m_renderer->setTarget(scan.fit->area.center());
         } else {
             restoreCamera();
         }
 
         m_anchor.reset();
-        m_mapName = names.join(QStringLiteral(", "));
-        report(m_mapName, unreadable.isEmpty() ? QString() :
-            MapView::tr("Could not read: %1").arg(unreadable.join(QStringLiteral(", "))), openedMaps, collection);
+        m_mapName = scan.names.join(QStringLiteral(", "));
+        report(m_mapName, scan.unreadable.isEmpty() ? QString() :
+            MapView::tr("Could not read: %1").arg(scan.unreadable.join(QStringLiteral(", "))),
+            scan.openedMaps, scan.collection);
     }
 
     void clearMaps(const QString &error = {})
