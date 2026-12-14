@@ -283,6 +283,7 @@ set(osmlin_qml_files
     qml/routing/RoutePanel.qml
     qml/routing/RoutePlacesPage.qml
     qml/routing/RouteSettingsSheet.qml
+    qml/routing/RouteStopsPage.qml
     qml/routing/SaveRouteDialog.qml
     qml/routing/RoutePointChooser.qml
     qml/routing/SimulationSettingsPage.qml
