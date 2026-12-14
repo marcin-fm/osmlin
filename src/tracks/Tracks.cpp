@@ -8,9 +8,12 @@
 #include "TrackSlope.h"
 #include "analysis/TrackIntervals.h"
 #include "analysis/TrackChart.h"
+#include "appearance/TrackPaletteFiles.h"
+#include "appearance/TrackPathName.h"
 #include "export/TrackExport.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
+
 #include "route-info/RouteInfoSegments.h"
 #include "ElevationAnalysis.h"
 
@@ -62,6 +65,8 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <sys/stat.h>
 #include <unistd.h>
 
+using TrackPathName::validPathName;
+
 namespace {
 bool isSupportedRouteInfoColoring(const QString &coloring)
 {
@@ -102,12 +107,6 @@ bool copyGpx(const QString &sourcePath, const QString &destinationPath)
             return false;
     }
     return destination.commit();
-}
-
-bool validPathName(const QString &name)
-{
-    static const QRegularExpression illegal(QStringLiteral(R"([/\\:*?"<>|\p{Cc}])"));
-    return !name.isEmpty() && !name.startsWith(u'.') && !name.endsWith(u' ') && !illegal.match(name).hasMatch();
 }
 
 QString trackStem(const QString &name)
@@ -1051,29 +1050,7 @@ bool Tracks::removeFolder(const QString &folder)
     return removed && settingsSaved;
 }
 
-using TrackPaletteStops = QList<QPair<double, QColor>>;
-
-struct TrackPalette
-{
-    TrackPaletteStops stops;
-    QRgb missingColor = 0xffc8c8c8;
-};
-
-static QString trackPalettePrefix(const QString &coloring)
-{
-    if (coloring == u"speed")
-        return QStringLiteral("route_speed_");
-    if (coloring == u"elevation")
-        return QStringLiteral("route_elevation_");
-    if (coloring == u"slope")
-        return QStringLiteral("route_slope_");
-    return {};
-}
-
-enum class TrackPaletteRange { Relative, FixedSlope, RelativeSlope };
-static const auto relativeSlopePrefix = QStringLiteral("route_relative_slope_");
-
-static TrackPalette readTrackPalette(const QString &path, TrackPaletteRange range);
+using TrackPaletteStops = TrackPaletteFiles::Stops;
 
 static QRgb interpolateTrackColor(const TrackPaletteStops &stops, double value)
 {
@@ -1430,21 +1407,9 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         const bool elevationColoring = coloring == u"elevation";
         const bool slopeColoring = coloring == u"slope";
         const auto paletteName = track.appearance.value(QStringLiteral("gradientPalette")).toString();
-        const auto palettePrefix = trackPalettePrefix(coloring);
-        TrackPalette palette;
-        bool relativeSlope = false;
-        if (!palettePrefix.isEmpty() && validPathName(paletteName)) {
-            const QDir folder(QDir(m_directory).filePath(QStringLiteral("../color-palette")));
-            const auto suffix = paletteName + QStringLiteral(".txt");
-            const auto path = folder.filePath(palettePrefix + suffix);
-            // Preserve fixed palettes and their saved names if both files have the same name.
-            const QFileInfo fixed(path);
-            relativeSlope = slopeColoring && !fixed.exists() && !fixed.isSymLink();
-            palette = relativeSlope
-                ? readTrackPalette(folder.filePath(relativeSlopePrefix + suffix), TrackPaletteRange::RelativeSlope)
-                : readTrackPalette(path, slopeColoring ? TrackPaletteRange::FixedSlope : TrackPaletteRange::Relative);
-            relativeSlope = relativeSlope && !palette.stops.isEmpty();
-        }
+        const auto palette = TrackPaletteFiles::load(
+            QDir(m_directory).filePath(QStringLiteral("../color-palette")), coloring, paletteName);
+        const bool relativeSlope = palette.relativeSlope;
         double maximum = 0;
         double minimum = std::numeric_limits<double>::infinity();
         if (speedColoring)
@@ -2309,67 +2274,10 @@ QVariantMap Tracks::appearance(int row) const
 QVariantList Tracks::gradientPalettes(const QString &coloring) const
 {
     QVariantList result{QVariantMap{{"name", tr("Default")}, {"value", QString()}}};
-    const auto prefix = trackPalettePrefix(coloring);
-    if (prefix.isEmpty())
-        return result;
-    const QDir folder(QDir(m_directory).filePath(QStringLiteral("../color-palette")));
-    for (const auto &name : folder.entryList({prefix + QStringLiteral("*.txt")}, QDir::Files | QDir::NoSymLinks)) {
-        const auto key = name.mid(prefix.size(), name.size() - prefix.size() - 4);
-        if (validPathName(key) && (coloring == u"slope" || !key.startsWith(QStringLiteral("fixed_"))))
-            result.append(QVariantMap{{"name", key}, {"value", key}});
-    }
-    if (coloring == u"slope") {
-        for (const auto &name : folder.entryList({relativeSlopePrefix + QStringLiteral("*.txt")},
-                                                QDir::Files | QDir::NoSymLinks)) {
-            const auto key = name.mid(relativeSlopePrefix.size(), name.size() - relativeSlopePrefix.size() - 4);
-            const QFileInfo fixed(folder.filePath(prefix + key + QStringLiteral(".txt")));
-            if (validPathName(key) && !fixed.exists() && !fixed.isSymLink())
-                result.append(QVariantMap{{"name", key}, {"value", key}});
-        }
-    }
+    const auto directory = QDir(m_directory).filePath(QStringLiteral("../color-palette"));
+    for (const auto &key : TrackPaletteFiles::names(directory, coloring))
+        result.append(QVariantMap{{"name", key}, {"value", key}});
     return result;
-}
-
-static TrackPalette readTrackPalette(const QString &path, TrackPaletteRange range)
-{
-    QFile file(path);
-    TrackPalette palette;
-    if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 65536)
-        return {};
-    const double minimum = range == TrackPaletteRange::Relative ? 0.0
-        : range == TrackPaletteRange::FixedSlope ? -5.0 : -1.0;
-    const double maximum = range == TrackPaletteRange::FixedSlope ? 5.0 : 1.0;
-    for (const auto &line : QString::fromUtf8(file.readAll()).split(u'\n')) {
-        const auto text = line.trimmed();
-        if (text.isEmpty() || text.startsWith(u'#'))
-            continue;
-        const auto fields = text.split(u',');
-        if (fields.size() < 4 || fields.size() > 5)
-            return {};
-        bool ok = false;
-        const auto stop = fields[0].trimmed();
-        const bool missing = range != TrackPaletteRange::Relative && stop == u"NaN";
-        const double value = stop.toDouble(&ok);
-        if (!missing && (!ok || !std::isfinite(value) || value < minimum || value > maximum))
-            return {};
-        int components[4] = {0, 0, 0, 255};
-        for (int i = 1; i < fields.size(); ++i) {
-            components[i - 1] = fields[i].trimmed().toInt(&ok);
-            if (!ok || components[i - 1] < 0 || components[i - 1] > 255)
-                return {};
-        }
-        const QColor color(components[0], components[1], components[2], components[3]);
-        if (missing)
-            palette.missingColor = color.rgba();
-        else
-            palette.stops.append({value, color});
-    }
-    auto &stops = palette.stops;
-    std::sort(stops.begin(), stops.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
-    for (qsizetype i = 1; i < stops.size(); ++i)
-        if (stops[i - 1].first == stops[i].first)
-            return {};
-    return stops.size() >= 2 ? palette : TrackPalette{};
 }
 
 bool Tracks::isValidWidth(const QString &width)

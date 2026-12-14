@@ -199,6 +199,8 @@ set(osmlin_shared_sources
     src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
     src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h
     src/tracks/Tracks.cpp
+    src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
+    src/tracks/appearance/TrackPathName.h
     src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
     src/tracks/analysis/TrackChart.cpp src/tracks/analysis/TrackChart.h
@@ -941,6 +943,14 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-track-intervals-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME track-intervals COMMAND osmlin-track-intervals-test)
     set_tests_properties(track-intervals PROPERTIES LABELS "unit;feature:tracks;qt-test")
+
+    add_executable(osmlin-track-palette-files-test
+        tests/tracks/TrackPaletteFilesTest.cpp
+        src/tracks/appearance/TrackPaletteFiles.cpp)
+    target_include_directories(osmlin-track-palette-files-test PRIVATE src)
+    target_link_libraries(osmlin-track-palette-files-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME track-palette-files COMMAND osmlin-track-palette-files-test)
+    set_tests_properties(track-palette-files PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-map-catalog-reader-test tests/offline-maps/MapCatalogReaderTest.cpp)
     target_include_directories(osmlin-map-catalog-reader-test PRIVATE src tests)
