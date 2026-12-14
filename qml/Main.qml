@@ -3256,48 +3256,13 @@ Kirigami.ApplicationWindow {
     Component {
         id: avoidedRoadsPage
 
-        Kirigami.ScrollablePage {
-            id: roadsPage
-            objectName: "avoidedRoadsPage"
-            title: qsTr("Avoided roads")
-            actions: Kirigami.Action {
-                objectName: "closeAvoidedRoads"
-                text: root.globalDrawer.isMenu ? qsTr("Back to route options") : qsTr("Back")
-                icon.name: "go-previous"
-                onTriggered: root.pageStack.layers.pop()
-            }
-
-            ListView {
-                model: map.routePlanner.avoidedRoads
-                header: QQC.Label {
-                    width: roadsPage.availableWidth
-                    padding: Kirigami.Units.smallSpacing
-                    wrapMode: Text.Wrap
-                    text: qsTr("Hold a point on the map and choose Avoid this road to exclude a specific road for this profile.")
-                }
-                delegate: RowLayout {
-                    id: roadRow
-                    required property var modelData
-                    required property int index
-                    width: ListView.view.width
-
-                    QQC.ItemDelegate {
-                        Layout.fillWidth: true
-                        text: roadRow.modelData.name
-                        onClicked: {
-                            root.pageStack.layers.clear()
-                            map.showPlace(roadRow.modelData.location)
-                        }
-                    }
-                    QQC.ToolButton {
-                        objectName: "removeAvoidedRoad" + roadRow.index
-                        text: qsTr("Remove")
-                        icon.name: "list-remove"
-                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
-                        Accessible.name: qsTr("Stop avoiding %1").arg(roadRow.modelData.name)
-                        onClicked: map.routePlanner.removeAvoidedRoad(roadRow.index)
-                    }
-                }
+        AvoidedRoadsPage {
+            planner: map.routePlanner
+            compactLayout: !root.globalDrawer.isMenu
+            onCloseRequested: root.pageStack.layers.pop()
+            onShowPlaceRequested: location => {
+                root.pageStack.layers.clear()
+                map.showPlace(location)
             }
         }
     }
