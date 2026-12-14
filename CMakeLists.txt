@@ -734,7 +734,10 @@ if(BUILD_TESTING)
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
         tests/mapview/backup/CloudBackupTests.cpp
+        tests/mapview/backup/CloudBackupTestSupport.cpp
+        tests/mapview/backup/CloudBackupTestSupport.h
         tests/mapview/backup/CloudInventoryTests.cpp
+        tests/mapview/backup/CloudUploadRetryTests.cpp
         tests/mapview/backup/CloudAccountTests.cpp
         tests/mapview/backup/CloudTouch.cpp
         tests/mapview/backup/CloudSidecarTests.cpp
