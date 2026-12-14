@@ -41,19 +41,24 @@ void MapViewTest::editsTransportExclusionsWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch, &item](const char *name) {
         auto *control = item(name);
-        QVERIFY(control && control->isVisible());
+        if (!control || !control->isVisible())
+            return false;
         revealControl(control);
         const auto point = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
     };
     const QString key = QStringLiteral("routing/switches/public_transport/avoid_bus");
+    QQuickItem *list = nullptr;
     const auto openExclusions = [&] {
-        tap("routeOptions");
+        QVERIFY(tap("routeOptions"));
         QTRY_VERIFY(item("routeSheetAvoidTransportTypes") && item("routeSheetAvoidTransportTypes")->isVisible());
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         saveScreenshot(window, QStringLiteral("phone-transit-settings.png"));
-        tap("routeSheetAvoidTransportTypes");
+        QVERIFY(tap("routeSheetAvoidTransportTypes"));
         auto *dialog = window->findChild<QObject *>(QStringLiteral("avoidTransportTypesDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
@@ -61,11 +66,11 @@ void MapViewTest::editsTransportExclusionsWithTouch()
         QTRY_VERIFY(item("avoid_subway") && item("avoid_subway")->isVisible());
         auto *scrollView = item("avoidTransportTypesList");
         QVERIFY(scrollView);
-        auto *viewport = scrollView->property("contentItem").value<QQuickItem *>();
-        QVERIFY(viewport);
-        QTRY_VERIFY(viewport->property("atYBeginning").toBool());
-        QTRY_VERIFY(!viewport->property("moving").toBool());
-        QTRY_VERIFY(viewport->contains(viewport->mapFromScene(sceneCenter(item("avoid_bus")))));
+        list = scrollView->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        QTRY_VERIFY(list->property("atYBeginning").toBool());
+        QTRY_VERIFY(!list->property("moving").toBool());
+        QTRY_VERIFY(item("avoid_bus") && list->contains(list->mapFromScene(sceneCenter(item("avoid_bus")))));
         QVERIFY(!map->isEnabled());
         waitForLayers(window);
     };
@@ -86,10 +91,8 @@ void MapViewTest::editsTransportExclusionsWithTouch()
     };
 
     openExclusions();
-    auto *scrollView = item("avoidTransportTypesList");
-    QVERIFY(scrollView);
-    auto *list = scrollView->property("contentItem").value<QQuickItem *>();
-    QVERIFY(list);
+    if (QTest::currentTestFailed())
+        return;
     auto *lastOption = item("avoid_subway");
     QVERIFY(lastOption);
     QTRY_VERIFY(list->property("atYBeginning").toBool());
@@ -111,20 +114,28 @@ void MapViewTest::editsTransportExclusionsWithTouch()
     QTRY_VERIFY(list->property("atYEnd").toBool());
     QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(lastOption))));
     saveScreenshot(window, QStringLiteral("phone-avoid-transport-types-bottom.png"));
-    tap("cancelAvoidTransportTypes");
+    QVERIFY(tap("cancelAvoidTransportTypes"));
     QTRY_VERIFY(map->isEnabled());
 
     openExclusions();
+    if (QTest::currentTestFailed())
+        return;
     excludeBuses();
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!settings.contains(key));
-    tap("cancelAvoidTransportTypes");
+    QVERIFY(tap("cancelAvoidTransportTypes"));
     QTRY_VERIFY(!item("avoid_bus") || !item("avoid_bus")->isVisible());
     QVERIFY(!settings.contains(key));
 
     openExclusions();
+    if (QTest::currentTestFailed())
+        return;
     excludeBuses();
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-avoid-transport-types.png"));
-    tap("applyAvoidTransportTypes");
+    QVERIFY(tap("applyAvoidTransportTypes"));
     QTRY_VERIFY(settings.value(key).toBool());
 }
 
@@ -444,13 +455,19 @@ void MapViewTest::showsTransitItineraryWithTouch()
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QString &name) {
-        QTRY_VERIFY((item(name) && item(name)->isVisible()));
-        QVERIFY(!window->grabWindow().isNull());
-        const auto point = sceneCenter(item(name));
+        if (QTest::currentTestFailed() || !QTest::qWaitFor([&] { return item(name) && item(name)->isVisible(); }))
+            return false;
+        if (window->grabWindow().isNull())
+            return false;
+        auto *control = item(name);
+        if (!control || !control->isVisible())
+            return false;
+        const auto point = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
     };
-    tap(QStringLiteral("routeProfile"));
+    QVERIFY(tap(QStringLiteral("routeProfile")));
     auto *selector = item(QStringLiteral("routeProfile"));
     QVERIFY(selector);
     auto *popup = selector->property("popup").value<QObject *>();
@@ -477,7 +494,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
     planner->startGuidance();
     QVERIFY(!planner->guiding());
     QTRY_VERIFY(item(QStringLiteral("startGuidance")) && !item(QStringLiteral("startGuidance"))->isVisible());
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     waitForLayers(window);
     QTRY_VERIFY(item(QStringLiteral("routeDirectionRow-1")));
@@ -506,36 +523,36 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QVERIFY(!walkDetails.value(QStringLiteral("description")).toString().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-public-transport.png"));
 
-    tap(QStringLiteral("transitBoardingStop-1"));
+    QVERIFY(tap(QStringLiteral("transitBoardingStop-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), stops.first().toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     waitForLayers(window);
-    tap(QStringLiteral("transitExpandStops-1"));
+    QVERIFY(tap(QStringLiteral("transitExpandStops-1")));
     QTRY_VERIFY(item(QStringLiteral("transitIntermediateStop-1-0")));
-    tap(QStringLiteral("transitIntermediateStop-1-0"));
+    QVERIFY(tap(QStringLiteral("transitIntermediateStop-1-0")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), stops.at(1).toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     waitForLayers(window);
-    tap(QStringLiteral("transitAlightingStop-1"));
+    QVERIFY(tap(QStringLiteral("transitAlightingStop-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), stops.last().toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     waitForLayers(window);
-    tap(QStringLiteral("routeDirectionRow-0"));
+    QVERIFY(tap(QStringLiteral("routeDirectionRow-0")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(map->transitLineVisible());
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     waitForLayers(window);
     QTRY_VERIFY(!map->transitLineVisible());
     QCOMPARE(planner->transitIndex(), 0);
     QCOMPARE(planner->transitLegs().at(1).toMap(), rideDetails);
-    tap(QStringLiteral("routeDirectionTitle-1"));
+    QVERIFY(tap(QStringLiteral("routeDirectionTitle-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(map->transitLineVisible());
     map->showTransitLeg(-1);
@@ -546,7 +563,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
     map->showTransitRoute();
     QTRY_VERIFY(!map->transitLineVisible());
     QTRY_VERIFY(QLineF(map->center(), QPointF(35.316, 45.744)).length() < 0.008);
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     QCOMPARE(planner->transitIndex(), 0);
     QCOMPARE(planner->transitLegs().at(1).toMap(), rideDetails);
@@ -562,10 +579,13 @@ void MapViewTest::showsTransitItineraryWithTouch()
     alternative.transfers = 1;
     planner->m_route.transit[0].legs[1].interval = QStringLiteral("00:15");
     emit planner->routeChanged();
-    QTRY_VERIFY(item(QStringLiteral("transitSingleInterval"))->isVisible());
-    QVERIFY(item(QStringLiteral("transitSingleInterval"))->property("text").toString().contains(QStringLiteral("00:15")));
+    QTRY_VERIFY(item(QStringLiteral("transitSingleInterval"))
+                && item(QStringLiteral("transitSingleInterval"))->isVisible());
+    QVERIFY(item(QStringLiteral("transitSingleInterval"))
+                ->property("text").toString().contains(QStringLiteral("00:15")));
     planner->m_route.transit.append(alternative);
     emit planner->routeChanged();
+    QVERIFY(item(QStringLiteral("transitSingleInterval")));
     QTRY_VERIFY(!item(QStringLiteral("transitSingleInterval"))->isVisible());
     const auto choices = planner->transitChoices();
     QCOMPARE(choices.at(1).toMap().value(QStringLiteral("transfers")).toInt(), 1);
@@ -577,10 +597,10 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QVERIFY(planner->transitLegs().at(2).toMap().value(QStringLiteral("description")).toString().contains(QStringLiteral("Change:")));
     waitForLayers(window);
     QTRY_VERIFY(item(QStringLiteral("routeDirectionTitle-1")));
-    tap(QStringLiteral("routeDirectionTitle-1"));
+    QVERIFY(tap(QStringLiteral("routeDirectionTitle-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(map->transitLineVisible());
-    tap(QStringLiteral("routeDirections"));
+    QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     QCOMPARE(planner->transitIndex(), 1);
     QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("interval")).toString(), QStringLiteral("20"));
