@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/editing/OsmEditingTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "editing/OsmNotes.h"
@@ -109,7 +109,7 @@ public:
 };
 }
 
-void MapViewTest::storesOsmNoteDrafts()
+void OsmEditingTest::storesOsmNoteDrafts()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -152,7 +152,7 @@ void MapViewTest::storesOsmNoteDrafts()
     QCOMPARE(file.readAll(), broken);
 }
 
-void MapViewTest::loadsNearbyOsmNotes()
+void OsmEditingTest::loadsNearbyOsmNotes()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -209,7 +209,7 @@ void MapViewTest::loadsNearbyOsmNotes()
     QCOMPARE(notes.pins().size(), 1);
 }
 
-void MapViewTest::draftsOsmNotesWithTouch()
+void OsmEditingTest::draftsOsmNotesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -310,7 +310,7 @@ void MapViewTest::draftsOsmNotesWithTouch()
     QTRY_COMPARE(draftsPage->property("noteId").toString(), QStringLiteral("-2"));
 }
 
-void MapViewTest::publishesOsmNoteDrafts()
+void OsmEditingTest::publishesOsmNoteDrafts()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -416,7 +416,7 @@ void MapViewTest::publishesOsmNoteDrafts()
     QVERIFY(restarted.details(draftId).isEmpty());
 }
 
-void MapViewTest::publishesOsmBulkDrafts()
+void OsmEditingTest::publishesOsmBulkDrafts()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -596,7 +596,7 @@ void MapViewTest::publishesOsmBulkDrafts()
     QVERIFY(reopened.details(unchanged).isEmpty());
 }
 
-void MapViewTest::publishesOsmBulkWithTouch()
+void OsmEditingTest::publishesOsmBulkWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -694,7 +694,7 @@ void MapViewTest::publishesOsmBulkWithTouch()
     saveScreenshot(window, QStringLiteral("phone-osm-bulk-result.png"));
 }
 
-void MapViewTest::signsInToOsmAndPublishesEdits()
+void OsmEditingTest::signsInToOsmAndPublishesEdits()
 {
 #ifndef OSMLIN_OSM_OAUTH
     QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
@@ -804,7 +804,7 @@ void MapViewTest::signsInToOsmAndPublishesEdits()
 #endif
 }
 
-void MapViewTest::publishesOsmNotesWithTouch_data()
+void OsmEditingTest::publishesOsmNotesWithTouch_data()
 {
     QTest::addColumn<bool>("signedIn");
     QTest::newRow("anonymous") << false;
@@ -813,7 +813,7 @@ void MapViewTest::publishesOsmNotesWithTouch_data()
 #endif
 }
 
-void MapViewTest::publishesOsmNotesWithTouch()
+void OsmEditingTest::publishesOsmNotesWithTouch()
 {
     QFETCH(bool, signedIn);
     const QTemporaryDir directory;

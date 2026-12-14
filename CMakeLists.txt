@@ -686,6 +686,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/FirstRunTests.cpp
         tests/mapview/editing/OsmNotesTests.cpp
         tests/mapview/editing/OsmPoiTests.cpp
+        tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
         tests/mapview/plugins/PluginFilterTests.cpp
@@ -772,6 +773,9 @@ if(BUILD_TESTING)
     add_test(NAME astronomy-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite astronomy-gui)
     set_tests_properties(astronomy-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:astronomy;qt-test;launcher-unwrap")
+    add_test(NAME editing-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite editing-gui)
+    set_tests_properties(editing-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:editing;qt-test;launcher-unwrap")
     add_test(NAME imagery-gui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite imagery-gui)
     set_tests_properties(imagery-gui PROPERTIES TIMEOUT 600 LABELS "gui;wayland;feature:imagery;qt-test;launcher-unwrap")

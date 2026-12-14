@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/editing/OsmEditingTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "editing/OsmGpxUpload.h"
@@ -184,7 +184,7 @@ QByteArray traceXml(QByteArray gzip)
 }
 }
 
-void MapViewTest::persistsAndExportsOsmPoiDrafts()
+void OsmEditingTest::persistsAndExportsOsmPoiDrafts()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -276,7 +276,7 @@ void MapViewTest::persistsAndExportsOsmPoiDrafts()
     QVERIFY(!reopened.discard(QStringLiteral("-2")));
 }
 
-void MapViewTest::draftsOsmPoiWithTouch()
+void OsmEditingTest::draftsOsmPoiWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -358,7 +358,7 @@ void MapViewTest::draftsOsmPoiWithTouch()
                  QStringLiteral("River Café"));
 }
 
-void MapViewTest::publishesOsmPoiDrafts()
+void OsmEditingTest::publishesOsmPoiDrafts()
 {
 #ifndef OSMLIN_OSM_OAUTH
     QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
@@ -482,7 +482,7 @@ void MapViewTest::publishesOsmPoiDrafts()
 #endif
 }
 
-void MapViewTest::publishesOsmBulkPoiDrafts()
+void OsmEditingTest::publishesOsmBulkPoiDrafts()
 {
 #ifndef OSMLIN_OSM_OAUTH
     QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
@@ -578,7 +578,7 @@ void MapViewTest::publishesOsmBulkPoiDrafts()
 #endif
 }
 
-void MapViewTest::publishesOsmPoiWithTouch()
+void OsmEditingTest::publishesOsmPoiWithTouch()
 {
 #ifndef OSMLIN_OSM_OAUTH
     QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
@@ -658,7 +658,7 @@ void MapViewTest::publishesOsmPoiWithTouch()
 #endif
 }
 
-void MapViewTest::uploadsOsmGpxTraces()
+void OsmEditingTest::uploadsOsmGpxTraces()
 {
 #ifndef OSMLIN_OSM_OAUTH
     QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
@@ -744,7 +744,7 @@ void MapViewTest::uploadsOsmGpxTraces()
 #endif
 }
 
-void MapViewTest::uploadsOsmGpxWithTouch()
+void OsmEditingTest::uploadsOsmGpxWithTouch()
 {
 #ifndef OSMLIN_OSM_OAUTH
     QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
