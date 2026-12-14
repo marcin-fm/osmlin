@@ -38,8 +38,7 @@ Kirigami.ScrollablePage {
         selected = null
         selectedSlope = false
     }
-    readonly property var sections: {
-        const source = analysis[metric] ?? []
+    function sectionsForTimestampAxis(source) {
         if (axis !== "timestamp")
             return source
         const result = []
@@ -61,28 +60,9 @@ Kirigami.ScrollablePage {
         }
         return result
     }
+    readonly property var sections: sectionsForTimestampAxis(analysis[metric] ?? [])
     readonly property int sectionCount: sections.length
-    readonly property var slopeSections: {
-        const source = analysis.slope ?? []
-        if (axis !== "timestamp")
-            return source
-        const result = []
-        for (const section of source) {
-            let part = []
-            for (const sample of section) {
-                if (!sample.timestamp || (part.length && sample.timestamp < part[part.length - 1].timestamp)) {
-                    if (part.length)
-                        result.push(part)
-                    part = []
-                }
-                if (sample.timestamp)
-                    part.push(sample)
-            }
-            if (part.length)
-                result.push(part)
-        }
-        return result
-    }
+    readonly property var slopeSections: sectionsForTimestampAxis(analysis.slope ?? [])
     readonly property var slopeRange: {
         let low = Infinity
         let high = -Infinity
