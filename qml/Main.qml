@@ -2770,12 +2770,7 @@ Kirigami.ApplicationWindow {
                     icon.name: "document-save"
                     visible: root.tracks !== null && !map.routePlanner.publicTransport
                     enabled: map.routePlanner.canSaveTrack
-                    onTriggered: {
-                        routeName.text = root.tracks.suggestedRouteName()
-                        showSavedRoute.checked = true
-                        saveRouteError.visible = false
-                        saveRouteDialog.open()
-                    }
+                    onTriggered: saveRouteDialog.openForName(root.tracks.suggestedRouteName())
                 }
             ]
 
@@ -2896,58 +2891,11 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    QQC.Dialog {
+    SaveRouteDialog {
         id: saveRouteDialog
-        objectName: "saveRouteDialog"
-
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
-                        Kirigami.Units.gridUnit * 22)
-        modal: true
-        title: qsTr("Save as GPX")
-        standardButtons: QQC.Dialog.Cancel
-        onOpened: {
-            routeName.forceActiveFocus()
-            routeName.selectAll()
-        }
-
-        contentItem: ColumnLayout {
-            QQC.TextField {
-                id: routeName
-                objectName: "routeTrackName"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Track name")
-                Accessible.name: placeholderText
-                onAccepted: saveRouteButton.clicked()
-            }
-            QQC.CheckBox {
-                id: showSavedRoute
-                objectName: "showSavedRoute"
-                text: qsTr("Show on map")
-            }
-            Kirigami.InlineMessage {
-                id: saveRouteError
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                text: root.tracks && root.tracks.error.length > 0
-                    ? root.tracks.error : qsTr("No calculated route is available.")
-            }
-            QQC.Button {
-                id: saveRouteButton
-                objectName: "saveRouteButton"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Save")
-                enabled: routeName.text.trim().length > 0
-                onClicked: {
-                    if (enabled && map.routePlanner.saveTrack(root.tracks, routeName.text, showSavedRoute.checked)) {
-                        saveRouteDialog.close()
-                        root.showPassiveNotification(qsTr("Route saved as %1").arg(routeName.text.trim()))
-                    } else {
-                        saveRouteError.visible = true
-                    }
-                }
-            }
-        }
+        planner: map.routePlanner
+        tracks: root.tracks
+        onRouteSaved: name => root.showPassiveNotification(qsTr("Route saved as %1").arg(name))
     }
 
     Component {
