@@ -269,6 +269,8 @@ private slots:
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
     void importsKmlAndKmzTracks();
+    void importsTrackColoring_data();
+    void importsTrackColoring();
     void summarizesTrackFolders();
     void managesTrackFoldersWithTouch();
     void exportsSelectedTracks();
