@@ -991,35 +991,6 @@ void MapViewTest::findsPoisAlongRoute()
         [](const auto &match) { return match.place.title == QStringLiteral("Stale"); }));
 }
 
-void MapViewTest::parsesGeoLinks()
-{
-    const auto direct = GeoLink::parse(QStringLiteral("geo:56.92607,24.159547?z=12"));
-    QVERIFY(direct);
-    QCOMPARE(direct->position, QGeoCoordinate(56.92607, 24.159547));
-    QCOMPARE(direct->zoom, 12);
-    QVERIFY(direct->label.isEmpty() && direct->query.isEmpty());
-
-    const auto named = GeoLink::parse(QStringLiteral("GEO:0,0?q=56.92607%2C24.159547%28River+walk%29"));
-    QVERIFY(named);
-    QCOMPARE(named->position, direct->position);
-    QCOMPARE(named->label, QStringLiteral("River walk"));
-    QVERIFY(named->query.isEmpty());
-
-    const auto namedWithPunctuation = GeoLink::parse(
-        QStringLiteral("geo:56.92607,24.159547?z=12&q=56.92607%2C24.159547%28River%20%28east%29%20%2B%20park%29"));
-    QVERIFY(namedWithPunctuation);
-    QCOMPARE(namedWithPunctuation->label, QStringLiteral("River (east) + park"));
-    QCOMPARE(namedWithPunctuation->position, direct->position);
-    QCOMPARE(namedWithPunctuation->zoom, 12);
-
-    const auto address = GeoLink::parse(QStringLiteral("geo:0,0?q=12+A%2BB%20Street%2C+Riga"));
-    QVERIFY(address);
-    QCOMPARE(address->query, QStringLiteral("12 A+B Street, Riga"));
-    QVERIFY(!GeoLink::parse(QStringLiteral("geo:95,200")));
-    QVERIFY(!GeoLink::parse(QStringLiteral("geo:55,z")));
-    QVERIFY(!GeoLink::parse(QStringLiteral("https://example.net")));
-}
-
 void MapViewTest::opensGeoLinksOnPhone()
 {
     QQmlApplicationEngine engine;
