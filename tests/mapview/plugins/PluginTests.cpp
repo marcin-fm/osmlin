@@ -68,6 +68,31 @@ const auto renderManifest = QByteArrayLiteral(
 const auto valleyStyle = QByteArrayLiteral(R"(<renderingStyle name="Valley" depends="default"/>)");
 const auto ridgeStyle = QByteArrayLiteral(R"(<renderingStyle name="Ridge" depends="valley"/>)");
 
+struct PluginMapWindow {
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+
+    void open(BundledPlugins &plugins, PluginPackages &packages, QSettings &settings,
+              const QString &styleDirectory)
+    {
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                     {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        map = window->findChild<MapView *>();
+        QVERIFY(map);
+        map->setMapStyleDirectory(styleDirectory);
+        packages.restoreEnabledStyles(*map, settings);
+        auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+    }
+};
+
 bool writeBytes(const QString &path, const QByteArray &bytes)
 {
     QFile file(path);
@@ -3299,21 +3324,11 @@ void MapViewTest::identifiesPluginPackageActions()
     QVERIFY(packages.importPackage(QUrl::fromLocalFile(third)));
     QCOMPARE(packages.packages().size(), 3);
 
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-        {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
-    packages.restoreEnabledStyles(*map, settings);
-    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    PluginMapWindow fixture;
+    fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
     auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
     QVERIFY(page);
     auto *scroll = page->property("flickable").value<QQuickItem *>();
@@ -3395,7 +3410,7 @@ void MapViewTest::identifiesPluginPackageActions()
     } translator;
     QVERIFY(QCoreApplication::installTranslator(&translator));
     const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
-    engine.retranslate();
+    fixture.engine.retranslate();
     for (const auto &name : {QStringLiteral("Valley styles"), QStringLiteral("Mountain styles")}) {
         QTRY_VERIFY(findNamed(QStringLiteral("updatePluginPackage"), name + QStringLiteral(" aktualisieren")));
         QTRY_VERIFY(findNamed(QStringLiteral("exportPluginPackage"), name + QStringLiteral(" exportieren")));
@@ -3426,21 +3441,11 @@ void MapViewTest::opensPluginPackageWithTouch()
     QCOMPARE(input.write(archive), archive.size());
     input.close();
 
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
-    packages.restoreEnabledStyles(*map, settings);
-    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    PluginMapWindow fixture;
+    fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
     auto *picker = window->findChild<QObject *>(QStringLiteral("importPluginPackagePicker"));
     QVERIFY(picker);
     constexpr int dontUseNativeDialog = 0x00000008;
@@ -3680,21 +3685,12 @@ void MapViewTest::togglesPluginStylesWithTouch()
     input.close();
     QVERIFY2(packages.importPackage(QUrl::fromLocalFile(input.fileName())), qPrintable(packages.error()));
 
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
-    packages.restoreEnabledStyles(*map, settings);
-    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    PluginMapWindow fixture;
+    fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
 
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
