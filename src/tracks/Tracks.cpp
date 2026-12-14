@@ -63,6 +63,15 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <unistd.h>
 
 namespace {
+bool isSupportedRouteInfoColoring(const QString &coloring)
+{
+    return coloring == QStringLiteral("routeInfo_surface")
+        || coloring == QStringLiteral("routeInfo_roadClass")
+        || coloring == QStringLiteral("routeInfo_smoothness")
+        || coloring == QStringLiteral("routeInfo_tracktype")
+        || coloring == QStringLiteral("routeInfo_winter_ice_road");
+}
+
 TrackWaypoints::Point waypointPoint(const QVariantMap &data)
 {
     return {data.value(QStringLiteral("location")).toPointF(),
@@ -2384,11 +2393,7 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
     if ((!color.isEmpty() && !QColor::isValidColorName(color))
         || !isValidWidth(width) || (!coloring.isEmpty() && coloring != QStringLiteral("speed")
                                      && coloring != QStringLiteral("elevation") && coloring != QStringLiteral("slope")
-                                     && coloring != QStringLiteral("routeInfo_surface")
-                                     && coloring != QStringLiteral("routeInfo_roadClass")
-                                     && coloring != QStringLiteral("routeInfo_smoothness")
-                                     && coloring != QStringLiteral("routeInfo_tracktype")
-                                     && coloring != QStringLiteral("routeInfo_winter_ice_road"))) {
+                                     && !isSupportedRouteInfoColoring(coloring))) {
         setError(tr("Choose a supported track appearance."));
         return false;
     }
@@ -2553,28 +2558,16 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     const auto importedPalette = extensions.value(QStringLiteral("color_palette")).toString();
     if (!importedPalette.isEmpty())
         result.appearance.insert(QStringLiteral("gradientPalette"), importedPalette);
-    auto importedColoring = extensions.value(QStringLiteral("coloring_type")).toString();
-    if (importedColoring == QStringLiteral("route_info_surface"))
-        importedColoring = QStringLiteral("routeInfo_surface");
-    else if (importedColoring == QStringLiteral("route_info_roadClass"))
-        importedColoring = QStringLiteral("routeInfo_roadClass");
-    else if (importedColoring == QStringLiteral("route_info_smoothness"))
-        importedColoring = QStringLiteral("routeInfo_smoothness");
-    else if (importedColoring == QStringLiteral("route_info_tracktype"))
-        importedColoring = QStringLiteral("routeInfo_tracktype");
-    else if (importedColoring == QStringLiteral("route_info_winter_ice_road"))
-        importedColoring = QStringLiteral("routeInfo_winter_ice_road");
-    if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude")
-        || importedColoring == QStringLiteral("slope")
-        || importedColoring == QStringLiteral("routeInfo_surface")
-        || importedColoring == QStringLiteral("routeInfo_roadClass")
-        || importedColoring == QStringLiteral("routeInfo_smoothness")
-        || importedColoring == QStringLiteral("routeInfo_tracktype")
-        || importedColoring == QStringLiteral("routeInfo_winter_ice_road"))
-        result.appearance.insert(QStringLiteral("coloring"), importedColoring == QStringLiteral("altitude")
-                                 ? QStringLiteral("elevation") : importedColoring);
-    else if (importedColoring.startsWith(QStringLiteral("route_info_"))
-             || importedColoring.startsWith(QStringLiteral("routeInfo_")))
+    const auto importedColoring = extensions.value(QStringLiteral("coloring_type")).toString();
+    const auto prefix = QStringLiteral("route_info_");
+    const auto coloring = importedColoring.startsWith(prefix)
+        ? QStringLiteral("routeInfo_") + importedColoring.mid(prefix.size()) : importedColoring;
+    if (coloring == QStringLiteral("speed") || coloring == QStringLiteral("slope")
+        || isSupportedRouteInfoColoring(coloring))
+        result.appearance.insert(QStringLiteral("coloring"), coloring);
+    else if (coloring == QStringLiteral("altitude"))
+        result.appearance.insert(QStringLiteral("coloring"), QStringLiteral("elevation"));
+    else if (coloring.startsWith(QStringLiteral("routeInfo_")))
         result.appearance.insert(QStringLiteral("unsupportedColoring"), importedColoring);
     const auto importedColor = extensions.value(QStringLiteral("color")).toString();
     if (QColor::isValidColorName(importedColor))
