@@ -2292,21 +2292,18 @@ void MapViewTest::mergesCloudHistoryConflict()
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
     const auto before = history.backupEntries();
-    cloud.resolveConflictWithCloud();
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(!cloud.conflict().isEmpty());
-    QCOMPARE(history.backupEntries(), before);
-    cloud.resolveConflictWithCloud();
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(!cloud.conflict().isEmpty());
-    QCOMPARE(history.backupEntries(), before);
-    cloud.resolveConflictWithCloud();
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(!cloud.conflict().isEmpty());
-    QCOMPARE(history.backupEntries(), before);
+    for (const auto *stage : {"HTTP download failure", "invalid gzip", "invalid history"}) {
+        qInfo("Resolving history conflict: %s", stage);
+        const auto requestsBefore = server.requests.size();
+        cloud.resolveConflictWithCloud();
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(server.requests.size(), requestsBefore + 2);
+        QCOMPARE(server.requests.at(requestsBefore).path, QStringLiteral("/userdata/list-files"));
+        QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/download-file"));
+        QVERIFY2(!cloud.error().isEmpty(), stage);
+        QVERIFY2(!cloud.conflict().isEmpty(), stage);
+        QCOMPARE(history.backupEntries(), before);
+    }
     SearchHistory afterInvalid(historyPath);
     const auto persisted = afterInvalid.backupEntries();
     QCOMPARE(persisted.size(), before.size());
