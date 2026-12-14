@@ -1244,53 +1244,20 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Binding {
-        target: root.heartRateSensor
+    component SensorEnabledBinding: Binding {
+        required property var owner
         property: "enabled"
-        value: root.heartRateActive
-        when: root.heartRateSensor !== null
+        value: owner.heartRateActive
+        when: target !== null
         restoreMode: Binding.RestoreNone
     }
 
-    Binding {
-        target: root.antHeartRateSensor
-        property: "enabled"
-        value: root.heartRateActive
-        when: root.antHeartRateSensor !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    Binding {
-        target: root.cyclingSensor
-        property: "enabled"
-        value: root.heartRateActive
-        when: root.cyclingSensor !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    Binding {
-        target: root.runningSensor
-        property: "enabled"
-        value: root.heartRateActive
-        when: root.runningSensor !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    Binding {
-        target: root.powerSensor
-        property: "enabled"
-        value: root.heartRateActive
-        when: root.powerSensor !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    Binding {
-        target: root.temperatureSensor
-        property: "enabled"
-        value: root.heartRateActive
-        when: root.temperatureSensor !== null
-        restoreMode: Binding.RestoreNone
-    }
+    SensorEnabledBinding { owner: root; target: root.heartRateSensor }
+    SensorEnabledBinding { owner: root; target: root.antHeartRateSensor }
+    SensorEnabledBinding { owner: root; target: root.cyclingSensor }
+    SensorEnabledBinding { owner: root; target: root.runningSensor }
+    SensorEnabledBinding { owner: root; target: root.powerSensor }
+    SensorEnabledBinding { owner: root; target: root.temperatureSensor }
 
     Kirigami.Action {
         id: heartRateSensorAction
