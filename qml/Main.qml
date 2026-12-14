@@ -1902,37 +1902,16 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    QQC.Dialog {
+    ProfileImportChoice {
         id: profileImportChoice
-        objectName: "profileImportChoice"
-        title: qsTr("Import app profiles")
-        modal: true
-        width: Math.min(root.width - 24, 420)
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            QQC.Label {
-                text: qsTr("When profiles already exist, create copies or skip them. Existing profiles are not changed.")
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            QQC.Button {
-                objectName: "copyConflictingProfiles"
-                text: qsTr("Create copies")
-                onClicked: {
-                    profileImportChoice.close()
-                    const error = root.profiles.importProfiles(profilePicker.selectedFile)
-                    root.showPassiveNotification(error || qsTr("App profiles imported."))
-                }
-            }
-            QQC.Button {
-                objectName: "skipConflictingProfiles"
-                text: qsTr("Skip existing profiles")
-                onClicked: {
-                    profileImportChoice.close()
-                    const error = root.profiles.importProfilesSkippingConflicts(profilePicker.selectedFile)
-                    root.showPassiveNotification(error || qsTr("App profiles imported; existing profiles skipped."))
-                }
-            }
+        windowWidth: root.width
+        onCopiesRequested: {
+            const error = root.profiles.importProfiles(profilePicker.selectedFile)
+            root.showPassiveNotification(error || qsTr("App profiles imported."))
+        }
+        onSkipExistingRequested: {
+            const error = root.profiles.importProfilesSkippingConflicts(profilePicker.selectedFile)
+            root.showPassiveNotification(error || qsTr("App profiles imported; existing profiles skipped."))
         }
     }
 
