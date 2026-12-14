@@ -80,6 +80,23 @@ bool writePluginCatalog(const QTemporaryDir &directory)
                       MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true));
 }
 
+void servePluginFeed(QTcpServer &server, const QByteArray &payload, const QByteArray &feed)
+{
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &payload, feed] {
+        auto *socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&payload, feed, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+}
+
 struct PluginFeedFixture
 {
     explicit PluginFeedFixture(const QTemporaryDir &directory)
@@ -1983,21 +2000,8 @@ void MapViewTest::downloadsPluginFeedFont()
     QByteArray payload = MapDownloadFixtures::archiveBytes("font.otf", good, false);
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            const auto request = socket->readLine();
-            socket->readAll();
-            const auto feed = QByteArrayLiteral(R"({"fonts":[{"file":"font.otf.zip","url":"http://127.0.0.1:)")
-                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/font.zip"}]})");
-            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
-            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
-                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-            socket->disconnectFromHost();
-        });
-    });
+    servePluginFeed(server, payload, QByteArrayLiteral(R"({"fonts":[{"file":"font.otf.zip","url":"http://127.0.0.1:)")
+        + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/font.zip"}]})"));
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.font","name":{"":"Fonts"},"regionsJson":[)"
         R"({"path":"region","name":{"":"Region"},"type":"fonts","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
@@ -2254,21 +2258,8 @@ void MapViewTest::downloadsPluginFeedWeather()
     QByteArray payload = MapDownloadFixtures::archiveBytes(member, good, false);
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            const auto request = socket->readLine();
-            socket->readAll();
-            const auto feed = QByteArrayLiteral(R"({"forecasts":[{"file":"Weather_Test_country.tifsqlite.zip","url":"http://127.0.0.1:)")
-                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/weather.zip"}]})");
-            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
-            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
-                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-            socket->disconnectFromHost();
-        });
-    });
+    servePluginFeed(server, payload, QByteArrayLiteral(R"({"forecasts":[{"file":"Weather_Test_country.tifsqlite.zip","url":"http://127.0.0.1:)")
+        + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/weather.zip"}]})"));
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.weather","name":{"":"Weather"},"regionsJson":[)"
         R"({"path":"region","name":{"":"Region"},"type":"weather","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
@@ -2332,21 +2323,8 @@ void MapViewTest::downloadsPluginFeedStarMap()
     QByteArray payload = MapDownloadFixtures::archiveBytes("stars.stardb", good, true);
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            const auto request = socket->readLine();
-            socket->readAll();
-            const auto feed = QByteArrayLiteral(R"({"catalogs":[{"file":"stars.stardb.gz","url":"http://127.0.0.1:)")
-                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/stars.gz"}]})");
-            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
-            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
-                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-            socket->disconnectFromHost();
-        });
-    });
+    servePluginFeed(server, payload, QByteArrayLiteral(R"({"catalogs":[{"file":"stars.stardb.gz","url":"http://127.0.0.1:)")
+        + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/stars.gz"}]})"));
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.stars","name":{"":"Stars"},"regionsJson":[)"
         R"({"path":"sky","name":{"":"Sky"},"type":"starmap","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
@@ -2408,21 +2386,8 @@ void MapViewTest::downloadsPluginFeedGeoTiff()
     QByteArray payload = good;
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            const auto request = socket->readLine();
-            socket->readAll();
-            const auto feed = QByteArrayLiteral(R"({"tiles":[{"file":"terrain.tif","url":"http://127.0.0.1:)")
-                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/terrain.tif"}]})");
-            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
-            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
-                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-            socket->disconnectFromHost();
-        });
-    });
+    servePluginFeed(server, payload, QByteArrayLiteral(R"({"tiles":[{"file":"terrain.tif","url":"http://127.0.0.1:)")
+        + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/terrain.tif"}]})"));
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.elevation","name":{"":"Elevation"},"regionsJson":[)"
         R"({"path":"region","name":{"":"Region"},"type":"geotiff","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
