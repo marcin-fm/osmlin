@@ -231,6 +231,8 @@ void openPlaceActions(QQuickWindow *window, QPointingDevice *touch)
 void tapPlaceAction(QQuickWindow *window, QPointingDevice *touch, const char *name)
 {
     openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
     QVERIFY2(item && item->isVisible() && item->isEnabled(), name);
     revealControl(item);

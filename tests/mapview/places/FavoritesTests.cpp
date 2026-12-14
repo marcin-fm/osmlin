@@ -200,12 +200,9 @@ void MapViewTest::managesParkingWithTouch()
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
@@ -220,10 +217,12 @@ void MapViewTest::managesParkingWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *control = item(name);
-        QVERIFY(control && control->isVisible());
+        if (!control || !control->isVisible() || !control->isEnabled())
+            return false;
         const auto center = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, center, window);
         QTest::touchEvent(window, touch).release(0, center, window);
+        return true;
     };
     const auto position = sceneCenter(map) + QPoint(40, 35);
     QVERIFY(QRect(QPoint(), window->size()).contains(position));
@@ -237,9 +236,11 @@ void MapViewTest::managesParkingWithTouch()
     auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
     QVERIFY(actionsSheet);
     tapPlaceAction(window, touch, "parkingPlace");
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("limitedParking") && item("limitedParking")->isVisible());
-    tap("limitedParking");
+    QVERIFY(tap("limitedParking"));
     QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
     auto *picker = window->findChild<QObject *>(QStringLiteral("parkingReminderExport"));
     QVERIFY(picker);
@@ -249,10 +250,10 @@ void MapViewTest::managesParkingWithTouch()
         QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
         QTRY_VERIFY(item("exportParkingReminder") && item("exportParkingReminder")->isVisible());
         window->grabWindow();
-        tap("exportParkingReminder");
+        QVERIFY(tap("exportParkingReminder"));
         QTRY_VERIFY(item("exportParkingReminder")->property("checked").toBool());
     }
-    tap("saveParking");
+    QVERIFY(tap("saveParking"));
     QTRY_VERIFY(!favorites.parking().isEmpty());
     QTRY_VERIFY(item("placePanel")->property("parkedHere").toBool());
     if (exportReminder) {
@@ -279,8 +280,10 @@ void MapViewTest::managesParkingWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("parkingAction"));
     QVERIFY(action && action->property("visible").toBool());
     tapPlaceAction(window, touch, "parkingPlace");
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("saveParking") && item("saveParking")->isVisible());
-    tap("saveParking");
+    QVERIFY(tap("saveParking"));
     QTRY_VERIFY(favorites.parking().isEmpty());
     QTRY_VERIFY(!item("placePanel")->isVisible());
     QTRY_VERIFY(!action->property("visible").toBool());
@@ -293,13 +296,9 @@ void MapViewTest::exportsFavoritesFromPhone()
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     QVERIFY(favorites.add(QStringLiteral("River walk"), QStringLiteral("Travel"), {24.15, 56.93}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowActive(window));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("favoritesAction")), "trigger"));
     waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteEntry")));
