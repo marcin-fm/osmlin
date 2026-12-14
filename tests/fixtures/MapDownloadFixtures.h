@@ -70,6 +70,17 @@ inline QByteArray specializedCatalog()
         "</osmand_regions>", true);
 }
 
+inline QByteArray nestedCatalog()
+{
+    return archiveBytes("index.xml",
+        "<osmand_regions><group name=\"Europe\"><region type=\"map\" "
+        "name=\"France_2.obf.zip\" description=\"France map\" timestamp=\"1704067200000\"/>"
+        "<group><region type=\"road_map\" name=\"France_2.road.obf.zip\"/></group>"
+        "</group><region type=\"map\" name=\"Germany_2.obf.zip\"/>"
+        "<region type=\"deleted_map\" name=\"Historic_2.road.obf.zip\"/>"
+        "<region type=\"deleted_map\" name=\"Invalid_2.wiki.obf.zip\"/></osmand_regions>", true);
+}
+
 inline QByteArray obfDateField(quint64 timestamp)
 {
     // OBF.OsmAndStructure.dateCreated is protobuf varint field 18.

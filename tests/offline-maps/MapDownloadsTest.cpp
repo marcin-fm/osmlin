@@ -1794,39 +1794,9 @@ void MapDownloadsTest::queuedUpdateStopsForNewCounterpart()
 void MapDownloadsTest::parsesNestedCatalogEntries()
 {
     using namespace MapDownloadFixtures;
-    const auto xml = QByteArray("<osmand_regions><group name=\"Europe\"><region type=\"map\" "
-        "name=\"France_2.obf.zip\" description=\"France map\" timestamp=\"1704067200000\"/>"
-        "<group><region type=\"road_map\" name=\"France_2.road.obf.zip\"/></group>"
-        "</group><region type=\"map\" name=\"Germany_2.obf.zip\"/>"
-        "<region type=\"deleted_map\" name=\"Historic_2.road.obf.zip\"/>"
-        "<region type=\"deleted_map\" name=\"Invalid_2.wiki.obf.zip\"/></osmand_regions>");
-    const auto index = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
-    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
-    QCOMPARE(index.entries.size(), 4);
-    const auto france = std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &entry) {
-        return entry.archiveName == QStringLiteral("France_2.obf.zip");
-    });
-    QVERIFY(france != index.entries.cend());
-    QCOMPARE(france->description, QStringLiteral("France map"));
-    QCOMPARE(france->timestamp, qint64(1704067200000));
-    const auto roads = std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &entry) {
-        return entry.archiveName == QStringLiteral("France_2.road.obf.zip");
-    });
-    QVERIFY(roads != index.entries.cend());
-    QCOMPARE(roads->type, MapCatalog::Type::Roads);
-    const auto historic = std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &entry) {
-        return entry.archiveName == QStringLiteral("Historic_2.road.obf.zip");
-    });
-    QVERIFY(historic != index.entries.cend());
-    QVERIFY(historic->deprecated);
-    QCOMPARE(historic->type, MapCatalog::Type::Roads);
-    const auto malformed = MapCatalog::readIndex(archiveBytes("index.xml",
-        "<osmand_regions><group><region type=\"map\" name=\"France_2.obf.zip\"/></osmand_regions>", true));
-    QVERIFY(!malformed.error.isEmpty());
-    QVERIFY(malformed.entries.isEmpty());
     QTemporaryDir directory;
     const auto path = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeFile(path, archiveBytes("index.xml", xml, true)));
+    QVERIFY(writeFile(path, nestedCatalog()));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     settings.setValue(QStringLiteral("downloads/recoverableCatalogId"), QStringLiteral("Historic_2.road.obf.zip"));

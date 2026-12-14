@@ -2,6 +2,7 @@
 #include "fixtures/MapDownloadFixtures.h"
 #include <QTest>
 #include <QUrlQuery>
+#include <algorithm>
 
 using namespace MapDownloadFixtures;
 
@@ -22,6 +23,7 @@ class MapCatalogReaderTest : public QObject {
     Q_OBJECT
 private slots:
     void parsesOrdinaryMapEntries();
+    void readsNestedAndDeprecatedEntries();
     void parsesSpecializedMaps();
     void fileType_data();
     void fileType();
@@ -46,6 +48,42 @@ void MapCatalogReaderTest::parsesOrdinaryMapEntries()
     QCOMPARE(QUrlQuery(url).queryItemValue(QStringLiteral("file")), QStringLiteral("Monaco_europe_2.obf.zip"));
     QVERIFY(!MapCatalog::readIndex("broken").error.isEmpty());
     QVERIFY(!MapCatalog::readIndex(archiveBytes("index.xml", "<osmand_regions><region>", true)).error.isEmpty());
+}
+
+void MapCatalogReaderTest::readsNestedAndDeprecatedEntries()
+{
+    const auto index = MapCatalog::readIndex(nestedCatalog());
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 4);
+
+    const auto entryNamed = [&index](const QString &archiveName) {
+        return std::find_if(index.entries.cbegin(), index.entries.cend(), [&archiveName](const auto &entry) {
+            return entry.archiveName == archiveName;
+        });
+    };
+    const auto france = entryNamed(QStringLiteral("France_2.obf.zip"));
+    QVERIFY(france != index.entries.cend());
+    QCOMPARE(france->description, QStringLiteral("France map"));
+    QCOMPARE(france->timestamp, qint64(1704067200000));
+
+    const auto roads = entryNamed(QStringLiteral("France_2.road.obf.zip"));
+    QVERIFY(roads != index.entries.cend());
+    QCOMPARE(roads->type, MapCatalog::Type::Roads);
+
+    const auto germany = entryNamed(QStringLiteral("Germany_2.obf.zip"));
+    QVERIFY(germany != index.entries.cend());
+    QCOMPARE(germany->type, MapCatalog::Type::Standard);
+
+    const auto historic = entryNamed(QStringLiteral("Historic_2.road.obf.zip"));
+    QVERIFY(historic != index.entries.cend());
+    QVERIFY(historic->deprecated);
+    QCOMPARE(historic->type, MapCatalog::Type::Roads);
+    QVERIFY(entryNamed(QStringLiteral("Invalid_2.wiki.obf.zip")) == index.entries.cend());
+
+    const auto malformed = MapCatalog::readIndex(archiveBytes("index.xml",
+        "<osmand_regions><group><region type=\"map\" name=\"France_2.obf.zip\"/></osmand_regions>", true));
+    QVERIFY(!malformed.error.isEmpty());
+    QVERIFY(malformed.entries.isEmpty());
 }
 
 void MapCatalogReaderTest::parsesSpecializedMaps()
