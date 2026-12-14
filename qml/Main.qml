@@ -1995,9 +1995,13 @@ Kirigami.ApplicationWindow {
         root.pageStack.layers.push(offlineMapsPage)
     }
 
-    function finishFirstRun() {
+    function endFirstRunLocationWait() {
         firstRunLocating = false
         firstRunLocationTimer.stop()
+    }
+
+    function finishFirstRun() {
+        endFirstRunLocationWait()
         if (firstRun) {
             firstRun = false
             firstRunSettings.setValue("completed", true)
@@ -2011,8 +2015,7 @@ Kirigami.ApplicationWindow {
     }
 
     function openFirstRunMaps(useLocation, position) {
-        firstRunLocating = false
-        firstRunLocationTimer.stop()
+        endFirstRunLocationWait()
         const wasNearby = firstRunNearby || firstRunNearbyFallback
         const selectedPosition = position || (location ? location.coordinate : null)
         firstRunNearby = useLocation && selectedPosition && selectedPosition.isValid
@@ -2061,8 +2064,7 @@ Kirigami.ApplicationWindow {
         }
         function onUpdatesStopped() {
             if (root.firstRunLocating) {
-                root.firstRunLocating = false
-                firstRunLocationTimer.stop()
+                root.endFirstRunLocationWait()
                 root.firstRunLocationTimedOut = true
             }
         }
@@ -2114,22 +2116,19 @@ Kirigami.ApplicationWindow {
         }
         onManualRequested: root.openFirstRunMaps(false)
         onStorageRequested: {
-            root.firstRunLocating = false
-            firstRunLocationTimer.stop()
+            root.endFirstRunLocationWait()
             root.firstRunStorageFromMaps = false
             firstRunDialog.close()
             root.pageStack.layers.push(storagePage)
         }
         onFileRestoreRequested: {
-            root.firstRunLocating = false
-            firstRunLocationTimer.stop()
+            root.endFirstRunLocationWait()
             root.firstRunRestoring = true
             firstRunDialog.close()
             placeBackupDialog.open()
         }
         onCloudRestoreRequested: {
-            root.firstRunLocating = false
-            firstRunLocationTimer.stop()
+            root.endFirstRunLocationWait()
             root.firstRunRestoring = true
             firstRunDialog.close()
             root.pageStack.layers.push(cloudBackupPage)
