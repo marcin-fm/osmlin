@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "mapview/MainWindow.h"
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -219,12 +220,9 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     const auto path = directory.filePath(QStringLiteral("notes.json"));
     OsmNotes notes(path, settings, server.endpoint());
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
@@ -660,14 +658,11 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
         QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), text));
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)},
-                                 {QStringLiteral("osmPoiEdits"), QVariant::fromValue(&pois)},
-                                 {QStringLiteral("osmBulkUpload"), QVariant::fromValue(&bulk)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)},
+                                           {QStringLiteral("osmPoiEdits"), QVariant::fromValue(&pois)},
+                                           {QStringLiteral("osmBulkUpload"), QVariant::fromValue(&bulk)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
@@ -887,12 +882,9 @@ void OsmEditingTest::publishesOsmNotesWithTouch()
         QVERIFY(notes.saveDraft({}, {24.159547, 56.92607}, QStringLiteral("CREATE"), QStringLiteral("New entrance")));
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };

@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "mapview/MainWindow.h"
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/search/SearchTestSupport.h"
 #include "mapview/TestSupport.h"
@@ -43,11 +44,10 @@ struct PoiConfirmationFixture {
         edits = std::make_unique<OsmPoiEdits>(directory.filePath(QStringLiteral("poi.sqlite")));
         const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
         QVERIFY(poiMap.isLocalFile());
-        engine.setInitialProperties({{"width", 390}, {"height", 720}, {"osmPoiEdits", QVariant::fromValue(edits.get())}});
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                         {"osmPoiEdits", QVariant::fromValue(edits.get())}},
+                                MainWindowReady::Exposed);
+        QVERIFY(window);
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
         const QList<QUrl> maps{testMap(), poiMap};

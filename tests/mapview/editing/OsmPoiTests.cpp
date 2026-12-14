@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "mapview/MainWindow.h"
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -282,11 +283,9 @@ void OsmEditingTest::draftsOsmPoiWithTouch()
     QVERIFY(directory.isValid());
     OsmPoiEdits edits(directory.filePath(QStringLiteral("poi.sqlite")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"osmPoiEdits", QVariant::fromValue(&edits)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                           {"osmPoiEdits", QVariant::fromValue(&edits)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
@@ -595,11 +594,9 @@ void OsmEditingTest::publishesOsmPoiWithTouch()
     QVERIFY(edits.save({{"location", QPointF(24.159547, 56.92607)}},
                        {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("River Café")}}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"osmPoiEdits", QVariant::fromValue(&edits)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                           {"osmPoiEdits", QVariant::fromValue(&edits)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -764,12 +761,10 @@ void OsmEditingTest::uploadsOsmGpxWithTouch()
     OsmGpxUpload upload(tracks, account, settings, server.url(QStringLiteral("/api/0.6/gpx/create")));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)},
-                                 {"osmGpxUpload", QVariant::fromValue(&upload)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                           {"tracks", QVariant::fromValue(&tracks)},
+                                           {"osmGpxUpload", QVariant::fromValue(&upload)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
