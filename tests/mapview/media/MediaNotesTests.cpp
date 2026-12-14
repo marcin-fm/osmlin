@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QMediaDevices>
 #include <QMediaPlayer>
+#include <QPointingDevice>
 #include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -58,6 +59,21 @@ void openMediaNotesAction(QQmlApplicationEngine &engine, BundledPlugins &plugins
     auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
+}
+
+QQuickItem *mediaItem(QQuickWindow *window, const char *name)
+{
+    return sceneItem(window->contentItem(), QString::fromLatin1(name));
+}
+
+void tapMediaItem(QQuickWindow *window, QPointingDevice *touch, const char *name)
+{
+    auto *control = mediaItem(window, name);
+    QVERIFY2(control && control->isVisible(), name);
+    revealControl(control);
+    const auto point = sceneCenter(control);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
 }
 
 bool showsMediaPin(QQuickWindow *window)
@@ -1464,18 +1480,9 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     openMediaNotesAction(engine, plugins, notes, window);
     if (QTest::currentTestFailed())
         return;
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        revealControl(control);
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     tap("mediaNote-0");
     QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
@@ -1600,18 +1607,9 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     openMediaNotesAction(engine, plugins, notes, window);
     if (QTest::currentTestFailed())
         return;
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        revealControl(control);
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     tap("mediaNote-0");
     auto *page = item("mediaNotesPage");
@@ -1780,18 +1778,9 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     openMediaNotesAction(engine, plugins, notes, window);
     if (QTest::currentTestFailed())
         return;
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        revealControl(control);
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QTRY_VERIFY(item("mediaNote-1") && item("mediaNote-1")->isVisible());
     tap("mediaNote-1");
     QTRY_VERIFY(item("mediaPhotoError") && item("mediaPhotoError")->isVisible());
@@ -2014,18 +2003,9 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     openMediaNotesAction(engine, plugins, notes, window, &favorites);
     if (QTest::currentTestFailed())
         return;
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        revealControl(control);
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Trip"), QPointF(1, 2)));
     QVERIFY(notes.attachToFavorite(QStringLiteral("A.jpg"), 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
