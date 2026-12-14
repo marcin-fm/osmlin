@@ -132,7 +132,9 @@ void MapViewTest::elevationGradientPersistence()
     Tracks reopened(directory.path());
     const int restored = reopened.rowForFile("elevation.gpx");
     QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("elevation"));
-    QCOMPARE(reopened.visibleSegments()[0].colors, segments[0].colors);
+    const auto restoredSegments = reopened.visibleSegments();
+    QVERIFY(!restoredSegments.isEmpty());
+    QCOMPARE(restoredSegments[0].colors, segments[0].colors);
     QVERIFY(QDir().mkpath(directory.filePath("palette-data/color-palette")));
     QVERIFY(QDir().mkpath(directory.filePath("palette-data/tracks")));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("palette-data/color-palette/route_elevation_test.txt"),
@@ -141,8 +143,11 @@ void MapViewTest::elevationGradientPersistence()
     Tracks paletteTracks(directory.filePath("palette-data/tracks"));
     QVERIFY(paletteTracks.setGradientAppearance(0, {}, {}, "elevation"));
     QVERIFY(paletteTracks.setBatchAppearance({"elevation.gpx"}, {{"gradientPalette", "test"}}));
-    QCOMPARE(paletteTracks.visibleSegments()[0].colors.first(), quint32(0xff0000ff));
-    QCOMPARE(paletteTracks.visibleSegments()[0].colors.last(), quint32(0xffff0000));
+    const auto paletteSegments = paletteTracks.visibleSegments();
+    QVERIFY(!paletteSegments.isEmpty());
+    QVERIFY(!paletteSegments[0].colors.isEmpty());
+    QCOMPARE(paletteSegments[0].colors.first(), quint32(0xff0000ff));
+    QCOMPARE(paletteSegments[0].colors.last(), quint32(0xffff0000));
     QCOMPARE(Tracks(directory.filePath("palette-data/tracks")).appearance(0).value("gradientPalette").toString(), QStringLiteral("test"));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("palette-data/tracks/second.gpx"), gpx));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("palette-data/tracks/unselected.gpx"), gpx));
@@ -180,8 +185,9 @@ void MapViewTest::elevationGradientPersistence()
     QVERIFY(flatTracks.setGradientAppearance(flatRow, {}, {}, "elevation"));
     bool foundFlat = false;
     for (const auto &segment : flatTracks.visibleSegments()) {
-        if (segment.points.first().x() == 24 && segment.points.size() == 2
-            && segment.elevations.first() == 100) {
+        if (segment.points.size() == 2 && !segment.elevations.isEmpty()
+            && segment.points.first().x() == 24 && segment.elevations.first() == 100) {
+            QVERIFY(!segment.colors.isEmpty());
             QCOMPARE(segment.colors.last(), quint32(0xffd4ef32));
             foundFlat = true;
         }
@@ -207,7 +213,7 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     Tracks tracks(path);
     const int row = tracks.rowForFile("route.gpx");
     QVERIFY(row >= 0);
-    tracks.setShown(row, true);
+    QVERIFY(tracks.setShown(row, true));
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
                                            {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
@@ -355,7 +361,7 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     Tracks tracks(directory.filePath("tracks"));
     const int row = tracks.rowForFile("route.gpx");
     QVERIFY(row >= 0);
-    tracks.setShown(row, true);
+    QVERIFY(tracks.setShown(row, true));
     QVERIFY(!tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_nonexistent"}}));
     QVERIFY(tracks.appearance(row).value("coloring").toString().isEmpty());
     TrackRenderingWindow rendering;
@@ -412,7 +418,9 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("routeInfo_roadClass"));
     Tracks reopened(directory.filePath("tracks"));
     QCOMPARE(reopened.appearance(reopened.rowForFile("route.gpx")).value("coloring").toString(), QStringLiteral("routeInfo_roadClass"));
-    QCOMPARE(reopened.visibleSegments().first().routeInfoAttribute, QStringLiteral("routeInfo_roadClass"));
+    const auto reopenedSegments = reopened.visibleSegments();
+    QVERIFY(!reopenedSegments.isEmpty());
+    QCOMPARE(reopenedSegments.first().routeInfoAttribute, QStringLiteral("routeInfo_roadClass"));
     const auto exported = directory.filePath("exported.gpx");
     QVERIFY(reopened.exportGpx("route.gpx", QUrl::fromLocalFile(exported)));
     QVERIFY(QDir().mkpath(directory.filePath("exported-tracks")));
@@ -449,7 +457,7 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     Tracks tracks(directory.filePath("tracks"));
     const int row = tracks.rowForFile("elevation.gpx");
     QVERIFY(row >= 0);
-    tracks.setShown(row, true);
+    QVERIFY(tracks.setShown(row, true));
     QVERIFY(tracks.setGradientAppearance(row, {}, "bold", "elevation"));
     QVERIFY(tracks.setBatchAppearance({"elevation.gpx"}, {{"gradientPalette", "initial"}}));
     TrackRenderingWindow rendering;
@@ -522,9 +530,11 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(save)));
     QVERIFY(tap(sceneCenter(save)));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("elevation"));
-    QCOMPARE(tracks.visibleSegments().first().colors.size(), 2);
+    const auto visibleSegments = tracks.visibleSegments();
+    QVERIFY(!visibleSegments.isEmpty());
+    QCOMPARE(visibleSegments.first().colors.size(), 2);
     QCOMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("test"));
-    QCOMPARE(tracks.visibleSegments().first().colors, (QList<quint32>{0xff0000ff, 0xff0000ff}));
+    QCOMPARE(visibleSegments.first().colors, (QList<quint32>{0xff0000ff, 0xff0000ff}));
     QCOMPARE(map->tracks(), &tracks);
     Tracks reopened(directory.filePath("tracks"));
     const auto persisted = reopened.appearance(reopened.rowForFile("elevation.gpx"));
