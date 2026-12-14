@@ -1659,7 +1659,6 @@ Kirigami.ApplicationWindow {
         modal: true
         title: qsTr("Open an OpenStreetMap note")
         onOpened: osmNoteText.forceActiveFocus()
-
         contentItem: ColumnLayout {
             QQC.Label {
                 Layout.fillWidth: true
@@ -1690,6 +1689,7 @@ Kirigami.ApplicationWindow {
                 }
             }
             QQC.Button {
+                objectName: "cancelNewOsmNote"
                 text: qsTr("Cancel")
                 onClicked: newOsmNote.close()
             }

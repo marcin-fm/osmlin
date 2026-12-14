@@ -216,7 +216,8 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     NotesServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+    const auto path = directory.filePath(QStringLiteral("notes.json"));
+    OsmNotes notes(path, settings, server.endpoint());
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
@@ -283,14 +284,57 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     tapPlaceAction(window, touch, "addOsmNote");
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("newOsmNoteText") && item("newOsmNoteText")->isVisible());
+    auto *editor = window->findChild<QObject *>(QStringLiteral("newOsmNote"));
+    QVERIFY(editor);
+    QTRY_VERIFY(item("saveNewOsmNote") && item("saveNewOsmNote")->isVisible());
+    auto *save = item("saveNewOsmNote");
+    QTRY_VERIFY(!save->isEnabled());
+    item("newOsmNoteText")->setProperty("text", QStringLiteral("   "));
+    QCOMPARE(item("newOsmNoteText")->property("text").toString(), QStringLiteral("   "));
+    QTRY_VERIFY(!save->isEnabled());
+    item("newOsmNoteText")->setProperty("text", QStringLiteral("Discard this note"));
+    QTRY_VERIFY(save->isEnabled());
+    QTRY_VERIFY(item("cancelNewOsmNote") && item("cancelNewOsmNote")->isVisible()
+                && item("cancelNewOsmNote")->isEnabled()
+                && item("cancelNewOsmNote")->width() > 0 && item("cancelNewOsmNote")->height() > 0);
+    auto *cancel = item("cancelNewOsmNote");
+    QSignalSpy cancelClicked(cancel, SIGNAL(clicked()));
+    QVERIFY(cancelClicked.isValid());
+    tapAt(sceneCenter(cancel));
+    QTRY_COMPARE(cancelClicked.size(), 1);
+    QTRY_VERIFY(!editor->property("visible").toBool());
+    QCOMPARE(notes.drafts().size(), 1);
+    tapPlaceAction(window, touch, "addOsmNote");
+    QTRY_VERIFY(!actionsSheet->property("opened").toBool());
+    QTRY_VERIFY(item("newOsmNoteText") && item("newOsmNoteText")->isVisible());
+    QCOMPARE(item("newOsmNoteText")->property("text").toString(), QString());
+    QTRY_VERIFY(!save->isEnabled());
     item("newOsmNoteText")->setProperty("text", QStringLiteral("There is a marked crossing here."));
+    QTRY_VERIFY(save->isEnabled() && save->width() > 0 && save->height() > 0);
     saveScreenshot(window, QStringLiteral("phone-new-osm-note.png"));
+    QSignalSpy saveClicked(save, SIGNAL(clicked()));
+    QVERIFY(saveClicked.isValid());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto original = file.readAll();
+    file.close();
+    const QByteArray broken = "{\"items\":[{\"id\":\"-2\",\"action\":\"DELETE\"}]}";
+    QVERIFY(MapDownloadFixtures::writeFile(path, broken));
     tap("saveNewOsmNote");
+    QTRY_COMPARE(saveClicked.size(), 1);
+    QVERIFY(!notes.error().isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), broken);
+    file.close();
+    QVERIFY(editor->property("visible").toBool());
+    QCOMPARE(item("newOsmNoteText")->property("text").toString(),
+             QStringLiteral("There is a marked crossing here."));
+    QVERIFY(MapDownloadFixtures::writeFile(path, original));
+    tap("saveNewOsmNote");
+    QTRY_COMPARE(saveClicked.size(), 2);
     QTRY_COMPARE(notes.drafts().size(), 2);
     QCOMPARE(notes.details(QStringLiteral("-2")).value(QStringLiteral("text")).toString(),
              QStringLiteral("There is a marked crossing here."));
-    auto *editor = window->findChild<QObject *>(QStringLiteral("newOsmNote"));
-    QVERIFY(editor);
     QTRY_VERIFY(!editor->property("visible").toBool());
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
