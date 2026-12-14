@@ -636,16 +636,19 @@ void MapViewTest::editsApplicationProfilesWithTouch()
 
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *item) {
-        QVERIFY(!window->grabWindow().isNull());
+        if (window->grabWindow().isNull())
+            return false;
         const auto position = sceneCenter(item);
-        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        if (!QRect(QPoint(), window->size()).contains(position))
+            return false;
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
+        return true;
     };
     auto *create = sceneItem(window->contentItem(), QStringLiteral("createApplicationProfile"));
     QTRY_VERIFY(create && create->isVisible());
     window->grabWindow();
-    tap(create);
+    QVERIFY(tap(create));
 
     auto *editor = window->findChild<QObject *>(QStringLiteral("editApplicationProfileDialog"));
     QVERIFY(editor);
@@ -663,26 +666,26 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     QVERIFY(bicycle != profilesList.cend());
     name->setProperty("text", bicycle->toMap().value(QStringLiteral("label")).toString());
     QTRY_VERIFY(save->isEnabled());
-    tap(save);
+    QVERIFY(tap(save));
     QTRY_VERIFY(editor->property("invalidName").toBool());
     name->setProperty("text", QStringLiteral("Weekday rides"));
-    tap(save);
+    QVERIFY(tap(save));
     QTRY_COMPARE(profiles.active(), QStringLiteral("bicycle_1"));
     QTRY_VERIFY(!editor->property("visible").toBool());
 
     auto *rename = sceneItem(window->contentItem(), QStringLiteral("renameApplicationProfile"));
     QTRY_VERIFY(rename && rename->isVisible());
     window->grabWindow();
-    tap(rename);
+    QVERIFY(tap(rename));
     QTRY_VERIFY(editor->property("opened").toBool());
     QCOMPARE(name->property("text").toString(), QStringLiteral("Weekday rides"));
     name->setProperty("text", QStringLiteral("Weekend rides"));
-    tap(save);
+    QVERIFY(tap(save));
     QTRY_VERIFY(!editor->property("visible").toBool());
 
     auto *editAppearance = sceneItem(window->contentItem(), QStringLiteral("editProfileAppearance"));
     QTRY_VERIFY(editAppearance && editAppearance->isVisible());
-    tap(editAppearance);
+    QVERIFY(tap(editAppearance));
     auto *appearance = window->findChild<QObject *>(QStringLiteral("profileAppearanceDialog"));
     QVERIFY(appearance);
     QTRY_VERIFY(appearance->property("opened").toBool());
@@ -691,58 +694,60 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     auto *radiusChoice = sceneItem(window->contentItem(), QStringLiteral("profileLocationRadiusVisibility"));
     QTRY_VERIFY(radiusChoice && radiusChoice->isVisible());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
-    tap(radiusChoice);
+    QVERIFY(tap(radiusChoice));
     QTest::keyClick(window, Qt::Key_Home);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(appearance->property("locationRadiusVisibility").toInt(), 0);
     auto *iconPopup = iconChoice->property("popup").value<QObject *>();
     QVERIFY(iconPopup);
     const auto selectGlobe = [&] {
-        tap(iconChoice);
+        QVERIFY(tap(iconChoice));
         QTRY_VERIFY(iconPopup->property("opened").toBool());
         auto *choices = iconPopup->property("contentItem").value<QQuickItem *>();
         QVERIFY(choices);
         auto *globe = sceneItem(choices, QStringLiteral("profileAppearanceIcon-ic_world_globe_dark"));
         QTRY_VERIFY(globe && globe->isVisible());
-        tap(globe);
+        QVERIFY(tap(globe));
         QTRY_VERIFY(!iconPopup->property("visible").toBool());
     };
     selectGlobe();
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_COMPARE(appearance->property("iconId").toString(), QStringLiteral("ic_world_globe_dark"));
     auto *cancelAppearance = sceneItem(window->contentItem(), QStringLiteral("cancelProfileAppearance"));
     QTRY_VERIFY(cancelAppearance && cancelAppearance->isVisible());
-    tap(cancelAppearance);
+    QVERIFY(tap(cancelAppearance));
     QTRY_VERIFY(!appearance->property("visible").toBool());
     auto *activeIcon = sceneItem(window->contentItem(), QStringLiteral("activeProfileIcon"));
     QVERIFY(activeIcon);
     QVERIFY(activeIcon->property("source").toString().endsWith(QStringLiteral("/ic_action_bicycle_dark.svg")));
 
-    tap(editAppearance);
+    QVERIFY(tap(editAppearance));
     QTRY_VERIFY(appearance->property("opened").toBool());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
-    tap(radiusChoice);
+    QVERIFY(tap(radiusChoice));
     QTest::keyClick(window, Qt::Key_Home);
     QTest::keyClick(window, Qt::Key_Down);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
     selectGlobe();
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_COMPARE(appearance->property("iconId").toString(), QStringLiteral("ic_world_globe_dark"));
     auto *saveAppearance = sceneItem(window->contentItem(), QStringLiteral("saveProfileAppearance"));
     QTRY_VERIFY(saveAppearance && saveAppearance->isVisible());
     saveScreenshot(window, QStringLiteral("phone-profile-appearance-editor.png"));
-    tap(saveAppearance);
+    QVERIFY(tap(saveAppearance));
     QTRY_VERIFY(!appearance->property("visible").toBool());
     QTRY_VERIFY(activeIcon->property("source").toString().endsWith(QStringLiteral("/ic_world_globe_dark.svg")));
-    tap(editAppearance);
+    QVERIFY(tap(editAppearance));
     QTRY_VERIFY(appearance->property("opened").toBool());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
-    tap(cancelAppearance);
+    QVERIFY(tap(cancelAppearance));
     QTRY_VERIFY(!appearance->property("visible").toBool());
 
     auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeApplicationProfile"));
     QTRY_VERIFY(remove && remove->isVisible());
     window->grabWindow();
-    tap(remove);
+    QVERIFY(tap(remove));
     auto *confirm = window->findChild<QObject *>(QStringLiteral("confirmApplicationProfileRemoval"));
     QVERIFY(confirm);
     QTRY_VERIFY(confirm->property("visible").toBool());
@@ -750,7 +755,7 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     QTRY_VERIFY(removeButton && removeButton->isVisible());
     QCOMPARE(confirm->property("profileName").toString(), QStringLiteral("Weekend rides"));
     saveScreenshot(window, QStringLiteral("phone-delete-profile.png"));
-    tap(removeButton);
+    QVERIFY(tap(removeButton));
     QTRY_COMPARE(profiles.active(), QStringLiteral("default"));
     QTRY_VERIFY(!confirm->property("visible").toBool());
 }
