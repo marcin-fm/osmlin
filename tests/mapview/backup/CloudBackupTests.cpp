@@ -40,8 +40,8 @@
 
 using namespace MapViewTestSupport;
 using CloudBackupTestSupport::CloudServer;
-using CloudBackupTestSupport::compositorTap;
 using CloudBackupTestSupport::tapControl;
+using CloudBackupTestSupport::deliverTap;
 using CloudBackupTestSupport::TapInputMode;
 using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
 using CloudBackupTestSupport::uploadedData;
@@ -188,27 +188,22 @@ void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *control = item(name);
-        QVERIFY2(control && control->isVisible() && control->isEnabled(), name);
+        if (!control || !control->isVisible() || !control->isEnabled())
+            return false;
         revealControl(control);
         const auto position = sceneCenter(control);
-        QVERIFY2(window->contentItem()->contains(position), name);
-        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
-            QVERIFY(compositorTap(position, window->devicePixelRatio()));
-        else {
-            QTest::touchEvent(window, touch).press(0, position, window);
-            QTest::touchEvent(window, touch).release(0, position, window);
-        }
+        return deliverTap(window, touch, position, TapInputMode::CompositorWhenConfigured);
     };
 
     const auto originalPath = path + QStringLiteral(".saved");
     QVERIFY(QFile::rename(path, originalPath));
     QVERIFY(QDir().mkdir(path));
-    tap("cloudAutoSync");
+    QVERIFY(tap("cloudAutoSync"));
     QTRY_VERIFY(backup.preferenceError().contains(QStringLiteral("automatic cloud backup")));
     QVERIFY(!backup.autoSync());
     QTRY_VERIFY(!item("cloudAutoSync")->property("checked").toBool());
     QTRY_VERIFY(item("cloudPreferenceError")->isVisible());
-    tap("cloudCategoryNAVIGATION_HISTORY");
+    QVERIFY(tap("cloudCategoryNAVIGATION_HISTORY"));
     QTRY_VERIFY(backup.preferenceError().contains(QStringLiteral("category")));
     QVERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(!item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
@@ -217,19 +212,19 @@ void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
 
     QVERIFY(QDir().rmdir(path));
     QVERIFY(QFile::rename(originalPath, path));
-    tap("cloudCategoryNAVIGATION_HISTORY");
+    QVERIFY(tap("cloudCategoryNAVIGATION_HISTORY"));
     QTRY_VERIFY(backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(backup.preferenceError().isEmpty());
-    tap("cloudAutoSync");
+    QVERIFY(tap("cloudAutoSync"));
     QTRY_VERIFY(backup.autoSync());
 
     QVERIFY(QFile::rename(path, originalPath));
     QVERIFY(QDir().mkdir(path));
-    tap("cloudAutoSync");
+    QVERIFY(tap("cloudAutoSync"));
     QTRY_VERIFY(!backup.autoSync());
     QTRY_VERIFY(!item("cloudAutoSync")->property("checked").toBool());
     QVERIFY(!backup.preferenceError().isEmpty());
-    tap("cloudCategoryNAVIGATION_HISTORY");
+    QVERIFY(tap("cloudCategoryNAVIGATION_HISTORY"));
     QTRY_VERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(!item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
     QCOMPARE(server.requests.size(), 2);

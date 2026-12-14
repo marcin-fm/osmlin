@@ -32,6 +32,20 @@ bool compositorTap(const QPoint &position, qreal scale)
     return ok;
 }
 
+bool deliverTap(QQuickWindow *window, QPointingDevice *touch, const QPoint &position,
+                TapInputMode inputMode)
+{
+    if (!window->contentItem()->contains(position))
+        return false;
+    if (inputMode == TapInputMode::CompositorWhenConfigured
+        && qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
+        return compositorTap(position, window->devicePixelRatio());
+
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    return true;
+}
+
 bool tapControl(QQuickWindow *window, QPointingDevice *touch, const char *name,
                 TapInputMode inputMode)
 {
@@ -43,17 +57,7 @@ bool tapControl(QQuickWindow *window, QPointingDevice *touch, const char *name,
     if (!ready)
         return false;
 
-    const auto position = sceneCenter(control);
-    if (!window->contentItem()->contains(position))
-        return false;
-
-    if (inputMode == TapInputMode::CompositorWhenConfigured
-        && qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
-        return compositorTap(position, window->devicePixelRatio());
-
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
-    return true;
+    return deliverTap(window, touch, sceneCenter(control), inputMode);
 }
 
 }
