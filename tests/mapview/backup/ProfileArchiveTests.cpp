@@ -438,32 +438,14 @@ void MapViewTest::opensProfileImportWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(picker->property("visible").toBool());
-    const auto findText = [](auto &find, QQuickItem *root, const QString &text) -> QQuickItem * {
-        if (root->isVisible() && root->property("text").toString() == text)
-            return root;
-        for (auto *child : root->childItems()) {
-            if (auto *result = find(find, child, text))
-                return result;
-        }
-        return nullptr;
-    };
-    const auto findEntry = [&]() -> QQuickItem * {
-        for (auto *topLevel : QGuiApplication::topLevelWindows()) {
-            if (auto *quick = qobject_cast<QQuickWindow *>(topLevel); quick && quick->isVisible()) {
-                if (auto *entry = findText(findText, quick->contentItem(), QStringLiteral("reference.osf")))
-                    return entry;
-            }
-        }
-        return nullptr;
-    };
-    QTRY_VERIFY(findEntry());
-    auto *entry = findEntry();
+    QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("reference.osf")));
+    auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("reference.osf"));
     auto *dialogWindow = entry->window();
     dialogWindow->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(dialogWindow));
     QTest::mouseClick(dialogWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
     QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(path));
-    auto *open = findText(findText, dialogWindow->contentItem(), QStringLiteral("Open"));
+    auto *open = visibleItemWithText(dialogWindow, QStringLiteral("Open"));
     QVERIFY(open);
     QTRY_VERIFY(open->isEnabled());
     QTest::mouseClick(dialogWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
