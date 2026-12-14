@@ -84,14 +84,16 @@ QQuickItem *mediaItem(QQuickWindow *window, const char *name)
     return sceneItem(window->contentItem(), QString::fromLatin1(name));
 }
 
-void tapMediaItem(QQuickWindow *window, QPointingDevice *touch, const char *name)
+bool tapMediaItem(QQuickWindow *window, QPointingDevice *touch, const char *name)
 {
     auto *control = mediaItem(window, name);
-    QVERIFY2(control && control->isVisible(), name);
+    if (!control || !control->isVisible())
+        return false;
     revealControl(control);
     const auto point = sceneCenter(control);
     QTest::touchEvent(window, touch).press(0, point, window);
     QTest::touchEvent(window, touch).release(0, point, window);
+    return true;
 }
 
 bool showsMediaPin(QQuickWindow *window)
@@ -1450,13 +1452,12 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
         return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return mediaItem(window, name); };
-    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
-    tap("mediaNote-0");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
     QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     saveScreenshot(window, QStringLiteral("phone-media-audio-autoplay.png"));
-    tap("openMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     const auto copyDuration = [&]() {
         QTRY_VERIFY(item("mediaNoteDuration") && item("mediaNoteDuration")->isVisible());
@@ -1500,7 +1501,7 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
                     || !duration->property("detailValue").toString().isEmpty();
             }
         });
-    tap("nextMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "nextMediaNote"));
     QCOMPARE(item("mediaNotesPage")->property("noteId").toString(), QStringLiteral("B.webm"));
     QTRY_VERIFY(sawLoading);
     QVERIFY(!staleDuringLoading);
@@ -1510,13 +1511,13 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     copyDuration();
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("00:02"));
     saveScreenshot(window, QStringLiteral("phone-media-duration-copy.png"));
-    tap("previousMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
-    tap("openMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
-    tap("showAllMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
-    tap("mediaNote-2");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
     QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
     QVERIFY(!item("mediaNoteDuration")->isVisible());
     QVERIFY(item("mediaNoteDuration")->property("detailValue").toString().isEmpty());
@@ -1536,18 +1537,18 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTest::touchEvent(window, touch).release(0, stalePoint, window);
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
     QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
-    tap("showAllMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
     QVERIFY(QFile::remove(QDir(directory.filePath(QStringLiteral("avnotes"))).filePath(QStringLiteral("D.wav"))));
-    tap("mediaNote-3");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-3"));
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
     QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
     QTest::qWait(1000);
     saveScreenshot(window, QStringLiteral("phone-media-audio-error.png"));
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
-    tap("mediaNote-0");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
-    tap("openMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
 }
@@ -1577,9 +1578,8 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
         return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return mediaItem(window, name); };
-    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
-    tap("mediaNote-0");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
     auto *page = item("mediaNotesPage");
     QVERIFY(page);
     QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("A.png"));
@@ -1622,7 +1622,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     drag(-120);
     QTRY_VERIFY(viewport->property("panY").toReal() < 0);
     QVERIFY(viewport->property("panY").toReal() >= -viewport->property("maxPanY").toReal());
-    tap("nextMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "nextMediaNote"));
     QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("B.png"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
@@ -1659,7 +1659,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
         QTest::qWait(80);
     }
     QVERIFY(photo->property("scale").toReal() > 1.0);
-    tap("previousMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTest::qWait(450);
     QCOMPARE(photo->property("scale").toReal(), 1.0);
@@ -1683,7 +1683,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QTRY_VERIFY(!animation->property("running").toBool());
     QVERIFY(photo->property("scale").toReal() < 3.0);
     saveScreenshot(window, QStringLiteral("phone-media-photo-drag-interrupt.png"));
-    tap("nextMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "nextMediaNote"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTest::qWait(400);
     doubleTap();
@@ -1696,7 +1696,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QTRY_VERIFY(!animation->property("running").toBool());
     QVERIFY(photo->property("scale").toReal() >= 1.0);
     QVERIFY(photo->property("scale").toReal() <= 3.0);
-    tap("previousMediaNote");
+    QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTest::qWait(400);
     doubleTap();
@@ -1715,7 +1715,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QTest::touchEvent(window, touch).press(0, backPoint, window);
     QTest::touchEvent(window, touch).release(0, backPoint, window);
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
-    tap("mediaNote-0");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
     QTRY_VERIFY(photo->isVisible());
     QTRY_COMPARE(photo->property("status").toInt(), 1);
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
@@ -1748,22 +1748,21 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
         return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return mediaItem(window, name); };
-    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QTRY_VERIFY(item("mediaNote-1") && item("mediaNote-1")->isVisible());
-    tap("mediaNote-1");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-1"));
     QTRY_VERIFY(item("mediaPhotoError") && item("mediaPhotoError")->isVisible());
     QTest::qWait(500);
     saveScreenshot(window, QStringLiteral("phone-media-photo-error.png"));
-    tap("showAllMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/C.png"))));
-    tap("mediaNote-2");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
     QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
     QVERIFY(!item("mediaPhotoError") || !item("mediaPhotoError")->isVisible());
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     QTest::qWait(500);
-    tap("mediaNote-0");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
     auto *page = window->findChild<QObject *>(QStringLiteral("mediaNotesPage"));
     QVERIFY(page);
     QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("A.png"));
@@ -1816,7 +1815,7 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("20 × 20"));
     saveScreenshot(window, QStringLiteral("phone-media-copy-resolution.png"));
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
-    tap("saveMediaNoteCopy");
+    QVERIFY(tapMediaItem(window, touch, "saveMediaNoteCopy"));
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
     QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
     auto *picker = window->findChild<QObject *>(QStringLiteral("saveMediaNotePicker"));
@@ -1961,7 +1960,6 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
         return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return mediaItem(window, name); };
-    const auto tap = [window, touch](const char *name) { tapMediaItem(window, touch, name); };
     QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Trip"), QPointF(1, 2)));
     QVERIFY(notes.attachToFavorite(QStringLiteral("A.jpg"), 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
@@ -1970,22 +1968,22 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     QVERIFY(notes.attachToFavorite(QStringLiteral("A.jpg"), 1, favorites.favoriteDetails(1)));
     QTRY_COMPARE(item("mediaNoteAttachment-0")->property("text").toString(), QStringLiteral("Spring +1"));
     saveScreenshot(window, QStringLiteral("phone-media-attachment-list.png"));
-    tap("mediaNote-0");
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
     QTRY_VERIFY(item("showAllMediaNotes") && item("showAllMediaNotes")->isVisible());
     QTRY_VERIFY(item("mediaNoteDetails") && item("mediaNoteDetails")->property("text").toString() == QStringLiteral("Format: JPEG"));
     saveScreenshot(window, QStringLiteral("phone-media-jpeg-format.png"));
-    tap("showAllMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
     QTest::qWait(500); // Allow the scrollable page to settle after returning from details.
     const auto attached = notes.attachedFavorites(QStringLiteral("A.jpg"));
     QVERIFY(notes.detachFromFavorite(QStringLiteral("A.jpg"), attached.last().toMap().value(QStringLiteral("id")).toString()));
     QTRY_COMPARE(item("mediaNoteAttachment-0")->property("text").toString(), QStringLiteral("Bridge"));
     QTRY_VERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
-    tap("selectMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
     QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
     QTest::qWait(100); // Let selection controls complete their layout before touching them.
     QSignalSpy selectAllClicked(item("selectAllMediaNotes"), SIGNAL(clicked()));
-    tap("selectAllMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "selectAllMediaNotes"));
     QTRY_COMPARE(selectAllClicked.size(), 1);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
     const auto third = directory.filePath(QStringLiteral("C.jpg"));
@@ -1994,16 +1992,16 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     QCOMPARE(notes.notes().size(), 3);
     QVERIFY(!item("mediaNote-2") || !item("mediaNote-2")->isVisible());
     QVERIFY(QFile::remove(QDir(library).filePath(QStringLiteral("A.jpg"))));
-    tap("shareMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "shareMediaSelection"));
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
     QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
     QVERIFY(item("shareMediaSelection")->isEnabled());
     QVERIFY(item("deleteMediaSelection")->isEnabled());
     QTest::qWait(1000); // Allow the inline error's reveal animation to finish.
     saveScreenshot(window, QStringLiteral("phone-media-share-missing.png"));
-    tap("deleteMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "deleteMediaSelection"));
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
-    tap("confirmDeleteMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "confirmDeleteMediaSelection"));
     QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("B.jpg"))));
     QTRY_VERIFY(!favorites.hasMediaLink(QUrl(QStringLiteral("osmand://media/A.jpg"))));
     QTRY_VERIFY(!item("deleteMediaSelection") || !item("deleteMediaSelection")->isVisible());
@@ -2026,7 +2024,7 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     const auto savedFavorites = directory.filePath(QStringLiteral("favorites-saved.gpx"));
     QVERIFY(QFile::rename(favoritesPath, savedFavorites));
     QVERIFY(QDir().mkdir(favoritesPath));
-    tap("selectMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
     QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
     QTest::qWait(100); // Allow the newly visible selection actions to finish layout.
     auto *page = item("mediaNotesPage");
@@ -2034,13 +2032,13 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     QCOMPARE(page->property("selectedIds").toList().size(), 0);
     QSignalSpy secondSelectAllClicked(item("selectAllMediaNotes"), SIGNAL(clicked()));
     saveScreenshot(window, QStringLiteral("phone-media-second-selection-before.png"));
-    tap("selectAllMediaNotes");
+    QVERIFY(tapMediaItem(window, touch, "selectAllMediaNotes"));
     QTRY_COMPARE(secondSelectAllClicked.size(), 1);
     QTRY_COMPARE(page->property("selectedIds").toList().size(), 2);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
-    tap("deleteMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "deleteMediaSelection"));
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
-    tap("confirmDeleteMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "confirmDeleteMediaSelection"));
     QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("D.jpg"))));
     QVERIFY(QFileInfo::exists(QDir(library).filePath(QStringLiteral("C.jpg"))));
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
@@ -2049,9 +2047,9 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-partial-delete-failure.png"));
     QVERIFY(QDir().rmdir(favoritesPath));
     QVERIFY(QFile::rename(savedFavorites, favoritesPath));
-    tap("deleteMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "deleteMediaSelection"));
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
-    tap("confirmDeleteMediaSelection");
+    QVERIFY(tapMediaItem(window, touch, "confirmDeleteMediaSelection"));
     QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("C.jpg"))));
     QVERIFY(!Favorites(favoritesPath).hasMediaLink(QUrl(QStringLiteral("osmand://media/C.jpg"))));
 }
