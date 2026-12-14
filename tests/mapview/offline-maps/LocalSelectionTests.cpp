@@ -4,8 +4,11 @@
 #include "offline-maps/MapDownloads.h"
 
 #include <QAccessible>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QPointer>
 #include <QQmlApplicationEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QVariant>
@@ -36,13 +39,41 @@ void MapViewTest::selectsLocalMapsOnPhone()
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) {
-        auto *item = sceneItem(window->contentItem(), name);
+        QPointer<QQuickItem> item = sceneItem(window->contentItem(), name);
         if (!item || !item->isVisible() || !item->isEnabled())
+            return false;
+        if (name != QLatin1String("localMapsTab")) {
+            // Header and list layouts change when the view, selection, and result change.
+            // Observe two rendered frames and require the target geometry to remain stable.
+            QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+            if (!frames.isValid())
+                return false;
+            QElapsedTimer deadline;
+            deadline.start();
+            window->update();
+            if (!frames.wait(5000) || !item)
+                return false;
+            while (true) {
+                const auto topLeft = item->mapToScene(QPointF());
+                const auto bottomRight = item->mapToScene(QPointF(item->width(), item->height()));
+                const int remaining = 5000 - int(deadline.elapsed());
+                if (remaining <= 0)
+                    return false;
+                window->update();
+                if (!frames.wait(remaining) || !item || !item->isVisible() || !item->isEnabled())
+                    return false;
+                if (topLeft == item->mapToScene(QPointF())
+                    && bottomRight == item->mapToScene(QPointF(item->width(), item->height())))
+                    break;
+            }
+        }
+        QSignalSpy clicked(item, SIGNAL(clicked()));
+        if (!clicked.isValid())
             return false;
         const auto position = sceneCenter(item);
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
-        return true;
+        return clicked.count() == 1;
     };
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     const auto selection = [&] { return item("localMapSelection"); };
