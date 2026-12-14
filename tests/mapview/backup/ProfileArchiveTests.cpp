@@ -364,6 +364,7 @@ void MapViewTest::suggestsActiveProfileExportFilename()
 {
     using namespace MapViewTestSupport;
     const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setActive(QStringLiteral("bicycle"));
@@ -380,11 +381,19 @@ void MapViewTest::suggestsActiveProfileExportFilename()
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("profileBackupExport"));
     QVERIFY(dialog);
+    constexpr int dontUseNativeDialog = 0x00000008;
     const auto expected = QUrl::fromLocalFile(directory.filePath(QStringLiteral("Weekday rides.osf")));
+    QVERIFY(dialog->setProperty("options", dontUseNativeDialog));
     QVERIFY(dialog->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
     QVERIFY(QMetaObject::invokeMethod(dialog, "openForActiveProfile"));
     QTRY_COMPARE(dialog->property("currentFile").toUrl(), expected);
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QVERIFY(dialog->setProperty("selectedFile", expected));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const auto exported = ProfileArchive::read(expected.toLocalFile());
+    QVERIFY(exported && exported->size() == 1);
+    QCOMPARE(exported->first().id, profiles.active());
+    QCOMPARE(exported->first().name, QStringLiteral("Weekday rides"));
 }
 
 void MapViewTest::opensProfileImportWithTouch()
