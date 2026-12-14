@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
@@ -56,7 +56,7 @@ public:
 };
 }
 
-void MapViewTest::selectsMapModeFromAmbientLight()
+void AstronomyTest::selectsMapModeFromAmbientLight()
 {
     const QByteArray type(QLightSensor::sensorType);
     const QByteArray identifier("osmlin-test-ambient-light");
@@ -93,7 +93,7 @@ void MapViewTest::selectsMapModeFromAmbientLight()
     QVERIFY(!map.nightColors());
 }
 
-void MapViewTest::calculatesSunriseAndSunset()
+void AstronomyTest::calculatesSunriseAndSunset()
 {
     using namespace SunriseSunset;
     const QTimeZone utc = QTimeZone::utc();
@@ -169,7 +169,7 @@ void MapViewTest::calculatesSunriseAndSunset()
     QVERIFY(!nextEvent(manhattan, QDateTime(), Event::Sunrise).isValid());
 }
 
-void MapViewTest::configuresDesktopSolarWidgetMode()
+void AstronomyTest::configuresDesktopSolarWidgetMode()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -218,7 +218,7 @@ void MapViewTest::configuresDesktopSolarWidgetMode()
     saveScreenshot(window, QStringLiteral("desktop-solar-widget-mode.png"));
 }
 
-void MapViewTest::showsSolarWidgetsWithTouch()
+void AstronomyTest::showsSolarWidgetsWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

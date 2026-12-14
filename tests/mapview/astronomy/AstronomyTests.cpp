@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/astronomy/AstronomyTest.h"
 
 #include "astronomy/Astronomy.h"
 #include "plugins/BundledPlugins.h"
@@ -18,7 +18,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::calculatesSkyAndEclipses()
+void AstronomyTest::calculatesSkyAndEclipses()
 {
     const Astronomy astronomy;
     const QPointF soria(-2.47, 41.76);
@@ -108,7 +108,7 @@ void MapViewTest::calculatesSkyAndEclipses()
     QCOMPARE(missing.sky(soria, august), sky);
 }
 
-void MapViewTest::opensAstronomyWithTouch()
+void AstronomyTest::opensAstronomyWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

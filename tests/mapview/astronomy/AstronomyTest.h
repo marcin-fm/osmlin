@@ -1,0 +1,16 @@
+#pragma once
+
+#include <QObject>
+
+class AstronomyTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void calculatesSkyAndEclipses();
+    void opensAstronomyWithTouch();
+    void calculatesSunriseAndSunset();
+    void selectsMapModeFromAmbientLight();
+    void showsSolarWidgetsWithTouch();
+    void configuresDesktopSolarWidgetMode();
+};

@@ -449,8 +449,6 @@ private slots:
     void retainsDownloadedWeatherRegions();
     void downloadsWeatherWithTouch();
     void persistsBundledPlugins();
-    void calculatesSkyAndEclipses();
-    void opensAstronomyWithTouch();
     void skiPluginProfileLifecycle();
     void nauticalPluginProfileLifecycle();
     void togglesBundledPluginsWithTouch();
@@ -515,10 +513,6 @@ private slots:
     void handlesObd2ConnectionFailures();
     void restoresObd2ConnectionTransport();
     void configuresObd2WithTouch();
-    void calculatesSunriseAndSunset();
-    void selectsMapModeFromAmbientLight();
-    void showsSolarWidgetsWithTouch();
-    void configuresDesktopSolarWidgetMode();
     void selectsMapLabelPreferences();
     void changesMapLanguageWithTouch();
     void configuresRouteLayers();
