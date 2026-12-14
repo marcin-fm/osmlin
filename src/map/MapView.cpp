@@ -3,6 +3,7 @@
 #include "MapView.h"
 #include "overlay-icons/OverlayIconProviders.h"
 #include "marker-artwork/MarkerArtwork.h"
+#include "elevation/ElevationGeoTiff.h"
 #include "TerrainPaletteFiles.h"
 #include <QSettings>
 #include "MapRenderAttributes.h"
@@ -86,9 +87,6 @@
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
-#include <gdal_priv.h>
-#include <ogr_spatialref.h>
-
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -156,27 +154,6 @@ bool configureCoordinateGrid(const QString &format, OsmAnd::GridConfiguration &g
         return true;
     }
     return ProjectedCoordinates::configureGrid(coordinateGridEpsgCode(format), grid);
-}
-
-bool isElevationGeoTiff(const QString &path)
-{
-    const char *drivers[] = {"GTiff", nullptr};
-    using Dataset = std::unique_ptr<GDALDataset, decltype(&GDALClose)>;
-    const Dataset data(static_cast<GDALDataset *>(GDALOpenEx(
-        QFile::encodeName(path).constData(), GDAL_OF_RASTER, drivers, nullptr, nullptr)), GDALClose);
-    if (!data || data->GetRasterCount() != 1 || data->GetRasterBand(1)->GetColorTable())
-        return false;
-
-    OGRSpatialReference source, mercator;
-    const char *projection = data->GetProjectionRef();
-    if (!projection || source.SetFromUserInput(projection) != OGRERR_NONE
-        || mercator.importFromEPSG(3857) != OGRERR_NONE || !source.IsSame(&mercator))
-        return false;
-
-    double transform[6];
-    return data->GetGeoTransform(transform) == CE_None
-        && std::all_of(std::begin(transform), std::end(transform), [](double n) { return std::isfinite(n); })
-        && transform[1] > 0 && transform[5] < 0 && transform[2] == 0 && transform[4] == 0;
 }
 
 QStringList terrainPalettePrefixes(MapView::TerrainMode mode)
@@ -3784,7 +3761,8 @@ bool MapView::setTerrainFiles(const QList<QUrl> &files)
     QList<QUrl> validated;
     for (const auto &url : files) {
         const QFileInfo file(url.toLocalFile());
-        if (!url.isLocalFile() || !file.isFile() || !file.isReadable() || !isElevationGeoTiff(file.absoluteFilePath()))
+        if (!url.isLocalFile() || !file.isFile() || !file.isReadable()
+            || !ElevationGeoTiff::isElevationGeoTiff(file.absoluteFilePath()))
             return false;
         const auto local = QUrl::fromLocalFile(file.canonicalFilePath());
         if (!validated.contains(local))
