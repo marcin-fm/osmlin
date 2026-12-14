@@ -141,6 +141,15 @@ public:
         return new QOpenGLFramebufferObject(size, QOpenGLFramebufferObject::CombinedDepthStencil);
     }
 
+    template <typename Provider>
+    void removeSymbolsProvider(std::shared_ptr<Provider> &provider)
+    {
+        if (provider) {
+            m_renderer->removeSymbolsProvider(provider);
+            provider.reset();
+        }
+    }
+
     void synchronize(QQuickFramebufferObject *item) override
     {
         auto *view = static_cast<MapView *>(item);
@@ -533,14 +542,8 @@ private:
 
     void updateMeasurement()
     {
-        if (m_measurementLines) {
-            m_renderer->removeSymbolsProvider(m_measurementLines);
-            m_measurementLines.reset();
-        }
-        if (m_measurementPins) {
-            m_renderer->removeSymbolsProvider(m_measurementPins);
-            m_measurementPins.reset();
-        }
+        removeSymbolsProvider(m_measurementLines);
+        removeSymbolsProvider(m_measurementPins);
         if (m_measurementPoints.isEmpty())
             return;
 
@@ -572,10 +575,7 @@ private:
 
     void updateMapMarkers()
     {
-        if (m_mapMarkers) {
-            m_renderer->removeSymbolsProvider(m_mapMarkers);
-            m_mapMarkers.reset();
-        }
+        removeSymbolsProvider(m_mapMarkers);
         if (m_mapMarkerItems.isEmpty())
             return;
 
@@ -602,10 +602,7 @@ private:
 
     void updatePoiOverlay()
     {
-        if (m_poiSymbols) {
-            m_renderer->removeSymbolsProvider(m_poiSymbols);
-            m_poiSymbols.reset();
-        }
+        removeSymbolsProvider(m_poiSymbols);
         if (!m_collection || (m_poiCategories.isEmpty() && m_poiQueries.isEmpty()))
             return;
 
@@ -642,10 +639,7 @@ private:
 
     void updateStopOverlay()
     {
-        if (m_stopOverlay) {
-            m_renderer->removeSymbolsProvider(m_stopOverlay);
-            m_stopOverlay.reset();
-        }
+        removeSymbolsProvider(m_stopOverlay);
         if (!m_collection || !m_renderOptions.contains(transportStopsOption))
             return;
         m_stopOverlay = std::make_shared<OsmAnd::TransportStopSymbolsProvider>(
@@ -669,10 +663,7 @@ private:
 
     void updateNotePins()
     {
-        if (m_notePins) {
-            m_renderer->removeSymbolsProvider(m_notePins);
-            m_notePins.reset();
-        }
+        removeSymbolsProvider(m_notePins);
         if (m_noteItems.isEmpty())
             return;
 
@@ -693,10 +684,7 @@ private:
 
     void updateMediaPins(bool visible)
     {
-        if (m_mediaPins) {
-            m_renderer->removeSymbolsProvider(m_mediaPins);
-            m_mediaPins.reset();
-        }
+        removeSymbolsProvider(m_mediaPins);
         if (!visible || m_mediaItems.isEmpty())
             return;
 
@@ -732,10 +720,7 @@ private:
 
     void updateDownloadedRegions()
     {
-        if (m_downloadedRegionPolygons) {
-            m_renderer->removeSymbolsProvider(m_downloadedRegionPolygons);
-            m_downloadedRegionPolygons.reset();
-        }
+        removeSymbolsProvider(m_downloadedRegionPolygons);
         if (m_downloadedRegionItems.isEmpty())
             return;
 
@@ -1013,10 +998,7 @@ private:
 
     void updateFavorites()
     {
-        if (m_favoritePins) {
-            m_renderer->removeSymbolsProvider(m_favoritePins);
-            m_favoritePins.reset();
-        }
+        removeSymbolsProvider(m_favoritePins);
         if (!m_favoriteLocations || m_favoriteLocations->getFavoriteLocationsCount() == 0)
             return;
 
@@ -1160,14 +1142,8 @@ private:
         if (sameSourceZoom && !overlay.pending)
             return;
         overlay.pending = false;
-        if (overlay.lines) {
-            m_renderer->removeSymbolsProvider(overlay.lines);
-            overlay.lines.reset();
-        }
-        if (overlay.pins) {
-            m_renderer->removeSymbolsProvider(overlay.pins);
-            overlay.pins.reset();
-        }
+        removeSymbolsProvider(overlay.lines);
+        removeSymbolsProvider(overlay.pins);
         if (zoom < overlay.sequenceZoom)
             return;
 
