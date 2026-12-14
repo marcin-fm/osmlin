@@ -1,4 +1,5 @@
 #include "articles/OfflineArticleText.h"
+#include "articles/WikiArticle.h"
 
 #include <QtTest>
 
@@ -79,6 +80,33 @@ private slots:
         QVERIFY(!images.at(1).toMap().value(QStringLiteral("source")).toString().isEmpty());
         for (int i = 2; i < images.size(); ++i)
             QVERIFY(images.at(i).toMap().value(QStringLiteral("source")).toString().isEmpty());
+    }
+
+    void selectsOfflineArticleLanguage()
+    {
+        const QHash<QString, QString> tags{
+            {QStringLiteral("content"), QStringLiteral("<p>City &amp; port</p><img src=\"https://example.test/port.png\">")},
+            {QStringLiteral("content:fr"), QStringLiteral("Ville et port")},
+            {QStringLiteral("content:de"), QStringLiteral("Eine Stadt und ein großer Hafen")},
+        };
+        const QHash<QString, QString> names{{QStringLiteral("fr"), QStringLiteral("Le Port")}};
+        const auto french = WikiArticle::fromTags(tags, names, QStringLiteral("The Port"), QStringLiteral("fr"));
+        QCOMPARE(french.language, QStringLiteral("fr"));
+        QCOMPARE(french.translations.value(french.language).title, QStringLiteral("Le Port"));
+        QCOMPARE(french.translations.value(QStringLiteral("en")).body, QStringLiteral("City & port"));
+        const auto fallback = WikiArticle::fromTags(tags, names, {}, QStringLiteral("pt"));
+        QCOMPARE(fallback.language, QStringLiteral("en"));
+        auto withoutEnglish = tags;
+        withoutEnglish.remove(QStringLiteral("content"));
+        QCOMPARE(WikiArticle::fromTags(withoutEnglish, names, {}, QStringLiteral("pt")).language, QStringLiteral("de"));
+        const QHash<QString, QString> withoutEnglishByLength{
+            {QStringLiteral("content:de"), QStringLiteral("Kurz")},
+            {QStringLiteral("content:fr"), QStringLiteral("Une description française plus longue")},
+        };
+        QCOMPARE(WikiArticle::fromTags(withoutEnglishByLength, {}, {}, QStringLiteral("pt")).language,
+                 QStringLiteral("fr"));
+        QVERIFY(WikiArticle::fromTags({{QStringLiteral("wikipedia"), QStringLiteral("en:City")}}, {}, {}, {})
+                    .translations.isEmpty());
     }
 };
 

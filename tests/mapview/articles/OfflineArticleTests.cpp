@@ -72,28 +72,14 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     QVERIFY(reopened.cachedArticleImage(QStringLiteral("file:///etc/passwd")).isEmpty());
 }
 
-void MapViewTest::selectsOfflineArticleLanguage()
+void MapViewTest::offlineArticleLookupRejectsNullCollection()
 {
-    const QHash<QString, QString> tags{
-        {QStringLiteral("content"), QStringLiteral("<p>City &amp; port</p><img src=\"https://example.test/port.png\">")},
-        {QStringLiteral("content:fr"), QStringLiteral("Ville et port")},
-        {QStringLiteral("content:de"), QStringLiteral("Eine Stadt und ein großer Hafen")},
-    };
-    const QHash<QString, QString> names{{QStringLiteral("fr"), QStringLiteral("Le Port")}};
-    const auto french = WikiArticle::fromTags(tags, names, QStringLiteral("The Port"), QStringLiteral("fr"));
-    QCOMPARE(french.language, QStringLiteral("fr"));
-    QCOMPARE(french.translations.value(french.language).title, QStringLiteral("Le Port"));
-    QCOMPARE(french.translations.value(QStringLiteral("en")).body,
-             QStringLiteral("City & port"));
-    const auto fallback = WikiArticle::fromTags(tags, names, {}, QStringLiteral("pt"));
-    QCOMPARE(fallback.language, QStringLiteral("en"));
-    auto withoutEnglish = tags;
-    withoutEnglish.remove(QStringLiteral("content"));
-    QCOMPARE(WikiArticle::fromTags(withoutEnglish, names, {}, QStringLiteral("pt")).language, QStringLiteral("de"));
-    QVERIFY(WikiArticle::fromTags({{QStringLiteral("wikipedia"), QStringLiteral("en:City")}}, {}, {}, {})
-               .translations.isEmpty());
     QVERIFY(WikiArticle::find(nullptr, {7.4, 43.7}, QStringLiteral("Monaco"), QStringLiteral("en"))
-               .translations.isEmpty());
+                .translations.isEmpty());
+}
+
+void MapViewTest::extractsOfflineArticleHeadingsAndSafeLinks()
+{
     const auto structured = WikiArticle::fromTags({
         {QStringLiteral("content:en"),
          QStringLiteral("<p>Introduction</p><h2>History</h2><p>See "

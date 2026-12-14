@@ -406,7 +406,8 @@ private slots:
     void exportsMeasuredApproximationTimeAcrossGaps();
     void savesMeasuredRouteWithTouch();
     void exitsMeasuredRouteWithTouch();
-    void selectsOfflineArticleLanguage();
+    void offlineArticleLookupRejectsNullCollection();
+    void extractsOfflineArticleHeadingsAndSafeLinks();
     void cachesArticleImagesWithPolicy();
     void readsOfflineArticleWithTouch();
     void showsWikipediaLayerWithTouch();

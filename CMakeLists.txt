@@ -154,6 +154,8 @@ set(osmlin_shared_sources
     src/articles/OfflineArticleText.cpp
     src/articles/OfflineArticleText.h
     src/articles/WikiArticle.cpp
+    src/articles/WikiArticleTags.cpp
+    src/articles/WikiArticleTags.h
     src/articles/WikiArticle.h
     src/articles/TravelGuide.cpp
     src/articles/TravelGuide.h
@@ -1014,6 +1016,9 @@ if(BUILD_TESTING)
         src/desktop/GeoLink.cpp
         src/articles/OfflineArticleText.cpp
         src/articles/OfflineArticleText.h
+        src/articles/WikiArticleTags.cpp
+        src/articles/WikiArticleTags.h
+        src/articles/WikiArticle.h
     )
     target_include_directories(osmlin-offline-article-text-test PRIVATE src)
     target_link_libraries(osmlin-offline-article-text-test PRIVATE Qt6::Gui Qt6::Positioning Qt6::Test)
