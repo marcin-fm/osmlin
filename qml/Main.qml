@@ -1759,8 +1759,8 @@ Kirigami.ApplicationWindow {
             onRoutingOptionsRequested: root.pageStack.layers.push(routeOptionsPage)
             onCoordinateFormatsRequested: root.pageStack.layers.push(coordinateFormatsPage)
             onScreenControlRequested: durations => root.pageStack.layers.push(screenControlPage, { durations })
-            onImportProfilesRequested: profilePicker.open()
-            onExportProfileRequested: profileExport.openForActiveProfile()
+            onImportProfilesRequested: profileBackupDialogs.openImport()
+            onExportProfileRequested: profileBackupDialogs.openExport()
         }
     }
 
@@ -1772,48 +1772,11 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    FileDialog {
-        id: profilePicker
-        objectName: "profileBackupPicker"
-        title: qsTr("Import app profiles")
-        nameFilters: [qsTr("OsmAnd backups (*.osf *.osf.zip)")]
-        onAccepted: {
-            profileImportChoice.open()
-        }
-    }
-
-    ProfileImportChoice {
-        id: profileImportChoice
-        windowWidth: root.width
-        onCopiesRequested: {
-            const error = root.profiles.importProfiles(profilePicker.selectedFile)
-            root.showPassiveNotification(error || qsTr("App profiles imported."))
-        }
-        onSkipExistingRequested: {
-            const error = root.profiles.importProfilesSkippingConflicts(profilePicker.selectedFile)
-            root.showPassiveNotification(error || qsTr("App profiles imported; existing profiles skipped."))
-        }
-    }
-
-    FileDialog {
-        id: profileExport
-        objectName: "profileBackupExport"
-        title: qsTr("Export current profile")
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("OsmAnd backups (*.osf)")]
-        defaultSuffix: "osf"
-        function openForActiveProfile() {
-            const active = root.profiles?.active
-            const label = root.profiles?.profiles.find(profile => profile.id === active)?.label
-                          ?? active ?? "profile"
-            const folder = currentFolder.toString().replace(/\/$/, "")
-            currentFile = folder + "/" + encodeURIComponent(label.replace(/[\\/]/g, "_")) + ".osf"
-            open()
-        }
-        onAccepted: {
-            const error = root.profiles.exportProfile(selectedFile)
-            root.showPassiveNotification(error || qsTr("App profile saved."))
-        }
+    ProfileBackupDialogs {
+        id: profileBackupDialogs
+        profiles: root.profiles
+        fileDialogWindow: root
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     Component {

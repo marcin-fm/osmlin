@@ -309,6 +309,7 @@ set(osmlin_qml_files
     qml/sensors/Obd2AdapterPage.qml
     qml/settings/DisplayLanguageDialog.qml
     qml/settings/ProfileImportChoice.qml
+    qml/settings/ProfileBackupDialogs.qml
     qml/settings/ProfilesPage.qml
     qml/settings/QuickActionsPage.qml
     qml/settings/SettingsLandingPage.qml
