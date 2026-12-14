@@ -497,35 +497,15 @@ Kirigami.ApplicationWindow {
         return options[(options.indexOf(String(current)) + 1) % options.length]
     }
 
-    QQC.Dialog {
+    MapQuickActionChooser {
         id: mapActionChooser
-        objectName: "mapQuickActionChooser"
-        property string actionId: ""
-        anchors.centerIn: parent
-        width: Math.min(root.width - 32, 400)
-        modal: true
-        title: root.quickActionName(actionId)
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            Repeater {
-                model: {
-                    root.profiles.quickActions
-                    return root.availableMapActionChoices(mapActionChooser.actionId)
-                }
-                delegate: QQC.Button {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    objectName: "mapQuickActionChoose-" + modelData.id
-                    text: modelData.name
-                    onClicked: {
-                        const action = mapActionChooser.actionId
-                        const option = modelData.id
-                        mapActionChooser.close()
-                        root.runQuickAction(action, false, undefined, undefined, option)
-                    }
-                }
-            }
+        windowWidth: root.width
+        title: root.quickActionName(mapActionChooser.actionId)
+        choices: {
+            root.profiles.quickActions
+            return root.availableMapActionChoices(mapActionChooser.actionId)
         }
+        onOptionChosen: (action, option) => root.runQuickAction(action, false, undefined, undefined, option)
     }
 
     readonly property var keyboardKeys: [
