@@ -865,11 +865,16 @@ void LocationTest::autoZoomsWhileFollowing()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     saveScreenshot(window, QStringLiteral("phone-route-method-settings.png"));
     auto *optionsList = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
-    QVERIFY(optionsList);
+    QVERIFY(optionsList && optionsList->height() > 0);
+    const auto centerInOptions = [optionsList](QQuickItem *control) {
+        if (!control)
+            return false;
+        const auto center = control->mapToItem(optionsList, QPointF(0, control->height() / 2));
+        return optionsList->setProperty(
+            "contentY", optionsList->property("contentY").toReal() + center.y() - optionsList->height() / 2);
+    };
     auto *zoomChoice = item("autoZoomScale");
-    const auto zoomPoint = zoomChoice->mapToItem(optionsList, QPointF(0, zoomChoice->height() / 2));
-    optionsList->setProperty("contentY",
-                             optionsList->property("contentY").toReal() + zoomPoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(zoomChoice));
     tap(zoomChoice);
     auto *popup = qvariant_cast<QObject *>(item("autoZoomScale")->property("popup"));
     QVERIFY(popup);
@@ -881,10 +886,7 @@ void LocationTest::autoZoomsWhileFollowing()
     saveScreenshot(window, QStringLiteral("phone-auto-zoom-settings.png"));
     planner->setAvailableVoiceEngines({QStringLiteral("test-engine")});
     auto *voice = item("voiceProvider");
-    QVERIFY(voice);
-    const auto voicePoint = voice->mapToItem(optionsList, QPointF(0, voice->height() / 2));
-    optionsList->setProperty("contentY",
-                             optionsList->property("contentY").toReal() + voicePoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(voice));
     tap(voice);
     auto *voicePopup = qvariant_cast<QObject *>(voice->property("popup"));
     QVERIFY(voicePopup);
@@ -901,19 +903,13 @@ void LocationTest::autoZoomsWhileFollowing()
     tap(sceneItem(voiceChoices, QStringLiteral("voiceProvider-2")));
     QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("test-engine"));
     auto *streets = item("speakStreetNamesOption");
-    QVERIFY(streets);
-    const auto streetPoint = streets->mapToItem(optionsList, QPointF(0, streets->height() / 2));
-    optionsList->setProperty("contentY",
-                             optionsList->property("contentY").toReal() + streetPoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(streets));
     QVERIFY(streets->property("checked").toBool());
     tap(streets);
     QTRY_VERIFY(!planner->speakStreetNames());
     saveScreenshot(window, QStringLiteral("phone-speak-street-names.png"));
     auto *follow = item("autoFollowDelay");
-    QVERIFY(follow);
-    const auto followPoint = follow->mapToItem(optionsList, QPointF(0, follow->height() / 2));
-    optionsList->setProperty("contentY",
-                             optionsList->property("contentY").toReal() + followPoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(follow));
     tap(follow);
     auto *followPopup = qvariant_cast<QObject *>(follow->property("popup"));
     QVERIFY(followPopup);
@@ -924,19 +920,13 @@ void LocationTest::autoZoomsWhileFollowing()
     QTRY_COMPARE(planner->autoFollowDelay(), 5);
     saveScreenshot(window, QStringLiteral("phone-auto-follow-settings.png"));
     auto *snap = item("snapToRoadOption");
-    QVERIFY(snap);
-    const auto snapPoint = snap->mapToItem(optionsList, QPointF(0, snap->height() / 2));
-    optionsList->setProperty("contentY",
-                             optionsList->property("contentY").toReal() + snapPoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(snap));
     QVERIFY(planner->snapToRoad());
     tap(snap);
     QTRY_VERIFY(!planner->snapToRoad());
     saveScreenshot(window, QStringLiteral("phone-snap-to-road.png"));
     auto *arrival = item("arrivalDistance");
-    QVERIFY(arrival);
-    const auto arrivalPoint = arrival->mapToItem(optionsList, QPointF(0, arrival->height() / 2));
-    optionsList->setProperty("contentY",
-                             optionsList->property("contentY").toReal() + arrivalPoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(arrival));
     tap(arrival);
     auto *arrivalPopup = qvariant_cast<QObject *>(arrival->property("popup"));
     QVERIFY(arrivalPopup);
@@ -947,23 +937,18 @@ void LocationTest::autoZoomsWhileFollowing()
     QTRY_COMPARE(planner->arrivalDistance(), RoutePlanner::ArrivalLate);
     saveScreenshot(window, QStringLiteral("phone-arrival-distance-settings.png"));
     auto *recalc = item("offRouteRecalculation");
-    QVERIFY(recalc);
-    const auto recalcPoint = recalc->mapToItem(optionsList, QPointF(0, recalc->height() / 2));
-    optionsList->setProperty("contentY", optionsList->property("contentY").toReal() + recalcPoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(recalc));
     QTRY_VERIFY(recalc->isVisible());
     tap(recalc);
     QTRY_VERIFY(!planner->offRouteRecalculation());
     auto *reverse = item("wrongDirectionRecalculation");
-    QVERIFY(reverse);
-    const auto reversePoint = reverse->mapToItem(optionsList, QPointF(0, reverse->height() / 2));
-    optionsList->setProperty("contentY", optionsList->property("contentY").toReal() + reversePoint.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(reverse));
     QTRY_VERIFY(reverse->isVisible());
     tap(reverse);
     QTRY_VERIFY(!planner->wrongDirectionRecalculation());
     tap(reverse);
     QTRY_VERIFY(planner->wrongDirectionRecalculation());
-    const auto recalcPointAgain = recalc->mapToItem(optionsList, QPointF(0, recalc->height() / 2));
-    optionsList->setProperty("contentY", optionsList->property("contentY").toReal() + recalcPointAgain.y() - optionsList->height() / 2);
+    QVERIFY(centerInOptions(recalc));
     tap(recalc);
     QTRY_VERIFY(planner->offRouteRecalculation());
     auto *distance = item("routeRecalculationDistance");
