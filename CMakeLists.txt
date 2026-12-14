@@ -800,6 +800,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTest.h
         tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/media/PlaceActionsTouchTests.cpp
         tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
