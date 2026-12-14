@@ -1353,17 +1353,12 @@ QVariantList ApplicationProfiles::widgetsForLayout(const QString &layout) const
     if (saved.isEmpty())
         return result;
     // Replace only movable entries, preserving the positions of other widget categories.
-    // Existing layouts predate placement for this recording widget: keep its old
-    // catalog/order slot until that layout has explicitly saved it as movable.
+    // Legacy layouts predate placement for recording widgets: keep their old
+    // order slots until the layout explicitly saves them as movable.
     const auto participates = [&saved](const QVariantMap &entry) {
         const auto id = entry.value(QStringLiteral("id")).toString();
-        const auto recordingMovable = id == QLatin1String("trip_recording_max_speed")
-            || id == QLatin1String("trip_recording_avg_speed")
-            || id == QLatin1String("trip_recording_moving_time")
-            || id == QLatin1String("trip_recording_uphill")
-            || id == QLatin1String("trip_recording_downhill")
-            || id == QLatin1String("trip_recording_slope");
-        return entry.contains(QStringLiteral("placement")) && (!recordingMovable || saved.contains(id));
+        const auto recording = entry.value(QStringLiteral("panel")) == QLatin1String("recording");
+        return entry.contains(QStringLiteral("placement")) && (!recording || saved.contains(id));
     };
     QVariantList movable;
     for (const auto &id : saved) {

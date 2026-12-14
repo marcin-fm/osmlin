@@ -347,33 +347,32 @@ void MapViewTest::recordsTrackWithTouch()
     const auto path = directory.filePath(QStringLiteral("tracks"));
     QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
     settings.setValue(QStringLiteral("widgets/default/panelOrder/landscape"),
-                      QStringList{QStringLiteral("battery"), QStringLiteral("plain_time")});
+                      QStringList{QStringLiteral("fps"), QStringLiteral("battery"), QStringLiteral("plain_time")});
     ApplicationProfiles profiles(settings);
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("monitoring"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_max_speed"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_avg_speed"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_moving_time"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_uphill"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_downhill"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_slope"), true));
+    const QStringList recordingIds{QStringLiteral("trip_recording_time"), QStringLiteral("monitoring"),
+        QStringLiteral("trip_recording_max_speed"), QStringLiteral("trip_recording_avg_speed"),
+        QStringLiteral("trip_recording_moving_time"), QStringLiteral("trip_recording_uphill"),
+        QStringLiteral("trip_recording_downhill"), QStringLiteral("trip_recording_slope")};
+    for (const auto &id : recordingIds)
+        QVERIFY2(profiles.setWidgetVisible(id, true), qPrintable(id));
     QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
     const auto legacyLayout = profiles.widgetsForLayout(QStringLiteral("landscape"));
-    QStringList legacyIds;
-    for (const auto &entry : legacyLayout)
-        legacyIds.append(entry.toMap().value(QStringLiteral("id")).toString());
-    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_time"))
-            < legacyIds.indexOf(QStringLiteral("trip_recording_max_speed")));
-    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_max_speed"))
-            < legacyIds.indexOf(QStringLiteral("trip_recording_avg_speed")));
-    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_avg_speed"))
-            < legacyIds.indexOf(QStringLiteral("trip_recording_moving_time")));
-    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_moving_time"))
-            < legacyIds.indexOf(QStringLiteral("trip_recording_uphill")));
-    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_uphill"))
-            < legacyIds.indexOf(QStringLiteral("trip_recording_downhill")));
-    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_downhill"))
-            < legacyIds.indexOf(QStringLiteral("trip_recording_slope")));
+    const auto originalLayout = profiles.widgets();
+    QCOMPARE(legacyLayout.size(), originalLayout.size());
+    QStringList movableIds;
+    QStringList legacyRecordingIds;
+    for (qsizetype i = 0; i < originalLayout.size(); ++i) {
+        const auto original = originalLayout.at(i).toMap();
+        const auto layoutEntry = legacyLayout.at(i).toMap();
+        if (layoutEntry.contains(QStringLiteral("placement")))
+            movableIds.append(layoutEntry.value(QStringLiteral("id")).toString());
+        if (original.value(QStringLiteral("panel")) != QLatin1String("recording"))
+            continue;
+        QCOMPARE(layoutEntry.value(QStringLiteral("id")).toString(), original.value(QStringLiteral("id")).toString());
+        legacyRecordingIds.append(layoutEntry.value(QStringLiteral("id")).toString());
+    }
+    QCOMPARE(movableIds.value(0), QStringLiteral("fps"));
+    QCOMPARE(legacyRecordingIds, recordingIds);
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
     Tracks tracks(path);
