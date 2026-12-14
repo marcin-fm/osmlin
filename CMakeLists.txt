@@ -628,19 +628,28 @@ if(BUILD_TESTING)
     add_test(NAME track-3d-policy COMMAND osmlin-track-3d-policy-test)
     set_tests_properties(track-3d-policy PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
-    add_executable(osmlin-storage-copy-test tests/storage/StorageCopyTest.cpp src/storage/StorageCopy.cpp)
+    add_library(osmlin-storage-copy-test-object OBJECT src/storage/StorageCopy.cpp)
+    target_include_directories(osmlin-storage-copy-test-object PRIVATE src)
+    target_link_libraries(osmlin-storage-copy-test-object PRIVATE Qt6::Core)
+    set_target_properties(osmlin-storage-copy-test-object PROPERTIES AUTOMOC OFF)
+
+    add_executable(osmlin-storage-copy-test
+        tests/storage/StorageCopyTest.cpp
+        $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
     target_include_directories(osmlin-storage-copy-test PRIVATE src)
     target_link_libraries(osmlin-storage-copy-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME storage-copy COMMAND osmlin-storage-copy-test)
 
     add_executable(osmlin-storage-location-test tests/storage/StorageLocationTest.cpp
-        src/storage/StorageLocation.cpp src/storage/StorageLocation.h src/storage/StorageCopy.cpp)
+        src/storage/StorageLocation.cpp src/storage/StorageLocation.h
+        $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
     target_include_directories(osmlin-storage-location-test PRIVATE src)
     target_compile_definitions(osmlin-storage-location-test PRIVATE OSMLIN_STORAGE_TEST_BARRIER)
     target_link_libraries(osmlin-storage-location-test PRIVATE Qt6::Core Qt6::Concurrent Qt6::Qml Qt6::Test)
     add_test(NAME storage-location COMMAND osmlin-storage-location-test)
     add_executable(osmlin-storage-migration-ui-test tests/storage/StorageMigrationUiTest.cpp
-        src/storage/StorageLocation.cpp src/storage/StorageLocation.h src/storage/StorageCopy.cpp)
+        src/storage/StorageLocation.cpp src/storage/StorageLocation.h
+        $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
     target_include_directories(osmlin-storage-migration-ui-test PRIVATE src)
     target_compile_definitions(osmlin-storage-migration-ui-test PRIVATE
         STORAGE_MIGRATION_QML="${CMAKE_CURRENT_SOURCE_DIR}/qml/storage/StorageMigrationWindow.qml")
