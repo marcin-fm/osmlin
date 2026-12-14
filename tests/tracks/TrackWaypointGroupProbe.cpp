@@ -1,17 +1,73 @@
 #include "tracks/TrackWaypoints.h"
-#include <QCoreApplication>
+
 #include <QFile>
 #include <QTemporaryDir>
+#include <QTest>
+#include <QXmlStreamReader>
 
-int main(int argc, char **argv)
+namespace {
+bool writeFixture(const QString &path, const QByteArray &contents)
 {
-    QCoreApplication app(argc, argv);
-    QTemporaryDir directory;
-    const auto path = directory.filePath("track.gpx");
     QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        && file.write(contents) == contents.size() && file.flush();
+}
+
+QByteArray readTrack(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+bool appearsBefore(const QByteArray &output, const QByteArray &first, const QByteArray &second)
+{
+    const auto firstIndex = output.indexOf(first);
+    const auto secondIndex = output.indexOf(second);
+    return firstIndex >= 0 && secondIndex >= 0 && firstIndex < secondIndex;
+}
+
+bool preservesOtherExtension(const QByteArray &output)
+{
+    QXmlStreamReader xml(output);
+    int depth = 0;
+    bool inExtensions = false;
+    bool found = false;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement()) {
+            ++depth;
+            if (depth == 2 && xml.name() == QLatin1String("extensions")
+                && xml.namespaceUri() == QLatin1String("urn:gpx"))
+                inExtensions = true;
+            else if (depth == 3 && inExtensions && xml.name() == QLatin1String("other")
+                     && xml.namespaceUri().isEmpty())
+                found = true;
+        } else if (xml.isEndElement()) {
+            if (depth == 2)
+                inExtensions = false;
+            --depth;
+        }
+    }
+    return found && !xml.hasError();
+}
+}
+
+class TrackWaypointGroupTest : public QObject {
+    Q_OBJECT
+private slots:
+    void preservesNamespacedExtensionsOnRename();
+    void createsGroupWithoutExtensions();
+    void serializesGroupsInContainers_data();
+    void serializesGroupsInContainers();
+};
+
+void TrackWaypointGroupTest::preservesNamespacedExtensionsOnRename()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("track.gpx");
     const QByteArray source = R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:x="urn:extra"><wpt lat="1" lon="2"><type>Walk</type></wpt><extensions><points_groups><group name="Walk" hidden="true" x:custom="keep"><x:child>keep</x:child></group></points_groups><x:other>keep</x:other></extensions></gpx>)";
-    if (!file.open(QIODevice::WriteOnly) || file.write(source) != source.size()) return 1;
-    file.close();
+    QVERIFY(writeFixture(path, source));
     TrackWaypoints::Point before;
     before.location = QPointF(2, 1);
     before.category = "Walk";
@@ -19,23 +75,99 @@ int main(int argc, char **argv)
     after.category = "Hike";
     after.color = "#123456";
     const QVariantMap appearance{{"color", "#123456"}, {"icon", "star"}};
-    if (TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}}, "Walk", "Hike", true, appearance)
-        != TrackWaypoints::Result::Saved) return 2;
-    if (!file.open(QIODevice::ReadOnly)) return 3;
-    const auto result = file.readAll();
-    if (!result.contains("name=\"Hike\"") || !result.contains("hidden=\"true\"")
-        || !result.contains("x:custom=\"keep\"") || !result.contains("<x:child>keep</x:child>")
-        || !result.contains("<x:other>keep</x:other>") || !result.contains("icon=\"star\"")
-        || !result.contains("color=\"#123456\"")) return 4;
-    file.close();
-    const QByteArray noGroups = R"(<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="1" lon="2"><type>Walk</type></wpt></gpx>)";
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(noGroups) != noGroups.size()) return 5;
-    file.close();
-    if (TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}}, "Walk", "Hike", true, appearance)
-        != TrackWaypoints::Result::Saved) return 6;
-    if (!file.open(QIODevice::ReadOnly)) return 7;
-    const auto created = file.readAll();
-    if (!created.contains("points_groups") || !created.contains("name=\"Hike\"")
-        || !created.contains("icon=\"star\"")) return 8;
-    return 0;
+    QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}}, "Walk", "Hike", true, appearance),
+             TrackWaypoints::Result::Saved);
+    const auto result = readTrack(path);
+    QVERIFY(result.contains("name=\"Hike\""));
+    QVERIFY(result.contains("hidden=\"true\""));
+    QVERIFY(result.contains("x:custom=\"keep\""));
+    QVERIFY(result.contains("<x:child>keep</x:child>"));
+    QVERIFY(result.contains("<x:other>keep</x:other>"));
+    QVERIFY(result.contains("icon=\"star\""));
+    QVERIFY(result.contains("color=\"#123456\""));
 }
+
+void TrackWaypointGroupTest::createsGroupWithoutExtensions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("track.gpx");
+    const QByteArray source = R"(<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="1" lon="2"><type>Walk</type></wpt></gpx>)";
+    QVERIFY(writeFixture(path, source));
+    TrackWaypoints::Point before;
+    before.location = QPointF(2, 1);
+    before.category = "Walk";
+    auto after = before;
+    after.category = "Hike";
+    after.color = "#123456";
+    const QVariantMap appearance{{"color", "#123456"}, {"icon", "star"}};
+    QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}}, "Walk", "Hike", true, appearance),
+             TrackWaypoints::Result::Saved);
+    const auto created = readTrack(path);
+    QVERIFY(created.contains("points_groups"));
+    QVERIFY(created.contains("name=\"Hike\""));
+    QVERIFY(created.contains("icon=\"star\""));
+}
+
+void TrackWaypointGroupTest::serializesGroupsInContainers_data()
+{
+    QTest::addColumn<QByteArray>("container");
+    QTest::newRow("no-extensions") << QByteArray();
+    QTest::newRow("other-extension") << QByteArray("<g:extensions><other/></g:extensions>");
+    QTest::newRow("existing-group") << QByteArray("<g:extensions><points_groups><group name=\"Other\"/></points_groups></g:extensions>");
+}
+
+void TrackWaypointGroupTest::serializesGroupsInContainers()
+{
+    QFETCH(QByteArray, container);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("groups.gpx"));
+    const QByteArray uri = "https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx";
+    const QByteArray start = "<g:gpx xmlns:g=\"urn:gpx\"><g:wpt lat=\"1\" lon=\"2\">"
+                             "<g:type>Old</g:type></g:wpt>";
+    const auto fixture = start + container + "</g:gpx>";
+    TrackWaypoints::Point before;
+    before.location = QPointF(2, 1);
+    before.category = QStringLiteral("Old");
+    auto after = before;
+    after.category = QStringLiteral("New");
+    QVERIFY(writeFixture(path, fixture));
+    QCOMPARE(TrackWaypoints::setGroupHidden(path, QStringLiteral("N&\""), true), TrackWaypoints::Result::Saved);
+    auto output = readTrack(path);
+    const QByteArray hidden = "<osmand:group xmlns:osmand=\"" + uri
+        + "\" name=\"N&amp;&quot;\" hidden=\"true\"/>";
+    QVERIFY2(output.contains(hidden), output.constData());
+    QVERIFY(!container.contains("<other/>") || preservesOtherExtension(output));
+    QVERIFY(appearsBefore(output, "<g:wpt", hidden));
+    if (container.contains("Other"))
+        QVERIFY(appearsBefore(output, "name=\"Other\"", hidden));
+    QCOMPARE(TrackWaypoints::setGroupHidden(path, QStringLiteral("N&\""), false), TrackWaypoints::Result::Saved);
+    output = readTrack(path);
+    QVERIFY(!output.contains("hidden=\"true\""));
+    QVERIFY(output.contains("name=\"N&amp;&quot;\""));
+    QVERIFY(!container.contains("<other/>") || preservesOtherExtension(output));
+
+    QVERIFY(writeFixture(path, fixture));
+    const QVariantMap appearance{{QStringLiteral("icon"), QStringLiteral("star&moon")},
+                                 {QStringLiteral("color"), QStringLiteral("#123456")},
+                                 {QStringLiteral("background"), QString()}};
+    QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}},
+                                       QStringLiteral("Old"), QStringLiteral("N&\""), true, appearance),
+             TrackWaypoints::Result::Saved);
+    output = readTrack(path);
+    const QByteArray styled = "<osmand:group xmlns:osmand=\"" + uri
+        + "\" name=\"N&amp;&quot;\" color=\"#123456\" icon=\"star&amp;moon\"/>";
+    QVERIFY2(output.contains(styled), output.constData());
+    QVERIFY(!container.contains("<other/>") || preservesOtherExtension(output));
+    QVERIFY(appearsBefore(output, "<g:type>New</g:type>", styled));
+    if (container.contains("Other"))
+        QVERIFY(appearsBefore(output, "name=\"Other\"", styled));
+    QCOMPARE(TrackWaypoints::setGroupHidden(path, QStringLiteral("N&\""), true), TrackWaypoints::Result::Saved);
+    output = readTrack(path);
+    QVERIFY(output.contains("color=\"#123456\" icon=\"star&amp;moon\" hidden=\"true\""));
+    QVERIFY(!container.contains("<other/>") || preservesOtherExtension(output));
+}
+
+QTEST_GUILESS_MAIN(TrackWaypointGroupTest)
+#include "TrackWaypointGroupProbe.moc"

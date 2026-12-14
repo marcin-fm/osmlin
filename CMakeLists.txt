@@ -918,9 +918,9 @@ if(BUILD_TESTING)
     qt_add_executable(osmlin-track-waypoint-group-test
         tests/tracks/TrackWaypointGroupProbe.cpp src/tracks/TrackWaypoints.cpp)
     target_include_directories(osmlin-track-waypoint-group-test PRIVATE src)
-    target_link_libraries(osmlin-track-waypoint-group-test PRIVATE Qt6::Gui)
+    target_link_libraries(osmlin-track-waypoint-group-test PRIVATE Qt6::Gui Qt6::Test)
     add_test(NAME track-waypoint-group COMMAND osmlin-track-waypoint-group-test)
-    set_tests_properties(track-waypoint-group PROPERTIES LABELS "unit;feature:tracks")
+    set_tests_properties(track-waypoint-group PROPERTIES LABELS "unit;feature:tracks;qt-test")
 endif()
 
 if(TARGET PkgConfig::OSMLIN_ANT_USB)
