@@ -235,6 +235,7 @@ set(osmlin_qml_files
     qml/editing/OsmPoiEditor.qml
     qml/editing/OsmPoiEditsPage.qml
     ${help_qml_files}
+    features/drawer/MainDrawer.qml
     features/offline-maps/DownloadConfirmationDialog.qml
     qml/imagery/MapillarySettingsDialog.qml
     qml/imagery/PanoramaxPictureDialog.qml
