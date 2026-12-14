@@ -200,6 +200,7 @@ void MapViewTest::changesMapLanguageWithTouch()
     QTRY_VERIFY(dialog->property("pendingShowLocal").toBool());
     tap("applyMapLanguage");
     QTRY_COMPARE(map->mapLabelLanguage(), QStringLiteral("uk"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!map->transliterateMapLabels());
     QVERIFY(map->showLocalMapLabels());
     MapView reopened;
@@ -209,11 +210,14 @@ void MapViewTest::changesMapLanguageWithTouch()
     QVERIFY(reopened.showLocalMapLabels());
     tap("mapLanguage");
     QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_COMPARE(dialog->property("pendingLanguage").toString(), QStringLiteral("uk"));
+    QTRY_VERIFY(dialog->property("pendingShowLocal").toBool());
     tap("mapLanguage-");
     QTRY_VERIFY(!item("transliterateMapLanguage")->isVisible());
     QVERIFY(!item("showLocalMapLanguage")->isVisible());
     tap("applyMapLanguage");
     QTRY_VERIFY(map->mapLabelLanguage().isEmpty());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!map->showLocalMapLabels());
     QVERIFY(!map->transliterateMapLabels());
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));

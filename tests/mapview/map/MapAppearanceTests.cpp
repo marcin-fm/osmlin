@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "MapComboTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
@@ -318,7 +319,7 @@ void MapViewTest::switchesMapModeWithTouch()
         tapModeControl(QStringLiteral("openMapMode"));
         tapModeControl(QStringLiteral("mapMode1"));
         profiles.setActive(QStringLiteral("bicycle"));
-        QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("mapModeDialog"))->property("visible").toBool());
+        QTRY_VERIFY(!modeDialog->property("visible").toBool());
         QCOMPARE(map->palette(), MapView::Automatic);
         profiles.setActive(QStringLiteral("default"));
         QCOMPARE(map->palette(), MapView::Day);
@@ -326,15 +327,12 @@ void MapViewTest::switchesMapModeWithTouch()
         tapModeControl(QStringLiteral("mapMode1"));
         tapModeControl(QStringLiteral("applyMapMode"));
         QTRY_COMPARE(map->palette(), MapView::Night);
-        auto *contours = sceneItem(window->contentItem(), QStringLiteral("contourZoom"));
-        QVERIFY(contours && contours->isVisible());
-        const auto contourPoint = sceneCenter(contours);
-        QTest::touchEvent(window, touch).press(0, contourPoint, window);
-        QTest::touchEvent(window, touch).release(0, contourPoint, window);
-        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("contourZoom13")));
-        const auto contourZoomPoint = sceneCenter(sceneItem(window->contentItem(), QStringLiteral("contourZoom13")));
-        QTest::touchEvent(window, touch).press(0, contourZoomPoint, window);
-        QTest::touchEvent(window, touch).release(0, contourZoomPoint, window);
+        QTRY_VERIFY(!modeDialog->property("visible").toBool());
+        for (const auto &name : {QStringLiteral("contourZoom"), QStringLiteral("contourZoom13")}) {
+            tapModeControl(name);
+            if (QTest::currentTestFailed())
+                return;
+        }
         QTRY_COMPARE(map->contourZoom(), 13);
         map->setContourZoom(17);
         QCOMPARE(map->contourZoom(), 13);
@@ -830,14 +828,10 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const QString &name) {
-        QQuickItem *item = nullptr;
-        QTRY_VERIFY2((item = sceneItem(window->contentItem(), name)) && item->isVisible(), qPrintable(name));
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto tap = MapComboTouch::makeTap(window, touch);
     tap(QStringLiteral("mapAppearance"));
+    auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
+    QTRY_VERIFY(appearanceDialog && appearanceDialog->property("opened").toBool());
     auto *styleChoice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
     QVERIFY(styleChoice);
     const auto containsSkiStyle = [styleChoice] {
@@ -857,13 +851,13 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QTRY_VERIFY(!containsSkiStyle());
     auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapAppearancePreview"));
     QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
-    tap(QStringLiteral("mapStyleChoice"));
-    tap(QStringLiteral("mapStyle-topo"));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapStyleChoice"),
+                                  QStringLiteral("mapStyle-topo"), QStringLiteral("topo")));
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));
-    tap(QStringLiteral("mapMagnifier"));
-    tap(QStringLiteral("mapMagnifier-125"));
-    tap(QStringLiteral("mapTextScale"));
-    tap(QStringLiteral("mapTextScale-150"));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapMagnifier"),
+                                  QStringLiteral("mapMagnifier-125"), 125));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapTextScale"),
+                                  QStringLiteral("mapTextScale-150"), 150));
     QTest::qWait(1500);
     saveScreenshot(window, QStringLiteral("phone-map-appearance-settings.png"));
     QCOMPARE(map->mapMagnifier(), 100);
@@ -872,27 +866,28 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));
     QCOMPARE(settings.value(QStringLiteral("map/appearance/car/style"), QStringLiteral("default")).toString(),
              QStringLiteral("default"));
-    auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
     QVERIFY(appearanceDialog && QMetaObject::invokeMethod(appearanceDialog, "reject"));
-    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("mapAppearanceDialog"))
-                || !sceneItem(window->contentItem(), QStringLiteral("mapAppearanceDialog"))->isVisible());
+    QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));
     QCOMPARE(map->mapMagnifier(), 100);
     QCOMPARE(map->mapTextScale(), 100);
     tap(QStringLiteral("mapAppearance"));
+    QTRY_VERIFY(appearanceDialog->property("opened").toBool());
     profiles.setActive(QStringLiteral("bicycle"));
     QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));
     profiles.setActive(QStringLiteral("car"));
     tap(QStringLiteral("mapAppearance"));
-    tap(QStringLiteral("mapStyleChoice"));
-    tap(QStringLiteral("mapStyle-topo"));
-    tap(QStringLiteral("mapMagnifier"));
-    tap(QStringLiteral("mapMagnifier-125"));
-    tap(QStringLiteral("mapTextScale"));
-    tap(QStringLiteral("mapTextScale-150"));
+    QTRY_VERIFY(appearanceDialog->property("opened").toBool());
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapStyleChoice"),
+                                  QStringLiteral("mapStyle-topo"), QStringLiteral("topo")));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapMagnifier"),
+                                  QStringLiteral("mapMagnifier-125"), 125));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapTextScale"),
+                                  QStringLiteral("mapTextScale-150"), 150));
     tap(QStringLiteral("applyMapAppearance"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
+    QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
     QCOMPARE(map->mapMagnifier(), 125);
     QCOMPARE(map->mapTextScale(), 150);
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
@@ -1029,14 +1024,10 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QString &name) {
-        QQuickItem *item = nullptr;
-        QTRY_VERIFY2((item = sceneItem(window->contentItem(), name)) && item->isVisible(), qPrintable(name));
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto tap = MapComboTouch::makeTap(window, touch);
     tap(QStringLiteral("mapAppearance"));
+    auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
+    QTRY_VERIFY(appearanceDialog && appearanceDialog->property("opened").toBool());
     auto *picker = window->findChild<QObject *>(QStringLiteral("mapStylePicker"));
     QVERIFY(picker);
     constexpr int dontUseNativeDialog = 0x00000008;
@@ -1087,6 +1078,7 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     // Invoke the button's activation after exercising the picker with real input.
     QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("rose-map"));
+    QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
@@ -1106,15 +1098,21 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     tap(QStringLiteral("mapAppearance"));
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
+    QVERIFY(page);
+    auto *reopenedDialog = page->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
+    QTRY_VERIFY(reopenedDialog && reopenedDialog->property("opened").toBool());
     auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeMapStyle"));
     QVERIFY(remove && !remove->isEnabled());
-    tap(QStringLiteral("mapStyleChoice"));
-    tap(QStringLiteral("mapStyle-default"));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapStyleChoice"),
+                                  QStringLiteral("mapStyle-default"), QStringLiteral("default")));
     tap(QStringLiteral("applyMapAppearance"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    QTRY_VERIFY(!reopenedDialog->property("visible").toBool());
     tap(QStringLiteral("mapAppearance"));
-    tap(QStringLiteral("mapStyleChoice"));
-    tap(QStringLiteral("mapStyle-rose-map"));
+    QTRY_VERIFY(reopenedDialog->property("opened").toBool());
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapStyleChoice"),
+                                  QStringLiteral("mapStyle-rose-map"), QStringLiteral("rose-map")));
     auto *styleChoice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
     QVERIFY(styleChoice);
     auto *stylePopup = styleChoice->property("popup").value<QObject *>();
@@ -1124,6 +1122,8 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QTRY_VERIFY(remove->isVisible() && remove->isEnabled());
     window->grabWindow();
     tap(QStringLiteral("removeMapStyle"));
+    auto *removeDialog = window->findChild<QObject *>(QStringLiteral("removeMapStyleDialog"));
+    QTRY_VERIFY(removeDialog && removeDialog->property("opened").toBool());
     tap(QStringLiteral("confirmRemoveMapStyle"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
     QVERIFY(!map->isExternalMapStyle(QStringLiteral("rose-map")));
@@ -1326,33 +1326,29 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     waitForLayers(window);
     qInfo() << "terrain benchmark configure page ready ms" << pageTimer.elapsed();
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const QString &name) {
-        auto *item = sceneItem(window->contentItem(), name);
-        QVERIFY2(item && item->isVisible(), qPrintable(name));
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto tap = MapComboTouch::makeTap(window, touch, false);
     QElapsedTimer terrainTimer;
     terrainTimer.start();
     tap(QStringLiteral("terrainOverlay"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMode")));
+    auto *terrainDialog = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
+    QTRY_VERIFY(terrainDialog && terrainDialog->property("opened").toBool());
     qInfo() << "terrain benchmark dialog ready ms" << terrainTimer.elapsed();
     auto *downloadButton = sceneItem(window->contentItem(), QStringLiteral("useDownloadedElevationFiles"));
     QVERIFY(downloadButton);
     QTRY_VERIFY(downloadButton->isEnabled());
-    auto *terrainDialog = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
     QVERIFY(terrainDialog && QMetaObject::invokeMethod(terrainDialog, "close"));
     QTRY_VERIFY(!terrainDialog->property("visible").toBool());
     for (const auto &file : timingFiles)
         QVERIFY(QFile::remove(file));
     QVERIFY(QFile::remove(installed));
     tap(QStringLiteral("terrainOverlay"));
+    QTRY_VERIFY(terrainDialog->property("opened").toBool());
     QTRY_VERIFY(!downloadButton->isEnabled());
     QVERIFY(QMetaObject::invokeMethod(terrainDialog, "close"));
     QTRY_VERIFY(!terrainDialog->property("visible").toBool());
     QVERIFY(QFile::copy(path, installed));
     tap(QStringLiteral("terrainOverlay"));
+    QTRY_VERIFY(terrainDialog->property("opened").toBool());
     QTRY_VERIFY(downloadButton->isEnabled());
     tap(QStringLiteral("useDownloadedElevationFiles"));
     QTRY_COMPARE(map->terrainFiles(), QList<QUrl>{QUrl::fromLocalFile(installed)});
@@ -1360,14 +1356,16 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QTRY_VERIFY(!terrainDialog->property("visible").toBool());
     QVERIFY(QFile::remove(installed));
     tap(QStringLiteral("terrainOverlay"));
+    QTRY_VERIFY(terrainDialog->property("opened").toBool());
     QTRY_VERIFY(!downloadButton->isEnabled());
     QVERIFY(map->setTerrainFiles({elevation}));
-    tap(QStringLiteral("terrainMode"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMode3")));
-    tap(QStringLiteral("terrainMode3"));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("terrainMode"),
+                                  QStringLiteral("terrainMode3"), 3));
     QTRY_COMPARE(map->terrainMode(), MapView::Altitude);
     QCOMPARE(map->terrainOpacity(), 80);
     tap(QStringLiteral("terrainAppearance"));
+    auto *appearance = window->findChild<QObject *>(QStringLiteral("terrainAppearanceDialog"));
+    QTRY_VERIFY(appearance && appearance->property("opened").toBool());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom")));
     auto *minimumZoom = sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom"));
     auto *maximumZoom = sceneItem(window->contentItem(), QStringLiteral("terrainMaximumZoom"));
@@ -1400,9 +1398,8 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(tapSpinIncrement(minimumZoom));
     QTRY_COMPARE(map->terrainMinimumZoom(), initialMinimumZoom + 1);
     QCOMPARE(map->terrainOpacity(), 80);
-    tap(QStringLiteral("terrainPalette"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteOptiontest_magenta")));
-    tap(QStringLiteral("terrainPaletteOptiontest_magenta"));
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("terrainPalette"),
+                                  QStringLiteral("terrainPaletteOptiontest_magenta"), QStringLiteral("test_magenta")));
     QTRY_COMPARE(map->terrainPalette(), QStringLiteral("test_magenta"));
     tap(QStringLiteral("editTerrainPalette"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteText")));
@@ -1416,21 +1413,23 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     paletteEditor->setProperty("text", originalPaletteText + QStringLiteral("# edited\n"));
     tap(QStringLiteral("saveTerrainPalette"));
     QTRY_COMPARE(map->terrainPaletteText(), originalPaletteText + QStringLiteral("# edited\n"));
+    auto *editorDialog = window->findChild<QObject *>(QStringLiteral("terrainPaletteEditor"));
+    QTRY_VERIFY(editorDialog && !editorDialog->property("visible").toBool());
     map->setTerrainOpacity(43);
     saveScreenshot(window, QStringLiteral("phone-terrain-settings.png"));
-    auto *appearance = window->findChild<QObject *>(QStringLiteral("terrainAppearanceDialog"));
     QVERIFY(appearance && QMetaObject::invokeMethod(appearance, "close"));
+    QTRY_VERIFY(!appearance->property("visible").toBool());
     QCOMPARE(map->terrainPalette(), QString());
     QCOMPARE(map->terrainOpacity(), 80);
     QCOMPARE(map->terrainMinimumZoom(), initialMinimumZoom);
     QCOMPARE(map->terrainMaximumZoom(), initialMaximumZoom);
     tap(QStringLiteral("terrainAppearance"));
+    QTRY_VERIFY(appearance->property("opened").toBool());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom")));
     map->setTerrainZoomRange(initialMinimumZoom + 1, initialMaximumZoom + 1);
     map->setTerrainPalette(QStringLiteral("test_magenta"));
     QVERIFY(appearance && QMetaObject::invokeMethod(appearance, "applied"));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
-    QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "close"));
+    QVERIFY(terrainDialog && QMetaObject::invokeMethod(terrainDialog, "close"));
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
