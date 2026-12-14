@@ -740,6 +740,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/ProfileArchiveTests.cpp
         tests/mapview/transport/PublicTransportTests.cpp
         tests/mapview/map/RasterMapTests.cpp
+        tests/mapview/map/RasterTest.h
         tests/mapview/routing/RoutingOptionsTests.cpp
         tests/mapview/routing/RoutingTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
@@ -823,6 +824,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(weather-gui weather)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
+    add_map_gui_suite(raster-gui map)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)
     add_map_gui_suite(article-image-gui articles)

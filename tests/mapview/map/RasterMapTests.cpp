@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "RasterTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocalRasterSource.h"
@@ -62,7 +62,7 @@ bool writeRasterDatabase(const QString &path, const QByteArray &image, int x, in
 }
 }
 
-void MapViewTest::switchesPrimaryMapSourceWithTouch()
+void RasterTest::switchesPrimaryMapSourceWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -279,7 +279,7 @@ void MapViewTest::switchesPrimaryMapSourceWithTouch()
     }
 }
 
-void MapViewTest::opensLocalRasterSources()
+void RasterTest::opensLocalRasterSources()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -434,7 +434,71 @@ void MapViewTest::opensLocalRasterSources()
     }
 }
 
-void MapViewTest::showsLocalRasterWithTouch()
+void RasterTest::preservesRasterSelectionTransitions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(Qt::green);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    const auto path = directory.filePath(QStringLiteral("source.sqlitedb"));
+    QVERIFY(writeRasterDatabase(path, png, 373, 2061, 12, true));
+    const QUrl id(QStringLiteral("plugin-raster:/example/source"));
+    const QVariantList entries{QVariantMap{{QStringLiteral("url"), id},
+                                          {QStringLiteral("path"), path}}};
+    QStringList events;
+    QList<QUrl> suspendedAtLocalSignal;
+    QList<QString> savedAtLocalSignal;
+    MapView map;
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapSession session(map, settings);
+    connect(&map, &MapView::localRasterSourcesChanged, &map, [&] { events << QStringLiteral("local"); });
+    connect(&map, &MapView::localRasterSourcesChanged, &map, [&] {
+        suspendedAtLocalSignal << map.suspendedPluginRasterSource(MapView::BaseRaster);
+        savedAtLocalSignal << settings.value(QStringLiteral("map/localBaseSource")).toString();
+    });
+    connect(&map, &MapView::onlineRasterSourcesChanged, &map, [&] { events << QStringLiteral("online"); });
+    connect(&map, &MapView::mapSourceChanged, &map, [&] { events << QStringLiteral("map"); });
+    connect(&map, &MapView::suspendedPluginRasterSourcesChanged, &map, [&] { events << QStringLiteral("suspended"); });
+    map.setPluginRasterSources(QStringLiteral("example"), entries);
+    QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, id));
+    map.setMapSource(MapView::LocalRaster);
+    events.clear();
+    suspendedAtLocalSignal.clear();
+    savedAtLocalSignal.clear();
+    QVERIFY(!map.setLocalRasterSource(MapView::BaseRaster, QUrl(QStringLiteral("plugin-raster:/example/missing"))));
+    QVERIFY(!map.setOnlineRasterSource(MapView::OverlayRaster, nullptr, QStringLiteral("missing")));
+    QCOMPARE(events, QStringList());
+    QCOMPARE(map.localRasterSource(MapView::BaseRaster), id);
+    QCOMPARE(map.mapSource(), MapView::LocalRaster);
+    map.setPluginRasterSources(QStringLiteral("example"), {});
+    QCOMPARE(events, (QStringList{QStringLiteral("map"), QStringLiteral("local"), QStringLiteral("suspended")}));
+    QCOMPARE(suspendedAtLocalSignal, (QList<QUrl>{QUrl()}));
+    QCOMPARE(savedAtLocalSignal, (QList<QString>{QString()}));
+    QCOMPARE(settings.value(QStringLiteral("map/suspendedPluginBase")).toString(), id.toString());
+    QCOMPARE(map.mapSource(), MapView::OfflineVector);
+    QCOMPARE(map.suspendedPluginRasterSource(MapView::BaseRaster), id);
+    QVERIFY(map.suspendedPluginBaseActive());
+    events.clear();
+    map.setPluginRasterSources(QStringLiteral("example"), entries);
+    QCOMPARE(events, (QStringList{QStringLiteral("suspended"), QStringLiteral("local"), QStringLiteral("map")}));
+    QCOMPARE(map.localRasterSource(MapView::BaseRaster), id);
+    QCOMPARE(map.mapSource(), MapView::LocalRaster);
+    QVERIFY(!map.suspendedPluginBaseActive());
+    map.setPluginRasterSources(QStringLiteral("example"), {});
+    events.clear();
+    QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(path)));
+    QCOMPARE(events, (QStringList{QStringLiteral("suspended"), QStringLiteral("local")}));
+    QVERIFY(map.suspendedPluginRasterSource(MapView::BaseRaster).isEmpty());
+    QVERIFY(!map.suspendedPluginBaseActive());
+    map.setPluginRasterSources(QStringLiteral("example"), entries);
+    QCOMPARE(map.localRasterSource(MapView::BaseRaster), QUrl::fromLocalFile(path));
+    QCOMPARE(map.mapSource(), MapView::OfflineVector);
+}
+
+void RasterTest::showsLocalRasterWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -540,7 +604,7 @@ QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
     QCOMPARE(reconnected.mapSource(), MapView::LocalRaster);
 }
 
-void MapViewTest::managesOnlineRasterCatalog()
+void RasterTest::managesOnlineRasterCatalog()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -712,7 +776,7 @@ void MapViewTest::managesOnlineRasterCatalog()
     }
 }
 
-void MapViewTest::rendersOnlineRasterWithTouch()
+void RasterTest::rendersOnlineRasterWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

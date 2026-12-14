@@ -221,7 +221,7 @@ include those separate suites. Select a GUI suite directly, for example
 `bash scripts/test-headless.sh build --executable build/osmlin-map-test --suite editing-gui`,
 or use the launcher to run one suite or all cases owned by a feature:
 `scripts/test suite editing-gui` or `scripts/test feature editing`. The same
-selection works for `help-gui`/`help`, `imagery-gui`/`imagery`,
+selection works for `help-gui`/`help`, `raster-gui`/`map`, `imagery-gui`/`imagery`,
 `astronomy-gui`/`astronomy`, and `weather-gui`/`weather`. This includes
 `webClientReplyLifetimeLoopback`, which is no longer selected by `--map-test`.
 

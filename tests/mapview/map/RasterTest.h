@@ -1,0 +1,16 @@
+#pragma once
+
+#include <QObject>
+
+class RasterTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void switchesPrimaryMapSourceWithTouch();
+    void opensLocalRasterSources();
+    void preservesRasterSelectionTransitions();
+    void showsLocalRasterWithTouch();
+    void managesOnlineRasterCatalog();
+    void rendersOnlineRasterWithTouch();
+};

@@ -6,6 +6,7 @@
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/help/HelpTest.h"
+#include "mapview/map/RasterTest.h"
 #include "mapview/imagery/StreetImageryTest.h"
 #include "mapview/settings/MapActionTest.h"
 #include "mapview/search/PoiFilterTest.h"
@@ -69,6 +70,7 @@ int main(int argc, char **argv)
         {"weather-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<WeatherTest>(); }},
         {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},
         {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
+        {"raster-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RasterTest>(); }},
         {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},

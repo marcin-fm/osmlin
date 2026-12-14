@@ -484,11 +484,6 @@ private slots:
     void selectsMediaWithLongPress();
     void reportsPhotoLibraryFailuresWithTouch();
     void zoomsMediaPhotoWithTouch();
-    void switchesPrimaryMapSourceWithTouch();
-    void opensLocalRasterSources();
-    void showsLocalRasterWithTouch();
-    void managesOnlineRasterCatalog();
-    void rendersOnlineRasterWithTouch();
     void editsMeasuredRoute();
     void invalidatesApproximationOnMapReplacement();
     void importsRouteOnlyProfiles();
