@@ -8,7 +8,6 @@
 #include "search/MapSearch.h"
 
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
 #include <QQmlExpression>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -83,9 +82,7 @@ struct PoiConfirmationFixture {
         panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
         QTRY_VERIFY(panel && panel->isVisible());
         QCOMPARE(panel->property("osmPoi").toMap().value(QStringLiteral("id")).toString(), poiId);
-        auto *context = QQmlEngine::contextForObject(window);
-        QVERIFY(context);
-        dialog = context->objectForName(QStringLiteral("deleteOsmPoi"));
+        dialog = window->findChild<QObject *>(QStringLiteral("osmPoiDeletionConfirmation"));
         QVERIFY(dialog);
     }
 

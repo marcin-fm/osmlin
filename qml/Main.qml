@@ -1040,7 +1040,7 @@ Kirigami.ApplicationWindow {
         bundledIconForAction: function(action) {
             if (action === openMapsAction)
                 return Qt.resolvedUrl("drawer-open-maps.svg")
-            if (action === osmNotesAction || action === osmPoiEditsAction)
+            if (action === osmEditing.notesAction || action === osmEditing.poiEditsAction)
                 return Qt.resolvedUrl("drawer-edit.svg")
             if (action === profilesAction)
                 return Qt.resolvedUrl("drawer-profiles.svg")
@@ -1050,7 +1050,7 @@ Kirigami.ApplicationWindow {
         }
         onProfilesRequested: root.pageStack.layers.push(profilesPage)
         onDisplayLanguageRequested: languageDialog.open()
-        readonly property var sharedActions: [astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction, osmBulkUploadAction,
+        readonly property var sharedActions: [astronomyAction, mediaNotesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
                   obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction]
@@ -1477,103 +1477,20 @@ Kirigami.ApplicationWindow {
         capture: root.mediaCapture
     }
 
-    Kirigami.Action {
-        id: osmBulkUploadAction
-        objectName: "osmBulkUploadAction"
-        text: qsTr("Upload OpenStreetMap drafts")
-        icon.name: "cloud-upload"
-        visible: root.editingActive && root.osmBulkUpload !== null
-        onTriggered: root.pageStack.layers.push(osmBulkUploadPage)
-    }
-
-    Component {
-        id: osmBulkUploadPage
-        OsmBulkUploadPage {
-            upload: root.osmBulkUpload
-            notes: root.osmNotes
-            edits: root.osmPoiEdits
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    Kirigami.Action {
-        id: osmNotesAction
-        objectName: "osmNotesAction"
-        text: qsTr("OpenStreetMap notes")
-        icon.name: "document-edit"
-        visible: root.editingActive && root.osmNotes !== null
-        onTriggered: root.pageStack.layers.push(osmNotesPage, { noteId: "" })
-    }
-
-    Component {
-        id: osmNotesPage
-        OsmNotesPage {
-            notes: root.osmNotes
-            onCloseRequested: root.pageStack.layers.pop()
-            onMapRequested: location => {
-                root.pageStack.layers.clear()
-                map.showPlace(location)
-            }
-        }
-    }
-
-    Kirigami.Action {
-        id: osmPoiEditsAction
-        objectName: "osmPoiEditsAction"
-        text: qsTr("OpenStreetMap edits")
-        icon.name: "document-edit"
-        visible: root.editingActive && root.osmPoiEdits !== null
-        onTriggered: root.pageStack.layers.push(osmPoiEditsPage)
-    }
-
-    Component {
-        id: osmPoiEditsPage
-        OsmPoiEditsPage {
-            edits: root.osmPoiEdits
-            onCloseRequested: root.pageStack.layers.pop()
-            onEditRequested: draft => poiEditor.showFor(draft)
-            onShowOnMap: location => {
-                root.pageStack.layers.clear()
-                map.showPlace(location)
-            }
-        }
-    }
-
-    OsmPoiEditor {
-        id: poiEditor
+    OsmEditingUi {
+        id: osmEditing
+        notes: root.osmNotes
         edits: root.osmPoiEdits
-        onSaved: {
-            placePanel.dismiss()
-            root.showPassiveNotification(qsTr("OpenStreetMap draft saved"))
-        }
-    }
-
-    QQC.Dialog {
-        id: deleteOsmPoi
-        property var source: ({})
-        anchors.centerIn: QQC.Overlay.overlay
-        title: qsTr("Mark this point for deletion?")
-        modal: true
-        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
-        onAccepted: {
-            if (root.osmPoiEdits.markDeleted(source))
-                placePanel.dismiss()
-            else
-                root.showPassiveNotification(root.osmPoiEdits.error)
-        }
-    }
-
-    NewOsmNoteDialog {
-        id: newOsmNote
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        onSaveRequested: (location, text) => {
-            if (root.osmNotes.saveDraft("", location, "CREATE", text)) {
-                newOsmNote.close()
-                placePanel.dismiss()
-            } else {
-                root.showPassiveNotification(root.osmNotes.error)
-            }
+        upload: root.osmBulkUpload
+        active: root.editingActive
+        layers: root.pageStack.layers
+        dialogParent: root.contentItem
+        overlay: QQC.Overlay.overlay
+        onDismissRequested: placePanel.dismiss()
+        onNotificationRequested: message => root.showPassiveNotification(message)
+        onMapRequested: location => {
+            root.pageStack.layers.clear()
+            map.showPlace(location)
         }
     }
 
@@ -2932,7 +2849,7 @@ Kirigami.ApplicationWindow {
                 if (!note || note.id === undefined)
                     return
                 placePanel.dismiss()
-                root.pageStack.layers.push(osmNotesPage, { noteId: id })
+                osmEditing.openNote(id)
             }
             onPoiSelected: (location, name, category, wikipedia, osmPoi) => {
                 placePanel.show(location, name, category, false)
@@ -3693,17 +3610,9 @@ Kirigami.ApplicationWindow {
                 mediaCaptureDialog.location = location
                 mediaCaptureDialog.open()
             }
-            onOsmNoteRequested: {
-                newOsmNote.showFor(location)
-            }
-            onOsmPoiRequested: {
-                const draft = osmPoi.id ? root.osmPoiEdits.draft(osmPoi.id) : ({})
-                poiEditor.showFor(Object.assign({location}, osmPoi, draft))
-            }
-            onOsmPoiDeletionRequested: {
-                deleteOsmPoi.source = Object.assign({location}, osmPoi)
-                deleteOsmPoi.open()
-            }
+            onOsmNoteRequested: osmEditing.newNote(location)
+            onOsmPoiRequested: osmEditing.editPoi(location, osmPoi)
+            onOsmPoiDeletionRequested: osmEditing.deletePoi(location, osmPoi)
             onMarkerRequested: {
                 if (root.markers.add(placeName, location))
                     dismiss()

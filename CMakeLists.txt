@@ -248,6 +248,7 @@ set(osmlin_qml_files
     qml/backup/PlaceBackupDialog.qml
     qml/editing/NewOsmNoteDialog.qml
     qml/editing/OsmBulkUploadPage.qml
+    qml/editing/OsmEditingUi.qml
     qml/editing/OsmGpxUploadDialog.qml
     qml/editing/OsmNotesPage.qml
     qml/editing/OsmPoiEditor.qml
