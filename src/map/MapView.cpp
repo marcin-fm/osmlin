@@ -4046,28 +4046,16 @@ void MapView::advanceSimulation()
             stopGpxSimulation();
             return;
         }
-        auto fix = m_gpxSimulationPoints.at(m_gpxSimulationIndex++);
-        const auto recordedTime = fix.timestamp();
-        if (m_gpxSimulationIndex > 1) {
-            const auto &previous = m_gpxSimulationPoints.at(m_gpxSimulationIndex - 2);
-            const auto distance = previous.coordinate().distanceTo(fix.coordinate());
-            const auto elapsed = std::abs(previous.timestamp().msecsTo(recordedTime)) / 1000.0;
-            if (!fix.hasAttribute(QGeoPositionInfo::GroundSpeed) && elapsed > 0)
-                fix.setAttribute(QGeoPositionInfo::GroundSpeed, distance / elapsed * m_gpxSimulationSpeedup);
-            if (!fix.hasAttribute(QGeoPositionInfo::Direction) && distance > 3)
-                fix.setAttribute(QGeoPositionInfo::Direction, previous.coordinate().azimuthTo(fix.coordinate()));
-        }
-        if (!fix.hasAttribute(QGeoPositionInfo::HorizontalAccuracy))
-            fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5);
-        int interval = RouteSimulation::intervalMs;
-        if (m_gpxSimulationIndex < m_gpxSimulationPoints.size() && recordedTime.isValid()) {
-            const auto nextTime = m_gpxSimulationPoints.at(m_gpxSimulationIndex).timestamp();
-            if (nextTime.isValid())
-                interval = int(std::clamp<qint64>(std::abs(recordedTime.msecsTo(nextTime)), 1, 86400000));
-        }
-        fix.setTimestamp(QDateTime::currentDateTimeUtc());
-        m_location->setSimulatedFix(fix);
-        m_simulationTimer.start(std::max(1, int(interval / m_gpxSimulationSpeedup)));
+        const auto fix = m_gpxSimulationPoints.at(m_gpxSimulationIndex++);
+        auto prepared = RouteSimulation::prepareTimedGpxFix(
+            fix,
+            m_gpxSimulationIndex > 1 ? &m_gpxSimulationPoints.at(m_gpxSimulationIndex - 2) : nullptr,
+            m_gpxSimulationIndex < m_gpxSimulationPoints.size()
+                ? &m_gpxSimulationPoints.at(m_gpxSimulationIndex) : nullptr,
+            m_gpxSimulationSpeedup);
+        prepared.fix.setTimestamp(QDateTime::currentDateTimeUtc());
+        m_location->setSimulatedFix(prepared.fix);
+        m_simulationTimer.start(std::max(1, int(prepared.intervalMs / m_gpxSimulationSpeedup)));
         return;
     }
     const auto fix = m_simulation.next(QDateTime::currentDateTimeUtc());

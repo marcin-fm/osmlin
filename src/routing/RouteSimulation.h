@@ -13,6 +13,14 @@ public:
     static constexpr int minimumSpeedKmh = 5;
     static constexpr int maximumSpeedKmh = 900;
 
+    struct TimedGpxFix {
+        QGeoPositionInfo fix;
+        int intervalMs;
+    };
+
+    static TimedGpxFix prepareTimedGpxFix(QGeoPositionInfo fix, const QGeoPositionInfo *previous,
+                                          const QGeoPositionInfo *next, double speedup);
+
     void start(const QList<QPointF> &points, Mode mode = FastPreview,
                int speedKmh = minimumSpeedKmh, const QList<double> &edgeSpeeds = {},
                const QList<qsizetype> &trafficLights = {});

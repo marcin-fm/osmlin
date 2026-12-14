@@ -1,12 +1,36 @@
 #include "RouteSimulation.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 QGeoCoordinate coordinate(const QPointF &point)
 {
     return {point.y(), point.x()};
 }
+}
+
+RouteSimulation::TimedGpxFix RouteSimulation::prepareTimedGpxFix(
+    QGeoPositionInfo fix, const QGeoPositionInfo *previous, const QGeoPositionInfo *next, double speedup)
+{
+    const auto recordedTime = fix.timestamp();
+    if (previous) {
+        const auto distance = previous->coordinate().distanceTo(fix.coordinate());
+        const auto elapsed = std::abs(previous->timestamp().msecsTo(recordedTime)) / 1000.0;
+        if (!fix.hasAttribute(QGeoPositionInfo::GroundSpeed) && elapsed > 0)
+            fix.setAttribute(QGeoPositionInfo::GroundSpeed, distance / elapsed * speedup);
+        if (!fix.hasAttribute(QGeoPositionInfo::Direction) && distance > 3)
+            fix.setAttribute(QGeoPositionInfo::Direction, previous->coordinate().azimuthTo(fix.coordinate()));
+    }
+    if (!fix.hasAttribute(QGeoPositionInfo::HorizontalAccuracy))
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5);
+    int interval = intervalMs;
+    if (next && recordedTime.isValid()) {
+        const auto nextTime = next->timestamp();
+        if (nextTime.isValid())
+            interval = int(std::clamp<qint64>(std::abs(recordedTime.msecsTo(nextTime)), 1, 86400000));
+    }
+    return {fix, interval};
 }
 
 void RouteSimulation::start(const QList<QPointF> &points, Mode mode,
