@@ -44,6 +44,15 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+void loadPhoneProfilesWindow(QQmlApplicationEngine &engine, ApplicationProfiles &profiles)
+{
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+}
+}
+
 void MapViewTest::profileHeaderLargeTextWithTouch()
 {
     const QFont previousFont = QGuiApplication::font();
@@ -60,9 +69,7 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    loadPhoneProfilesWindow(engine, profiles);
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
@@ -533,9 +540,7 @@ void MapViewTest::changesAccessibilitySpeechRateWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("speech-rate.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    loadPhoneProfilesWindow(engine, profiles);
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
@@ -1421,9 +1426,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
     profiles.setAltitudeUnit(altitude ? UnitFormatter::Meters : UnitFormatter::Feet);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    loadPhoneProfilesWindow(engine, profiles);
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
@@ -2347,9 +2350,7 @@ void MapViewTest::opensArabicDrawerSearchWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    loadPhoneProfilesWindow(engine, profiles);
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
@@ -2397,9 +2398,7 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    loadPhoneProfilesWindow(engine, profiles);
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
@@ -3240,9 +3239,7 @@ void MapViewTest::opensDashboardFromDrawerWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    loadPhoneProfilesWindow(engine, profiles);
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
