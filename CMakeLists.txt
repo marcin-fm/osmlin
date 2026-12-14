@@ -917,7 +917,9 @@ if(BUILD_TESTING)
     set_tests_properties(map-catalog-reader PROPERTIES LABELS "unit;feature:offline-maps;qt-test")
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
-        tests/offline-maps/MapDownloadsTest.h tests/offline-maps/MapDownloadsRegionTests.cpp
+        tests/offline-maps/MapDownloadsTest.h tests/offline-maps/MapDownloadsTestFixtures.h
+        tests/offline-maps/MapDownloadsRegionTests.cpp
+        tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     add_dependencies(osmlin-download-test osmlin-proj-data)
     target_include_directories(osmlin-download-test PRIVATE src tests)
