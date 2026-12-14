@@ -169,6 +169,7 @@ signals:
 private:
     friend class PlaceBackup;
     ProfileArchive::Profile activeProfileForBackup() const;
+    QString importProfileArchive(const QUrl &file, bool skipConflicts);
     void addProfiles(const QList<ProfileArchive::Profile> &profiles, const QString &owner = {}, bool skipConflicts = false);
     QVariantMap customProfile(const QString &id) const;
     bool validProfileName(const QString &name, const QString &exceptId = {}) const;

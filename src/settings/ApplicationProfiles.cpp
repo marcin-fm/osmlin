@@ -519,19 +519,15 @@ bool ApplicationProfiles::setAvailable(const QString &id, bool enabled)
 
 QString ApplicationProfiles::importProfiles(const QUrl &file)
 {
-    if (!file.isLocalFile() || (!file.fileName().endsWith(QStringLiteral(".osf"), Qt::CaseInsensitive)
-                               && !file.fileName().endsWith(QStringLiteral(".osf.zip"), Qt::CaseInsensitive)))
-        return tr("Choose a local .osf or .osf.zip profile backup.");
-    const auto imported = ProfileArchive::read(file.toLocalFile());
-    if (!imported)
-        return tr("Could not read the profile backup.");
-    if (imported->isEmpty())
-        return tr("This backup contains no app profiles.");
-    addProfiles(*imported);
-    return {};
+    return importProfileArchive(file, false);
 }
 
 QString ApplicationProfiles::importProfilesSkippingConflicts(const QUrl &file)
+{
+    return importProfileArchive(file, true);
+}
+
+QString ApplicationProfiles::importProfileArchive(const QUrl &file, bool skipConflicts)
 {
     if (!file.isLocalFile() || (!file.fileName().endsWith(QStringLiteral(".osf"), Qt::CaseInsensitive)
                                && !file.fileName().endsWith(QStringLiteral(".osf.zip"), Qt::CaseInsensitive)))
@@ -541,7 +537,7 @@ QString ApplicationProfiles::importProfilesSkippingConflicts(const QUrl &file)
         return tr("Could not read the profile backup.");
     if (imported->isEmpty())
         return tr("This backup contains no app profiles.");
-    addProfiles(*imported, {}, true);
+    addProfiles(*imported, {}, skipConflicts);
     return {};
 }
 
