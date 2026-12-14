@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "mapview/backup/CloudServer.h"
 #include "mapview/backup/CloudTouch.h"
+#include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/TestSupport.h"
 #include "backup/CloudBackup.h"
 
@@ -12,11 +13,13 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QUrlQuery>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
 using CloudBackupTestSupport::CloudServer;
 using CloudBackupTestSupport::tapControl;
+using CloudBackupTestSupport::compositorTap;
 
 void MapViewTest::rejectsMalformedCloudRegistrationError()
 {
@@ -293,4 +296,156 @@ void MapViewTest::resendsExpiredCloudCodeWithTouch()
     tap();
     QTRY_VERIFY(item("cloudCodeHelp")->isVisible());
     QCOMPARE(server.requests.size(), 4);
+}
+
+void MapViewTest::guardsCloudSignInWithoutEmail()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"400 Bad Request", R"({"error":{"errorCode":104}})"},
+        {"200 OK", R"({"status":"ok"})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
+    auto *email = item("cloudEmail");
+    auto *signIn = item("cloudSignIn");
+    auto *createAccount = item("cloudCreateAccount");
+    QVERIFY(signIn && signIn->isVisible() && !signIn->isEnabled());
+    QVERIFY(createAccount && createAccount->isVisible() && !createAccount->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-cloud-email-empty.png"));
+
+    email->forceActiveFocus();
+    QTRY_VERIFY(email->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(email->setProperty("text", QStringLiteral("  ")));
+    QVERIFY(!signIn->isEnabled());
+    QVERIFY(!createAccount->isEnabled());
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(backup.error().isEmpty());
+    QVERIFY(server.requests.isEmpty());
+
+    QVERIFY(email->setProperty("text", QStringLiteral("dev@@example.org")));
+    QVERIFY(!signIn->isEnabled());
+    QVERIFY(!createAccount->isEnabled());
+    auto *emailError = item("cloudEmailError");
+    QTRY_VERIFY(emailError && emailError->isVisible());
+    auto *errorAccessible = QAccessible::queryAccessibleInterface(emailError);
+    auto *emailAccessible = QAccessible::queryAccessibleInterface(email);
+    QVERIFY(errorAccessible && emailAccessible);
+    QCOMPARE(errorAccessible->role(), QAccessible::AlertMessage);
+    const auto validationMessage = errorAccessible->text(QAccessible::Name);
+    QVERIFY(!validationMessage.isEmpty());
+    QCOMPARE(emailAccessible->text(QAccessible::Description), validationMessage);
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(backup.error().isEmpty());
+    QVERIFY(server.requests.isEmpty());
+
+    QVERIFY(email->setProperty("text", QStringLiteral("\"dev\"@example.org")));
+    QTRY_VERIFY(!emailError->isVisible());
+    QVERIFY(emailAccessible->text(QAccessible::Description).isEmpty());
+    QVERIFY(signIn->isEnabled());
+    QVERIFY(createAccount->isEnabled());
+    QVERIFY(email->setProperty("text", QStringLiteral(" dev+maps@bücher.example ")));
+    QVERIFY(signIn->isEnabled());
+    QVERIFY(createAccount->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-cloud-email-entered.png"));
+    const auto position = sceneCenter(signIn);
+    QVERIFY(window->contentItem()->contains(position));
+    if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH")) {
+        QVERIFY(compositorTap(position, window->devicePixelRatio()));
+    } else {
+        auto *touch = QTest::createTouchDevice();
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    }
+    QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
+    QTRY_VERIFY(!backup.busy());
+    QCOMPARE(server.requests.size(), 2);
+    QCOMPARE(server.requests.first().fields.queryItemValue("email", QUrl::FullyDecoded),
+             QStringLiteral("dev+maps@bücher.example"));
+}
+void MapViewTest::confirmsCloudSignOutWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.begin(QStringLiteral("dev@example.org"), true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("cloudBackupPage") && item("cloudSignOut"));
+    auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    saveScreenshot(window, QStringLiteral("phone-cloud-signed-in.png"));
+
+    auto *touch = QTest::createTouchDevice();
+    const QPoint bottom = scroll->mapToScene({8, scroll->height() * 3 / 4}).toPoint();
+    const QPoint top = scroll->mapToScene({8, scroll->height() / 4}).toPoint();
+    for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture) {
+        QTest::touchEvent(window, touch).press(0, bottom, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, top, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).release(0, top, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        saveScreenshot(window, QStringLiteral("phone-cloud-signed-in-scroll-%1.png").arg(gesture));
+    }
+    QVERIFY(scroll->property("atYEnd").toBool());
+    revealControl(item("cloudSignOut"));
+    QVERIFY(tapControl(window, touch, "cloudSignOut"));
+    auto *signOutDialog = window->findChild<QObject *>(QStringLiteral("confirmCloudSignOutDialog"));
+    QTRY_VERIFY(signOutDialog && signOutDialog->property("opened").toBool());
+    QCOMPARE(backup.state(), CloudBackup::SignedIn);
+    saveScreenshot(window, QStringLiteral("phone-cloud-sign-out.png"));
+    const qreal left = signOutDialog->property("x").toReal();
+    const qreal right = left + signOutDialog->property("width").toReal();
+    QVERIFY2(left > 0 && right < window->width(),
+             qPrintable(QStringLiteral("Dialog [%1, %2] in window width %3").arg(left).arg(right).arg(window->width())));
+    QVERIFY(tapControl(window, touch, "cancelCloudSignOut"));
+    QTRY_VERIFY(!signOutDialog->property("visible").toBool());
+    QCOMPARE(backup.state(), CloudBackup::SignedIn);
+    QCOMPARE(server.requests.size(), 2);
+    QVERIFY(tapControl(window, touch, "cloudSignOut"));
+    QTRY_VERIFY(signOutDialog->property("opened").toBool());
+    QVERIFY(tapControl(window, touch, "confirmCloudSignOut"));
+    QTRY_VERIFY(item("cloudEmail")->isVisible());
+    QCOMPARE(backup.state(), CloudBackup::SignedOut);
 }

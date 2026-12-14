@@ -6,6 +6,12 @@
 #include <zlib.h>
 
 namespace CloudBackupTestSupport {
+const QByteArray cloudInventory = R"({"allFiles":[
+    {"type":"GPX","name":"Trips/River.gpx","filesize":400,"zipSize":123,"clienttimems":"1785339500000","updatetimems":1785339600000},
+    {"type":"GPX","name":"Trips/River.gpx","filesize":-1,"zipSize":-1,"clienttimems":1.5,"updatetimems":1785339600010},
+    {"type":"GPX","name":"Trips/River.gpx.info","filesize":"14","zipSize":"invalid","clienttimems":"invalid","updatetimems":"1785339600003"}
+]})";
+
 QByteArray uploadedData(const CloudServer::Request &request, const QByteArray &filename)
 {
     const auto boundary = request.contentType.indexOf("boundary=");
