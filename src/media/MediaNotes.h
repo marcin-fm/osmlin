@@ -91,7 +91,7 @@ signals:
 
 private:
     friend class MediaCapture;
-    friend class MapViewTest;
+    friend class MediaNotesTest;
 
     struct Note {
         QString id;

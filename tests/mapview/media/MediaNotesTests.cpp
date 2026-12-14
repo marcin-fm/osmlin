@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/media/MediaNotesTest.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
@@ -91,7 +91,7 @@ bool showsMediaPin(QQuickWindow *window)
 }
 }
 
-void MapViewTest::managesMediaNotes()
+void MediaNotesTest::managesMediaNotes()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -496,7 +496,7 @@ void MapViewTest::managesMediaNotes()
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), zeroName);
 }
 
-void MapViewTest::migratesMediaLibrary()
+void MediaNotesTest::migratesMediaLibrary()
 {
     QTemporaryDir root;
     QVERIFY(root.isValid());
@@ -588,7 +588,7 @@ void MapViewTest::migratesMediaLibrary()
     }
 }
 
-void MapViewTest::selectsMediaStorageWithTouch()
+void MediaNotesTest::selectsMediaStorageWithTouch()
 {
     QTemporaryDir root;
     QVERIFY(root.isValid());
@@ -826,12 +826,12 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     QTRY_VERIFY(sameActivePlayer() && player->position() > pausedPosition);
 }
 
-void MapViewTest::recordsAudioNoteWithTouch()
+void MediaNotesTest::recordsAudioNoteWithTouch()
 {
     exerciseAudioNoteWithTouch(QAudioDevice());
 }
 
-void MapViewTest::recordsSyntheticAudioNoteWithTouch()
+void MediaNotesTest::recordsSyntheticAudioNoteWithTouch()
 {
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_AUDIO_INPUT");
     if (fixture.isEmpty())
@@ -944,7 +944,7 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QVERIFY(!QFileInfo::exists(libraryPath));
 }
 
-void MapViewTest::placeActionsTransitionControl_data()
+void MediaNotesTest::placeActionsTransitionControl_data()
 {
     QTest::addColumn<int>("mode");
     QTest::newRow("active-drag") << 0;
@@ -952,7 +952,7 @@ void MapViewTest::placeActionsTransitionControl_data()
     QTest::newRow("animated-transition") << 2;
 }
 
-void MapViewTest::placeActionsTransitionControl()
+void MediaNotesTest::placeActionsTransitionControl()
 {
     QFETCH(int, mode);
     QQmlApplicationEngine engine;
@@ -1059,7 +1059,7 @@ void MapViewTest::placeActionsTransitionControl()
     }
 }
 
-void MapViewTest::placeActionsHeldGesture_data()
+void MediaNotesTest::placeActionsHeldGesture_data()
 {
     QTest::addColumn<bool>("pinching");
     QTest::addColumn<bool>("dismissFirst");
@@ -1074,7 +1074,7 @@ void MapViewTest::placeActionsHeldGesture_data()
     QTest::newRow("pinch-move-dismissed") << true << true << true;
 }
 
-void MapViewTest::placeActionsHeldGesture()
+void MediaNotesTest::placeActionsHeldGesture()
 {
     QFETCH(bool, pinching);
     QFETCH(bool, dismissFirst);
@@ -1189,14 +1189,14 @@ void MapViewTest::placeActionsHeldGesture()
     QCOMPARE(zoomAfter, zoomBefore);
 }
 
-void MapViewTest::placeActionsPartialRelease_data()
+void MediaNotesTest::placeActionsPartialRelease_data()
 {
     QTest::addColumn<int>("released");
     QTest::newRow("first") << 0;
     QTest::newRow("second") << 1;
 }
 
-void MapViewTest::placeActionsPartialRelease()
+void MediaNotesTest::placeActionsPartialRelease()
 {
     QFETCH(int, released);
     QQmlApplicationEngine engine;
@@ -1274,7 +1274,7 @@ void MapViewTest::placeActionsPartialRelease()
     QTRY_VERIFY(map->center() != freshBefore);
 }
 
-void MapViewTest::placeActionsFreshSheetPinch()
+void MediaNotesTest::placeActionsFreshSheetPinch()
 {
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
@@ -1330,7 +1330,7 @@ void MapViewTest::placeActionsFreshSheetPinch()
     map->setLocation(nullptr);
 }
 
-void MapViewTest::placeActionsTouchCancel()
+void MediaNotesTest::placeActionsTouchCancel()
 {
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
@@ -1381,7 +1381,7 @@ void MapViewTest::placeActionsTouchCancel()
     QTRY_VERIFY(map->center() != fresh);
 }
 
-void MapViewTest::placeActionsDragPinchHandoff()
+void MediaNotesTest::placeActionsDragPinchHandoff()
 {
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
@@ -1432,17 +1432,17 @@ void MapViewTest::placeActionsDragPinchHandoff()
     map->setLocation(nullptr);
 }
 
-void MapViewTest::opensPhotoCaptureWithoutCamera()
+void MediaNotesTest::opensPhotoCaptureWithoutCamera()
 {
     opensCameraCaptureWithoutCamera(false);
 }
 
-void MapViewTest::opensVideoCaptureWithoutCamera()
+void MediaNotesTest::opensVideoCaptureWithoutCamera()
 {
     opensCameraCaptureWithoutCamera(true);
 }
 
-void MapViewTest::autoplaysAudioLibraryRowWithTouch()
+void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1584,7 +1584,7 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
 }
 
-void MapViewTest::zoomsMediaPhotoWithTouch()
+void MediaNotesTest::zoomsMediaPhotoWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1755,7 +1755,7 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-reopen-reset.png"));
 }
 
-void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
+void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1857,7 +1857,7 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-copy-missing.png"));
 }
 
-void MapViewTest::selectsMediaWithLongPress()
+void MediaNotesTest::selectsMediaWithLongPress()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1982,7 +1982,7 @@ void MapViewTest::selectsMediaWithLongPress()
     saveScreenshot(window, QStringLiteral("phone-media-video-hour-duration.png"));
 }
 
-void MapViewTest::reportsPartialMediaDeletionWithTouch()
+void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2100,7 +2100,7 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QVERIFY(!Favorites(favoritesPath).hasMediaLink(QUrl(QStringLiteral("osmand://media/C.jpg"))));
 }
 
-void MapViewTest::showsMediaLibraryRowOnMapWithTouch()
+void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -2333,7 +2333,7 @@ void MapViewTest::showsMediaLibraryRowOnMapWithTouch()
     // The map handler clears the page stack; do not dereference page or menu here.
 }
 
-void MapViewTest::opensMediaNotePinWithTouch()
+void MediaNotesTest::opensMediaNotePinWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

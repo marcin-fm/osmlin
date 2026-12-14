@@ -1,0 +1,33 @@
+#pragma once
+
+#include <QObject>
+
+class MediaNotesTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void managesMediaNotes();
+    void migratesMediaLibrary();
+    void selectsMediaStorageWithTouch();
+    void recordsAudioNoteWithTouch();
+    void recordsSyntheticAudioNoteWithTouch();
+    void placeActionsTransitionControl_data();
+    void placeActionsTransitionControl();
+    void placeActionsHeldGesture_data();
+    void placeActionsHeldGesture();
+    void placeActionsPartialRelease_data();
+    void placeActionsPartialRelease();
+    void placeActionsFreshSheetPinch();
+    void placeActionsTouchCancel();
+    void placeActionsDragPinchHandoff();
+    void opensPhotoCaptureWithoutCamera();
+    void opensVideoCaptureWithoutCamera();
+    void autoplaysAudioLibraryRowWithTouch();
+    void zoomsMediaPhotoWithTouch();
+    void reportsPhotoLibraryFailuresWithTouch();
+    void selectsMediaWithLongPress();
+    void reportsPartialMediaDeletionWithTouch();
+    void showsMediaLibraryRowOnMapWithTouch();
+    void opensMediaNotePinWithTouch();
+};

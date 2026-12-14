@@ -730,6 +730,7 @@ if(BUILD_TESTING)
         tests/mapview/places/MapMarkerTests.cpp
         tests/mapview/routing/MeasureRouteTests.cpp
         tests/mapview/routing/MeasurementProviderTests.cpp
+        tests/mapview/media/MediaNotesTest.h
         tests/mapview/media/MediaNotesTests.cpp
         tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
@@ -855,6 +856,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(map-marker-gui places)
     add_map_gui_suite(raster-gui map)
+    add_map_gui_suite(media-gui media)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)
     add_map_gui_suite(article-image-gui articles)
