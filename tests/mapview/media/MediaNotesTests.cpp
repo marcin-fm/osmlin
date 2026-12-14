@@ -44,9 +44,11 @@ bool writeFixture(const QString &path, const QByteArray &contents)
 
 bool writeWaveFixture(const QString &path, quint32 milliseconds)
 {
-    QByteArray wave;
+    QFile wave(path);
+    if (!wave.open(QIODevice::WriteOnly))
+        return false;
     const quint32 dataSize = 16 * milliseconds;
-    QDataStream out(&wave, QIODevice::WriteOnly);
+    QDataStream out(&wave);
     out.setByteOrder(QDataStream::LittleEndian);
     out.writeRawData("RIFF", 4);
     out << quint32(36 + dataSize);
@@ -55,8 +57,7 @@ bool writeWaveFixture(const QString &path, quint32 milliseconds)
         << quint32(16000) << quint16(2) << quint16(16);
     out.writeRawData("data", 4);
     out << dataSize;
-    wave.append(QByteArray(dataSize, '\0'));
-    return writeFixture(path, wave);
+    return out.status() == QDataStream::Ok && wave.flush() && wave.resize(44 + dataSize);
 }
 
 void openMediaNotesAction(QQmlApplicationEngine &engine, BundledPlugins &plugins,
@@ -1370,19 +1371,24 @@ void MediaNotesTest::selectsMediaWithLongPress()
     openMediaNotesAction(engine, plugins, notes, window);
     if (QTest::currentTestFailed())
         return;
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto text = [&](const char *name) {
+        auto *control = item(name);
+        return control ? control->property("text").toString() : QString();
     };
+    const auto selection = [&] { return item("deleteMediaSelection"); };
     auto *touch = QTest::createTouchDevice();
     const auto gesture = [&](const char *name, bool hold) {
         auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
+        if (!control || !control->isVisible())
+            return false;
         revealControl(control);
         const auto point = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, point, window);
         if (hold)
             QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
         QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
     };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     auto *description = item("mediaNoteDescription-0");
@@ -1390,74 +1396,58 @@ void MediaNotesTest::selectsMediaWithLongPress()
     const auto dateFirst = description->property("text").toString();
     QVERIFY(dateFirst.contains(QStringLiteral(" • ")));
     notes.setSortMode(MediaNotes::SizeAscending);
-    QTRY_VERIFY(item("mediaNoteDescription-0"));
-    description = item("mediaNoteDescription-0");
     const auto pieces = dateFirst.split(QStringLiteral(" • "));
     QCOMPARE(pieces.size(), 2);
-    QTRY_COMPARE(description->property("text").toString(), pieces.at(1) + QStringLiteral(" • ") + pieces.at(0));
+    QTRY_COMPARE(text("mediaNoteDescription-0"), pieces.at(1) + QStringLiteral(" • ") + pieces.at(0));
     saveScreenshot(window, QStringLiteral("phone-media-list-description.png"));
     notes.setSortMode(MediaNotes::LongestFirst);
     QTRY_COMPARE(notes.details(QStringLiteral("A.wav")).value(QStringLiteral("duration")).toLongLong(), 2000);
-    QTRY_VERIFY(item("mediaNoteDescription-0")->property("text").toString().startsWith(QStringLiteral("00:02 • ")));
+    QTRY_VERIFY(text("mediaNoteDescription-0").startsWith(QStringLiteral("00:02 • ")));
     saveScreenshot(window, QStringLiteral("phone-media-list-duration.png"));
     QTRY_VERIFY(item("mediaNote-1") && item("mediaNote-1")->isVisible());
-    const auto firstTitle = item("mediaNote-0")->property("text").toString();
-    const auto secondTitle = item("mediaNote-1")->property("text").toString();
-    QVERIFY(firstTitle != secondTitle);
-    gesture("mediaNote-0", true);
-    QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isVisible());
-    QVERIFY(item("deleteMediaSelection")->isEnabled());
-    QVERIFY(item("mediaNote-0")->property("text").toString().contains(QStringLiteral("☑")));
-    QCOMPARE(item("mediaNote-0")->property("text").toString(), QStringLiteral("☑ ") + firstTitle);
-    QCOMPARE(item("mediaNote-1")->property("text").toString(), QStringLiteral("☐ ") + secondTitle);
+    const auto firstTitle = text("mediaNote-0");
+    const auto secondTitle = text("mediaNote-1");
+    QVERIFY(!firstTitle.isNull() && !secondTitle.isNull() && firstTitle != secondTitle);
+    QVERIFY(gesture("mediaNote-0", true));
+    QTRY_VERIFY(selection() && selection()->isVisible());
+    QVERIFY(selection()->isEnabled());
+    QVERIFY(text("mediaNote-0").contains(QStringLiteral("☑")));
+    QCOMPARE(text("mediaNote-0"), QStringLiteral("☑ ") + firstTitle);
+    QCOMPARE(text("mediaNote-1"), QStringLiteral("☐ ") + secondTitle);
     QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-media-long-press.png"));
-    gesture("mediaNote-0", true);
-    QTRY_VERIFY(!item("deleteMediaSelection")->isEnabled());
-    gesture("mediaNote-1", false);
-    QTRY_VERIFY(item("deleteMediaSelection")->isEnabled());
-    QCOMPARE(item("mediaNote-0")->property("text").toString(), QStringLiteral("☐ ") + firstTitle);
-    QCOMPARE(item("mediaNote-1")->property("text").toString(), QStringLiteral("☑ ") + secondTitle);
-    gesture("selectMediaNotes", false);
-    QTRY_VERIFY(!item("deleteMediaSelection")->isVisible());
-    gesture("mediaNotesGridView", false);
+    QVERIFY(gesture("mediaNote-0", true));
+    QTRY_VERIFY(selection() && !selection()->isEnabled());
+    QVERIFY(gesture("mediaNote-1", false));
+    QTRY_VERIFY(selection() && selection()->isEnabled());
+    QCOMPARE(text("mediaNote-0"), QStringLiteral("☐ ") + firstTitle);
+    QCOMPARE(text("mediaNote-1"), QStringLiteral("☑ ") + secondTitle);
+    QVERIFY(gesture("selectMediaNotes", false));
+    QTRY_VERIFY(selection() && !selection()->isVisible());
+    QVERIFY(gesture("mediaNotesGridView", false));
     QTRY_VERIFY(notes.gridView());
-    gesture("mediaNote-1", true);
-    QTRY_VERIFY(item("deleteMediaSelection")->isVisible() && item("deleteMediaSelection")->isEnabled());
-    QVERIFY(item("mediaNote-1")->property("text").toString().contains(QStringLiteral("☑")));
+    QVERIFY(gesture("mediaNote-1", true));
+    QTRY_VERIFY(selection() && selection()->isVisible() && selection()->isEnabled());
+    QVERIFY(text("mediaNote-1").contains(QStringLiteral("☑")));
     QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
-    gesture("selectMediaNotes", false);
-    QTRY_VERIFY(!item("deleteMediaSelection")->isVisible());
-    gesture("mediaNotesGridView", false);
+    QVERIFY(gesture("selectMediaNotes", false));
+    QTRY_VERIFY(selection() && !selection()->isVisible());
+    QVERIFY(gesture("mediaNotesGridView", false));
     QTRY_VERIFY(!notes.gridView());
     const auto video = QFINDTESTDATA("../../fixtures/media-details.webm");
     QVERIFY(!video.isEmpty());
     QVERIFY(notes.importFile(QUrl::fromLocalFile(video)));
     const auto hourPath = directory.filePath(QStringLiteral("Hour.wav"));
-    QFile hour(hourPath);
-    QVERIFY(hour.open(QIODevice::WriteOnly));
-    QDataStream out(&hour);
-    out.setByteOrder(QDataStream::LittleEndian);
-    const quint32 hourDataSize = 16000u * 3602u;
-    out.writeRawData("RIFF", 4);
-    out << quint32(36 + hourDataSize);
-    out.writeRawData("WAVEfmt ", 8);
-    out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
-        << quint32(16000) << quint16(2) << quint16(16);
-    out.writeRawData("data", 4);
-    out << hourDataSize;
-    QVERIFY(hour.resize(44 + hourDataSize));
-    hour.close();
+    QVERIFY(writeWaveFixture(hourPath, 3602000));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(hourPath)));
     QTRY_COMPARE(notes.details(QStringLiteral("Hour.wav")).value(QStringLiteral("duration")).toLongLong(), 3602000);
     QTRY_COMPARE(notes.details(QStringLiteral("media-details.webm")).value(QStringLiteral("duration")).toLongLong(), 2000);
-    QTRY_VERIFY(item("mediaNoteDescription-0")->property("text").toString().startsWith(QStringLiteral("1:00:02 • ")));
+    QTRY_VERIFY(text("mediaNoteDescription-0").startsWith(QStringLiteral("1:00:02 • ")));
     bool videoDisplayed = false;
     for (int i = 0; i < notes.notes().size(); ++i) {
         if (notes.notes().at(i).toMap().value(QStringLiteral("id")).toString() == QStringLiteral("media-details.webm")) {
-            auto *videoDescription = item(qPrintable(QStringLiteral("mediaNoteDescription-%1").arg(i)));
-            QVERIFY(videoDescription);
-            QTRY_VERIFY(videoDescription->property("text").toString().startsWith(QStringLiteral("00:02 • ")));
+            const auto name = QStringLiteral("mediaNoteDescription-%1").arg(i);
+            QTRY_VERIFY(text(qPrintable(name)).startsWith(QStringLiteral("00:02 • ")));
             videoDisplayed = true;
         }
     }
