@@ -5503,7 +5503,8 @@ Kirigami.ApplicationWindow {
                 && widgets.length > 0
         }
 
-        component CommonDeviceWidgets: DeviceWidgetPanel {
+        component PlacedDeviceWidgets: DeviceWidgetPanel {
+            required property string placement
             battery: root.deviceBattery
             satellites: root.satelliteStatus
             averageSpeed: root.averageSpeed
@@ -5518,28 +5519,24 @@ Kirigami.ApplicationWindow {
             onRecordingRequested: recordingDialog.open()
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
                 && widgets.length > 0
+            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
+                && ((widget.panel === "sensors" && placement === "right" && root.heartRateActive)
+                    || (widget.panel === "recording" && root.recordingActive && root.recorder !== null
+                        && (widget.placement === undefined ? placement === "right" : widget.placement === placement))
+                    || (widget.placement === placement
+                        && (widget.panel === "device" || widget.id === "trueBearing"
+                            || widget.id === "magnetic_bearing" || widget.id === "relative_bearing"
+                            || (widget.panel === "development" && root.developmentActive))))) ?? []
         }
 
-        CommonDeviceWidgets {
+        PlacedDeviceWidgets {
             id: deviceWidgets
+            placement: "right"
             anchors.top: solarWidgets.visible ? solarWidgets.bottom
                 : markerWidgets.visible ? markerWidgets.bottom
                 : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
-            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
-                && (((widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing" || widget.id === "relative_bearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
-                     || (root.recordingActive && root.recorder !== null && widget.panel === "recording"
-                         && ((widget.id !== "trip_recording_max_speed" && widget.id !== "trip_recording_avg_speed" && widget.id !== "trip_recording_moving_time" && widget.id !== "trip_recording_uphill" && widget.id !== "trip_recording_downhill" && widget.id !== "trip_recording_slope") || widget.placement === "right"))
-                     || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
-        }
-
-        component PlacedDeviceWidgets: CommonDeviceWidgets {
-            required property string placement
-            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
-                && (widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing" || widget.id === "relative_bearing"
-                    || ((widget.id === "trip_recording_max_speed" || widget.id === "trip_recording_avg_speed" || widget.id === "trip_recording_moving_time" || widget.id === "trip_recording_uphill" || widget.id === "trip_recording_downhill" || widget.id === "trip_recording_slope") && root.recordingActive && root.recorder !== null)
-                    || (root.developmentActive && widget.panel === "development"))) ?? []
         }
 
         PlacedDeviceWidgets {
