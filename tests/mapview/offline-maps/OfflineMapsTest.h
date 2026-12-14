@@ -1,13 +1,28 @@
 #pragma once
 
 #include <QCoreApplication>
+#include <QByteArray>
 #include <QFile>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTest>
 
 class OfflineMapsTest : public QObject
 {
     Q_OBJECT
+
+    [[nodiscard]] static auto scopedRegionsFile(const QByteArray &path)
+    {
+        const auto previousValue = qgetenv("OSMLIN_REGIONS_FILE");
+        const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+        qputenv("OSMLIN_REGIONS_FILE", path);
+        return qScopeGuard([previousValue, wasSet] {
+            if (wasSet)
+                qputenv("OSMLIN_REGIONS_FILE", previousValue);
+            else
+                qunsetenv("OSMLIN_REGIONS_FILE");
+        });
+    }
 
     static bool restartCurrentCase(QProcess &child, const QString &completionMarker)
     {

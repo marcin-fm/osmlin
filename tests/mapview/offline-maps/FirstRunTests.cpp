@@ -13,7 +13,6 @@
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
-#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -242,17 +241,9 @@ void OfflineMapsTest::firstRunResumesMapSelection()
     resetFirstRunSettings();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto oldRegionsFile = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool regionsFileWasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    const auto restoreRegionsFile = qScopeGuard([&] {
-        if (regionsFileWasSet)
-            qputenv("OSMLIN_REGIONS_FILE", oldRegionsFile);
-        else
-            qunsetenv("OSMLIN_REGIONS_FILE");
-    });
     const auto regionsPath = directory.filePath("regions.ocbf");
     QVERIFY(!regionsPath.isEmpty());
-    qputenv("OSMLIN_REGIONS_FILE", regionsPath.toUtf8());
+    const auto guard = scopedRegionsFile(regionsPath.toUtf8());
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
     QCOMPARE(downloads.regionBoundariesPath(), regionsPath);
     QVERIFY(!downloads.regionBoundariesAvailable());

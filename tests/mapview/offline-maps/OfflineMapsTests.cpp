@@ -221,9 +221,7 @@ void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
     resetFirstRunSettings();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("regions.ocbf").toUtf8());
+    const auto guard = scopedRegionsFile(directory.filePath("regions.ocbf").toUtf8());
     const auto index = directory.filePath("index.gz");
     QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
         "index.xml", "<osmand_regions><region type=\"map\" name=\"Angola_africa_2.obf.zip\"/></osmand_regions>", true)));
@@ -277,10 +275,6 @@ void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
     pending.sync();
     QVERIFY(!pending.value(QStringLiteral("firstRun/nearbyPending")).toBool());
     saveScreenshot(window, QStringLiteral("phone-first-run-region-retry.png"));
-    if (wasSet)
-        qputenv("OSMLIN_REGIONS_FILE", old);
-    else
-        qunsetenv("OSMLIN_REGIONS_FILE");
     resetFirstRunSettings();
 }
 
@@ -359,13 +353,11 @@ void OfflineMapsTest::firstRunManualNavigationCancelsNearby()
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
     if (fixture.isEmpty())
         QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
-    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
     for (int scenario = 0; scenario < 6; ++scenario) {
         resetFirstRunSettings();
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        qputenv("OSMLIN_REGIONS_FILE", directory.filePath("regions.ocbf").toUtf8());
+        const auto guard = scopedRegionsFile(directory.filePath("regions.ocbf").toUtf8());
         QSettings settings;
         settings.setValue(QStringLiteral("firstRun/stage"), QStringLiteral("maps"));
         settings.setValue(QStringLiteral("firstRun/nearbyPending"), true);
@@ -452,10 +444,6 @@ void OfflineMapsTest::firstRunManualNavigationCancelsNearby()
             QCOMPARE(downloads.catalogType(), 1);
         saveScreenshot(window, QStringLiteral("phone-nearby-manual-%1.png").arg(scenario));
     }
-    if (wasSet)
-        qputenv("OSMLIN_REGIONS_FILE", old);
-    else
-        qunsetenv("OSMLIN_REGIONS_FILE");
     resetFirstRunSettings();
 }
 
@@ -467,9 +455,7 @@ void OfflineMapsTest::firstRunManualAfterNearbyFallback()
     resetFirstRunSettings();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("regions.ocbf").toUtf8());
+    const auto guard = scopedRegionsFile(directory.filePath("regions.ocbf").toUtf8());
     const auto index = directory.filePath("index.gz");
     QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
         "index.xml", "<osmand_regions><region type=\"map\" name=\"Angola_africa_2.obf.zip\"/></osmand_regions>", true)));
@@ -520,10 +506,6 @@ void OfflineMapsTest::firstRunManualAfterNearbyFallback()
     QVERIFY(!window->property("firstRunNearbyFallback").toBool());
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-nearby-manual-after-back.png"));
-    if (wasSet)
-        qputenv("OSMLIN_REGIONS_FILE", old);
-    else
-        qunsetenv("OSMLIN_REGIONS_FILE");
     resetFirstRunSettings();
 }
 
