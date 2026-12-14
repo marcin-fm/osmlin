@@ -790,7 +790,9 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/plugins/PluginPackageTests.cpp
         tests/mapview/plugins/PluginTest.h
+        tests/mapview/plugins/PluginPackageTestSupport.h
         tests/mapview/plugins/PluginFilterTests.cpp
         tests/mapview/plugins/PluginFilterTest.h
         tests/mapview/plugins/PluginFilterTokens.h
