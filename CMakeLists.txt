@@ -904,6 +904,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/ScreenControlTests.cpp
         tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/settings/ProfileLauncherTests.cpp
         tests/mapview/settings/SettingsLandingTests.cpp
         tests/mapview/settings/ProfileUnitsTests.cpp
         tests/mapview/settings/QuickActionSettingsTests.cpp
