@@ -451,6 +451,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     saveScreenshot(window, QStringLiteral("phone-batch-apply-first-tap.png"));
     QTRY_VERIFY(appearanceError && appearanceError->isVisible());
     QCOMPARE(applyClicks.count(), 1);
+    QCOMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
     QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("custom"));
     QCOMPARE(customWidth->property("value").toInt(), 7);
     QCOMPARE(item("batchTrack3dHeight")->property("value").toInt(), 1001);
@@ -469,6 +470,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
                 && window->contentItem()->contains(sceneCenter(applyAppearance)));
     tap(sceneCenter(applyAppearance));
     QTRY_COMPARE(applyClicks.count(), 2);
+    QTRY_VERIFY(!item("tracksPage")->property("selecting").toBool());
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
                  QStringLiteral("7"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("7"));
@@ -497,6 +499,12 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
         tap(sceneCenter(item("setSelectedTrackAppearance")));
         QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
+        QCOMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("unchanged"));
+        QCOMPARE(item("batchTrackWidth")->property("currentValue").toString(), QStringLiteral("unchanged"));
+        QCOMPARE(item("batchTrack3dHeightEnabled")->property("checked").toBool(), false);
+        QCOMPARE(item("batchTrack3dHeight")->property("value").toInt(), 1000);
+        QCOMPARE(item("batchTrack3dScaleEnabled")->property("checked").toBool(), false);
+        QCOMPARE(item("batchTrack3dScale")->property("value").toInt(), 10);
         tap(sceneCenter(item("batchTrackColoring")));
     };
     const auto applyColoring = [&] {
