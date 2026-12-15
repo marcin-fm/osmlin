@@ -7,6 +7,7 @@
 #include "map/MapView.h"
 #include "imagery/PanoramaxTile.h"
 #include "imagery/StreetImageryLayer.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/imagery/StreetImageryTileServer.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
@@ -628,6 +629,8 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -643,53 +646,63 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
     QTRY_VERIFY(item("mapillarySettings"));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](QQuickItem *control) {
-        const QPoint point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return CheckedTouch::tapControl(window, touch, control);
     };
-    tap(item("mapillarySettings"));
+    QVERIFY(tap(item("mapillarySettings")));
     QTRY_VERIFY(item("showMapillary") && item("showMapillary")->isVisible());
-    tap(item("showMapillary"));
+    QVERIFY(tap(item("showMapillary")));
     QTRY_VERIFY(layer.showOnMap());
     QTRY_VERIFY(item("mapillaryPanoramasOnly") && item("applyMapillaryFilters"));
-    tap(item("mapillaryPanoramasOnly"));
-    QVERIFY(item("mapillaryFrom") && item("mapillaryThrough"));
-    item("mapillaryFrom")->setProperty("text", QStringLiteral("2024-07-19"));
-    item("mapillaryThrough")->setProperty("text", QStringLiteral("2024-07-18"));
-    tap(item("applyMapillaryFilters"));
+    QVERIFY(tap(item("mapillaryPanoramasOnly")));
+    QQuickItem *from = nullptr;
+    QQuickItem *through = nullptr;
+    QVERIFY(QTest::qWaitFor([&] {
+        from = item("mapillaryFrom");
+        through = item("mapillaryThrough");
+        return from && from->isVisible() && from->isEnabled()
+            && through && through->isVisible() && through->isEnabled();
+    }));
+    from->setProperty("text", QStringLiteral("2024-07-19"));
+    through->setProperty("text", QStringLiteral("2024-07-18"));
+    QVERIFY(tap(item("applyMapillaryFilters")));
     QTRY_VERIFY(item("mapillaryFilterError") && item("mapillaryFilterError")->isVisible());
     QVERIFY(!layer.panoramaOnly());
-    item("mapillaryFrom")->setProperty("text", QStringLiteral("0099-12-15"));
-    tap(item("pickMapillaryFrom"));
+    from->setProperty("text", QStringLiteral("0099-12-15"));
+    QVERIFY(tap(item("pickMapillaryFrom")));
     QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
     QCOMPARE(item("imageryMonthGrid")->property("year").toInt(), 99);
+    QTRY_VERIFY(item("imageryMonthHeading") && item("imageryMonthHeading")->isVisible());
     QVERIFY(item("imageryMonthHeading")->property("text").toString().contains(QStringLiteral("0099")));
-    tap(item("imageryNextMonth"));
+    QVERIFY(tap(item("imageryNextMonth")));
     QTRY_COMPARE(item("imageryMonthGrid")->property("year").toInt(), 100);
     QCOMPARE(item("imageryMonthGrid")->property("month").toInt(), 0);
-    tap(item("imageryPreviousMonth"));
+    QVERIFY(tap(item("imageryPreviousMonth")));
     QTRY_COMPARE(item("imageryMonthGrid")->property("year").toInt(), 99);
     QCOMPARE(item("imageryMonthGrid")->property("month").toInt(), 11);
-    tap(item("imageryDateCancel"));
-    QCOMPARE(item("mapillaryFrom")->property("text").toString(), QStringLiteral("0099-12-15"));
-    item("mapillaryFrom")->setProperty("text", QStringLiteral("0001-01-15"));
-    tap(item("pickMapillaryFrom"));
-    QTRY_VERIFY(item("imageryMonthGrid")->isVisible());
+    QVERIFY(tap(item("imageryDateCancel")));
+    QCOMPARE(from->property("text").toString(), QStringLiteral("0099-12-15"));
+    from->setProperty("text", QStringLiteral("0001-01-15"));
+    QVERIFY(tap(item("pickMapillaryFrom")));
+    QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
     QCOMPARE(item("imageryMonthGrid")->property("year").toInt(), 1);
+    QTRY_VERIFY(item("imageryPreviousMonth") && item("imageryPreviousMonth")->isVisible());
     QVERIFY(!item("imageryPreviousMonth")->isEnabled());
-    tap(item("imageryNextMonth"));
+    QVERIFY(tap(item("imageryNextMonth")));
     QTRY_COMPARE(item("imageryMonthGrid")->property("month").toInt(), 1);
     QVERIFY(item("imageryPreviousMonth")->isEnabled());
-    tap(item("imageryDateCancel"));
-    QCOMPARE(item("mapillaryFrom")->property("text").toString(), QStringLiteral("0001-01-15"));
-    item("mapillaryFrom")->setProperty("text", QStringLiteral("9999-12-15"));
-    tap(item("pickMapillaryFrom"));
-    QTRY_VERIFY(item("imageryMonthGrid")->isVisible());
+    QVERIFY(tap(item("imageryDateCancel")));
+    QCOMPARE(from->property("text").toString(), QStringLiteral("0001-01-15"));
+    from->setProperty("text", QStringLiteral("9999-12-15"));
+    QVERIFY(tap(item("pickMapillaryFrom")));
+    QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
     QCOMPARE(item("imageryMonthGrid")->property("year").toInt(), 9999);
+    QTRY_VERIFY(item("imageryNextMonth") && item("imageryNextMonth")->isVisible());
     QVERIFY(!item("imageryNextMonth")->isEnabled());
+    QTRY_VERIFY(item("imagerySelectedDate") && item("imagerySelectedDate")->isVisible());
     const QString selectedBoundary = item("imagerySelectedDate")->property("text").toString();
     saveScreenshot(window, QStringLiteral("phone-mapillary-picker-upper-boundary.png"));
     auto *grid = item("imageryMonthGrid");
+    QVERIFY(grid);
     QList<QQuickItem *> pending{grid};
     QQuickItem *invalidCell = nullptr;
     while (!pending.isEmpty()) {
@@ -702,22 +715,23 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
         }
     }
     QVERIFY2(invalidCell, "No disabled visible out-of-range calendar cell at upper boundary");
-    tap(invalidCell);
+    QVERIFY(tap(invalidCell));
     QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
-    QVERIFY(QMetaObject::invokeMethod(item("imageryMonthGrid"), "clicked",
+    QVERIFY(QMetaObject::invokeMethod(grid, "clicked",
                                      Q_ARG(QDateTime, QDateTime(QDate(10000, 1, 1), QTime(12, 0), Qt::UTC))));
     QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
-    tap(item("imageryPreviousMonth"));
+    QVERIFY(tap(item("imageryPreviousMonth")));
     QTRY_COMPARE(item("imageryMonthGrid")->property("month").toInt(), 10);
+    QTRY_VERIFY(item("imageryNextMonth") && item("imageryNextMonth")->isVisible());
     QVERIFY(item("imageryNextMonth")->isEnabled());
-    tap(item("imageryDateCancel"));
-    QCOMPARE(item("mapillaryFrom")->property("text").toString(), QStringLiteral("9999-12-15"));
-    item("mapillaryFrom")->setProperty("text", QStringLiteral("2024-07-18"));
-    tap(item("pickMapillaryFrom"));
+    QVERIFY(tap(item("imageryDateCancel")));
+    QCOMPARE(from->property("text").toString(), QStringLiteral("9999-12-15"));
+    from->setProperty("text", QStringLiteral("2024-07-18"));
+    QVERIFY(tap(item("pickMapillaryFrom")));
     QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
     QCOMPARE(item("imagerySelectedDate")->property("text").toString(), QStringLiteral("2024-07-18"));
     QTRY_VERIFY(item("imageryDay-2024-07-17"));
-    tap(item("imageryDay-2024-07-17"));
+    QVERIFY(tap(item("imageryDay-2024-07-17")));
     QTRY_COMPARE(item("imagerySelectedDate")->property("text").toString(), QStringLiteral("2024-07-17"));
     saveScreenshot(window, QStringLiteral("phone-mapillary-date-picker.png"));
     auto *keyboardDay = item("imageryDay-2024-07-16");
@@ -726,21 +740,23 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
     QTRY_VERIFY(keyboardDay->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_COMPARE(item("imagerySelectedDate")->property("text").toString(), QStringLiteral("2024-07-16"));
-    tap(item("imageryDateAccept"));
-    tap(item("pickMapillaryThrough"));
-    QTRY_VERIFY(item("imageryMonthGrid")->isVisible());
-    tap(item("imageryDateAccept"));
-    tap(item("applyMapillaryFilters"));
+    QVERIFY(tap(item("imageryDateAccept")));
+    QVERIFY(tap(item("pickMapillaryThrough")));
+    QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
+    QVERIFY(tap(item("imageryDateAccept")));
+    QVERIFY(tap(item("applyMapillaryFilters")));
     QTRY_VERIFY(layer.panoramaOnly());
     QCOMPARE(layer.from(), QDate(2024, 7, 16));
     QCOMPARE(layer.through(), QDate(2024, 7, 18));
     auto *back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     window->grabWindow();
     const QSignalSpy selected(map, &MapView::mapillaryPictureSelected);
-    tap(map);
+    QVERIFY(tap(map));
     QTRY_COMPARE(selected.size(), 1);
     const QString id = selected.first().first().toString();
     QCOMPARE(id, QStringLiteral("9007199254740993"));
@@ -752,7 +768,7 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
     QTRY_COMPARE(item("imageryPhoto")->property("status").toInt(), 3);
     QTRY_VERIFY(item("retryImageryPhoto") && item("retryImageryPhoto")->isVisible());
     server.photoBody = photoBody;
-    tap(item("retryImageryPhoto"));
+    QVERIFY(tap(item("retryImageryPhoto")));
     QTRY_COMPARE(item("imageryPhoto")->property("status").toInt(), 1);
     QVERIFY(std::any_of(server.requests.cbegin(), server.requests.cend(), [](const auto &request) {
         return request.startsWith("/tiles/photo?") && request.contains("photo_id=9007199254740993");
