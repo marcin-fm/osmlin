@@ -3627,6 +3627,9 @@ void MapViewTest::reopensSearchHistoryWithTouch()
 
 void MapViewTest::browsesOfflineAddressesWithTouch()
 {
+    const auto firstTitle = [](const MapSearch &model) {
+        return model.data(model.index(0), model.roleNames().key("placeTitle")).toString();
+    };
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
@@ -3647,22 +3650,23 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
         distant.searchMore();
         QTRY_VERIFY(!distant.busy());
         QVERIFY(distant.rowCount() > 0);
-        QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
-                 QStringLiteral("Westbrook"));
+        QCOMPARE(firstTitle(distant), QStringLiteral("Westbrook"));
         // The last expansion must still include the fixture from a high
         // latitude: a 32-bit tile-space diameter overflows well before it.
         distant.setCenter(QPointF(-70.46783, 80));
         distant.setQuery(QStringLiteral("Westbroo"));
         distant.setQuery(QStringLiteral("Westbrook"));
         QTRY_VERIFY(!distant.busy());
-        while (distant.canSearchMore()) {
+        QCOMPARE(distant.searchRadius(), 10000);
+        for (const int radius : {20000, 60000, 120000, 360000, 720000, 2160000}) {
+            QVERIFY(distant.canSearchMore());
             distant.searchMore();
             QTRY_VERIFY(!distant.busy());
+            QCOMPARE(distant.searchRadius(), radius);
         }
-        QCOMPARE(distant.searchRadius(), 2160000);
+        QVERIFY(!distant.canSearchMore());
         QVERIFY(distant.rowCount() > 0);
-        QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
-                 QStringLiteral("Westbrook"));
+        QCOMPARE(firstTitle(distant), QStringLiteral("Westbrook"));
     }
     SearchMapWindow fixture;
     fixture.open(file, QPointF(-70.46783, 43.75258), &profiles);
@@ -3679,8 +3683,6 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     search->setSettings(settings);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) { tapSearchItem(window, touch, name); };
-    const auto titleRole = search->roleNames().key("placeTitle");
-    const auto firstTitle = [search, titleRole] { return search->data(search->index(0), titleRole).toString(); };
     tap(QStringLiteral("searchAddress"));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);
     QTRY_VERIFY(!search->busy());
@@ -3712,10 +3714,7 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QVERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
     auto *postcodeQuery = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    QVERIFY(postcodeQuery && postcodeQuery->isVisible());
-    const auto queryPosition = sceneCenter(postcodeQuery);
-    QTest::touchEvent(window, touch).press(0, queryPosition, window);
-    QTest::touchEvent(window, touch).release(0, queryPosition, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, postcodeQuery));
     QTRY_VERIFY(postcodeQuery->hasActiveFocus());
     for (const auto character : QStringLiteral("WESTBROOK"))
         QTest::keyClick(window, character.toLatin1());
@@ -3734,7 +3733,7 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_COMPARE(search->addressMode(), MapSearch::City);
     search->setQuery(QStringLiteral("Westbrook"));
     QTRY_VERIFY(!search->busy());
-    QCOMPARE(firstTitle(), QStringLiteral("Westbrook"));
+    QCOMPARE(firstTitle(*search), QStringLiteral("Westbrook"));
     auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
     QVERIFY(results);
     const int lastIndex = results->property("count").toInt() - 1;
@@ -3766,13 +3765,13 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QVERIFY(search->rowCount() > 0);
     search->setQuery(QStringLiteral("Bridge Street"));
     QTRY_VERIFY(!search->busy());
-    QCOMPARE(firstTitle(), QStringLiteral("Bridge Street"));
+    QCOMPARE(firstTitle(*search), QStringLiteral("Bridge Street"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
     tap(QStringLiteral("searchResult"));
     QTRY_COMPARE(search->addressScope(), QStringLiteral("Bridge Street"));
     search->setQuery(QStringLiteral("100"));
     QTRY_VERIFY(!search->busy());
-    QCOMPARE(firstTitle(), QStringLiteral("100"));
+    QCOMPARE(firstTitle(*search), QStringLiteral("100"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
     saveScreenshot(window, QStringLiteral("phone-search-house.png"));
     tap(QStringLiteral("searchResult"));
