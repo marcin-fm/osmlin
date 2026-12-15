@@ -910,17 +910,19 @@ void MapViewTest::opensProfilesAndLauncherActions()
     }
     map->setPalette(originalPalette);
     auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactConfigureMap"));
-    QVERIFY(compactConfigure && compactConfigure->isVisible());
     auto *compactTouch = QTest::createTouchDevice();
-    const auto compactPoint = sceneCenter(compactConfigure);
-    QTest::touchEvent(window, compactTouch).press(0, compactPoint, window);
-    QTest::touchEvent(window, compactTouch).release(0, compactPoint, window);
-    auto *compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
-    QTRY_VERIFY(compactConfigPage && compactConfigPage->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, compactTouch, compactConfigure));
+    QQuickItem *compactConfigPage = nullptr;
+    QTRY_VERIFY((compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage")))
+                && compactConfigPage->isVisible());
     QVERIFY(profileLayersReady(window));
-    auto *configScroll = compactConfigPage->property("flickable").value<QQuickItem *>();
-    QVERIFY(configScroll);
-    QTest::qWait(300);
+    QQuickItem *configScroll = nullptr;
+    QTRY_VERIFY((configScroll = compactConfigPage->property("flickable").value<QQuickItem *>())
+                && configScroll->isVisible() && configScroll->width() > 0
+                && configScroll->height() > 0
+                && configScroll->property("contentHeight").toReal() > configScroll->height()
+                && configScroll->property("atYBeginning").toBool()
+                && !configScroll->property("moving").toBool());
     saveScreenshot(window, QStringLiteral("phone-configure-map-initial.png"));
     const auto configStartY = configScroll->property("contentY").toReal();
     const auto configStart = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
@@ -975,16 +977,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(transportIndicator());
     const bool stopsWereShown = map->renderOptions().contains(transportOption);
     saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-before.png"));
-    const auto tapStops = [&] {
-        const auto point = sceneCenter(transportIndicator());
-        QTest::touchEvent(window, compactTouch).press(0, point, window);
-        QTest::touchEvent(window, compactTouch).release(0, point, window);
-    };
-    tapStops();
+    QVERIFY(CheckedTouch::tapControl(window, compactTouch, transportIndicator()));
     QTRY_COMPARE(map->renderOptions().contains(transportOption), !stopsWereShown);
     saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-after.png"));
     QTRY_VERIFY(transportIndicator());
-    tapStops();
+    QVERIFY(CheckedTouch::tapControl(window, compactTouch, transportIndicator()));
     QTRY_COMPARE(map->renderOptions().contains(transportOption), stopsWereShown);
     for (int attempt = 0; attempt < 12 && !configScroll->property("atYEnd").toBool(); ++attempt) {
         scrollConfiguration(configEnd);
