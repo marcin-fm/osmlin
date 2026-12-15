@@ -716,43 +716,43 @@ void MapViewTest::opensProfilesAndLauncherActions()
                  qPrintable(QStringLiteral("%1: expected \"%2\", got \"%3\"")
                                 .arg(example.id, example.subtitle, actual)));
     }
-    auto *customCarEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customCar);
-    auto *customTruckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck);
-    QVERIFY(customCarEntry && customTruckEntry);
+    QVERIFY(sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customCar));
+    QVERIFY(sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck));
     auto *diagManage = sceneItem(drawerContent, QStringLiteral("drawerManageProfiles"));
     QVERIFY(diagManage);
     auto *diagFlick = diagManage->parentItem();
     while (diagFlick && !diagFlick->property("contentY").isValid())
         diagFlick = diagFlick->parentItem();
     QVERIFY(diagFlick);
-    QTest::qWait(1000);
+    const auto profileListReady = [&] {
+        return diagManage->isVisible() && diagFlick->height() > 0
+            && diagFlick->property("contentHeight").toReal() > diagFlick->height()
+            && !diagFlick->property("moving").toBool();
+    };
+    QTRY_VERIFY(profileListReady());
     const auto beforeCenter = map->center();
     const auto beforeY = diagFlick->property("contentY").toReal();
-    const QPoint start(130, 580), end(130, 200);
-    auto sequence = QTest::touchEvent(window, drawerTouch);
-    sequence.press(0, start, window).commit();
-    for (int step = 1; step <= 12; ++step) {
-        QTest::qWait(20);
-        sequence.move(0, start + (end - start) * step / 12, window).commit();
-    }
-    sequence.release(0, end, window).commit();
-    QTest::qWait(500);
+    const auto swipeProfiles = [&] {
+        const QPoint start(130, 580), end(130, 200);
+        auto sequence = QTest::touchEvent(window, drawerTouch);
+        sequence.press(0, start, window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            sequence.move(0, start + (end - start) * step / 12, window).commit();
+        }
+        sequence.release(0, end, window).commit();
+    };
+    swipeProfiles();
     QTRY_VERIFY(diagFlick->property("contentY").toReal() > beforeY);
+    QTRY_VERIFY(!diagFlick->property("moving").toBool());
     QCOMPARE(map->center(), beforeCenter);
     for (int swipe = 0; swipe < 8; ++swipe) {
         const auto pos = diagFlick->mapFromScene(sceneCenter(diagManage));
         if (diagFlick->contains(pos))
             break;
-        auto more = QTest::touchEvent(window, drawerTouch);
-        more.press(0, start, window).commit();
-        for (int step = 1; step <= 12; ++step) {
-            QTest::qWait(20);
-            more.move(0, start + (end - start) * step / 12, window).commit();
-        }
-        more.release(0, end, window).commit();
-        QTest::qWait(500);
+        swipeProfiles();
+        QTRY_VERIFY(!diagFlick->property("moving").toBool());
     }
-    QTRY_VERIFY(!diagFlick->property("moving").toBool());
     QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(diagManage))));
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-list-bottom.png"));
     const auto scrolledManagePoint = sceneCenter(diagManage);
@@ -769,11 +769,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
     QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
-    QTest::qWait(500);
-    diagFlick->setProperty("contentY", diagFlick->property("originY"));
-    QTest::qWait(300);
-    auto *carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"));
-    QTRY_VERIFY(carEntry && carEntry->isVisible());
+    QTRY_VERIFY(profileListReady());
+    QQuickItem *carEntry = nullptr;
+    QTRY_VERIFY((carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"))) && carEntry->isVisible());
+    QVERIFY(diagFlick->setProperty("contentY", diagFlick->property("originY")));
+    QTRY_VERIFY(profileListReady() && diagFlick->property("atYBeginning").toBool());
     QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(carEntry))));
     QTRY_COMPARE(carEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Car"));
     const QList<QPair<QString, QString>> expectedSubtitles = {
