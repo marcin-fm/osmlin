@@ -655,7 +655,7 @@ private:
                 icon = icons.insert(type, notePin(m_scale, note.closed, note.draft).sp);
             addCenteredPin(m_notePins, markerId++,
                 OsmAnd::Utilities::convertLatLonTo31({note.location.y(), note.location.x()}),
-                note.draft ? -192001 : -192000, OsmAnd::SingleSkImage(*icon));
+                note.draft ? -192001 : -192000, OsmAnd::SingleSkImage(*icon), true);
         }
         m_renderer->addSymbolsProvider(m_notePins, true);
     }

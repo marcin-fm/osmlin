@@ -31,6 +31,26 @@ namespace {
 using OsmNotesTestSupport::noteResponse;
 using OsmNotesTestSupport::publishedNoteResponse;
 using OsmNotesTestSupport::NotesServer;
+
+bool showsDraftPinAt(const QImage &frame, const QSize &windowSize, const QPoint &position)
+{
+    if (frame.isNull() || windowSize.isEmpty())
+        return false;
+    const auto image = frame.convertToFormat(QImage::Format_RGB32);
+    const qreal sx = qreal(image.width()) / windowSize.width();
+    const qreal sy = qreal(image.height()) / windowSize.height();
+    const QRect area(QPoint(qRound((position.x() - 12) * sx), qRound((position.y() - 12) * sy)),
+                     QPoint(qRound((position.x() + 12) * sx), qRound((position.y() + 12) * sy)));
+    int pixels = 0;
+    const auto bounds = area.intersected(image.rect());
+    for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = bounds.left(); x <= bounds.right(); ++x)
+            if (line[x] == qRgb(224, 150, 32) && ++pixels >= 20)
+                return true;
+    }
+    return false;
+}
 }
 
 void OsmEditingTest::draftsOsmNotesWithTouch()
@@ -160,6 +180,26 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
              QStringLiteral("There is a marked crossing here."));
     QTRY_VERIFY(!editor->property("visible").toBool());
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    const auto draftLocation = notes.details(QStringLiteral("-2")).value(QStringLiteral("location")).toPointF();
+    QVERIFY(!draftLocation.isNull());
+    // The modified note 41 remains orange at the center. Restrict the check to
+    // the separate point used to create the new draft, and require map detail.
+    const auto draftFrameIs = [&](bool visible) {
+        const auto frame = window->grabWindow();
+        const auto detail = frame.copy(frame.width() / 4, frame.height() / 4,
+                                       frame.width() / 2, frame.height() / 2);
+        return hasMapDetail(detail)
+            && showsDraftPinAt(frame, window->size(), sceneCenter(map))
+            && showsDraftPinAt(frame, window->size(), position) == visible;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(draftFrameIs(true), 10000);
+    QVERIFY(notes.removeDraft(QStringLiteral("-2")));
+    QCOMPARE(notes.drafts().size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(draftFrameIs(false), 10000);
+    QVERIFY(notes.saveDraft(QStringLiteral("-2"), draftLocation, QStringLiteral("CREATE"),
+                            QStringLiteral("There is a marked crossing here.")));
+    QCOMPARE(notes.drafts().size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(draftFrameIs(true), 10000);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
