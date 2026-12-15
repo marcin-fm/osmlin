@@ -580,11 +580,15 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QSignalSpy settingsChanged(&tracks, &Tracks::backupSettingsChanged);
     QVERIFY(visibility.isValid());
     QVERIFY(settingsChanged.isValid());
-    QVERIFY(!tracks.setBatchAppearance({"River.gpx", "Trips/River.gpx"}, {{"coloring", "routeInfo_surface"}}));
+    const QStringList selectedFiles{"River.gpx", "Trips/River.gpx"};
+    const QVariantMap timeSplit{{"type", "time"}, {"interval", 30}};
+    QVERIFY(!tracks.setBatchAppearance(selectedFiles, {{"coloring", "routeInfo_surface"}, {"split", timeSplit}}));
     QCOMPARE(visibility.count(), 0);
     QCOMPARE(settingsChanged.count(), 0);
-    QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_winter_ice_road"));
-    QCOMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_winter_ice_road"));
+    for (const auto &file : selectedFiles) {
+        const int row = tracks.rowForFile(file);
+        QCOMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("routeInfo_winter_ice_road"));
+        QCOMPARE(tracks.splitOptions(row).value("type").toString(), QStringLiteral("distance"));
+        QCOMPARE(tracks.splitOptions(row).value("interval").toDouble(), 1001.0);
+    }
 }
