@@ -2,6 +2,7 @@
 
 #include <QLocale>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -67,36 +68,48 @@ QString UnitFormatter::distance(double meters, DistanceUnit unit)
     return withUnit(number(meters), tr("m"));
 }
 
-QList<double> UnitFormatter::trackDistanceIntervals(DistanceUnit unit)
+double UnitFormatter::roundedDistance(double meters, DistanceUnit unit)
 {
+    if (!std::isfinite(meters) || meters < 0)
+        return 0;
     const bool nautical = unit == NauticalMeters || unit == NauticalFeet;
     const bool miles = unit == MilesFeet || unit == MilesMeters || unit == MilesYards;
     const double largeScale = nautical ? metersPerNauticalMile : miles ? metersPerMile : 1000;
     const double smallScale = unit == MilesYards ? yardsPerMeter
         : unit == MilesFeet || unit == NauticalFeet ? feetPerMeter : 1;
+    // Beyond the ruler's last step, larger inputs cannot change the result.
+    constexpr double limit = 1e12;
+    meters = std::min(meters, limit * largeScale);
+    double scale = smallScale;
+    double rounded = 1;
+    // Generate 1, 2, 5, 10, ... and restart at one when switching units.
+    double step = 1;
+    int index = 0;
+    while (step < limit && meters * scale >= step) {
+        rounded = step / scale;
+        step *= index++ % 3 == 1 ? 2.5 : 2;
+        if (scale == smallScale && step >= 0.9 * largeScale * smallScale) {
+            scale = 1 / largeScale;
+            step = 1;
+            index = 0;
+        }
+    }
+    if (miles) {
+        const int quarter = unit == MilesFeet ? 1000 : 500;
+        if (rounded == quarter / smallScale)
+            return metersPerMile / 4;
+        if (rounded == 2 * quarter / smallScale)
+            return metersPerMile / 2;
+    }
+    return rounded;
+}
+
+QList<double> UnitFormatter::trackDistanceIntervals(DistanceUnit unit)
+{
     QList<double> intervals;
     // SplitIntervalBottomSheet seeds rounded in the selected units by OsmAndFormatter.
-    for (const int seed : {30, 60, 150, 300, 600, 1500, 3000, 6000, 15000}) {
-        double scale = smallScale;
-        double rounded = 1;
-        for (int step = 0, value = 1; seed * scale >= value; ++step) {
-            rounded = value / scale;
-            value = step % 3 == 1 ? value * 5 / 2 : value * 2;
-            if (scale == smallScale && value >= 0.9 * largeScale * smallScale) {
-                scale = 1 / largeScale;
-                value = 1;
-                step = -1;
-            }
-        }
-        if (miles) {
-            const int quarter = unit == MilesFeet ? 1000 : 500;
-            if (rounded == quarter / smallScale)
-                rounded = metersPerMile / 4;
-            else if (rounded == 2 * quarter / smallScale)
-                rounded = metersPerMile / 2;
-        }
-        intervals.append(rounded);
-    }
+    for (const int seed : {30, 60, 150, 300, 600, 1500, 3000, 6000, 15000})
+        intervals.append(roundedDistance(seed, unit));
     return intervals;
 }
 

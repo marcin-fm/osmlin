@@ -23,6 +23,7 @@ public:
     Q_ENUM(AngleUnit)
 
     Q_INVOKABLE static QString distance(double meters, DistanceUnit unit);
+    Q_INVOKABLE static double roundedDistance(double meters, DistanceUnit unit);
     Q_INVOKABLE static QList<double> trackDistanceIntervals(DistanceUnit unit);
     Q_INVOKABLE static QString altitude(double meters, AltitudeUnit unit);
     Q_INVOKABLE static QString altitudeRange(double lowMeters, double highMeters, AltitudeUnit unit);

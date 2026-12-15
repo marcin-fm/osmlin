@@ -64,6 +64,16 @@ void MapViewTest::formatsProfileUnits()
     QCOMPARE(reloaded.distanceUnit(), UnitFormatter::MilesMeters);
     QCOMPARE(reloaded.speedUnit(), UnitFormatter::MilesPerHour);
 
+    QCOMPARE(UnitFormatter::roundedDistance(999, UnitFormatter::KilometersMeters), 500.0);
+    QCOMPARE(UnitFormatter::roundedDistance(1000, UnitFormatter::KilometersMeters), 1000.0);
+    QCOMPARE(UnitFormatter::roundedDistance(1800, UnitFormatter::NauticalMeters), 1000.0);
+    QCOMPARE(UnitFormatter::roundedDistance(1800, UnitFormatter::NauticalFeet), 1524.0);
+    QCOMPARE(UnitFormatter::roundedDistance(1900, UnitFormatter::NauticalFeet), 1852.0);
+    for (const auto unit : {UnitFormatter::MilesMeters, UnitFormatter::MilesFeet, UnitFormatter::MilesYards}) {
+        QCOMPARE(UnitFormatter::roundedDistance(600, unit), 402.336);
+        QCOMPARE(UnitFormatter::roundedDistance(1100, unit), 804.672);
+    }
+
     QCOMPARE(UnitFormatter::distance(999, UnitFormatter::KilometersMeters), QStringLiteral("999 m"));
     QCOMPARE(UnitFormatter::distance(1250, UnitFormatter::KilometersMeters), QStringLiteral("1.25 km"));
     QCOMPARE(UnitFormatter::distance(10'240, UnitFormatter::KilometersMeters), QStringLiteral("10.2 km"));

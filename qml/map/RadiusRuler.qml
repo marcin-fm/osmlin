@@ -15,32 +15,8 @@ Item {
     readonly property int mode: profiles?.radiusRulerMode ?? 0
     readonly property real metersPerPixel: mapView.metersPerPixel
     readonly property real referenceDistance: Math.max(0.001, metersPerPixel * 120)
-    readonly property real roundedDistance: {
-        const unit = profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
-        const small = unit === UnitFormatter.MilesFeet || unit === UnitFormatter.NauticalFeet ? 0.3048
-                    : unit === UnitFormatter.MilesYards ? 0.9144 : 1
-        const large = unit === UnitFormatter.NauticalMeters || unit === UnitFormatter.NauticalFeet ? 1852
-                    : unit === UnitFormatter.KilometersMeters ? 1000 : 1609.344
-        let point = 1 / small, generator = 1, pointer = 1, result = 1
-        while (referenceDistance * point >= generator && generator < 1e12) {
-            result = generator / point
-            generator *= pointer++ % 3 === 2 ? 2.5 : 2
-            if (point === 1 / small && large / small * 0.9 <= generator) {
-                point = 1 / large
-                generator = 1
-                pointer = 1
-            }
-        }
-        if (unit === UnitFormatter.MilesMeters && result === 1000
-                || unit === UnitFormatter.MilesFeet && Math.abs(result / small - 2000) < 0.01
-                || unit === UnitFormatter.MilesYards && Math.abs(result / small - 1000) < 0.01)
-            result = large * 0.5
-        else if (unit === UnitFormatter.MilesMeters && result === 500
-                || unit === UnitFormatter.MilesFeet && Math.abs(result / small - 1000) < 0.01
-                || unit === UnitFormatter.MilesYards && Math.abs(result / small - 500) < 0.01)
-            result = large * 0.25
-        return result
-    }
+    readonly property real roundedDistance: UnitFormatter.roundedDistance(referenceDistance,
+        profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
     readonly property real spacing: roundedDistance / Math.max(0.000001, metersPerPixel)
     readonly property color ink: mode === 1 ? "#f5f5f5" : "#282828"
     readonly property color halo: mode === 1 ? "#282828" : "#f5f5f5"
