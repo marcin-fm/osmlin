@@ -16,6 +16,7 @@ private slots:
     void opensMapillaryPictureWithTouch();
     void selectsRemainingImageryProviderWithTouch();
     void clearsBothImageryProvidersWhenMapCloses();
+    void clearsOnlyDetachedPanoramaxFeatures();
     void loadsPanoramaxViewport();
     void opensPanoramaxPictureWithTouch();
     void showsPanoramaxCaptureDate_data();

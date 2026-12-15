@@ -150,3 +150,31 @@ void StreetImageryTest::clearsBothImageryProvidersWhenMapCloses()
         QVERIFY(mapillary.showOnMap());
     });
 }
+
+void StreetImageryTest::clearsOnlyDetachedPanoramaxFeatures()
+{
+    withBothProviders([](auto *, auto *map, auto &, auto &panoramax, auto &mapillary, const auto &) {
+        QVERIFY(map->mapAvailable());
+        QCOMPARE(map->panoramax(), &panoramax);
+        QCOMPARE(map->mapillary(), &mapillary);
+        QVERIFY(!panoramax.features().pictures.isEmpty());
+        QVERIFY(!mapillary.features().pictures.isEmpty());
+
+        QSignalSpy panoramaxChanged(map, &MapView::panoramaxChanged);
+        map->setPanoramax(nullptr);
+
+        QVERIFY(map->panoramax() == nullptr);
+        QCOMPARE(panoramaxChanged.size(), 1);
+        QTRY_VERIFY(panoramax.features().pictures.isEmpty());
+        QCOMPARE(map->mapillary(), &mapillary);
+        QCOMPARE(mapillary.features().pictures.size(), 1);
+        QVERIFY(panoramax.enabled());
+        QVERIFY(mapillary.enabled());
+        QVERIFY(panoramax.showOnMap());
+        QVERIFY(mapillary.showOnMap());
+
+        map->setPanoramax(nullptr);
+        QVERIFY(map->panoramax() == nullptr);
+        QCOMPARE(panoramaxChanged.size(), 1);
+    });
+}
