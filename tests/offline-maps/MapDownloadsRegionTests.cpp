@@ -126,17 +126,24 @@ void MapDownloadsTest::selectsWikipediaCoverageAndFallback()
     QVERIFY(downloads.activity().isEmpty());
 }
 
+static auto preserveRegionsFile()
+{
+    const auto previous = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    return qScopeGuard([previous, wasSet] {
+        if (wasSet)
+            qputenv("OSMLIN_REGIONS_FILE", previous);
+        else
+            qunsetenv("OSMLIN_REGIONS_FILE");
+    });
+}
+
 void MapDownloadsTest::packagedRegionFallbackAndUpdates()
 {
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
     if (fixture.isEmpty())
         QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
-    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    const auto restore = qScopeGuard([&] {
-        if (wasSet) qputenv("OSMLIN_REGIONS_FILE", old);
-        else qunsetenv("OSMLIN_REGIONS_FILE");
-    });
+    const auto restore = preserveRegionsFile();
     qunsetenv("OSMLIN_REGIONS_FILE");
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -225,8 +232,7 @@ void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
     QVERIFY(!validData.isEmpty());
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto oldValue = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto restore = preserveRegionsFile();
     const auto path = directory.filePath(QStringLiteral("regions.ocbf"));
     qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
     QTcpServer server;
@@ -295,18 +301,13 @@ void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
         QVERIFY(downloads.regionDownloadError().contains(QStringLiteral("stage")));
         QVERIFY(QFileInfo(blocker).isFile());
     }
-    if (wasSet)
-        qputenv("OSMLIN_REGIONS_FILE", oldValue);
-    else
-        qunsetenv("OSMLIN_REGIONS_FILE");
 }
 
 void MapDownloadsTest::reportsMissingRegionBoundaries()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto oldValue = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto restore = preserveRegionsFile();
     const auto path = directory.filePath(QStringLiteral("missing.ocbf"));
     qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
     {
@@ -323,10 +324,6 @@ void MapDownloadsTest::reportsMissingRegionBoundaries()
         QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
         QCOMPARE(downloads.rowCount(), 0);
     }
-    if (wasSet)
-        qputenv("OSMLIN_REGIONS_FILE", oldValue);
-    else
-        qunsetenv("OSMLIN_REGIONS_FILE");
 }
 
 void MapDownloadsTest::matchesDownloadedMapBoundaries()
