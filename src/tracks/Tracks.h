@@ -251,6 +251,7 @@ private:
     bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
+    bool commitFolderSortModes(const QMap<QString, SortMode> &saved);
     void saveSettings(int excludedRow = -1);
     void requestNearestCities();
     void resolveNearestCities();

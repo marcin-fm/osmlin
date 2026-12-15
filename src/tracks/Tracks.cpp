@@ -726,13 +726,7 @@ bool Tracks::setFolderSortMode(const QString &folder, SortMode mode)
     }
     const auto saved = m_folderSortModes;
     m_folderSortModes.insert(folder, mode);
-    saveSettings();
-    if (!m_error.isEmpty()) {
-        m_folderSortModes = saved;
-        return false;
-    }
-    emit sortModeChanged();
-    return true;
+    return commitFolderSortModes(saved);
 }
 
 bool Tracks::setSubfolderSortMode(const QString &folder, SortMode mode)
@@ -746,6 +740,11 @@ bool Tracks::setSubfolderSortMode(const QString &folder, SortMode mode)
         if (folder.isEmpty() || child.startsWith(folder + u'/'))
             m_folderSortModes.insert(child, mode);
     }
+    return commitFolderSortModes(saved);
+}
+
+bool Tracks::commitFolderSortModes(const QMap<QString, SortMode> &saved)
+{
     saveSettings();
     if (!m_error.isEmpty()) {
         m_folderSortModes = saved;
