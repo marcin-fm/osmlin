@@ -2305,14 +2305,13 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
         setError(tr("Choose a supported track appearance."));
         return false;
     }
+    static const QSet<QString> supportedKeys{
+        "color", "width", "coloring", "showArrows", "showStartFinish", "visualization",
+        "linePosition", "wallColor", "exaggeration", "fixedHeight", "lineStyle", "split", "gradientPalette"
+    };
+    QVariantMap normalizedSplit;
     for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
-        if (it.key() != QStringLiteral("color") && it.key() != QStringLiteral("width")
-            && it.key() != QStringLiteral("coloring") && it.key() != QStringLiteral("showArrows")
-            && it.key() != QStringLiteral("showStartFinish") && it.key() != QStringLiteral("visualization")
-            && it.key() != QStringLiteral("linePosition") && it.key() != QStringLiteral("wallColor")
-            && it.key() != QStringLiteral("exaggeration") && it.key() != QStringLiteral("fixedHeight")
-            && it.key() != QStringLiteral("lineStyle") && it.key() != QStringLiteral("split")
-            && it.key() != QStringLiteral("gradientPalette")) {
+        if (!supportedKeys.contains(it.key())) {
             setError(tr("Choose a supported track appearance."));
             return false;
         }
@@ -2329,8 +2328,9 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
         }
         if (it.key() == QStringLiteral("split")) {
             const auto split = it.value().toMap();
-            if (validatedSplitOptions(split.value(splitTypeKey).toString(),
-                                      split.value(splitIntervalKey).toDouble()).isEmpty()) {
+            normalizedSplit = validatedSplitOptions(split.value(splitTypeKey).toString(),
+                                                    split.value(splitIntervalKey).toDouble());
+            if (normalizedSplit.isEmpty()) {
                 setError(tr("Choose a valid track interval."));
                 return false;
             }
@@ -2360,36 +2360,36 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
         }
         rows.insert(row);
     }
-    QMap<int, QVariantMap> previous;
-    QMap<int, QVariantMap> previousSplits;
+    auto appearanceChanges = changes;
+    appearanceChanges.remove(QStringLiteral("split"));
+    struct Snapshot {
+        int row;
+        QVariantMap appearance;
+        QVariantMap split;
+    };
+    QList<Snapshot> previous;
     bool visible = false;
     for (const int row : rows) {
         auto &track = m_tracks[row];
-        previous.insert(row, track.appearance);
-        previousSplits.insert(row, track.splitOverride);
-        for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
-            if (it.key() == QStringLiteral("split")) {
-                const auto split = it.value().toMap();
-                track.splitOverride = validatedSplitOptions(split.value(splitTypeKey).toString(),
-                                                             split.value(splitIntervalKey).toDouble());
-            } else
-                track.appearance.insert(it.key(), it.value());
-        }
-        visible |= track.shown && track.appearance != previous.value(row);
+        previous.append(Snapshot{row, track.appearance, track.splitOverride});
+        track.appearance.insert(appearanceChanges);
+        if (!normalizedSplit.isEmpty())
+            track.splitOverride = normalizedSplit;
+        visible |= track.shown && track.appearance != previous.constLast().appearance;
     }
     saveSettings();
     if (!m_error.isEmpty()) {
-        for (auto it = previous.cbegin(); it != previous.cend(); ++it) {
-            m_tracks[it.key()].appearance = it.value();
-            m_tracks[it.key()].splitOverride = previousSplits.value(it.key());
+        for (const auto &saved : std::as_const(previous)) {
+            m_tracks[saved.row].appearance = saved.appearance;
+            m_tracks[saved.row].splitOverride = saved.split;
         }
         return false;
     }
     if (visible)
         emit visibilityChanged();
-    for (const int row : rows) {
-        if (m_tracks.at(row).appearance != previous.value(row)
-            || m_tracks.at(row).splitOverride != previousSplits.value(row)) {
+    for (const auto &saved : std::as_const(previous)) {
+        const auto &track = m_tracks.at(saved.row);
+        if (track.appearance != saved.appearance || track.splitOverride != saved.split) {
             emit backupSettingsChanged();
             break;
         }
