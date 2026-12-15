@@ -140,10 +140,12 @@ void MapViewTest::changesUnitsOnDesktop()
     auto *popup = combo->property("popup").value<QObject *>();
     QVERIFY(popup);
     QTRY_VERIFY(!popup->property("visible").toBool());
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
+    // A click can open the first row under the pointer and highlight it by hover.
+    QTest::mouseMove(window, QPoint(window->width() - 10, window->height() - 10));
+    QTRY_VERIFY(window->activeFocusItem() == combo);
+    QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(popup->property("visible").toBool());
     QTRY_VERIFY(window->activeFocusItem() == combo);
-    QTest::mouseMove(window, QPoint(window->width() - 10, window->height() - 10));
     QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 5);
     QTest::keyClick(window, Qt::Key_Up);
     QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 4);
