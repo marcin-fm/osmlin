@@ -362,25 +362,28 @@ int MapDownloads::updateCount() const { return m_updates.size(); }
 int MapDownloads::drawerUpdateCount() const { return m_drawerUpdateCount; }
 QString MapDownloads::regionTitle() const
 {
-    if (m_regionPath.isEmpty() || m_catalogType == MapCatalog::Type::StarMap || m_catalogType == MapCatalog::Type::Font
-        || m_catalogType == MapCatalog::Type::Gpx)
-        return {};
-    for (const auto &region : m_regions)
-        if (region.id == m_regionPath.constLast())
-            return region.title;
-    return {};
+    const auto *region = currentRegion();
+    return region ? region->title : QString();
 }
 QString MapDownloads::regionDescription() const
 {
-    if (m_regionPath.isEmpty() || m_catalogType == MapCatalog::Type::StarMap || m_catalogType == MapCatalog::Type::Font
-        || m_catalogType == MapCatalog::Type::Gpx)
-        return {};
-    for (const auto &region : m_regions)
-        if (region.id == m_regionPath.constLast())
-            return displayDescription(region.id, region.description);
-    return {};
+    const auto *region = currentRegion();
+    return region ? displayDescription(region->id, region->description) : QString();
 }
 bool MapDownloads::canGoBack() const { return m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font && m_catalogType != MapCatalog::Type::Gpx && !m_regionPath.isEmpty(); }
+
+const MapDownloads::Region *MapDownloads::currentRegion() const
+{
+    return canGoBack() ? regionById(m_regionPath.constLast()) : nullptr;
+}
+
+const MapDownloads::Region *MapDownloads::regionById(const QString &id) const
+{
+    for (const auto &region : m_regions)
+        if (region.id == id)
+            return &region;
+    return nullptr;
+}
 
 void MapDownloads::setRegions(const QList<Region> &regions)
 {
@@ -413,10 +416,7 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
             && (QFileInfo::exists(localPath(entry))
                 || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
             rememberInstalledSource(entry);
-    while (!m_regionPath.isEmpty()
-           && std::none_of(m_regions.cbegin(), m_regions.cend(), [this](const Region &region) {
-               return region.id == m_regionPath.constLast();
-           }))
+    while (!m_regionPath.isEmpty() && !regionById(m_regionPath.constLast()))
         m_regionPath.removeLast();
     checkInstalledMaps();
     emit regionChanged();
@@ -860,35 +860,12 @@ QVariantMap MapDownloads::neededTravelMaps(const QVariantList &articles) const
             ++unresolved;
             continue;
         }
-        const auto location = locationValue.toPointF();
-        if (!qIsFinite(location.x()) || !qIsFinite(location.y()) || qAbs(location.x()) > 180
-            || qAbs(location.y()) > 85.05112878) {
+        const auto names = downloadNamesAt(locationValue.toPointF());
+        if (names.isEmpty()) {
             ++unresolved;
             continue;
         }
-        const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
-        QSet<QString> names;
-        for (const auto &region : m_regions) {
-            for (const auto &boundary : region.boundaries) {
-                if (!QPolygon(boundary).containsPoint(QPoint(point.x, point.y), Qt::OddEvenFill))
-                    continue;
-                auto id = region.id;
-                QSet<QString> visited;
-                while (!id.isEmpty() && !visited.contains(id)) {
-                    visited.insert(id);
-                    const auto it = std::find_if(m_regions.cbegin(), m_regions.cend(), [&id](const Region &r) {
-                        return r.id == id;
-                    });
-                    if (it == m_regions.cend())
-                        break;
-                    if (!it->downloadName.isEmpty())
-                        names.insert(it->downloadName.toCaseFolded());
-                    id = it->parent;
-                }
-                break;
-            }
-        }
-        bool incomplete = names.isEmpty();
+        bool incomplete = false;
         for (const auto type : {MapCatalog::Type::Standard, MapCatalog::Type::Wikipedia}) {
             const MapCatalog::Entry *best = nullptr;
             for (const auto &entry : m_entries) {
@@ -921,35 +898,39 @@ QVariantMap MapDownloads::neededTravelMaps(const QVariantList &articles) const
             {QStringLiteral("unresolved"), unresolved}, {QStringLiteral("items"), needed}};
 }
 
+QSet<QString> MapDownloads::downloadNamesAt(const QPointF &location) const
+{
+    if (!qIsFinite(location.x()) || !qIsFinite(location.y()) || qAbs(location.x()) > 180
+        || qAbs(location.y()) > 85.05112878)
+        return {};
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
+    QSet<QString> names;
+    for (const auto &region : m_regions) {
+        for (const auto &boundary : region.boundaries) {
+            if (!QPolygon(boundary).containsPoint(QPoint(point.x, point.y), Qt::OddEvenFill))
+                continue;
+            auto id = region.id;
+            QSet<QString> visited;
+            while (!id.isEmpty() && !visited.contains(id)) {
+                visited.insert(id);
+                const auto *match = regionById(id);
+                if (!match)
+                    break;
+                if (!match->downloadName.isEmpty())
+                    names.insert(match->downloadName.toCaseFolded());
+                id = match->parent;
+            }
+            break;
+        }
+    }
+    return names;
+}
+
 void MapDownloads::selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type)
 {
     m_rememberBrowsePath = false;
-    m_wikipediaRegions.clear();
+    m_wikipediaRegions = downloadNamesAt(location);
     m_wikipediaSearch = search.simplified();
-    if (qIsFinite(location.x()) && qIsFinite(location.y()) && qAbs(location.x()) <= 180
-        && qAbs(location.y()) <= 85.05112878) {
-        const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
-        for (const auto &region : m_regions) {
-            for (const auto &boundary : region.boundaries) {
-                if (QPolygon(boundary).containsPoint(QPoint(point.x, point.y), Qt::OddEvenFill)) {
-                    auto id = region.id;
-                    QSet<QString> visited;
-                    while (!id.isEmpty() && !visited.contains(id)) {
-                        visited.insert(id);
-                        const auto it = std::find_if(m_regions.cbegin(), m_regions.cend(), [&id](const Region &r) {
-                            return r.id == id;
-                        });
-                        if (it == m_regions.cend())
-                            break;
-                        if (!it->downloadName.isEmpty())
-                            m_wikipediaRegions.append(it->downloadName.toCaseFolded());
-                        id = it->parent;
-                    }
-                    break;
-                }
-            }
-        }
-    }
     setView(AllMaps);
     setFilter({});
     setCatalogType(int(type));
@@ -1004,10 +985,8 @@ QVariantMap MapDownloads::weatherRegionAt(const QPointF &location) const
         QSet<QString> visited;
         while (!parent.isEmpty() && parent != selected->id && !visited.contains(parent)) {
             visited.insert(parent);
-            const auto ancestor = std::find_if(m_regions.cbegin(), m_regions.cend(), [&parent](const Region &r) {
-                return r.id == parent;
-            });
-            parent = ancestor == m_regions.cend() ? QString() : ancestor->parent;
+            const auto *ancestor = regionById(parent);
+            parent = ancestor ? ancestor->parent : QString();
         }
         if (parent != selected->id)
             continue;

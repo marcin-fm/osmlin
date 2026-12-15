@@ -365,7 +365,8 @@ void MapDownloadsTest::navigatesCatalogRegions()
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
     const QList<MapDownloads::Region> regions{
         {QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
-        {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe")},
+        {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe"), {},
+         QStringLiteral("France region description")},
         {QStringLiteral("brittany"), QStringLiteral("france"), QStringLiteral("Brittany"), QStringLiteral("Brittany_france_europe")},
     };
     downloads.setRegions(regions);
@@ -379,6 +380,16 @@ void MapDownloadsTest::navigatesCatalogRegions()
     downloads.enterRegion(QStringLiteral("france"));
     QCOMPARE(downloads.rowCount(), 2);
     QCOMPARE(downloads.regionTitle(), QStringLiteral("France"));
+    QCOMPARE(downloads.regionDescription(), QStringLiteral("France region description"));
+    QVERIFY(downloads.canGoBack());
+    downloads.setCatalogType(static_cast<int>(MapCatalog::Type::Font));
+    QCOMPARE(downloads.regionTitle(), QString());
+    QCOMPARE(downloads.regionDescription(), QString());
+    QVERIFY(!downloads.canGoBack());
+    downloads.setCatalogType(static_cast<int>(MapCatalog::Type::Standard));
+    QCOMPARE(downloads.regionTitle(), QStringLiteral("France"));
+    QCOMPARE(downloads.regionDescription(), QStringLiteral("France region description"));
+    QVERIFY(downloads.canGoBack());
     downloads.setFilter(QStringLiteral("Brittany"));
     QCOMPARE(downloads.rowCount(), 1);
     QVERIFY(!downloads.data(downloads.index(0), role("isRegion")).toBool());

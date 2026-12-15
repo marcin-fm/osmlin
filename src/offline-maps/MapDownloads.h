@@ -209,6 +209,9 @@ private:
     bool isStandardBrowse() const;
     void saveBrowsePath();
     void restoreSavedBrowsePath();
+    const Region *currentRegion() const;
+    const Region *regionById(const QString &id) const;
+    QSet<QString> downloadNamesAt(const QPointF &location) const;
     QList<Row> regionRows(const QString &current) const;
     void selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type);
     void checkInstalledMaps();
@@ -285,7 +288,7 @@ private:
     QSet<QString> m_updates;
     MapCatalog::Entry m_installing;
     QString m_filter;
-    QStringList m_wikipediaRegions;
+    QSet<QString> m_wikipediaRegions;
     QString m_wikipediaSearch;
     bool m_wikipediaSelection = false;
     MapCatalog::Type m_selectionType = MapCatalog::Type::Wikipedia;
