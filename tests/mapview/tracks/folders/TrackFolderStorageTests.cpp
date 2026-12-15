@@ -288,10 +288,19 @@ void MapViewTest::managesPhysicalTrackFolders()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Blocked")));
     QVERIFY(QFile::rename(settings, settings + QStringLiteral(".saved")));
     QVERIFY(QDir().mkdir(settings));
-    QVERIFY(!tracks.removeFolder(QStringLiteral("Blocked")));
-    QVERIFY(!tracks.error().isEmpty());
-    QVERIFY(!root.exists(QStringLiteral("Blocked")));
-    QCOMPARE(tracks.rowForFile(QStringLiteral("Blocked/River.gpx")), -1);
+    {
+        QSignalSpy failedRemoved(&tracks, &Tracks::trackRemoved);
+        QSignalSpy failedVisibility(&tracks, &Tracks::visibilityChanged);
+        QSignalSpy failedFolders(&tracks, &Tracks::foldersChanged);
+        QVERIFY(!tracks.removeFolder(QStringLiteral("Blocked")));
+        QVERIFY(!tracks.error().isEmpty());
+        QCOMPARE(failedRemoved.size(), 1);
+        QCOMPARE(failedRemoved.first().first().toString(), QStringLiteral("Blocked/River.gpx"));
+        QCOMPARE(failedVisibility.size(), 1);
+        QCOMPARE(failedFolders.size(), 1);
+        QVERIFY(!root.exists(QStringLiteral("Blocked")));
+        QCOMPARE(tracks.rowForFile(QStringLiteral("Blocked/River.gpx")), -1);
+    }
     QVERIFY(QDir().rmdir(settings));
     QVERIFY(QFile::rename(settings + QStringLiteral(".saved"), settings));
 }
