@@ -3056,10 +3056,15 @@ Kirigami.ApplicationWindow {
         }
 
         readonly property bool coordinateWidgetsVisible: coordinateWidgets.visible && coordinateWidgets.height > 0
+        // Carry the last visible bottom through the sibling panels. Unlike the
+        // coordinate panel, a visible zero-height panel still contributes its margin.
+        readonly property real rightHudStart: coordinateWidgetsVisible
+            ? coordinateWidgets.y + coordinateWidgets.height : 0
 
         MarkerWidgetPanel {
             id: markerWidgets
-            anchors.top: page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
+            y: page.rightHudStart + anchors.topMargin
+            readonly property real stackBottom: visible ? y + height : page.rightHudStart
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
             mapView: map
@@ -3074,7 +3079,8 @@ Kirigami.ApplicationWindow {
 
         SolarWidgetPanel {
             id: solarWidgets
-            anchors.top: markerWidgets.visible ? markerWidgets.bottom : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
+            y: markerWidgets.stackBottom + anchors.topMargin
+            readonly property real stackBottom: visible ? y + height : markerWidgets.stackBottom
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
             profiles: root.profiles
@@ -3112,9 +3118,8 @@ Kirigami.ApplicationWindow {
         PlacedDeviceWidgets {
             id: deviceWidgets
             placement: "right"
-            anchors.top: solarWidgets.visible ? solarWidgets.bottom
-                : markerWidgets.visible ? markerWidgets.bottom
-                : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
+            y: solarWidgets.stackBottom + anchors.topMargin
+            readonly property real stackBottom: visible ? y + height : solarWidgets.stackBottom
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
         }
@@ -3145,9 +3150,8 @@ Kirigami.ApplicationWindow {
 
         ColumnLayout {
             id: vehicleWidgets
-            anchors.top: deviceWidgets.visible ? deviceWidgets.bottom : solarWidgets.visible ? solarWidgets.bottom
-                : markerWidgets.visible ? markerWidgets.bottom
-                : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
+            y: deviceWidgets.stackBottom + anchors.topMargin
+            readonly property real stackBottom: visible ? y + height : deviceWidgets.stackBottom
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
             visible: root.vehicleMetricsActive && map.mapAvailable && map.error.length === 0
@@ -3176,11 +3180,7 @@ Kirigami.ApplicationWindow {
             location: root.location
             markers: root.markers
             placePanelVisible: placePanel.visible
-            anchors.top: vehicleWidgets.visible ? vehicleWidgets.bottom
-                : deviceWidgets.visible ? deviceWidgets.bottom
-                : solarWidgets.visible ? solarWidgets.bottom
-                : markerWidgets.visible ? markerWidgets.bottom
-                : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
+            y: vehicleWidgets.stackBottom + anchors.topMargin
             anchors.right: parent.right
         }
 

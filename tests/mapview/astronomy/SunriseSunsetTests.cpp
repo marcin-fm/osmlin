@@ -291,6 +291,32 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
     waitForLayers(window);
     QTRY_VERIFY(value().startsWith(QStringLiteral("Sunset · ")) && value().endsWith(QStringLiteral(" h")));
+
+    // The device panel follows solar, and must move up and back when that
+    // intermediate panel is disabled and re-enabled.
+    const auto deviceName = QStringLiteral("mapWidget-plain_time");
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("plain_time"), QStringLiteral("right")));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("plain_time"), true));
+    const auto deviceY = [&] {
+        const auto *clock = item(deviceName);
+        return clock && clock->isVisible() ? clock->mapToScene(QPointF()).y() : qQNaN();
+    };
+    const auto belowSolar = [&] {
+        const auto *solar = item(QStringLiteral("mapWidget-") + id);
+        return solar && solar->isVisible() && solar->height() > 0
+            && deviceY() >= solar->mapToScene(QPointF(0, solar->height())).y();
+    };
+    QTRY_VERIFY(belowSolar());
+    const qreal withSolar = deviceY();
+    QVERIFY(profiles.setWidgetVisible(id, false));
+    QTRY_VERIFY(value().isEmpty());
+    QTRY_VERIFY(deviceY() < withSolar);
+    QVERIFY(profiles.setWidgetVisible(id, true));
+    QTRY_VERIFY(!value().isEmpty());
+    QTRY_COMPARE(deviceY(), withSolar);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("plain_time"), false));
+    QTRY_VERIFY(!item(deviceName) || !item(deviceName)->isVisible());
+
     tap(QStringLiteral("mapWidget-") + id);
     QTRY_VERIFY(value().startsWith(QStringLiteral("Sunset · ")) && !value().endsWith(QStringLiteral(" h")));
     saveScreenshot(window, QStringLiteral("phone-solar-widget.png"));
