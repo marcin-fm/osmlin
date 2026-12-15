@@ -75,6 +75,28 @@ QStringList localResources(const QDir &directory)
                                QDir::Files | QDir::Readable, QDir::Name);
 }
 
+enum LocalGroup { UnknownGroup = -1, StandardGroup, RoadsGroup, TerrainGroup, NauticalGroup,
+                  TravelGroup, StarsGroup, FontsGroup, OnlineGroup, TracksGroup, WeatherGroup, VoicesGroup };
+
+LocalGroup localGroup(MapCatalog::Type type)
+{
+    switch (type) {
+    case MapCatalog::Type::Standard: return StandardGroup;
+    case MapCatalog::Type::Roads: return RoadsGroup;
+    case MapCatalog::Type::Contours: case MapCatalog::Type::Hillshade:
+    case MapCatalog::Type::Slope: case MapCatalog::Type::GeoTiff: return TerrainGroup;
+    case MapCatalog::Type::Depth: case MapCatalog::Type::DepthContour: return NauticalGroup;
+    case MapCatalog::Type::Wikipedia: case MapCatalog::Type::Travel: return TravelGroup;
+    case MapCatalog::Type::StarMap: return StarsGroup;
+    case MapCatalog::Type::Font: return FontsGroup;
+    case MapCatalog::Type::Sqlite: return OnlineGroup;
+    case MapCatalog::Type::Gpx: return TracksGroup;
+    case MapCatalog::Type::Weather: return WeatherGroup;
+    case MapCatalog::Type::Voice: return VoicesGroup;
+    }
+    return UnknownGroup;
+}
+
 QString liveSettingsKey(const QString &baseMap)
 {
     const auto region = MapCatalog::liveRegion(baseMap).toCaseFolded();
@@ -310,23 +332,19 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
     }
     case LocalGroup: {
         QString group;
-        switch (entry.type) {
-        case MapCatalog::Type::Standard: group = tr("Standard maps"); break;
-        case MapCatalog::Type::Roads: group = tr("Roads only"); break;
-        case MapCatalog::Type::Contours: group = tr("Terrain"); break;
-        case MapCatalog::Type::Depth: group = tr("Nautical maps"); break;
-        case MapCatalog::Type::DepthContour: group = tr("Nautical maps"); break;
-        case MapCatalog::Type::Wikipedia:
-        case MapCatalog::Type::Travel: group = tr("Wikipedia and travel maps"); break;
-        case MapCatalog::Type::StarMap: group = tr("Star maps"); break;
-        case MapCatalog::Type::Font: group = tr("Fonts"); break;
-        case MapCatalog::Type::Hillshade:
-        case MapCatalog::Type::Slope:
-        case MapCatalog::Type::GeoTiff: group = tr("Terrain"); break;
-        case MapCatalog::Type::Sqlite: group = tr("Online maps"); break;
-        case MapCatalog::Type::Gpx: group = tr("GPX tracks"); break;
-        case MapCatalog::Type::Weather: group = tr("Weather forecasts"); break;
-        case MapCatalog::Type::Voice: group = tr("Recorded voices"); break;
+        switch (localGroup(entry.type)) {
+        case StandardGroup: group = tr("Standard maps"); break;
+        case RoadsGroup: group = tr("Roads only"); break;
+        case TerrainGroup: group = tr("Terrain"); break;
+        case NauticalGroup: group = tr("Nautical maps"); break;
+        case TravelGroup: group = tr("Wikipedia and travel maps"); break;
+        case StarsGroup: group = tr("Star maps"); break;
+        case FontsGroup: group = tr("Fonts"); break;
+        case OnlineGroup: group = tr("Online maps"); break;
+        case TracksGroup: group = tr("GPX tracks"); break;
+        case WeatherGroup: group = tr("Weather forecasts"); break;
+        case VoicesGroup: group = tr("Recorded voices"); break;
+        case UnknownGroup: break;
         }
         return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
     }
@@ -1195,27 +1213,6 @@ void MapDownloads::updateRows()
             appendTracks(QDir(directory.filePath(backupFolder)), true);
     }
     if (m_view == LocalMaps) {
-        const auto groupOrder = [](MapCatalog::Type type) {
-            switch (type) {
-            case MapCatalog::Type::Standard: return 0;
-            case MapCatalog::Type::Roads: return 1;
-            case MapCatalog::Type::Contours: return 2;
-            case MapCatalog::Type::Depth: return 3;
-            case MapCatalog::Type::DepthContour: return 3;
-            case MapCatalog::Type::Wikipedia:
-            case MapCatalog::Type::Travel: return 4;
-            case MapCatalog::Type::StarMap: return 5;
-            case MapCatalog::Type::Font: return 6;
-            case MapCatalog::Type::Hillshade:
-            case MapCatalog::Type::Slope:
-            case MapCatalog::Type::GeoTiff: return 2;
-            case MapCatalog::Type::Sqlite: return 7;
-            case MapCatalog::Type::Gpx: return 8;
-            case MapCatalog::Type::Weather: return 9;
-            case MapCatalog::Type::Voice: return 10;
-            }
-            return 5;
-        };
         for (auto &row : m_rows) {
             const auto path = row.backedUp ? QDir(m_directory).filePath(backupFolder + u'/' + row.entry.fileName)
                                            : localPath(row.entry);
@@ -1225,7 +1222,9 @@ void MapDownloads::updateRows()
         std::stable_sort(m_rows.begin(), m_rows.end(), [&](const Row &a, const Row &b) {
             if (a.backedUp != b.backedUp)
                 return !a.backedUp;
-            const auto left = groupOrder(a.entry.type), right = groupOrder(b.entry.type);
+            auto left = localGroup(a.entry.type), right = localGroup(b.entry.type);
+            if (left == UnknownGroup) left = StarsGroup;
+            if (right == UnknownGroup) right = StarsGroup;
             if (left != right)
                 return left < right;
             if (m_localSort == LargestFirst && a.localSize != b.localSize)
