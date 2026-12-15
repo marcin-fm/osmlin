@@ -647,12 +647,14 @@ private:
 
     template <typename Icon>
     static void addCenteredPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
-                               int id, const OsmAnd::PointI &position, int order, const Icon &icon)
+                               int id, const OsmAnd::PointI &position, int order, const Icon &icon,
+                               bool updateAfterCreated = false)
     {
         OsmAnd::MapMarkerBuilder()
             .setMarkerId(id)
             .setPosition(position)
             .setBaseOrder(order)
+            .setUpdateAfterCreated(updateAfterCreated)
             .setPinIcon(icon)
             .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
             .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
@@ -688,11 +690,9 @@ private:
 
         m_mediaPins = std::make_shared<OsmAnd::MapMarkersCollection>();
         const auto icon = placePin(m_scale, QColor(QStringLiteral("#6643a5")));
-        int markerId = 0;
-        for (const auto &note : std::as_const(m_mediaItems)) {
-            addCenteredPin(m_mediaPins, markerId++,
-                OsmAnd::Utilities::convertLatLonTo31({note.location.y(), note.location.x()}), -191000, icon);
-        }
+        for (int id = 0; id < m_mediaItems.size(); ++id)
+            addCenteredPin(m_mediaPins, id,
+                OsmAnd::Utilities::convertLatLonTo31(pinLocation(m_mediaItems.at(id))), -191000, icon, true);
         m_renderer->addSymbolsProvider(m_mediaPins, true);
     }
 

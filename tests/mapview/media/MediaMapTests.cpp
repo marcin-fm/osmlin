@@ -9,8 +9,10 @@
 #include "media/MediaNotes.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QDeadlineTimer>
 #include <QFileInfo>
+#include <QLineF>
 #include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QSettings>
@@ -24,9 +26,9 @@ using namespace MapViewTestSupport;
 using namespace MediaTestSupport;
 
 namespace {
-bool showsMediaPin(QQuickWindow *window)
+bool showsMediaPin(const QImage &image)
 {
-    const auto frame = mapImage(window).convertToFormat(QImage::Format_RGB32);
+    const auto frame = image.convertToFormat(QImage::Format_RGB32);
     int pixels = 0;
     for (int y = 0; y < frame.height(); ++y) {
         const auto *line = reinterpret_cast<const QRgb *>(frame.constScanLine(y));
@@ -379,19 +381,43 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QVERIFY(tap("mediaNoteLocation"));
     waitForLayers(window);
     map->clearSelectedPlace();
-    // Grabbing a frame synchronously competes with the map's symbol updates.
-    // Let the renderer process updates between captures.
-    const QDeadlineTimer pinDeadline(10000);
-    bool pinVisible = showsMediaPin(window);
-    while (!pinVisible && !pinDeadline.hasExpired()) {
-        QTest::qWait(100);
-        pinVisible = showsMediaPin(window);
-    }
+    QCOMPARE(notes.pins().size(), 1);
+    QCOMPARE(notes.pins().first().id, fileName);
+    const auto pinLocation = notes.pins().first().location;
+    QVERIFY(QLineF(pinLocation, QPointF(24.159547, 56.92607)).length() < 0.001);
+    QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), pinLocation).length() < 0.0001, 10000);
+    // Allow symbol updates between fresh captures; detail and pin must be in the same frame.
+    const auto waitForPin = [window](bool visible, int consecutive) {
+        const QDeadlineTimer deadline(10000);
+        int matching = 0;
+        while (!deadline.hasExpired()) {
+            QTest::qWait(100);
+            const auto frame = mapImage(window);
+            if (hasMapDetail(frame) && showsMediaPin(frame) == visible) {
+                if (++matching >= consecutive)
+                    return true;
+            } else {
+                matching = 0;
+            }
+        }
+        return false;
+    };
+    const bool pinVisible = waitForPin(true, 1);
     if (!pinVisible)
         saveScreenshot(window, QStringLiteral("phone-media-note-pin-missing.png"));
     QVERIFY(pinVisible);
     QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 10000);
     saveScreenshot(window, QStringLiteral("phone-media-note-pin.png"));
+    notes.setShowOnMap(false);
+    QVERIFY(!notes.showOnMap());
+    QVERIFY(notes.pins().isEmpty());
+    QVERIFY(waitForPin(false, 2));
+    notes.setShowOnMap(true);
+    QVERIFY(notes.showOnMap());
+    QCOMPARE(notes.pins().size(), 1);
+    QCOMPARE(notes.pins().first().id, fileName);
+    QCOMPARE(notes.pins().first().location, pinLocation);
+    QVERIFY(waitForPin(true, 1));
     QSignalSpy selection(map, &MapView::mediaNoteSelected);
     QVERIFY(tapMediaControl(window, touch, map));
     QTRY_COMPARE(selection.size(), 1);
