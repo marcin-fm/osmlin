@@ -1,0 +1,192 @@
+#include "MapViewTest.h"
+#include "mapview/MainWindow.h"
+#include "mapview/TestSupport.h"
+#include "mapview/desktop/DesktopDrawer.h"
+#include "backup/CloudBackup.h"
+#include "backup/PlaceBackup.h"
+#include "places/Favorites.h"
+#include "settings/ApplicationProfiles.h"
+#include "storage/StorageLocation.h"
+#include "tracks/Tracks.h"
+
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::opensSettingsLanding_data()
+{
+    QTest::addColumn<bool>("compact");
+    QTest::newRow("phone") << true;
+    QTest::newRow("desktop") << false;
+}
+
+void MapViewTest::opensSettingsLanding()
+{
+    QFETCH(bool, compact);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setActive(QStringLiteral("bicycle"));
+    StorageLocation storage(settings, directory.filePath("data"));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup localBackup(favorites, tracks);
+    CloudBackup cloud(settings, QUrl(QStringLiteral("http://127.0.0.1:1/")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), compact ? 390 : 1280},
+                                           {QStringLiteral("height"), compact ? 720 : 800},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&localBackup)},
+                                           {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QCOMPARE(drawer->property("isMenu").toBool(), !compact);
+    auto *touch = QTest::createTouchDevice();
+    const auto layersReady = [window] {
+        waitForLayers(window);
+        return !QTest::currentTestFailed();
+    };
+    const auto activate = [&](const QQuickItem *control) {
+        if (!control || !control->isVisible() || !control->isEnabled()
+            || control->width() <= 0 || control->height() <= 0
+            || control->window() != window)
+            return false;
+        const auto point = sceneCenter(control);
+        if (compact) {
+            QTest::touchEvent(window, touch).press(0, point, window);
+            QTest::touchEvent(window, touch).release(0, point, window);
+        } else {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        }
+        return true;
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("settingsAction"));
+    QVERIFY(action);
+    if (compact) {
+        auto *menu = item("compactMapMenu");
+        QVERIFY(menu && menu->isVisible());
+        QVERIFY(activate(menu));
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        auto *row = item("compactDrawerAction-settingsAction");
+        auto *lastRow = item("compactDrawerAction-helpAction");
+        QVERIFY(row);
+        QVERIFY(lastRow);
+        auto *settingsIcon = item("compactDrawerAction-settingsAction-icon");
+        QVERIFY(settingsIcon);
+        QTRY_VERIFY(settingsIcon->property("valid").toBool());
+        auto *scroll = row->parentItem();
+        while (scroll && !scroll->property("contentY").isValid())
+            scroll = scroll->parentItem();
+        QVERIFY(scroll);
+        const auto initialY = scroll->property("contentY").toReal();
+        const QPoint start(115, window->height() - 112);
+        const QPoint end(115, 145);
+        saveScreenshot(window, QStringLiteral("settings-drawer-initial.png"));
+        for (int i = 0; i < 5 && !scroll->property("atYEnd").toBool(); ++i) {
+            QTest::touchEvent(window, touch).press(0, start, window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).move(0, end, window);
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTRY_VERIFY(!scroll->property("moving").toBool());
+        }
+        QVERIFY(scroll->property("atYEnd").toBool());
+        QVERIFY(scroll->property("contentY").toReal() > initialY);
+        QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(row))));
+        QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(lastRow))));
+        saveScreenshot(window, QStringLiteral("settings-drawer-scrolled.png"));
+        QVERIFY(activate(row));
+    } else {
+        QQuickItem *menuHandle = nullptr;
+        QTRY_VERIFY((menuHandle = desktopDrawerHandle(window, drawer)));
+        QVERIFY(activate(menuHandle));
+        auto *toolbarMenu = menuHandle->property("menu").value<QObject *>();
+        QVERIFY(toolbarMenu);
+        QTRY_VERIFY(toolbarMenu->property("opened").toBool());
+        QQuickItem *settingsItem = nullptr;
+        QTRY_VERIFY((settingsItem = desktopDrawerAction(window, action)));
+        saveScreenshot(window, QStringLiteral("settings-desktop-menu.png"));
+        QVERIFY(activate(settingsItem));
+    }
+
+    QTRY_VERIFY(item("settingsLandingPage") && item("settingsLandingPage")->isVisible());
+    QVERIFY(layersReady());
+    saveScreenshot(window, compact ? QStringLiteral("settings-landing-phone.png")
+                                   : QStringLiteral("settings-landing-desktop.png"));
+    auto *selectedProfile = item("settingsSelectedProfile");
+    QVERIFY(selectedProfile && item("settingsManageProfiles") && item("settingsGlobal")
+            && item("settingsLocalBackup") && item("settingsCloud"));
+    QCOMPARE(selectedProfile->property("text").toString(), QStringLiteral("Cycling"));
+    QVERIFY(activate(selectedProfile));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QVERIFY(layersReady());
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    QVERIFY(layersReady());
+    QVERIFY(activate(item("settingsManageProfiles")));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QVERIFY(layersReady());
+    auto *profile = item("enableProfile-car");
+    QVERIFY(profile);
+    QTRY_VERIFY(sceneCenter(profile).y() > 0 && sceneCenter(profile).y() < window->height());
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    QVERIFY(layersReady());
+
+    QVERIFY(activate(item("settingsCloud")));
+    QTRY_VERIFY(item("cloudBackupPage") && item("cloudBackupPage")->isVisible());
+    QVERIFY(layersReady());
+    QVERIFY(QMetaObject::invokeMethod(item("cloudBackupPage"), "closeRequested"));
+    QVERIFY(layersReady());
+
+    QVERIFY(activate(item("settingsGlobal")));
+    QTRY_VERIFY(item("globalPreferencesPage") && item("globalPreferencesPage")->isVisible());
+    QVERIFY(layersReady());
+    saveScreenshot(window, compact ? QStringLiteral("settings-global-phone.png")
+                                   : QStringLiteral("settings-global-desktop.png"));
+    auto *remember = item("globalSettingsRememberProfile");
+    auto *startup = item("globalSettingsStartupProfile");
+    QVERIFY(remember && startup && item("globalSettingsStorage")
+            && item("globalSettingsLanguage"));
+    profiles.setStartup(QStringLiteral("bicycle"));
+    QTRY_COMPARE(startup->property("currentValue").toString(), QStringLiteral("bicycle"));
+    const bool remembered = profiles.rememberLast();
+    QTRY_COMPARE(startup->isEnabled(), !remembered);
+    QVERIFY(activate(remember));
+    QTRY_COMPARE(profiles.rememberLast(), !remembered);
+    QTRY_COMPARE(startup->isEnabled(), remembered);
+    QVERIFY(activate(remember));
+    QTRY_COMPARE(profiles.rememberLast(), remembered);
+    QTRY_COMPARE(startup->isEnabled(), !remembered);
+    QVERIFY(activate(item("globalSettingsLanguage")));
+    auto *language = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(language);
+    QTRY_VERIFY(language->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(language, "close"));
+    QTRY_VERIFY(!language->property("visible").toBool());
+    QVERIFY(activate(item("globalSettingsStorage")));
+    QTRY_VERIFY(item("storageLocationPage") && item("storageLocationPage")->isVisible());
+    QVERIFY(layersReady());
+    QVERIFY(QMetaObject::invokeMethod(item("storageLocationPage"), "closeRequested"));
+    QVERIFY(layersReady());
+    QVERIFY(QMetaObject::invokeMethod(item("globalPreferencesPage"), "closeRequested"));
+    QVERIFY(layersReady());
+
+    QVERIFY(activate(item("settingsLocalBackup")));
+    auto *backup = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
+    QVERIFY(backup);
+    QTRY_VERIFY(backup->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(backup, "close"));
+    QTRY_VERIFY(!backup->property("visible").toBool());
+}
