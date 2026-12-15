@@ -271,6 +271,9 @@ private slots:
     void retainsTrack3dLinePositionWithTouch();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
+    void relocatesTrackFolders();
+    void rollsBackTrackFolderRelocation();
+    void publishesTrackFolderWhenRollbackFails();
     void importsKmlAndKmzTracks();
     void importsTrackColoring_data();
     void importsTrackColoring();

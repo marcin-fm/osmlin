@@ -18,6 +18,118 @@
 
 using MapViewTestSupport::waypointGroupGpx;
 
+namespace {
+struct RelocationNotifications {
+    QStringList events;
+    QMap<QString, QString> paths;
+    QObject context;
+
+    explicit RelocationNotifications(Tracks &tracks)
+    {
+        QObject::connect(&tracks, &Tracks::tracksRelocated, &context, [this](const QMap<QString, QString> &mapping) {
+            events.append("relocated");
+            paths = mapping;
+        });
+        QObject::connect(&tracks, &Tracks::dataChanged, &context, [this] { events.append("data"); });
+        QObject::connect(&tracks, &Tracks::foldersChanged, &context, [this] { events.append("folders"); });
+        QObject::connect(&tracks, &Tracks::sortModeChanged, &context, [this] { events.append("sort"); });
+    }
+};
+}
+
+void MapViewTest::relocatesTrackFolders()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    const auto source = directory.filePath("River.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder("Trips", "Spring"));
+    QVERIFY(tracks.createFolder({}, "Trips extra"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips/Spring"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips extra"));
+    QVERIFY(tracks.setFolderSortMode("Trips", Tracks::NameDescending));
+    QVERIFY(tracks.setFolderSortMode("Trips/Spring", Tracks::DurationAscending));
+    QVERIFY(tracks.setFolderSortMode("Trips extra", Tracks::DurationAscending));
+    RelocationNotifications notifications(tracks);
+    QVERIFY(tracks.renameFolder("Trips", " Trips "));
+    QVERIFY(notifications.events.isEmpty());
+    QVERIFY(tracks.renameFolder("Trips", "Journeys"));
+    QCOMPARE(notifications.events, (QStringList{"relocated", "data", "folders", "sort"}));
+    QCOMPARE(notifications.paths, (QMap<QString, QString>{{"Trips/Spring/River.gpx", "Journeys/Spring/River.gpx"}}));
+    QVERIFY(root.exists("Journeys/Spring/River.gpx"));
+    QVERIFY(!root.exists("Trips"));
+    QVERIFY(tracks.rowForFile("Journeys/Spring/River.gpx") >= 0);
+    QVERIFY(tracks.rowForFile("Trips extra/River.gpx") >= 0);
+    QCOMPARE(tracks.folderSortMode("Journeys"), Tracks::NameDescending);
+    QCOMPARE(tracks.folderSortMode("Journeys/Spring"), Tracks::DurationAscending);
+    QCOMPARE(tracks.folderSortMode("Trips extra"), Tracks::DurationAscending);
+    Tracks reopened(root.path());
+    QCOMPARE(reopened.rowCount(), 2);
+    QCOMPARE(reopened.folderSortMode("Journeys"), Tracks::NameDescending);
+    QCOMPARE(reopened.folderSortMode("Journeys/Spring"), Tracks::DurationAscending);
+    QCOMPARE(reopened.folderSortMode("Trips extra"), Tracks::DurationAscending);
+}
+
+void MapViewTest::rollsBackTrackFolderRelocation()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    const auto source = directory.filePath("River.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Old"));
+    QVERIFY(tracks.createFolder("Old", "Nested"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Old/Nested"));
+    QVERIFY(tracks.setFolderSortMode("Old/Nested", Tracks::DurationAscending));
+    const auto settings = root.filePath("selection.ini");
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    RelocationNotifications notifications(tracks);
+    QVERIFY(!tracks.renameFolder("Old", "New"));
+    QVERIFY(!tracks.error().isEmpty());
+    QVERIFY(notifications.events.isEmpty());
+    QVERIFY(root.exists("Old/Nested/River.gpx"));
+    QVERIFY(!root.exists("New"));
+    QVERIFY(tracks.rowForFile("Old/Nested/River.gpx") >= 0);
+    QCOMPARE(tracks.folderSortMode("Old/Nested"), Tracks::DurationAscending);
+    QVERIFY(tracks.folders().contains("Old/Nested"));
+}
+
+void MapViewTest::publishesTrackFolderWhenRollbackFails()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    const auto source = directory.filePath("River.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Old"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Old"));
+    QVERIFY(tracks.setFolderSortMode("Old", Tracks::NameDescending));
+    const auto settings = root.filePath("selection.ini");
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    bool blockedRollback = false;
+    RelocationNotifications notifications(tracks);
+    QObject::connect(&tracks, &Tracks::errorChanged, &notifications.context, [&] {
+        if (!tracks.error().isEmpty())
+            blockedRollback = QDir().mkdir(root.filePath("Old"));
+    });
+    QVERIFY(!tracks.renameFolder("Old", "New"));
+    QVERIFY(blockedRollback);
+    QVERIFY(!tracks.error().isEmpty());
+    QVERIFY(root.exists("New/River.gpx"));
+    QVERIFY(tracks.rowForFile("New/River.gpx") >= 0);
+    QVERIFY(tracks.folders().contains("New"));
+    QCOMPARE(tracks.folderSortMode("New"), Tracks::NameDescending);
+    QCOMPARE(notifications.paths, (QMap<QString, QString>{{"Old/River.gpx", "New/River.gpx"}}));
+    QCOMPARE(notifications.events, (QStringList{"relocated", "data", "folders", "sort"}));
+}
+
 void MapViewTest::managesPhysicalTrackFolders()
 {
     using namespace MapDownloadFixtures;
