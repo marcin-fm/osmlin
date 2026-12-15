@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "MapComboTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/TerrainGeoTiffFixture.h"
@@ -214,12 +215,9 @@ bool hasNightMapColors(const QImage &image)
 void MapViewTest::describesDesktopMapModesWithTouch()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 1000}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1000}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->setPalette(MapView::Day);
@@ -415,12 +413,10 @@ void MapViewTest::showsCoordinateGridWithTouch()
     const QColor night(226, 31, 170);
     {
         QQmlApplicationEngine engine;
-        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                     {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                               {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                      MainWindowReady::Exposed);
+        QVERIFY(window);
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
         MapSession session(*map, settings, &profiles);
@@ -601,18 +597,13 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     BundledPlugins plugins(settings, &profiles);
     profiles.setActive(QStringLiteral("car"));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({
+    auto *window = loadMainWindow(engine, {
         {QStringLiteral("width"), 390},
         {QStringLiteral("height"), 720},
         {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
         {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}
-    });
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
-        window->showMaximized();
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    }, MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);
@@ -814,11 +805,9 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     </renderingStyle>)"));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->setMapStyleDirectory(directory.filePath(QStringLiteral("rendering")));
@@ -929,11 +918,8 @@ void MapViewTest::rendersOfflineContourLines()
         QSKIP("Set OSMLIN_TEST_MONACO and OSMLIN_TEST_CONTOURS to the regional standard and contour OBF files.");
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->setContourZoom(0);
@@ -1056,12 +1042,9 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
         timingFiles.append(file);
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);
