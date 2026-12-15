@@ -1,4 +1,5 @@
 #include "mapview/astronomy/AstronomyTest.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
@@ -176,12 +177,10 @@ void AstronomyTest::configuresDesktopSolarWidgetMode()
     QSettings settings(directory.filePath(QStringLiteral("solar.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 1024}, {QStringLiteral("height"), 800},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 1024}, {QStringLiteral("height"), 800},
+                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
@@ -230,12 +229,11 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
     QVERIFY(!profiles.setSolarWidgetEvent(QStringLiteral("unknown")));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+        MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);

@@ -3,6 +3,7 @@
 #include "astronomy/Astronomy.h"
 #include "plugins/BundledPlugins.h"
 #include "mapview/DrawerSwipe.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 
 #include <QFile>
@@ -116,13 +117,11 @@ void AstronomyTest::opensAstronomyWithTouch()
     BundledPlugins plugins(settings);
     Astronomy astronomy(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                 {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("astronomyAction"));
     QVERIFY(action);
     QVERIFY(!action->property("visible").toBool());
