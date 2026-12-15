@@ -39,25 +39,27 @@ void MapViewTest::opensProfilesAndLauncherActions()
     const struct {
         QString id;
         QString routing;
-        QJsonObject prefs;
+        QString derived;
         QString subtitle;
     } importedProfiles[] = {
-        {QStringLiteral("import_known"), QStringLiteral("car"), {{"derived_profile", "default"}}, QStringLiteral("Type: Car")},
-        {QStringLiteral("import_derived"), QStringLiteral("car"), {{"derived_profile", "truck"}}, QStringLiteral("Type: Truck")},
-        {QStringLiteral("import_motorcycle"), QStringLiteral("car"), {{"derived_profile", "motorcycle"}}, QStringLiteral("Type: Motorcycle")},
-        {QStringLiteral("import_wrong_derived"), QStringLiteral("bicycle"), {{"derived_profile", "truck"}}, QStringLiteral("User profile")},
-        {QStringLiteral("import_future_derived"), QStringLiteral("car"), {{"derived_profile", "future"}}, QStringLiteral("User profile")},
-        {QStringLiteral("import_case_derived"), QStringLiteral("CAR"), {{"derived_profile", "truck"}}, QStringLiteral("User profile")},
-        {QStringLiteral("import_missing"), QStringLiteral("car"), {}, QStringLiteral("User profile")},
-        {QStringLiteral("import_unknown"), QStringLiteral("future_router"), {{"derived_profile", "default"}}, QStringLiteral("User profile")},
+        {"import_known", "car", "default", "Type: Car"},
+        {"import_derived", "car", "truck", "Type: Truck"},
+        {"import_motorcycle", "car", "motorcycle", "Type: Motorcycle"},
+        {"import_wrong_derived", "bicycle", "truck", "User profile"},
+        {"import_future_derived", "car", "future", "User profile"},
+        {"import_case_derived", "CAR", "truck", "User profile"},
+        {"import_missing", "car", QString(), "User profile"},
+        {"import_unknown", "future_router", "default", "User profile"},
     };
-    const auto importProfile = [&](const QString &id, const QString &routing, const QJsonObject &prefs) {
-        const auto path = directory.filePath(id + QStringLiteral(".osf"));
-        const ProfileArchive::Profile source{id, id, QStringLiteral("car"), routing, prefs, {}, {}};
-        return ProfileArchive::write(path, source) && profiles.importProfiles(QUrl::fromLocalFile(path)).isEmpty();
-    };
-    for (const auto &example : importedProfiles)
-        QVERIFY2(importProfile(example.id, example.routing, example.prefs), qPrintable(example.id));
+    for (const auto &example : importedProfiles) {
+        const QJsonObject prefs = example.derived.isNull()
+            ? QJsonObject{} : QJsonObject{{"derived_profile", example.derived}};
+        const auto path = directory.filePath(example.id + QStringLiteral(".osf"));
+        const ProfileArchive::Profile source{example.id, example.id, QStringLiteral("car"),
+                                             example.routing, prefs, {}, {}};
+        QVERIFY2(ProfileArchive::write(path, source), qPrintable(example.id));
+        QVERIFY2(profiles.importProfiles(QUrl::fromLocalFile(path)).isEmpty(), qPrintable(example.id));
+    }
     profiles.setPluginProfiles(QStringLiteral("example.plugin"),
         {{QStringLiteral("plugin_derived"), QStringLiteral("Plugin derived"), QStringLiteral("car"),
           QStringLiteral("car"), {{"derived_profile", "truck"}}, {{"routingProfile", "car"}}, {}}});
