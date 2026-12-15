@@ -437,6 +437,25 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
         auto *action = ui.item(name);
         return action && action->isVisible() ? action->property("text").toString() : QString();
     };
+    const auto checkToggle = [&](bool overlay) {
+        const auto *name = overlay ? "quickActionRun-mapoverlay.showhide" : "quickActionRun-mapunderlay.showhide";
+        const auto role = overlay ? MapView::OverlayRaster : MapView::UnderlayRaster;
+        const auto key = overlay ? QStringLiteral("map/onlineOverlaySource") : QStringLiteral("map/onlineUnderlaySource");
+        for (bool enabled : {false, true}) {
+            QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionsButton")));
+            ui.tap(ui.item("quickActionsButton"));
+            QTRY_VERIFY(ui.touchTargetReady(ui.item(name)));
+            auto *action = ui.item(name);
+            QSignalSpy clicked(action, SIGNAL(clicked()));
+            QVERIFY(clicked.isValid());
+            ui.tap(action);
+            QCOMPARE(clicked.count(), 1);
+            QTRY_COMPARE(ui.map->rasterOverlay(), overlay && enabled);
+            QTRY_COMPARE(ui.map->rasterUnderlay(), !overlay && enabled);
+            QCOMPARE(ui.map->onlineRasterSource(role), QStringLiteral("Survey"));
+            QCOMPARE(ui.settings.value(key).toString(), QStringLiteral("Survey"));
+        }
+    };
     QTRY_VERIFY(ui.item("quickActionsButton") && ui.item("quickActionsButton")->isVisible());
     ui.tap(ui.item("quickActionsButton"));
     QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
@@ -445,6 +464,8 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     QTRY_VERIFY(ui.map->rasterOverlay());
     QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
     QCOMPARE(ui.settings.value(QStringLiteral("map/onlineOverlaySource")).toString(), QStringLiteral("Survey"));
+    checkToggle(true);
+    QVERIFY(!QTest::currentTestFailed());
     saveScreenshot(ui.window, QStringLiteral("phone-quick-map-overlay.png"));
     ui.tap(ui.item("quickActionsButton"));
     QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
@@ -502,6 +523,10 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
         QCOMPARE(ui.map->onlineRasterSource(MapView::BaseRaster), QStringLiteral("Survey"));
         QVERIFY(!ui.map->rasterOverlay());
         QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+        if (choice == QStringLiteral("online:Survey")) {
+            checkToggle(false);
+            QVERIFY(!QTest::currentTestFailed());
+        }
     }
     ui.settings.sync();
     QCOMPARE(ui.settings.status(), QSettings::NoError);
