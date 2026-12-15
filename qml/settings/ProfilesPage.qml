@@ -57,6 +57,7 @@ Kirigami.ScrollablePage {
     signal routingOptionsRequested
     signal screenControlRequested(var durations)
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
+    readonly property var availableProfileOptions: profiles.profiles.filter(profile => profile.available)
 
     Component.onCompleted: {
         if (showAvailableProfiles)
@@ -69,6 +70,12 @@ Kirigami.ScrollablePage {
 
     component ProfileSwitch: ContrastSwitchDelegate {
         Layout.fillWidth: true
+    }
+
+    component AvailableProfileCombo: QQC.ComboBox {
+        model: page.availableProfileOptions
+        textRole: "label"
+        valueRole: "id"
     }
 
     component StartupChoice: QQC.RadioDelegate {
@@ -211,7 +218,7 @@ Kirigami.ScrollablePage {
                     }
                 }
                 Repeater {
-                    model: page.profiles.profiles.filter(profile => profile.available)
+                    model: page.availableProfileOptions
                     StartupChoice {
                         required property var modelData
                         objectName: "profileStartupChoice-" + modelData.id
@@ -456,11 +463,8 @@ Kirigami.ScrollablePage {
                 isMask: true
                 color: page.activeProfile?.color ?? Kirigami.Theme.textColor
             }
-            QQC.ComboBox {
+            AvailableProfileCombo {
                 objectName: "activeApplicationProfile"
-                model: page.profiles.profiles.filter(profile => profile.available)
-                textRole: "label"
-                valueRole: "id"
                 currentValue: page.profiles.active
                 onActivated: page.profiles.active = currentValue
             }
@@ -504,14 +508,11 @@ Kirigami.ScrollablePage {
         RowLayout {
             visible: !page.compactLayout
             Kirigami.FormData.label: qsTr("Default profile:")
-            QQC.ComboBox {
+            AvailableProfileCombo {
                 id: startupProfile
                 objectName: "startupApplicationProfile"
                 Accessible.name: qsTr("Default profile")
                 enabled: !page.profiles.rememberLast
-                model: page.profiles.profiles.filter(profile => profile.available)
-                textRole: "label"
-                valueRole: "id"
                 currentValue: page.profiles.startup
                 onActivated: page.profiles.startup = currentValue
                 contentItem: QQC.Label {
@@ -963,14 +964,11 @@ Kirigami.ScrollablePage {
                 visible: !editProfile.renaming
                 text: qsTr("Copy settings from")
             }
-            QQC.ComboBox {
+            AvailableProfileCombo {
                 id: source
                 objectName: "newApplicationProfileSource"
                 Layout.fillWidth: true
                 visible: !editProfile.renaming
-                model: page.profiles.profiles.filter(profile => profile.available)
-                textRole: "label"
-                valueRole: "id"
                 currentValue: editProfile.profileId
             }
             QQC.TextField {
