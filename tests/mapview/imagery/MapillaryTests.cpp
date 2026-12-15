@@ -120,6 +120,11 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
     auto *mapillaryDialog = window->findChild<QObject *>(QStringLiteral("mapillaryPictureDialog"));
     QVERIFY(mapillaryDialog);
     QTRY_VERIFY(mapillaryDialog->property("opened").toBool());
+    const auto selected = mapillaryDialog->property("picture").toMap();
+    QCOMPARE(selected.value(QStringLiteral("id")).toString(), QStringLiteral("9007199254740993"));
+    map->mapillaryPictureSelected(QStringLiteral("missing"));
+    QVERIFY(mapillaryDialog->property("opened").toBool());
+    QCOMPARE(mapillaryDialog->property("picture").toMap(), selected);
 }
 
 void StreetImageryTest::navigatesLoadedImagerySequence()
