@@ -52,6 +52,7 @@ void OsmNotesModelTest::storesOsmNoteDrafts()
     QCOMPARE(restored.details(QStringLiteral("41")).value(QStringLiteral("location")).toPointF(), location);
     QVERIFY(restored.removeDraft(QStringLiteral("41")));
     QVERIFY(!restored.removeDraft(QStringLiteral("41")));
+    QCOMPARE(restored.details(QStringLiteral("-2")).value(QStringLiteral("text")).toString(), QStringLiteral("Ramp"));
     QCOMPARE(OsmNotes(path, settings).drafts().size(), 2);
 
     const QByteArray broken = "{\"items\":[{\"id\":\"-2\",\"action\":\"DELETE\"}]}";
@@ -59,12 +60,17 @@ void OsmNotesModelTest::storesOsmNoteDrafts()
     QVERIFY(fixture.open(QIODevice::WriteOnly));
     QCOMPARE(fixture.write(broken), broken.size());
     fixture.close();
+    QVERIFY(!restored.removeDraft(QStringLiteral("-2")));
+    QVERIFY(restored.details(QStringLiteral("-2")).isEmpty());
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    QCOMPARE(fixture.readAll(), broken);
+    fixture.close();
+
     OsmNotes damaged(path, settings);
     QVERIFY(!damaged.error().isEmpty());
     QVERIFY(!damaged.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Do not overwrite")));
-    QFile file(path);
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QCOMPARE(file.readAll(), broken);
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    QCOMPARE(fixture.readAll(), broken);
 }
 
 void OsmNotesModelTest::cancelsNearbyOsmNotesWhenViewportBecomesInvalid()
