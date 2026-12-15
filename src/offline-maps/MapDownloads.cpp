@@ -370,7 +370,7 @@ QString MapDownloads::regionDescription() const
     const auto *region = currentRegion();
     return region ? displayDescription(region->id, region->description) : QString();
 }
-bool MapDownloads::canGoBack() const { return m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font && m_catalogType != MapCatalog::Type::Gpx && !m_regionPath.isEmpty(); }
+bool MapDownloads::canGoBack() const { return supportsRegionBrowsing() && !m_regionPath.isEmpty(); }
 
 const MapDownloads::Region *MapDownloads::currentRegion() const
 {
@@ -1123,8 +1123,9 @@ void MapDownloads::updateRows()
         return;
     }
     const auto filter = m_filter.simplified();
-    if (m_view == AllMaps && m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font && m_catalogType != MapCatalog::Type::Gpx
-        && filter.isEmpty() && !m_regions.isEmpty()) {
+    const bool browsingRegions = m_view == AllMaps && supportsRegionBrowsing()
+        && filter.isEmpty() && !m_regions.isEmpty();
+    if (browsingRegions) {
         const auto current = m_regionPath.isEmpty() ? QString() : m_regionPath.constLast();
         m_rows = regionRows(current);
         for (const auto &entry : m_entries)
@@ -1139,8 +1140,7 @@ void MapDownloads::updateRows()
         }
     }
     const auto appendLocal = [&](const QDir &directory, bool backedUp) {
-        if (m_view == AllMaps && m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font && m_catalogType != MapCatalog::Type::Gpx
-            && filter.isEmpty() && !m_regionPath.isEmpty() && !m_regions.isEmpty())
+        if (browsingRegions && !m_regionPath.isEmpty())
             return;
         for (const auto &name : localResources(directory)) {
             const auto type = MapCatalog::fileType(name);

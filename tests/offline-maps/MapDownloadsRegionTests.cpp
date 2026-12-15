@@ -371,6 +371,7 @@ void MapDownloadsTest::navigatesCatalogRegions()
     QVERIFY(writeFile(path, archiveBytes("index.xml",
         "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/>"
         "<region type=\"map\" name=\"Brittany_france_europe_2.obf.zip\"/>"
+        "<region type=\"fonts\" name=\"font.otf.zip\"/>"
         "<region type=\"map\" name=\"Unknown_2.obf.zip\"/></osmand_regions>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
     const QList<MapDownloads::Region> regions{
@@ -392,7 +393,11 @@ void MapDownloadsTest::navigatesCatalogRegions()
     QCOMPARE(downloads.regionTitle(), QStringLiteral("France"));
     QCOMPARE(downloads.regionDescription(), QStringLiteral("France region description"));
     QVERIFY(downloads.canGoBack());
+    const QStringList pathToFrance{QStringLiteral("europe"), QStringLiteral("france")};
     downloads.setCatalogType(static_cast<int>(MapCatalog::Type::Font));
+    QCOMPARE(downloads.browsePath(), pathToFrance);
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), role("fileName")).toString(), QStringLiteral("font.otf"));
     QCOMPARE(downloads.regionTitle(), QString());
     QCOMPARE(downloads.regionDescription(), QString());
     QVERIFY(!downloads.canGoBack());
@@ -410,7 +415,6 @@ void MapDownloadsTest::navigatesCatalogRegions()
     QVERIFY(!downloads.canGoBack());
     QSignalSpy regionsChanged(&downloads, &MapDownloads::regionChanged);
     QSignalSpy modelReset(&downloads, &QAbstractItemModel::modelReset);
-    const QStringList pathToFrance{QStringLiteral("europe"), QStringLiteral("france")};
     QVERIFY(downloads.restoreBrowsePath(pathToFrance));
     QCOMPARE(downloads.browsePath(), pathToFrance);
     QCOMPARE(downloads.regionTitle(), QStringLiteral("France"));

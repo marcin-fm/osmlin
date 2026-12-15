@@ -207,6 +207,11 @@ private:
     void updateRows();
     void setDrawerUpdateCount(int count);
     bool isStandardBrowse() const;
+    bool supportsRegionBrowsing() const
+    {
+        using MapCatalog::Type;
+        return m_catalogType != Type::StarMap && m_catalogType != Type::Font && m_catalogType != Type::Gpx;
+    }
     void saveBrowsePath();
     void restoreSavedBrowsePath();
     const Region *currentRegion() const;
