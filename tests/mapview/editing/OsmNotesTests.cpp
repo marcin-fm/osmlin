@@ -9,6 +9,7 @@
 #include "editing/OsmBulkUpload.h"
 #include "editing/OsmPoiEdits.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "mapview/editing/NotesServer.h"
 
 #include <QByteArray>
 #include <QAccessible>
@@ -16,11 +17,10 @@
 #include <QFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 #include <QtTest>
@@ -28,87 +28,9 @@
 using namespace MapViewTestSupport;
 
 namespace {
-const QByteArray noteResponse =
-    "<osm version=\"0.6\">"
-    "<note lat=\"56.92607\" lon=\"24.159547\"><id>41</id><status>open</status><comments>"
-    "<comment><user>Surveyor</user><text>Missing entrance &amp; ramp</text></comment></comments></note>"
-    "<note lat=\"56.927\" lon=\"24.160\"><id>42</id><status>closed</status><comments>"
-    "<comment><text>Already fixed</text></comment></comments></note></osm>";
-
-const QByteArray publishedNoteResponse =
-    "<osm version=\"0.6\">"
-    "<note lat=\"56.92607\" lon=\"24.159547\"><id>51</id><status>open</status><comments>"
-    "<comment><text>New entrance</text></comment></comments></note></osm>";
-
-class NotesServer : public QTcpServer
-{
-public:
-    NotesServer()
-    {
-        connect(this, &QTcpServer::newConnection, this, [this] {
-            while (hasPendingConnections()) {
-                auto *socket = nextPendingConnection();
-                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-                connect(socket, &QTcpSocket::readyRead, socket, [this, socket, header = QByteArray()]() mutable {
-                    header += socket->readAll();
-                    const auto end = header.indexOf("\r\n\r\n");
-                    if (end < 0)
-                        return;
-                    const auto lines = header.left(end).split('\n');
-                    qsizetype length = 0;
-                    QByteArray authorization;
-                    for (const auto &line : lines) {
-                        if (line.toLower().startsWith("content-length:"))
-                            length = line.mid(15).trimmed().toLongLong();
-                        if (line.toLower().startsWith("authorization:"))
-                            authorization = line.mid(14).trimmed();
-                    }
-                    if (header.size() < end + 4 + length)
-                        return;
-                    const auto request = lines.first().split(' ');
-                    const auto url = QUrl::fromEncoded(request.value(1));
-                    if (url.path() == QStringLiteral("/oauth2/token")) {
-                        tokenRequests.append(QUrlQuery(QString::fromLatin1(header.mid(end + 4, length))));
-                        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                                      "Connection: close\r\nContent-Length: "
-                                      + QByteArray::number(tokenBody.size()) + "\r\n\r\n" + tokenBody);
-                        socket->disconnectFromHost();
-                        return;
-                    }
-                    const bool publishing = request.value(0) == "POST";
-                    if (publishing) {
-                        posts.append(request.value(1));
-                        postAuthorizations.append(authorization);
-                    } else {
-                        boxes.append(QUrlQuery(url).queryItemValue(QStringLiteral("bbox")));
-                    }
-                    const auto responseBody = publishing ? postBody : body;
-                    const auto status = publishing ? postStatus : QByteArray("200 OK");
-                    socket->write("HTTP/1.1 " + status + "\r\nContent-Type: text/xml\r\n"
-                                  + (publishing ? postHeaders : QByteArray())
-                                  + "Connection: close\r\nContent-Length: "
-                                  + QByteArray::number(responseBody.size()) + "\r\n\r\n" + responseBody);
-                    socket->disconnectFromHost();
-                });
-            }
-        });
-    }
-
-    QUrl endpoint() const
-    {
-        return QUrl(QStringLiteral("http://127.0.0.1:%1/api/0.6/notes").arg(serverPort()));
-    }
-
-    QByteArray body = noteResponse;
-    QByteArray postBody = publishedNoteResponse;
-    QByteArray postStatus = "200 OK";
-    QByteArray postHeaders;
-    QByteArray tokenBody = R"({"access_token":"test-access","token_type":"Bearer","scope":"write_notes write_api write_gpx"})";
-    QList<QUrlQuery> tokenRequests;
-    QStringList boxes;
-    QList<QByteArray> posts;
-    QList<QByteArray> postAuthorizations;
-};
+using OsmNotesTestSupport::noteResponse;
+using OsmNotesTestSupport::publishedNoteResponse;
+using OsmNotesTestSupport::NotesServer;
 }
 
 void OsmEditingTest::storesOsmNoteDrafts()
@@ -152,63 +74,6 @@ void OsmEditingTest::storesOsmNoteDrafts()
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), broken);
-}
-
-void OsmEditingTest::loadsNearbyOsmNotes()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    NotesServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
-    notes.setProfile(QStringLiteral("pedestrian"));
-    const QGeoRectangle riga({56.97, 24.10}, {56.90, 24.21});
-    notes.setViewport(riga, 7);
-    notes.setNearbyEnabled(true);
-    QVERIFY(!notes.loading());
-    notes.setViewport(riga, 16);
-    QVERIFY(notes.loading());
-    notes.setViewport({{56.96, 24.11}, {56.91, 24.20}}, 16);
-    QTRY_VERIFY(!notes.loading());
-    QCOMPARE(server.boxes.size(), 1);
-    QCOMPARE(server.boxes.first(), QStringLiteral("24.0450000,56.8650000,24.2650000,57.0050000"));
-    QCOMPARE(notes.pins().size(), 1);
-    QCOMPARE(notes.pins().first().id, QStringLiteral("41"));
-    const auto note = notes.details(QStringLiteral("41"));
-    const auto comment = note.value(QStringLiteral("comments")).toList().constFirst().toMap();
-    QCOMPARE(comment.value(QStringLiteral("user")).toString(), QStringLiteral("Surveyor"));
-    QCOMPARE(comment.value(QStringLiteral("text")).toString(), QStringLiteral("Missing entrance & ramp"));
-    notes.setShowClosed(true);
-    QCOMPARE(notes.pins().size(), 2);
-    QVERIFY(notes.pins().at(1).closed);
-    QVERIFY(notes.saveDraft(QStringLiteral("41"), note.value(QStringLiteral("location")).toPointF(),
-                           QStringLiteral("MODIFY"), QStringLiteral("Surveyed")));
-    QCOMPARE(notes.pins().size(), 2);
-    QVERIFY(notes.pins().first().draft);
-    QCOMPARE(notes.details(QStringLiteral("41")).value(QStringLiteral("comments")).toList().size(), 1);
-    notes.setProfile(QStringLiteral("car"));
-    QVERIFY(!notes.nearbyEnabled() && !notes.showClosed());
-    QCOMPARE(notes.pins().size(), 1);
-    notes.setProfile(QStringLiteral("pedestrian"));
-    QVERIFY(notes.nearbyEnabled() && notes.showClosed());
-    QTRY_VERIFY(!notes.loading());
-    QCOMPARE(server.boxes.size(), 2);
-
-    server.body = "<osm><note";
-    notes.refresh();
-    QTRY_VERIFY(!notes.loading());
-    QVERIFY(!notes.error().isEmpty());
-    QCOMPARE(notes.pins().size(), 1);
-    server.body = "<osm/>";
-    notes.refresh();
-    notes.setViewport({{1, 179.5}, {-1, -179.5}}, 9);
-    QTRY_VERIFY(!notes.loading());
-    QCOMPARE(server.boxes.size(), 6);
-    QCOMPARE(server.boxes.at(4), QStringLiteral("179.0000000,-2.0000000,180.0000000,2.0000000"));
-    QCOMPARE(server.boxes.at(5), QStringLiteral("-180.0000000,-2.0000000,-179.0000000,2.0000000"));
-    QVERIFY(notes.error().isEmpty());
-    QCOMPARE(notes.pins().size(), 1);
 }
 
 void OsmEditingTest::draftsOsmNotesWithTouch()
