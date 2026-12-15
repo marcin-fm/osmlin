@@ -605,7 +605,24 @@ void RasterTest::showsLocalRasterWithTouch()
             directory.filePath(QStringLiteral("missing.sqlitedb"))))));
         QTRY_VERIFY(item("rasterSourceError") && item("rasterSourceError")->isVisible());
         QCOMPARE(map->mapSource(), MapView::OfflineVector);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::OverlayRaster))));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
+        QTRY_VERIFY(item("rasterSourceError") && !item("rasterSourceError")->isVisible());
         QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(map->localRasterSource(MapView::OverlayRaster), file);
+        QVERIFY(map->rasterOverlay());
+        QCOMPARE(map->mapSource(), MapView::OfflineVector);
+        QVERIFY(map->localRasterSource(MapView::BaseRaster).isEmpty());
+        map->setRasterOverlay(false);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::BaseRaster))));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         QTRY_COMPARE(map->localBaseTitle(), QStringLiteral("Offline tiles"));
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
@@ -905,6 +922,7 @@ void RasterTest::rendersOnlineRasterWithTouch()
         tap(sourceRow);
         QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
         QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Survey"));
+        QTRY_VERIFY(!visible(sourceRow));
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
         waitForLayers(window);
@@ -915,7 +933,20 @@ void RasterTest::rendersOnlineRasterWithTouch()
                 && lower.contains("\r\nuser-agent: osmlin-test\r\n");
         }));
         saveScreenshot(window, QStringLiteral("phone-online-raster.png"));
-        QVERIFY(map->setOnlineRasterSource(MapView::UnderlayRaster, &catalog, QStringLiteral("Survey")));
+        QVERIFY(!map->rasterUnderlay());
+        QVERIFY(QMetaObject::invokeMethod(configure, "trigger"));
+        waitForLayers(window);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("onlineSourcesDialog"));
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::UnderlayRaster))));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(visible(sourceRow));
+        tap(sourceRow);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(map->onlineUnderlayTitle(), QStringLiteral("Survey"));
+        QVERIFY(map->rasterUnderlay());
+        QCOMPARE(map->mapSource(), MapView::OnlineRaster);
+        QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Survey"));
         QVERIFY(!map->setOnlineRasterSource(MapView::UnderlayRaster, &catalog, QStringLiteral("Unknown")));
         QCOMPARE(map->onlineUnderlayTitle(), QStringLiteral("Survey"));
     }
@@ -924,6 +955,7 @@ void RasterTest::rendersOnlineRasterWithTouch()
     QCOMPARE(restored.mapSource(), MapView::OnlineRaster);
     QCOMPARE(restored.onlineBaseTitle(), QStringLiteral("Survey"));
     QCOMPARE(restored.onlineUnderlayTitle(), QStringLiteral("Survey"));
+    QVERIFY(restored.rasterUnderlay());
     QVERIFY(restored.setOnlineRasterSource(MapView::BaseRaster, nullptr, {}));
     QCOMPARE(restored.mapSource(), MapView::OfflineVector);
 }

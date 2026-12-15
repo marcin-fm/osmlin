@@ -455,186 +455,15 @@ Kirigami.ScrollablePage {
         }
     }
 
-    FileDialog {
-        id: rasterPicker
-        objectName: "rasterDatabasePicker"
-        title: qsTr("Choose an OsmAnd raster database")
-        nameFilters: [qsTr("OsmAnd raster databases (*.sqlitedb)")]
-        onAccepted: rasterSourceDialog.useSource(selectedFile)
-    }
-
-    FolderDialog {
-        id: rasterFolderPicker
-        objectName: "rasterFolderPicker"
-        title: qsTr("Choose a folder containing downloaded tiles")
-        onAccepted: rasterSourceDialog.useSource(selectedFolder)
-    }
-
-    QQC.Dialog {
-        id: rasterSourceDialog
-        objectName: "rasterSourceDialog"
-        property int role: MapView.BaseRaster
-        property string sourceError
-        property var downloadedSources: []
-
-        function choose(role) {
-            rasterSourceDialog.role = role
-            sourceError = ""
-            downloadedSources = (page.downloads ? page.downloads.installedRasterSources() : [])
-                .concat(page.mapView.pluginRasterSources())
-            open()
-        }
-
-        function useSource(url) {
-            if (!page.mapView.setLocalRasterSource(role, url)) {
-                sourceError = qsTr("No readable OsmAnd tiles were found in this source.")
-                return
-            }
-            activate(url ? MapView.LocalRaster : MapView.OsmAndHd)
-            accept()
-        }
-
-        function activate(source) {
-            if (role === MapView.BaseRaster) {
-                page.mapView.mapSource = source
-            } else if (role === MapView.OverlayRaster) {
-                page.mapView.rasterOverlay = true
-            } else {
-                page.mapView.rasterUnderlay = true
-            }
-        }
-
-        title: role === MapView.BaseRaster ? qsTr("Raster map source")
-            : role === MapView.OverlayRaster ? qsTr("Overlay source") : qsTr("Underlay source")
-        modal: true
-        anchors.centerIn: QQC.Overlay.overlay
-        width: page.standardDialogWidth
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: QQC.ScrollView {
-            implicitHeight: Math.min(sourceColumn.implicitHeight, page.height * 0.65)
-            contentWidth: availableWidth
-            ColumnLayout {
-            id: sourceColumn
-            width: parent.width
-            Repeater {
-                model: rasterSourceDialog.downloadedSources
-                QQC.Button {
-                    required property var modelData
-                    objectName: "downloadedRasterSource"
-                    Layout.fillWidth: true
-                    text: modelData.title
-                    onClicked: rasterSourceDialog.useSource(modelData.url)
-                }
-            }
-            QQC.Button {
-                objectName: "chooseRasterDatabase"
-                Layout.fillWidth: true
-                text: qsTr("Open OsmAnd raster database…")
-                onClicked: rasterPicker.open()
-            }
-            QQC.Button {
-                objectName: "chooseRasterFolder"
-                Layout.fillWidth: true
-                text: qsTr("Open tile folder…")
-                onClicked: rasterFolderPicker.open()
-            }
-            QQC.Button {
-                Layout.fillWidth: true
-                text: qsTr("Use OsmAnd HD (online)")
-                onClicked: rasterSourceDialog.useSource("")
-            }
-            QQC.Button {
-                objectName: "browseOnlineRaster"
-                Layout.fillWidth: true
-                visible: page.onlineRasterSources !== null
-                text: qsTr("Online map sources…")
-                onClicked: {
-                    rasterSourceDialog.close()
-                    onlineSourcesDialog.choose(rasterSourceDialog.role)
-                }
-            }
-            QQC.Label {
-                objectName: "rasterSourceError"
-                Layout.fillWidth: true
-                visible: text.length > 0
-                text: rasterSourceDialog.sourceError
-                wrapMode: Text.Wrap
-            }
-            }
-        }
-    }
-
-    QQC.Dialog {
-        id: onlineSourcesDialog
-        objectName: "onlineSourcesDialog"
-        property int role: MapView.BaseRaster
-        property bool requested: false
-
-        function choose(role) {
-            onlineSourcesDialog.role = role
-            open()
-            if (!requested) {
-                requested = true
-                page.onlineRasterSources.refresh()
-            }
-        }
-
-        function select(name) {
-            if (!page.onlineRasterSources.install(name)
-                    || !page.mapView.setOnlineRasterSource(role, page.onlineRasterSources, name))
-                return
-            if (role === MapView.BaseRaster)
-                page.mapView.mapSource = MapView.OnlineRaster
-            else if (role === MapView.OverlayRaster)
-                page.mapView.rasterOverlay = true
-            else
-                page.mapView.rasterUnderlay = true
-            accept()
-        }
-
-        title: qsTr("Online map sources")
-        modal: true
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
-        height: Math.min(page.height - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 30)
-        padding: Kirigami.Units.largeSpacing
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            RowLayout {
-                QQC.Button {
-                    objectName: "refreshOnlineRaster"
-                    text: qsTr("Refresh sources")
-                    enabled: page.onlineRasterSources && !page.onlineRasterSources.loading
-                    onClicked: page.onlineRasterSources.refresh()
-                }
-                QQC.BusyIndicator {
-                    visible: running
-                    running: onlineSourcesDialog.visible && !!page.onlineRasterSources && page.onlineRasterSources.loading
-                }
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                visible: text.length > 0
-                text: page.onlineRasterSources ? page.onlineRasterSources.error : ""
-                wrapMode: Text.Wrap
-            }
-            ListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                model: onlineSourcesDialog.visible ? page.onlineRasterSources : null
-                QQC.ScrollBar.vertical: QQC.ScrollBar {}
-                delegate: QQC.ItemDelegate {
-                    required property string sourceName
-                    required property string sourceId
-                    required property bool installed
-                    objectName: "onlineRasterSource-" + sourceId
-                    width: ListView.view.width
-                    text: installed ? sourceName : qsTr("Install %1").arg(sourceName)
-                    onClicked: onlineSourcesDialog.select(sourceId)
-                }
-            }
-        }
+    RasterSourceChooser {
+        id: rasterChooser
+        mapView: page.mapView
+        downloads: page.downloads
+        onlineRasterSources: page.onlineRasterSources
+        pageWidth: page.width
+        pageHeight: page.height
+        dialogWidth: page.standardDialogWidth
+        popupParent: page
     }
 
     TerrainSettingsDialog {
@@ -970,7 +799,7 @@ Kirigami.ScrollablePage {
                         if (page.mapView.onlineBaseTitle.length > 0 && page.mapView.mapSource !== MapView.OnlineRaster)
                             page.mapView.mapSource = MapView.OnlineRaster
                         else
-                            onlineSourcesDialog.choose(MapView.BaseRaster)
+                            rasterChooser.chooseOnline(MapView.BaseRaster)
                     }
                 }
             }
@@ -985,7 +814,7 @@ Kirigami.ScrollablePage {
                         if (page.mapView.localBaseTitle.length > 0 && page.mapView.mapSource !== MapView.LocalRaster)
                             page.mapView.mapSource = MapView.LocalRaster
                         else
-                            rasterSourceDialog.choose(MapView.BaseRaster)
+                            rasterChooser.chooseLocal(MapView.BaseRaster)
                     }
                 }
             }
@@ -1023,7 +852,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.mapView.rasterOverlay
                         text: qsTr("Change overlay source…")
-                        onClicked: rasterSourceDialog.choose(MapView.OverlayRaster)
+                        onClicked: rasterChooser.chooseLocal(MapView.OverlayRaster)
                     }
                     ContrastSwitchDelegate {
                         objectName: "rasterUnderlay"
@@ -1038,7 +867,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.mapView.rasterUnderlay
                         text: qsTr("Change underlay source…")
-                        onClicked: rasterSourceDialog.choose(MapView.UnderlayRaster)
+                        onClicked: rasterChooser.chooseLocal(MapView.UnderlayRaster)
                     }
                     RowLayout {
                         visible: page.mapView.rasterUnderlay
