@@ -1,4 +1,5 @@
 #include "HeartRateSensor.h"
+#include "DeviceList.h"
 
 #include "settings/ApplicationProfiles.h"
 
@@ -9,7 +10,6 @@
 #include <QSettings>
 #include <QtEndian>
 
-#include <algorithm>
 #include <utility>
 
 namespace {
@@ -128,19 +128,7 @@ std::optional<int> HeartRateSensor::decodeMeasurement(QByteArrayView packet)
 
 QVariantList HeartRateSensor::devices() const
 {
-    auto addresses = m_devices.keys();
-    std::sort(addresses.begin(), addresses.end(), [this](const QString &a, const QString &b) {
-        const auto order = m_devices.value(a).name().localeAwareCompare(m_devices.value(b).name());
-        return order == 0 ? a < b : order < 0;
-    });
-    QVariantList result;
-    for (const auto &address : addresses) {
-        result.append(QVariantMap{
-            {QStringLiteral("address"), address},
-            {QStringLiteral("name"), m_devices.value(address).name()},
-        });
-    }
-    return result;
+    return sensorDeviceList(m_devices);
 }
 
 void HeartRateSensor::scan()

@@ -1,4 +1,5 @@
 #include "Obd2Adapter.h"
+#include "DeviceList.h"
 #include "Obd2GattTransport.h"
 
 #include <QBluetoothDeviceDiscoveryAgent>
@@ -6,7 +7,6 @@
 #include <QBluetoothUuid>
 #include <QSettings>
 
-#include <algorithm>
 #include <utility>
 
 namespace {
@@ -95,19 +95,7 @@ void Obd2Adapter::setEnabled(bool enabled)
 
 QVariantList Obd2Adapter::devices() const
 {
-    auto addresses = m_devices.keys();
-    std::sort(addresses.begin(), addresses.end(), [this](const QString &first, const QString &second) {
-        const int order = m_devices.value(first).name().localeAwareCompare(m_devices.value(second).name());
-        return order == 0 ? first < second : order < 0;
-    });
-    QVariantList result;
-    for (const auto &address : addresses) {
-        result.append(QVariantMap{
-            {QStringLiteral("address"), address},
-            {QStringLiteral("name"), m_devices.value(address).name()},
-        });
-    }
-    return result;
+    return sensorDeviceList(m_devices);
 }
 
 void Obd2Adapter::scan(Transport transport)
