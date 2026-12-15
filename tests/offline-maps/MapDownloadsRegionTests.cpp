@@ -91,6 +91,14 @@ void MapDownloadsTest::ranksWikipediaArticleCoverage()
     QCOMPARE(downloads.rowCount(), 2);
     const auto role = downloads.roleNames().key("fileName");
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Child.wiki.obf"));
+    // Missing standard maps must not hide the best available Wikipedia archive.
+    const auto travel = downloads.neededTravelMaps({QVariantMap{{QStringLiteral("location"), QPointF(2.0, 48.0)}}});
+    QCOMPARE(travel.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
+    QCOMPARE(travel.value(QStringLiteral("unresolved")).toInt(), 1);
+    const auto items = travel.value(QStringLiteral("items")).toList();
+    QCOMPARE(items.size(), 1);
+    QCOMPARE(items.first().toMap().value(QStringLiteral("archiveName")).toString(), QStringLiteral("Child_2.wiki.obf.zip"));
+
     QVERIFY(writeFile(directory.filePath(QStringLiteral("Parent.wiki.obf")), "installed"));
     downloads.selectWikipediaAt(QPointF(2.0, 48.0), {});
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Parent.wiki.obf"));
@@ -351,6 +359,8 @@ void MapDownloadsTest::matchesDownloadedMapBoundaries()
     QCOMPARE(backedUp.size(), 1);
     QCOMPARE(backedUp.first().state, MapDownloads::DownloadedRegion::BackedUp);
     QCOMPARE(backedUp.first().boundaries, regions.first().boundaries);
+    const QPointF paris(2.3522, 48.8566);
+    QVERIFY(downloads.selectNearbyStandardMaps(paris));
 }
 
 void MapDownloadsTest::navigatesCatalogRegions()
