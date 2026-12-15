@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "SearchTestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "search/PoiConditions.h"
@@ -1734,13 +1735,9 @@ void MapViewTest::searchesFavoritesWithTouch()
         QVERIFY(favorites.add(QStringLiteral("Camp %1").arg(index), QStringLiteral("Outdoors"), location));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QVERIFY(map->openedMaps().isEmpty());
@@ -1818,8 +1815,11 @@ void MapViewTest::searchesFavoritesWithTouch()
     QVERIFY(tap("sharePlace"));
     auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
     QTRY_VERIFY(shareDialog && shareDialog->property("opened").toBool());
+    QGuiApplication::clipboard()->clear();
+    QTRY_VERIFY(QGuiApplication::clipboard()->text().isEmpty());
     QVERIFY(tap("copyPlaceAddress"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("12 River Road"));
+    QTRY_VERIFY(!shareDialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     search->setQuery(QStringLiteral("river"));
