@@ -285,12 +285,13 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    const auto queryCenter = sceneCenter(query);
     auto *touch = QTest::createTouchDevice();
-    QTest::touchEvent(window, touch).press(0, queryCenter, window);
-    QTest::touchEvent(window, touch).release(0, queryCenter, window);
-    QTRY_VERIFY(query->hasActiveFocus());
+    QVERIFY(CheckedTouch::tapControl(window, touch, query));
+    QTRY_VERIFY((query = sceneItem(window->contentItem(), QStringLiteral("placeQuery")))
+                && query->hasActiveFocus());
     for (auto key : {Qt::Key_A, Qt::Key_Minus, Qt::Key_1, Qt::Key_3})
         QTest::keyClick(window, key);
     QCOMPARE(map->search()->query().toUpper(), QStringLiteral("A-13"));
@@ -307,13 +308,6 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     QTRY_VERIFY(distance() && distance()->isVisible());
     const auto centerDistance = distance()->property("text").toString();
     QVERIFY(!centerDistance.isEmpty());
@@ -323,13 +317,13 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QCOMPARE(distance()->property("text").toString(), centerDistance);
     source->report({77.18, 29.29}, 2, 10, 0);
     QCOMPARE(distance()->property("text").toString(), centerDistance);
-    tap("searchAround");
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("searchAround")));
     QTRY_VERIFY(item("searchAroundMyLocation") && item("searchAroundMyLocation")->isVisible());
     auto *originMenu = item("searchAround")->findChild<QObject *>(QStringLiteral("searchAroundMenu"));
     QVERIFY(originMenu);
     QTRY_VERIFY(originMenu->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-search-around.png"));
-    tap("searchAroundMyLocation");
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("searchAroundMyLocation")));
     QTRY_VERIFY(!map->search()->busy() && !map->search()->resultUsesMapCenter());
     QCOMPARE(map->search()->resultOrigin(), QPointF(77.18, 29.29));
     const QGeoCoordinate destination(location.y(), location.x());
@@ -352,18 +346,18 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QTRY_VERIFY(visibleResultWithDistance(secondDistance));
     QCOMPARE(map->search()->resultOrigin(), QPointF(77.18, 29.29));
     QVERIFY(!map->search()->resultUsesMapCenter());
-    tap("searchAround");
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("searchAround")));
     QTRY_VERIFY(item("searchAroundMapCenter") && item("searchAroundMapCenter")->isVisible());
-    tap("searchAroundMapCenter");
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("searchAroundMapCenter")));
     QTRY_VERIFY(!map->search()->busy() && map->search()->resultUsesMapCenter());
     QTRY_VERIFY(row() && row()->isVisible() && distance() && distance()->isVisible());
     QCOMPARE(row()->property("placeTitle").toString(), QStringLiteral("A-13"));
     QCOMPARE(distance()->property("text").toString(), centerDistance);
     saveScreenshot(window, QStringLiteral("phone-search.png"));
-    const auto position = sceneCenter(row());
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QVERIFY(panel);
