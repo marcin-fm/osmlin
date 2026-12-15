@@ -465,22 +465,16 @@ set(map_styles
     desert.render.xml snowmobile.render.xml
 )
 list(TRANSFORM map_styles PREPEND "${map_styles_dir}/")
-qt_add_resources(osmlin map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
 set(poi_phrase_dir "${PROJECT_SOURCE_DIR}/resources/poi-phrases")
 set(poi_phrase_files "${poi_phrase_dir}/en.json" "${poi_phrase_dir}/fr.json"
                      "${poi_phrase_dir}/de.json" "${poi_phrase_dir}/ar.json")
-qt_add_resources(osmlin poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
 set(direction_sounds_dir "${CMAKE_CURRENT_SOURCE_DIR}/direction-sounds")
 set(direction_sounds
     "${direction_sounds_dir}/direction_notification.ogg"
     "${direction_sounds_dir}/waypoint-ding.ogg"
     "${direction_sounds_dir}/inclination_left.ogg"
     "${direction_sounds_dir}/inclination_right.ogg")
-qt_add_resources(osmlin direction_sounds PREFIX "/direction-sounds"
-    BASE "${direction_sounds_dir}" FILES ${direction_sounds})
 file(GLOB profile_icons CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons/*.svg")
-qt_add_resources(osmlin profile_icons PREFIX "/profile-icons"
-    BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
 set(poi_overlay_icons_dir
     "${OSMAND_ROOT}/resources/rendering_styles/style-icons/poi-icons-png/drawable-xxhdpi")
 set(poi_overlay_icons
@@ -490,23 +484,34 @@ set(poi_overlay_icons
     sightseeing special_custom_category sport sustenance tourism transportation user_defined_other xmas)
 list(TRANSFORM poi_overlay_icons PREPEND "${poi_overlay_icons_dir}/mx_")
 list(TRANSFORM poi_overlay_icons APPEND ".png")
-qt_add_resources(osmlin poi_overlay_icons PREFIX "/poi-overlay-icons"
-    BASE "${poi_overlay_icons_dir}" FILES ${poi_overlay_icons})
 set(activities_dir "${OSMAND_ROOT}/resources/poi")
-qt_add_resources(osmlin track_activities PREFIX "/tracks" BASE "${activities_dir}"
-    FILES "${activities_dir}/activities.json")
 set(terrain_palettes
     "${OSMAND_ROOT}/resources/color-palette/hillshade_main_default.txt"
     "${OSMAND_ROOT}/resources/color-palette/hillshade_color_default.txt"
     "${OSMAND_ROOT}/resources/color-palette/slope_default.txt"
     "${OSMAND_ROOT}/resources/color-palette/height_altitude_default.txt"
 )
-qt_add_resources(osmlin terrain_palettes PREFIX "/terrain" BASE "${OSMAND_ROOT}/resources/color-palette"
-    FILES ${terrain_palettes})
 set(weather_palettes weather_cloud.txt weather_temperature.txt weather_pressure.txt weather_wind.txt weather_precip.txt)
 list(TRANSFORM weather_palettes PREPEND "${OSMAND_ROOT}/resources/color-palette/")
-qt_add_resources(osmlin weather_palettes PREFIX "/weather" BASE "${OSMAND_ROOT}/resources/color-palette"
-    FILES ${weather_palettes})
+
+function(osmlin_add_common_resources target)
+    qt_add_resources(${target} map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
+    qt_add_resources(${target} poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
+    qt_add_resources(${target} direction_sounds PREFIX "/direction-sounds"
+        BASE "${direction_sounds_dir}" FILES ${direction_sounds})
+    qt_add_resources(${target} profile_icons PREFIX "/profile-icons"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
+    qt_add_resources(${target} poi_overlay_icons PREFIX "/poi-overlay-icons"
+        BASE "${poi_overlay_icons_dir}" FILES ${poi_overlay_icons})
+    qt_add_resources(${target} track_activities PREFIX "/tracks" BASE "${activities_dir}"
+        FILES "${activities_dir}/activities.json")
+    qt_add_resources(${target} terrain_palettes PREFIX "/terrain" BASE "${OSMAND_ROOT}/resources/color-palette"
+        FILES ${terrain_palettes})
+    qt_add_resources(${target} weather_palettes PREFIX "/weather" BASE "${OSMAND_ROOT}/resources/color-palette"
+        FILES ${weather_palettes})
+endfunction()
+
+osmlin_add_common_resources(osmlin)
 target_link_libraries(osmlin PRIVATE
     osmlin-map-catalog-reader
     osmlin-astronomy-engine
@@ -942,20 +947,7 @@ if(BUILD_TESTING)
     qt_add_resources(osmlin-map-test test_ui PREFIX "/qt/qml/Osmlin"
         FILES ${osmlin_qml_files} ${osmlin_qml_resources})
     target_include_directories(osmlin-map-test PRIVATE src tests)
-    qt_add_resources(osmlin-map-test map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
-    qt_add_resources(osmlin-map-test poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
-    qt_add_resources(osmlin-map-test direction_sounds PREFIX "/direction-sounds"
-        BASE "${direction_sounds_dir}" FILES ${direction_sounds})
-    qt_add_resources(osmlin-map-test profile_icons PREFIX "/profile-icons"
-        BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
-    qt_add_resources(osmlin-map-test poi_overlay_icons PREFIX "/poi-overlay-icons"
-        BASE "${poi_overlay_icons_dir}" FILES ${poi_overlay_icons})
-    qt_add_resources(osmlin-map-test track_activities PREFIX "/tracks" BASE "${activities_dir}"
-        FILES "${activities_dir}/activities.json")
-    qt_add_resources(osmlin-map-test terrain_palettes PREFIX "/terrain"
-        BASE "${OSMAND_ROOT}/resources/color-palette" FILES ${terrain_palettes})
-    qt_add_resources(osmlin-map-test weather_palettes PREFIX "/weather"
-        BASE "${OSMAND_ROOT}/resources/color-palette" FILES ${weather_palettes})
+    osmlin_add_common_resources(osmlin-map-test)
     target_link_libraries(osmlin-map-test PRIVATE
         osmlin-map-catalog-reader
         osmlin-astronomy-engine
