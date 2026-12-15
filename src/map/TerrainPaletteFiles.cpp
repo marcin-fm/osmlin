@@ -38,9 +38,8 @@ bool valid(const QString &text)
     }
     return rows >= 2;
 }
-}
 
-QStringList TerrainPaletteFiles::files(const QDir &directory, const QStringList &prefixes, const QString &key)
+QStringList validatedFiles(const QDir &directory, const QStringList &prefixes, const QString &key)
 {
     QStringList result;
     for (const auto &prefix : prefixes) {
@@ -55,18 +54,37 @@ QStringList TerrainPaletteFiles::files(const QDir &directory, const QStringList 
     return result;
 }
 
-QVariantList TerrainPaletteFiles::catalog(const QDir &directory, const QStringList &prefixes, bool altitude)
+QStringList eligibleKeys(const QDir &directory, const QStringList &prefixes, bool altitude)
 {
-    QVariantList palettes;
+    QStringList keys;
     if (prefixes.isEmpty())
-        return palettes;
+        return keys;
     const auto names = directory.entryList(
         {prefixes.first() + QStringLiteral("*.txt")}, QDir::Files | QDir::Readable, QDir::Name);
     for (const auto &file : names) {
         const auto key = file.mid(prefixes.first().size(), file.size() - prefixes.first().size() - 4);
         if (key.isEmpty() || key == QStringLiteral("default")
-            || (altitude && key == QStringLiteral("altitude_default"))
-            || files(directory, prefixes, key).isEmpty())
+            || (altitude && key == QStringLiteral("altitude_default")))
+            continue;
+        keys.append(key);
+    }
+    return keys;
+}
+}
+
+QStringList TerrainPaletteFiles::files(const QDir &directory, const QStringList &prefixes,
+                                      const QString &key, bool altitude)
+{
+    if (key.isEmpty() || !eligibleKeys(directory, prefixes, altitude).contains(key))
+        return {};
+    return validatedFiles(directory, prefixes, key);
+}
+
+QVariantList TerrainPaletteFiles::catalog(const QDir &directory, const QStringList &prefixes, bool altitude)
+{
+    QVariantList palettes;
+    for (const auto &key : eligibleKeys(directory, prefixes, altitude)) {
+        if (validatedFiles(directory, prefixes, key).isEmpty())
             continue;
         auto name = key;
         name.replace(u'_', u' ');

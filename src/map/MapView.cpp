@@ -3055,13 +3055,9 @@ bool MapView::saveTerrainPaletteText(const QString &text, bool secondary)
 
 void MapView::setTerrainPalette(const QString &key)
 {
-    const auto palettes = terrainPalettes();
-    const auto available = std::any_of(palettes.cbegin(), palettes.cend(), [&key](const auto &palette) {
-        return palette.toMap().value(QStringLiteral("key")).toString() == key;
-    });
-    const auto selected = available ? key : QString();
-    const auto files = selected.isEmpty() ? QStringList()
-        : TerrainPaletteFiles::files(terrainPaletteDirectory(), terrainPalettePrefixes(m_terrainMode), selected);
+    const auto prefixes = terrainPalettePrefixes(m_terrainMode);
+    const auto files = TerrainPaletteFiles::files(terrainPaletteDirectory(), prefixes, key, m_terrainMode == Altitude);
+    const auto selected = files.isEmpty() ? QString() : key;
     if (selected == m_terrainPalette && files == m_terrainPaletteFiles && key == m_requestedTerrainPalette)
         return;
     m_requestedTerrainPalette = key;

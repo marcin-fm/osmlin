@@ -16,6 +16,7 @@ class TerrainPaletteFilesTest : public QObject {
     Q_OBJECT
 private slots:
     void catalogRequiresValidOrderedCompanions();
+    void selectionRespectsReservedNamesAndDirectoryMembership();
     void preservesTextAndRejectsInvalidWrites();
     void enforcesFileSizeLimit();
 };
@@ -30,7 +31,7 @@ void TerrainPaletteFilesTest::catalogRequiresValidOrderedCompanions()
     QVERIFY(put(dir.filePath("hillshade_main_test_one.txt"), valid));
     QVERIFY(TerrainPaletteFiles::catalog(dir, prefixes, false).isEmpty());
     QVERIFY(put(dir.filePath("hillshade_color_test_one.txt"), valid));
-    const auto files = TerrainPaletteFiles::files(dir, prefixes, QStringLiteral("test_one"));
+    const auto files = TerrainPaletteFiles::files(dir, prefixes, QStringLiteral("test_one"), false);
     QCOMPARE(files, (QStringList{dir.filePath("hillshade_main_test_one.txt"),
                                  dir.filePath("hillshade_color_test_one.txt")}));
     const auto catalog = TerrainPaletteFiles::catalog(dir, prefixes, false);
@@ -42,6 +43,27 @@ void TerrainPaletteFilesTest::catalogRequiresValidOrderedCompanions()
     QCOMPARE(TerrainPaletteFiles::read(files, false), QString::fromUtf8(valid));
     QVERIFY(put(dir.filePath("hillshade_color_test_one.txt"), "0 1 2 3\n"));
     QVERIFY(TerrainPaletteFiles::catalog(dir, prefixes, false).isEmpty());
+    QVERIFY(TerrainPaletteFiles::files(dir, prefixes, QStringLiteral("test_one"), false).isEmpty());
+}
+
+void TerrainPaletteFilesTest::selectionRespectsReservedNamesAndDirectoryMembership()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    QDir dir(temp.path());
+    const QStringList prefixes{QStringLiteral("height_")};
+    const QByteArray valid("0 1 2 3\n1 4 5 6\n");
+    QVERIFY(put(dir.filePath("height_default.txt"), valid));
+    QVERIFY(put(dir.filePath("height_altitude_default.txt"), valid));
+    QVERIFY(dir.mkdir("height_nested"));
+    QVERIFY(put(dir.filePath("height_nested/other.txt"), valid));
+    QVERIFY(TerrainPaletteFiles::catalog(dir, prefixes, true).isEmpty());
+    QVERIFY(TerrainPaletteFiles::files(dir, prefixes, QStringLiteral("default"), false).isEmpty());
+    QVERIFY(TerrainPaletteFiles::files(dir, prefixes, QStringLiteral("nested/other"), true).isEmpty());
+    const auto key = QStringLiteral("altitude_default");
+    QVERIFY(TerrainPaletteFiles::files(dir, prefixes, key, true).isEmpty());
+    QCOMPARE(TerrainPaletteFiles::files(dir, prefixes, key, false),
+             QStringList{dir.filePath("height_altitude_default.txt")});
 }
 
 void TerrainPaletteFilesTest::preservesTextAndRejectsInvalidWrites()
@@ -80,7 +102,7 @@ void TerrainPaletteFilesTest::enforcesFileSizeLimit()
     QVERIFY(!TerrainPaletteFiles::write({path}, false, QString::fromUtf8(overLimit)));
     QCOMPARE(TerrainPaletteFiles::read({path}, false), text);
     QVERIFY(put(path, overLimit));
-    QVERIFY(TerrainPaletteFiles::files(dir, {QStringLiteral("slope_")}, QStringLiteral("large")).isEmpty());
+    QVERIFY(TerrainPaletteFiles::files(dir, {QStringLiteral("slope_")}, QStringLiteral("large"), false).isEmpty());
     QVERIFY(TerrainPaletteFiles::read({path}, false).isEmpty());
     QVERIFY(TerrainPaletteFiles::catalog(dir, {QStringLiteral("slope_")}, false).isEmpty());
 }
