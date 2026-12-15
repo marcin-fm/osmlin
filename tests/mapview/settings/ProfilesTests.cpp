@@ -567,13 +567,16 @@ void MapViewTest::opensProfilesAndLauncherActions()
     profiles.setPluginProfiles(QStringLiteral("example.plugin"),
         {{QStringLiteral("plugin_derived"), QStringLiteral("Plugin derived"), QStringLiteral("car"),
           QStringLiteral("car"), {{"derived_profile", "truck"}}, {{"routingProfile", "car"}}, {}}});
-    const auto subtitleIdentity = [](const ApplicationProfiles &model, const QString &id) {
+    const auto profileById = [](const ApplicationProfiles &model, const QString &id) {
         for (const auto &entry : model.profiles()) {
             const auto row = entry.toMap();
             if (row.value(QStringLiteral("id")).toString() == id)
-                return row.value(QStringLiteral("subtitleRoutingProfile")).toString();
+                return row;
         }
-        return QString();
+        return QVariantMap();
+    };
+    const auto subtitleIdentity = [&](const ApplicationProfiles &model, const QString &id) {
+        return profileById(model, id).value(QStringLiteral("subtitleRoutingProfile")).toString();
     };
     QCOMPARE(subtitleIdentity(profiles, QStringLiteral("import_derived")), QStringLiteral("truck"));
     QCOMPARE(subtitleIdentity(profiles, QStringLiteral("plugin_derived")), QString());
@@ -636,31 +639,13 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(map->routePlanner()->profile(), QStringLiteral("pedestrian"));
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
-    const auto profileLabel = [&profiles] {
-        for (const auto &entry : profiles.profiles()) {
-            const auto profile = entry.toMap();
-            if (profile.value(QStringLiteral("id")).toString() == profiles.active())
-                return profile.value(QStringLiteral("label")).toString();
-        }
-        return QString();
+    const auto activeProfile = [&] {
+        return profileById(profiles, profiles.active());
     };
+    const auto profileLabel = [&] { return activeProfile().value(QStringLiteral("label")).toString(); };
+    const auto profileIcon = [&] { return activeProfile().value(QStringLiteral("icon")).toString(); };
+    const auto profileColor = [&] { return activeProfile().value(QStringLiteral("color")).value<QColor>(); };
     QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
-    const auto profileIcon = [&profiles] {
-        for (const auto &entry : profiles.profiles()) {
-            const auto profile = entry.toMap();
-            if (profile.value(QStringLiteral("id")).toString() == profiles.active())
-                return profile.value(QStringLiteral("icon")).toString();
-        }
-        return QString();
-    };
-    const auto profileColor = [&profiles] {
-        for (const auto &entry : profiles.profiles()) {
-            const auto profile = entry.toMap();
-            if (profile.value(QStringLiteral("id")).toString() == profiles.active())
-                return profile.value(QStringLiteral("color")).value<QColor>();
-        }
-        return QColor();
-    };
     QTRY_COMPARE(drawer->property("titleIcon").toString(), profileIcon());
     profiles.setActive(QStringLiteral("car"));
     QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
