@@ -52,7 +52,7 @@ void TerrainPaletteFilesTest::selectionRespectsReservedNamesAndDirectoryMembersh
     QVERIFY(temp.isValid());
     QDir dir(temp.path());
     const QStringList prefixes{QStringLiteral("height_")};
-    const QByteArray valid("0 1 2 3\n1 4 5 6\n");
+    const QByteArray valid("0, 1 2,3\n1 4 5 6\n");
     QVERIFY(put(dir.filePath("height_default.txt"), valid));
     QVERIFY(put(dir.filePath("height_altitude_default.txt"), valid));
     QVERIFY(dir.mkdir("height_nested"));

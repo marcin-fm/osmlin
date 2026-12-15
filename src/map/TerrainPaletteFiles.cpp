@@ -12,12 +12,13 @@ constexpr qint64 maximumSize = 1024 * 1024;
 
 bool valid(const QString &text)
 {
+    static const QRegularExpression separator(QStringLiteral("[,\\s]+"));
     int rows = 0;
     for (const auto &line : text.split(u'\n')) {
         const auto trimmed = line.trimmed();
         if (trimmed.isEmpty() || trimmed.startsWith(u'#'))
             continue;
-        const auto fields = trimmed.split(QRegularExpression(QStringLiteral("[,\\s]+")), Qt::SkipEmptyParts);
+        const auto fields = trimmed.split(separator, Qt::SkipEmptyParts);
         if (fields.size() < 4)
             return false;
         bool ok = false;
