@@ -284,6 +284,7 @@ set(osmlin_qml_files
     qml/map/MapHudButton.qml
     qml/map/MapZoomPanel.qml
     qml/map/MapLanguageDialog.qml
+    qml/map/MapModeDialog.qml
     qml/map/MapRenderAttributesDialog.qml
     qml/map/PlacePanel.qml
     qml/map/RadiusRuler.qml
