@@ -319,9 +319,29 @@ void MapActionTest::firstIntermediateActionCreatesMissingDestination()
     QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     const auto action = [&] { return item("quickActionRun-navAddFirstIntermediate"); };
     QTRY_VERIFY(action() && action()->isVisible() && action()->isEnabled());
+    const auto originalState = planner->state();
+    const auto originalHasDestination = planner->hasDestination();
+    const auto originalStops = planner->stops();
     QVERIFY(CheckedTouch::tapControl(window, touch, action()));
     auto *confirm = item("navigationPointConfirm");
     QTRY_VERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
+    QCOMPARE(window->property("navigationPointAction").toString(), QStringLiteral("navAddFirstIntermediate"));
+    QVERIFY(!planner->hasDestination());
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    auto *cancel = item("navigationPointCancel");
+    QTRY_VERIFY(cancel && cancel->isVisible() && cancel->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, cancel));
+    QTRY_VERIFY(!cancel->isVisible());
+    QCOMPARE(window->property("navigationPointAction").toString(), QString());
+    QCOMPARE(planner->state(), originalState);
+    QCOMPARE(planner->hasDestination(), originalHasDestination);
+    QCOMPARE(planner->stops(), originalStops);
+
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
+    QTRY_VERIFY(action() && action()->isVisible() && action()->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, action()));
+    QTRY_VERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
+    QCOMPARE(window->property("navigationPointAction").toString(), QStringLiteral("navAddFirstIntermediate"));
     QVERIFY(!planner->hasDestination());
     QCOMPARE(planner->state(), RoutePlanner::Idle);
 
