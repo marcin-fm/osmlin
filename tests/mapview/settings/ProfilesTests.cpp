@@ -517,8 +517,7 @@ void MapViewTest::changesAccessibilitySpeechRateWithTouch()
     QQmlApplicationEngine engine;
     auto *window = loadPhoneProfilesWindow(engine, profiles);
     QVERIFY(window);
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     const auto speechRate = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("profileAccessibilitySpeechRate"));
     };
@@ -558,8 +557,7 @@ void MapViewTest::quickActionsWithTouch()
     QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-tilt")));
     QTRY_COMPARE(item("mapTilt")->property("text").toString(), QStringLiteral("2D"));
     QVERIFY(profiles.addQuickAction(QStringLiteral("search")));
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
     QTRY_VERIFY(item("quickActionDrag-tilt") && item("quickActionDrag-tilt")->isVisible());
@@ -1169,8 +1167,7 @@ void MapViewTest::changesUnitsOnDesktop()
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
                                            {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     QVERIFY(window);
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1284,8 +1281,7 @@ void MapViewTest::adjustsScreenControlWithTouch()
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
                                            {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     QVERIFY(window);
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1380,8 +1376,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QQmlApplicationEngine engine;
     auto *window = loadPhoneProfilesWindow(engine, profiles);
     QVERIFY(window);
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1570,8 +1565,7 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), width}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     QVERIFY(window);
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     const auto row = [window, width] {
         return sceneItem(window->contentItem(), width == 390 ? QStringLiteral("profileDistanceUnitMobile") : QStringLiteral("profileDistanceUnit"));
     };
@@ -1667,8 +1661,7 @@ void MapViewTest::changesUnitsWithTouch()
         QTRY_COMPARE(window->grabWindow().size(), QSize(720, 1280));
         QCOMPARE(window->devicePixelRatio(), 1.5);
     }
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1961,8 +1954,7 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     QTRY_VERIFY(item("coordinateFormatsAction"));
     waitForLayers(window);
     QCOMPARE(item("coordinateFormatsAction")->property("text").toString(),
@@ -2178,8 +2170,7 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    QVERIFY(triggerProfilesAction(window));
     QTRY_VERIFY(item("coordinateFormatsAction"));
     waitForLayers(window);
     tap("coordinateFormatsAction");

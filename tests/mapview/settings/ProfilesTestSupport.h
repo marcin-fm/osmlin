@@ -18,6 +18,12 @@ inline QQuickWindow *loadPhoneProfilesWindow(QQmlApplicationEngine &engine, Appl
                                    {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
 }
 
+inline bool triggerProfilesAction(QQuickWindow *window)
+{
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    return action && QMetaObject::invokeMethod(action, "trigger");
+}
+
 inline bool profilePopupVisible(QQuickItem *combo)
 {
     auto *popup = combo ? combo->property("popup").value<QObject *>() : nullptr;
