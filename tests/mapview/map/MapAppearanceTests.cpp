@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "MapComboTouch.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/TerrainGeoTiffFixture.h"
 #include "map/MapView.h"
@@ -165,6 +166,15 @@ void MapViewTest::nativePaletteFallback()
 }
 
 namespace {
+bool tapMapModeControl(QQuickWindow *window, QPointingDevice *touch, const QString &name)
+{
+    QQuickItem *control = nullptr;
+    return QTest::qWaitFor([&] {
+        control = sceneItem(window->contentItem(), name);
+        return control && control->isVisible();
+    }) && CheckedTouch::tapControl(window, touch, control);
+}
+
 bool showsTerrainRamp(const QImage &image, Qt::GlobalColor expected)
 {
     if (!hasMapDetail(image))
@@ -214,20 +224,13 @@ void MapViewTest::describesDesktopMapModesWithTouch()
     QVERIFY(map);
     map->setPalette(MapView::Day);
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-    QVERIFY(action);
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const QString &name) {
-        QQuickItem *control = nullptr;
-        QTRY_VERIFY((control = sceneItem(window->contentItem(), name)) && control->isVisible());
-        const QPoint point = sceneCenter(control);
-        QVERIFY(QRect(QPoint(), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap(QStringLiteral("openMapMode"));
+    QVERIFY(tapMapModeControl(window, touch, QStringLiteral("openMapMode")));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mapModeDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -236,12 +239,12 @@ void MapViewTest::describesDesktopMapModesWithTouch()
     QCOMPARE(description->property("text").toString(),
              QStringLiteral("Always displays the map in a light theme, ideal for daytime visibility."));
     saveScreenshot(window, QStringLiteral("desktop-map-mode-day-description.png"));
-    tap(QStringLiteral("mapMode4"));
+    QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode4")));
     QCOMPARE(description->property("text").toString(),
              QStringLiteral("Uses the device's light sensor to toggle between light and dark themes according to ambient light levels."));
     saveScreenshot(window, QStringLiteral("desktop-map-mode-sensor-description.png"));
     QCOMPARE(map->palette(), MapView::Day);
-    tap(QStringLiteral("cancelMapMode"));
+    QVERIFY(tapMapModeControl(window, touch, QStringLiteral("cancelMapMode")));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(map->palette(), MapView::Day);
 }
@@ -275,27 +278,21 @@ void MapViewTest::switchesMapModeWithTouch()
         QVERIFY(!hasNightMapColors(mapImage(window)));
 
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-        QVERIFY(action);
-        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         auto *touch = QTest::createTouchDevice();
-        const auto tapModeControl = [&](const QString &name) {
-            QQuickItem *item = nullptr;
-            QTRY_VERIFY((item = sceneItem(window->contentItem(), name)) && item->isVisible());
-            const auto point = sceneCenter(item);
-            QTest::touchEvent(window, touch).press(0, point, window);
-            QTest::touchEvent(window, touch).release(0, point, window);
-        };
         auto *modeDialog = window->findChild<QObject *>(QStringLiteral("mapModeDialog"));
         QVERIFY(modeDialog);
         for (int attempt = 0; attempt < 3; ++attempt) {
-            tapModeControl(QStringLiteral("openMapMode"));
+            QVERIFY(tapMapModeControl(window, touch, QStringLiteral("openMapMode")));
             QTRY_VERIFY(modeDialog->property("opened").toBool());
-            tapModeControl(QStringLiteral("cancelMapMode"));
+            QVERIFY(tapMapModeControl(window, touch, QStringLiteral("cancelMapMode")));
             QTRY_VERIFY(!modeDialog->property("visible").toBool());
             QCOMPARE(map->palette(), MapView::Day);
         }
-        tapModeControl(QStringLiteral("openMapMode"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("openMapMode")));
         QTRY_VERIFY(modeDialog->property("opened").toBool());
         auto *applyMode = sceneItem(window->contentItem(), QStringLiteral("applyMapMode"));
         QVERIFY(applyMode && !applyMode->isEnabled());
@@ -315,7 +312,7 @@ void MapViewTest::switchesMapModeWithTouch()
         QTRY_VERIFY(hasMapDetail(previewImage()));
         const auto dayPreview = previewImage();
         nightChanges.clear();
-        tapModeControl(QStringLiteral("mapMode1"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode1")));
         QCOMPARE(description->property("text").toString(),
                  QStringLiteral("Always displays the map in a dark theme, suited for nighttime or low-light conditions."));
         QCOMPARE(map->palette(), MapView::Day);
@@ -326,34 +323,36 @@ void MapViewTest::switchesMapModeWithTouch()
         QTRY_VERIFY(previewImage() != dayPreview);
         QVERIFY(applyMode->isEnabled());
         saveScreenshot(window, QStringLiteral("phone-map-mode-preview-night.png"));
-        tapModeControl(QStringLiteral("mapMode2"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode2")));
+        QCOMPARE(description->property("text").toString(),
+                 QStringLiteral("Uses the app's color scheme for the map."));
         QCOMPARE(map->palette(), MapView::Day);
-        tapModeControl(QStringLiteral("mapMode3"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode3")));
         QCOMPARE(description->property("text").toString(),
                  QStringLiteral("Automatically switches between day and night themes based on local sunrise and sunset times."));
         QCOMPARE(map->palette(), MapView::Day);
-        tapModeControl(QStringLiteral("mapMode4"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode4")));
+        QCOMPARE(description->property("text").toString(),
+                 QStringLiteral("Uses the device's light sensor to toggle between light and dark themes according to ambient light levels."));
         QCOMPARE(map->palette(), MapView::Day);
-        tapModeControl(QStringLiteral("cancelMapMode"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("cancelMapMode")));
         QCOMPARE(map->palette(), MapView::Day);
         QVERIFY(!map->nightColors());
         QCOMPARE(map->property("nightColors").toBool(), false);
-        tapModeControl(QStringLiteral("openMapMode"));
-        tapModeControl(QStringLiteral("mapMode1"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("openMapMode")));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode1")));
         profiles.setActive(QStringLiteral("bicycle"));
         QTRY_VERIFY(!modeDialog->property("visible").toBool());
         QCOMPARE(map->palette(), MapView::Automatic);
         profiles.setActive(QStringLiteral("default"));
         QCOMPARE(map->palette(), MapView::Day);
-        tapModeControl(QStringLiteral("openMapMode"));
-        tapModeControl(QStringLiteral("mapMode1"));
-        tapModeControl(QStringLiteral("applyMapMode"));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("openMapMode")));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("mapMode1")));
+        QVERIFY(tapMapModeControl(window, touch, QStringLiteral("applyMapMode")));
         QTRY_COMPARE(map->palette(), MapView::Night);
         QTRY_VERIFY(!modeDialog->property("visible").toBool());
         for (const auto &name : {QStringLiteral("contourZoom"), QStringLiteral("contourZoom13")}) {
-            tapModeControl(name);
-            if (QTest::currentTestFailed())
-                return;
+            QVERIFY(tapMapModeControl(window, touch, name));
         }
         QTRY_COMPARE(map->contourZoom(), 13);
         map->setContourZoom(17);
