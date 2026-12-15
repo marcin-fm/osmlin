@@ -28,7 +28,7 @@
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "astronomy/SunriseSunset.h"
-#include "tracks/route-info/RouteInfoClassifier.h"
+#include "tracks/rendering/TrackRenderer.h"
 #include "routing/rendering/RouteLineStyle.h"
 
 #include <QCoreApplication>
@@ -66,9 +66,6 @@
 #include <OsmAndCore/Map/MapPresentationEnvironment.h>
 #include <OsmAndCore/Map/MapPrimitivesProvider.h>
 #include <OsmAndCore/Map/MapRasterLayerProvider_Software.h>
-#include <OsmAndCore/Map/MapStyleBuiltinValueDefinitions.h>
-#include <OsmAndCore/Map/MapStyleEvaluationResult.h>
-#include <OsmAndCore/Map/MapStyleEvaluator.h>
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/MapSymbol.h>
 #include <OsmAndCore/Map/ObfMapObjectsProvider.h>
@@ -96,7 +93,6 @@ using namespace MapRenderPrimitives;
 
 constexpr int baseTileSize = 256;
 const auto transportStopsOption = QStringLiteral("transportStops");
-constexpr int trackWaypointMinimumZoom = 7;
 constexpr int aisMinimumZoom = 6;
 constexpr int aisProjectionLimit = 4000;
 constexpr int aisMarkerLimit = 1000;
@@ -235,12 +231,12 @@ public:
         if (!(m_routeLayers == view->m_routeLayers)) {
             m_routeLayers = view->m_routeLayers;
             m_stylePending |= m_mapSource == MapView::OfflineVector;
-            m_tracksPending = true;
+            m_trackRenderer.invalidate();
         }
         if (m_renderAttributes != effectiveAttributes) {
             m_renderAttributes = std::move(effectiveAttributes);
             m_stylePending |= m_mapSource == MapView::OfflineVector;
-            m_tracksPending = true;
+            m_trackRenderer.invalidate();
         }
         const int contourZoom = view->m_topographyEnabled ? view->m_contourZoom : 0;
         if (m_contourZoom != contourZoom) {
@@ -343,25 +339,8 @@ public:
             if (layer && layer->available() && layer->enabled() && layer->showOnMap())
                 m_boundsMinimumZoom = std::min(m_boundsMinimumZoom, layer->minimumZoom());
         }
-        if (m_tracksRevision != view->m_tracksRevision) {
-            m_tracksRevision = view->m_tracksRevision;
-            m_tracks = view->m_tracks ? view->m_tracks->visibleSegments() : QList<Tracks::Segment>();
-            if (view->m_recorder)
-                m_tracks.append(view->m_recorder->visibleSegments());
-            m_tracksPending = true;
-        }
-        if (m_trackWaypointsRevision != view->m_trackWaypointsRevision) {
-            m_trackWaypointsRevision = view->m_trackWaypointsRevision;
-            m_trackWaypoints = view->m_tracks ? view->m_tracks->visibleWaypointPins()
-                                              : QList<Tracks::WaypointPin>();
-            if (view->m_recorder && view->m_recorder->shown()) {
-                for (const auto &entry : view->m_recorder->waypoints()) {
-                    const auto waypoint = entry.toMap();
-                    m_trackWaypoints.append({waypoint.value(QStringLiteral("location")).toPointF(), {}, waypoint});
-                }
-            }
-            m_trackWaypointsPending = true;
-        }
+        m_trackRenderer.synchronize(view->m_tracksRevision, view->m_trackWaypointsRevision,
+                                    view->m_tracks, view->m_recorder);
         if (m_generation != view->m_generation) {
             m_generation = view->m_generation;
             m_lastCameraDistances.reset();
@@ -470,11 +449,8 @@ public:
             const bool showMedia = trackZoom >= MediaNotes::MinimumZoom;
             if (std::exchange(m_mediaPending, false) || (showMedia != bool(m_mediaPins) && !m_mediaItems.isEmpty()))
                 updateMediaPins(showMedia);
-            if (std::exchange(m_tracksPending, false) || (trackZoom != m_trackZoom && !m_tracks.isEmpty()))
-                updateTracks(trackZoom);
-            const bool showWaypoints = trackZoom >= trackWaypointMinimumZoom && !m_trackWaypoints.isEmpty();
-            if (std::exchange(m_trackWaypointsPending, false) || showWaypoints != bool(m_waypointPins))
-                updateWaypointPins(showWaypoints);
+            m_trackRenderer.update(*m_renderer, trackZoom, m_scale, m_style, m_styles, m_night,
+                                   m_renderOptions, m_renderAttributes, m_routeLayers);
             const bool showAis = trackZoom >= aisMinimumZoom && !m_aisItems.isEmpty();
             if (std::exchange(m_aisPending, false) || showAis != bool(m_aisPins)
                 || (showAis && (m_aisCenter != m_center || m_aisZoom != m_renderer->getZoom()
@@ -706,28 +682,6 @@ private:
         m_renderer->addSymbolsProvider(m_downloadedRegionPolygons, true);
     }
 
-    void updateWaypointPins(bool visible)
-    {
-        removeSymbolsProvider(*m_renderer, m_waypointPins);
-        if (!visible)
-            return;
-
-        m_waypointPins = std::make_shared<OsmAnd::MapMarkersCollection>();
-        int markerId = 0;
-        for (const auto &pin : std::as_const(m_trackWaypoints)) {
-            const auto color = QColor(pin.waypoint.value(QStringLiteral("effective_color"),
-                                                          pin.waypoint.value(QStringLiteral("color"))).toString());
-            const auto icon = favoritePin(m_scale, color.isValid() ? color : QColor(QStringLiteral("#d00d0d")),
-                                          pin.waypoint.value(QStringLiteral("effective_background"),
-                                                             pin.waypoint.value(QStringLiteral("background"))).toString(),
-                                          pin.waypoint.value(QStringLiteral("effective_icon"),
-                                                             pin.waypoint.value(QStringLiteral("icon"))).toString());
-            addCenteredPin(m_waypointPins, markerId++,
-                OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)), -190000, icon, true);
-        }
-        m_renderer->addSymbolsProvider(m_waypointPins, true);
-    }
-
     void updateAisPins(bool visible)
     {
         if (m_aisPins) {
@@ -796,17 +750,15 @@ private:
             }, Qt::QueuedConnection);
             return;
         }
-        if (qRound(m_renderer->getZoom()) >= trackWaypointMinimumZoom) {
-            if (const auto *pin = nearestPin(*m_renderer, m_scale, point, m_trackWaypoints)) {
-                const auto request = m_request;
-                QMetaObject::invokeMethod(qApp, [request, pin = *pin, generation = m_generation,
-                                                revision = m_trackWaypointsRevision] {
-                    if (const auto view = request->view; view && view->m_generation == generation
-                        && view->m_trackWaypointsRevision == revision)
-                        emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
-                }, Qt::QueuedConnection);
-                return;
-            }
+        if (const auto pin = m_trackRenderer.waypointAt(*m_renderer, point, m_scale)) {
+            const auto request = m_request;
+            QMetaObject::invokeMethod(qApp, [request, pin = *pin, generation = m_generation,
+                                            revision = m_trackRenderer.waypointRevision()] {
+                if (const auto view = request->view; view && view->m_generation == generation
+                    && view->m_trackWaypointsRevision == revision)
+                    emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
+            }, Qt::QueuedConnection);
+            return;
         }
         auto picture = m_panoramax.pictureAt(*m_renderer, point, m_scale);
         auto selected = &MapView::panoramaxPictureSelected;
@@ -972,87 +924,6 @@ private:
                 addCenteredPin(m_favoritePins, id++, favorite->getPosition31(), 0, OsmAnd::SingleSkImage(image));
         }
         m_renderer->addSymbolsProvider(m_favoritePins);
-    }
-
-    QPair<quint32, float> trackStyle(const QString &width, int zoom) const
-    {
-        const auto definitions = OsmAnd::MapStyleBuiltinValueDefinitions::get();
-        OsmAnd::MapStyleEvaluator evaluator(m_style, 1);
-        evaluator.setBooleanValue(definitions->id_INPUT_NIGHT_MODE, m_night);
-        evaluator.setIntegerValue(definitions->id_INPUT_MINZOOM, zoom);
-        evaluator.setIntegerValue(definitions->id_INPUT_MAXZOOM, zoom);
-        const auto widthId = m_style->getValueDefinitionIdByName(QStringLiteral("currentTrackWidth"));
-        bool custom = false;
-        const int pixels = width.toInt(&custom);
-        if (!width.isEmpty() && !custom && widthId >= 0)
-            evaluator.setStringValue(widthId, width);
-
-        quint32 color = 0xffff0000;
-        float stroke = 2;
-        OsmAnd::MapStyleEvaluationResult result(m_style->getValueDefinitionsCount());
-        const auto attribute = m_style->getAttribute(QStringLiteral("gpx"));
-        if (attribute && evaluator.evaluate(attribute, &result)) {
-            result.getIntegerValue(definitions->id_OUTPUT_COLOR, color);
-            result.getFloatValue(definitions->id_OUTPUT_STROKE_WIDTH, stroke);
-        }
-        return {color, custom && pixels > 0 ? float(qMin(pixels, 48)) : stroke};
-    }
-
-    void updateTracks(int zoom)
-    {
-        m_trackZoom = zoom;
-        removeSymbolsProvider(*m_renderer, m_trackLines);
-        removeSymbolsProvider(*m_renderer, m_trackEndpoints);
-        if (m_tracks.isEmpty())
-            return;
-        const bool raised = std::any_of(m_tracks.cbegin(), m_tracks.cend(), [](const Tracks::Segment &segment) {
-            return !segment.visualization.isEmpty();
-        });
-        // Core adds and removes its flat elevation provider with volumetric
-        // collections, while retaining any provider backed by heightmap data.
-        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>(raised);
-        m_trackEndpoints = std::make_shared<OsmAnd::MapMarkersCollection>();
-        int order = -50000;
-        QHash<QString, QPair<quint32, float>> styles;
-        const auto fallbackStyle = m_styles->getResolvedStyleByName(QStringLiteral("default"));
-        QHash<QString, QString> renderSettings;
-        for (const auto &option : m_renderOptions)
-            renderSettings.insert(option, QStringLiteral("true"));
-        if (m_style) {
-            m_routeLayers.addTo(renderSettings, *m_style);
-            MapRenderAttributes::apply(renderSettings, *m_style, m_renderAttributes);
-        }
-        for (const auto &segment : std::as_const(m_tracks)) {
-            auto style = styles.constFind(segment.width);
-            if (style == styles.cend())
-                style = styles.insert(segment.width, trackStyle(segment.width, zoom));
-            const auto [color, width] = style.value();
-            auto colors = segment.colors;
-            bool solidColors = false;
-            if (const auto routeColors = RouteInfoClassifier::colorsForPoints({
-                    segment.routeInfo, segment.originalIndices, segment.originalFirstIndices, segment.points.size(),
-                    segment.routeInfoAttribute, m_style, fallbackStyle, m_night, renderSettings})) {
-                colors = *routeColors;
-                solidColors = true;
-            }
-            addLine(m_scale, m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
-                    false, colors, segment.showArrows, &segment, solidColors);
-            if (!segment.points.isEmpty()) {
-                for (const bool start : {true, false}) {
-                    if (!(start ? segment.start : segment.finish))
-                        continue;
-                    const auto point = start ? segment.points.first() : segment.points.last();
-                    OsmAnd::MapMarkerBuilder().setMarkerId(order++).setBaseOrder(-50001)
-                        .setPosition(OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()}))
-                        .setPinIcon(placePin(m_scale, start ? QColor("#2eaa54") : QColor("#d43535")))
-                        .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                        .buildAndAddToCollection(m_trackEndpoints);
-                }
-            }
-        }
-        m_renderer->addSymbolsProvider(m_trackLines);
-        m_renderer->addSymbolsProvider(m_trackEndpoints);
     }
 
     OsmAnd::SingleSkImage transitStopIcon(quint32 color, bool endpoint) const
@@ -1343,7 +1214,7 @@ private:
             m_style = m_styles->getResolvedStyleByName(QStringLiteral("default"));
         m_terrainRenderer.invalidate();
         m_weatherRenderer.invalidate();
-        m_tracksPending = true;
+        m_trackRenderer.invalidate();
         m_routePending |= !m_route.isEmpty() || !m_transitLegs.isEmpty();
         const float magnifier = m_appearance.magnifier / 100.0f;
         m_renderer->setVisualZoomShift(magnifier - 1.0f);
@@ -1806,16 +1677,7 @@ private:
     int m_reportedBoundsMinimumZoom = std::numeric_limits<int>::max();
     float m_viewportElevation = 90;
     QSize m_viewportSize;
-    std::shared_ptr<OsmAnd::VectorLinesCollection> m_trackLines;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_trackEndpoints;
-    int m_trackZoom = -1;
-    QList<Tracks::Segment> m_tracks;
-    quint64 m_tracksRevision = 0;
-    bool m_tracksPending = false;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_waypointPins;
-    QList<Tracks::WaypointPin> m_trackWaypoints;
-    quint64 m_trackWaypointsRevision = 0;
-    bool m_trackWaypointsPending = false;
+    TrackRenderer m_trackRenderer;
     QList<MapView::Input> m_inputs;
     QSizeF m_logicalSize;
     QStringList m_files;
@@ -3050,7 +2912,7 @@ void MapView::setWikipediaEnabled(bool enabled)
 
 void MapView::selectPoi(const QPointF &pixel)
 {
-    const bool mayHaveTrackWaypoints = qRound(m_zoom) >= trackWaypointMinimumZoom && (m_tracks || m_recorder);
+    const bool mayHaveTrackWaypoints = qRound(m_zoom) >= TrackRenderer::WaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= aisMinimumZoom;
     if (m_poiCategories.isEmpty() && m_poiFilters.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
         && !(m_showTransport && m_renderOptions.contains(transportStopsOption))

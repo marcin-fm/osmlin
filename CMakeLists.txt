@@ -206,6 +206,7 @@ set(osmlin_shared_sources
     src/places/MapMarkers.h
     src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
     src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h
+    src/tracks/rendering/TrackRenderer.cpp
     src/tracks/Tracks.cpp
     src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
     src/tracks/appearance/TrackPathName.h
@@ -214,6 +215,7 @@ set(osmlin_shared_sources
     src/tracks/analysis/TrackChart.cpp src/tracks/analysis/TrackChart.h
     src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
+    src/tracks/rendering/TrackRenderer.h
     src/tracks/Tracks.h
     src/tracks/KmlImport.cpp
     src/tracks/TrackActivity.cpp
