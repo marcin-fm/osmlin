@@ -4,6 +4,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
 #include "map/MapSession.h"
@@ -579,33 +580,29 @@ void MapViewTest::readsTravelGuideWithTouch()
     const auto item = articleItemLookup(window);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
-        auto *target = item(name);
-        QVERIFY2(target && target->isVisible(), name);
-        const auto point = sceneCenter(target);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("travelQuery"));
     waitForLayers(window);
-    tap("travelQuery");
+    QVERIFY(tap("travelQuery"));
     QVERIFY(item("travelQuery")->setProperty("text", QStringLiteral("No such article")));
     QVERIFY(item("travelQuery")->setProperty("text", QStringLiteral("Docks")));
     QTRY_VERIFY(!guide.busy() && item("travelResult0"));
     QCOMPARE(guide.results().constFirst().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Docks"));
-    tap("travelResult0");
+    QVERIFY(tap("travelResult0"));
     QTRY_VERIFY(item("travelArticleBody"));
     waitForLayers(window);
     QCOMPARE(item("travelArticleBody")->property("text").toString(),
              QStringLiteral("A compact guide to the historic docks."));
     QVERIFY(item("travelLanguage")->isVisible());
-    tap("travelLanguage");
+    QVERIFY(tap("travelLanguage"));
     QTRY_VERIFY(item("travelLanguage")->property("popup").value<QObject *>()
                     ->property("visible").toBool());
     QTest::keyClick(window, Qt::Key_End);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(item("travelArticleBody")->property("text").toString(),
                  QStringLiteral("Un guide du quartier historique des docks."));
-    tap("saveTravelArticle");
+    QVERIFY(tap("saveTravelArticle"));
     QTRY_COMPARE(guide.saved().size(), 1);
     auto unavailableSaved = guide.saved().constFirst().toMap();
     unavailableSaved.insert(QStringLiteral("id"), QStringLiteral("unavailable-destination"));
@@ -636,14 +633,14 @@ void MapViewTest::readsTravelGuideWithTouch()
         return !QTest::currentTestFailed() && layers->property("depth").toInt() == 3
             && returned && returned->objectName() == QStringLiteral("travelArticlePage");
     };
-    tap("downloadTravelArticleMap");
+    QVERIFY(tap("downloadTravelArticleMap"));
     QTRY_VERIFY(item("offlineMapType") && item("offlineMapType")->isVisible());
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), downloads.roleNames().key("fileName")).toString(),
              QStringLiteral("Port_europe.obf"));
     QVERIFY(closeDownloads());
 
-    tap("downloadTravelArticleWikipedia");
+    QVERIFY(tap("downloadTravelArticleWikipedia"));
     QTRY_VERIFY(item("offlineMapType") && item("offlineMapType")->isVisible());
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), downloads.roleNames().key("fileName")).toString(),
@@ -658,18 +655,18 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(item("travelResourcesStatus") && item("travelResourcesStatus")->isVisible());
     QVERIFY(item("travelResourcesStatus")->property("text").toString().contains(QStringLiteral("no matching")));
     saveScreenshot(window, QStringLiteral("phone-travel-partial-resources.png"));
-    tap("travelSavedTab");
+    QVERIFY(tap("travelSavedTab"));
     QTRY_VERIFY(item("travelResult0") && item("travelResult0")->isVisible());
-    tap("travelResult0");
+    QVERIFY(tap("travelResult0"));
     QTRY_VERIFY(item("downloadTravelArticleMap") && item("downloadTravelArticleMap")->isVisible());
     waitForLayers(window);
-    tap("downloadTravelArticleMap");
+    QVERIFY(tap("downloadTravelArticleMap"));
     QTRY_VERIFY(item("offlineMapsEmpty") && item("offlineMapsEmpty")->isVisible());
     waitForLayers(window);
     QCOMPARE(downloads.rowCount(), 0);
     saveScreenshot(window, QStringLiteral("phone-travel-unmatched-map.png"));
     QVERIFY(closeDownloads());
-    tap("downloadTravelArticleWikipedia");
+    QVERIFY(tap("downloadTravelArticleWikipedia"));
     QTRY_VERIFY(item("offlineMapsEmpty") && item("offlineMapsEmpty")->isVisible());
     waitForLayers(window);
     QCOMPARE(downloads.rowCount(), 0);
@@ -678,14 +675,14 @@ void MapViewTest::readsTravelGuideWithTouch()
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
     guide.setSaved(unavailableSaved, false);
-    tap("travelExploreTab");
+    QVERIFY(tap("travelExploreTab"));
     QTRY_VERIFY(item("travelNeededMap0") && item("travelNeededMap0")->isVisible());
-    tap("travelNeededMap0");
+    QVERIFY(tap("travelNeededMap0"));
     QTRY_VERIFY(downloads.activity().isEmpty() && !downloads.error().isEmpty());
     QTRY_VERIFY(item("travelResourcesError") && item("travelResourcesError")->isVisible());
     TravelGuide savedAfterRestart(settings);
     QCOMPARE(savedAfterRestart.saved().size(), 1);
-    tap("travelSavedTab");
+    QVERIFY(tap("travelSavedTab"));
     QTRY_VERIFY(item("travelResult0"));
     const auto article = guide.saved().constFirst().toMap();
     auto introduction = article;
@@ -708,10 +705,10 @@ void MapViewTest::readsTravelGuideWithTouch()
     introduction.insert(QStringLiteral("title"), QStringLiteral("Introduction"));
     guide.setSaved(introduction, true);
     QTRY_VERIFY(item("travelResult1"));
-    tap("travelResult0");
+    QVERIFY(tap("travelResult0"));
     QTRY_VERIFY(item("travelArticleLink0"));
     waitForLayers(window);
-    tap("travelArticleLink0");
+    QVERIFY(tap("travelArticleLink0"));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     waitForLayers(window);
     auto *linkedArticle = layers->property("currentItem").value<QObject *>();
@@ -736,7 +733,7 @@ void MapViewTest::readsTravelGuideWithTouch()
  QTRY_COMPARE(layers->property("depth").toInt(), 1);
  QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
  waitForLayers(window);
- tap("returnToTravelArticle");
+  QVERIFY(tap("returnToTravelArticle"));
  QTRY_COMPARE(layers->property("depth").toInt(), 4);
  waitForLayers(window);
  linkedArticle = layers->property("currentItem").value<QObject *>();
@@ -747,11 +744,11 @@ void MapViewTest::readsTravelGuideWithTouch()
     auto *currentArticle = qobject_cast<QQuickItem *>(layers->property("currentItem").value<QObject *>());
     QVERIFY(currentArticle);
     QCOMPARE(currentArticle->property("title").toString(), QStringLiteral("Introduction"));
-    tap("travelArticleContents");
+    QVERIFY(tap("travelArticleContents"));
     const auto outline = currentArticle->findChild<QObject *>(QStringLiteral("travelArticleOutline"));
     QTRY_VERIFY(outline && outline->property("opened").toBool());
     QTRY_VERIFY(item("travelArticleHeading1") && item("travelArticleHeading1")->isVisible());
-    tap("travelArticleHeading1");
+    QVERIFY(tap("travelArticleHeading1"));
     QTRY_VERIFY(!outline->property("visible").toBool());
     const auto website = [&] { return sceneItem(currentArticle, QStringLiteral("travelArticleLink1")); };
     QTRY_VERIFY(website() && website()->isVisible());
@@ -762,7 +759,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(external && external->property("opened").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!external->property("visible").toBool());
-    tap("travelArticleLink2");
+    QVERIFY(tap("travelArticleLink2"));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     waitForLayers(window);
     auto *wikiPage = layers->property("currentItem").value<QObject *>();
@@ -775,7 +772,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QVERIFY(QMetaObject::invokeMethod(wikiPage, "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 3);
     waitForLayers(window);
-    tap("travelArticleLink2");
+    QVERIFY(tap("travelArticleLink2"));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     waitForLayers(window);
     auto *linkedWiki = layers->property("currentItem").value<QObject *>();
@@ -791,7 +788,7 @@ void MapViewTest::readsTravelGuideWithTouch()
                                       Q_ARG(QVariant, QVariant(wikiContent))));
     QTRY_VERIFY(item("wikiArticleLink0") && item("wikiArticleLink0")->isVisible()
                 && item("wikiArticleLink0")->isEnabled());
-    tap("wikiArticleLink0");
+    QVERIFY(tap("wikiArticleLink0"));
     QVERIFY(!QTest::currentTestFailed());
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.18, 56.95)).length() < 1e-5);
@@ -802,7 +799,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
     QCOMPARE(item("returnToTravelArticle")->property("text").toString(),
              QStringLiteral("Return to Wikipedia article"));
-    tap("returnToTravelArticle");
+    QVERIFY(tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
     auto *returnedWiki = layers->property("currentItem").value<QObject *>();
@@ -818,7 +815,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     auto *restoredArticle = layers->property("currentItem").value<QObject *>();
     QVERIFY(restoredArticle);
     QCOMPARE(restoredArticle->property("title").toString(), QStringLiteral("Introduction"));
-    tap("travelArticleLink3");
+    QVERIFY(tap("travelArticleLink3"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     waitForLayers(window);
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.16, 56.93)).length() < 1e-5);
@@ -826,7 +823,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(item("placeName") && item("placeName")->isVisible());
     QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("The Docks"));
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
-    tap("returnToTravelArticle");
+    QVERIFY(tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 3);
     waitForLayers(window);
     QCOMPARE(layers->property("currentItem").value<QObject *>()->property("title").toString(),
@@ -842,12 +839,12 @@ void MapViewTest::readsTravelGuideWithTouch()
     QVERIFY(QMetaObject::invokeMethod(open, "trigger"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
-    tap("travelSavedTab");
+    QVERIFY(tap("travelSavedTab"));
     guide.setSaved(introduction, false);
     guide.removeBook(guide.books().constFirst());
     QCOMPARE(guide.saved().size(), 1);
     QTRY_VERIFY(item("removeSavedTravelArticle0") && item("removeSavedTravelArticle0")->isVisible());
-    tap("removeSavedTravelArticle0");
+    QVERIFY(tap("removeSavedTravelArticle0"));
     QTRY_VERIFY(guide.saved().isEmpty());
     const auto findUndo = [](QQuickItem *parent, const auto &self) -> QQuickItem * {
         if (parent->isVisible() && parent->property("text").toString() == QStringLiteral("Undo"))
@@ -866,10 +863,10 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTest::touchEvent(window, touch).release(0, undoPosition, window);
     QTRY_COMPARE(guide.saved().size(), 1);
     QTRY_VERIFY(item("travelResult0") && item("travelResult0")->isVisible());
-    tap("travelResult0");
+    QVERIFY(tap("travelResult0"));
     QTRY_VERIFY(item("travelArticleBody") && item("travelArticleBody")->isVisible());
     waitForLayers(window);
-    tap("saveTravelArticle");
+    QVERIFY(tap("saveTravelArticle"));
     QTRY_VERIFY(guide.saved().isEmpty());
 }
 
