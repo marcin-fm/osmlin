@@ -849,6 +849,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/ScreenControlTests.cpp
         tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/settings/QuickActionSettingsTests.cpp
         tests/mapview/settings/DrawerNavigationTests.cpp
         tests/mapview/settings/DisplayLanguageTests.cpp
         tests/mapview/settings/QuickActionOverlayTests.cpp
