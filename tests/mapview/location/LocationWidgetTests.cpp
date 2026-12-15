@@ -152,8 +152,12 @@ void LocationTest::showsLiveLocationWidgets()
     const auto landscape = leftIds(QStringLiteral("landscape"));
     QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("plain_time"), -1, QStringLiteral("portrait")));
     const auto portrait = leftIds(QStringLiteral("portrait"));
-    QVERIFY(portrait.indexOf(QStringLiteral("plain_time")) < portrait.indexOf(QStringLiteral("trueBearing")));
-    QVERIFY(landscape.indexOf(QStringLiteral("plain_time")) > landscape.indexOf(QStringLiteral("trueBearing")));
+    const auto timeId = QStringLiteral("plain_time");
+    const auto bearingId = QStringLiteral("trueBearing");
+    QVERIFY(portrait.contains(timeId) && portrait.contains(bearingId));
+    QVERIFY(landscape.contains(timeId) && landscape.contains(bearingId));
+    QVERIFY(portrait.indexOf(timeId) < portrait.indexOf(bearingId));
+    QVERIFY(landscape.indexOf(timeId) > landscape.indexOf(bearingId));
     QCOMPARE(leftIds(QStringLiteral("landscape")), landscape);
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QVERIFY(layersReady());
