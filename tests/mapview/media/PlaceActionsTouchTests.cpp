@@ -25,6 +25,17 @@ struct PlaceActionsFixture {
         map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     }
 };
+
+void beginHeldPinch(QQuickWindow *window, QPointingDevice *touch, const QPoint &origin)
+{
+    QTest::touchEvent(window, touch).press(0, origin - QPoint(30, 0), window)
+            .press(1, origin + QPoint(30, 0), window);
+    for (int step = 1; step <= 5; ++step) {
+        QTest::qWait(30);
+        QTest::touchEvent(window, touch).move(0, origin - QPoint(30 + step * 8, 0), window)
+                .move(1, origin + QPoint(30 + step * 8, 0), window);
+    }
+}
 }
 
 void MediaNotesTest::placeActionsTransitionControl_data()
@@ -172,13 +183,7 @@ void MediaNotesTest::placeActionsHeldGesture()
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
     if (pinching) {
-        QTest::touchEvent(window, touch).press(0, origin - QPoint(30, 0), window)
-                .press(1, origin + QPoint(30, 0), window);
-        for (int step = 1; step <= 5; ++step) {
-            QTest::qWait(30);
-            QTest::touchEvent(window, touch).move(0, origin - QPoint(30 + step * 8, 0), window)
-                    .move(1, origin + QPoint(30 + step * 8, 0), window);
-        }
+        beginHeldPinch(window, touch, origin);
         QTRY_VERIFY(pinch->property("active").toBool());
     } else {
         QTest::touchEvent(window, touch).press(0, origin, window);
@@ -282,13 +287,7 @@ void MediaNotesTest::placeActionsPartialRelease()
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
     const QPoint first = origin - QPoint(70, 0), second = origin + QPoint(70, 0);
-    QTest::touchEvent(window, touch).press(0, origin - QPoint(30, 0), window)
-            .press(1, origin + QPoint(30, 0), window);
-    for (int step = 1; step <= 5; ++step) {
-        QTest::qWait(30);
-        QTest::touchEvent(window, touch).move(0, origin - QPoint(30 + step * 8, 0), window)
-                .move(1, origin + QPoint(30 + step * 8, 0), window);
-    }
+    beginHeldPinch(window, touch, origin);
     QTRY_VERIFY(pinch->property("active").toBool());
     QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
     QTRY_VERIFY(sheet->property("opened").toBool());
@@ -401,13 +400,7 @@ void MediaNotesTest::placeActionsTouchCancel()
     QTest::touchEvent(window, touch).release(0, center, window);
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
-    QTest::touchEvent(window, touch).press(0, origin - QPoint(30, 0), window)
-            .press(1, origin + QPoint(30, 0), window);
-    for (int step = 1; step <= 5; ++step) {
-        QTest::qWait(30);
-        QTest::touchEvent(window, touch).move(0, origin - QPoint(30 + step * 8, 0), window)
-                .move(1, origin + QPoint(30 + step * 8, 0), window);
-    }
+    beginHeldPinch(window, touch, origin);
     QTRY_VERIFY(pinch->property("active").toBool());
     QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
     QTRY_VERIFY(sheet->property("opened").toBool());
