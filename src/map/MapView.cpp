@@ -4632,15 +4632,20 @@ void MapView::setImageryLayer(ImageryInput &input, StreetImageryLayer *layer, vo
     emit (this->*changed)();
 }
 
+static void updateLayerViewports(const MapView &view, const QGeoRectangle &bounds, int zoom)
+{
+    if (auto *notes = view.osmNotes())
+        notes->setViewport(bounds, zoom);
+    for (auto *layer : {view.panoramax(), view.mapillary()}) {
+        if (layer)
+            layer->setViewport(bounds, zoom);
+    }
+}
+
 void MapView::reportViewport(const QPointF &center, float zoom, float azimuth, const QGeoRectangle &bounds,
                              double metersPerPixel)
 {
-    if (m_osmNotes)
-        m_osmNotes->setViewport(bounds, qRound(zoom));
-    for (auto *layer : {panoramax(), mapillary()}) {
-        if (layer)
-            layer->setViewport(bounds, qRound(zoom));
-    }
+    updateLayerViewports(*this, bounds, qRound(zoom));
     if (!qFuzzyCompare(metersPerPixel, m_metersPerPixel)) {
         m_metersPerPixel = metersPerPixel;
         emit mapScaleChanged();
@@ -4661,16 +4666,10 @@ void MapView::reportMapAvailability(bool available)
     if (m_mapAvailable == available)
         return;
     m_mapAvailable = available;
-    if (m_osmNotes && !available)
-        m_osmNotes->setViewport({}, 0);
     if (!available) {
-        for (auto *layer : {panoramax(), mapillary()}) {
-            if (layer)
-                layer->setViewport({}, 0);
-        }
-    }
-    if (!available)
+        updateLayerViewports(*this, {}, 0);
         clearRuler();
+    }
     if (effectivePalette() == Automatic)
         refreshPalette();
     emit mapAvailableChanged();
