@@ -244,6 +244,7 @@ set(osmlin_shared_sources
     src/tracks/TrackList.cpp
     src/tracks/TrackList.h
     src/tracks/TrackOrganization.cpp
+    src/tracks/grouping/TrackOrganizationPolicy.cpp
     src/tracks/TrackOrganization.h
     src/tracks/TrackFilters.cpp
     src/tracks/TrackFilters.h
