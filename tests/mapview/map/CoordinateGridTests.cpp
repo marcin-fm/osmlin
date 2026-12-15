@@ -16,6 +16,20 @@
 
 #include <algorithm>
 
+void MapViewTest::projectedGridSearchRefillsExcludedResults()
+{
+    for (const auto &query : {QStringLiteral("326"), QStringLiteral("WGS 84 / UTM zone")}) {
+        const auto initial = ProjectedCoordinates::search(query, {}, true);
+        QCOMPARE(initial.size(), 50);
+        const auto excluded = initial.first().toMap().value(QStringLiteral("id")).toString();
+        QVERIFY(!excluded.isEmpty());
+        const auto filtered = ProjectedCoordinates::search(query, {excluded}, true);
+        QCOMPARE(filtered.size(), 50);
+        QCOMPARE(filtered.mid(0, 49), initial.mid(1));
+        QVERIFY(!initial.contains(filtered.last()));
+    }
+}
+
 void MapViewTest::invalidProfileGridClearsPreviousSelection()
 {
     QTemporaryDir directory;
