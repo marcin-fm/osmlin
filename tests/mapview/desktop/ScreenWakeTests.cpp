@@ -20,6 +20,7 @@ public:
 void MapViewTest::screenWakeProfilesAndRelease()
 {
     QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("wake.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     FakeWake backend;
@@ -68,5 +69,11 @@ void MapViewTest::screenWakeProfilesAndRelease()
     }
     QCOMPARE(backend.releases, 6);
     ApplicationProfiles reloaded(settings);
+    QCOMPARE(reloaded.active(), QStringLiteral("default"));
+    QVERIFY(reloaded.systemScreenTimeout());
+    QCOMPARE(reloaded.screenWakeSeconds(), 0);
     QVERIFY(reloaded.screenWakeInstructions());
+    reloaded.setActive(QStringLiteral("bicycle"));
+    QVERIFY(!reloaded.systemScreenTimeout());
+    QCOMPARE(reloaded.screenWakeSeconds(), 5);
 }
