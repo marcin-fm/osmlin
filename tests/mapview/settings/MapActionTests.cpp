@@ -337,6 +337,57 @@ void MapActionTest::firstIntermediateActionCreatesMissingDestination()
     QVERIFY(planner->stops().isEmpty());
 }
 
+void MapActionTest::transitNavigationConfirmationAvailability()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setAvailable(RouteProvider::transitProfile, true));
+    profiles.setActive(RouteProvider::transitProfile);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    QCOMPARE(planner->profile(), RouteProvider::transitProfile);
+    QVERIFY(planner->publicTransport());
+    QVERIFY(!planner->followingTrack());
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(!planner->hasDestination());
+    QVERIFY(planner->transitLegs().isEmpty());
+
+    auto *confirm = sceneItem(window->contentItem(), QStringLiteral("navigationPointConfirm"));
+    QVERIFY(confirm);
+    const QList<QPair<QString, bool>> actions{
+        {QStringLiteral("navDirectionsFrom"), true},
+        {QStringLiteral("nav.directions"), true},
+        {QStringLiteral("navReplaceDestination"), true},
+        {QStringLiteral("nav.destination.replace"), true},
+        {QStringLiteral("navAddDestination"), false},
+        {QStringLiteral("nav.destination.add"), false},
+        {QStringLiteral("navAddFirstIntermediate"), false},
+        {QStringLiteral("nav.intermediate.add"), false},
+    };
+    for (const auto &[action, enabled] : actions) {
+        QVERIFY2(window->setProperty("navigationPointAction", action),
+                 qPrintable(QStringLiteral("could not set navigationPointAction to %1").arg(action)));
+        QTRY_VERIFY2(confirm->isVisible(), qPrintable(QStringLiteral("%1 did not show confirmation").arg(action)));
+        QCOMPARE(confirm->window(), window);
+        QTRY_VERIFY2(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(confirm)), qPrintable(action));
+        QTRY_VERIFY2(confirm->isEnabled() == enabled,
+                     qPrintable(QStringLiteral("%1 had unexpected confirmation enabled state").arg(action)));
+
+        QVERIFY(window->setProperty("navigationPointAction", QString()));
+        QTRY_VERIFY2(!confirm->isVisible(), qPrintable(QStringLiteral("%1 left stale confirmation state").arg(action)));
+    }
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(!planner->hasDestination());
+    QVERIFY(planner->transitLegs().isEmpty());
+}
+
 void MapActionTest::mapLayerQuickActionsWithTouch()
 {
     QTemporaryDir directory;

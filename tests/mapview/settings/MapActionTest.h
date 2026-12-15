@@ -13,4 +13,5 @@ private slots:
     void quickActionDeviceAndSimulationSettingsWithTouch();
     void disabledRasterLayerQuickActions();
     void firstIntermediateActionCreatesMissingDestination();
+    void transitNavigationConfirmationAvailability();
 };
