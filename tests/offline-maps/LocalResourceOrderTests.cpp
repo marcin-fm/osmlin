@@ -1,0 +1,110 @@
+#include "MapDownloadsTest.h"
+#include "fixtures/MapDownloadFixtures.h"
+
+#include <QDir>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTest>
+
+void MapDownloadsTest::sortsLocalResourcesBySize()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("maps/backup")));
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("tracks")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/A.obf")), "a"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/B.obf")), "123456"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/C.obf")), "123456"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/D.road.obf")), "123456789"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/backup/E.obf")), "1234567890"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("tracks/A.gpx")), "a"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("tracks/B.gpx")), "1234"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    downloads.setSettings(settings);
+    QCOMPARE(downloads.localSort(), MapDownloads::Name);
+    downloads.setView(MapDownloads::LocalMaps);
+    const int role = downloads.roleNames().key("fileName");
+    QVERIFY(role >= 0);
+    const auto names = [&downloads, role] {
+        QStringList result;
+        for (int i = 0; i < downloads.rowCount(); ++i)
+            result.append(downloads.data(downloads.index(i), role).toString());
+        return result;
+    };
+    QCOMPARE(names(), (QStringList{"A.obf", "B.obf", "C.obf", "D.road.obf", "A.gpx", "B.gpx", "E.obf"}));
+    downloads.setLocalSort(MapDownloads::LargestFirst);
+    QCOMPARE(names(), (QStringList{"B.obf", "C.obf", "A.obf", "D.road.obf", "B.gpx", "A.gpx", "E.obf"}));
+    const int sizeRole = downloads.roleNames().key("localSizeLabel");
+    QCOMPARE(downloads.data(downloads.index(0), sizeRole).toString(), QLocale().formattedDataSize(6));
+    MapDownloads reopened(directory.filePath(QStringLiteral("maps")));
+    reopened.setSettings(settings);
+    QCOMPARE(reopened.localSort(), MapDownloads::LargestFirst);
+    reopened.setView(MapDownloads::LocalMaps);
+    QCOMPARE(reopened.data(reopened.index(0), role).toString(), QStringLiteral("B.obf"));
+    downloads.setLocalSort(MapDownloads::NameDescending);
+    QCOMPARE(names(), (QStringList{"C.obf", "B.obf", "A.obf", "D.road.obf", "B.gpx", "A.gpx", "E.obf"}));
+    MapDownloads reverseReopened(directory.filePath(QStringLiteral("maps")));
+    reverseReopened.setSettings(settings);
+    QCOMPARE(reverseReopened.localSort(), MapDownloads::NameDescending);
+    reverseReopened.setView(MapDownloads::LocalMaps);
+    QCOMPARE(reverseReopened.data(reverseReopened.index(0), role).toString(), QStringLiteral("C.obf"));
+    downloads.setLocalSort(static_cast<MapDownloads::LocalSort>(999));
+    QCOMPARE(downloads.localSort(), MapDownloads::NameDescending);
+    settings.setValue(QStringLiteral("downloads/localSort"), QStringLiteral("invalid"));
+    MapDownloads invalid(directory.filePath(QStringLiteral("maps")));
+    invalid.setSettings(settings);
+    QCOMPARE(invalid.localSort(), MapDownloads::Name);
+    settings.setValue(QStringLiteral("downloads/localSort"), 999);
+    invalid.setSettings(settings);
+    QCOMPARE(invalid.localSort(), MapDownloads::Name);
+}
+
+void MapDownloadsTest::groupsInstalledResources()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("maps/backup")));
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("tracks")));
+    // Explicit expected order and labels, including types recovered from installed metadata.
+    const QList<QPair<QString, QString>> expected = {
+        {"99.obf", "Standard maps"}, {"90.road.obf", "Roads only"},
+        {"81.srtm.obf", "Terrain"}, {"82.sqlitedb", "Terrain"},
+        {"83.sqlitedb", "Terrain"}, {"84.tif", "Terrain"},
+        {"71.depth.obf", "Nautical maps"}, {"72.obf", "Nautical maps"},
+        {"61.wiki.obf", "Wikipedia and travel maps"}, {"62.travel.obf", "Wikipedia and travel maps"},
+        {"50.stardb", "Star maps"}, {"40.otf", "Fonts"}, {"30.sqlitedb", "Online maps"},
+        {"20.gpx", "GPX tracks"}, {"15.tifsqlite", "Weather forecasts"},
+        {"10_0.voice.zip", "Recorded voices"}
+    };
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    for (const auto &item : expected) {
+        const auto &name = item.first;
+        const auto installed = name.endsWith(".gpx") ? QStringLiteral("tracks/") : QStringLiteral("maps/");
+        QVERIFY(writeFile(directory.filePath(installed + name), "fixture"));
+        QVERIFY(writeFile(directory.filePath(QStringLiteral("maps/backup/") + name), "fixture"));
+        QVariantMap metadata{{QStringLiteral("name"), name.left(2)}};
+        if (name == QLatin1String("82.sqlitedb"))
+            metadata.insert(QStringLiteral("resourceType"), int(MapCatalog::Type::Hillshade));
+        if (name == QLatin1String("83.sqlitedb"))
+            metadata.insert(QStringLiteral("resourceType"), int(MapCatalog::Type::Slope));
+        if (name == QLatin1String("72.obf"))
+            metadata.insert(QStringLiteral("resourceType"), int(MapCatalog::Type::DepthContour));
+        settings.setValue(QStringLiteral("downloads/installedSource/") + name, metadata);
+    }
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    downloads.setSettings(settings);
+    downloads.setView(MapDownloads::LocalMaps);
+    const int groupRole = downloads.roleNames().key("localGroup");
+    const int nameRole = downloads.roleNames().key("fileName");
+    QVERIFY(groupRole >= 0);
+    QVERIFY(nameRole >= 0);
+    QCOMPARE(downloads.rowCount(), expected.size() * 2);
+    for (int i = 0; i < downloads.rowCount(); ++i) {
+        const auto &item = expected.at(i % expected.size());
+        QCOMPARE(downloads.data(downloads.index(i), nameRole).toString(), item.first);
+        const auto prefix = i < expected.size() ? QStringLiteral("Installed · ") : QStringLiteral("Backed up · ");
+        QCOMPARE(downloads.data(downloads.index(i), groupRole).toString(), prefix + item.second);
+    }
+}
