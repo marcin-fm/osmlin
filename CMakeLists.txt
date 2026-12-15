@@ -223,6 +223,7 @@ set(osmlin_shared_sources
     src/tracks/library/TrackVisibility.cpp
     src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
     src/tracks/appearance/TrackAppearancePolicy.cpp src/tracks/appearance/TrackAppearancePolicy.h
+    src/tracks/appearance/TrackAppearanceOperations.cpp
     src/tracks/appearance/TrackPathName.h
     src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
