@@ -130,6 +130,38 @@ void MapViewTest::publishesTrackFolderWhenRollbackFails()
     QCOMPARE(notifications.events, (QStringList{"relocated", "data", "folders", "sort"}));
 }
 
+void MapViewTest::rollsBackTrackSortModesWhenSettingsCannotBeSaved()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder("Trips", "Spring"));
+    QVERIFY(tracks.setFolderSortMode("Trips", Tracks::NameDescending));
+    QVERIFY(tracks.setFolderSortMode("Trips/Spring", Tracks::DurationAscending));
+
+    QSignalSpy sortModeChanged(&tracks, &Tracks::sortModeChanged);
+    QVERIFY(sortModeChanged.isValid());
+    const auto settings = root.filePath("selection.ini");
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    QVERIFY(QFileInfo(settings + ".saved").isFile());
+    QVERIFY(QFileInfo(settings).isDir());
+
+    QVERIFY(!tracks.setFolderSortMode("Trips", Tracks::NameAscending));
+    QVERIFY(QFileInfo(settings).isDir());
+    QCOMPARE(tracks.folderSortMode("Trips"), Tracks::NameDescending);
+    QCOMPARE(tracks.folderSortMode("Trips/Spring"), Tracks::DurationAscending);
+    QCOMPARE(sortModeChanged.size(), 0);
+
+    QVERIFY(!tracks.setSubfolderSortMode("Trips", Tracks::NameAscending));
+    QVERIFY(QFileInfo(settings).isDir());
+    QCOMPARE(tracks.folderSortMode("Trips"), Tracks::NameDescending);
+    QCOMPARE(tracks.folderSortMode("Trips/Spring"), Tracks::DurationAscending);
+    QCOMPARE(sortModeChanged.size(), 0);
+}
+
 void MapViewTest::managesPhysicalTrackFolders()
 {
     using namespace MapDownloadFixtures;

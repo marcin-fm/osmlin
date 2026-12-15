@@ -274,6 +274,7 @@ private slots:
     void relocatesTrackFolders();
     void rollsBackTrackFolderRelocation();
     void publishesTrackFolderWhenRollbackFails();
+    void rollsBackTrackSortModesWhenSettingsCannotBeSaved();
     void importsKmlAndKmzTracks();
     void importsTrackColoring_data();
     void importsTrackColoring();
