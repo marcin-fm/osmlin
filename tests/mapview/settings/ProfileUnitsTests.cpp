@@ -458,13 +458,25 @@ void MapViewTest::changesUnitsWithTouch()
     QTest::qWait(50);
     QTest::touchEvent(window, touch).release(0, end, window);
     QTRY_VERIFY(item("profileDistanceUnitMobile")->mapToScene(QPointF()).y() < beforeScroll);
+    auto *profileScroll = item("profileDistanceUnitMobile")->parentItem();
+    while (profileScroll && !profileScroll->property("contentY").isValid())
+        profileScroll = profileScroll->parentItem();
+    QVERIFY(profileScroll && profileScroll->property("moving").isValid());
     // Let the Flickable settle before deriving the row's touch coordinates.
-    QTest::qWait(1000);
+    QTRY_VERIFY(!profileScroll->property("moving").toBool());
     saveScreenshot(window, QStringLiteral("phone-profile-settings-scrolled.png"));
     auto *truck = item("enableProfile-truck");
     QVERIFY(truck);
     revealControl(truck);
-    QTest::qWait(1000);
+    QTRY_VERIFY([&] {
+        auto *row = item("enableProfile-truck");
+        auto *indicator = row ? row->property("indicator").value<QQuickItem *>() : nullptr;
+        return row && row->isVisible() && row->isEnabled()
+            && indicator && indicator->isVisible() && indicator->isEnabled()
+            && !profileScroll->property("moving").toBool()
+            && profileScroll->contains(indicator->mapToItem(profileScroll, indicator->boundingRect().center()))
+            && window->contentItem()->contains(sceneCenter(indicator));
+    }());
     QTRY_VERIFY(item("enableProfile-truck")
                 && !item("enableProfile-truck")->property("checked").toBool());
     const auto tapTruckIndicator = [&] {
