@@ -19,6 +19,35 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::normalizesWikipediaLanguagesAndSuppressesNoopChanges()
+{
+    MapView map;
+    const auto options = map.wikipediaLanguageOptions();
+    QStringList supported;
+    for (const auto &option : options) {
+        const auto id = option.toMap().value(QStringLiteral("id")).toString();
+        if (!id.isEmpty())
+            supported.append(id);
+    }
+    supported.removeDuplicates();
+    supported.sort();
+    QVERIFY(supported.size() >= 2);
+
+    const auto first = supported.constFirst();
+    const auto last = supported.constLast();
+    const auto unsupported = QStringLiteral("osmlin-unsupported-language");
+    QVERIFY(!supported.contains(unsupported));
+
+    QSignalSpy changed(&map, &MapView::wikipediaLanguagesChanged);
+    map.setWikipediaLanguages({last, unsupported, first, last});
+    QCOMPARE(map.wikipediaLanguages(), QStringList({first, last}));
+    QCOMPARE(changed.size(), 1);
+
+    map.setWikipediaLanguages({first, last});
+    QCOMPARE(map.wikipediaLanguages(), QStringList({first, last}));
+    QCOMPARE(changed.size(), 1);
+}
+
 void MapViewTest::offlineArticleLookupRejectsNullCollection()
 {
     QVERIFY(WikiArticle::find(nullptr, {7.4, 43.7}, QStringLiteral("Monaco"), QStringLiteral("en"))

@@ -420,6 +420,7 @@ private slots:
     void cachesArticleImagesWithPolicy();
     void readsOfflineArticleWithTouch();
     void showsWikipediaLayerWithTouch();
+    void normalizesWikipediaLanguagesAndSuppressesNoopChanges();
     void storesOfflineTravelArticles();
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
