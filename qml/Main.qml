@@ -3121,61 +3121,21 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        ColumnLayout {
+        CoordinateWidgetPanel {
             id: coordinateWidgets
             anchors.top: mapMessage.visible ? mapMessage.bottom : parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.topMargin: Kirigami.Units.largeSpacing
             width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
-
-            Repeater {
-                model: root.profiles?.widgets.filter(widget =>
-                    widget.enabled && widget.panel === "coordinates") ?? []
-                delegate: QQC.Button {
-                    id: coordinateButton
-                    required property var modelData
-                    readonly property bool currentLocation: modelData.id === "coordinates_current_location"
-                    readonly property var coordinate: root.location?.coordinate
-                    readonly property bool hasCoordinates: !currentLocation || !!coordinate?.isValid
-                    readonly property point location: !currentLocation ? map.center : hasCoordinates
-                        ? Qt.point(coordinate.longitude, coordinate.latitude) : Qt.point(0, 0)
-                    readonly property string formatId: modelData.format || root.profiles.coordinateFormatIds[0]
-                    readonly property string formatted: hasCoordinates
-                        ? root.profiles.formatCoordinates(formatId, location) : ""
-
-                    objectName: "mapWidget-" + modelData.id
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.maximumWidth: coordinateWidgets.width
-                    visible: !currentLocation || !!root.location
-                    enabled: formatted.length > 0
-                    text: hasCoordinates ? (formatted || "—") : qsTr("Searching for GPS…")
-                    Accessible.name: qsTr("%1: %2").arg(modelData.label).arg(text)
-                    onClicked: {
-                        map.copyCoordinates(location, formatted)
-                        root.showPassiveNotification(qsTr("Copied to clipboard"))
-                    }
-
-                    contentItem: QQC.Label {
-                        text: coordinateButton.text
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                    }
-                }
-            }
+            profiles: root.profiles
+            mapView: map
+            location: root.location
+            onCoordinatesCopied: root.showPassiveNotification(qsTr("Copied to clipboard"))
         }
 
-        function startCoordinateUpdates() {
-            if (root.location && root.profiles?.widgets.some(widget =>
-                widget.enabled && widget.id === "coordinates_current_location"))
-                root.location.startUpdates()
-        }
-        Component.onCompleted: startCoordinateUpdates()
-
-        Connections {
-            target: root.profiles
-            function onWidgetsChanged() { page.startCoordinateUpdates() }
-        }
+        // Run after page/root setup; the panel can complete before its dependencies are ready.
+        Component.onCompleted: coordinateWidgets.startCoordinateUpdates()
 
         RadiusRuler {
             anchors.fill: map
@@ -3187,9 +3147,11 @@ Kirigami.ApplicationWindow {
                 && (root.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
         }
 
+        readonly property bool coordinateWidgetsVisible: coordinateWidgets.visible && coordinateWidgets.height > 0
+
         MarkerWidgetPanel {
             id: markerWidgets
-            anchors.top: coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.top: page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
             mapView: map
@@ -3204,7 +3166,7 @@ Kirigami.ApplicationWindow {
 
         SolarWidgetPanel {
             id: solarWidgets
-            anchors.top: markerWidgets.visible ? markerWidgets.bottom : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.top: markerWidgets.visible ? markerWidgets.bottom : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
             profiles: root.profiles
@@ -3244,7 +3206,7 @@ Kirigami.ApplicationWindow {
             placement: "right"
             anchors.top: solarWidgets.visible ? solarWidgets.bottom
                 : markerWidgets.visible ? markerWidgets.bottom
-                : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+                : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
         }
@@ -3262,7 +3224,7 @@ Kirigami.ApplicationWindow {
             id: topDeviceWidgets
             placement: "top"
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.top: page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
             anchors.margins: Kirigami.Units.largeSpacing
         }
         PlacedDeviceWidgets {
@@ -3277,7 +3239,7 @@ Kirigami.ApplicationWindow {
             id: vehicleWidgets
             anchors.top: deviceWidgets.visible ? deviceWidgets.bottom : solarWidgets.visible ? solarWidgets.bottom
                 : markerWidgets.visible ? markerWidgets.bottom
-                : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+                : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
             visible: root.vehicleMetricsActive && map.mapAvailable && map.error.length === 0
@@ -3310,7 +3272,7 @@ Kirigami.ApplicationWindow {
                 : deviceWidgets.visible ? deviceWidgets.bottom
                 : solarWidgets.visible ? solarWidgets.bottom
                 : markerWidgets.visible ? markerWidgets.bottom
-                : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+                : page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
             anchors.right: parent.right
         }
 

@@ -344,6 +344,7 @@ set(osmlin_qml_files
     qml/transport/TransportStopPage.qml
     qml/weather/WeatherForecastDialog.qml
     qml/widgets/DashboardPage.qml
+    qml/widgets/CoordinateWidgetPanel.qml
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/HudValueLabel.qml
     qml/widgets/LocationWidgetPanel.qml
