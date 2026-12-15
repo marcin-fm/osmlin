@@ -700,6 +700,17 @@ if(BUILD_TESTING)
     add_test(NAME track-3d-policy COMMAND osmlin-track-3d-policy-test)
     set_tests_properties(track-3d-policy PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
+    add_executable(osmlin-track-smart-filters-test
+        tests/tracks/SmartTrackFiltersTest.cpp
+        src/tracks/SmartTrackFolders.cpp src/tracks/SmartTrackFolders.h
+        src/tracks/AndroidTrackFilters.cpp src/tracks/TrackFilters.cpp
+        src/tracks/grouping/TrackOrganizationPolicy.cpp)
+    target_include_directories(osmlin-track-smart-filters-test PRIVATE src)
+    target_link_libraries(osmlin-track-smart-filters-test PRIVATE Qt6::Core Qt6::Test Qt6::Positioning Qt6::Qml)
+    set_target_properties(osmlin-track-smart-filters-test PROPERTIES AUTOMOC ON)
+    add_test(NAME track-smart-filters COMMAND osmlin-track-smart-filters-test)
+    set_tests_properties(track-smart-filters PROPERTIES LABELS "unit;feature:tracks;qt-test")
+
     add_executable(osmlin-two-finger-gesture-policy-test tests/map/TwoFingerGesturePolicyTest.cpp
         src/map/gestures/TwoFingerGesturePolicy.h)
     target_include_directories(osmlin-two-finger-gesture-policy-test PRIVATE src)
