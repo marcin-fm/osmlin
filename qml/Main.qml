@@ -960,9 +960,9 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    function drawerIconSource(darkIcon, lightIcon) {
+    function drawerIconSource(stem) {
         return root.globalDrawer.isMenu ? ""
-            : Qt.resolvedUrl(root.globalDrawer.header.darkTheme ? darkIcon : lightIcon)
+            : Qt.resolvedUrl("drawer-" + stem + (root.globalDrawer.header.darkTheme ? "-dark.svg" : "-light.svg"))
     }
 
     Kirigami.Action {
@@ -970,7 +970,7 @@ Kirigami.ApplicationWindow {
         objectName: "helpAction"
         text: qsTr("Help")
         icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
-        icon.source: root.drawerIconSource("drawer-help-dark.svg", "drawer-help-light.svg")
+        icon.source: root.drawerIconSource("help")
         onTriggered: root.pageStack.layers.push(helpPage)
     }
 
@@ -1119,7 +1119,7 @@ Kirigami.ApplicationWindow {
         objectName: "pluginsAction"
         text: qsTr("Plugins")
         icon.name: root.globalDrawer.isMenu ? "preferences-plugin" : ""
-        icon.source: root.drawerIconSource("drawer-plugins-dark.svg", "drawer-plugins-light.svg")
+        icon.source: root.drawerIconSource("plugins")
         visible: root.plugins !== null
         onTriggered: root.pageStack.layers.push(pluginsPage)
     }
@@ -1162,7 +1162,7 @@ Kirigami.ApplicationWindow {
         objectName: "travelGuideAction"
         text: qsTr("Travel guides")
         icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
-        icon.source: root.drawerIconSource("drawer-travel-dark.svg", "drawer-travel-light.svg")
+        icon.source: root.drawerIconSource("travel")
         visible: root.travelGuide !== null
         onTriggered: root.openTravelGuide()
     }
@@ -1190,7 +1190,7 @@ Kirigami.ApplicationWindow {
         objectName: "weatherAction"
         text: qsTr("Weather")
         icon.name: root.globalDrawer.isMenu ? "weather-few-clouds" : ""
-        icon.source: root.drawerIconSource("drawer-weather-dark.svg", "drawer-weather-light.svg")
+        icon.source: root.drawerIconSource("weather")
         visible: root.weatherActive
         onTriggered: weatherDialog.open()
     }
@@ -1209,7 +1209,7 @@ Kirigami.ApplicationWindow {
         objectName: "placeBackupAction"
         text: qsTr("Backup and restore")
         icon.name: root.globalDrawer.isMenu ? "document-export" : ""
-        icon.source: root.drawerIconSource("drawer-backup-dark.svg", "drawer-backup-light.svg")
+        icon.source: root.drawerIconSource("backup")
         visible: root.placeBackup !== null
         onTriggered: placeBackupDialog.open()
     }
@@ -1571,7 +1571,7 @@ Kirigami.ApplicationWindow {
         objectName: "measureRouteAction"
         text: qsTr("Plan a route")
         icon.name: root.globalDrawer.isMenu ? "draw-polyline" : ""
-        icon.source: root.drawerIconSource("drawer-plan-dark.svg", "drawer-plan-light.svg")
+        icon.source: root.drawerIconSource("plan")
         enabled: map.mapAvailable && !root.measuring && !map.routePlanner.guiding
         onTriggered: root.startMeasurement()
     }
@@ -1644,7 +1644,7 @@ Kirigami.ApplicationWindow {
                     .arg(qsTr("Offline maps")).arg(root.downloads.drawerUpdateCount)
               : qsTr("Offline maps")
         icon.name: root.globalDrawer.isMenu ? "folder-download" : ""
-        icon.source: root.drawerIconSource("drawer-download-dark.svg", "drawer-download-light.svg")
+        icon.source: root.drawerIconSource("download")
         visible: root.downloads !== null
         onTriggered: {
             root.downloads.openBrowser()
@@ -1750,7 +1750,7 @@ Kirigami.ApplicationWindow {
         objectName: "searchAction"
 
         text: qsTr("Search")
-        icon.source: root.drawerIconSource("drawer-search-dark.svg", "drawer-search-light.svg")
+        icon.source: root.drawerIconSource("search")
         icon.name: root.globalDrawer.isMenu ? "edit-find" : ""
         shortcut: StandardKey.Find
         enabled: root.pageStack.layers.depth === 1
@@ -1839,7 +1839,7 @@ Kirigami.ApplicationWindow {
         objectName: "dashboardAction"
         text: qsTr("Dashboard")
         icon.name: root.globalDrawer.isMenu ? "view-dashboard" : ""
-        icon.source: root.drawerIconSource("drawer-dashboard-dark.svg", "drawer-dashboard-light.svg")
+        icon.source: root.drawerIconSource("dashboard")
         onTriggered: root.pageStack.layers.push(dashboardPage)
     }
 
@@ -1891,7 +1891,7 @@ Kirigami.ApplicationWindow {
         objectName: "myPlacesAction"
         text: qsTr("My Places")
         icon.name: root.globalDrawer.isMenu ? "bookmarks" : ""
-        icon.source: root.drawerIconSource("drawer-places-dark.svg", "drawer-places-light.svg")
+        icon.source: root.drawerIconSource("places")
         visible: root.favorites !== null || root.tracks !== null
         onTriggered: root.openMyPlaces(root.myPlacesTab)
     }
@@ -1976,7 +1976,7 @@ Kirigami.ApplicationWindow {
         objectName: "markersAction"
         text: qsTr("Map markers")
         icon.name: root.globalDrawer.isMenu ? "flag" : ""
-        icon.source: root.drawerIconSource("drawer-marker-dark.svg", "drawer-marker-light.svg")
+        icon.source: root.drawerIconSource("marker")
         visible: root.markers !== null
         onTriggered: root.pageStack.layers.push(markersPage)
     }
@@ -2147,7 +2147,7 @@ Kirigami.ApplicationWindow {
 
         text: qsTr("Trip recording")
         icon.name: root.globalDrawer.isMenu ? "media-record" : ""
-        icon.source: root.drawerIconSource("drawer-record-dark.svg", "drawer-record-light.svg")
+        icon.source: root.drawerIconSource("record")
         visible: root.recordingAvailable
         onTriggered: recordingDialog.open()
     }
@@ -2167,7 +2167,7 @@ Kirigami.ApplicationWindow {
 
         text: qsTr("Configure map")
         icon.name: root.globalDrawer.isMenu ? "configure" : ""
-        icon.source: root.drawerIconSource("drawer-configure-dark.svg", "drawer-configure-light.svg")
+        icon.source: root.drawerIconSource("configure")
         onTriggered: root.pageStack.layers.push(configureMapPage)
     }
 
@@ -2194,7 +2194,7 @@ Kirigami.ApplicationWindow {
 
         text: qsTr("Directions")
         icon.name: root.globalDrawer.isMenu ? "map-globe" : ""
-        icon.source: root.drawerIconSource("drawer-directions-dark.svg", "drawer-directions-light.svg")
+        icon.source: root.drawerIconSource("directions")
         enabled: map.mapAvailable && root.pageStack.layers.depth === 1
         onTriggered: {
             placePanel.dismiss()
