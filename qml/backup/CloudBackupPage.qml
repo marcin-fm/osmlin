@@ -213,52 +213,44 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
-        id: confirmRestoreTrash
+    component TrashConfirmation: QQC.Dialog {
+        id: trashConfirmation
         property var version: ({})
+        required property string message
+        required property string actionText
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         modal: true
-        title: qsTr("Restore cloud file from trash?")
-        onAccepted: page.backup.restoreFromTrash(version)
         QQC.Label {
             width: parent.width
-            text: qsTr("Restore %1 in the cloud? This does not change local data.").arg(confirmRestoreTrash.version.name || "")
+            text: trashConfirmation.message
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
         footer: QQC.DialogButtonBox {
             standardButtons: QQC.DialogButtonBox.Cancel
             QQC.Button {
-                text: qsTr("Restore from trash")
+                text: trashConfirmation.actionText
                 QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
                 enabled: page.signedIn && !page.backup.busy
             }
         }
     }
 
-    QQC.Dialog {
+    TrashConfirmation {
+        id: confirmRestoreTrash
+        title: qsTr("Restore cloud file from trash?")
+        message: qsTr("Restore %1 in the cloud? This does not change local data.").arg(confirmRestoreTrash.version.name || "")
+        actionText: qsTr("Restore from trash")
+        onAccepted: page.backup.restoreFromTrash(version)
+    }
+
+    TrashConfirmation {
         id: confirmTrash
-        property var version: ({})
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
         title: qsTr("Move cloud file to trash?")
+        message: qsTr("Move %1 and its current appearance settings to cloud trash? Local data will not be deleted.").arg(confirmTrash.version.name || "")
+        actionText: qsTr("Move to trash")
         onAccepted: page.backup.moveToTrash(version)
-        QQC.Label {
-            width: parent.width
-            text: qsTr("Move %1 and its current appearance settings to cloud trash? Local data will not be deleted.").arg(confirmTrash.version.name || "")
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-        }
-        footer: QQC.DialogButtonBox {
-            standardButtons: QQC.DialogButtonBox.Cancel
-            QQC.Button {
-                text: qsTr("Move to trash")
-                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
-                enabled: page.signedIn && !page.backup.busy
-            }
-        }
     }
 
     ColumnLayout {
