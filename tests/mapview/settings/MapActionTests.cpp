@@ -257,6 +257,8 @@ void MapActionTest::disabledRasterLayerQuickActions()
     map->setRasterOverlay(true);
     map->setRasterUnderlay(true);
     map->setRasterLayersEnabled(true);
+    QSignalSpy rasterLayersChanged(map, SIGNAL(rasterLayersChanged()));
+    QVERIFY(rasterLayersChanged.isValid());
     for (const auto &action : {QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change")}) {
         profiles.setMapQuickActionChoices(action, {"online:Survey", "none"});
         profiles.setMapQuickActionShowsDialog(action, true);
@@ -285,6 +287,35 @@ void MapActionTest::disabledRasterLayerQuickActions()
             QCOMPARE(map->onlineRasterSource(MapView::UnderlayRaster), QStringLiteral("Survey"));
         }
     }
+    const auto verifyDeniedShowHide = [&](bool overlay, bool underlay, const QString &source) {
+        rasterLayersChanged.clear();
+        for (const auto &action : {QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide")}) {
+            QVERIFY(QMetaObject::invokeMethod(window, "runQuickAction",
+                Q_ARG(QVariant, action), Q_ARG(QVariant, false), Q_ARG(QVariant, QVariant()),
+                Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())));
+            QCOMPARE(map->rasterOverlay(), overlay);
+            QCOMPARE(map->rasterUnderlay(), underlay);
+            QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), source);
+            QCOMPARE(map->onlineRasterSource(MapView::UnderlayRaster), source);
+            QVERIFY(rasterLayersChanged.isEmpty());
+        }
+    };
+
+    verifyDeniedShowHide(true, true, QStringLiteral("Survey"));
+    if (QTest::currentTestFailed())
+        return;
+
+    map->setRasterOverlay(false);
+    map->setRasterUnderlay(false);
+    QVERIFY(map->setOnlineRasterSource(MapView::OverlayRaster, &sources, QString()));
+    QVERIFY(map->setOnlineRasterSource(MapView::UnderlayRaster, &sources, QString()));
+    map->setRasterLayersEnabled(true);
+    QVERIFY(map->rasterLayersEnabled());
+    QVERIFY(map->onlineRasterSource(MapView::OverlayRaster).isEmpty());
+    QVERIFY(map->onlineRasterSource(MapView::UnderlayRaster).isEmpty());
+    QVERIFY(map->localOverlayTitle().isEmpty());
+    QVERIFY(map->localUnderlayTitle().isEmpty());
+    verifyDeniedShowHide(false, false, QString());
 }
 
 void MapActionTest::firstIntermediateActionCreatesMissingDestination()
