@@ -576,7 +576,13 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     }
     QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
     QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
+    QSignalSpy visibility(&tracks, &Tracks::visibilityChanged);
+    QSignalSpy settingsChanged(&tracks, &Tracks::backupSettingsChanged);
+    QVERIFY(visibility.isValid());
+    QVERIFY(settingsChanged.isValid());
     QVERIFY(!tracks.setBatchAppearance({"River.gpx", "Trips/River.gpx"}, {{"coloring", "routeInfo_surface"}}));
+    QCOMPARE(visibility.count(), 0);
+    QCOMPARE(settingsChanged.count(), 0);
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
              QStringLiteral("routeInfo_winter_ice_road"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("coloring").toString(),

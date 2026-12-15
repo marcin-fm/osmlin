@@ -594,3 +594,38 @@ void MapViewTest::batchTrackSettingsSignal()
     QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
     QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
 }
+
+void MapViewTest::trackAppearanceSignalContracts()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56.01\" lon=\"24.01\"/>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("visible.gpx"), gpx));
+    QStringList signalOrder;
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("visible.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setAppearance(row, QStringLiteral("#123456"), QStringLiteral("12")));
+
+    connect(&tracks, &Tracks::visibilityChanged, &tracks, [&] {
+        signalOrder.append(QStringLiteral("visibility"));
+    });
+    connect(&tracks, &Tracks::backupSettingsChanged, &tracks, [&] {
+        signalOrder.append(QStringLiteral("settings"));
+    });
+
+    QVERIFY(tracks.setAppearance(row, QStringLiteral("#123456"), QStringLiteral("12")));
+    QCOMPARE(signalOrder, QStringList{QStringLiteral("visibility")});
+
+    signalOrder.clear();
+    QVERIFY(tracks.setBatchAppearance({"visible.gpx"}, {{"width", "12"}}));
+    QVERIFY(signalOrder.isEmpty());
+
+    const QVariantMap split{{"type", "distance"}, {"interval", 500.0}};
+    QVERIFY(tracks.setBatchAppearance({"visible.gpx", "visible.gpx"}, {{"width", "bold"}, {"split", split}}));
+    QCOMPARE(signalOrder, (QStringList{QStringLiteral("visibility"), QStringLiteral("settings")}));
+    QCOMPARE(tracks.appearance(row).value("width").toString(), QStringLiteral("bold"));
+    QCOMPARE(tracks.splitOptions(row), split);
+}

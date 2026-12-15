@@ -253,6 +253,7 @@ private slots:
     void sortsSavedTracks();
     void speedGradientPersistence();
     void batchTrackSettingsSignal();
+    void trackAppearanceSignalContracts();
     void colorsTracksBySpeedWithTouch();
     void elevationGradientPersistence();
     void rendersSlopeGradient();
