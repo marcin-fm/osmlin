@@ -410,62 +410,13 @@ Kirigami.ApplicationWindow {
             root.profiles.active = available[(index + delta + available.length) % available.length].id
     }
 
-    function mapActionOptions(id) {
-        if (id === "orientation")
-            return root.orientationModes.map(option => ({ id: String(option.mode), name: option.name, available: true }))
-        if (id === "mapstyle.change") {
-            const nauticalEnabled = root.plugins?.activeIds.includes("nauticalPlugin.plugin") ?? false
-            return map.mapStyles.map(option => ({
-                id: option.id, name: option.name, available: option.id !== "nautical" || nauticalEnabled
-            }))
-        }
-        if (id === "mapsource.change" || id === "mapoverlay.change" || id === "mapunderlay.change") {
-            let choices
-            if (id === "mapsource.change") {
-                choices = [
-                    { id: String(MapView.OfflineVector), name: qsTr("Offline vector maps"), available: true },
-                    { id: String(MapView.OsmAndHd), name: qsTr("OsmAnd HD (online)"), available: true },
-                    { id: String(MapView.LocalRaster), name: qsTr("Local raster"), available: map.localBaseTitle.length > 0 },
-                    { id: String(MapView.OnlineRaster), name: qsTr("Online raster"), available: map.onlineBaseTitle.length > 0 }
-                ]
-            } else {
-                const role = id === "mapoverlay.change" ? MapView.OverlayRaster : MapView.UnderlayRaster
-                const local = map.localRasterSource(role).toString()
-                choices = [{ id: "none", name: qsTr("None"), available: true }]
-                if (local.length)
-                    choices.push({ id: "local:" + local, name: id === "mapoverlay.change" ? map.localOverlayTitle : map.localUnderlayTitle, available: true })
-                for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
-                    if (saved.startsWith("local:") && !choices.some(option => option.id === saved))
-                        choices.push({ id: saved, name: saved.substring(6), available: true })
-            }
-            for (const source of root.onlineRasterSources?.installedSources() ?? [])
-                choices.push({ id: "online:" + source.id, name: source.name, available: true })
-            for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
-                if (!choices.some(option => option.id === saved))
-                    choices.push({ id: saved, name: saved, available: false })
-            return choices
-        }
-        return []
-    }
-
-    function availableMapActionChoices(id, selected) {
-        const options = root.mapActionOptions(id)
-        return (selected ?? root.profiles?.mapQuickActionChoices(id) ?? [])
-                .map(value => options.find(option => option.id === value))
-                .filter(option => option && option.available)
-    }
-
-    function nextMapActionOption(id, current) {
-        const options = root.availableMapActionChoices(id).map(option => option.id)
-        if (!options.length)
-            return ""
-        if (options.length === 1 && options[0] === String(current)) {
-            if (id === "mapsource.change")
-                return String(MapView.OfflineVector)
-            if (id === "mapoverlay.change" || id === "mapunderlay.change")
-                return "none"
-        }
-        return options[(options.indexOf(String(current)) + 1) % options.length]
+    MapAppearanceQuickActions {
+        id: mapAppearanceActions
+        mapView: map
+        profiles: root.profiles
+        onlineRasterSources: root.onlineRasterSources
+        orientationModes: root.orientationModes
+        nauticalEnabled: root.plugins?.activeIds.includes("nauticalPlugin.plugin") ?? false
     }
 
     MapQuickActionChooser {
@@ -474,7 +425,7 @@ Kirigami.ApplicationWindow {
         title: root.quickActionName(mapActionChooser.actionId)
         choices: {
             root.profiles?.quickActions
-            return root.availableMapActionChoices(mapActionChooser.actionId)
+            return mapAppearanceActions.availableChoices(mapActionChooser.actionId)
         }
         onOptionChosen: (action, option) => root.runQuickAction(action, false, undefined, undefined, option)
     }
@@ -521,7 +472,7 @@ Kirigami.ApplicationWindow {
         }
         if (chosenOption === undefined && root.profiles?.mapQuickActionShowsDialog(id)) {
             const choices = root.profiles.mapQuickActionChoices(id)
-            if (!choices.length || (id === "mapstyle.change" && !root.availableMapActionChoices(id, choices).length)) {
+            if (!choices.length || (id === "mapstyle.change" && !mapAppearanceActions.availableChoices(id, choices).length)) {
                 root.showPassiveNotification(qsTr("Add an available item to this action."))
                 return
             }
@@ -534,32 +485,9 @@ Kirigami.ApplicationWindow {
             const choices = root.profiles?.mapQuickActionChoices(id) ?? []
             if (!choices.length) map.cycleOrientation()
             else {
-                const next = root.nextMapActionOption(id, map.orientation)
+                const next = mapAppearanceActions.nextOption(id, map.orientation)
                 if (next !== "") map.orientation = Number(next)
             }
-            break
-        }
-        case "mapstyle.change": {
-            const next = chosenOption ?? root.nextMapActionOption(id, map.mapStyle)
-            if (!root.mapActionOptions(id).some(option => option.id === next && option.available))
-                root.showPassiveNotification(qsTr("Add an available map style to this action."))
-            else if (!map.setMapAppearance(next, map.mapMagnifier, map.mapTextScale))
-                root.showPassiveNotification(map.mapStyleError)
-            break
-        }
-        case "mapsource.change": {
-            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
-            const onlineId = "online:" + map.onlineRasterSource(MapView.BaseRaster)
-            const current = map.mapSource === MapView.OnlineRaster && choices.includes(onlineId)
-                    ? onlineId : String(map.mapSource)
-            const next = chosenOption ?? root.nextMapActionOption(id, current)
-            if (next.startsWith("online:")) {
-                if (map.setOnlineRasterSource(MapView.BaseRaster, root.onlineRasterSources, next.substring(7)))
-                    map.mapSource = MapView.OnlineRaster
-                else root.showPassiveNotification(qsTr("Map source is unavailable."))
-            }
-            else if (next !== "") map.mapSource = Number(next)
-            else root.showPassiveNotification(qsTr("Add an available map source to this action."))
             break
         }
         case "mapoverlay.showhide":
@@ -572,29 +500,14 @@ Kirigami.ApplicationWindow {
                 map.rasterUnderlay = !map.rasterUnderlay
             else root.showPassiveNotification(qsTr("Configure a map underlay first."))
             break
+        case "mapstyle.change":
+        case "mapsource.change":
         case "mapoverlay.change":
         case "mapunderlay.change": {
-            const overlay = id === "mapoverlay.change"
-            const role = overlay ? MapView.OverlayRaster : MapView.UnderlayRaster
-            const enabled = overlay ? map.rasterOverlay : map.rasterUnderlay
-            const local = map.localRasterSource(role).toString()
-            const current = !enabled ? "none" : local.length ? "local:" + local : "online:" + map.onlineRasterSource(role)
-            const next = chosenOption ?? root.nextMapActionOption(id, current)
-            if (!next) {
-                root.showPassiveNotification(qsTr("Add an available map layer to this action."))
-                break
-            }
-            let success = true
-            if (next.startsWith("local:"))
-                success = map.setLocalRasterSource(role, next.substring(6))
-            else if (next.startsWith("online:"))
-                success = map.setOnlineRasterSource(role, root.onlineRasterSources, next.substring(7))
-            if (!success) {
-                root.showPassiveNotification(qsTr("Map layer is unavailable."))
-                break
-            }
-            if (overlay) map.rasterOverlay = next !== "none"
-            else map.rasterUnderlay = next !== "none"
+            const error = id === "mapstyle.change" ? mapAppearanceActions.applyStyle(chosenOption)
+                    : id === "mapsource.change" ? mapAppearanceActions.applySource(chosenOption)
+                    : mapAppearanceActions.applyLayer(id, chosenOption)
+            if (error !== null) root.showPassiveNotification(error)
             break
         }
         case "daynight.switch": map.toggleDayNight(); break
@@ -1690,7 +1603,7 @@ Kirigami.ApplicationWindow {
             keyboardChoices: root.keyboardChoices
             quickActionChoices: root.quickActionChoices
             quickActionName: root.quickActionName
-            mapActionOptions: root.mapActionOptions
+            mapActionOptions: id => mapAppearanceActions.options(id)
             onCloseRequested: root.pageStack.layers.pop()
             onChooseSimulationTrackRequested: gpxSimulationSettingsPicker.open()
         }
