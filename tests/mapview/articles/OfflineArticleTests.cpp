@@ -622,23 +622,33 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_COMPARE(guide.saved().size(), 2);
     saveScreenshot(window, QStringLiteral("phone-travel-article.png"));
 
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    const auto closeDownloads = [window, layers] {
+        auto *page = layers->property("currentItem").value<QObject *>();
+        auto *action = page ? page->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction")) : nullptr;
+        if (!action || !QMetaObject::invokeMethod(action, "trigger"))
+            return false;
+        waitForLayers(window);
+        auto *returned = layers->property("currentItem").value<QObject *>();
+        return !QTest::currentTestFailed() && layers->property("depth").toInt() == 3
+            && returned && returned->objectName() == QStringLiteral("travelArticlePage");
+    };
     tap("downloadTravelArticleMap");
     QTRY_VERIFY(item("offlineMapType") && item("offlineMapType")->isVisible());
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), downloads.roleNames().key("fileName")).toString(),
              QStringLiteral("Port_europe.obf"));
-    auto *closeDownloads = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
-    QVERIFY(closeDownloads && QMetaObject::invokeMethod(closeDownloads, "trigger"));
-    waitForLayers(window);
+    QVERIFY(closeDownloads());
 
     tap("downloadTravelArticleWikipedia");
     QTRY_VERIFY(item("offlineMapType") && item("offlineMapType")->isVisible());
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), downloads.roleNames().key("fileName")).toString(),
              QStringLiteral("Port_europe.wiki.obf"));
-    closeDownloads = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
-    QVERIFY(closeDownloads && QMetaObject::invokeMethod(closeDownloads, "trigger"));
-    waitForLayers(window);
+    QVERIFY(closeDownloads());
 
     auto *close = window->findChild<QObject *>(QStringLiteral("closeTravelArticle"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
@@ -658,16 +668,12 @@ void MapViewTest::readsTravelGuideWithTouch()
     waitForLayers(window);
     QCOMPARE(downloads.rowCount(), 0);
     saveScreenshot(window, QStringLiteral("phone-travel-unmatched-map.png"));
-    closeDownloads = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
-    QVERIFY(closeDownloads && QMetaObject::invokeMethod(closeDownloads, "trigger"));
-    waitForLayers(window);
+    QVERIFY(closeDownloads());
     tap("downloadTravelArticleWikipedia");
     QTRY_VERIFY(item("offlineMapsEmpty") && item("offlineMapsEmpty")->isVisible());
     waitForLayers(window);
     QCOMPARE(downloads.rowCount(), 0);
-    closeDownloads = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
-    QVERIFY(closeDownloads && QMetaObject::invokeMethod(closeDownloads, "trigger"));
-    waitForLayers(window);
+    QVERIFY(closeDownloads());
     close = window->findChild<QObject *>(QStringLiteral("closeTravelArticle"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
@@ -706,10 +712,6 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(item("travelArticleLink0"));
     waitForLayers(window);
     tap("travelArticleLink0");
-    auto *stack = window->property("pageStack").value<QObject *>();
-    QVERIFY(stack);
-    auto *layers = stack->property("layers").value<QObject *>();
-    QVERIFY(layers);
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     waitForLayers(window);
     auto *linkedArticle = layers->property("currentItem").value<QObject *>();
