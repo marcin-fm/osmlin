@@ -53,6 +53,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp
+    src/map/render-support/MapRenderPrimitives.cpp
     src/map/photo-layers/MapPhotoLayers.cpp src/map/photo-layers/MapPhotoLayers.h
     src/map/coordinate-grid/CoordinateGrid.cpp src/map/coordinate-grid/CoordinateGrid.h
     src/map/elevation/TerrainRenderer.cpp src/map/elevation/TerrainRenderer.h
@@ -108,6 +109,7 @@ set(osmlin_shared_sources
     src/media/MediaNotes.cpp
     src/media/MediaNotes.h
     src/imagery/StreetImageryLayer.cpp
+    src/imagery/StreetImageryRenderer.cpp
     src/imagery/StreetImageryLayer.h
     src/imagery/MapillaryTile.h
     src/imagery/PanoramaxTile.h

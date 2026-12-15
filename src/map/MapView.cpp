@@ -2,6 +2,8 @@
 
 #include "MapView.h"
 #include "imagery/StreetImageryLayer.h"
+#include "imagery/StreetImageryRenderer.h"
+#include "render-support/MapRenderPrimitives.h"
 #include "media/MediaNotes.h"
 #include "offline-maps/MapDownloads.h"
 #include "routing/MeasureRoute.h"
@@ -90,6 +92,7 @@
 
 namespace {
 using namespace MarkerArtwork;
+using namespace MapRenderPrimitives;
 
 constexpr int baseTileSize = 256;
 const auto transportStopsOption = QStringLiteral("transportStops");
@@ -142,15 +145,6 @@ public:
     QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override
     {
         return new QOpenGLFramebufferObject(size, QOpenGLFramebufferObject::CombinedDepthStencil);
-    }
-
-    template <typename Provider>
-    void removeSymbolsProvider(std::shared_ptr<Provider> &provider)
-    {
-        if (provider) {
-            m_renderer->removeSymbolsProvider(provider);
-            provider.reset();
-        }
     }
 
     void synchronize(QQuickFramebufferObject *item) override
@@ -334,8 +328,8 @@ public:
                 ? view->m_aisReceiver->mapTargets() : QList<AisReceiver::MapTarget>();
             m_aisPending = true;
         }
-        syncImagery(m_panoramax, view->m_panoramax);
-        syncImagery(m_mapillary, view->m_mapillary);
+        m_panoramax.synchronize(view->m_panoramax.revision, view->m_panoramax.layer);
+        m_mapillary.synchronize(view->m_mapillary.revision, view->m_mapillary.layer);
         if (m_downloadedRegionsRevision != view->m_downloadedRegionsRevision) {
             m_downloadedRegionsRevision = view->m_downloadedRegionsRevision;
             m_downloadedRegionItems = view->m_showDownloadedRegions && view->m_mapDownloads
@@ -466,8 +460,8 @@ public:
                 handleInput(input);
             advanceAutoZoom();
             const auto trackZoom = qRound(m_renderer->getZoom());
-            updateImagery(m_panoramax, trackZoom);
-            updateImagery(m_mapillary, trackZoom);
+            m_panoramax.update(*m_renderer, trackZoom, m_scale);
+            m_mapillary.update(*m_renderer, trackZoom, m_scale);
             if (m_mapSource == MapView::OfflineVector && m_mapObjects
                 && m_basemapLabels != (m_renderer->getZoomLevel() < MapLabelPreferences::DetailedMapZoom)) {
                 m_stylePending = true;
@@ -540,8 +534,8 @@ private:
 
     void updateMeasurement()
     {
-        removeSymbolsProvider(m_measurementLines);
-        removeSymbolsProvider(m_measurementPins);
+        removeSymbolsProvider(*m_renderer, m_measurementLines);
+        removeSymbolsProvider(*m_renderer, m_measurementPins);
         if (m_measurementPoints.isEmpty())
             return;
 
@@ -553,7 +547,7 @@ private:
         int lineId = 0;
         for (const auto &path : m_measurementPaths) {
             if (path.size() >= 2)
-                addLine(m_measurementLines, path, measureColor, lineId++, 4, -75000);
+                addLine(m_scale, m_measurementLines, path, measureColor, lineId++, 4, -75000);
         }
         for (int index = 0; index < m_measurementPoints.size(); ++index) {
             const auto &point = m_measurementPoints.at(index);
@@ -573,7 +567,7 @@ private:
 
     void updateMapMarkers()
     {
-        removeSymbolsProvider(m_mapMarkers);
+        removeSymbolsProvider(*m_renderer, m_mapMarkers);
         if (m_mapMarkerItems.isEmpty())
             return;
 
@@ -600,7 +594,7 @@ private:
 
     void updatePoiOverlay()
     {
-        removeSymbolsProvider(m_poiSymbols);
+        removeSymbolsProvider(*m_renderer, m_poiSymbols);
         if (!m_collection || (m_poiCategories.isEmpty() && m_poiQueries.isEmpty()))
             return;
 
@@ -637,7 +631,7 @@ private:
 
     void updateStopOverlay()
     {
-        removeSymbolsProvider(m_stopOverlay);
+        removeSymbolsProvider(*m_renderer, m_stopOverlay);
         if (!m_collection || !m_renderOptions.contains(transportStopsOption))
             return;
         m_stopOverlay = std::make_shared<OsmAnd::TransportStopSymbolsProvider>(
@@ -645,25 +639,9 @@ private:
         m_renderer->addSymbolsProvider(m_stopOverlay);
     }
 
-    template <typename Icon>
-    static void addCenteredPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
-                               int id, const OsmAnd::PointI &position, int order, const Icon &icon,
-                               bool updateAfterCreated = false)
-    {
-        OsmAnd::MapMarkerBuilder()
-            .setMarkerId(id)
-            .setPosition(position)
-            .setBaseOrder(order)
-            .setUpdateAfterCreated(updateAfterCreated)
-            .setPinIcon(icon)
-            .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-            .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-            .buildAndAddToCollection(collection);
-    }
-
     void updateNotePins()
     {
-        removeSymbolsProvider(m_notePins);
+        removeSymbolsProvider(*m_renderer, m_notePins);
         if (m_noteItems.isEmpty())
             return;
 
@@ -684,7 +662,7 @@ private:
 
     void updateMediaPins(bool visible)
     {
-        removeSymbolsProvider(m_mediaPins);
+        removeSymbolsProvider(*m_renderer, m_mediaPins);
         if (!visible || m_mediaItems.isEmpty())
             return;
 
@@ -696,29 +674,9 @@ private:
         m_renderer->addSymbolsProvider(m_mediaPins, true);
     }
 
-    template <typename Pin>
-    const Pin *nearestPin(const OsmAnd::PointI &point, const QList<Pin> &items)
-    {
-        const Pin *closest = nullptr;
-        auto nearestDistance = std::pow(18 * m_scale, 2);
-        for (const auto &note : items) {
-            OsmAnd::PointI pixel;
-            if (!m_renderer->obtainScreenPointFromPosition(
-                    OsmAnd::Utilities::convertLatLonTo31(pinLocation(note)), pixel, true))
-                continue;
-            const auto delta = pixel - point;
-            const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                closest = &note;
-            }
-        }
-        return closest;
-    }
-
     void updateDownloadedRegions()
     {
-        removeSymbolsProvider(m_downloadedRegionPolygons);
+        removeSymbolsProvider(*m_renderer, m_downloadedRegionPolygons);
         if (m_downloadedRegionItems.isEmpty())
             return;
 
@@ -750,7 +708,7 @@ private:
 
     void updateWaypointPins(bool visible)
     {
-        removeSymbolsProvider(m_waypointPins);
+        removeSymbolsProvider(*m_renderer, m_waypointPins);
         if (!visible)
             return;
 
@@ -808,21 +766,10 @@ private:
         m_renderer->addSymbolsProvider(m_aisPins, true);
     }
 
-    template <typename Pin>
-    static OsmAnd::LatLon pinLocation(const Pin &pin)
-    {
-        return {pin.location.y(), pin.location.x()};
-    }
-
-    static OsmAnd::LatLon pinLocation(const StreetImagery::Picture &picture)
-    {
-        return {picture.coordinate.latitude(), picture.coordinate.longitude()};
-    }
-
     void pickMapSymbol(const OsmAnd::PointI &point)
     {
         if (m_aisPins) {
-            if (const auto *target = nearestPin(point, m_aisRendered)) {
+            if (const auto *target = nearestPin(*m_renderer, m_scale, point, m_aisRendered)) {
                 const auto request = m_request;
                 QMetaObject::invokeMethod(qApp, [request, target = *target, generation = m_generation,
                                                 revision = m_aisRevision] {
@@ -833,9 +780,9 @@ private:
                 return;
             }
         }
-        const auto *osmNote = nearestPin(point, m_noteItems);
+        const auto *osmNote = nearestPin(*m_renderer, m_scale, point, m_noteItems);
         const auto *mediaNote = !osmNote && qRound(m_renderer->getZoom()) >= MediaNotes::MinimumZoom
-            ? nearestPin(point, m_mediaItems) : nullptr;
+            ? nearestPin(*m_renderer, m_scale, point, m_mediaItems) : nullptr;
         if (osmNote || mediaNote) {
             const auto request = m_request;
             QMetaObject::invokeMethod(qApp, [request, id = osmNote ? osmNote->id : mediaNote->id,
@@ -850,7 +797,7 @@ private:
             return;
         }
         if (qRound(m_renderer->getZoom()) >= trackWaypointMinimumZoom) {
-            if (const auto *pin = nearestPin(point, m_trackWaypoints)) {
+            if (const auto *pin = nearestPin(*m_renderer, m_scale, point, m_trackWaypoints)) {
                 const auto request = m_request;
                 QMetaObject::invokeMethod(qApp, [request, pin = *pin, generation = m_generation,
                                                 revision = m_trackWaypointsRevision] {
@@ -861,9 +808,20 @@ private:
                 return;
             }
         }
-        if (pickPicture(point, m_panoramax, &MapView::panoramaxPictureSelected)
-            || pickPicture(point, m_mapillary, &MapView::mapillaryPictureSelected))
+        auto picture = m_panoramax.pictureAt(*m_renderer, point, m_scale);
+        auto selected = &MapView::panoramaxPictureSelected;
+        if (!picture) {
+            picture = m_mapillary.pictureAt(*m_renderer, point, m_scale);
+            selected = &MapView::mapillaryPictureSelected;
+        }
+        if (picture) {
+            const auto request = m_request;
+            QMetaObject::invokeMethod(qApp, [request, id = *picture, selected, generation = m_generation] {
+                if (request->view && request->view->m_generation == generation)
+                    emit (request->view.data()->*selected)(id);
+            }, Qt::QueuedConnection);
             return;
+        }
         if (!m_poiSymbols && !m_stopOverlay)
             return;
 
@@ -993,7 +951,7 @@ private:
 
     void updateFavorites()
     {
-        removeSymbolsProvider(m_favoritePins);
+        removeSymbolsProvider(*m_renderer, m_favoritePins);
         if (!m_favoriteLocations || m_favoriteLocations->getFavoriteLocationsCount() == 0)
             return;
 
@@ -1014,149 +972,6 @@ private:
                 addCenteredPin(m_favoritePins, id++, favorite->getPosition31(), 0, OsmAnd::SingleSkImage(image));
         }
         m_renderer->addSymbolsProvider(m_favoritePins);
-    }
-
-    void addLine(const std::shared_ptr<OsmAnd::VectorLinesCollection> &collection,
-                 const QList<QPointF> &path, quint32 fill, quint32 outline, double width, int order,
-                 bool dashed = false, const QList<quint32> &colors = {}, bool arrows = false,
-                 const Tracks::Segment *track = nullptr, bool solidColors = false)
-    {
-        QList<OsmAnd::PointI> points;
-        points.reserve(path.size());
-        for (const auto &location : path)
-            points.append(OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()}));
-        // Android's GeometryWayDrawer scales its stroke by two for the core renderer.
-        const auto lineScale = 2 * m_scale;
-        OsmAnd::VectorLineBuilder builder;
-        builder
-            .setPoints(points)
-            .setLineId(order)
-            .setBaseOrder(order)
-            .setLineWidth(width * lineScale)
-            .setOutlineWidth(outline ? lineScale : 0)
-            .setFillColor(OsmAnd::FColorARGB(fill))
-            .setOutlineColor(OsmAnd::FColorARGB(outline));
-        if (dashed || (track && track->lineStyle == QStringLiteral("dashed")))
-            builder.setLineDash({4 * lineScale, 4 * lineScale});
-        else if (track && track->lineStyle == QStringLiteral("dotted"))
-            builder.setLineDash({lineScale, 3 * lineScale});
-        if (arrows) {
-            const int size = qMax(1, qRound(16 * m_scale));
-            QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
-            image.fill(Qt::transparent);
-            QPainter painter(&image);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(QPen(Qt::white, qMax(1.0, 2.0 * m_scale), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            painter.drawPolyline(QPolygonF{QPointF(size * .25, size * .7), QPointF(size * .5, size * .35),
-                                           QPointF(size * .75, size * .7)});
-            painter.end();
-            builder.setPathIcon(symbolImage(image)).setPathIconStep(48 * m_scale).setShouldShowArrows(true);
-        }
-        QList<OsmAnd::FColorARGB> lineMapping;
-        if (colors.size() == points.size()) {
-            for (const auto color : colors)
-                lineMapping.append(OsmAnd::FColorARGB(color));
-            builder.setColorizationMapping(lineMapping).setColorizationScheme(solidColors ? 2 : 1);
-        }
-        if (track && !track->visualization.isEmpty()) {
-            const auto heights = Track3DPolicy::heights(*track, points.size());
-            const QColor color = QColor::fromRgba(fill);
-            const float alpha = color.alphaF();
-            const auto wall = track->wallColor;
-            const auto wallMapping = Track3DPolicy::wallMapping(*track, colors.size(), points.size());
-            if (wallMapping == Track3DPolicy::WallMapping::Wall) {
-                QList<OsmAnd::FColorARGB> mapping;
-                for (const auto color : track->wallColors)
-                    mapping.append(OsmAnd::FColorARGB(color));
-                builder.setOutlineColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
-            } else if (wallMapping == Track3DPolicy::WallMapping::Line) {
-                builder.setOutlineColorizationMapping(lineMapping);
-            }
-            const float nearAlpha = Track3DPolicy::nearAlpha(wall, alpha);
-            const float farAlpha = Track3DPolicy::farAlpha(wall, alpha);
-            const bool mappedWall = wallMapping != Track3DPolicy::WallMapping::None;
-            builder.setHeights(heights)
-                .setElevationScaleFactor(track->exaggeration)
-                .setElevatedLineVisibility(Track3DPolicy::showElevated(track->linePosition))
-                .setSurfaceLineVisibility(Track3DPolicy::showSurface(track->linePosition))
-                .setOutlineWidth(width * lineScale / 2)
-                .setNearOutlineColor(OsmAnd::FColorARGB(nearAlpha, mappedWall ? 1 : color.redF(), mappedWall ? 1 : color.greenF(), mappedWall ? 1 : color.blueF()))
-                .setFarOutlineColor(OsmAnd::FColorARGB(farAlpha, mappedWall ? 1 : color.redF(), mappedWall ? 1 : color.greenF(), mappedWall ? 1 : color.blueF()));
-        }
-        builder.buildAndAddToCollection(collection);
-    }
-
-    struct ImageryOverlay
-    {
-        const int sequenceZoom;
-        const int pictureZoom;
-        const quint32 color;
-        StreetImagery::Tile features;
-        std::shared_ptr<OsmAnd::VectorLinesCollection> lines;
-        std::shared_ptr<OsmAnd::MapMarkersCollection> pins;
-        quint64 revision = 0;
-        int zoom = 0;
-        bool pending = false;
-    };
-
-    static void syncImagery(ImageryOverlay &overlay, const MapViewPrivate::ImageryInput &input)
-    {
-        if (overlay.revision == input.revision)
-            return;
-        overlay.revision = input.revision;
-        overlay.features = input.layer ? input.layer->features() : StreetImagery::Tile{};
-        overlay.pending = true;
-    }
-
-    bool pickPicture(const OsmAnd::PointI &point, const ImageryOverlay &overlay,
-                     void (MapView::*selected)(const QString &))
-    {
-        const auto *picture = overlay.pins ? nearestPin(point, overlay.features.pictures) : nullptr;
-        if (!picture)
-            return false;
-        const auto request = m_request;
-        QMetaObject::invokeMethod(qApp, [request, id = picture->id, selected, generation = m_generation] {
-            if (request->view && request->view->m_generation == generation)
-                emit (request->view.data()->*selected)(id);
-        }, Qt::QueuedConnection);
-        return true;
-    }
-
-    void updateImagery(ImageryOverlay &overlay, int zoom)
-    {
-        const bool sameSourceZoom = (zoom >= overlay.sequenceZoom) == (overlay.zoom >= overlay.sequenceZoom)
-            && (zoom >= overlay.pictureZoom) == (overlay.zoom >= overlay.pictureZoom);
-        overlay.zoom = zoom;
-        if (sameSourceZoom && !overlay.pending)
-            return;
-        overlay.pending = false;
-        removeSymbolsProvider(overlay.lines);
-        removeSymbolsProvider(overlay.pins);
-        if (zoom < overlay.sequenceZoom)
-            return;
-
-        if (!overlay.features.sequences.isEmpty()) {
-            overlay.lines = std::make_shared<OsmAnd::VectorLinesCollection>();
-            int order = -85000;
-            for (const auto &sequence : overlay.features.sequences) {
-                QList<QPointF> path;
-                path.reserve(sequence.path.size());
-                for (const auto &coordinate : sequence.path)
-                    path.append({coordinate.longitude(), coordinate.latitude()});
-                addLine(overlay.lines, path, overlay.color, 0, 3, order++);
-            }
-            m_renderer->addSymbolsProvider(overlay.lines);
-        }
-        if (zoom < overlay.pictureZoom || overlay.features.pictures.isEmpty())
-            return;
-        overlay.pins = std::make_shared<OsmAnd::MapMarkersCollection>();
-        const auto icon = placePin(m_scale, QColor::fromRgba(overlay.color));
-        int markerId = 0;
-        for (const auto &picture : overlay.features.pictures) {
-            addCenteredPin(overlay.pins, markerId++,
-                           OsmAnd::Utilities::convertLatLonTo31(pinLocation(picture)), -85000, icon);
-        }
-        m_renderer->addSymbolsProvider(overlay.pins, true);
     }
 
     QPair<quint32, float> trackStyle(const QString &width, int zoom) const
@@ -1186,8 +1001,8 @@ private:
     void updateTracks(int zoom)
     {
         m_trackZoom = zoom;
-        removeSymbolsProvider(m_trackLines);
-        removeSymbolsProvider(m_trackEndpoints);
+        removeSymbolsProvider(*m_renderer, m_trackLines);
+        removeSymbolsProvider(*m_renderer, m_trackEndpoints);
         if (m_tracks.isEmpty())
             return;
         const bool raised = std::any_of(m_tracks.cbegin(), m_tracks.cend(), [](const Tracks::Segment &segment) {
@@ -1220,7 +1035,7 @@ private:
                 colors = *routeColors;
                 solidColors = true;
             }
-            addLine(m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
+            addLine(m_scale, m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
                     false, colors, segment.showArrows, &segment, solidColors);
             if (!segment.points.isEmpty()) {
                 for (const bool start : {true, false}) {
@@ -1279,7 +1094,7 @@ private:
         m_routeLines = std::make_shared<OsmAnd::VectorLinesCollection>();
         if (m_route.size() >= 2) {
             const auto color = RouteLineStyle::routeColor(m_style, m_night, zoom);
-            addLine(m_routeLines, m_route, color, 0, 6, -100000);
+            addLine(m_scale, m_routeLines, m_route, color, 0, 6, -100000);
         }
         if (!m_transitLegs.isEmpty())
             m_transitStops = std::make_shared<OsmAnd::MapMarkersCollection>();
@@ -1288,7 +1103,7 @@ private:
         for (const auto &leg : std::as_const(m_transitLegs)) {
             const auto [color, width] = RouteLineStyle::transit(m_style, m_night, zoom, leg);
             for (const auto &path : leg.paths)
-                addLine(m_routeLines, path, color, 0, width, order++, leg.walking());
+                addLine(m_scale, m_routeLines, path, color, 0, width, order++, leg.walking());
             if (leg.stopLocations.isEmpty())
                 continue;
             const auto endpoint = transitStopIcon(color, true);
@@ -1985,8 +1800,8 @@ private:
     bool m_aisPending = false;
     QPointF m_aisCenter;
     float m_aisZoom = -1, m_aisAzimuth = 0;
-    ImageryOverlay m_panoramax{Panoramax::SequenceZoom, Panoramax::PictureZoom, 0xff54278f};
-    ImageryOverlay m_mapillary{Mapillary::SequenceZoom, Mapillary::ImageDisplayZoom, 0xff05cb63};
+    StreetImageryRenderer m_panoramax{StreetImageryRenderer::Provider::Panoramax};
+    StreetImageryRenderer m_mapillary{StreetImageryRenderer::Provider::Mapillary};
     int m_boundsMinimumZoom = std::numeric_limits<int>::max();
     int m_reportedBoundsMinimumZoom = std::numeric_limits<int>::max();
     float m_viewportElevation = 90;

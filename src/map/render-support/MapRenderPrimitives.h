@@ -1,0 +1,76 @@
+#pragma once
+
+#include "imagery/StreetImageryTile.h"
+#include "tracks/Tracks.h"
+#include <OsmAndCore/Map/IMapRenderer.h>
+#include <OsmAndCore/Map/MapMarkerBuilder.h>
+#include <OsmAndCore/Map/MapMarkersCollection.h>
+#include <OsmAndCore/Utilities.h>
+#include <cmath>
+#include <memory>
+
+namespace OsmAnd { class VectorLinesCollection; }
+
+namespace MapRenderPrimitives {
+template <typename Provider>
+void removeSymbolsProvider(OsmAnd::IMapRenderer &renderer, std::shared_ptr<Provider> &provider)
+{
+    if (provider) {
+        renderer.removeSymbolsProvider(provider);
+        provider.reset();
+    }
+}
+
+template <typename Pin>
+OsmAnd::LatLon pinLocation(const Pin &pin)
+{
+    return {pin.location.y(), pin.location.x()};
+}
+
+inline OsmAnd::LatLon pinLocation(const StreetImagery::Picture &picture)
+{
+    return {picture.coordinate.latitude(), picture.coordinate.longitude()};
+}
+
+template <typename Pin>
+const Pin *nearestPin(OsmAnd::IMapRenderer &renderer, qreal scale,
+                      const OsmAnd::PointI &point, const QList<Pin> &items)
+{
+    const Pin *closest = nullptr;
+    auto nearestDistance = std::pow(18 * scale, 2);
+    for (const auto &note : items) {
+        OsmAnd::PointI pixel;
+        if (!renderer.obtainScreenPointFromPosition(
+                OsmAnd::Utilities::convertLatLonTo31(pinLocation(note)), pixel, true))
+            continue;
+        const auto delta = pixel - point;
+        const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            closest = &note;
+        }
+    }
+    return closest;
+}
+
+template <typename Icon>
+void addCenteredPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
+                    int id, const OsmAnd::PointI &position, int order, const Icon &icon,
+                    bool updateAfterCreated = false)
+{
+    OsmAnd::MapMarkerBuilder()
+        .setMarkerId(id)
+        .setPosition(position)
+        .setBaseOrder(order)
+        .setUpdateAfterCreated(updateAfterCreated)
+        .setPinIcon(icon)
+        .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
+        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
+        .buildAndAddToCollection(collection);
+}
+
+void addLine(qreal scale, const std::shared_ptr<OsmAnd::VectorLinesCollection> &collection,
+             const QList<QPointF> &path, quint32 fill, quint32 outline, double width, int order,
+             bool dashed = false, const QList<quint32> &colors = {}, bool arrows = false,
+             const Tracks::Segment *track = nullptr, bool solidColors = false);
+}
