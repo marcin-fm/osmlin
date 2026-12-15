@@ -351,11 +351,18 @@ Kirigami.ApplicationWindow {
         { id: "gpx.add", name: qsTr("Add track waypoint") }
     ]
 
+    readonly property var navigationAliases: ({
+        navigationStartStop: "nav.startstop", navigationPauseResume: "nav.resumepause",
+        navDirectionsFrom: "nav.directions", navReplaceDestination: "nav.destination.replace",
+        navAddDestination: "nav.destination.add", navAddFirstIntermediate: "nav.intermediate.add"
+    })
+
+    function canonicalQuickActionId(id) {
+        return navigationAliases.hasOwnProperty(id) ? navigationAliases[id] : id
+    }
+
     function quickActionName(id) {
-        const aliases = { navigationStartStop: "nav.startstop", navigationPauseResume: "nav.resumepause",
-                          navDirectionsFrom: "nav.directions", navReplaceDestination: "nav.destination.replace",
-                          navAddDestination: "nav.destination.add", navAddFirstIntermediate: "nav.intermediate.add" }
-        id = aliases[id] ?? id
+        id = canonicalQuickActionId(id)
         return root.quickActionChoices.find(action => action.id === id)?.name ?? id
     }
 
@@ -386,15 +393,16 @@ Kirigami.ApplicationWindow {
             return map.gpxSimulationActive ? qsTr("Stop location simulation") : qsTr("Simulate location by GPX")
         if (id === "nav.autozoom")
             return map.routePlanner.autoZoomScale === RoutePlanner.ZoomOff ? qsTr("Turn on auto zoom") : qsTr("Turn off auto zoom")
-        if (id === "nav.resumepause" || id === "navigationPauseResume")
+        const action = canonicalQuickActionId(id)
+        if (action === "nav.resumepause")
             return map.routePlanner.guiding ? qsTr("Pause navigation") : qsTr("Resume navigation")
-        if (id === "nav.startstop" || id === "navigationStartStop")
+        if (action === "nav.startstop")
             return map.routePlanner.guiding || map.routePlanner.guidancePaused ? qsTr("Stop navigation") : qsTr("Start navigation")
         return root.quickActionName(id)
     }
 
     function quickActionEnabled(id) {
-        if (id === "nav.resumepause" || id === "navigationPauseResume")
+        if (canonicalQuickActionId(id) === "nav.resumepause")
             return map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport
         if (id === "nav.destination.remove")
             return map.routePlanner.state === RoutePlanner.Ready
@@ -480,7 +488,8 @@ Kirigami.ApplicationWindow {
             mapActionChooser.open()
             return
         }
-        switch (id) {
+        // Keep the original ID for profile options and pending selections.
+        switch (canonicalQuickActionId(id)) {
         case "orientation": {
             const choices = root.profiles?.mapQuickActionChoices(id) ?? []
             if (!choices.length) map.cycleOrientation()
@@ -610,13 +619,9 @@ Kirigami.ApplicationWindow {
                     root.applyNavigationPoint()
             }
             break
-        case "navDirectionsFrom":
         case "nav.directions":
-        case "navReplaceDestination":
         case "nav.destination.replace":
-        case "navAddDestination":
         case "nav.destination.add":
-        case "navAddFirstIntermediate":
         case "nav.intermediate.add":
             root.navigationPointAction = id
             placePanel.dismiss()
@@ -624,7 +629,6 @@ Kirigami.ApplicationWindow {
                                              && !root.profiles.navigationQuickActionManual(id)))
                 root.applyNavigationPoint()
             break
-        case "navigationStartStop":
         case "nav.startstop":
             if (map.routePlanner.guiding || map.routePlanner.guidancePaused) {
                 if (confirmStop === true || (confirmStop === undefined && root.profiles
@@ -638,7 +642,6 @@ Kirigami.ApplicationWindow {
                 routeAction.trigger()
             }
             break
-        case "navigationPauseResume":
         case "nav.resumepause":
             if (map.routePlanner.guiding)
                 map.routePlanner.pauseGuidance()
@@ -822,9 +825,8 @@ Kirigami.ApplicationWindow {
                 waypointDialog.showFor(map.center, "", "", file, waypoint)
             return
         }
-        const index = [["navDirectionsFrom", "nav.directions"], ["navReplaceDestination", "nav.destination.replace"],
-                       ["navAddDestination", "nav.destination.add"], ["navAddFirstIntermediate", "nav.intermediate.add"]]
-                       .findIndex(ids => ids.includes(action))
+        const index = ["nav.directions", "nav.destination.replace", "nav.destination.add", "nav.intermediate.add"]
+                      .indexOf(canonicalQuickActionId(action))
         root.navigationPointAction = ""
         if (index < 0)
             return
@@ -3009,10 +3011,8 @@ Kirigami.ApplicationWindow {
                          || root.navigationPointAction === "gpx.add"
                          || (!map.routePlanner.followingTrack
                              && (!map.routePlanner.publicTransport
-                                 || root.navigationPointAction === "nav.directions"
-                                 || root.navigationPointAction === "navDirectionsFrom"
-                                 || root.navigationPointAction === "nav.destination.replace"
-                                 || root.navigationPointAction === "navReplaceDestination"))
+                                 || ["nav.directions", "nav.destination.replace"].includes(
+                                     root.canonicalQuickActionId(root.navigationPointAction))))
                 onClicked: root.applyNavigationPoint()
             }
         }
