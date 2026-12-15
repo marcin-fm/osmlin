@@ -113,6 +113,33 @@ class RuntimeCleanupTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
 
+class FixturePreflightTest(unittest.TestCase):
+    def test_launcher_map_is_required_only_for_its_selection(self):
+        suite = runner.Suite("map-view", ["map-test"], {"gui", "qt-test"})
+        launcher = runner.Case(suite, "settings", "opensProfilesAndLauncherActions")
+        other = runner.Case(suite, "settings", "ordinary")
+        cases = [launcher, other]
+        with tempfile.TemporaryDirectory() as parent, \
+             patch.object(runner.shutil, "which", return_value="/usr/bin/tool"):
+            build = Path(parent)
+            args = SimpleNamespace(build_dir=build, allow_no_oauth=False, mode="case")
+            fixture = (build / "native/resources/test-resources/routing"
+                       / "Routing_test_114_riga_urban_trunk_link.obf")
+            for mode, value in (("case", launcher.selector), ("feature", "settings")):
+                with self.subTest(mode=mode):
+                    selected = runner.select(cases, mode, value)
+                    with self.assertRaisesRegex(ValueError, "required launcher map fixture"):
+                        runner.preflight(selected, args)
+            runner.preflight(runner.select(cases, "case", "ordinary"), args)
+            fixture.parent.mkdir(parents=True)
+            fixture.write_text("fixture")
+            for mode, value in (("case", launcher.selector), ("feature", "settings")):
+                runner.preflight(runner.select(cases, mode, value), args)
+            with patch.object(runner.os, "access", return_value=False):
+                with self.assertRaisesRegex(ValueError, "required launcher map fixture"):
+                    runner.preflight([launcher], args)
+
+
 class BatchTest(unittest.TestCase):
     def test_unmanaged_palette_cases_partition_only_for_explicit_preview(self):
         suite = runner.Suite("map-view", ["map-test"], {"gui", "qt-test"})
