@@ -121,6 +121,19 @@ public:
         return true;
     }
 
+    void tapChooserChoice(QQuickItem *choice, QQuickItem *popupItem) const
+    {
+        QVERIFY(choice && choice->isVisible() && choice->isEnabled());
+        QVERIFY(popupItem);
+        QTRY_COMPARE(choice->width(), popupItem->width());
+        QTRY_VERIFY(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(choice)));
+        QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(choice))));
+        QSignalSpy clicked(choice, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
+        tap(choice);
+        QCOMPARE(clicked.count(), 1);
+    }
+
     bool selectComboValue(QQuickItem *combo, const QString &value, QString *error)
     {
         if (!combo) {
@@ -305,6 +318,44 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     ui.tap(ui.item("quickActionRun-mapoverlay.change"));
     QVERIFY(!ui.map->rasterOverlay());
     QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+
+    QVERIFY(ui.profiles.addQuickAction("mapunderlay.change"));
+    ui.profiles.setMapQuickActionChoices("mapunderlay.change", {"online:Survey", "none"});
+    ui.profiles.setMapQuickActionShowsDialog("mapunderlay.change", true);
+    QVERIFY(!ui.map->rasterUnderlay());
+    auto *chooser = ui.window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
+    QVERIFY(chooser);
+    auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
+    QVERIFY(popupItem);
+    for (const auto &choice : {QStringLiteral("online:Survey"), QStringLiteral("none")}) {
+        QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionsButton")));
+        ui.tap(ui.item("quickActionsButton"));
+        QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionRun-mapunderlay.change")));
+        auto *action = ui.item("quickActionRun-mapunderlay.change");
+        QSignalSpy clicked(action, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
+        ui.tap(action);
+        QCOMPARE(clicked.count(), 1);
+        QTRY_VERIFY(chooser->property("opened").toBool());
+        const auto choiceName = QStringLiteral("mapQuickActionChoose-") + choice;
+        QTRY_VERIFY(ui.item(qPrintable(choiceName)) && ui.item(qPrintable(choiceName))->isVisible());
+        ui.tapChooserChoice(ui.item(qPrintable(choiceName)), popupItem);
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_VERIFY(!chooser->property("visible").toBool());
+        QTRY_COMPARE(ui.map->rasterUnderlay(), choice == QStringLiteral("online:Survey"));
+        QCOMPARE(ui.map->onlineRasterSource(MapView::UnderlayRaster), QStringLiteral("Survey"));
+        QCOMPARE(ui.settings.value(QStringLiteral("map/onlineUnderlaySource")).toString(), QStringLiteral("Survey"));
+        QCOMPARE(ui.map->mapSource(), MapView::OnlineRaster);
+        QCOMPARE(ui.map->onlineRasterSource(MapView::BaseRaster), QStringLiteral("Survey"));
+        QVERIFY(!ui.map->rasterOverlay());
+        QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+    }
+    ui.settings.sync();
+    QCOMPARE(ui.settings.status(), QSettings::NoError);
+    const auto copiedSettings = directory.filePath("underlay-reopened.ini");
+    QVERIFY(QFile::copy(directory.filePath("quick-layer.ini"), copiedSettings));
+    QSettings reopened(copiedSettings, QSettings::IniFormat);
+    QCOMPARE(reopened.value(QStringLiteral("map/onlineUnderlaySource")).toString(), QStringLiteral("Survey"));
 }
 
 void MapActionTest::mapStyleQuickActionsWithTouch()
@@ -341,16 +392,7 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     QVERIFY(popupItem);
     QTRY_VERIFY(QRect(QPoint(0, 0), ui.window->size()).contains(sceneCenter(defaultChoice)));
     QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(defaultChoice))));
-    const auto tapChoice = [&](QQuickItem *choice) {
-        QVERIFY(choice && choice->isVisible() && choice->isEnabled());
-        QTRY_COMPARE(choice->width(), popupItem->width());
-        QTRY_VERIFY(QRect(QPoint(0, 0), ui.window->size()).contains(sceneCenter(choice)));
-        QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(choice))));
-        QSignalSpy clicked(choice, SIGNAL(clicked()));
-        QVERIFY(clicked.isValid());
-        ui.tap(choice);
-        QCOMPARE(clicked.count(), 1);
-    };
+    const auto tapChoice = [&](QQuickItem *choice) { ui.tapChooserChoice(choice, popupItem); };
     tapChoice(defaultChoice);
     QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(!chooser->property("visible").toBool());
