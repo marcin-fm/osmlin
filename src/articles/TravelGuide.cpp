@@ -321,9 +321,9 @@ QVariantMap TravelGuide::fromTags(const QHash<QString, QString> &tags, const QHa
         auto body = tagValue(tags, description, lang);
         if (body.isEmpty())
             body = tagValue(tags, content, lang);
-        const auto plain = OfflineArticleText::plainText(body);
-        const auto links = OfflineArticleText::links(body, QStringLiteral("https://%1.wikivoyage.org/").arg(lang));
-        auto images = OfflineArticleText::images(body);
+        const auto parsed = OfflineArticleText::parse(
+            body, QStringLiteral("https://%1.wikivoyage.org/").arg(lang));
+        auto images = parsed.images;
         const auto imageTitle = tags.value(QStringLiteral("image_title")).trimmed();
         if (!imageTitle.isEmpty())
         {
@@ -339,13 +339,13 @@ QVariantMap TravelGuide::fromTags(const QHash<QString, QString> &tags, const QHa
         auto name = names.value(lang);
         if (name.isEmpty())
             name = title;
-        if (!plain.isEmpty() && !name.isEmpty())
+        if (!parsed.plainText.isEmpty() && !name.isEmpty())
             translations.insert(lang, QVariantMap{{QStringLiteral("title"), name},
-                                                  {QStringLiteral("body"), plain},
-                                                  {QStringLiteral("sections"), OfflineArticleText::sections(body)},
-                                                  {QStringLiteral("links"), links},
+                                                  {QStringLiteral("body"), parsed.plainText},
+                                                  {QStringLiteral("sections"), parsed.sections},
+                                                  {QStringLiteral("links"), parsed.links},
                                                   {QStringLiteral("images"), images},
-                                                  {QStringLiteral("imageCount"), OfflineArticleText::imageCount(body)
+                                                  {QStringLiteral("imageCount"), parsed.imageCount
                                                        + (imageTitle.isEmpty() ? 0 : 1)},
                                                   {QStringLiteral("parent"), tagValue(tags, parentTitle, lang)}});
     }

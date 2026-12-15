@@ -41,6 +41,36 @@ private slots:
         QCOMPARE(OfflineArticleText::imageCount(QStringLiteral("No image")), 0);
     }
 
+    void parsesRichArticleOnceIntoOrderedSafeContent()
+    {
+        const auto parsed = OfflineArticleText::parse(QStringLiteral(
+            "<h2>Harbour</h2><p>Before <img src=\"https://example.test/a.png\" alt=\"A\"> "
+            "<a href=\"/wiki/Docks\">Old <b>Docks</b></a>"
+            "<img src=\"file:///etc/passwd\" alt=\"Local\"></p>"
+            "<p><a href=\"/wiki/Docks\">again</a></p>"),
+            QStringLiteral("https://en.wikivoyage.org/"));
+
+        QCOMPARE(parsed.plainText, QStringLiteral("Harbour\nBefore  Old Docks\nagain"));
+        const QVariantList expectedSections{QVariantMap{
+            {QStringLiteral("heading"), QStringLiteral("Harbour")},
+            {QStringLiteral("level"), 2},
+            {QStringLiteral("body"), QStringLiteral("Before  Old Docks\nagain")}}};
+        const QVariantList expectedLinks{
+            QVariantMap{{QStringLiteral("text"), QStringLiteral("Old Docks")},
+                        {QStringLiteral("url"), QStringLiteral("https://en.wikivoyage.org/wiki/Docks")}},
+            QVariantMap{{QStringLiteral("text"), QStringLiteral("again")},
+                        {QStringLiteral("url"), QStringLiteral("https://en.wikivoyage.org/wiki/Docks")}}};
+        QCOMPARE(parsed.sections, expectedSections);
+        QCOMPARE(parsed.links, expectedLinks);
+        QCOMPARE(parsed.imageCount, 2);
+        const QVariantList expectedImages{
+            QVariantMap{{QStringLiteral("source"), QStringLiteral("https://example.test/a.png")},
+                        {QStringLiteral("alt"), QStringLiteral("A")}},
+            QVariantMap{{QStringLiteral("source"), QString()},
+                        {QStringLiteral("alt"), QStringLiteral("Local")}}};
+        QCOMPARE(parsed.images, expectedImages);
+    }
+
     void trimsEmptyAndMalformedRichTextSafely()
     {
         QCOMPARE(OfflineArticleText::plainText(QStringLiteral(" \n\t ")), QString());
@@ -82,6 +112,32 @@ private slots:
             QVERIFY(images.at(i).toMap().value(QStringLiteral("source")).toString().isEmpty());
     }
 
+    void enforcesImageSafetyAndSizeBoundaries()
+    {
+        constexpr qsizetype maximumImageSize = 2 * 1024 * 1024;
+        const auto largestEmbedded = QStringLiteral("data:image/png;base64,")
+            + QString(maximumImageSize - qsizetype(22), QLatin1Char('A'));
+        const auto oversizedEmbedded = largestEmbedded + QLatin1Char('A');
+        QVERIFY(OfflineArticleText::isEmbeddedImage(largestEmbedded));
+        QVERIFY(!OfflineArticleText::isEmbeddedImage(oversizedEmbedded));
+        QVERIFY(!OfflineArticleText::isEmbeddedImage(QStringLiteral("data:image/svg+xml;base64,PHN2Zy8+")));
+
+        const auto remotePrefix = QStringLiteral("https://example.test/");
+        const auto largestRemote = remotePrefix
+            + QString(maximumImageSize - remotePrefix.size(), QLatin1Char('a'));
+        const auto oversizedRemote = largestRemote + QLatin1Char('a');
+        const auto unsafeHtml = QStringLiteral(
+            "<img src=\"file:///etc/passwd\"><img src=\"data:image/png;base64,%%%\">");
+        const auto images = OfflineArticleText::images(
+            QStringLiteral("<img src=\"%1\"><img src=\"%2\">%3")
+                .arg(largestRemote, oversizedRemote, unsafeHtml));
+        QCOMPARE(images.size(), 4);
+        QCOMPARE(images.first().toMap().value(QStringLiteral("source")).toString(), largestRemote);
+        for (int i = 1; i < images.size(); ++i)
+            QVERIFY(images.at(i).toMap().value(QStringLiteral("source")).toString().isEmpty());
+        QCOMPARE(OfflineArticleText::imageCount(unsafeHtml), 2);
+    }
+
     void selectsOfflineArticleLanguage()
     {
         const QHash<QString, QString> tags{
@@ -106,7 +162,34 @@ private slots:
         QCOMPARE(WikiArticle::fromTags(withoutEnglishByLength, {}, {}, QStringLiteral("pt")).language,
                  QStringLiteral("fr"));
         QVERIFY(WikiArticle::fromTags({{QStringLiteral("wikipedia"), QStringLiteral("en:City")}}, {}, {}, {})
-                    .translations.isEmpty());
+                     .translations.isEmpty());
+    }
+
+    void fromTagsUsesLanguageSpecificWikiBasesAndOmitsEmptyTranslations()
+    {
+        const auto article = WikiArticle::fromTags({
+            {QStringLiteral("content:en"), QStringLiteral(
+                "<h2>Port</h2><a href=\"/wiki/Docks\">Docks</a>")},
+            {QStringLiteral("content:fr"), QStringLiteral(
+                "<h2>Port</h2><a href=\"/wiki/Quai\">Quai</a>")},
+            {QStringLiteral("content:de"), QStringLiteral("<p> \n </p>")},
+            {QStringLiteral("content:es"), QStringLiteral("<p>unfinished &amp; readable")},
+        }, {}, QStringLiteral("Harbour"), QStringLiteral("fr"));
+
+        QCOMPARE(article.language, QStringLiteral("fr"));
+        QCOMPARE(article.translations.size(), 3);
+        QCOMPARE(article.translations.value(QStringLiteral("en")).body, QStringLiteral("Port\nDocks"));
+        const QVariantList expectedEnglishLinks{
+            QVariantMap{{QStringLiteral("text"), QStringLiteral("Docks")},
+                        {QStringLiteral("url"), QStringLiteral("https://en.wikipedia.org/wiki/Docks")}}};
+        const QVariantList expectedFrenchLinks{
+            QVariantMap{{QStringLiteral("text"), QStringLiteral("Quai")},
+                        {QStringLiteral("url"), QStringLiteral("https://fr.wikipedia.org/wiki/Quai")}}};
+        QCOMPARE(article.translations.value(QStringLiteral("en")).links, expectedEnglishLinks);
+        QCOMPARE(article.translations.value(QStringLiteral("fr")).links, expectedFrenchLinks);
+        QVERIFY(!article.translations.contains(QStringLiteral("de")));
+        QCOMPARE(article.translations.value(QStringLiteral("es")).body,
+                 QStringLiteral("unfinished & readable"));
     }
 };
 

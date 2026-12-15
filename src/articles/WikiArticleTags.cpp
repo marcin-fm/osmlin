@@ -42,13 +42,12 @@ WikiArticle::Article WikiArticle::fromTags(const QHash<QString, QString> &tags,
             if (body.isEmpty())
                 body = tags.value(WikiArticleTags::content);
         }
-        const auto plain = OfflineArticleText::plainText(body);
-        if (!plain.isEmpty())
-            result.translations.insert(language, {names.value(language, title), plain,
-                                                   OfflineArticleText::sections(body),
-                                                   OfflineArticleText::links(body, QStringLiteral("https://%1.wikipedia.org/").arg(language)),
-                                                   OfflineArticleText::imageCount(body),
-                                                   OfflineArticleText::images(body)});
+        const auto parsed = OfflineArticleText::parse(
+            body, QStringLiteral("https://%1.wikipedia.org/").arg(language));
+        if (!parsed.plainText.isEmpty())
+            result.translations.insert(language, {names.value(language, title), parsed.plainText,
+                                                   parsed.sections, parsed.links,
+                                                   parsed.imageCount, parsed.images});
     }
 
     if (result.translations.contains(preferredLanguage)

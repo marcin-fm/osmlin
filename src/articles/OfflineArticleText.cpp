@@ -8,6 +8,7 @@
 #include <QTextImageFormat>
 #include <QUrl>
 #include <QRegularExpression>
+#include <QStringList>
 
 namespace {
 class OfflineDocument : public QTextDocument
@@ -16,84 +17,66 @@ class OfflineDocument : public QTextDocument
 };
 }
 
-QString OfflineArticleText::plainText(const QString &source)
+OfflineArticleText::Parsed OfflineArticleText::parse(const QString &source, const QString &articleBase)
 {
-    if (Qt::mightBeRichText(source)) {
-        OfflineDocument document;
-        document.setHtml(source);
-        return document.toPlainText().remove(QChar::ObjectReplacementCharacter).trimmed();
-    }
-    return source.trimmed();
-}
-
-int OfflineArticleText::imageCount(const QString &source)
-{
-    if (!Qt::mightBeRichText(source))
-        return 0;
-    OfflineDocument document;
-    document.setHtml(source);
-    int count = 0;
-    for (auto block = document.begin(); block != document.end(); block = block.next()) {
-        for (auto it = block.begin(); !it.atEnd(); ++it) {
-            const auto part = it.fragment();
-            if (part.isValid() && part.charFormat().isImageFormat())
-                ++count;
-        }
-    }
-    return count;
-}
-
-bool OfflineArticleText::isEmbeddedImage(const QString &source)
-{
-    static const QRegularExpression embedded(
-        QStringLiteral("\\Adata:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\\r\\n]+\\z"),
-        QRegularExpression::CaseInsensitiveOption);
-    return source.size() <= 2 * 1024 * 1024 && embedded.match(source).hasMatch();
-}
-
-QVariantList OfflineArticleText::images(const QString &source)
-{
-    QVariantList result;
-    if (!Qt::mightBeRichText(source))
+    Parsed result;
+    if (!Qt::mightBeRichText(source)) {
+        result.plainText = source.trimmed();
         return result;
-    OfflineDocument document;
-    document.setHtml(source);
-    // Network URLs are passed to the policy-controlled article image cache;
-    // never expose imported local paths to the image loader.
-    for (auto block = document.begin(); block != document.end(); block = block.next()) {
-        for (auto it = block.begin(); !it.atEnd(); ++it) {
-            const auto part = it.fragment();
-            if (!part.isValid() || !part.charFormat().isImageFormat())
-                continue;
-            const auto format = part.charFormat().toImageFormat();
-            auto name = format.name();
-            if (name.startsWith(QLatin1String("//")))
-                name.prepend(QLatin1String("https:"));
-            const QUrl url(name, QUrl::StrictMode);
-            const bool web = url.isValid() && (url.scheme() == QLatin1String("http")
-                || url.scheme() == QLatin1String("https")) && !url.host().isEmpty() && url.userInfo().isEmpty();
-            const bool safe = isEmbeddedImage(name) || (web && name.size() <= 2 * 1024 * 1024);
-            result.append(QVariantMap{{QStringLiteral("source"), safe ? name : QString()},
-                                      {QStringLiteral("alt"), format.stringProperty(QTextFormat::ImageAltText)}});
-        }
     }
-    return result;
-}
 
-QVariantList OfflineArticleText::links(const QString &source, const QString &articleBase)
-{
-    QVariantList links;
-    if (!Qt::mightBeRichText(source))
-        return links;
     OfflineDocument document;
     document.setHtml(source);
-    for (auto block = document.begin(); block != document.end(); block = block.next()) {
+    result.plainText = document.toPlainText().remove(QChar::ObjectReplacementCharacter).trimmed();
+
+    QString heading;
+    QStringList paragraphs;
+    int level = 0;
+    const auto appendSection = [&] {
+        const auto text = paragraphs.join(QLatin1Char('\n')).trimmed();
+        if (!heading.isEmpty() || !text.isEmpty()) {
+            result.sections.append(QVariantMap{{QStringLiteral("heading"), heading},
+                                                {QStringLiteral("level"), level},
+                                                {QStringLiteral("body"), text}});
+        }
+        paragraphs.clear();
+    };
+    bool hasHeadings = false;
+    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+        const auto text = block.text().remove(QChar::ObjectReplacementCharacter);
+        const int headingLevel = block.blockFormat().headingLevel();
+        if (headingLevel && !text.trimmed().isEmpty()) {
+            appendSection();
+            heading = text.trimmed();
+            level = headingLevel;
+            hasHeadings = true;
+        } else {
+            paragraphs.append(text);
+        }
+
         QString previousUrl;
         for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
             const auto part = fragment.fragment();
             if (!part.isValid())
                 continue;
             const auto format = part.charFormat();
+            if (format.isImageFormat()) {
+                ++result.imageCount;
+                const auto image = format.toImageFormat();
+                auto name = image.name();
+                if (name.startsWith(QLatin1String("//")))
+                    name.prepend(QLatin1String("https:"));
+                const QUrl imageUrl(name, QUrl::StrictMode);
+                const bool web = imageUrl.isValid() && (imageUrl.scheme() == QLatin1String("http")
+                    || imageUrl.scheme() == QLatin1String("https")) && !imageUrl.host().isEmpty()
+                    && imageUrl.userInfo().isEmpty();
+                // Network URLs are passed to the policy-controlled article image cache;
+                // never expose imported local paths to the image loader.
+                const bool safe = isEmbeddedImage(name) || (web && name.size() <= 2 * 1024 * 1024);
+                result.images.append(QVariantMap{{QStringLiteral("source"), safe ? name : QString()},
+                                                  {QStringLiteral("alt"), image.stringProperty(QTextFormat::ImageAltText)}});
+            }
+
             if (!format.isAnchor()) {
                 previousUrl.clear();
                 continue;
@@ -112,53 +95,53 @@ QVariantList OfflineArticleText::links(const QString &source, const QString &art
                 continue;
             }
             const auto encodedUrl = url.toString();
-            if (!previousUrl.isEmpty() && previousUrl == encodedUrl && !links.isEmpty()) {
-                auto link = links.takeLast().toMap();
+            if (!previousUrl.isEmpty() && previousUrl == encodedUrl && !result.links.isEmpty()) {
+                auto link = result.links.takeLast().toMap();
                 link[QStringLiteral("text")] = link.value(QStringLiteral("text")).toString() + part.text();
-                links.append(link);
+                result.links.append(link);
             } else {
-                links.append(QVariantMap{{QStringLiteral("text"), part.text()},
-                                         {QStringLiteral("url"), encodedUrl}});
+                result.links.append(QVariantMap{{QStringLiteral("text"), part.text()},
+                                                {QStringLiteral("url"), encodedUrl}});
             }
             previousUrl = encodedUrl;
         }
     }
-    return links;
+    appendSection();
+    if (!hasHeadings)
+        result.sections.clear();
+    return result;
+}
+
+QString OfflineArticleText::plainText(const QString &source)
+{
+    if (!Qt::mightBeRichText(source))
+        return source.trimmed();
+    OfflineDocument document;
+    document.setHtml(source);
+    return document.toPlainText().remove(QChar::ObjectReplacementCharacter).trimmed();
+}
+
+int OfflineArticleText::imageCount(const QString &source) { return parse(source).imageCount; }
+
+bool OfflineArticleText::isEmbeddedImage(const QString &source)
+{
+    static const QRegularExpression embedded(
+        QStringLiteral("\\Adata:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\\r\\n]+\\z"),
+        QRegularExpression::CaseInsensitiveOption);
+    return source.size() <= 2 * 1024 * 1024 && embedded.match(source).hasMatch();
+}
+
+QVariantList OfflineArticleText::images(const QString &source)
+{
+    return parse(source).images;
+}
+
+QVariantList OfflineArticleText::links(const QString &source, const QString &articleBase)
+{
+    return parse(source, articleBase).links;
 }
 
 QVariantList OfflineArticleText::sections(const QString &source)
 {
-    if (!Qt::mightBeRichText(source))
-        return {};
-
-    OfflineDocument document;
-    document.setHtml(source);
-    QVariantList result;
-    QString heading;
-    QStringList paragraphs;
-    int level = 0;
-    const auto appendSection = [&] {
-        const auto text = paragraphs.join(QLatin1Char('\n')).trimmed();
-        if (!heading.isEmpty() || !text.isEmpty()) {
-            result.append(QVariantMap{{QStringLiteral("heading"), heading},
-                                      {QStringLiteral("level"), level},
-                                      {QStringLiteral("body"), text}});
-        }
-        paragraphs.clear();
-    };
-    bool hasHeadings = false;
-    for (auto block = document.begin(); block.isValid(); block = block.next()) {
-        const auto text = block.text().remove(QChar::ObjectReplacementCharacter);
-        const int headingLevel = block.blockFormat().headingLevel();
-        if (headingLevel && !text.trimmed().isEmpty()) {
-            appendSection();
-            heading = text.trimmed();
-            level = headingLevel;
-            hasHeadings = true;
-        } else {
-            paragraphs.append(text);
-        }
-    }
-    appendSection();
-    return hasHeadings ? result : QVariantList{};
+    return parse(source).sections;
 }
