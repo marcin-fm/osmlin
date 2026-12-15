@@ -264,8 +264,12 @@ void MapViewTest::showsWikipediaLayerWithTouch()
         QTest::keyClick(window, Qt::Key_E);
         QTest::keyClick(window, Qt::Key_N);
         window->grabWindow();
+        QTRY_VERIFY(item("wikipediaLanguage-en") && item("wikipediaLanguage-en")->isVisible());
+        QVERIFY(!item("wikipediaLanguage-en")->property("checked").toBool());
+        QCOMPARE(map->wikipediaLanguages(), QStringList{});
         tap("wikipediaLanguage-en");
         QTRY_VERIFY(item("wikipediaLanguage-en") && item("wikipediaLanguage-en")->property("checked").toBool());
+        QCOMPARE(map->wikipediaLanguages(), QStringList{});
     };
     chooseEnglish();
     QVERIFY(!QTest::currentTestFailed());

@@ -282,8 +282,8 @@ set(osmlin_qml_files
     qml/map/CompactMapTopActions.qml
     qml/map/ConfigureMapPage.qml
     qml/map/CoordinateGridDialog.qml
-    qml/map/RasterSourceChooser.qml
-    qml/map/MapAppearanceDialog.qml
+    qml/map/configuration/RasterSourceChooser.qml
+    qml/map/configuration/MapAppearanceDialog.qml
     qml/map/MapAppearanceQuickActions.qml
     qml/map/MapQuickActionChooser.qml
     qml/map/MapQuickActionsOverlay.qml
@@ -292,6 +292,7 @@ set(osmlin_qml_files
     qml/map/MapHudButton.qml
     qml/map/MapZoomPanel.qml
     qml/map/MapLanguageDialog.qml
+    qml/map/configuration/WikipediaLanguagesDialog.qml
     qml/map/MapModeDialog.qml
     qml/map/MapRenderAttributesDialog.qml
     qml/map/TerrainSettingsDialog.qml
