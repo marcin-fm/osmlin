@@ -2,6 +2,7 @@
 
 #include "LocationTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocationRadius.h"
@@ -30,13 +31,10 @@ void LocationTest::followsLocationWithTouch()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)}},
+                                  MainWindowReady::Exposed);
     QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->routePlanner()->setAutoZoomScale(RoutePlanner::ZoomOff);
@@ -233,12 +231,9 @@ void LocationTest::autoZoomsWhileFollowing()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();

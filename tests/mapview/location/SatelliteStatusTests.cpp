@@ -4,6 +4,7 @@
 #include "map/MapView.h"
 #include "LocationTest.h"
 #include "location/SatelliteStatus.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 
 #include <QGeoSatelliteInfoSource>
@@ -41,13 +42,11 @@ void LocationTest::showsSatelliteStatusWithTouch()
     auto *source = new FixtureSatelliteSource;
     SatelliteStatus status(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("satelliteStatus"), QVariant::fromValue(&status)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("satelliteStatus"), QVariant::fromValue(&status)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
