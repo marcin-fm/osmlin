@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "LocationTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocationRadius.h"
@@ -26,6 +27,7 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+using CheckedTouch::tapControl;
 
 namespace {
 thread_local QStringList *locationDiagnosticMessages = nullptr;
@@ -703,17 +705,14 @@ void LocationTest::orientsMapWithTouchAndBearing()
         const auto item = [window](const char *name) {
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
-        const auto tap = [window, touch](QQuickItem *control) {
-            const auto point = sceneCenter(control);
-            QTest::touchEvent(window, touch).press(0, point, window);
-            QTest::touchEvent(window, touch).release(0, point, window);
-        };
         auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         QTRY_VERIFY(item("profileMapOrientationMobile") && item("profileMapOrientationMobile")->isVisible());
         QVERIFY(item("profileMapOrientation") && !item("profileMapOrientation")->isVisible());
         waitForLayers(window);
-        tap(item("profileMapOrientationMobile"));
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(tapControl(window, touch, item("profileMapOrientationMobile")));
         auto *sheet = window->findChild<QObject *>(QStringLiteral("profileOrientationSheet"));
         QVERIFY(sheet);
         QTRY_VERIFY(sheet->property("opened").toBool());
@@ -729,13 +728,15 @@ void LocationTest::orientsMapWithTouchAndBearing()
             QTRY_COMPARE(icon->property("status").toInt(), 1);
         }
         saveScreenshot(window, QStringLiteral("phone-profile-orientation-choices.png"));
-        tap(sceneItem(choices, QStringLiteral("profileOrientationChoice-3")));
+        QVERIFY(tapControl(window, touch, sceneItem(choices, QStringLiteral("profileOrientationChoice-3"))));
         QTRY_VERIFY(!sheet->property("opened").toBool());
         QTRY_COMPARE(map->orientation(), MapView::ManualRotation);
         QTRY_COMPARE(map->azimuth(), 0);
         saveScreenshot(window, QStringLiteral("phone-profile-orientation.png"));
         QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         profiles.setActive(QStringLiteral("car"));
         QCOMPARE(map->orientation(), MapView::MovementDirection);
         QTRY_COMPARE(map->azimuth(), 64);
@@ -792,6 +793,8 @@ void LocationTest::selectsMapOrientationOnDesktop()
     auto *mobile = sceneItem(content, QStringLiteral("profileMapOrientationMobile"));
     QVERIFY(mobile && !mobile->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *combo = sceneItem(content, comboName);
     revealControl(combo);
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
