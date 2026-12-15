@@ -3901,13 +3901,13 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
-
+    if (QTest::currentTestFailed())
+        return;
     auto *touch = QTest::createTouchDevice();
     auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    const auto queryCenter = sceneCenter(query);
-    QTest::touchEvent(window, touch).press(0, queryCenter, window);
-    QTest::touchEvent(window, touch).release(0, queryCenter, window);
-    QTRY_VERIFY(query->hasActiveFocus());
+    QVERIFY(CheckedTouch::tapControl(window, touch, query));
+    QTRY_VERIFY((query = sceneItem(window->contentItem(), QStringLiteral("placeQuery")))
+                && query->hasActiveFocus());
     for (const auto character : QStringLiteral("100 BRIDGE STREET WESTBROOK"))
         QTest::keyClick(window, character.toLatin1());
     auto *search = map->search();
