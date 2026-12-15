@@ -16,6 +16,15 @@ QQC.Dialog {
     property int photoRevision: 0
     property bool photoRequested: false
     property int imageryRevision: 0
+    signal pictureAboutToOpen()
+    function openPicture(pictureId) {
+        const selectedPicture = layer?.pictureDetails(pictureId)
+        if (!selectedPicture?.id)
+            return
+        pictureAboutToOpen()
+        picture = selectedPicture
+        open()
+    }
     readonly property var previousPicture: {
         const revision = imageryRevision
         return layer ? layer.sequenceNeighbor(picture.id ?? "", -1) : ({})

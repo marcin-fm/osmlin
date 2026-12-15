@@ -2636,6 +2636,7 @@ Kirigami.ApplicationWindow {
             id: panoramaxPicture
             layer: root.panoramax
             mapView: map
+            onPictureAboutToOpen: placePanel.dismiss()
         }
         PanoramaxPictureDialog {
             id: mapillaryPicture
@@ -2643,6 +2644,7 @@ Kirigami.ApplicationWindow {
             mapView: map
             provider: "Mapillary"
             objectName: "mapillaryPictureDialog"
+            onPictureAboutToOpen: placePanel.dismiss()
         }
 
         Binding {
@@ -2797,22 +2799,8 @@ Kirigami.ApplicationWindow {
                 placePanel.waypointFile = fileName
                 placePanel.trackWaypoint = waypoint
             }
-            onPanoramaxPictureSelected: id => {
-                const picture = root.panoramax?.pictureDetails(id)
-                if (!picture?.id)
-                    return
-                placePanel.dismiss()
-                panoramaxPicture.picture = picture
-                panoramaxPicture.open()
-            }
-            onMapillaryPictureSelected: id => {
-                const picture = root.mapillary?.pictureDetails(id)
-                if (!picture?.id)
-                    return
-                placePanel.dismiss()
-                mapillaryPicture.picture = picture
-                mapillaryPicture.open()
-            }
+            onPanoramaxPictureSelected: id => panoramaxPicture.openPicture(id)
+            onMapillaryPictureSelected: id => mapillaryPicture.openPicture(id)
             onMediaNoteSelected: id => {
                 if (!root.mediaNotesActive || root.mediaNotes.details(id).id === undefined)
                     return
