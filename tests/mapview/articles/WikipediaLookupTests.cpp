@@ -10,6 +10,8 @@
 #include "articles/TravelGuide.h"
 
 #include <QQmlApplicationEngine>
+#include <QFutureWatcher>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -119,8 +121,21 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QCOMPARE(article.first().at(0).toString(), QStringLiteral("en"));
     QCOMPARE(article.takeFirst().at(1).toMap().value(QStringLiteral("en")).toMap()
                  .value(QStringLiteral("title")).toString(), QStringLiteral("Monte Carlo"));
+    const auto previousWatchers = map->findChildren<QFutureWatcherBase *>(QString(), Qt::FindDirectChildrenOnly);
+    map->lookupWikipedia({7.427, 43.739}, QStringLiteral("This title is not in the map"));
     map->lookupWikipedia({7.434, 43.747}, QStringLiteral("A different name"), QStringLiteral("en:Monte_Carlo"));
-    QTRY_COMPARE(article.size(), 1);
+    const auto currentWatchers = map->findChildren<QFutureWatcherBase *>(QString(), Qt::FindDirectChildrenOnly);
+    QList<QPointer<QFutureWatcherBase>> lookupWatchers;
+    for (auto *watcher : currentWatchers) {
+        if (!previousWatchers.contains(watcher))
+            lookupWatchers.append(QPointer<QFutureWatcherBase>(watcher));
+    }
+    QCOMPARE(lookupWatchers.size(), 2);
+    // The finished handler calls deleteLater(), so destruction proves both handlers ran.
+    QTRY_VERIFY(lookupWatchers.at(0).isNull() && lookupWatchers.at(1).isNull());
+    QCOMPARE(article.size(), 1);
+    QCOMPARE(article.first().at(1).toMap().value(QStringLiteral("en")).toMap()
+                 .value(QStringLiteral("title")).toString(), QStringLiteral("Monte Carlo"));
     QVERIFY(!article.takeFirst().at(1).toMap().isEmpty());
     const auto collection = std::make_shared<OsmAnd::ObfsCollection>();
     collection->addFile(wiki);
