@@ -363,6 +363,7 @@ set(osmlin_qml_files
     qml/tracks/TrackFilterDialog.qml
     qml/tracks/TrackGpsFilterDialog.qml
     qml/tracks/TrackOverviewPage.qml
+    qml/tracks/TrackSortDialog.qml
     qml/tracks/TrackVisibilityDialog.qml
     qml/tracks/TrackWaypointDialog.qml
     qml/tracks/TracksPage.qml
