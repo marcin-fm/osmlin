@@ -28,23 +28,28 @@ private:
     int m_fd;
 };
 
+bool walkParent(ScopedFd &directory, const QStringList &parts)
+{
+    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
+        if (parts[i].isEmpty() || parts[i] == QLatin1String(".") || parts[i] == QLatin1String(".."))
+            return false;
+        const int next = ::openat(directory.get(), QFile::encodeName(parts[i]).constData(),
+                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0)
+            return false;
+        directory.reset(next);
+    }
+    return true;
+}
+
 int openSourceFile(int rootFd, const QString &relative)
 {
     const auto parts = relative.split(u'/');
     if (parts.isEmpty())
         return -1;
     ScopedFd directory(::fcntl(rootFd, F_DUPFD_CLOEXEC, 0));
-    if (directory.get() < 0)
+    if (directory.get() < 0 || !walkParent(directory, parts))
         return -1;
-    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
-        if (parts[i].isEmpty() || parts[i] == QLatin1String(".") || parts[i] == QLatin1String(".."))
-            return -1;
-        const int next = ::openat(directory.get(), QFile::encodeName(parts[i]).constData(),
-                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next < 0)
-            return -1;
-        directory.reset(next);
-    }
     const auto &name = parts.constLast();
     if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String(".."))
         return -1;
@@ -56,17 +61,8 @@ int openParent(int rootFd, const QString &relative)
 {
     const auto parts = relative.split(u'/');
     ScopedFd directory(::fcntl(rootFd, F_DUPFD_CLOEXEC, 0));
-    if (directory.get() < 0 || parts.isEmpty())
+    if (directory.get() < 0 || parts.isEmpty() || !walkParent(directory, parts))
         return -1;
-    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
-        if (parts[i].isEmpty() || parts[i] == QLatin1String(".") || parts[i] == QLatin1String(".."))
-            return -1;
-        const int next = ::openat(directory.get(), QFile::encodeName(parts[i]).constData(),
-                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next < 0)
-            return -1;
-        directory.reset(next);
-    }
     const QString &name = parts.constLast();
     if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String(".."))
         return -1;
