@@ -66,6 +66,42 @@ QtObject {
         return choices[(choices.indexOf(String(current)) + 1) % choices.length]
     }
 
+    function run(action, id, chosenOption) {
+        switch (action) {
+        case "orientation": {
+            const choices = profiles?.mapQuickActionChoices(id) ?? []
+            if (!choices.length) mapView.cycleOrientation()
+            else {
+                const next = nextOption(id, mapView.orientation)
+                if (next !== "") mapView.orientation = Number(next)
+            }
+            return null
+        }
+        case "mapoverlay.showhide":
+        case "mapunderlay.showhide":
+            return toggleLayer(action === "mapoverlay.showhide")
+        case "mapstyle.change":
+            return applyStyle(chosenOption)
+        case "mapsource.change":
+            return applySource(chosenOption)
+        case "mapoverlay.change":
+        case "mapunderlay.change":
+            return applyLayer(id, chosenOption)
+        }
+    }
+
+    function toggleLayer(overlay) {
+        const configured = mapView.rasterLayersEnabled
+                && (overlay ? mapView.localOverlayTitle.length || mapView.onlineOverlayTitle.length
+                            : mapView.localUnderlayTitle.length || mapView.onlineUnderlayTitle.length)
+        if (!configured)
+            return overlay ? qsTranslate("Main", "Configure a map overlay first.")
+                           : qsTranslate("Main", "Configure a map underlay first.")
+        if (overlay) mapView.rasterOverlay = !mapView.rasterOverlay
+        else mapView.rasterUnderlay = !mapView.rasterUnderlay
+        return null
+    }
+
     function applyStyle(chosenOption) {
         const id = "mapstyle.change"
         const next = chosenOption ?? nextOption(id, mapView.mapStyle)

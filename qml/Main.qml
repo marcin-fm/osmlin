@@ -489,36 +489,13 @@ Kirigami.ApplicationWindow {
             return
         }
         // Keep the original ID for profile options and pending selections.
-        switch (canonicalQuickActionId(id)) {
-        case "orientation": {
-            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
-            if (!choices.length) map.cycleOrientation()
-            else {
-                const next = mapAppearanceActions.nextOption(id, map.orientation)
-                if (next !== "") map.orientation = Number(next)
-            }
-            break
-        }
-        case "mapoverlay.showhide":
-            if (map.rasterLayersEnabled && (map.localOverlayTitle.length || map.onlineOverlayTitle.length))
-                map.rasterOverlay = !map.rasterOverlay
-            else root.showPassiveNotification(qsTr("Configure a map overlay first."))
-            break
-        case "mapunderlay.showhide":
-            if (map.rasterLayersEnabled && (map.localUnderlayTitle.length || map.onlineUnderlayTitle.length))
-                map.rasterUnderlay = !map.rasterUnderlay
-            else root.showPassiveNotification(qsTr("Configure a map underlay first."))
-            break
-        case "mapstyle.change":
-        case "mapsource.change":
-        case "mapoverlay.change":
-        case "mapunderlay.change": {
-            const error = id === "mapstyle.change" ? mapAppearanceActions.applyStyle(chosenOption)
-                    : id === "mapsource.change" ? mapAppearanceActions.applySource(chosenOption)
-                    : mapAppearanceActions.applyLayer(id, chosenOption)
+        const action = canonicalQuickActionId(id)
+        const error = mapAppearanceActions.run(action, id, chosenOption)
+        if (error !== undefined) {
             if (error !== null) root.showPassiveNotification(error)
-            break
+            return
         }
+        switch (action) {
         case "daynight.switch": map.toggleDayNight(); break
         case "map.scroll.up":
         case "map.scroll.down":
