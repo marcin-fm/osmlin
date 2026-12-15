@@ -258,6 +258,7 @@ private:
     void addTrack(Track track);
     void setError(const QString &error);
     bool commitFolderSortModes(const QMap<QString, SortMode> &saved);
+    QStringList absentBackupTracks() const;
     void saveSettings(int excludedRow = -1);
     void requestNearestCities();
     void resolveNearestCities();

@@ -220,6 +220,7 @@ set(osmlin_shared_sources
     src/tracks/rendering/TrackRenderer.cpp
     src/tracks/Tracks.cpp
     src/tracks/library/TrackSortSettings.cpp
+    src/tracks/library/TrackVisibility.cpp
     src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
     src/tracks/appearance/TrackAppearancePolicy.cpp src/tracks/appearance/TrackAppearancePolicy.h
     src/tracks/appearance/TrackPathName.h
