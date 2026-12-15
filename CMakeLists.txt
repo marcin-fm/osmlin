@@ -209,6 +209,7 @@ set(osmlin_shared_sources
     src/tracks/rendering/TrackRenderer.cpp
     src/tracks/Tracks.cpp
     src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
+    src/tracks/appearance/TrackAppearancePolicy.cpp src/tracks/appearance/TrackAppearancePolicy.h
     src/tracks/appearance/TrackPathName.h
     src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
@@ -1019,7 +1020,8 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-track-palette-files-test
         tests/tracks/TrackPaletteFilesTest.cpp
-        src/tracks/appearance/TrackPaletteFiles.cpp)
+        src/tracks/appearance/TrackPaletteFiles.cpp
+        src/tracks/appearance/TrackAppearancePolicy.cpp)
     target_include_directories(osmlin-track-palette-files-test PRIVATE src)
     target_link_libraries(osmlin-track-palette-files-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME track-palette-files COMMAND osmlin-track-palette-files-test)

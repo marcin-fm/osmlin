@@ -1,9 +1,11 @@
 #include "tracks/appearance/TrackPaletteFiles.h"
+#include "tracks/appearance/TrackAppearancePolicy.h"
 
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <limits>
 
 namespace {
 bool put(const QString &directory, const QString &name, const QByteArray &text)
@@ -22,7 +24,60 @@ private slots:
     void parsesSlopeNaNStop();
     void rejectsNaNForSpeedAndElevation();
     void rejectsFixedSlopeStopsOutsideRange();
+    void batchAppearanceValidation();
+    void appearanceValidationPreservesDistinctRules();
 };
+
+void TrackPaletteFilesTest::batchAppearanceValidation()
+{
+    using namespace TrackAppearancePolicy;
+    const QVariantMap valid{{"color", "#aabbcc"}, {"width", "24"}, {"coloring", "routeInfo_surface"},
+                            {"showArrows", true}, {"visualization", "sensor_speed"},
+                            {"lineStyle", "dashed"}, {"linePosition", "top_bottom"},
+                            {"wallColor", "upward_gradient"}, {"exaggeration", 10000},
+                            {"fixedHeight", 0.1}, {"gradientPalette", "my palette"},
+                            {"split", QVariantMap{{"type", "distance"}, {"interval", 2.5}}}};
+    const auto accepted = validateBatch(valid);
+    QCOMPARE(accepted.error, BatchError::None);
+    QCOMPARE(accepted.split, (QVariantMap{{"type", "distance"}, {"interval", 2.5}}));
+
+    for (const QVariantMap &invalid : {
+             QVariantMap{{"unknown", true}}, QVariantMap{{"showArrows", 1}},
+             QVariantMap{{"lineStyle", ""}}, QVariantMap{{"gradientPalette", "../bad"}},
+             QVariantMap{{"gradientPalette", "bad\\name"}}, QVariantMap{{"fixedHeight", 0}},
+             QVariantMap{{"exaggeration", std::numeric_limits<double>::infinity()}},
+             QVariantMap{{"visualization", "invalid"}}, QVariantMap{{"width", "25"}}}) {
+        QCOMPARE(validateBatch(invalid).error, BatchError::Appearance);
+    }
+    QCOMPARE(validateBatch({{"split", QVariantMap{{"type", "time"}, {"interval", 1.5}}}}).error,
+             BatchError::Interval);
+    QCOMPARE(validateBatch({{"split", QVariantMap{{"type", "no_split"}, {"interval", -5}}}}).split,
+             (QVariantMap{{"type", "no_split"}, {"interval", 0}}));
+    // Basic values are checked first; otherwise sorted keys decide the first error.
+    QCOMPARE(validateBatch({{"color", "invalid color"}, {"split", QVariantMap{}}}).error,
+             BatchError::Appearance);
+    QCOMPARE(validateBatch({{"split", QVariantMap{}}, {"unknown", true}}).error, BatchError::Interval);
+    QCOMPARE(validateBatch({{"lineStyle", ""}, {"split", QVariantMap{}}}).error, BatchError::Appearance);
+}
+
+void TrackPaletteFilesTest::appearanceValidationPreservesDistinctRules()
+{
+    using namespace TrackAppearancePolicy;
+    QVERIFY(validColor(""));
+    QVERIFY(!validColor("not a color"));
+    QVERIFY(validWidth(""));
+    QVERIFY(validWidth("thin"));
+    QVERIFY(validWidth("1"));
+    QVERIFY(validWidth("24"));
+    QVERIFY(!validWidth("0"));
+    QVERIFY(!validWidth("25"));
+    QVERIFY(gradientColoring(""));
+    QVERIFY(gradientColoring("elevation"));
+    QVERIFY(!gradientColoring("routeInfo_surface"));
+    QVERIFY(routeInfoColoring("routeInfo_surface"));
+    QVERIFY(!routeInfoColoring("routeInfo_unknown"));
+    QVERIFY(!gradientColoring("altitude"));
+}
 
 void TrackPaletteFilesTest::listsNamesByColoring()
 {

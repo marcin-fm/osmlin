@@ -8,6 +8,7 @@
 #include "TrackSlope.h"
 #include "analysis/TrackIntervals.h"
 #include "analysis/TrackChart.h"
+#include "appearance/TrackAppearancePolicy.h"
 #include "appearance/TrackPaletteFiles.h"
 #include "appearance/TrackPathName.h"
 #include "export/TrackExport.h"
@@ -66,17 +67,9 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <unistd.h>
 
 using TrackPathName::validPathName;
+using TrackAppearancePolicy::validatedSplit;
 
 namespace {
-bool isSupportedRouteInfoColoring(const QString &coloring)
-{
-    return coloring == QStringLiteral("routeInfo_surface")
-        || coloring == QStringLiteral("routeInfo_roadClass")
-        || coloring == QStringLiteral("routeInfo_smoothness")
-        || coloring == QStringLiteral("routeInfo_tracktype")
-        || coloring == QStringLiteral("routeInfo_winter_ice_road");
-}
-
 TrackWaypoints::Point waypointPoint(const QVariantMap &data)
 {
     return {data.value(QStringLiteral("location")).toPointF(),
@@ -219,16 +212,6 @@ qint64 creationTime(const Gpx &document)
             return time;
     }
     return lastPointTime(document.points);
-}
-
-QVariantMap validatedSplitOptions(const QString &type, double interval)
-{
-    if (type == noSplit || type == slopeSplit)
-        return {{splitTypeKey, type}, {splitIntervalKey, 0}};
-    if (!std::isfinite(interval) || interval < 1
-        || (type != distanceSplit && (type != timeSplit || std::floor(interval) != interval)))
-        return {};
-    return {{splitTypeKey, type}, {splitIntervalKey, interval}};
 }
 
 struct TrackAnalysis {
@@ -560,8 +543,8 @@ Tracks::Tracks(const QString &directory, QObject *parent)
                 for (auto it = overrides.cbegin(); it != overrides.cend(); ++it)
                     track.appearance.insert(it.key(), it.value());
                 const auto options = splits.value(file).toMap();
-                track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
-                                                           options.value(splitIntervalKey).toDouble());
+                track.splitOverride = validatedSplit(options.value(splitTypeKey).toString(),
+                                                     options.value(splitIntervalKey).toDouble());
                 const auto filter = gpsFilters.value(file).toMap();
                 if (filter.isEmpty() || gpsFilterOptions(filter))
                     track.gpsFilter = filter;
@@ -2178,7 +2161,7 @@ QVariantMap Tracks::segmentChart(int row, const QVariantMap &choice) const
 QVariantMap Tracks::segmentIntervals(int row, const QVariantMap &choice,
                                      const QString &type, double interval) const
 {
-    const auto options = validatedSplitOptions(type, interval);
+    const auto options = validatedSplit(type, interval);
     if (options.isEmpty() || type == noSplit)
         return {};
     return analyzeSegment(managedFilePath(fileName(row)), choice, &options);
@@ -2207,7 +2190,7 @@ bool Tracks::setSplitOptions(int row, const QString &type, double interval)
 {
     if (row < 0 || row >= rowCount())
         return false;
-    const auto options = validatedSplitOptions(type, interval);
+    const auto options = validatedSplit(type, interval);
     if (options.isEmpty()) {
         setError(tr("Choose a valid track interval."));
         return false;
@@ -2282,10 +2265,7 @@ QVariantList Tracks::gradientPalettes(const QString &coloring) const
 
 bool Tracks::isValidWidth(const QString &width)
 {
-    bool numeric = false;
-    const int pixels = width.toInt(&numeric);
-    return width.isEmpty() || width == QStringLiteral("thin") || width == QStringLiteral("medium")
-        || width == QStringLiteral("bold") || (numeric && pixels >= 1 && pixels <= 24);
+    return TrackAppearancePolicy::validWidth(width);
 }
 
 bool Tracks::setAppearance(int row, const QString &color, const QString &width)
@@ -2295,61 +2275,12 @@ bool Tracks::setAppearance(int row, const QString &color, const QString &width)
 
 bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &changes)
 {
-    const auto color = changes.value(QStringLiteral("color")).toString();
-    const auto width = changes.value(QStringLiteral("width")).toString();
-    const auto coloring = changes.value(QStringLiteral("coloring")).toString();
-    if ((!color.isEmpty() && !QColor::isValidColorName(color))
-        || !isValidWidth(width) || (!coloring.isEmpty() && coloring != QStringLiteral("speed")
-                                     && coloring != QStringLiteral("elevation") && coloring != QStringLiteral("slope")
-                                     && !isSupportedRouteInfoColoring(coloring))) {
-        setError(tr("Choose a supported track appearance."));
+    const auto validation = TrackAppearancePolicy::validateBatch(changes);
+    if (validation.error != TrackAppearancePolicy::BatchError::None) {
+        setError(validation.error == TrackAppearancePolicy::BatchError::Interval
+                     ? tr("Choose a valid track interval.")
+                     : tr("Choose a supported track appearance."));
         return false;
-    }
-    static const QSet<QString> supportedKeys{
-        "color", "width", "coloring", "showArrows", "showStartFinish", "visualization",
-        "linePosition", "wallColor", "exaggeration", "fixedHeight", "lineStyle", "split", "gradientPalette"
-    };
-    QVariantMap normalizedSplit;
-    for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
-        if (!supportedKeys.contains(it.key())) {
-            setError(tr("Choose a supported track appearance."));
-            return false;
-        }
-        if ((it.key() == QStringLiteral("showArrows") || it.key() == QStringLiteral("showStartFinish"))
-            && it.value().metaType().id() != QMetaType::Bool) {
-            setError(tr("Choose a supported track appearance."));
-            return false;
-        }
-        const auto value = it.value().toString();
-        if (it.key() == QStringLiteral("gradientPalette")
-            && (value.contains(u'/') || value.contains(u'\\') || value.contains(u".."))) {
-            setError(tr("Choose a supported track appearance."));
-            return false;
-        }
-        if (it.key() == QStringLiteral("split")) {
-            const auto split = it.value().toMap();
-            normalizedSplit = validatedSplitOptions(split.value(splitTypeKey).toString(),
-                                                    split.value(splitIntervalKey).toDouble());
-            if (normalizedSplit.isEmpty()) {
-                setError(tr("Choose a valid track interval."));
-                return false;
-            }
-        }
-        if ((it.key() == QStringLiteral("visualization") && !QStringList{"", "altitude", "speed", "fixed_height", "heart_rate", "cadence", "power", "temperature", "sensor_speed"}.contains(value))
-            || (it.key() == QStringLiteral("lineStyle") && !QStringList{"solid", "dashed", "dotted"}.contains(value))
-            || (it.key() == QStringLiteral("linePosition") && !QStringList{"", "top", "bottom", "top_bottom"}.contains(value))
-            || (it.key() == QStringLiteral("wallColor") && !QStringList{"", "none", "solid", "upward_gradient", "downward_gradient", "altitude", "speed", "slope"}.contains(value))) {
-            setError(tr("Choose a supported track appearance."));
-            return false;
-        }
-        if (it.key() == QStringLiteral("exaggeration") || it.key() == QStringLiteral("fixedHeight")) {
-            bool ok = false;
-            const double number = it.value().toDouble(&ok);
-            if (!ok || !std::isfinite(number) || number <= 0 || number > 10000) {
-                setError(tr("Choose a supported track appearance."));
-                return false;
-            }
-        }
     }
     QSet<int> rows;
     for (const auto &file : files) {
@@ -2373,8 +2304,8 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
         auto &track = m_tracks[row];
         previous.append(Snapshot{row, track.appearance, track.splitOverride});
         track.appearance.insert(appearanceChanges);
-        if (!normalizedSplit.isEmpty())
-            track.splitOverride = normalizedSplit;
+        if (!validation.split.isEmpty())
+            track.splitOverride = validation.split;
         visible |= track.shown && track.appearance != previous.constLast().appearance;
     }
     saveSettings();
@@ -2401,7 +2332,7 @@ bool Tracks::setGradientAppearance(int row, const QString &color, const QString 
 {
     if (row < 0 || row >= rowCount())
         return false;
-    if (!color.isEmpty() && !QColor::isValidColorName(color)) {
+    if (!TrackAppearancePolicy::validColor(color)) {
         setError(tr("Choose a supported track color."));
         return false;
     }
@@ -2409,8 +2340,7 @@ bool Tracks::setGradientAppearance(int row, const QString &color, const QString 
         setError(tr("Choose a supported track width."));
         return false;
     }
-    if (!coloring.isEmpty() && coloring != QStringLiteral("speed") && coloring != QStringLiteral("elevation")
-        && coloring != QStringLiteral("slope")) {
+    if (!TrackAppearancePolicy::gradientColoring(coloring)) {
         setError(tr("Choose a supported track coloring."));
         return false;
     }
@@ -2471,7 +2401,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     const auto coloring = importedColoring.startsWith(prefix)
         ? QStringLiteral("routeInfo_") + importedColoring.mid(prefix.size()) : importedColoring;
     if (coloring == QStringLiteral("speed") || coloring == QStringLiteral("slope")
-        || isSupportedRouteInfoColoring(coloring))
+        || TrackAppearancePolicy::routeInfoColoring(coloring))
         result.appearance.insert(QStringLiteral("coloring"), coloring);
     else if (coloring == QStringLiteral("altitude"))
         result.appearance.insert(QStringLiteral("coloring"), QStringLiteral("elevation"));
@@ -2518,8 +2448,8 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     }
     result.importedAppearance = result.appearance;
     const auto width = extensions.value(QStringLiteral("width")).toString();
-    result.importedSplit = validatedSplitOptions(extensions.value(QStringLiteral("split_type")).toString().toLower(),
-                                                 extensions.value(QStringLiteral("split_interval")).toDouble());
+    result.importedSplit = validatedSplit(extensions.value(QStringLiteral("split_type")).toString().toLower(),
+                                          extensions.value(QStringLiteral("split_interval")).toDouble());
     TrackAnalysis analysis;
     analysis.collectSamples = chart || intervals;
     analysis.chartIncludeSectionGaps = !joinSegments;
@@ -2803,8 +2733,8 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
         track.shown = !selection.value(QStringLiteral("hidden")).toStringList().contains(name);
         track.appearance = selection.value(QStringLiteral("appearance")).toMap().value(name).toMap();
         const auto options = selection.value(QStringLiteral("splits")).toMap().value(name).toMap();
-        track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
-                                                    options.value(splitIntervalKey).toDouble());
+        track.splitOverride = validatedSplit(options.value(splitTypeKey).toString(),
+                                             options.value(splitIntervalKey).toDouble());
         const auto filter = selection.value(QStringLiteral("gpsFilters")).toMap().value(name).toMap();
         if (filter.isEmpty() || gpsFilterOptions(filter))
             track.gpsFilter = filter;
