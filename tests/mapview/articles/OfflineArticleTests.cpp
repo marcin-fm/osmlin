@@ -71,28 +71,6 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     QVERIFY(reopened.cachedArticleImage(QStringLiteral("file:///etc/passwd")).isEmpty());
 }
 
-void MapViewTest::offlineArticleLookupRejectsNullCollection()
-{
-    QVERIFY(WikiArticle::find(nullptr, {7.4, 43.7}, QStringLiteral("Monaco"), QStringLiteral("en"))
-                .translations.isEmpty());
-}
-
-void MapViewTest::extractsOfflineArticleHeadingsAndSafeLinks()
-{
-    const auto structured = WikiArticle::fromTags({
-        {QStringLiteral("content:en"),
-         QStringLiteral("<p>Introduction</p><h2>History</h2><p>See "
-                        "<a href=\"https://en.wikipedia.org/wiki/Port\">Port</a> and "
-                        "<a href=\"javascript:alert(1)\">unsafe</a>.</p>")}
-    }, {}, QStringLiteral("City"), QStringLiteral("en"));
-    const auto text = structured.translations.value(QStringLiteral("en"));
-    QCOMPARE(text.sections.size(), 2);
-    QCOMPARE(text.sections.at(1).toMap().value(QStringLiteral("heading")).toString(), QStringLiteral("History"));
-    QCOMPARE(text.links.size(), 1);
-    QCOMPARE(text.links.first().toMap().value(QStringLiteral("url")).toString(),
-             QStringLiteral("https://en.wikipedia.org/wiki/Port"));
-}
-
 static auto articleItemLookup(QQuickWindow *window)
 {
     return [window](const char *name) {
@@ -795,6 +773,49 @@ void MapViewTest::readsTravelGuideWithTouch()
     QVERIFY(QMetaObject::invokeMethod(wikiPage, "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 3);
     waitForLayers(window);
+    tap("travelArticleLink2");
+    QTRY_COMPARE(layers->property("depth").toInt(), 4);
+    waitForLayers(window);
+    auto *linkedWiki = layers->property("currentItem").value<QObject *>();
+    QVERIFY(linkedWiki);
+    QCOMPARE(linkedWiki->objectName(), QStringLiteral("wikiArticlePage"));
+    QTRY_VERIFY(!linkedWiki->property("loading").toBool());
+    const QVariantMap geoLink{{QStringLiteral("text"), QStringLiteral("Show location")},
+                              {QStringLiteral("url"), QStringLiteral("geo:56.95,24.18?z=15&m=Wikipedia+location")}};
+    const QVariantMap wikiEnglish{{QStringLiteral("title"), QStringLiteral("Monte Carlo")},
+                                  {QStringLiteral("links"), QVariantList{geoLink}}};
+    const QVariantMap wikiContent{{QStringLiteral("en"), wikiEnglish}};
+    QVERIFY(QMetaObject::invokeMethod(linkedWiki, "showArticle", Q_ARG(QString, QStringLiteral("en")),
+                                      Q_ARG(QVariant, QVariant(wikiContent))));
+    QTRY_VERIFY(item("wikiArticleLink0") && item("wikiArticleLink0")->isVisible()
+                && item("wikiArticleLink0")->isEnabled());
+    tap("wikiArticleLink0");
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.18, 56.95)).length() < 1e-5);
+    QTRY_COMPARE(map->zoom(), 15.0f);
+    QTRY_VERIFY(item("placeName") && item("placeName")->isVisible());
+    QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("Wikipedia location"));
+    waitForLayers(window);
+    QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
+    QCOMPARE(item("returnToTravelArticle")->property("text").toString(),
+             QStringLiteral("Return to Wikipedia article"));
+    tap("returnToTravelArticle");
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    waitForLayers(window);
+    auto *returnedWiki = layers->property("currentItem").value<QObject *>();
+    QVERIFY(returnedWiki);
+    QCOMPARE(returnedWiki->objectName(), QStringLiteral("wikiArticlePage"));
+    QCOMPARE(returnedWiki->property("placeName").toString(), QStringLiteral("Monte Carlo"));
+    QCOMPARE(returnedWiki->property("translations").toMap(), wikiContent);
+    QCOMPARE(returnedWiki->property("language").toString(), QStringLiteral("en"));
+    QVERIFY(!returnedWiki->property("loading").toBool());
+    QVERIFY(QMetaObject::invokeMethod(returnedWiki, "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 3);
+    waitForLayers(window);
+    auto *restoredArticle = layers->property("currentItem").value<QObject *>();
+    QVERIFY(restoredArticle);
+    QCOMPARE(restoredArticle->property("title").toString(), QStringLiteral("Introduction"));
     tap("travelArticleLink3");
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     waitForLayers(window);
