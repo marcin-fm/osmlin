@@ -11,8 +11,7 @@
 #include "search/MapSearch.h"
 #include "MapStyles.h"
 #include "editing/OsmNotes.h"
-#include "media/MediaNotes.h"
-#include "imagery/StreetImageryLayer.h"
+#include "photo-layers/MapPhotoLayers.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteSimulation.h"
 #include "tracks/TrackRecorder.h"
@@ -46,6 +45,8 @@ class SimpleQueryController;
 }
 
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
+Q_MOC_INCLUDE("media/MediaNotes.h")
+Q_MOC_INCLUDE("imagery/StreetImageryLayer.h")
 Q_MOC_INCLUDE("routing/MeasureRoute.h")
 
 class MapView : public QQuickFramebufferObject
@@ -260,19 +261,19 @@ public:
     void setMarkers(MapMarkers *markers);
     OsmNotes *osmNotes() const { return m_osmNotes; }
     void setOsmNotes(OsmNotes *notes);
-    MediaNotes *mediaNotes() const { return m_mediaNotes; }
+    MediaNotes *mediaNotes() const;
+    void setMediaNotes(MediaNotes *notes);
     AisReceiver *aisReceiver() const { return m_aisReceiver; }
     void setAisReceiver(AisReceiver *receiver);
-    void setMediaNotes(MediaNotes *notes);
     void setMapDownloads(MapDownloads *downloads);
     bool showDownloadedRegions() const { return m_showDownloadedRegions; }
     void setShowDownloadedRegions(bool show);
     int locationRadiusVisibility() const { return m_locationRadiusVisibility; }
     void setLocationRadiusVisibility(int option);
     bool downloadedRegionsAvailable() const;
-    StreetImageryLayer *panoramax() const { return m_panoramax.layer; }
+    StreetImageryLayer *panoramax() const;
     void setPanoramax(StreetImageryLayer *layer);
-    StreetImageryLayer *mapillary() const { return m_mapillary.layer; }
+    StreetImageryLayer *mapillary() const;
     void setMapillary(StreetImageryLayer *layer);
     TrackRecorder *recorder() const;
     void setRecorder(TrackRecorder *recorder);
@@ -738,14 +739,9 @@ private:
     bool m_showDownloadedRegions = true;
     int m_locationRadiusVisibility = 3;
     quint64 m_downloadedRegionsRevision = 0;
-    struct ImageryInput
-    {
-        QPointer<StreetImageryLayer> layer;
-        quint64 revision = 0;
-    };
-    void setImageryLayer(ImageryInput &input, StreetImageryLayer *layer, void (MapView::*changed)());
-    ImageryInput m_panoramax;
-    ImageryInput m_mapillary;
+    void setImageryLayer(MapViewPrivate::ImageryInput &input, StreetImageryLayer *layer, void (MapView::*changed)());
+    MapViewPrivate::ImageryInput m_panoramax;
+    MapViewPrivate::ImageryInput m_mapillary;
     QPointer<TrackRecorder> m_recorder;
     Palette m_palette = Day;
     int m_previewPalette = -1;

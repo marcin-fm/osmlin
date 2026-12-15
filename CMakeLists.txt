@@ -53,6 +53,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp
+    src/map/photo-layers/MapPhotoLayers.cpp src/map/photo-layers/MapPhotoLayers.h
     src/map/coordinate-grid/CoordinateGrid.cpp src/map/coordinate-grid/CoordinateGrid.h
     src/map/elevation/TerrainRenderer.cpp src/map/elevation/TerrainRenderer.h
     src/map/weather/WeatherRenderer.cpp src/map/weather/WeatherRenderer.h

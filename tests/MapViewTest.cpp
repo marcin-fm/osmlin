@@ -33,6 +33,7 @@
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
 #include "media/MediaCapture.h"
+#include "media/MediaNotes.h"
 #include "routing/NavigationInfo.h"
 #include "routing/MeasureRoute.h"
 #include "sensors/HeartRateSensor.h"
