@@ -370,6 +370,7 @@ private slots:
     void vibratesWhenLeavingAccessibleHeading();
     void opensNavigationInformationWithTouch();
     void appliesExternalHeartRatePreferences();
+    void ordersHeartRateAndObdDevicesByNameAndAddress();
     void recoversHeartRateInRecordedGpx();
     void configuresHeartRateSensorWithTouch();
     void cyclingSensorMeasurements();

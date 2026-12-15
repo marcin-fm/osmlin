@@ -6,6 +6,7 @@
 #include "sensors/AntHeartRateSensor.h"
 #include "plugins/BundledPlugins.h"
 #include "sensors/HeartRateSensor.h"
+#include "sensors/Obd2Adapter.h"
 #include "sensors/CyclingSensor.h"
 #include "sensors/BleTemperatureMeasurement.h"
 #include "location/MapLocation.h"
@@ -16,15 +17,47 @@
 #include <QBluetoothAddress>
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::ordersHeartRateAndObdDevicesByNameAndAddress()
+{
+    const auto previousLocale = QLocale();
+    QLocale::setDefault(QLocale::c());
+    const auto restoreLocale = qScopeGuard([previousLocale] { QLocale::setDefault(previousLocale); });
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    HeartRateSensor heartRate(settings, profiles);
+    Obd2Adapter obd(settings);
+    const auto addDevice = [&](const QString &address, const QString &name) {
+        const QBluetoothDeviceInfo device(QBluetoothAddress(address), name, 0);
+        heartRate.m_devices.insert(address, device);
+        obd.m_devices.insert(address, device);
+    };
+    addDevice(QStringLiteral("00:00:00:00:00:03"), QStringLiteral("Alpha"));
+    addDevice(QStringLiteral("00:00:00:00:00:01"), QStringLiteral("Zulu"));
+    addDevice(QStringLiteral("00:00:00:00:00:02"), QStringLiteral("Alpha"));
+
+    const QVariantList expected{
+        QVariantMap{{"name", "Alpha"}, {"address", "00:00:00:00:00:02"}},
+        QVariantMap{{"name", "Alpha"}, {"address", "00:00:00:00:00:03"}},
+        QVariantMap{{"name", "Zulu"}, {"address", "00:00:00:00:00:01"}},
+    };
+    QCOMPARE(heartRate.devices(), expected);
+    QCOMPARE(obd.devices(), expected);
+}
 
 void MapViewTest::receivesAntHeartRateFrames()
 {
