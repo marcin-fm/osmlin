@@ -38,6 +38,19 @@ using namespace MapViewTestSupport;
 
 namespace {
 using RasterTestSupport::writeDatabase;
+
+QQuickWindow *rasterWindow(QQmlApplicationEngine &engine)
+{
+    const auto roots = engine.rootObjects();
+    auto *window = roots.size() == 1 ? qobject_cast<QQuickWindow *>(roots.constFirst()) : nullptr;
+    if (!window) {
+        qWarning() << "Raster window expected one QQuickWindow root; root count:" << roots.size();
+        return nullptr;
+    }
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showMaximized();
+    return window;
+}
 }
 
 void RasterTest::reconcilesRasterRendererLayers()
@@ -177,10 +190,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QQmlApplicationEngine engine;
         engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-            window->showMaximized();
+        auto *window = rasterWindow(engine);
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -299,10 +309,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
     {
         QQmlApplicationEngine engine;
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-            window->showMaximized();
+        auto *window = rasterWindow(engine);
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -575,10 +582,7 @@ void RasterTest::showsLocalRasterWithTouch()
         QQmlApplicationEngine engine;
         engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-            window->showMaximized();
+        auto *window = rasterWindow(engine);
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -639,10 +643,7 @@ void RasterTest::showsLocalRasterWithTouch()
     }
     {
         QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-            window->showMaximized();
+        auto *window = rasterWindow(engine);
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -890,10 +891,7 @@ void RasterTest::rendersOnlineRasterWithTouch()
         engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                      {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&catalog)}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-            window->showMaximized();
+        auto *window = rasterWindow(engine);
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
