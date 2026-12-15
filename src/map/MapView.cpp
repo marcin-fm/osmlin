@@ -19,8 +19,6 @@
 #include "desktop/EffectiveColorScheme.h"
 #include <QDynamicPropertyChangeEvent>
 #include "editing/OsmPoiEdits.h"
-#include "search/CoordinateFormats.h"
-#include "search/ProjectedCoordinates.h"
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "astronomy/SunriseSunset.h"
@@ -80,6 +78,7 @@
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <map>
@@ -2943,38 +2942,21 @@ void MapView::endMapAppearancePreview()
 
 QVariantList MapView::coordinateGridFormats() const
 {
-    QVariantList choices;
-    const auto append = [&choices](const QString &id) {
-        choices.append(QVariantMap{{QStringLiteral("id"), id},
-            {QStringLiteral("title"), CoordinateFormats::title(id)}});
-    };
-    for (const auto &format : MapViewPrivate::CoordinateGridFormats::builtinIds())
-        append(format);
-    for (const auto &id : {QStringLiteral("builtin:swiss_grid"), QStringLiteral("builtin:swiss_grid_plus")}) {
-        OsmAnd::GridConfiguration grid;
-        if (MapViewPrivate::CoordinateGridFormats::configure(id, grid))
-            append(id);
-    }
-    if (ProjectedCoordinates::code(m_grid.format) > 0)
-        append(m_grid.format);
-    return choices;
+    return MapViewPrivate::CoordinateGridFormats::choices(m_grid.format);
 }
 
 QVariantList MapView::searchProjectedGridFormats(const QString &query) const
 {
-    return ProjectedCoordinates::search(query, {QStringLiteral("epsg:21781"), QStringLiteral("epsg:2056")}, true);
+    return MapViewPrivate::CoordinateGridFormats::searchProjected(query);
 }
 
 bool MapView::setCoordinateGrid(bool enabled, const QString &format, int minZoom, int maxZoom,
                                 bool centered, const QColor &dayColor, const QColor &nightColor)
 {
-    OsmAnd::GridConfiguration gridConfiguration;
-    if (minZoom < 0 || maxZoom > 22 || minZoom > maxZoom || !dayColor.isValid() || !nightColor.isValid()
-        || !MapViewPrivate::CoordinateGridFormats::configure(format, gridConfiguration))
+    MapViewPrivate::CoordinateGrid grid{enabled, format,
+        minZoom, maxZoom, centered, dayColor, nightColor};
+    if (!MapViewPrivate::CoordinateGridFormats::normalize(grid))
         return false;
-    const int epsg = ProjectedCoordinates::code(format);
-    const MapViewPrivate::CoordinateGrid grid{enabled, epsg > 0 ? ProjectedCoordinates::id(epsg) : format,
-                              minZoom, maxZoom, centered, dayColor, nightColor};
     if (!(m_grid == grid)) {
         m_grid = grid;
         emit coordinateGridChanged();

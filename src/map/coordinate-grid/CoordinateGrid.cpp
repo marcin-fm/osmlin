@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "CoordinateGrid.h"
+#include "search/CoordinateFormats.h"
 #include "search/ProjectedCoordinates.h"
 
 #include <OsmAndCore/Map/GridMarksProvider.h>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <QtMath>
 #include <QCoreApplication>
+#include <QStringList>
 
 namespace MapViewPrivate {
 namespace {
@@ -18,56 +20,79 @@ using GridFormat = OsmAnd::GridConfiguration::Format;
 
 struct GridFormatChoice {
     QLatin1StringView id;
-    GridProjection projection;
+    int epsg = 0;
+    GridProjection projection = GridProjection::WGS84;
     GridFormat format = GridFormat::Decimal;
 };
 
 constexpr GridFormatChoice gridFormats[] = {
-    {QLatin1StringView("builtin:ddd"), GridProjection::WGS84},
-    {QLatin1StringView("builtin:ddm"), GridProjection::WGS84, GridFormat::DM},
-    {QLatin1StringView("builtin:dms"), GridProjection::WGS84, GridFormat::DMS},
-    {QLatin1StringView("builtin:utm"), GridProjection::UTM},
-    {QLatin1StringView("builtin:olc"), GridProjection::OLC},
-    {QLatin1StringView("builtin:mgrs"), GridProjection::MGRS},
-    {QLatin1StringView("builtin:maidenhead"), GridProjection::MLS},
+    {QLatin1StringView("builtin:ddd")},
+    {QLatin1StringView("builtin:ddm"), 0, GridProjection::WGS84, GridFormat::DM},
+    {QLatin1StringView("builtin:dms"), 0, GridProjection::WGS84, GridFormat::DMS},
+    {QLatin1StringView("builtin:utm"), 0, GridProjection::UTM},
+    {QLatin1StringView("builtin:olc"), 0, GridProjection::OLC},
+    {QLatin1StringView("builtin:mgrs"), 0, GridProjection::MGRS},
+    {QLatin1StringView("builtin:maidenhead"), 0, GridProjection::MLS},
+    {QLatin1StringView("builtin:swiss_grid"), 21781},
+    {QLatin1StringView("builtin:swiss_grid_plus"), 2056},
 };
-
-const GridFormatChoice *coordinateGridChoice(const QString &id)
-{
-    const auto *choice = std::find_if(std::begin(gridFormats), std::end(gridFormats),
-        [&id](const GridFormatChoice &item) { return item.id == id; });
-    return choice != std::end(gridFormats) ? choice : nullptr;
-}
-
-int coordinateGridEpsgCode(const QString &format)
-{
-    if (format == QLatin1String("builtin:swiss_grid"))
-        return 21781;
-    if (format == QLatin1String("builtin:swiss_grid_plus"))
-        return 2056;
-    return ProjectedCoordinates::code(format);
-}
 }
 
 namespace CoordinateGridFormats {
 
-QStringList builtinIds()
+QVariantList choices(const QString &currentFormat)
 {
-    QStringList ids;
-    for (const auto &format : gridFormats)
-        ids.append(QString(format.id));
-    return ids;
+    QVariantList choices;
+    const auto append = [&choices](const QString &id) {
+        choices.append(QVariantMap{{QStringLiteral("id"), id},
+            {QStringLiteral("title"), CoordinateFormats::title(id)}});
+    };
+    OsmAnd::GridConfiguration grid;
+    for (const auto &format : gridFormats) {
+        if (!format.epsg || ProjectedCoordinates::configureGrid(format.epsg, grid))
+            append(QString(format.id));
+    }
+    if (ProjectedCoordinates::code(currentFormat) > 0)
+        append(currentFormat);
+    return choices;
+}
+
+QVariantList searchProjected(const QString &query)
+{
+    QStringList excluded;
+    for (const auto &format : gridFormats) {
+        if (format.epsg)
+            excluded.append(ProjectedCoordinates::id(format.epsg));
+    }
+    return ProjectedCoordinates::search(query, excluded, true);
+}
+
+bool normalize(CoordinateGrid &grid)
+{
+    OsmAnd::GridConfiguration configuration;
+    if (grid.minZoom < 0 || grid.maxZoom > 22 || grid.minZoom > grid.maxZoom
+        || !grid.dayColor.isValid() || !grid.nightColor.isValid()
+        || !configure(grid.format, configuration))
+        return false;
+    const int epsg = ProjectedCoordinates::code(grid.format);
+    if (epsg > 0)
+        grid.format = ProjectedCoordinates::id(epsg);
+    return true;
 }
 
 bool configure(const QString &format, OsmAnd::GridConfiguration &grid)
 {
-    if (const auto *choice = coordinateGridChoice(format)) {
-        grid.primaryFormat = grid.secondaryFormat = choice->format;
-        grid.secondaryProjection = choice->projection;
+    for (const auto &choice : gridFormats) {
+        if (choice.id != format)
+            continue;
+        if (choice.epsg)
+            return ProjectedCoordinates::configureGrid(choice.epsg, grid);
+        grid.primaryFormat = grid.secondaryFormat = choice.format;
+        grid.secondaryProjection = choice.projection;
         grid.setProjectionParameters();
         return true;
     }
-    return ProjectedCoordinates::configureGrid(coordinateGridEpsgCode(format), grid);
+    return ProjectedCoordinates::configureGrid(ProjectedCoordinates::code(format), grid);
 }
 
 }

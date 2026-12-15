@@ -29,11 +29,11 @@
 #include <QFutureWatcher>
 #include <QLightSensor>
 #include <QPointer>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
 
-#include <array>
 #include <atomic>
 #include <limits>
 

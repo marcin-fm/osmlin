@@ -2,7 +2,7 @@
 
 #include <QColor>
 #include <QString>
-#include <QStringList>
+#include <QVariantList>
 
 #include <memory>
 
@@ -32,7 +32,9 @@ struct CoordinateGrid {
 };
 
 namespace CoordinateGridFormats {
-QStringList builtinIds();
+QVariantList choices(const QString &currentFormat);
+QVariantList searchProjected(const QString &query);
+bool normalize(CoordinateGrid &grid);
 bool configure(const QString &format, OsmAnd::GridConfiguration &grid);
 }
 
