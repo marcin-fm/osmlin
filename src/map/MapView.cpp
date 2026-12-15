@@ -11,6 +11,7 @@
 #include "coordinate-grid/CoordinateGrid.h"
 #include "open/MapOpenScan.h"
 #include "raster/RasterSourceSelection.h"
+#include "raster/RasterLayerRenderer.h"
 #include "overlay-icons/OverlayIconProviders.h"
 #include "marker-artwork/MarkerArtwork.h"
 #include "elevation/ElevationGeoTiff.h"
@@ -69,8 +70,6 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/MapSymbol.h>
 #include <OsmAndCore/Map/ObfMapObjectsProvider.h>
-#include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
-#include <OsmAndCore/Map/OnlineTileSources.h>
 #include <OsmAndCore/Map/TransportStopSymbolsProvider.h>
 #include <OsmAndCore/Map/VectorLineBuilder.h>
 #include <OsmAndCore/Map/VectorLinesCollection.h>
@@ -79,7 +78,6 @@
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cmath>
 #include <map>
@@ -170,28 +168,7 @@ public:
         }
         m_orientation = view->m_orientation;
         m_orientationRevision = view->m_orientationRevision;
-        if (m_localRasterSources != view->m_rasterSelection->localProviders()) {
-            m_stylePending |= m_localRasterSources[MapView::BaseRaster] != view->m_rasterSelection->localProviders()[MapView::BaseRaster];
-            m_localRasterSources = view->m_rasterSelection->localProviders();
-            m_rasterPending = true;
-        }
-        if (m_onlineRasterSources != view->m_rasterSelection->onlineProviders()) {
-            m_stylePending |= m_onlineRasterSources[MapView::BaseRaster] != view->m_rasterSelection->onlineProviders()[MapView::BaseRaster];
-            m_onlineRasterSources = view->m_rasterSelection->onlineProviders();
-            m_rasterPending = true;
-        }
-        if (m_mapSource != view->m_rasterSelection->mapSource()) {
-            m_mapSource = view->m_rasterSelection->mapSource();
-            m_stylePending = true;
-        }
-        const auto rasterLayers = view->m_rasterLayersEnabled ? view->m_rasterLayers : MapView::RasterLayers{};
-        if (!(m_rasterLayers == rasterLayers)) {
-            m_stylePending |= m_rasterLayers.underlay != rasterLayers.underlay
-                || m_rasterLayers.showPolygons != rasterLayers.showPolygons;
-            m_stylePending |= m_rasterLayers.overlay != rasterLayers.overlay && !m_renderer;
-            m_rasterLayers = rasterLayers;
-            m_rasterPending = true;
-        }
+        m_stylePending |= m_rasterRenderer.synchronize(*view->m_rasterSelection, *view, bool(m_renderer));
         if (m_night != view->m_night) {
             m_night = view->m_night;
             m_stylePending = true;
@@ -200,7 +177,7 @@ public:
         }
         if (!(m_labels == view->m_labels)) {
             m_labels = view->m_labels;
-            m_stylePending |= m_mapSource == MapView::OfflineVector;
+            m_stylePending |= m_rasterRenderer.mapSource() == MapView::OfflineVector;
         }
         const auto &appearance = view->m_appearancePreview ? view->m_previewAppearance : view->m_appearance;
         if (!(m_appearance == appearance)) {
@@ -230,12 +207,12 @@ public:
         }
         if (!(m_routeLayers == view->m_routeLayers)) {
             m_routeLayers = view->m_routeLayers;
-            m_stylePending |= m_mapSource == MapView::OfflineVector;
+            m_stylePending |= m_rasterRenderer.mapSource() == MapView::OfflineVector;
             m_trackRenderer.invalidate();
         }
         if (m_renderAttributes != effectiveAttributes) {
             m_renderAttributes = std::move(effectiveAttributes);
-            m_stylePending |= m_mapSource == MapView::OfflineVector;
+            m_stylePending |= m_rasterRenderer.mapSource() == MapView::OfflineVector;
             m_trackRenderer.invalidate();
         }
         const int contourZoom = view->m_topographyEnabled ? view->m_contourZoom : 0;
@@ -372,7 +349,7 @@ public:
             openMaps(size);
         }
 
-        if (m_stylePending && (m_mapObjects || hasRasterLayer())) {
+        if (m_stylePending && (m_mapObjects || m_rasterRenderer.hasRasterLayer())) {
             if (initializeMap(size)) {
                 m_stylePending = false;
                 applyStyle();
@@ -381,18 +358,14 @@ public:
             }
         } else if (m_stylePending) {
             m_stylePending = false;
+            m_rasterRenderer.reset(m_renderer.get());
             if (m_renderer) {
-                m_renderer->resetMapLayerProvider(-1);
-                m_renderer->resetMapLayerProvider(0);
-                m_renderer->resetMapLayerProvider(1);
                 m_terrainRenderer.reset(*m_renderer);
                 m_weatherRenderer.reset(*m_renderer);
             }
-            m_onlineTiles.reset();
         }
-        if (std::exchange(m_rasterPending, false) && m_renderer)
-            updateRasterLayers();
-        bool available = m_renderer && (hasRasterLayer() || m_mapObjects);
+        m_rasterRenderer.updateIfPending(m_renderer.get());
+        bool available = m_renderer && (m_rasterRenderer.hasRasterLayer() || m_mapObjects);
         if (available) {
             m_terrainRenderer.updateIfPending(*m_renderer);
             m_weatherRenderer.updateIfPending(*m_renderer, m_style, m_scale,
@@ -441,7 +414,7 @@ public:
             const auto trackZoom = qRound(m_renderer->getZoom());
             m_panoramax.update(*m_renderer, trackZoom, m_scale);
             m_mapillary.update(*m_renderer, trackZoom, m_scale);
-            if (m_mapSource == MapView::OfflineVector && m_mapObjects
+            if (m_rasterRenderer.mapSource() == MapView::OfflineVector && m_mapObjects
                 && m_basemapLabels != (m_renderer->getZoomLevel() < MapLabelPreferences::DetailedMapZoom)) {
                 m_stylePending = true;
                 update();
@@ -1156,51 +1129,6 @@ private:
         report({}, error);
     }
 
-    bool hasRasterLayer() const
-    {
-        return m_mapSource != MapView::OfflineVector || m_rasterLayers.underlay
-            || m_rasterLayers.overlay;
-    }
-
-    void updateRasterLayers()
-    {
-        const bool overlay = m_rasterLayers.overlay;
-        const bool underlay = m_rasterLayers.underlay;
-        const bool needsOnline = m_mapSource == MapView::OsmAndHd
-            || (overlay && !m_localRasterSources[MapView::OverlayRaster] && !m_onlineRasterSources[MapView::OverlayRaster])
-            || (underlay && !m_localRasterSources[MapView::UnderlayRaster] && !m_onlineRasterSources[MapView::UnderlayRaster]);
-        if (needsOnline && !m_onlineTiles) {
-            const auto source = OsmAnd::OnlineTileSources::getBuiltIn()->getSourceByName(
-                OsmAnd::OnlineTileSources::BuiltInOsmAndHD);
-            m_onlineTiles = std::make_shared<OsmAnd::OnlineRasterMapLayerProvider>(source);
-            m_onlineTiles->setLocalCachePath(
-                QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-                    .filePath(QStringLiteral("tiles")));
-        }
-        const auto layer = [this](MapView::RasterRole role) -> std::shared_ptr<OsmAnd::IRasterMapLayerProvider> {
-            if (m_localRasterSources[role])
-                return m_localRasterSources[role];
-            if (m_onlineRasterSources[role])
-                return m_onlineRasterSources[role];
-            return m_onlineTiles;
-        };
-        if (underlay)
-            m_renderer->setMapLayerProvider(-1, layer(MapView::UnderlayRaster));
-        else
-            m_renderer->resetMapLayerProvider(-1);
-        if (overlay)
-            m_renderer->setMapLayerProvider(1, layer(MapView::OverlayRaster));
-        else
-            m_renderer->resetMapLayerProvider(1);
-        m_renderer->setMapLayerConfiguration(0, OsmAnd::MapLayerConfiguration().setOpacityFactor(
-            underlay ? m_rasterLayers.vectorOpacity / 255.0f
-                     : overlay ? (255 - m_rasterLayers.overlayOpacity) / 255.0f : 1.0f));
-        m_renderer->setMapLayerConfiguration(1, OsmAnd::MapLayerConfiguration().setOpacityFactor(
-            m_rasterLayers.overlayOpacity / 255.0f));
-        if (!needsOnline)
-            m_onlineTiles.reset();
-    }
-
     void updateCoordinateGrid()
     {
         const float scale = m_scale * m_appearance.textScale / 100;
@@ -1236,8 +1164,8 @@ private:
             m_routeLayers.addTo(settings, *m_style);
             MapRenderAttributes::apply(settings, *m_style, m_renderAttributes);
         }
-        if (m_mapSource == MapView::OfflineVector && m_rasterLayers.underlay
-            && !m_rasterLayers.showPolygons) {
+        if (m_rasterRenderer.mapSource() == MapView::OfflineVector && m_rasterRenderer.layers().underlay
+            && !m_rasterRenderer.layers().showPolygons) {
             settings.insert(QStringLiteral("noPolygons"), QStringLiteral("true"));
             settings.insert(QStringLiteral("hideWaterPolygons"), QStringLiteral("true"));
         }
@@ -1245,14 +1173,9 @@ private:
         if (m_symbols)
             m_renderer->removeSymbolsProvider(m_symbols);
         m_symbols.reset();
-        updateRasterLayers();
-        m_rasterPending = false;
-        if (m_mapSource == MapView::OsmAndHd) {
-            m_renderer->setMapLayerProvider(0, m_onlineTiles);
-        } else if (m_mapSource == MapView::LocalRaster) {
-            m_renderer->setMapLayerProvider(0, m_localRasterSources[MapView::BaseRaster]);
-        } else if (m_mapSource == MapView::OnlineRaster) {
-            m_renderer->setMapLayerProvider(0, m_onlineRasterSources[MapView::BaseRaster]);
+        m_rasterRenderer.update(*m_renderer);
+        if (m_rasterRenderer.mapSource() != MapView::OfflineVector) {
+            m_renderer->setMapLayerProvider(0, m_rasterRenderer.baseProvider());
         } else if (m_mapObjects) {
             const auto tileSize = qRound(baseTileSize * m_scale * (magnifier > 2 ? 2 : std::min(magnifier, 1.0f)));
             const auto primitiviser = std::make_shared<OsmAnd::MapPrimitiviser>(environment);
@@ -1598,12 +1521,7 @@ private:
     MapViewPrivate::CoordinateGridRenderer m_coordinateGridRenderer;
     bool m_gridPending = false;
     std::shared_ptr<OsmAnd::ObfMapObjectsProvider> m_mapObjects;
-    std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider> m_onlineTiles;
-    MapView::MapSource m_mapSource = MapView::OfflineVector;
-    std::array<std::shared_ptr<LocalRasterSource>, MapView::UnderlayRaster + 1> m_localRasterSources;
-    std::array<std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider>, MapView::UnderlayRaster + 1> m_onlineRasterSources;
-    MapView::RasterLayers m_rasterLayers;
-    bool m_rasterPending = false;
+    RasterLayerRenderer m_rasterRenderer;
     MapViewPrivate::TerrainRenderer m_terrainRenderer;
     MapViewPrivate::WeatherRenderer m_weatherRenderer;
     std::optional<bool> m_reportedAvailability;

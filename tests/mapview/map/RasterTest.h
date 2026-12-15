@@ -10,6 +10,7 @@ private slots:
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();
     void preservesRasterSelectionTransitions();
+    void reconcilesRasterRendererLayers();
     void showsLocalRasterWithTouch();
     void managesOnlineRasterCatalog();
     void rendersOnlineRasterWithTouch();

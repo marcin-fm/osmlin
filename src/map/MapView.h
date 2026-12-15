@@ -5,6 +5,7 @@
 #include "MapLabelPreferences.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
+#include "raster/RasterLayers.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
@@ -553,6 +554,7 @@ private:
     void updateCompassHeading(double heading);
     friend class MapViewRenderer;
     friend class RasterSourceSelection;
+    friend class RasterLayerRenderer;
     void startTunnelEstimate();
     void stopTunnelEstimate();
     void setMapStyleError(QString error);
@@ -596,20 +598,7 @@ private:
     mutable QString m_attributeGroupsStyle;
     mutable QVariantMap m_attributeGroups;
     QString m_mapStyleError;
-    struct RasterLayers {
-        bool overlay = false;
-        bool underlay = false;
-        bool showPolygons = false;
-        int overlayOpacity = 100;
-        int vectorOpacity = 255;
-
-        bool operator==(const RasterLayers &other) const
-        {
-            return overlay == other.overlay && underlay == other.underlay
-                && showPolygons == other.showPolygons && overlayOpacity == other.overlayOpacity
-                && vectorOpacity == other.vectorOpacity;
-        }
-    };
+    using RasterLayers = ::RasterLayers;
 
     void setRasterLayers(const RasterLayers &layers);
 

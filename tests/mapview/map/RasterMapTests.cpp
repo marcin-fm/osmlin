@@ -6,6 +6,7 @@
 #include "map/MapView.h"
 #include "map/LocalRasterSource.h"
 #include "map/OnlineRasterSources.h"
+#include "map/raster/RasterLayerRenderer.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapSession.h"
 #include "settings/ApplicationProfiles.h"
@@ -30,12 +31,91 @@
 
 #include <OsmAndCore/Map/OnlineTileSources.h>
 #include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
+#include <OsmAndCore/Map/IMapRenderer.h>
 #include <OsmAndCore/Utilities.h>
 
 using namespace MapViewTestSupport;
 
 namespace {
 using RasterTestSupport::writeDatabase;
+}
+
+void RasterTest::reconcilesRasterRendererLayers()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto makeSource = [&](const QString &name, QRgb color) {
+        const auto root = directory.filePath(name);
+        const auto tileDir = QDir(root).filePath(QStringLiteral("1/0"));
+        if (!QDir().mkpath(tileDir))
+            return QString();
+        QImage tile(256, 256, QImage::Format_RGB32);
+        tile.fill(color);
+        return tile.save(QDir(tileDir).filePath(QStringLiteral("0.png.tile")), "PNG") ? root : QString();
+    };
+    const auto under = makeSource(QStringLiteral("under"), qRgb(0, 255, 0));
+    const auto over = makeSource(QStringLiteral("over"), qRgb(255, 0, 0));
+    const auto replacement = makeSource(QStringLiteral("replacement"), qRgb(0, 0, 255));
+    QVERIFY(!under.isEmpty() && !over.isEmpty() && !replacement.isEmpty());
+
+    MapView view;
+    RasterSourceSelection selection(view);
+    RasterLayerRenderer layers;
+    const auto renderer = OsmAnd::createMapRenderer(OsmAnd::MapRendererClass::AtlasMapRenderer_OpenGL2plus);
+    QVERIFY(renderer);
+    QVERIFY(selection.setLocalRasterSource(MapView::UnderlayRaster, QUrl::fromLocalFile(under)));
+    QVERIFY(selection.setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(over)));
+    view.setRasterUnderlay(true);
+    view.setRasterOverlay(true);
+    view.setVectorOpacity(64);
+    view.setOverlayOpacity(192);
+    QVERIFY(layers.synchronize(selection, view, false));
+    QVERIFY(layers.hasRasterLayer());
+    layers.update(*renderer);
+    auto state = renderer->getState();
+    QVERIFY(state.mapLayersProviders.value(-1) == selection.localProviders()[MapView::UnderlayRaster]);
+    QVERIFY(state.mapLayersProviders.value(1) == selection.localProviders()[MapView::OverlayRaster]);
+    QCOMPARE(state.mapLayersConfigurations.value(0).opacityFactor, 64 / 255.0f);
+    QCOMPARE(state.mapLayersConfigurations.value(1).opacityFactor, 192 / 255.0f);
+
+    const auto oldOverlay = state.mapLayersProviders.value(1);
+    QVERIFY(selection.setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(replacement)));
+    QVERIFY(!layers.synchronize(selection, view, true));
+    layers.updateIfPending(renderer.get());
+    state = renderer->getState();
+    QVERIFY(state.mapLayersProviders.value(1) != oldOverlay);
+    QVERIFY(state.mapLayersProviders.value(1) == selection.localProviders()[MapView::OverlayRaster]);
+    QVERIFY(state.mapLayersProviders.value(-1) == selection.localProviders()[MapView::UnderlayRaster]);
+
+    view.setRasterUnderlay(false);
+    QVERIFY(layers.synchronize(selection, view, true));
+    layers.updateIfPending(renderer.get());
+    state = renderer->getState();
+    QVERIFY(!state.mapLayersProviders.contains(-1));
+    QVERIFY(state.mapLayersProviders.contains(1));
+    QCOMPARE(state.mapLayersConfigurations.value(0).opacityFactor, 63 / 255.0f);
+
+    view.setRasterOverlay(false);
+    QVERIFY(!layers.synchronize(selection, view, true));
+    layers.updateIfPending(renderer.get());
+    state = renderer->getState();
+    QVERIFY(!layers.hasRasterLayer());
+    QVERIFY(!state.mapLayersProviders.contains(-1));
+    QVERIFY(!state.mapLayersProviders.contains(1));
+    QCOMPARE(state.mapLayersConfigurations.value(0).opacityFactor, 1.0f);
+    selection.setMapSource(MapView::OsmAndHd);
+    QVERIFY(layers.synchronize(selection, view, true));
+    layers.update(*renderer);
+    const auto fallback = layers.baseProvider();
+    QVERIFY(fallback);
+    renderer->setMapLayerProvider(0, fallback);
+    view.setRasterOverlay(true);
+    QVERIFY(selection.setLocalRasterSource(MapView::OverlayRaster, {}));
+    QVERIFY(!layers.synchronize(selection, view, true));
+    layers.updateIfPending(renderer.get());
+    QVERIFY(renderer->getState().mapLayersProviders.value(1) == fallback);
+    layers.reset(renderer.get());
+    QVERIFY(renderer->getState().mapLayersProviders.isEmpty());
 }
 
 void RasterTest::switchesPrimaryMapSourceWithTouch()
