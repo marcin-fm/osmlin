@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "RasterTest.h"
+#include "RasterTestSupport.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocalRasterSource.h"
@@ -9,8 +10,8 @@
 #include "map/MapSession.h"
 #include "settings/ApplicationProfiles.h"
 
-#include <QBuffer>
 #include <QByteArray>
+#include <QColor>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -34,32 +35,7 @@
 using namespace MapViewTestSupport;
 
 namespace {
-bool writeRasterDatabase(const QString &path, const QByteArray &image, int x, int y, int zoom, bool bigPlanet)
-{
-    const auto connection = QStringLiteral("raster-fixture");
-    const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
-    auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
-    db.setDatabaseName(path);
-    if (!db.open())
-        return false;
-    QSqlQuery query(db);
-    if (!query.exec(QStringLiteral("CREATE TABLE info(title, tilenumbering, minzoom, maxzoom, inverted_y, tilesize)"))
-        || !query.exec(QStringLiteral("CREATE TABLE tiles(x, y, z, s, image, time, PRIMARY KEY(x,y,z,s))")))
-        return false;
-    const int storedZoom = bigPlanet ? 17 - zoom : zoom;
-    query.prepare(QStringLiteral("INSERT INTO info VALUES('Offline tiles', ?, ?, ?, 1, 256)"));
-    query.addBindValue(bigPlanet ? QStringLiteral("BigPlanet") : QStringLiteral("simple"));
-    query.addBindValue(bigPlanet ? storedZoom - 1 : storedZoom);
-    query.addBindValue(bigPlanet ? storedZoom : storedZoom + 1);
-    if (!query.exec())
-        return false;
-    query.prepare(QStringLiteral("INSERT INTO tiles VALUES(?, ?, ?, 0, ?, 0)"));
-    query.addBindValue(x);
-    query.addBindValue(y);
-    query.addBindValue(storedZoom);
-    query.addBindValue(image);
-    return query.exec();
-}
+using RasterTestSupport::writeDatabase;
 }
 
 void RasterTest::switchesPrimaryMapSourceWithTouch()
@@ -295,11 +271,8 @@ void RasterTest::opensLocalRasterSources()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QImage tile(256, 256, QImage::Format_RGB32);
-    tile.fill(Qt::cyan);
-    QByteArray png;
-    QBuffer buffer(&png);
-    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    const auto png = RasterTestSupport::pngTile(QColor(Qt::cyan).rgb());
+    QVERIFY(!png.isEmpty());
 
     constexpr int zoom = 12;
     constexpr int x = 373, y = 2061;
@@ -331,7 +304,7 @@ void RasterTest::opensLocalRasterSources()
     for (const bool bigPlanet : {false, true}) {
         const auto path = directory.filePath(bigPlanet ? QStringLiteral("BigPlanet.sqlitedb")
                                                        : QStringLiteral("Simple.sqlitedb"));
-        QVERIFY(writeRasterDatabase(path, png, x, y, zoom, bigPlanet));
+        QVERIFY(writeDatabase(path, png, x, y, zoom, bigPlanet));
         QFile database(path);
         QVERIFY(database.open(QIODevice::ReadOnly));
         const auto before = database.readAll();
@@ -342,7 +315,7 @@ void RasterTest::opensLocalRasterSources()
     for (const bool bigPlanet : {false, true}) {
         const auto path = directory.filePath(bigPlanet ? QStringLiteral("empty-big.sqlitedb")
                                                        : QStringLiteral("empty-simple.sqlitedb"));
-        QVERIFY(writeRasterDatabase(path, png, x, y, zoom, bigPlanet));
+        QVERIFY(writeDatabase(path, png, x, y, zoom, bigPlanet));
         {
             auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("empty-raster"));
             db.setDatabaseName(path);
@@ -408,7 +381,7 @@ void RasterTest::opensLocalRasterSources()
 
     // Failed opens must not poison a later read-only reopen of a valid source.
     const auto reopenPath = directory.filePath(QStringLiteral("reopen.sqlitedb"));
-    QVERIFY(writeRasterDatabase(reopenPath, png, x, y, zoom, false));
+    QVERIFY(writeDatabase(reopenPath, png, x, y, zoom, false));
     QFile reopenFile(reopenPath);
     QVERIFY(reopenFile.open(QIODevice::ReadOnly));
     const auto original = reopenFile.readAll();
@@ -450,13 +423,10 @@ void RasterTest::preservesRasterSelectionTransitions()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QImage tile(256, 256, QImage::Format_RGB32);
-    tile.fill(Qt::green);
-    QByteArray png;
-    QBuffer buffer(&png);
-    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    const auto png = RasterTestSupport::pngTile(QColor(Qt::green).rgb());
+    QVERIFY(!png.isEmpty());
     const auto path = directory.filePath(QStringLiteral("source.sqlitedb"));
-    QVERIFY(writeRasterDatabase(path, png, 373, 2061, 12, true));
+    QVERIFY(writeDatabase(path, png, 373, 2061, 12, true));
     const QUrl id(QStringLiteral("plugin-raster:/example/source"));
     const QVariantList entries{QVariantMap{{QStringLiteral("url"), id},
                                           {QStringLiteral("path"), path}}};
@@ -515,13 +485,10 @@ void RasterTest::showsLocalRasterWithTouch()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     constexpr QRgb color = qRgb(153, 208, 112);
-    QImage tile(256, 256, QImage::Format_RGB32);
-    tile.fill(color);
-    QByteArray png;
-    QBuffer buffer(&png);
-    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    const auto png = RasterTestSupport::pngTile(color);
+    QVERIFY(!png.isEmpty());
     const auto path = directory.filePath(QStringLiteral("Survey tiles.sqlitedb"));
-    QVERIFY(writeRasterDatabase(path, png, 373, 2061, 12, true));
+    QVERIFY(writeDatabase(path, png, 373, 2061, 12, true));
     const auto file = QUrl::fromLocalFile(path);
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     {
@@ -602,13 +569,13 @@ QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
     QVERIFY(missing.localBaseTitle().isEmpty());
     // An unavailable removable source must survive unrelated source changes.
     const auto replacement = directory.filePath(QStringLiteral("replacement.sqlitedb"));
-    QVERIFY(writeRasterDatabase(replacement, png, 373, 2061, 12, true));
+    QVERIFY(writeDatabase(replacement, png, 373, 2061, 12, true));
     QVERIFY(missing.setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(replacement)));
     QCOMPARE(settings.value(QStringLiteral("map/localBaseSource")).toString(), path);
     QCOMPARE(settings.value(QStringLiteral("map/localUnderlaySource")).toString(), path);
     QVERIFY(!missing.setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(path)));
     QCOMPARE(missing.localRasterSource(MapView::OverlayRaster), QUrl::fromLocalFile(replacement));
-    QVERIFY(writeRasterDatabase(path, png, 373, 2061, 12, true));
+    QVERIFY(writeDatabase(path, png, 373, 2061, 12, true));
     MapView reconnected;
     MapSession reconnectedSession(reconnected, settings);
     QCOMPARE(reconnected.localRasterSource(MapView::BaseRaster), file);
@@ -793,11 +760,8 @@ void RasterTest::rendersOnlineRasterWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     constexpr QRgb color = qRgb(153, 208, 112);
-    QImage tile(256, 256, QImage::Format_RGB32);
-    tile.fill(color);
-    QByteArray png;
-    QBuffer buffer(&png);
-    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    const auto png = RasterTestSupport::pngTile(color);
+    QVERIFY(!png.isEmpty());
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QList<QByteArray> requests;

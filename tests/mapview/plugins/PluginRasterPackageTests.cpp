@@ -2,6 +2,7 @@
 #include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
 
 #include "mapview/plugins/PluginTest.h"
+#include "mapview/map/RasterTestSupport.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -11,13 +12,12 @@
 #include "map/OnlineRasterSources.h"
 #include "plugins/PluginPackages.h"
 
-#include <QBuffer>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QColor>
 #include <QHostAddress>
-#include <QImage>
 #include <QLineF>
 #include <QMap>
 #include <QQmlApplicationEngine>
@@ -41,28 +41,9 @@ void PluginTest::managesPackagedSqliteRasterSources()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto database = directory.filePath(QStringLiteral("standalone.sqlitedb"));
-    QImage tile(256, 256, QImage::Format_RGB32);
-    tile.fill(Qt::cyan);
-    QByteArray png;
-    QBuffer imageBuffer(&png);
-    QVERIFY(imageBuffer.open(QIODevice::WriteOnly));
-    QVERIFY(tile.save(&imageBuffer, "PNG"));
-    {
-        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("packaged-raster-test"));
-        db.setDatabaseName(database);
-        QVERIFY(db.open());
-        QSqlQuery query(db);
-        QVERIFY(query.exec(QStringLiteral("CREATE TABLE info(title, tilenumbering, minzoom, maxzoom, inverted_y, tilesize)")));
-        QVERIFY(query.exec(QStringLiteral("INSERT INTO info VALUES('Offline tiles', 'simple', 1, 18, 1, 256)")));
-        QVERIFY(query.exec(QStringLiteral("CREATE TABLE tiles(x, y, z, s, image, time, PRIMARY KEY(x,y,z,s))")));
-        query.prepare(QStringLiteral("INSERT INTO tiles VALUES(?, ?, ?, 0, ?, 0)"));
-        query.addBindValue(1);
-        query.addBindValue(1);
-        query.addBindValue(2);
-        query.addBindValue(png);
-        QVERIFY(query.exec());
-    }
-    QSqlDatabase::removeDatabase(QStringLiteral("packaged-raster-test"));
+    const auto png = RasterTestSupport::pngTile(QColor(Qt::cyan).rgb());
+    QVERIFY(!png.isEmpty());
+    QVERIFY(RasterTestSupport::writeDatabase(database, png, 1, 1, 2, false, 1, 18));
     QFile input(database);
     QVERIFY(input.open(QIODevice::ReadOnly));
     const auto bytes = input.readAll();
@@ -259,11 +240,8 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QVERIFY(source->obtainData(request, data));
         QVERIFY(!data);
     }
-    tile.fill(Qt::magenta);
-    QByteArray updatedPng;
-    QBuffer updatedBuffer(&updatedPng);
-    QVERIFY(updatedBuffer.open(QIODevice::WriteOnly));
-    QVERIFY(tile.save(&updatedBuffer, "PNG"));
+    const auto updatedPng = RasterTestSupport::pngTile(QColor(Qt::magenta).rgb());
+    QVERIFY(!updatedPng.isEmpty());
     const auto updatedDatabase = directory.filePath(QStringLiteral("updated.sqlitedb"));
     QVERIFY(QFile::copy(database, updatedDatabase));
     {
@@ -583,11 +561,8 @@ void PluginTest::activatesAndroidPluginRasterSources()
     QVERIFY(directory.isValid());
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    QImage tile(256, 256, QImage::Format_RGB32);
-    tile.fill(Qt::cyan);
-    QByteArray png;
-    QBuffer imageBuffer(&png);
-    QVERIFY(imageBuffer.open(QIODevice::WriteOnly) && tile.save(&imageBuffer, "PNG"));
+    const auto png = RasterTestSupport::pngTile(QColor(Qt::cyan).rgb());
+    QVERIFY(!png.isEmpty());
     QList<QByteArray> requests;
     connect(&server, &QTcpServer::newConnection, &server, [&] {
         while (server.hasPendingConnections()) {

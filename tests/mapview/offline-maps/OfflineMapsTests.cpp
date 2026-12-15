@@ -3,6 +3,7 @@
 
 #include "OfflineMapsTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/map/RasterTestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -19,8 +20,8 @@
 
 #include <QAccessible>
 #include <QByteArray>
-#include <QBuffer>
 #include <QImage>
+#include <QColor>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QDateTime>
@@ -1299,12 +1300,8 @@ void OfflineMapsTest::validatesRasterCatalogZoomDefaults()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QImage tile(256, 256, QImage::Format_ARGB32);
-    tile.fill(Qt::blue);
-    QByteArray image;
-    QBuffer buffer(&image);
-    QVERIFY(buffer.open(QIODevice::WriteOnly));
-    QVERIFY(tile.save(&buffer, "PNG"));
+    const auto image = RasterTestSupport::pngTile(QColor(Qt::blue).rgb(), QImage::Format_ARGB32);
+    QVERIFY(!image.isEmpty());
     MapCatalog::Entry entry;
     entry.type = MapCatalog::Type::Sqlite;
     entry.fileName = QStringLiteral("raster.sqlitedb");
@@ -1359,12 +1356,8 @@ void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto source = directory.filePath(QStringLiteral("source.sqlitedb"));
-    QImage tile(256, 256, QImage::Format_ARGB32);
-    tile.fill(Qt::blue);
-    QByteArray image;
-    QBuffer imageBuffer(&image);
-    QVERIFY(imageBuffer.open(QIODevice::WriteOnly));
-    QVERIFY(tile.save(&imageBuffer, "PNG"));
+    const auto image = RasterTestSupport::pngTile(QColor(Qt::blue).rgb(), QImage::Format_ARGB32);
+    QVERIFY(!image.isEmpty());
     {
         auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("touch-raster"));
         db.setDatabaseName(source);
@@ -1401,17 +1394,24 @@ void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
-    waitForLayers(window);
+    auto *pageStack = window->property("pageStack").value<QObject *>();
+    QVERIFY(pageStack);
+    auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QTRY_VERIFY(!layers->property("busy").toBool());
     QTRY_VERIFY(downloads.activity().isEmpty());
     downloads.setCatalogType(int(MapCatalog::Type::Hillshade));
     auto *touch = QTest::createTouchDevice();
     const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("updateMapButton")); };
     QTRY_VERIFY(button() && button()->isVisible());
-    const auto position = sceneCenter(button());
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    QVERIFY(downloads.error().isEmpty());
+    QSignalSpy transferFinished(&downloads, &MapDownloads::transferFinished);
+    QVERIFY(transferFinished.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
+    QTRY_COMPARE(transferFinished.size(), 1);
+    QVERIFY(!transferFinished.constFirst().constFirst().toString().isEmpty());
+    QCOMPARE(transferFinished.constFirst().constFirst().toString(), downloads.error());
     QTRY_VERIFY(downloads.activity().isEmpty());
-    QTRY_VERIFY(!downloads.error().isEmpty());
     auto *errorMessage = window->findChild<QObject *>(QStringLiteral("offlineMapsError"));
     QVERIFY(errorMessage);
     QTRY_COMPARE(errorMessage->property("text").toString(), downloads.error());
