@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -62,6 +63,8 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *touch = QTest::createTouchDevice();
     auto *menu = window->findChild<QObject *>("quickActionsMenu");
     QVERIFY(menu);
@@ -72,6 +75,8 @@ void MapViewTest::overlayQuickActionsWithTouch()
                                       "configureQuickActionsRequested"));
     QTRY_VERIFY(sceneItem(window->contentItem(), "quickActionTracksAsk"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *askSetting = sceneItem(window->contentItem(), "quickActionTracksAsk");
     revealControl(askSetting);
     saveScreenshot(window, QStringLiteral("phone-quick-settings-before-touch.png"));
@@ -84,28 +89,30 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTest::touchEvent(window, touch).release(0, askPoint, window);
     QTRY_VERIFY(!profiles.savedQuickActionOptions("tracks.showhide").value("ask").toBool());
     auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     int touchCapture = 0;
     const auto tap = [touch, &touchCapture](QQuickItem *target) {
-        QVERIFY(target && target->isVisible());
+        if (!target || !target->isVisible() || !target->window())
+            return false;
         auto *window = target->window();
         QPointer<QQuickItem> guardedTarget(target);
         saveScreenshot(window, QStringLiteral("phone-quick-before-touch-%1.png").arg(++touchCapture, 2, 10, QLatin1Char('0')));
-        QVERIFY(guardedTarget);
-        const auto point = sceneCenter(guardedTarget);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return guardedTarget && guardedTarget->window() == window
+            && CheckedTouch::tapControl(window, touch, guardedTarget);
     };
     const auto actionText = [menu](const QString &id) {
         auto *content = menu->property("contentItem").value<QQuickItem *>();
         auto *action = content ? sceneItem(content, "quickActionRun-" + id) : nullptr;
         return action && action->isVisible() ? action->property("text").toString() : QString();
     };
-    const auto run = [&](const QString &id, const QString &expectedLabel = QString()) {
+    const auto runAction = [&](const QString &id, const QString &expectedLabel) {
         QTRY_VERIFY(!menu->property("opened").toBool());
-        tap(sceneItem(window->contentItem(), "quickActionsButton"));
+        QVERIFY(tap(sceneItem(window->contentItem(), "quickActionsButton")));
         QTRY_VERIFY(menu->property("opened").toBool());
         auto *content = menu->property("contentItem").value<QQuickItem *>();
         QTRY_VERIFY(sceneItem(content, "quickActionRun-" + id)
@@ -116,9 +123,13 @@ void MapViewTest::overlayQuickActionsWithTouch()
             QVERIFY(action);
             QCOMPARE(action->property("modelData").toMap().value("name").toString(), QString());
         }
-        tap(sceneItem(content, "quickActionRun-" + id));
+        QVERIFY(tap(sceneItem(content, "quickActionRun-" + id)));
     };
-    run("favorites.showhide");
+    const auto run = [&](const QString &id, const QString &expectedLabel = QString()) {
+        runAction(id, expectedLabel);
+        return !QTest::currentTestFailed();
+    };
+    QVERIFY(run("favorites.showhide"));
     QTRY_VERIFY(!profiles.showFavorites());
     QTRY_VERIFY(!map->showFavorites());
     ApplicationProfiles reloaded(settings);
@@ -127,7 +138,7 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QVERIFY(reloaded.quickActions().contains("gpx.showhide"));
     reloaded.setActive("bicycle");
     QVERIFY(reloaded.showFavorites());
-    tap(sceneItem(window->contentItem(), "quickActionsButton"));
+    QVERIFY(tap(sceneItem(window->contentItem(), "quickActionsButton")));
     QTRY_VERIFY(menu->property("opened").toBool());
     auto *content = menu->property("contentItem").value<QQuickItem *>();
     QTRY_VERIFY(sceneItem(content, "quickActionRun-tracks.showhide"));
@@ -143,22 +154,22 @@ void MapViewTest::overlayQuickActionsWithTouch()
             && (activeFocusItem == menuItem || menuItem->isAncestorOf(activeFocusItem)));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!menu->property("opened").toBool());
-    run("tracks.showhide", QStringLiteral("Show selected tracks"));
+    QVERIFY(run("tracks.showhide", QStringLiteral("Show selected tracks")));
     QTRY_COMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
-    run("tracks.showhide", QStringLiteral("Hide selected tracks"));
+    QVERIFY(run("tracks.showhide", QStringLiteral("Hide selected tracks")));
     QTRY_COMPARE(tracks.shownFiles(), (QStringList{"b.gpx"}));
-    run("tracks.showhide", QStringLiteral("Show selected tracks"));
+    QVERIFY(run("tracks.showhide", QStringLiteral("Show selected tracks")));
     QTRY_COMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
     profiles.setSavedQuickActionOptions("tracks.showhide", {{"ask", true}});
-    run("tracks.showhide", QStringLiteral("Select tracks on map"));
+    QVERIFY(run("tracks.showhide", QStringLiteral("Select tracks on map")));
     auto *visibility = window->findChild<QObject *>("quickTrackVisibilityDialog");
     QTRY_VERIFY(visibility && visibility->property("opened").toBool());
     auto *cancelVisibility = sceneItem(window->contentItem(), "cancelTrackVisibility");
     QTRY_VERIFY(cancelVisibility && cancelVisibility->isVisible());
-    tap(cancelVisibility);
+    QVERIFY(tap(cancelVisibility));
     QTRY_VERIFY(!visibility->property("opened").toBool());
     QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
-    run("tracks.showhide");
+    QVERIFY(run("tracks.showhide"));
     QTRY_VERIFY(visibility->property("opened").toBool());
     auto *recordingVisibility = sceneItem(window->contentItem(), "stageCurrentRecordingVisibility");
     QTRY_VERIFY(recordingVisibility && recordingVisibility->isVisible());
@@ -167,22 +178,22 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QCOMPARE(accessibleRecording->role(), QAccessible::CheckBox);
     QCOMPARE(accessibleRecording->text(QAccessible::Name), QStringLiteral("Show current track recording on map"));
     QVERIFY(accessibleRecording->state().checked);
-    tap(recordingVisibility);
+    QVERIFY(tap(recordingVisibility));
     QTRY_VERIFY(!accessibleRecording->state().checked);
     auto *applyVisibility = sceneItem(window->contentItem(), "applyTrackVisibility");
     QTRY_VERIFY(applyVisibility && applyVisibility->isEnabled());
-    tap(applyVisibility);
+    QVERIFY(tap(applyVisibility));
     QTRY_VERIFY(!visibility->property("opened").toBool());
     QVERIFY(!recorder.shown());
     recorder.setShown(true);
     profiles.setSavedQuickActionOptions("tracks.showhide", {{"ask", false}});
     profiles.setMapQuickActionChoices("tracks.showhide", {"@current-recording"});
-    run("tracks.showhide", QStringLiteral("Hide selected tracks"));
+    QVERIFY(run("tracks.showhide", QStringLiteral("Hide selected tracks")));
     QTRY_VERIFY(!recorder.shown());
-    run("tracks.showhide", QStringLiteral("Show selected tracks"));
+    QVERIFY(run("tracks.showhide", QStringLiteral("Show selected tracks")));
     QTRY_VERIFY(recorder.shown());
     profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "c.gpx", "missing.gpx"});
-    run("gpx.showhide");
+    QVERIFY(run("gpx.showhide"));
     QTRY_VERIFY(tracks.shownFiles().isEmpty());
     Tracks reopened(directory.path());
     QVERIFY(reopened.shownFiles().isEmpty());
@@ -198,54 +209,54 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QVERIFY(restored.toggleAllShown());
     QCOMPARE(restored.shownFiles(), (QStringList{"renamed.gpx", "c.gpx"}));
     QCOMPARE(restored.renameTrack(restored.rowForFile("renamed.gpx"), "a"), QStringLiteral("a"));
-    run("favorites.showhide");
+    QVERIFY(run("favorites.showhide"));
     QTRY_VERIFY(profiles.showFavorites());
     const bool muted = map->routePlanner()->voiceMuted();
-    run("nav.voice");
+    QVERIFY(run("nav.voice"));
     QTRY_COMPARE(map->routePlanner()->voiceMuted(), !muted);
-    run("nav.voice");
+    QVERIFY(run("nav.voice"));
     QTRY_COMPARE(map->routePlanner()->voiceMuted(), muted);
     QVERIFY(profiles.removeQuickAction("favorites.showhide"));
     QVERIFY(profiles.removeQuickAction("gpx.showhide"));
     QVERIFY(profiles.removeQuickAction("tracks.showhide"));
     QVERIFY(profiles.removeQuickAction("nav.voice"));
-    run("add.marker");
+    QVERIFY(run("add.marker"));
     auto *cancel = sceneItem(window->contentItem(), "navigationPointCancel");
     QTRY_VERIFY(cancel && cancel->isVisible());
-    tap(cancel);
+    QVERIFY(tap(cancel));
     QCOMPARE(markers.rowCount(), 0);
-    run("add.marker");
+    QVERIFY(run("add.marker"));
     auto *confirm = sceneItem(window->contentItem(), "navigationPointConfirm");
     QTRY_VERIFY(confirm && confirm->isVisible());
-    tap(confirm);
+    QVERIFY(tap(confirm));
     QTRY_COMPARE(markers.rowCount(), 1);
     MapMarkers reopenedMarkers(directory.filePath("markers.json"));
     QCOMPARE(reopenedMarkers.rowCount(), 1);
     profiles.setSavedQuickActionOptions("add.marker", {{"manual", false}});
-    run("add.marker");
+    QVERIFY(run("add.marker"));
     QTRY_COMPARE(markers.rowCount(), 2);
     QVERIFY(!confirm->isVisible());
-    run("gpx.add");
+    QVERIFY(run("gpx.add"));
     QTRY_VERIFY(cancel && cancel->isVisible());
-    tap(cancel);
+    QVERIFY(tap(cancel));
     auto *waypoint = window->findChild<QObject *>("trackWaypointDialog");
     QVERIFY(waypoint);
     QVERIFY(!waypoint->property("opened").toBool());
-    run("gpx.add");
+    QVERIFY(run("gpx.add"));
     QTRY_VERIFY(confirm && confirm->isVisible());
-    tap(confirm);
+    QVERIFY(tap(confirm));
     QTRY_VERIFY(waypoint->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-quick-waypoint.png"));
     QMetaObject::invokeMethod(waypoint, "close");
     profiles.setSavedQuickActionOptions("add.favorite", {{"name", "Camp"}, {"category", "Trips"}, {"dialog", false}});
-    run("add.favorite");
+    QVERIFY(run("add.favorite"));
     QTRY_VERIFY(confirm && confirm->isVisible());
-    tap(confirm);
+    QVERIFY(tap(confirm));
     QTRY_COMPARE(favorites.rowCount(), 1);
     Favorites reopenedFavorites(directory.filePath("favorites.gpx"));
     QCOMPARE(reopenedFavorites.rowCount(), 1);
     profiles.setSavedQuickActionOptions("add.favorite", {{"dialog", false}, {"manual", false}});
-    run("add.favorite");
+    QVERIFY(run("add.favorite"));
     auto *addressDialog = window->findChild<QObject *>("quickAddressDialog");
     auto *favoriteDialog = window->findChild<QObject *>("addFavoriteDialog");
     QTRY_VERIFY((addressDialog && addressDialog->property("opened").toBool())
@@ -259,17 +270,17 @@ void MapViewTest::overlayQuickActionsWithTouch()
     recorder.start();
     profiles.setSavedQuickActionOptions("gpx.add", {{"track", "@current-recording"},
         {"predefined", true}, {"name", "Recording waypoint"}, {"address", "Trail"}});
-    run("gpx.add");
+    QVERIFY(run("gpx.add"));
     QTRY_VERIFY(confirm && confirm->isVisible());
-    tap(confirm);
+    QVERIFY(tap(confirm));
     QTRY_COMPARE(recorder.waypoints().size(), 1);
     QCOMPARE(recorder.waypoints().first().toMap().value("address").toString(), QStringLiteral("Trail"));
     profiles.setSavedQuickActionOptions("gpx.add", {{"track", "a.gpx"}, {"predefined", true},
         {"name", "Spring"}, {"category", "Water"}, {"description", "Safe"},
         {"address", "Forest road"}, {"color", "#ff0000"}, {"icon", "special_star"}, {"background", "circle"}});
-    run("gpx.add");
+    QVERIFY(run("gpx.add"));
     QTRY_VERIFY(confirm && confirm->isVisible());
-    tap(confirm);
+    QVERIFY(tap(confirm));
     QFile updated(directory.filePath("a.gpx"));
     QVERIFY(updated.open(QIODevice::ReadOnly));
     const auto contents = updated.readAll();
