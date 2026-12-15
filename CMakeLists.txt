@@ -905,6 +905,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/OfflineMapsTest.h
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
+        tests/mapview/offline-maps/StorageMigrationTests.cpp
         tests/mapview/offline-maps/MapRestoreTests.cpp
         tests/mapview/offline-maps/FirstRunTests.cpp
         tests/mapview/editing/OsmNotesTests.cpp
