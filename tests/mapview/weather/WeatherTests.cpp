@@ -117,18 +117,6 @@ public:
     const quint16 port;
     mutable int connections = 0;
 };
-class CountingImportClient final : public OsmAnd::IWebClient
-{
-public:
-    QByteArray downloadData(const QString &, DataRequest &, const QString &) const override
-    { ++calls; return {}; }
-    QString downloadString(const QString &, DataRequest &) const override
-    { ++calls; return {}; }
-    long long downloadFile(const QString &, const QString &, long long, DataRequest &) const override
-    { ++calls; return -1; }
-    mutable std::atomic_int calls{0};
-};
-
 }
 
 void WeatherTest::importedWeatherContourNetworkBoundary()
@@ -136,7 +124,7 @@ void WeatherTest::importedWeatherContourNetworkBoundary()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
-    const auto client = std::make_shared<CountingImportClient>();
+    const auto client = std::make_shared<CountingWeatherClient>();
     WeatherForecast weather(settings, {}, client);
     QVERIFY(weather.openForecast(QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE)), false));
     QTRY_VERIFY(!weather.busy());
