@@ -842,6 +842,8 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTest.h
         tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/media/MediaMapTests.cpp
+        tests/mapview/media/MediaTestSupport.h
         tests/mapview/media/PlaceActionsTouchTests.cpp
         tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
