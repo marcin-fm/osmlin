@@ -291,6 +291,7 @@ set(osmlin_qml_files
     qml/map/MapLanguageDialog.qml
     qml/map/MapModeDialog.qml
     qml/map/MapRenderAttributesDialog.qml
+    qml/map/TerrainSettingsDialog.qml
     qml/map/PlacePanel.qml
     qml/map/RadiusRuler.qml
     qml/map/TapDistanceRuler.qml
