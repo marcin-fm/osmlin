@@ -31,8 +31,18 @@ public:
                         heldSequence = socket;
                         return;
                     }
-                    const QByteArray body = users ? usersBody : sequence ? sequenceBodies.value(target, sequenceBody) : photo ? photoBody : malformed ? QByteArray("\x0a", 1)
-                        : selectedPath.isEmpty() || target == selectedPath ? m_tile : QByteArray();
+                    QByteArray body;
+                    if (users)
+                        body = usersBody;
+                    else if (sequence)
+                        body = sequenceBodies.value(target, sequenceBody);
+                    else if (photo)
+                        body = photoBody;
+                    else if (malformed)
+                        body = QByteArray("\x0a", 1);
+                    else if (selectedPath.isEmpty() || target == selectedPath)
+                        body = m_tile;
+                    // Other tiles intentionally return HTTP 200 with an empty body.
                     socket->write(QByteArray("HTTP/1.1 ") + (users ? usersStatus : QByteArray("200 OK")) + "\r\nContent-Type: "
                                    + QByteArray(sequence || users ? "application/json" : photo ? "image/png" : "application/vnd.mapbox-vector-tile") + "\r\n"
                                   "Connection: close\r\nContent-Length: " + QByteArray::number(body.size())
