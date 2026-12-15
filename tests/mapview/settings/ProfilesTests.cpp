@@ -772,42 +772,31 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::qWait(500);
     diagFlick->setProperty("contentY", diagFlick->property("originY"));
     QTest::qWait(300);
-    customCarEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customCar);
-    customTruckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck);
-    QVERIFY(customCarEntry && customTruckEntry);
-    QCOMPARE(customCarEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Car"));
-    QCOMPARE(customTruckEntry->property("profileSubtitle").toString(), QStringLiteral("User profile"));
     auto *carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"));
     QTRY_VERIFY(carEntry && carEntry->isVisible());
     QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(carEntry))));
     QTRY_COMPARE(carEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Car"));
-    auto *defaultEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-default"));
-    QVERIFY(defaultEntry);
-    QCOMPARE(defaultEntry->property("profileSubtitle").toString(), QStringLiteral("OsmAnd profile"));
-    auto *walkingEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-pedestrian"));
-    QVERIFY(walkingEntry);
-    QCOMPARE(walkingEntry->property("profileSubtitle").toString(), QStringLiteral("Type: On foot"));
-    auto *boatEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-boat"));
-    QVERIFY(boatEntry);
-    QCOMPARE(boatEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Boat"));
-    auto *mopedEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-moped"));
-    auto *trainEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-train"));
-    QVERIFY(mopedEntry && trainEntry);
-    QCOMPARE(mopedEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Moped"));
-    QCOMPARE(trainEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Train"));
-    auto *skiEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-ski"));
-    auto *horseEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-horse"));
-    QVERIFY(skiEntry && horseEntry);
-    QCOMPARE(skiEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Ski"));
-    QCOMPARE(horseEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Horseback riding"));
-    auto *truckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-truck"));
-    auto *motorcycleEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-motorcycle"));
-    QVERIFY(truckEntry && motorcycleEntry);
-    QCOMPARE(truckEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Truck"));
-    QCOMPARE(motorcycleEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Motorcycle"));
-    auto *aircraftEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-aircraft"));
-    QVERIFY(aircraftEntry);
-    QCOMPARE(aircraftEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Straight line"));
+    const QList<QPair<QString, QString>> expectedSubtitles = {
+        {customCar, QStringLiteral("Type: Car")},
+        {customTruck, QStringLiteral("User profile")},
+        {QStringLiteral("default"), QStringLiteral("OsmAnd profile")},
+        {QStringLiteral("pedestrian"), QStringLiteral("Type: On foot")},
+        {QStringLiteral("boat"), QStringLiteral("Type: Boat")},
+        {QStringLiteral("moped"), QStringLiteral("Type: Moped")},
+        {QStringLiteral("train"), QStringLiteral("Type: Train")},
+        {QStringLiteral("ski"), QStringLiteral("Type: Ski")},
+        {QStringLiteral("horse"), QStringLiteral("Type: Horseback riding")},
+        {QStringLiteral("truck"), QStringLiteral("Type: Truck")},
+        {QStringLiteral("motorcycle"), QStringLiteral("Type: Motorcycle")},
+        {QStringLiteral("aircraft"), QStringLiteral("Type: Straight line")},
+    };
+    for (const auto &[profileId, expected] : expectedSubtitles) {
+        auto *entry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + profileId);
+        const auto actual = entry ? entry->property("profileSubtitle").toString() : QString();
+        QVERIFY2(entry && actual == expected,
+                 qPrintable(QStringLiteral("%1: expected \"%2\", got \"%3\"")
+                                .arg(profileId, expected, actual)));
+    }
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);
