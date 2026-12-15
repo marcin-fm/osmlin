@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "offline-maps/MapDownloads.h"
 #include "viewport/ViewportBounds.h"
 #include "coordinate-grid/CoordinateGrid.h"
 #include "open/MapOpenScan.h"
@@ -40,7 +41,6 @@
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QSurfaceFormat>

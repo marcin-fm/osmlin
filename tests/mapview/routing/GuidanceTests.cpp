@@ -5,6 +5,7 @@
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
+#include "offline-maps/MapCatalog.h"
 #include "search/MapSearch.h"
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"
@@ -29,7 +30,6 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
-#include <QUrlQuery>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>

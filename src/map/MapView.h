@@ -2,7 +2,6 @@
 
 #include "places/Favorites.h"
 #include "marine/AisReceiver.h"
-#include "offline-maps/MapDownloads.h"
 #include "MapLabelPreferences.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
@@ -38,6 +37,7 @@
 #include <limits>
 
 class LocalRasterSource;
+class MapDownloads;
 class RasterSourceSelection;
 class OnlineRasterSources;
 
