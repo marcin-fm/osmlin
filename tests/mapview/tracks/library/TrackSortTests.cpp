@@ -6,12 +6,16 @@
 #include "places/Favorites.h"
 #include "tracks/TrackList.h"
 #include "tracks/Tracks.h"
+#include "fixtures/MapDownloadFixtures.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <QtTest>
@@ -94,6 +98,92 @@ void MapViewTest::sortsSavedTracks()
     QVERIFY(!tracks.error().isEmpty());
     QCOMPARE(tracks.sortMode(), Tracks::NameAscending);
     QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma"}));
+}
+
+void MapViewTest::rejectsInvalidSavedTrackSortModes()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    const QVariantMap validModes{{QStringLiteral("Trips"), QStringLiteral("NameDescending")},
+                                 {QStringLiteral("Trips/Spring"), QStringLiteral("DurationDescending")}};
+    settings.setValue(QStringLiteral("sortMode"), QStringLiteral("NameDescending"));
+    settings.setValue(QStringLiteral("folderSortModes"), validModes);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+
+    Tracks valid(directory.path());
+    QCOMPARE(valid.sortMode(), Tracks::NameDescending);
+    QCOMPARE(valid.folderSortMode(QStringLiteral("Trips")), Tracks::NameDescending);
+    QCOMPARE(valid.folderSortMode(QStringLiteral("Trips/Spring")), Tracks::DurationDescending);
+
+    for (const auto &saved : {QStringLiteral("UnknownMode"), QStringLiteral("ValueDescending")}) {
+        settings.setValue(QStringLiteral("sortMode"), saved);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+        Tracks reopened(directory.path());
+        QCOMPARE(reopened.sortMode(), Tracks::LastModified);
+    }
+
+    for (const auto &folder : {QStringLiteral("Trips"), QStringLiteral("Trips/Spring")}) {
+        const auto neighbor = folder == QStringLiteral("Trips")
+            ? QStringLiteral("Trips/Spring") : QStringLiteral("Trips");
+        const auto neighborMode = folder == QStringLiteral("Trips")
+            ? Tracks::DurationDescending : Tracks::NameDescending;
+        for (const auto &saved : {QStringLiteral("UnknownMode"), QStringLiteral("ValueDescending")}) {
+            auto modes = validModes;
+            modes.insert(folder, saved);
+            settings.setValue(QStringLiteral("folderSortModes"), modes);
+            settings.sync();
+            QCOMPARE(settings.status(), QSettings::NoError);
+            Tracks reopened(directory.path());
+            QCOMPARE(reopened.folderSortMode(folder), Tracks::NameAscending);
+            QCOMPARE(reopened.folderSortMode(neighbor), neighborMode);
+        }
+    }
+}
+
+void MapViewTest::rejectsInvalidSavedSmartFolderSortModes()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    QVERIFY(tracks.smartFolders()->save({}, QStringLiteral("Outdoors"), {}));
+
+    TrackList list;
+    list.setTracks(&tracks);
+    list.setSmartFolder(QStringLiteral("Outdoors"));
+    list.setOrganization({{QStringLiteral("type"), QStringLiteral("YEAR_OF_CREATION")}});
+    QVERIFY(list.setSortMode(Tracks::ValueDescending));
+
+    const auto path = directory.filePath(QStringLiteral("smart-folders.json"));
+    QFile input(path);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    auto folders = QJsonDocument::fromJson(input.readAll()).object();
+    input.close();
+    auto folder = folders.value(QStringLiteral("Outdoors")).toObject();
+    auto modes = folder.value(QStringLiteral("sortModes")).toObject();
+    QCOMPARE(modes.value(QStringLiteral("OrganizedByValue")).toString(),
+             QStringLiteral("ValueDescending"));
+
+    for (const auto &saved : {QStringLiteral("UnknownMode"), QStringLiteral("NameDescending")}) {
+        modes.insert(QStringLiteral("OrganizedByValue"), saved);
+        folder.insert(QStringLiteral("sortModes"), modes);
+        folders.insert(QStringLiteral("Outdoors"), folder);
+        QVERIFY(MapDownloadFixtures::writeFile(path, QJsonDocument(folders).toJson()));
+
+        Tracks reopened(directory.path());
+        QVERIFY(reopened.smartFolders()->names().contains(QStringLiteral("Outdoors")));
+        TrackList result;
+        result.setTracks(&reopened);
+        result.setSmartFolder(QStringLiteral("Outdoors"));
+        result.setOrganization({{QStringLiteral("type"), QStringLiteral("YEAR_OF_CREATION")}});
+        const auto options = result.sortOptions();
+        QCOMPARE(options.size(), 2);
+        QCOMPARE(options.first().toMap().value(QStringLiteral("mode")).toInt(), int(Tracks::ValueDescending));
+        QCOMPARE(options.last().toMap().value(QStringLiteral("mode")).toInt(), int(Tracks::ValueAscending));
+        QCOMPARE(result.sortMode(), Tracks::ValueAscending);
+    }
 }
 
 void MapViewTest::sortsSavedTracksWithTouch()

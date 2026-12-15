@@ -230,6 +230,8 @@ private slots:
     void rejectsInvalidSmartFolderBackup();
     void organizesSmartFolderTracks();
     void sortsSmartFolderGroups();
+    void rejectsInvalidSavedTrackSortModes();
+    void rejectsInvalidSavedSmartFolderSortModes();
     void groupsTracksByMeasuredValues_data();
     void groupsTracksByMeasuredValues();
     void groupsTracksByNearestCity();
