@@ -337,8 +337,15 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("nextImageryPicture") && item("nextImageryPicture")->isEnabled());
     const auto sequenceRequests = server.requests.size();
+    const auto hasFreshSequenceRequest = [&] {
+        for (auto index = sequenceRequests; index < server.requests.size(); ++index) {
+            if (server.requests.at(index).startsWith("/api/collections/sample-sequence/items"))
+                return true;
+        }
+        return false;
+    };
     touchItem("retryImagerySequence");
-    QTRY_VERIFY(server.requests.size() > sequenceRequests);
+    QTRY_VERIFY(hasFreshSequenceRequest());
     QTRY_VERIFY(item("nextImageryPicture") && item("nextImageryPicture")->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-panoramax-sequence-retry.png"));
     const QPoint next = sceneCenter(item("nextImageryPicture"));
