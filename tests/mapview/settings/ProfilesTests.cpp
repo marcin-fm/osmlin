@@ -612,13 +612,13 @@ void MapViewTest::opensProfilesAndLauncherActions()
                                   QStringLiteral("plain_time")});
     const auto legacyOrder = profiles.widgetsForLayout(QStringLiteral("portrait"));
     QCOMPARE(legacyOrder, profiles.widgetsForLayout(QStringLiteral("landscape")));
-    const auto legacyIndex = [&legacyOrder](const QString &id) {
-        for (int i = 0; i < legacyOrder.size(); ++i)
-            if (legacyOrder.at(i).toMap().value(QStringLiteral("id")).toString() == id)
-                return i;
-        return -1;
+    QStringList legacyIds;
+    for (const auto &entry : legacyOrder)
+        legacyIds.append(entry.toMap().value(QStringLiteral("id")).toString());
+    const auto precedes = [](const QStringList &ids, const QString &first, const QString &second) {
+        return ids.contains(first) && ids.contains(second) && ids.indexOf(first) < ids.indexOf(second);
     };
-    QVERIFY(legacyIndex(QStringLiteral("battery")) < legacyIndex(QStringLiteral("plain_time")));
+    QVERIFY(precedes(legacyIds, QStringLiteral("battery"), QStringLiteral("plain_time")));
     settings.remove(QStringLiteral("widgets/pedestrian/order"));
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     const QPointF home(24.159547, 56.92607);
@@ -1147,10 +1147,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
         return ids;
     };
     const auto portrait = panelIds(profiles, QStringLiteral("portrait"));
-    QVERIFY(portrait.indexOf(QStringLiteral("battery")) < portrait.indexOf(QStringLiteral("plain_time")));
+    QVERIFY(precedes(portrait, QStringLiteral("battery"), QStringLiteral("plain_time")));
     saveScreenshot(window, QStringLiteral("phone-widget-panel-order.png"));
     const auto landscape = panelIds(profiles, QStringLiteral("landscape"));
-    QVERIFY(landscape.indexOf(QStringLiteral("battery")) > landscape.indexOf(QStringLiteral("plain_time")));
+    QVERIFY(precedes(landscape, QStringLiteral("plain_time"), QStringLiteral("battery")));
     QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("bad")));
     QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("missing"), -1, QStringLiteral("portrait")));
     settings.sync();
