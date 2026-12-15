@@ -611,6 +611,12 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QCOMPARE(map->mapTextScale(), 100);
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     QTRY_VERIFY(appearanceDialog->property("opened").toBool());
+    QCOMPARE(styleChoice->property("currentValue").toString(), QStringLiteral("default"));
+    auto *magnifierChoice = sceneItem(window->contentItem(), QStringLiteral("mapMagnifier"));
+    auto *textScaleChoice = sceneItem(window->contentItem(), QStringLiteral("mapTextScale"));
+    QVERIFY(magnifierChoice && textScaleChoice);
+    QCOMPARE(magnifierChoice->property("currentValue").toInt(), 100);
+    QCOMPARE(textScaleChoice->property("currentValue").toInt(), 100);
     profiles.setActive(QStringLiteral("bicycle"));
     QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));

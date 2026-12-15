@@ -283,6 +283,7 @@ set(osmlin_qml_files
     qml/map/ConfigureMapPage.qml
     qml/map/CoordinateGridDialog.qml
     qml/map/RasterSourceChooser.qml
+    qml/map/MapAppearanceDialog.qml
     qml/map/MapAppearanceQuickActions.qml
     qml/map/MapQuickActionChooser.qml
     qml/map/MapQuickActionsOverlay.qml
