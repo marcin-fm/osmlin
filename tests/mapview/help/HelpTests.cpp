@@ -26,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QUrl>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -110,6 +111,14 @@ void HelpTest::updatesDesktopDrawerIconWithPalette()
     QVERIFY(window);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer && drawer->property("isMenu").toBool());
+    auto *helpAction = window->findChild<QObject *>(QStringLiteral("helpAction"));
+    QVERIFY(helpAction);
+    QCOMPARE(QQmlProperty::read(helpAction, QStringLiteral("icon.name")).toString(),
+             QStringLiteral("help-contents"));
+    const QVariant helpSource = QQmlProperty::read(helpAction, QStringLiteral("icon.source"));
+    QVERIFY(helpSource.isValid());
+    QCOMPARE(helpSource.metaType(), QMetaType::fromType<QUrl>());
+    QCOMPARE(helpSource.value<QUrl>(), QUrl());
     for (bool dark : {false, true, false}) {
         QPalette palette = original;
         palette.setColor(QPalette::Window, dark ? QColor("#232629") : QColor("#eff0f1"));
