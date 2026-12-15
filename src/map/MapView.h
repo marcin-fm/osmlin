@@ -3,6 +3,7 @@
 #include "places/Favorites.h"
 #include "marine/AisReceiver.h"
 #include "MapLabelPreferences.h"
+#include "appearance/MapAppearance.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
 #include "raster/RasterLayers.h"
@@ -293,9 +294,9 @@ public:
     Q_INVOKABLE QString importMapStyle(const QUrl &file);
     Q_INVOKABLE bool isExternalMapStyle(const QString &id) const;
     Q_INVOKABLE bool removeMapStyle(const QString &id);
-    QString mapStyle() const { return m_appearance.style; }
-    int mapMagnifier() const { return m_appearance.magnifier; }
-    int mapTextScale() const { return m_appearance.textScale; }
+    QString mapStyle() const { return m_appearance.committed().style; }
+    int mapMagnifier() const { return m_appearance.committed().magnifier; }
+    int mapTextScale() const { return m_appearance.committed().textScale; }
     Q_INVOKABLE bool setMapAppearance(const QString &style, int magnifier, int textScale);
     Q_INVOKABLE bool previewMapAppearance(const QString &style, int magnifier, int textScale);
     Q_INVOKABLE void endMapAppearancePreview();
@@ -558,18 +559,7 @@ private:
     void startTunnelEstimate();
     void stopTunnelEstimate();
     void setMapStyleError(QString error);
-    struct Appearance {
-        QString style = QStringLiteral("default");
-        int magnifier = 100;
-        int textScale = 100;
-        bool operator==(const Appearance &other) const
-        {
-            return style == other.style && magnifier == other.magnifier && textScale == other.textScale;
-        }
-    };
-    Appearance m_appearance;
-    Appearance m_previewAppearance;
-    bool m_appearancePreview = false;
+    MapAppearancePreferences m_appearance;
     MapLabelPreferences m_labels;
     void setRouteLayers(const RouteLayers &layers);
     RouteLayers m_routeLayers;

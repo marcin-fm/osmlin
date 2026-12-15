@@ -68,6 +68,8 @@ set(osmlin_shared_sources
     src/map/gestures/TwoFingerGesturePolicy.h
     src/map/MapLabelPreferences.cpp
     src/map/MapLabelPreferences.h
+    src/map/appearance/MapAppearance.cpp
+    src/map/appearance/MapAppearance.h
     src/routing/RouteLayers.cpp
     src/routing/RouteLayers.h
     src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h src/routing/PointCuePlayer.h

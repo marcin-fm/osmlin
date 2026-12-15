@@ -179,7 +179,7 @@ public:
             m_labels = view->m_labels;
             m_stylePending |= m_rasterRenderer.mapSource() == MapView::OfflineVector;
         }
-        const auto &appearance = view->m_appearancePreview ? view->m_previewAppearance : view->m_appearance;
+        const auto &appearance = view->m_appearance.effective();
         if (!(m_appearance == appearance)) {
             m_gridPending |= m_grid.enabled && m_appearance.textScale != appearance.textScale;
             m_appearance = appearance;
@@ -1510,7 +1510,7 @@ private:
     std::shared_ptr<OsmAnd::MapStylesCollection> m_styles;
     std::shared_ptr<OsmAnd::MapStylesCollection> m_externalStyles;
     std::shared_ptr<const OsmAnd::ResolvedMapStyle> m_style;
-    MapView::Appearance m_appearance;
+    MapAppearance m_appearance;
     MapLabelPreferences m_labels;
     bool m_basemapLabels = false;
     MapViewPrivate::CoordinateGrid m_grid;
@@ -2331,8 +2331,8 @@ bool MapView::setRenderAttribute(const QString &id, const QString &value)
 void MapView::setMapStyleDirectory(const QString &directory)
 {
     m_styles.load(directory);
-    if (!m_styles.contains(m_appearance.style))
-        setMapAppearance(QStringLiteral("default"), m_appearance.magnifier, m_appearance.textScale);
+    if (!m_styles.contains(m_appearance.committed().style))
+        setMapAppearance(QStringLiteral("default"), m_appearance.committed().magnifier, m_appearance.committed().textScale);
     emit mapStylesChanged();
     update();
 }
@@ -2341,8 +2341,8 @@ bool MapView::setPluginMapStyles(const QString &owner, const QMap<QString, QByte
 {
     if (!m_styles.setPluginStyles(owner, files, error))
         return false;
-    if (!m_styles.contains(m_appearance.style))
-        setMapAppearance(QStringLiteral("default"), m_appearance.magnifier, m_appearance.textScale);
+    if (!m_styles.contains(m_appearance.committed().style))
+        setMapAppearance(QStringLiteral("default"), m_appearance.committed().magnifier, m_appearance.committed().textScale);
     emit mapStylesChanged();
     update();
     return true;
@@ -2378,8 +2378,8 @@ bool MapView::removeMapStyle(const QString &id)
     setMapStyleError(std::move(error));
     if (!removed)
         return false;
-    if (m_appearance.style == id)
-        setMapAppearance(QStringLiteral("default"), m_appearance.magnifier, m_appearance.textScale);
+    if (m_appearance.committed().style == id)
+        setMapAppearance(QStringLiteral("default"), m_appearance.committed().magnifier, m_appearance.committed().textScale);
     emit mapStylesChanged();
     update();
     return true;
@@ -2491,13 +2491,10 @@ bool MapView::setRouteLayerOption(const QString &id, const QString &value)
 
 bool MapView::setMapAppearance(const QString &style, int magnifier, int textScale)
 {
-    if (magnifier < 25 || magnifier > 400 || textScale < 33 || textScale > 300)
+    const auto result = m_appearance.set(m_styles, style, magnifier, textScale);
+    if (result == MapAppearancePreferences::Result::Invalid)
         return false;
-    if (!m_styles.contains(style))
-        return false;
-    const Appearance appearance{style, magnifier, textScale};
-    if (!(m_appearance == appearance)) {
-        m_appearance = appearance;
+    if (result == MapAppearancePreferences::Result::Changed) {
         emit mapAppearanceChanged();
         update();
     }
@@ -2506,19 +2503,16 @@ bool MapView::setMapAppearance(const QString &style, int magnifier, int textScal
 
 bool MapView::previewMapAppearance(const QString &style, int magnifier, int textScale)
 {
-    if (magnifier < 25 || magnifier > 400 || textScale < 33 || textScale > 300 || !m_styles.contains(style))
+    if (!m_appearance.preview(m_styles, style, magnifier, textScale))
         return false;
-    m_previewAppearance = {style, magnifier, textScale};
-    m_appearancePreview = true;
     update();
     return true;
 }
 
 void MapView::endMapAppearancePreview()
 {
-    if (!m_appearancePreview)
+    if (!m_appearance.endPreview())
         return;
-    m_appearancePreview = false;
     update();
 }
 
