@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "viewport/ViewportBounds.h"
 #include "coordinate-grid/CoordinateGrid.h"
 #include "open/MapOpenScan.h"
 #include "raster/RasterSourceSelection.h"
@@ -1366,31 +1367,15 @@ private:
         m_viewportSize = size;
         m_viewportMetersPerPixel = metersPerPixel;
         m_reportedBoundsMinimumZoom = m_boundsMinimumZoom;
-        QGeoRectangle bounds;
-        if (qRound(zoom) >= m_boundsMinimumZoom) {
-            // Unwrap each corner around the camera so dateline-spanning requests stay local.
-            double west = 0, east = 0, south = center.y(), north = center.y();
-            bool complete = true;
-            for (const auto &corner : {OsmAnd::PointI(0, 0), OsmAnd::PointI(size.width() - 1, 0),
-                    OsmAnd::PointI(0, size.height() - 1), OsmAnd::PointI(size.width() - 1, size.height() - 1)}) {
+        const auto bounds = ViewportBounds::calculate(center, zoom, m_boundsMinimumZoom, size,
+            [this](const QPoint &corner, QPointF &point) {
                 OsmAnd::PointI position;
-                if (!m_renderer->getLocationFromScreenPoint(corner, position)) {
-                    complete = false;
-                    break;
-                }
-                const auto point = OsmAnd::Utilities::convert31ToLatLon(position);
-                const auto offset = std::remainder(point.longitude - center.x(), 360);
-                west = std::min(west, offset);
-                east = std::max(east, offset);
-                south = std::min(south, point.latitude);
-                north = std::max(north, point.latitude);
-            }
-            if (complete) {
-                bounds = QGeoRectangle(
-                    {north, std::remainder(center.x() + west, 360)},
-                    {south, std::remainder(center.x() + east, 360)});
-            }
-        }
+                if (!m_renderer->getLocationFromScreenPoint(OsmAnd::PointI(corner.x(), corner.y()), position))
+                    return false;
+                const auto location = OsmAnd::Utilities::convert31ToLatLon(position);
+                point = QPointF(location.longitude, location.latitude);
+                return true;
+            });
         const auto request = m_request;
         QMetaObject::invokeMethod(qApp, [request, center, zoom, azimuth, bounds, metersPerPixel,
                                       generation = m_generation] {

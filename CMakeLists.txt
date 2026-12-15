@@ -62,6 +62,7 @@ set(osmlin_shared_sources
     src/map/TerrainPaletteFiles.cpp src/map/TerrainPaletteFiles.h
     src/map/AndroidGeomagneticField.cpp
     src/map/MapView.h
+    src/map/viewport/ViewportBounds.h
     src/map/gestures/TwoFingerGesturePolicy.h
     src/map/MapLabelPreferences.cpp
     src/map/MapLabelPreferences.h
@@ -667,6 +668,12 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-two-finger-gesture-policy-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME two-finger-gesture-policy COMMAND osmlin-two-finger-gesture-policy-test)
     set_tests_properties(two-finger-gesture-policy PROPERTIES LABELS "unit;feature:map;qt-test")
+
+    add_executable(osmlin-viewport-bounds-test tests/map/ViewportBoundsTest.cpp src/map/viewport/ViewportBounds.h)
+    target_include_directories(osmlin-viewport-bounds-test PRIVATE src)
+    target_link_libraries(osmlin-viewport-bounds-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME viewport-bounds COMMAND osmlin-viewport-bounds-test)
+    set_tests_properties(viewport-bounds PROPERTIES LABELS "unit;feature:map;qt-test")
 
     add_library(osmlin-storage-copy-test-object OBJECT src/storage/StorageCopy.cpp)
     target_include_directories(osmlin-storage-copy-test-object PRIVATE src)
