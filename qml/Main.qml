@@ -438,25 +438,6 @@ Kirigami.ApplicationWindow {
         onOptionChosen: (action, option) => root.runQuickAction(action, false, undefined, undefined, option)
     }
 
-    readonly property var keyboardKeys: [
-        { name: qsTr("Up"), key: "Up" }, { name: qsTr("Down"), key: "Down" },
-        { name: qsTr("Left"), key: "Left" }, { name: qsTr("Right"), key: "Right" },
-        { name: "+", key: "Plus" }, { name: "=", key: "Equals" }, { name: "−", key: "Minus" },
-        { name: "C", key: "C" }, { name: "D", key: "D" },
-        { name: "N", key: "N" }, { name: "S", key: "S" }
-    ]
-    readonly property var keyboardChoices: [
-        { id: "", name: qsTr("None") },
-        { id: "scrollUp", name: qsTr("Scroll up") }, { id: "scrollDown", name: qsTr("Scroll down") },
-        { id: "scrollLeft", name: qsTr("Scroll left") }, { id: "scrollRight", name: qsTr("Scroll right") },
-        { id: "zoomIn", name: qsTr("Zoom in") }, { id: "zoomOut", name: qsTr("Zoom out") },
-        { id: "myLocation", name: qsTr("To my location") },
-        { id: "orientation", name: qsTr("Change map orientation") },
-        { id: "navigation", name: qsTr("Navigation") }, { id: "search", name: qsTr("Search") },
-        { id: "navigationStartStop", name: qsTr("Start or stop navigation") },
-        { id: "navigationPauseResume", name: qsTr("Pause or resume navigation") }
-    ]
-
     function runKeyboardAction(action) {
         const offsets = { scrollUp: [0, 1], scrollDown: [0, -1],
                           scrollLeft: [1, 0], scrollRight: [-1, 0] }
@@ -1540,8 +1521,6 @@ Kirigami.ApplicationWindow {
             tracks: root.tracks
             recorder: root.recorder
             plugins: root.plugins
-            keyboardKeys: root.keyboardKeys
-            keyboardChoices: root.keyboardChoices
             quickActionChoices: root.quickActionChoices
             quickActionName: root.quickActionName
             mapActionOptions: id => mapAppearanceActions.options(id)

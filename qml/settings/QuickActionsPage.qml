@@ -14,8 +14,24 @@ Kirigami.ScrollablePage {
     required property Tracks tracks
     required property TrackRecorder recorder
     required property BundledPlugins plugins
-    required property var keyboardKeys
-    required property var keyboardChoices
+    readonly property var keyboardKeys: [
+        { name: qsTranslate("Main", "Up"), key: "Up" }, { name: qsTranslate("Main", "Down"), key: "Down" },
+        { name: qsTranslate("Main", "Left"), key: "Left" }, { name: qsTranslate("Main", "Right"), key: "Right" },
+        { name: "+", key: "Plus" }, { name: "=", key: "Equals" }, { name: "−", key: "Minus" },
+        { name: "C", key: "C" }, { name: "D", key: "D" },
+        { name: "N", key: "N" }, { name: "S", key: "S" }
+    ]
+    readonly property var keyboardChoices: [
+        { id: "", name: qsTranslate("Main", "None") },
+        { id: "scrollUp", name: qsTranslate("Main", "Scroll up") }, { id: "scrollDown", name: qsTranslate("Main", "Scroll down") },
+        { id: "scrollLeft", name: qsTranslate("Main", "Scroll left") }, { id: "scrollRight", name: qsTranslate("Main", "Scroll right") },
+        { id: "zoomIn", name: qsTranslate("Main", "Zoom in") }, { id: "zoomOut", name: qsTranslate("Main", "Zoom out") },
+        { id: "myLocation", name: qsTranslate("Main", "To my location") },
+        { id: "orientation", name: qsTranslate("Main", "Change map orientation") },
+        { id: "navigation", name: qsTranslate("Main", "Navigation") }, { id: "search", name: qsTranslate("Main", "Search") },
+        { id: "navigationStartStop", name: qsTranslate("Main", "Start or stop navigation") },
+        { id: "navigationPauseResume", name: qsTranslate("Main", "Pause or resume navigation") }
+    ]
     required property var quickActionChoices
     required property var quickActionName
     required property var mapActionOptions
