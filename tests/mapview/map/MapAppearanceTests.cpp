@@ -418,11 +418,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
         };
         auto *touch = QTest::createTouchDevice();
         const auto tap = [&](const char *name) {
-            auto *control = item(name);
-            QVERIFY(control && control->isVisible());
-            const auto point = sceneCenter(control);
-            QTest::touchEvent(window, touch).press(0, point, window);
-            QTest::touchEvent(window, touch).release(0, point, window);
+            return CheckedTouch::tapControl(window, touch, item(name));
         };
 
         map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
@@ -434,6 +430,8 @@ void MapViewTest::showsCoordinateGridWithTouch()
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY(item("mapConfigurationList"));
         auto *list = item("mapConfigurationList");
         const auto entries = list->property("model").toList();
@@ -447,19 +445,19 @@ void MapViewTest::showsCoordinateGridWithTouch()
         window->grabWindow();
         QTRY_VERIFY(item("coordinateGrid") && item("coordinateGrid")->isVisible()
                     && QRect(QPoint(), window->size()).contains(sceneCenter(item("coordinateGrid"))));
-        tap("coordinateGrid");
+        QVERIFY(tap("coordinateGrid"));
         QTRY_VERIFY(item("showCoordinateGrid"));
-        tap("showCoordinateGrid");
-        tap("coordinateGridFormat");
+        QVERIFY(tap("showCoordinateGrid"));
+        QVERIFY(tap("coordinateGridFormat"));
         auto *formatPopup = item("coordinateGridFormat")->property("popup").value<QObject *>();
         QVERIFY(formatPopup);
         QTRY_VERIFY(formatPopup->property("opened").toBool());
         QTRY_VERIFY(item("coordinateGridFormatbuiltin:dms"));
-        tap("coordinateGridFormatbuiltin:dms");
+        QVERIFY(tap("coordinateGridFormatbuiltin:dms"));
         QTRY_VERIFY(!formatPopup->property("visible").toBool());
         QTRY_VERIFY(item("showCoordinateGrid")->property("checked").toBool());
         QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), QStringLiteral("builtin:dms"));
-        tap("browseProjectedGridFormats");
+        QVERIFY(tap("browseProjectedGridFormats"));
         auto *picker = window->findChild<QObject *>(QStringLiteral("projectedFormatsDialog"));
         QVERIFY(picker);
         QTRY_VERIFY(picker->property("opened").toBool());
@@ -485,7 +483,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
         }
         QVERIFY(results->property("atYEnd").toBool());
         saveScreenshot(window, QStringLiteral("phone-projected-format-bottom.png"));
-        tap("projectedFormatQuery");
+        QVERIFY(tap("projectedFormatQuery"));
         QTest::keyClick(window, Qt::Key_5);
         QCOMPARE(item("projectedFormatQuery")->property("text").toString(), QStringLiteral("32635"));
         QTRY_COMPARE(results->property("count").toInt(), 1);
@@ -498,13 +496,15 @@ void MapViewTest::showsCoordinateGridWithTouch()
         QTRY_VERIFY(!picker->property("visible").toBool());
         QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), format);
         saveScreenshot(window, QStringLiteral("phone-coordinate-grid-settings.png"));
-        tap("applyCoordinateGrid");
+        QVERIFY(tap("applyCoordinateGrid"));
         QTRY_VERIFY(map->coordinateGridEnabled());
         QCOMPARE(map->coordinateGridFormat(), format);
 
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY(showsTrack(window->grabWindow(), day.rgb()));
         saveScreenshot(window, QStringLiteral("phone-coordinate-grid.png"));
 
