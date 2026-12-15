@@ -388,6 +388,41 @@ void MapActionTest::transitNavigationConfirmationAvailability()
     QVERIFY(planner->transitLegs().isEmpty());
 }
 
+void MapActionTest::cyclesAvailableProfilesWithQuickActions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setAvailable(QStringLiteral("car"), false));
+    QVERIFY(profiles.setAvailable(QStringLiteral("bicycle"), false));
+    QVERIFY(profiles.setAvailable(QStringLiteral("public_transport"), false));
+    const auto custom = profiles.createProfile(QStringLiteral("pedestrian"), QStringLiteral("Custom walking"));
+    QCOMPARE(custom, QStringLiteral("pedestrian_1"));
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+
+    const auto run = [window](const QString &action) {
+        return QMetaObject::invokeMethod(window, "runQuickAction",
+            Q_ARG(QVariant, action), Q_ARG(QVariant, false), Q_ARG(QVariant, QVariant()),
+            Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant()));
+    };
+    QVERIFY(run(QStringLiteral("change.profile.next")));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("pedestrian"));
+    QVERIFY(run(QStringLiteral("change.profile.next")));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("pedestrian_1"));
+    QVERIFY(run(QStringLiteral("change.profile.next")));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("default"));
+    QVERIFY(run(QStringLiteral("change.profile.previous")));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("pedestrian_1"));
+    QVERIFY(run(QStringLiteral("change.profile.previous")));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("pedestrian"));
+}
+
 void MapActionTest::mapLayerQuickActionsWithTouch()
 {
     QTemporaryDir directory;

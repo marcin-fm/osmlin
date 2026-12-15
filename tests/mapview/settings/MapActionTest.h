@@ -14,4 +14,5 @@ private slots:
     void disabledRasterLayerQuickActions();
     void firstIntermediateActionCreatesMissingDestination();
     void transitNavigationConfirmationAvailability();
+    void cyclesAvailableProfilesWithQuickActions();
 };
