@@ -376,6 +376,14 @@ void MapViewTest::exportsSelectedTracks()
     QVERIFY(tracks.importGpx(source, "Walks/Spring"));
     QVERIFY(tracks.importGpx(source, "Walks archive"));
     const QString nested = QStringLiteral("Walks/Spring/River.gpx");
+    QCOMPARE(tracks.filesInFolders({}), QStringList{});
+    const QStringList allFiles{
+        QStringLiteral("River.gpx"),
+        nested,
+        QStringLiteral("Walks archive/River.gpx")
+    };
+    QCOMPARE(tracks.filesInFolders({QString()}), allFiles);
+    QCOMPARE(tracks.countInFolder(QString()), 3);
     QCOMPARE(tracks.filesInFolders({"Walks", "Walks/Spring"}), QStringList{nested});
     QVERIFY(tracks.setAppearance(tracks.rowForFile(nested), "#80665544", "12"));
     QVERIFY(tracks.setShownFiles({"Walks archive/River.gpx"}));
