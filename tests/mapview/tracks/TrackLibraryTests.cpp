@@ -550,6 +550,21 @@ void MapViewTest::batchTrackSettingsSignal()
     QCOMPARE(changed.size(), 2);
     QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
     QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
+
+    QSignalSpy visibility(&tracks, &Tracks::visibilityChanged);
+    QVERIFY(visibility.isValid());
+    const QVariantMap rejectedSplit{{QStringLiteral("type"), QStringLiteral("time")},
+                                    {QStringLiteral("interval"), 30}};
+    const auto oneAppearance = tracks.appearance(one);
+    const auto twoAppearance = tracks.appearance(two);
+    QVERIFY(!tracks.setBatchAppearance({"one.gpx", "two.gpx"},
+                                       {{"width", "thin"}, {"split", rejectedSplit}, {"showArrows", "true"}}));
+    QCOMPARE(changed.size(), 2);
+    QCOMPARE(visibility.size(), 0);
+    QCOMPARE(tracks.appearance(one), oneAppearance);
+    QCOMPARE(tracks.appearance(two), twoAppearance);
+    QCOMPARE(tracks.splitOptions(one), distanceSplit);
+    QCOMPARE(tracks.splitOptions(two), distanceSplit);
 }
 
 void MapViewTest::trackAppearanceSignalContracts()
