@@ -431,9 +431,16 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     ui.setup();
     if (QTest::currentTestFailed())
         return;
+    QVERIFY(ui.profiles.addQuickAction("mapoverlay.showhide"));
+    QVERIFY(ui.profiles.addQuickAction("mapunderlay.showhide"));
+    const auto visibleLabel = [&](const char *name) {
+        auto *action = ui.item(name);
+        return action && action->isVisible() ? action->property("text").toString() : QString();
+    };
     QTRY_VERIFY(ui.item("quickActionsButton") && ui.item("quickActionsButton")->isVisible());
     ui.tap(ui.item("quickActionsButton"));
     QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
+    QTRY_COMPARE(visibleLabel("quickActionRun-mapoverlay.showhide"), QStringLiteral("Show map overlay"));
     ui.tap(ui.item("quickActionRun-mapoverlay.change"));
     QTRY_VERIFY(ui.map->rasterOverlay());
     QCOMPARE(ui.map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
@@ -441,10 +448,12 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     saveScreenshot(ui.window, QStringLiteral("phone-quick-map-overlay.png"));
     ui.tap(ui.item("quickActionsButton"));
     QTRY_VERIFY(ui.item("quickActionRun-mapoverlay.change") && ui.item("quickActionRun-mapoverlay.change")->isVisible());
+    QTRY_COMPARE(visibleLabel("quickActionRun-mapoverlay.showhide"), QStringLiteral("Hide map overlay"));
     ui.tap(ui.item("quickActionRun-mapoverlay.change"));
     QTRY_VERIFY(!ui.map->rasterOverlay());
     ui.tap(ui.item("quickActionsButton"));
     QTRY_VERIFY(ui.item("quickActionRun-mapsource.change") && ui.item("quickActionRun-mapsource.change")->isVisible());
+    QTRY_COMPARE(visibleLabel("quickActionRun-mapoverlay.showhide"), QStringLiteral("Show map overlay"));
     ui.tap(ui.item("quickActionRun-mapsource.change"));
     QTRY_COMPARE(ui.map->mapSource(), MapView::OnlineRaster);
     QCOMPARE(ui.map->onlineRasterSource(MapView::BaseRaster), QStringLiteral("Survey"));
@@ -465,10 +474,11 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     QVERIFY(chooser);
     auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
     QVERIFY(popupItem);
-    const auto runUnderlay = [&] {
+    const auto runUnderlay = [&](const QString &expectedLabel) {
         QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionsButton")));
         ui.tap(ui.item("quickActionsButton"));
         QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionRun-mapunderlay.change")));
+        QTRY_COMPARE(visibleLabel("quickActionRun-mapunderlay.showhide"), expectedLabel);
         auto *action = ui.item("quickActionRun-mapunderlay.change");
         QSignalSpy clicked(action, SIGNAL(clicked()));
         QVERIFY(clicked.isValid());
@@ -476,7 +486,8 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
         QCOMPARE(clicked.count(), 1);
     };
     for (const auto &choice : {QStringLiteral("online:Survey"), QStringLiteral("none")}) {
-        runUnderlay();
+        runUnderlay(choice == QStringLiteral("online:Survey")
+                        ? QStringLiteral("Show map underlay") : QStringLiteral("Hide map underlay"));
         QVERIFY(!QTest::currentTestFailed());
         QTRY_VERIFY(chooser->property("opened").toBool());
         const auto choiceName = QStringLiteral("mapQuickActionChoose-") + choice;
@@ -504,7 +515,7 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     ui.profiles.setMapQuickActionShowsDialog("mapunderlay.change", false);
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapunderlay.change"), QStringList{"online:Survey"});
     for (bool enabled : {true, false}) {
-        runUnderlay();
+        runUnderlay(enabled ? QStringLiteral("Show map underlay") : QStringLiteral("Hide map underlay"));
         QVERIFY(!QTest::currentTestFailed());
         QTRY_COMPARE(ui.map->rasterUnderlay(), enabled);
         QVERIFY(!chooser->property("visible").toBool());
