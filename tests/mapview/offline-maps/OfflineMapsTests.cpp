@@ -160,17 +160,20 @@ void OfflineMapsTest::firstRunLocationDeniedAndRetry()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     const auto button = [window] { return sceneItem(window->contentItem(), "firstRunLocation"); };
-    QTRY_VERIFY(button() && button()->isVisible());
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
     auto *touch = QTest::createTouchDevice();
+    QCOMPARE(source->starts, 0);
     QVERIFY(CheckedTouch::tapControl(window, touch, button()));
     QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    QCOMPARE(source->starts, 1);
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
     QTRY_VERIFY(!window->property("firstRunLocating").toBool());
     QVERIFY(window->property("firstRunLocationTimedOut").toBool());
     QCOMPARE(location.message(), QStringLiteral("Location access is unavailable. Check location permissions and services."));
-    QVERIFY(button()->isEnabled());
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
     QVERIFY(CheckedTouch::tapControl(window, touch, button()));
     QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    QCOMPARE(source->starts, 2);
     source->report(QPointF(2.0, 48.0), 1);
     QTRY_VERIFY(!window->property("firstRunLocating").toBool());
     QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
@@ -1707,16 +1710,19 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
     QTRY_VERIFY(row() && row()->isEnabled());
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    auto *type = sceneItem(window->contentItem(), QStringLiteral("offlineMapType"));
-    QVERIFY(type);
-    QVERIFY(CheckedTouch::tapControl(window, touch, type));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType1")));
-    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("offlineMapType1"))));
+    const auto tapWhenReady = [window, touch](const char *name) {
+        QQuickItem *item = nullptr;
+        return QTest::qWaitFor([&] {
+            item = sceneItem(window->contentItem(), QString::fromLatin1(name));
+            return item && item->isVisible() && item->isEnabled();
+        }) && CheckedTouch::tapControl(window, touch, item);
+    };
+    QVERIFY(tapWhenReady("offlineMapType"));
+    QVERIFY(tapWhenReady("offlineMapType1"));
     QCOMPARE(downloads.catalogType(), int(MapCatalog::Type::Roads));
     QTRY_VERIFY(!row() || !row()->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, type));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType0")));
-    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("offlineMapType0"))));
+    QVERIFY(tapWhenReady("offlineMapType"));
+    QVERIFY(tapWhenReady("offlineMapType0"));
     QTRY_COMPARE(downloads.catalogType(), int(MapCatalog::Type::Standard));
     QTRY_VERIFY(row() && row()->isEnabled() && row()->isVisible());
     connect(&downloads, &MapDownloads::stateChanged, window, [&] {
@@ -1724,42 +1730,36 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
             window->hide();
     });
     saveScreenshot(window, QStringLiteral("phone-nested-catalog.png"));
+    QVERIFY(notificationFixture->setProperty("sawDownload", false)); // Ignore catalog refresh notifications.
     QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     if (lowSpace) {
         auto *dialog = window->findChild<QObject *>(QStringLiteral("lowSpaceDownloadDialog"));
         QVERIFY(dialog);
-        const auto control = [window](const char *name) {
-            return sceneItem(window->contentItem(), QString::fromLatin1(name));
-        };
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(downloads.activity().isEmpty());
         saveScreenshot(window, QStringLiteral("phone-low-space-download.png"));
-        QTRY_VERIFY(control("cancelLowSpaceMapDownload"));
-        QVERIFY(CheckedTouch::tapControl(window, touch, control("cancelLowSpaceMapDownload")));
+        QVERIFY(tapWhenReady("cancelLowSpaceMapDownload"));
         QTRY_VERIFY(!dialog->property("opened").toBool());
         QVERIFY(downloads.installedMaps().isEmpty());
+        QVERIFY(downloads.activity().isEmpty());
+        QVERIFY(!notificationFixture->property("sawDownload").toBool());
         QVERIFY(CheckedTouch::tapControl(window, touch, row()));
         QTRY_VERIFY(dialog->property("opened").toBool());
-        QTRY_VERIFY(control("confirmLowSpaceMapDownload"));
-        QVERIFY(CheckedTouch::tapControl(window, touch, control("confirmLowSpaceMapDownload")));
+        QVERIFY(tapWhenReady("confirmLowSpaceMapDownload"));
     }
     if (metered) {
         auto *dialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));
         QVERIFY(dialog);
-        const auto control = [window](const char *name) {
-            return sceneItem(window->contentItem(), QString::fromLatin1(name));
-        };
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(downloads.activity().isEmpty());
         QVERIFY(downloads.installedMaps().isEmpty());
-        QTRY_VERIFY(control("cancelMeteredMapDownload"));
-        QVERIFY(CheckedTouch::tapControl(window, touch, control("cancelMeteredMapDownload")));
+        QVERIFY(tapWhenReady("cancelMeteredMapDownload"));
         QTRY_VERIFY(!dialog->property("opened").toBool());
         QVERIFY(downloads.activity().isEmpty());
+        QVERIFY(!notificationFixture->property("sawDownload").toBool());
         QVERIFY(CheckedTouch::tapControl(window, touch, row()));
         QTRY_VERIFY(dialog->property("opened").toBool());
-        QTRY_VERIFY(control("confirmMeteredMapDownload"));
-        QVERIFY(CheckedTouch::tapControl(window, touch, control("confirmMeteredMapDownload")));
+        QVERIFY(tapWhenReady("confirmMeteredMapDownload"));
     }
     QTRY_VERIFY(notificationFixture->property("sawDownload").toBool());
     if (!validArchive) {
