@@ -35,6 +35,21 @@ void MapViewTest::configuresRenderAttributes()
     const auto roadValue = QStringLiteral("highContrastRoads");
     const auto yes = QStringLiteral("true");
     const auto no = QStringLiteral("false");
+    const auto bus = QStringLiteral("busLines");
+    const auto stops = QStringLiteral("transportStops");
+    auto options = MapRenderAttributes::normalizeOptions(
+        {bus, detail, QStringLiteral("nightMode"), bus, stops, QStringLiteral("contourLines")});
+    QCOMPARE(options, QStringList({bus, detail, stops}));
+    QVariantMap overrides{{bus, yes}, {detail, no}};
+    QCOMPARE(MapRenderAttributes::merged(options, overrides),
+             (QVariantMap{{bus, yes}, {detail, no}, {stops, yes}}));
+    MapRenderAttributes::suppressTransport(options, overrides,
+        {QVariantMap{{QStringLiteral("id"), bus}},
+         QVariantMap{{QStringLiteral("id"), QStringLiteral("tramLines")}}});
+    QCOMPARE(options, QStringList({detail}));
+    QCOMPARE(overrides, (QVariantMap{{bus, no}, {detail, no}, {QStringLiteral("tramLines"), no}}));
+    QCOMPARE(MapRenderAttributes::merged(options, overrides), overrides);
+
     const auto row = [&](const QString &group, const QString &id) {
         for (const auto &item : MapRenderAttributes::choices(*style, group)) {
             const auto map = item.toMap();

@@ -76,6 +76,37 @@ bool validValue(const OsmAnd::IMapStyle &style, const QString &id, const QString
 }
 }
 
+QStringList MapRenderAttributes::normalizeOptions(QStringList options)
+{
+    // The palette and topography settings own these values.
+    options.removeAll(QStringLiteral("nightMode"));
+    options.removeAll(QStringLiteral("contourLines"));
+    options.removeDuplicates();
+    options.sort();
+    return options;
+}
+
+QVariantMap MapRenderAttributes::merged(const QStringList &options, const QVariantMap &attributes)
+{
+    QVariantMap result;
+    for (const auto &option : options)
+        result.insert(option, QStringLiteral("true"));
+    for (auto it = attributes.cbegin(); it != attributes.cend(); ++it)
+        result.insert(it.key(), it.value());
+    return result;
+}
+
+void MapRenderAttributes::suppressTransport(QStringList &options, QVariantMap &attributes,
+                                            const QVariantList &transportChoices)
+{
+    options.removeAll(QStringLiteral("transportStops"));
+    for (const auto &item : transportChoices) {
+        const auto id = item.toMap().value(QStringLiteral("id")).toString();
+        options.removeAll(id);
+        attributes.insert(id, QStringLiteral("false"));
+    }
+}
+
 QVariantList MapRenderAttributes::choices(const OsmAnd::IMapStyle &style, const QString &group)
 {
     if (group.isEmpty())

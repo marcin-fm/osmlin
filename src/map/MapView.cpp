@@ -229,14 +229,9 @@ public:
         }
         auto effectiveOptions = view->m_renderOptions;
         auto effectiveAttributes = view->m_renderAttributes;
-        if (!view->m_showTransport) {
-            effectiveOptions.removeAll(transportStopsOption);
-            for (const auto &item : view->renderAttributeGroups().value(QStringLiteral("transport")).toList()) {
-                const auto id = item.toMap().value(QStringLiteral("id")).toString();
-                effectiveOptions.removeAll(id);
-                effectiveAttributes.insert(id, QStringLiteral("false"));
-            }
-        }
+        if (!view->m_showTransport)
+            MapRenderAttributes::suppressTransport(effectiveOptions, effectiveAttributes,
+                view->renderAttributeGroups().value(QStringLiteral("transport")).toList());
         if (m_renderOptions != effectiveOptions) {
             m_stopOverlayPending |= m_renderOptions.contains(transportStopsOption)
                 != effectiveOptions.contains(transportStopsOption);
@@ -2673,12 +2668,7 @@ QStringList MapView::renderOptions() const
 
 void MapView::setRenderOptions(const QStringList &options)
 {
-    auto attributes = options;
-    // The palette is the sole source of nightMode.
-    attributes.removeAll(QStringLiteral("nightMode"));
-    attributes.removeAll(QStringLiteral("contourLines"));
-    attributes.removeDuplicates();
-    attributes.sort();
+    auto attributes = MapRenderAttributes::normalizeOptions(options);
     if (m_renderOptions == attributes)
         return;
     m_renderOptions = std::move(attributes);
@@ -2719,12 +2709,7 @@ QVariantMap MapView::renderAttributeGroups() const
 
 QVariantMap MapView::renderAttributes() const
 {
-    QVariantMap attributes;
-    for (const auto &option : m_renderOptions)
-        attributes.insert(option, QStringLiteral("true"));
-    for (auto it = m_renderAttributes.cbegin(); it != m_renderAttributes.cend(); ++it)
-        attributes.insert(it.key(), it.value());
-    return attributes;
+    return MapRenderAttributes::merged(m_renderOptions, m_renderAttributes);
 }
 
 void MapView::restoreRenderAttributes(const QVariantMap &attributes)
