@@ -87,10 +87,8 @@ void MapViewTest::revokesCloudConflictConsentOnDisable()
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
     };
     cloud.setLocalBackup(local);
-    cloud.begin("test@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(!cloud.conflict().isEmpty());
@@ -129,10 +127,8 @@ void MapViewTest::retainsCloudConflictAfterUploadBegins()
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
     };
     cloud.setLocalBackup(local);
-    cloud.begin("test@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("FAVOURITES", true);
-    cloud.setAutoSync(true);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(!cloud.conflict().isEmpty());
