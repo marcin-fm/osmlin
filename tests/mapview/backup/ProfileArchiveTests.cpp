@@ -267,6 +267,20 @@ void MapViewTest::importsAndroidProfiles()
     QCOMPARE(mode.value("futureMode").toObject().value("x").toArray().size(), 2);
     QVERIFY(roundTrip->first().itemMetadata.value("futureItem").toObject().value("nested").toBool());
     QCOMPARE(mode.value("stringKey").toString(), QStringLiteral("winter_bike_1"));
+
+    const auto appearanceIcon = QStringLiteral("ic_action_motorcycle_dark");
+    const QColor appearanceTint(QStringLiteral("#eb445d"));
+    QVERIFY(reloaded.updateProfileAppearance(QStringLiteral("winter_bike_1"), appearanceIcon, appearanceTint));
+    const auto updatedExportPath = directory.filePath(QStringLiteral("winter-updated.osf"));
+    QVERIFY(reloaded.exportProfile(QUrl::fromLocalFile(updatedExportPath)).isEmpty());
+    const auto updatedExport = ProfileArchive::read(updatedExportPath);
+    QVERIFY(updatedExport && updatedExport->size() == 1);
+    const auto &updatedMode = updatedExport->first().modeMetadata;
+    QCOMPARE(updatedMode.value("iconName").toString(), appearanceIcon);
+    QCOMPARE(updatedMode.value("customIconColor").toInt(),
+             static_cast<qint32>(appearanceTint.rgba()));
+    QCOMPARE(updatedMode.value("futureMode"), mode.value("futureMode"));
+    QCOMPARE(updatedMode.value("order"), mode.value("order"));
     QVERIFY(reloaded.setAvailable(QStringLiteral("winter_bike_1"), false));
     QCOMPARE(reloaded.active(), QStringLiteral("default"));
     QCOMPARE(reloaded.startup(), QStringLiteral("default"));
