@@ -8,6 +8,7 @@ class MapMarkerTest : public QObject
 
 private slots:
     void storesMapMarkers();
+    void tracksMarkerModelLifetime();
     void markerSideWidgetBackend();
     void markerSideWidgetTouch();
     void sortsActiveMapMarkers();
