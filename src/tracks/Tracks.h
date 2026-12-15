@@ -16,6 +16,9 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+
+class QSettings;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
 
@@ -232,6 +235,9 @@ private:
                       const QVariantMap *split = nullptr, QVariantMap *intervals = nullptr,
                       bool joinSegments = false);
     static bool hasContent(const Track &track);
+    static std::optional<SortMode> decodeSortMode(const QByteArray &key, SortScope scope);
+    void loadSortSettings(const QSettings &selection);
+    void writeFolderSortSettings(QSettings &selection) const;
     static bool isSortModeAllowed(SortMode mode, SortScope scope);
     static SortMode defaultSortMode(const QString &folder, SortScope scope);
     SortMode smartSortMode(const QString &folder, SortScope scope, const QString &organization,
