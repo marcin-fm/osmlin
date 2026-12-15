@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "routing/RouteGeometry.h"
 #include "settings/ApplicationProfiles.h"
@@ -34,11 +35,8 @@ using namespace MapViewTestSupport;
 void MapViewTest::preventsMeasurementEditDialogMapDrag()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *measurement = window->findChild<MeasureRoute *>();
     QVERIFY(map && measurement);
@@ -1292,11 +1290,8 @@ void MapViewTest::updatesMixedTimeMeasurementWarningOnRemoval()
 void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *measurement = window->findChild<MeasureRoute *>();
     QVERIFY(map && measurement);
@@ -1535,11 +1530,8 @@ void MapViewTest::persistsReorderedMeasurementGaps()
 void MapViewTest::splitsMeasurementWithTouch()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *measurement = window->findChild<MeasureRoute *>();
     QVERIFY(map && measurement);
@@ -2009,12 +2001,9 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(directory.isValid());
     Tracks tracks(directory.path());
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     if (qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TEST"))
         window->showMaximized();
     auto *map = window->findChild<MapView *>();
@@ -3191,12 +3180,9 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
     QVERIFY(directory.isValid());
     Tracks tracks(directory.path());
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *measurement = window->findChild<MeasureRoute *>();
     QVERIFY(map && measurement);
@@ -3271,12 +3257,9 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QVERIFY(directory.isValid());
     Tracks tracks(directory.path());
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *measurement = window->findChild<MeasureRoute *>();
     QVERIFY(map && measurement);
