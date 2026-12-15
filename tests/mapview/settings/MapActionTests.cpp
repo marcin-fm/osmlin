@@ -327,7 +327,7 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     QVERIFY(chooser);
     auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
     QVERIFY(popupItem);
-    for (const auto &choice : {QStringLiteral("online:Survey"), QStringLiteral("none")}) {
+    const auto runUnderlay = [&] {
         QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionsButton")));
         ui.tap(ui.item("quickActionsButton"));
         QTRY_VERIFY(ui.touchTargetReady(ui.item("quickActionRun-mapunderlay.change")));
@@ -336,6 +336,10 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
         QVERIFY(clicked.isValid());
         ui.tap(action);
         QCOMPARE(clicked.count(), 1);
+    };
+    for (const auto &choice : {QStringLiteral("online:Survey"), QStringLiteral("none")}) {
+        runUnderlay();
+        QVERIFY(!QTest::currentTestFailed());
         QTRY_VERIFY(chooser->property("opened").toBool());
         const auto choiceName = QStringLiteral("mapQuickActionChoose-") + choice;
         QTRY_VERIFY(ui.item(qPrintable(choiceName)) && ui.item(qPrintable(choiceName))->isVisible());
@@ -356,6 +360,19 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     QVERIFY(QFile::copy(directory.filePath("quick-layer.ini"), copiedSettings));
     QSettings reopened(copiedSettings, QSettings::IniFormat);
     QCOMPARE(reopened.value(QStringLiteral("map/onlineUnderlaySource")).toString(), QStringLiteral("Survey"));
+
+    // With no explicit "none" choice, the second tap still switches the layer off.
+    ui.profiles.setMapQuickActionChoices("mapunderlay.change", {"online:Survey"});
+    ui.profiles.setMapQuickActionShowsDialog("mapunderlay.change", false);
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapunderlay.change"), QStringList{"online:Survey"});
+    for (bool enabled : {true, false}) {
+        runUnderlay();
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_COMPARE(ui.map->rasterUnderlay(), enabled);
+        QVERIFY(!chooser->property("visible").toBool());
+        QCOMPARE(ui.map->onlineRasterSource(MapView::UnderlayRaster), QStringLiteral("Survey"));
+        QCOMPARE(ui.settings.value(QStringLiteral("map/onlineUnderlaySource")).toString(), QStringLiteral("Survey"));
+    }
 }
 
 void MapActionTest::mapStyleQuickActionsWithTouch()
