@@ -211,6 +211,9 @@ QVariantList ProjectedCoordinates::search(const QString &query, const QStringLis
               || system.title.contains(filter, Qt::CaseInsensitive)
               || system.area.contains(filter, Qt::CaseInsensitive)))
             continue;
+        const bool exact = numeric && number == filter;
+        if (result.size() >= limit && !exact)
+            continue;
         const auto systemId = id(system.code);
         if (excluded.contains(systemId))
             continue;
@@ -219,11 +222,11 @@ QVariantList ProjectedCoordinates::search(const QString &query, const QStringLis
             continue;
         const QVariantMap entry{{QStringLiteral("id"), systemId}, {QStringLiteral("title"), system.title},
                                 {QStringLiteral("code"), system.code}, {QStringLiteral("area"), system.area}};
-        if (numeric && number == filter)
+        if (exact)
             result.prepend(entry);
-        else if (result.size() < limit)
+        else
             result.append(entry);
-        if (filter.isEmpty() && result.size() == limit)
+        if (!numeric && result.size() == limit)
             break;
     }
     if (result.size() > limit)
