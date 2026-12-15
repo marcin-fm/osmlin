@@ -62,6 +62,12 @@ public:
                         postAuthorizations.append(authorization);
                     } else {
                         boxes.append(QUrlQuery(url).queryItemValue(QStringLiteral("bbox")));
+                        if (holdGetResponses) {
+                            connect(socket, &QTcpSocket::disconnected, this, [this] {
+                                heldGetDisconnected = true;
+                            });
+                            return;
+                        }
                     }
                     const auto responseBody = publishing ? postBody : body;
                     const auto status = publishing ? postStatus : QByteArray("200 OK");
@@ -89,6 +95,8 @@ public:
     QStringList boxes;
     QList<QByteArray> posts;
     QList<QByteArray> postAuthorizations;
+    bool holdGetResponses = false;
+    bool heldGetDisconnected = false;
 };
 
 } // namespace OsmNotesTestSupport

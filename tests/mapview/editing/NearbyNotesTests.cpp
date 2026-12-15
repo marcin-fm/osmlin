@@ -15,6 +15,38 @@
 using namespace MapViewTestSupport;
 using namespace OsmNotesTestSupport;
 
+void OsmEditingTest::cancelsNearbyOsmNotesWhenViewportBecomesInvalid()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    NotesServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.holdGetResponses = true;
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+    notes.setProfile(QStringLiteral("pedestrian"));
+    notes.setNearbyEnabled(true);
+    const QGeoRectangle viewport({56.97, 24.10}, {56.90, 24.21});
+    notes.setViewport(viewport, 16);
+
+    QTRY_COMPARE(server.boxes.size(), 1);
+    QVERIFY(!server.heldGetDisconnected);
+    QVERIFY(notes.loading());
+    notes.setViewport(viewport, OsmNotes::MinimumNearbyZoom - 1);
+    QVERIFY(!notes.loading());
+    QTRY_VERIFY(server.heldGetDisconnected);
+    QVERIFY(notes.pins().isEmpty());
+
+    server.holdGetResponses = false;
+    notes.setViewport(viewport, 16);
+    QVERIFY(notes.loading());
+    QTRY_VERIFY(!notes.loading());
+    QCOMPARE(server.boxes.size(), 2);
+    QCOMPARE(server.boxes.last(), server.boxes.first());
+    QCOMPARE(notes.pins().size(), 1);
+    QCOMPARE(notes.pins().first().id, QStringLiteral("41"));
+}
+
 void OsmEditingTest::loadsNearbyOsmNotes()
 {
     const QTemporaryDir directory;

@@ -8,6 +8,7 @@ class OsmEditingTest : public QObject
 
 private slots:
     void storesOsmNoteDrafts();
+    void cancelsNearbyOsmNotesWhenViewportBecomesInvalid();
     void loadsNearbyOsmNotes();
     void clearsNearbyOsmNotesWhenMapCloses();
     void draftsOsmNotesWithTouch();
