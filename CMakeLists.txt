@@ -929,6 +929,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/RoutingTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
         tests/mapview/search/SearchTests.cpp
+        tests/mapview/search/AddressSearchTests.cpp
         tests/mapview/search/PoiFilterTests.cpp
         tests/mapview/search/PoiFilterTest.h
         tests/mapview/articles/ArticleImageTests.cpp
