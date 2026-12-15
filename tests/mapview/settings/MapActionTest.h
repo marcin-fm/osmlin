@@ -15,4 +15,5 @@ private slots:
     void firstIntermediateActionCreatesMissingDestination();
     void transitNavigationConfirmationAvailability();
     void cyclesAvailableProfilesWithQuickActions();
+    void quickAddressRequestLifecycle();
 };

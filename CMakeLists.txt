@@ -323,6 +323,7 @@ set(osmlin_qml_files
     qml/search/CoordinateFormatsPage.qml
     qml/search/CoordinateSearchDialog.qml
     qml/search/ProjectedFormatsDialog.qml
+    qml/search/QuickAddressDialog.qml
     qml/search/SearchPage.qml
     qml/sensors/HeartRateSensorPage.qml
     qml/sensors/Obd2AdapterPage.qml
@@ -897,6 +898,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/DisplayLanguageTests.cpp
         tests/mapview/settings/QuickActionOverlayTests.cpp
         tests/mapview/settings/MapActionTests.cpp
+        tests/mapview/settings/QuickAddressDialogTests.cpp
         tests/mapview/settings/MapActionTest.h
         tests/mapview/desktop/DesktopDrawer.h
         tests/mapview/desktop/ScreenWakeTests.cpp

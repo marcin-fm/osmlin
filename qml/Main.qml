@@ -629,15 +629,13 @@ Kirigami.ApplicationWindow {
     }
 
     property string navigationPointAction: ""
-    property int quickAddressSerial: 0
-    property var quickAddressPending: null
+    QuickAddressDialog {
+        id: quickAddressDialog
+        search: map.search
+        onCompleted: (pending, name, forceEditor) => root.finishQuickAddress(pending, name, forceEditor)
+    }
 
-    function finishQuickAddress(name, forceEditor) {
-        const pending = root.quickAddressPending
-        if (!pending)
-            return
-        root.quickAddressPending = null
-        quickAddressDialog.close()
+    function finishQuickAddress(pending, name, forceEditor) {
         if (pending.action === "add.favorite") {
             if (!forceEditor && pending.options.dialog === false && name) {
                 if (!root.favorites.addFavorite(name, pending.options.category ?? "", pending.location, "", "",
@@ -662,42 +660,6 @@ Kirigami.ApplicationWindow {
                 waypointDialog.showForPredefined(pending.location, name, options.description ?? "", appearance)
             } else {
                 waypointDialog.showFor(pending.location, name, options.description ?? "", file, appearance)
-            }
-        }
-    }
-
-    function lookupQuickAddress(action, options, location) {
-        root.quickAddressPending = { action: action, options: options, location: location, id: ++root.quickAddressSerial }
-        quickAddressDialog.open()
-        map.search.lookupQuickActionAddress(location, root.quickAddressSerial)
-    }
-
-    Connections {
-        target: map.search
-        function onQuickActionAddressReady(requestId, address) {
-            if (root.quickAddressPending && root.quickAddressPending.id === requestId)
-                root.finishQuickAddress(address, !address)
-        }
-    }
-
-    QQC.Dialog {
-        id: quickAddressDialog
-        objectName: "quickAddressDialog"
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 25)
-        modal: true
-        closePolicy: QQC.Popup.NoAutoClose
-        title: qsTr("Search address")
-        contentItem: QQC.Label { text: qsTr("Looking up the address…") }
-        footer: QQC.DialogButtonBox {
-            QQC.Button {
-                text: qsTr("Skip")
-                onClicked: root.finishQuickAddress(root.quickAddressPending?.action === "add.favorite" ? qsTr("Favorite") : qsTr("Waypoint"), false)
-            }
-            QQC.Button {
-                text: qsTr("Enter name")
-                onClicked: root.finishQuickAddress("", true)
             }
         }
     }
@@ -740,7 +702,7 @@ Kirigami.ApplicationWindow {
             root.navigationPointAction = ""
             const options = root.profiles?.savedQuickActionOptions(action) ?? {}
             if (!options.name) {
-                root.lookupQuickAddress(action, options, map.center)
+                quickAddressDialog.lookup(action, options, map.center)
                 return
             }
             if (options.name && options.dialog === false) {
@@ -766,7 +728,7 @@ Kirigami.ApplicationWindow {
             }
             const options = root.profiles?.savedQuickActionOptions(action) ?? {}
             if (options.predefined && !options.name && !options.address) {
-                root.lookupQuickAddress(action, options, map.center)
+                quickAddressDialog.lookup(action, options, map.center)
                 return
             }
             const file = options.track ?? ""
