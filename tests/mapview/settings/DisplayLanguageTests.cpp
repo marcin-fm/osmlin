@@ -5,6 +5,7 @@
 
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -16,6 +17,15 @@ void MapViewTest::selectsDisplayLanguageWithTouch()
     QSettings settings;
     const auto localeKey = QStringLiteral("localization/preferredLocale");
     const auto originalLocale = settings.value(localeKey).toString();
+    settings.setFallbacksEnabled(false);
+    const auto savedLocale = settings.value(localeKey);
+    const auto restoreLocale = qScopeGuard([&] {
+        if (savedLocale.isValid())
+            settings.setValue(localeKey, savedLocale);
+        else
+            settings.remove(localeKey);
+        settings.sync();
+    });
     const auto nextLocale = originalLocale == QStringLiteral("ar") ? QStringLiteral("de") : QStringLiteral("ar");
     QQmlApplicationEngine engine;
     QTemporaryDir directory;
