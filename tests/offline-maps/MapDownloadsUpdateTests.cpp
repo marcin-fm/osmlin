@@ -120,24 +120,35 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     const auto body = catalog();
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
+    int responses = 0;
     bool fail = false;
     connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket, replied = false]() mutable {
+            if (replied)
+                return;
+            replied = true;
             socket->readAll();
-            if (fail)
-                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            else
-                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
-                              + "\r\nConnection: close\r\n\r\n" + body);
+            const QByteArray response = fail
+                ? QByteArray("HTTP/1.1 503 Catalog unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                : "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                    + "\r\nConnection: close\r\n\r\n" + body;
+            if (socket->write(response) == response.size())
+                ++responses;
             socket->disconnectFromHost();
         });
     });
     const QUrl url(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
     MapDownloads downloads(directory.path(), url, {});
+    const auto refreshAndWait = [&] {
+        const int previousResponses = responses;
+        downloads.refresh();
+        return QTest::qWaitFor([&] {
+            return responses > previousResponses && downloads.activity().isEmpty();
+        });
+    };
     QCOMPARE(downloads.drawerUpdateCount(), 0);
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(refreshAndWait());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(downloads.drawerUpdateCount(), 0);
     QVERIFY(writeFile(active, mapWithDate(mapTimestamp - 60000)));
@@ -147,26 +158,22 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     QVERIFY(backupFile.setFileTime(QDateTime::fromMSecsSinceEpoch(mapTimestamp, QTimeZone::UTC),
                                    QFileDevice::FileModificationTime));
     backupFile.close();
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(refreshAndWait());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(downloads.drawerUpdateCount(), 0);
 
     QVERIFY(QFile::remove(backup));
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(refreshAndWait());
     QCOMPARE(downloads.drawerUpdateCount(), 1);
     QCOMPARE(downloads.updateCount(), 1);
     fail = true;
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(refreshAndWait());
+    QVERIFY2(downloads.error().contains(QStringLiteral("Catalog unavailable")), qPrintable(downloads.error()));
     QCOMPARE(downloads.drawerUpdateCount(), 0);
     QCOMPARE(downloads.updateCount(), 1);
 
     fail = false;
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(refreshAndWait());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(downloads.drawerUpdateCount(), 1);
     QCOMPARE(downloads.updateCount(), 1);
