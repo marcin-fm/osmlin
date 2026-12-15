@@ -466,6 +466,8 @@ void StreetImageryTest::loadsPanoramaxViewport()
     QVERIFY(layer.features().pictures.isEmpty());
 
     layer.setViewport(bounds, 17);
+    QTRY_COMPARE(server.requests.size(), 2);
+    QCOMPARE(server.requests.last(), QByteArray("/api/map/2/17/65536/65536.mvt"));
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
     const QByteArray firstPage = "/api/collections/sample-sequence/items?limit=100";
