@@ -3,14 +3,45 @@
 #include <OsmAndCore/Utilities.h>
 
 #include "MapViewTest.h"
+#include "map/MapSession.h"
 #include "map/MapView.h"
 #include "map/coordinate-grid/CoordinateGrid.h"
 #include "search/ProjectedCoordinates.h"
+#include "settings/ApplicationProfiles.h"
 
 #include <QLineF>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
+
+void MapViewTest::invalidProfileGridClearsPreviousSelection()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("grid.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MapView map;
+    MapSession session(map, settings, &profiles);
+    QVERIFY(map.setCoordinateGrid(true, QStringLiteral("builtin:dms"), 5, 15, true, Qt::red, Qt::green));
+    QVERIFY(map.coordinateGridEnabled());
+
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/enabled"), true);
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/format"), QStringLiteral("epsg:0"));
+    profiles.setActive(QStringLiteral("bicycle"));
+    QVERIFY(!map.coordinateGridEnabled());
+    QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:ddd"));
+    QCOMPARE(map.coordinateGridMinimum(), 0);
+    QCOMPARE(map.coordinateGridMaximum(), 22);
+    QVERIFY(!map.coordinateGridCentered());
+    QCOMPARE(map.coordinateGridDayColor(), QColor(26, 0, 204));
+    QCOMPARE(map.coordinateGridNightColor(), QColor(26, 0, 204));
+
+    profiles.setActive(QStringLiteral("default"));
+    QVERIFY(map.coordinateGridEnabled());
+    QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:dms"));
+}
 
 void MapViewTest::projectsNativeCoordinateGrids()
 {

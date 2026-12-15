@@ -351,6 +351,7 @@ private slots:
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
     void projectsNativeCoordinateGrids();
+    void invalidProfileGridClearsPreviousSelection();
     void switchesMapAppearanceWithTouch();
     void managesExternalMapStyles();
     void appliesExternalMapStyleWithTouch();
