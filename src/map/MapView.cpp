@@ -1431,16 +1431,12 @@ private:
         m_stylePending = true;
 
         const auto tileSize = qRound(baseTileSize * m_scale);
-        const auto width = std::max<int64_t>(1, scan.fit->area.right() - int64_t(scan.fit->area.left()));
-        const auto height = std::max<int64_t>(1, scan.fit->area.bottom() - int64_t(scan.fit->area.top()));
-        const double fit = 0.80 * std::min(size.width() / double(width), size.height() / double(height));
-        const double maxZoom = std::clamp(scan.fit->maxZoom, 2, 16);
-        const double fitZoom = std::log2(std::ldexp(fit / tileSize, 31));
-        // Compact regions benefit from street-level detail even if it crops their edges.
-        const int minZoom = fitZoom >= 13 ? scan.fit->detailZoom : scan.fit->minZoom;
+        const double fitZoom = ViewportBounds::mapOpenZoom(
+            scan.fit->area.left(), scan.fit->area.top(), scan.fit->area.right(), scan.fit->area.bottom(),
+            size, tileSize, scan.fit->minZoom, scan.fit->detailZoom, scan.fit->maxZoom);
         if (m_restoreZoom <= 0) {
             m_renderer->resetMapTarget();
-            m_renderer->setZoom(std::clamp(fitZoom, std::clamp(double(minZoom), 2.0, maxZoom), maxZoom));
+            m_renderer->setZoom(fitZoom);
             m_renderer->setTarget(scan.fit->area.center());
         } else {
             restoreCamera();
@@ -1879,15 +1875,11 @@ private:
             const auto north = OsmAnd::Utilities::get31TileNumberY(bounds.topLeft().latitude());
             const auto south = OsmAnd::Utilities::get31TileNumberY(bounds.bottomRight().latitude());
             const auto longitude = bounds.center().longitude();
-            const double spanX = std::max(1.0, std::ldexp(bounds.width() / 360.0, 31));
-            const double spanY = std::max(1.0, double(south) - north);
-            // Fit a circle so compass rotation does not crop either end.
-            const double span = std::hypot(spanX, spanY);
-            const double fit = 0.80 * std::min(m_logicalSize.width(), m_logicalSize.height()) / span;
-            const double zoom = std::log2(std::ldexp(fit / baseTileSize, 31));
+            const double zoom = ViewportBounds::rotationSafeZoom(
+                bounds.width(), north, south, m_logicalSize, baseTileSize);
             m_anchor.reset();
             m_renderer->resetMapTarget();
-            m_renderer->setZoom(std::clamp(zoom, 2.0, 17.0));
+            m_renderer->setZoom(zoom);
             m_renderer->setTarget({OsmAnd::Utilities::get31TileNumberX(longitude),
                                    north + (south - north) / 2});
             if (m_placeMarker)

@@ -12,6 +12,8 @@ private slots:
     void calculatesBounds();
     void stopsOnFailedProjection();
     void respectsRoundedMinimumZoom();
+    void fitsMapOpenRectangle();
+    void fitsRotationSafeBounds();
 };
 
 void ViewportBoundsTest::calculatesBounds_data()
@@ -91,6 +93,40 @@ void ViewportBoundsTest::respectsRoundedMinimumZoom()
     QCOMPARE(calls, 0);
     QVERIFY(ViewportBounds::calculate(QPointF(10, 20), 9.5f, 10, QSize(100, 50), project).isValid());
     QCOMPARE(calls, 4);
+}
+
+void ViewportBoundsTest::fitsMapOpenRectangle()
+{
+    const QSize size(1000, 1000);
+    const auto fit = [&](int span, int tile, int minimum, int detail, int maximum) {
+        return ViewportBounds::mapOpenZoom(0, 0, span, span, size, tile, minimum, detail, maximum);
+    };
+    QVERIFY(std::abs(fit(80000, 256, 2, 2, 16) - 16.0) < 1e-10);
+    QVERIFY(std::abs(fit(80000, 384, 2, 2, 16) - 15.771181309504119) < 1e-10);
+    QVERIFY(std::abs(fit(160000, qRound(256 * 1.254), 2, 2, 16) - 15.029714323102972) < 1e-10);
+    QVERIFY(std::abs(fit(819199, 256, 2, 15, 16) - 15.0) < 1e-10);
+    QVERIFY(std::abs(fit(819200, 256, 2, 15, 16) - 15.0) < 1e-10);
+    QVERIFY(std::abs(fit(819201, 256, 2, 15, 16) - 12.99999823889873) < 1e-10);
+    QCOMPARE(ViewportBounds::mapOpenZoom(0, 0, 262144, 262144, QSize(320, 400),
+                                        256, 2, 14, 16), 14.0);
+    QCOMPARE(ViewportBounds::mapOpenZoom(0, 0, 262144, 262144, QSize(320, 400),
+                                        256, 2, 2, 16), 13.0);
+    QCOMPARE(fit(0, 256, 2, 2, 30), 16.0);
+    QCOMPARE(ViewportBounds::mapOpenZoom(-2147483647, 0, 1, 1, size, 256, 2, 2, 16), 2.0);
+    QCOMPARE(fit(819200, 256, 2, 15, 10), 10.0);
+}
+
+void ViewportBoundsTest::fitsRotationSafeBounds()
+{
+    QCOMPARE(ViewportBounds::rotationSafeZoom(0.032958984375, 0, 262144, QSize(400, 500), 256), 13.0);
+    QCOMPARE(ViewportBounds::rotationSafeZoom(0.032958984375, 0, 262144, QSizeF(500, 400.5), 256),
+             13.0 + std::log2(400.5 / 400.0));
+    QVERIFY(std::abs(ViewportBounds::rotationSafeZoom(1, 100, 200, QSize(1000, 1200), 256)
+                     - 10.135709285901683) < 1e-10);
+    QVERIFY(std::abs(ViewportBounds::rotationSafeZoom(1, 100, 200, QSize(500, 1200), 256)
+                     - 9.135709285901683) < 1e-10);
+    QCOMPARE(ViewportBounds::rotationSafeZoom(0, 100, 100, QSize(1000, 1000), 256), 17.0);
+    QCOMPARE(ViewportBounds::rotationSafeZoom(360, 0, 2147483647, QSize(1000, 1000), 256), 2.0);
 }
 
 QTEST_APPLESS_MAIN(ViewportBoundsTest)
