@@ -19,6 +19,8 @@ Kirigami.ScrollablePage {
     property bool nauticalEnabled: false
     property bool skiEnabled: false
     property bool compactRouteLayers: false
+    readonly property real standardDialogWidth:
+        Math.min(width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
     signal closeRequested
 
     // Keep the native indicators and hit targets, adding an outline only
@@ -49,6 +51,21 @@ Kirigami.ScrollablePage {
                                   page.Kirigami.Theme.textColor.b, 0.65)
             visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
             Accessible.ignored: true
+        }
+    }
+    component MapOptionComboBox: QQC.ComboBox {
+        id: optionCombo
+        required property string optionObjectNamePrefix
+        required property string optionObjectNameRole
+        property bool highlightCurrent: true
+
+        delegate: QQC.ItemDelegate {
+            required property int index
+            required property var modelData
+            objectName: optionCombo.optionObjectNamePrefix + modelData[optionCombo.optionObjectNameRole]
+            width: optionCombo.width
+            text: modelData[optionCombo.textRole]
+            highlighted: optionCombo.highlightCurrent && optionCombo.highlightedIndex === index
         }
     }
     Component.onDestruction: {
@@ -508,7 +525,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Map appearance")
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         property string styleError: ""
         function preview() {
             if (styleChoice.currentIndex >= 0 && magnifier.currentIndex >= 0 && textScale.currentIndex >= 0
@@ -554,9 +571,11 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Label { text: qsTr("Map style") }
-            QQC.ComboBox {
+            MapOptionComboBox {
                 id: styleChoice
                 objectName: "mapStyleChoice"
+                optionObjectNamePrefix: "mapStyle-"
+                optionObjectNameRole: "id"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Map style")
                 model: page.mapView.mapStyles.filter(style =>
@@ -564,14 +583,6 @@ Kirigami.ScrollablePage {
                 textRole: "name"
                 valueRole: "id"
                 onActivated: appearance.preview()
-                delegate: QQC.ItemDelegate {
-                    required property int index
-                    required property var modelData
-                    objectName: "mapStyle-" + modelData.id
-                    width: styleChoice.width
-                    text: modelData.name
-                    highlighted: styleChoice.highlightedIndex === index
-                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -642,7 +653,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Edit terrain palette")
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         height: Math.min(page.height - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 27)
         property bool secondary: false
         onAboutToShow: {
@@ -718,7 +729,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Remove map style?")
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
         property string styleId: ""
         property string styleName: ""
@@ -810,7 +821,7 @@ Kirigami.ScrollablePage {
             : role === MapView.OverlayRaster ? qsTr("Overlay source") : qsTr("Underlay source")
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         standardButtons: QQC.Dialog.Cancel
         contentItem: QQC.ScrollView {
             implicitHeight: Math.min(sourceColumn.implicitHeight, page.height * 0.65)
@@ -958,7 +969,7 @@ Kirigami.ScrollablePage {
         modal: true
         standardButtons: QQC.Dialog.Close
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         contentItem: ColumnLayout {
             QQC.Label {
                 Layout.fillWidth: true
@@ -999,9 +1010,11 @@ Kirigami.ScrollablePage {
                 enabled: terrainSettings.visible && page.downloads && page.downloads.installedElevationFiles().length > 0
                 onClicked: terrainSettings.invalidFiles = !page.mapView.setTerrainFiles(page.downloads.installedElevationFiles())
             }
-            QQC.ComboBox {
+            MapOptionComboBox {
                 id: terrainMode
                 objectName: "terrainMode"
+                optionObjectNamePrefix: "terrainMode"
+                optionObjectNameRole: "mode"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Terrain mode")
                 textRole: "name"
@@ -1014,14 +1027,6 @@ Kirigami.ScrollablePage {
                 ]
                 currentIndex: indexOfValue(page.mapView.terrainMode)
                 onActivated: page.mapView.terrainMode = currentValue
-                delegate: QQC.ItemDelegate {
-                    required property int index
-                    required property var modelData
-                    objectName: "terrainMode" + modelData.mode
-                    width: terrainMode.width
-                    text: modelData.name
-                    highlighted: terrainMode.highlightedIndex === index
-                }
             }
             QQC.Button {
                 objectName: "terrainAppearance"
@@ -1039,7 +1044,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Terrain appearance")
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         standardButtons: QQC.Dialog.Apply | QQC.Dialog.Cancel
         property string originalPalette
         property int originalOpacity
@@ -1068,9 +1073,11 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
                 text: qsTr("The selected palette is unavailable. The default palette is shown.")
             }
-            QQC.ComboBox {
+            MapOptionComboBox {
                 id: terrainPalette
                 objectName: "terrainPalette"
+                optionObjectNamePrefix: "terrainPaletteOption"
+                optionObjectNameRole: "key"
                 Layout.fillWidth: true
                 visible: count > 1
                 Accessible.name: qsTr("Terrain palette")
@@ -1079,14 +1086,6 @@ Kirigami.ScrollablePage {
                 model: page.mapView.terrainPalettes
                 currentIndex: indexOfValue(page.mapView.terrainPalette)
                 onActivated: page.mapView.terrainPalette = currentValue
-                delegate: QQC.ItemDelegate {
-                    required property int index
-                    required property var modelData
-                    objectName: "terrainPaletteOption" + modelData.key
-                    width: terrainPalette.width
-                    text: modelData.name
-                    highlighted: terrainPalette.highlightedIndex === index
-                }
             }
             QQC.Button {
                 objectName: "editTerrainPalette"
@@ -1139,7 +1138,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Coordinates grid")
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         property color dayColor
         property color nightColor
         property string formatId
@@ -1179,9 +1178,12 @@ Kirigami.ScrollablePage {
                 text: qsTr("Show on map")
             }
             QQC.Label { text: qsTr("Coordinate format") }
-            QQC.ComboBox {
+            MapOptionComboBox {
                 id: gridFormat
                 objectName: "coordinateGridFormat"
+                optionObjectNamePrefix: "coordinateGridFormat"
+                optionObjectNameRole: "id"
+                highlightCurrent: false
                 Layout.fillWidth: true
                 model: coordinateGrid.pendingFormat
                     ? page.mapView.coordinateGridFormats.concat([coordinateGrid.pendingFormat])
@@ -1191,12 +1193,6 @@ Kirigami.ScrollablePage {
                 valueRole: "id"
                 onActivated: coordinateGrid.formatId = currentValue
                 Accessible.name: qsTr("Coordinate format")
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "coordinateGridFormat" + modelData.id
-                    width: gridFormat.width
-                    text: modelData.title
-                }
             }
             QQC.Button {
                 objectName: "browseProjectedGridFormats"
@@ -1289,7 +1285,7 @@ Kirigami.ScrollablePage {
         objectName: "distanceByTapDialog"
         title: qsTr("Distance by tap")
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.standardDialogWidth
         modal: true
         standardButtons: QQC.Dialog.Close
 
@@ -1559,9 +1555,11 @@ Kirigami.ScrollablePage {
                         text: qsTr("Contour lines")
                         wrapMode: Text.Wrap
                     }
-                    QQC.ComboBox {
+                    MapOptionComboBox {
                         id: contourZoom
                         objectName: "contourZoom"
+                        optionObjectNamePrefix: "contourZoom"
+                        optionObjectNameRole: "zoom"
                         Layout.rightMargin: Kirigami.Units.smallSpacing
                         Accessible.name: qsTr("Contour lines")
                         textRole: "label"
@@ -1577,14 +1575,6 @@ Kirigami.ScrollablePage {
                         ]
                         currentIndex: page.mapView.contourZoom ? page.mapView.contourZoom - 10 : 0
                         onActivated: page.mapView.contourZoom = currentValue
-                        delegate: QQC.ItemDelegate {
-                            required property int index
-                            required property var modelData
-                            objectName: "contourZoom" + modelData.zoom
-                            width: contourZoom.width
-                            text: modelData.label
-                            highlighted: contourZoom.highlightedIndex === index
-                        }
                     }
                 }
             }
