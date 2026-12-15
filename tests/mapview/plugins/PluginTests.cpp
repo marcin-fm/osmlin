@@ -5,6 +5,7 @@
 #include "mapview/plugins/PluginPackageTestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/TestSupport.h"
+#include "mapview/desktop/DesktopDrawer.h"
 #include "plugins/BundledPlugins.h"
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
@@ -266,28 +267,14 @@ void PluginTest::togglesBundledPluginsOnDesktop()
     auto *map = window->findChild<MapView *>();
     QVERIFY(drawer && action && weatherAction && map);
     QTRY_VERIFY(drawer->property("isMenu").toBool());
-    const auto find = [](auto &&self, QQuickItem *parent, const auto &predicate) -> QQuickItem * {
-        if (parent->isVisible() && predicate(parent))
-            return parent;
-        for (auto *child : parent->childItems())
-            if (auto *item = self(self, child, predicate))
-                return item;
-        return nullptr;
-    };
     QQuickItem *handle = nullptr;
-    QTRY_VERIFY((handle = find(find, window->contentItem(), [drawer](QQuickItem *item) {
-        return item->isEnabled() && item->width() > 0 && item->height() > 0
-            && item->property("drawer").value<QObject *>() == drawer
-            && item->property("menu").value<QObject *>();
-    })));
+    QTRY_VERIFY((handle = desktopDrawerHandle(window, drawer)));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(handle));
     auto *menu = handle->property("menu").value<QObject *>();
     QVERIFY(menu);
     QTRY_VERIFY(menu->property("opened").toBool());
     QQuickItem *entry = nullptr;
-    QTRY_VERIFY((entry = find(find, window->contentItem(), [action](QQuickItem *item) {
-        return item->property("action").value<QObject *>() == action;
-    })));
+    QTRY_VERIFY((entry = desktopDrawerAction(window, action)));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
     waitForLayers(window);
     auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));

@@ -5,6 +5,7 @@
 #include "desktop/TouchpadScroll.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/desktop/DesktopDrawer.h"
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
@@ -125,45 +126,6 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
                 && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
 }
-
-namespace {
-template<typename Predicate>
-QQuickItem *visibleItemMatching(QQuickItem *item, const Predicate &matches)
-{
-    if (!item->isVisible())
-        return nullptr;
-    if (matches(item))
-        return item;
-    for (auto *child : item->childItems()) {
-        if (auto *found = visibleItemMatching(child, matches))
-            return found;
-    }
-    return nullptr;
-}
-
-QQuickItem *desktopDrawerHandle(QQuickWindow *window, const QObject *drawer)
-{
-    return visibleItemMatching(window->contentItem(), [drawer](const QQuickItem *item) {
-        return item->isEnabled()
-            && item->property("drawer").value<QObject *>() == drawer
-            && item->property("menu").value<QObject *>()
-            && item->width() > 0 && item->height() > 0;
-    });
-}
-
-QQuickItem *desktopDrawerAction(QQuickWindow *window, const QObject *action)
-{
-    return visibleItemMatching(window->contentItem(), [action](const QQuickItem *item) {
-        return item->property("action").value<QObject *>() == action;
-    });
-}
-}
-
-
-
-
-
-
 
 void MapViewTest::persistsAccessibilitySpeechRate()
 {

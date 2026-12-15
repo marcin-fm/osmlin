@@ -856,6 +856,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/QuickActionOverlayTests.cpp
         tests/mapview/settings/MapActionTests.cpp
         tests/mapview/settings/MapActionTest.h
+        tests/mapview/desktop/DesktopDrawer.h
         tests/mapview/desktop/ScreenWakeTests.cpp
         tests/mapview/backup/ProfileArchiveTests.cpp
         tests/mapview/transport/PublicTransportTests.cpp
