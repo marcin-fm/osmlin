@@ -281,6 +281,7 @@ set(osmlin_qml_files
     qml/map/CompactMapActions.qml
     qml/map/CompactMapTopActions.qml
     qml/map/ConfigureMapPage.qml
+    qml/map/CoordinateGridDialog.qml
     qml/map/MapAppearanceQuickActions.qml
     qml/map/MapQuickActionChooser.qml
     qml/map/MapQuickActionsOverlay.qml
