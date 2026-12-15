@@ -1,4 +1,6 @@
 #include "MapActionTest.h"
+#include "mapview/CheckedTouch.h"
+#include "routing/RoutePlanner.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
@@ -283,6 +285,56 @@ void MapActionTest::disabledRasterLayerQuickActions()
             QCOMPARE(map->onlineRasterSource(MapView::UnderlayRaster), QStringLiteral("Survey"));
         }
     }
+}
+
+void MapActionTest::firstIntermediateActionCreatesMissingDestination()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction(QStringLiteral("navAddFirstIntermediate")));
+    profiles.setNavigationQuickActionManual(QStringLiteral("nav.intermediate.add"), false);
+    QVERIFY(!profiles.navigationQuickActionManual(QStringLiteral("nav.intermediate.add")));
+    QVERIFY(profiles.navigationQuickActionManual(QStringLiteral("navAddFirstIntermediate")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *planner = map->routePlanner();
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(!planner->hasDestination());
+    const QPointF originalCenter = map->center();
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
+    const auto action = [&] { return item("quickActionRun-navAddFirstIntermediate"); };
+    QTRY_VERIFY(action() && action()->isVisible() && action()->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, action()));
+    auto *confirm = item("navigationPointConfirm");
+    QTRY_VERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
+    QVERIFY(!planner->hasDestination());
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+
+    const QPointF target(0.03, 0.01);
+    map->showPlace(target);
+    QTRY_VERIFY((map->center() - target).manhattanLength() < 0.00001);
+    const QPointF confirmationCenter = map->center();
+    QVERIFY(confirmationCenter != originalCenter);
+    QVERIFY(CheckedTouch::tapControl(window, touch, confirm));
+
+    QTRY_VERIFY(planner->hasDestination());
+    QCOMPARE(planner->accessibilityDestination(), QGeoCoordinate(confirmationCenter.y(), confirmationCenter.x()));
+    QVERIFY(planner->stops().isEmpty());
 }
 
 void MapActionTest::mapLayerQuickActionsWithTouch()

@@ -12,4 +12,5 @@ private slots:
     void quickActionOptionsWithTouch();
     void quickActionDeviceAndSimulationSettingsWithTouch();
     void disabledRasterLayerQuickActions();
+    void firstIntermediateActionCreatesMissingDestination();
 };
