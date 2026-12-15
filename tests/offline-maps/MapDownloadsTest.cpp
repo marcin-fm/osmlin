@@ -612,12 +612,12 @@ void MapDownloadsTest::managesLocalMapsInBatch()
     const auto item = [](const QString &name, bool backedUp) {
         return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("backedUp"), backedUp}};
     };
-    const QVariantList maps{item(QStringLiteral("One.obf"), false),
-                            item(QStringLiteral("Two.obf"), false),
-                            item(QStringLiteral("Three.obf"), false),
-                            item(QStringLiteral("../Escape.obf"), false)};
-    auto result = downloads.changeLocalMaps(maps, MapDownloads::Backup);
-    QCOMPARE(result.value(QStringLiteral("succeeded")).toList().size(), 2);
+    const auto one = item(QStringLiteral("One.obf"), false);
+    const auto three = item(QStringLiteral("Three.obf"), false);
+    const auto archived = item(QStringLiteral("One.obf"), true);
+    auto result = downloads.changeLocalMaps({one, item(QStringLiteral("Two.obf"), false),
+                                             three, item(QStringLiteral("../Escape.obf"), false)}, MapDownloads::Backup);
+    QCOMPARE(result.value(QStringLiteral("succeeded")).toList(), QVariantList({one, three}));
     QCOMPARE(resets.size(), 1);
     QCOMPARE(removed.size(), 2);
     const auto failures = result.value(QStringLiteral("failures")).toList();
@@ -626,10 +626,10 @@ void MapDownloadsTest::managesLocalMapsInBatch()
     QVERIFY(!failures.first().toMap().value(QStringLiteral("error")).toString().isEmpty());
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/One.obf"))));
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Two.obf"))));
-    result = downloads.changeLocalMaps({item(QStringLiteral("One.obf"), true)}, MapDownloads::Restore);
-    QCOMPARE(result.value(QStringLiteral("succeeded")).toList().size(), 1);
-    result = downloads.changeLocalMaps({item(QStringLiteral("One.obf"), false)}, MapDownloads::Delete);
-    QCOMPARE(result.value(QStringLiteral("succeeded")).toList().size(), 1);
+    result = downloads.changeLocalMaps({archived}, MapDownloads::Restore);
+    QCOMPARE(result.value(QStringLiteral("succeeded")).toList(), QVariantList{archived});
+    result = downloads.changeLocalMaps({one}, MapDownloads::Delete);
+    QCOMPARE(result.value(QStringLiteral("succeeded")).toList(), QVariantList{one});
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("One.obf"))));
 }
 
