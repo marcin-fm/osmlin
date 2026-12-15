@@ -446,10 +446,7 @@ void PluginTest::togglesPluginStylesWithTouch()
     auto *scroll = page->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
     window->grabWindow();
-    const qreal bottom = scroll->property("originY").toReal()
-        + scroll->property("contentHeight").toReal() + scroll->property("bottomMargin").toReal()
-        - scroll->height();
-    QVERIFY(scroll->setProperty("contentY", bottom));
+    QVERIFY(scrollToBottom(scroll));
     QTRY_VERIFY(!scroll->property("moving").toBool());
     const auto buttonIsInViewport = [&] {
         const auto *button = item(enableButton);
