@@ -79,6 +79,7 @@ set(osmlin_shared_sources
     src/map/MapRenderAttributes.h
     src/map/MapStyles.cpp
     src/map/MapStyles.h
+    src/map/raster/MapViewRaster.cpp
     src/map/raster/RasterSourceSelection.cpp
     src/map/raster/RasterSourceSelection.h
     src/map/raster/RasterLayerRenderer.cpp
