@@ -2994,130 +2994,38 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        Rectangle {
-            objectName: "mapZoomPanel"
+        MapZoomPanel {
+            id: mapZoomPanel
             anchors.right: parent.right
             anchors.rightMargin: Kirigami.Units.largeSpacing
             y: Math.max(Kirigami.Units.largeSpacing,
                         (placePanel.visible ? placePanel.y : routePanel.visible ? routePanel.y : parent.height)
                         - height - Kirigami.Units.largeSpacing)
-            width: zoomControls.implicitWidth
-            height: zoomControls.implicitHeight
-            color: "transparent"
-            radius: Kirigami.Units.cornerRadius
-            visible: map.mapAvailable
+            mapView: map
+            profiles: root.profiles
+            location: root.location
+            compact: page.compactMapChrome
+            compassParent: page
+            compassAvailable: root.pageStack.layers.depth === 1 && !placePanel.detailsExpanded
+            placeVisible: placePanel.visible
+            navigationInfoEnabled: root.navigationInfo?.enabled ?? false
+            orientationModes: root.orientationModes
+            onOrientationHintRequested: root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
+            onAccessibleLocationRequested: accessibleLocationDialog.open()
+            quickActions: mapQuickActions
 
-            ColumnLayout {
-                id: zoomControls
-
-                spacing: 0
-                QQC.Label {
-                    objectName: "linkedSpeedLimit"
-                    visible: text.length > 0 && !placePanel.visible
-                        && (!root.profiles || root.profiles.widgets.some(widget =>
-                                widget.id === "speedLimit" && widget.enabled))
-                    Layout.alignment: Qt.AlignHCenter
-                    padding: Kirigami.Units.smallSpacing
-                    text: map.linkedSpeedLimit
-                    Accessible.name: qsTr("Speed limit: %1").arg(text)
-                }
-                MapQuickActionsOverlay {
-                    profiles: root.profiles
-                    pluginPackages: root.pluginPackages
-                    overlayParent: root.contentItem
-                    mapWidth: map.width
-                    actionName: root.quickActionRunName
-                    actionEnabled: root.quickActionEnabled
-                    onActionSelected: (type, confirmStop, manualLocation, simulation) =>
-                        root.runQuickAction(type, confirmStop, manualLocation, simulation)
-                }
-                QQC.ToolButton {
-                    objectName: "clearTransitLine"
-                    visible: map.transitLineVisible
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                    text: "×"
-                    Accessible.name: qsTr("Dismiss transport line")
-                    onClicked: map.clearTransitLine()
-                }
-                MapCompass {
-                    id: compass
-                    parent: page.compactMapChrome ? page : zoomControls
-                    x: page.compactMapChrome
-                        ? (Qt.application.layoutDirection === Qt.RightToLeft
-                            ? page.width - width - Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing)
-                        : 0
-                    y: page.compactMapChrome ? Kirigami.Units.largeSpacing + 56 : 0
-                    z: page.compactMapChrome ? 40 : 0
-                    width: page.compactMapChrome ? 48 : implicitWidth
-                    height: page.compactMapChrome ? 48 : implicitHeight
-                    visible: !page.compactMapChrome
-                             || (root.pageStack.layers.depth === 1 && !placePanel.detailsExpanded)
-                    compact: page.compactMapChrome
-                    nightColors: map.nightColors
-                    azimuth: map.azimuth
-                    orientation: map.orientation
-                    orientationModes: root.orientationModes
-                    iconSource: Qt.resolvedUrl("compass-"
-                        + (root.orientationModes.find(option => option.mode === map.orientation)?.icon ?? "manual")
-                        + (map.nightColors ? "-night.svg" : "-day.svg"))
-                    onSingleTapped: {
-                        if (map.orientation === MapView.NorthUp)
-                            root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
-                        else
-                            map.resetRotation()
-                    }
-                    onDoubleTapped: map.cycleOrientation()
-                    onOrientationSelected: mode => map.orientation = mode
-                }
-                RowLayout {
-                    spacing: 16
-                    ColumnLayout {
-                        visible: !placePanel.visible || (root.navigationInfo?.enabled ?? false)
-                        spacing: 16
-                        MapHudButton {
-                            nightColors: map.nightColors
-                            objectName: "mapTilt"
-                            visible: !placePanel.visible
-                            text: map.elevation === 90 ? "3D" : "2D"
-                            Accessible.name: map.elevation === 90 ? qsTr("Switch to 3D map") : qsTr("Switch to 2D map")
-                            onClicked: map.toggleTilt()
-                        }
-                        MapHudButton {
-                            nightColors: map.nightColors
-                            objectName: "myLocation"
-                            visible: root.location !== null
-                            opaqueSurface: true
-                            locationGlyph: true
-                            text: "⊙"
-                            Accessible.name: qsTr("My location")
-                            checked: root.location !== null && root.location.following
-                            onClicked: {
-                                if (root.navigationInfo?.enabled)
-                                    accessibleLocationDialog.open()
-                                else
-                                    root.location.recenter()
-                            }
-                        }
-                    }
-                    ColumnLayout {
-                        spacing: 16
-                        MapHudButton {
-                            nightColors: map.nightColors
-                            objectName: "mapZoomIn"
-                            zoomStep: 1
-                            Accessible.name: qsTr("Zoom in")
-                            onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), 1)
-                        }
-                        MapHudButton {
-                            nightColors: map.nightColors
-                            objectName: "mapZoomOut"
-                            zoomStep: -1
-                            Accessible.name: qsTr("Zoom out")
-                            onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), -1)
-                        }
-                    }
-                }
+            MapQuickActionsOverlay {
+                id: mapQuickActions
+                parent: mapZoomPanel.quickActionsSlot
+                anchors.fill: parent
+                profiles: root.profiles
+                pluginPackages: root.pluginPackages
+                overlayParent: root.contentItem
+                mapWidth: map.width
+                actionName: root.quickActionRunName
+                actionEnabled: root.quickActionEnabled
+                onActionSelected: (type, confirmStop, manualLocation, simulation) =>
+                    root.runQuickAction(type, confirmStop, manualLocation, simulation)
             }
         }
 
@@ -3216,8 +3124,8 @@ Kirigami.ApplicationWindow {
             placement: "left"
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.topMargin: page.compactMapChrome && compass.visible
-                ? compass.y + compass.height + Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing
+            anchors.topMargin: page.compactMapChrome && mapZoomPanel.compassVisible
+                ? mapZoomPanel.compassBottom + Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing
             anchors.margins: Kirigami.Units.largeSpacing
         }
         PlacedDeviceWidgets {

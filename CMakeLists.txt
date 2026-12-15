@@ -281,6 +281,7 @@ set(osmlin_qml_files
     qml/map/ContrastSwitchDelegate.qml
     qml/map/MapCompass.qml
     qml/map/MapHudButton.qml
+    qml/map/MapZoomPanel.qml
     qml/map/MapLanguageDialog.qml
     qml/map/MapRenderAttributesDialog.qml
     qml/map/PlacePanel.qml
