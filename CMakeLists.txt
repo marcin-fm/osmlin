@@ -747,6 +747,16 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Positioning Qt6::Qml Qt6::Test)
     add_test(NAME map-location-device-contract COMMAND osmlin-map-location-device-contract-test)
     set_tests_properties(map-location-device-contract PROPERTIES LABELS "qt-test;feature:location")
+    add_executable(osmlin-osm-notes-model-test
+        tests/editing/OsmNotesModelTests.cpp
+        tests/editing/NotesServer.h
+        src/editing/OsmAccount.cpp src/editing/OsmAccount.h
+        src/editing/OsmNotes.cpp src/editing/OsmNotes.h)
+    target_include_directories(osmlin-osm-notes-model-test PRIVATE src tests)
+    target_link_libraries(osmlin-osm-notes-model-test PRIVATE
+        Qt6::Core Qt6::Network Qt6::Positioning Qt6::Qml Qt6::Test)
+    add_test(NAME osm-notes-model COMMAND osmlin-osm-notes-model-test)
+    set_tests_properties(osm-notes-model PROPERTIES LABELS "qt-test;feature:editing")
     add_executable(osmlin-route-alarm-test tests/routing/RouteAlarmTest.cpp src/routing/RouteAlarm.cpp)
     target_include_directories(osmlin-route-alarm-test PRIVATE src)
     target_link_libraries(osmlin-route-alarm-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
@@ -1146,6 +1156,8 @@ if(TARGET Qt6::NetworkAuth)
     target_link_libraries(osmlin PRIVATE Qt6::NetworkAuth)
     target_compile_definitions(osmlin PRIVATE OSMLIN_OSM_OAUTH)
     if(BUILD_TESTING)
+        target_link_libraries(osmlin-osm-notes-model-test PRIVATE Qt6::NetworkAuth)
+        target_compile_definitions(osmlin-osm-notes-model-test PRIVATE OSMLIN_OSM_OAUTH)
         target_link_libraries(osmlin-map-test PRIVATE Qt6::NetworkAuth)
         target_compile_definitions(osmlin-map-test PRIVATE OSMLIN_OSM_OAUTH)
         target_link_libraries(osmlin-coordinate-search-test PRIVATE Qt6::NetworkAuth)
