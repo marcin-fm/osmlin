@@ -28,6 +28,7 @@ private slots:
     void parsesSpecializedMaps();
     void resourceDownloadQuery_data();
     void resourceDownloadQuery();
+    void parsesFontCatalogEntries();
     void fileType_data();
     void fileType();
     void selectsLiveSeries();
@@ -176,6 +177,23 @@ void MapCatalogReaderTest::resourceDownloadQuery()
     QCOMPARE(entry.fileName, fileName);
     QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
                  .queryItemValue(queryKey),
+             QStringLiteral("yes"));
+}
+
+void MapCatalogReaderTest::parsesFontCatalogEntries()
+{
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
+        "<osmand_regions><region type=\"fonts\" name=\"font.otf.zip\" timestamp=\"1700000000000\"/>"
+        "<region type=\"fonts\" name=\"font.variant.otf.zip\"/>"
+        "<region type=\"fonts\" name=\"../bad.otf.zip\"/></osmand_regions>", true));
+    QVERIFY(index.error.isEmpty());
+    QCOMPARE(index.entries.size(), 2);
+    QCOMPARE(index.entries.first().fileName, QStringLiteral("font.otf"));
+    QCOMPARE(index.entries.last().fileName, QStringLiteral("font.variant.otf"));
+    const auto &entry = index.entries.first();
+    QCOMPARE(entry.type, MapCatalog::Type::Font);
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
+                 .queryItemValue(QStringLiteral("fonts")),
              QStringLiteral("yes"));
 }
 

@@ -378,20 +378,14 @@ void MapDownloadsTest::managesFont()
     const auto bytes = source.readAll();
     const auto archive = directory.filePath(QStringLiteral("font.otf.zip"));
     QVERIFY(writeFile(archive, archiveBytes("font.otf", bytes, false)));
-    const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
-        "<osmand_regions><region type=\"fonts\" name=\"font.otf.zip\" timestamp=\"1700000000000\"/>"
-        "<region type=\"fonts\" name=\"font.variant.otf.zip\"/>"
-        "<region type=\"fonts\" name=\"../bad.otf.zip\"/></osmand_regions>", true));
+    const auto feedBytes = archiveBytes("index.xml",
+        "<osmand_regions><region type=\"fonts\" name=\"font.otf.zip\" timestamp=\"1700000000000\"/></osmand_regions>", true);
+    const auto index = MapCatalog::readIndex(feedBytes);
     QVERIFY(index.error.isEmpty());
-    QCOMPARE(index.entries.size(), 2);
-    QCOMPARE(index.entries.last().fileName, QStringLiteral("font.variant.otf"));
+    QCOMPARE(index.entries.size(), 1);
     const auto entry = index.entries.first();
-    QCOMPARE(entry.type, MapCatalog::Type::Font);
-    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
-                 .queryItemValue(QStringLiteral("fonts")), QStringLiteral("yes"));
     const auto feed = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeFile(feed, archiveBytes("index.xml",
-        "<osmand_regions><region type=\"fonts\" name=\"font.otf.zip\" timestamp=\"1700000000000\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(feed, feedBytes));
     MapDownloads browser(directory.path(), QUrl::fromLocalFile(feed), QUrl::fromLocalFile(archive));
     browser.refresh();
     QTRY_VERIFY(browser.activity().isEmpty());
