@@ -287,14 +287,15 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
     output.close();
     if (entry.incremental && liveTimestamp(stagedPath) != entry.timestamp)
         return tr("The archive does not contain the expected OsmAnd live update.");
-    if (entry.type == Type::StarMap) {
+    if (entry.type == Type::StarMap || raster) {
         const auto connection = QUuid::createUuid().toString();
         bool valid = false;
         {
             auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
             db.setDatabaseName(stagedPath);
             db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-            if (db.open()) {
+            const bool opened = db.open();
+            if (opened && entry.type == Type::StarMap) {
                 QSqlQuery query(db);
                 valid = query.exec(QStringLiteral(
                     "SELECT name FROM Objects WHERE type NOT IN ('constellations', 'solar_system') "
@@ -304,19 +305,7 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
                     "AND typeof(name) = 'text' AND length(name) BETWEEN 1 AND 160 "
                     "AND length(trim(name)) > 0 LIMIT 1"))
                     && query.next();
-            }
-        }
-        QSqlDatabase::removeDatabase(connection);
-        if (!valid)
-            return tr("The archive does not contain a readable star catalog.");
-    } else if (raster) {
-        const auto connection = QUuid::createUuid().toString();
-        bool valid = false;
-        {
-            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
-            db.setDatabaseName(stagedPath);
-            db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-            if (db.open()) {
+            } else if (opened) {
                 bool bigPlanet = true;
                 int minZoom = 0, maxZoom = 17;
                 QSqlQuery info(db);
@@ -357,7 +346,9 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         }
         QSqlDatabase::removeDatabase(connection);
         if (!valid)
-            return tr("The download does not contain a readable raster map.");
+            return entry.type == Type::StarMap
+                ? tr("The archive does not contain a readable star catalog.")
+                : tr("The download does not contain a readable raster map.");
     } else if (entry.type == Type::Weather) {
         const auto connection = QUuid::createUuid().toString();
         bool valid = false;
