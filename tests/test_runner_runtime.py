@@ -340,6 +340,64 @@ else:
             with self.assertRaisesRegex(ValueError, "GUI ownership differs"):
                 runner.discover([suite], os.environ.copy())
 
+    def test_feature_discovery_limits_suites_but_validates_all_map_owners(self):
+        sources = self.build / "tests" / "mapview"
+        for feature, function in (("first", "example"), ("second", "other")):
+            directory = sources / feature
+            directory.mkdir(parents=True)
+            (directory / "FeatureTests.cpp").write_text(f"void MapViewTest::{function}() {{}}\n")
+        suites = [
+            runner.Suite("map-view", ["map"], {"qt-test"}),
+            runner.Suite("matching", ["matching"], {"qt-test", "feature:first"}),
+            runner.Suite("plain", ["plain"], {"feature:first"}),
+            runner.Suite("unrelated", ["unrelated"], {"qt-test", "feature:second"}),
+            runner.Suite("unlabeled", ["unlabeled"], {"qt-test"}),
+        ]
+        inventories = {"map": "MapTest example\nMapTest other\n",
+                       "matching": "FeatureTest matched\n",
+                       "unrelated": "FeatureTest unrelated\n",
+                       "unlabeled": "FeatureTest unlabeled\n"}
+        invoked = []
+
+        def inventory(command, **kwargs):
+            invoked.append(command[0])
+            return SimpleNamespace(stdout=inventories[command[0]])
+
+        def selection(feature):
+            argv = ["test", "--build-dir", str(self.build), "feature", feature]
+            with patch.object(sys, "argv", argv), \
+                 patch.object(runner, "ROOT", self.build), \
+                 patch.object(runner, "registered_suites", return_value=suites), \
+                 patch.object(runner.subprocess, "run", side_effect=inventory), \
+                 patch.object(runner, "preflight", side_effect=RuntimeError("selected")) as preflight:
+                try:
+                    runner.main()
+                except RuntimeError as error:
+                    self.assertEqual(str(error), "selected")
+                    return preflight.call_args.args[0]
+
+        selected = selection("first")
+        self.assertEqual(invoked, ["map", "matching"])
+        self.assertEqual([(case.suite.name, case.selector) for case in selected],
+                         [("map-view", "example"), ("matching", "matched"), ("plain", "plain")])
+
+        invoked.clear()
+        selected = selection("")
+        self.assertEqual(invoked, ["map", "unlabeled"])
+        self.assertEqual([(case.suite.name, case.selector) for case in selected],
+                         [("unlabeled", "unlabeled")])
+
+        invoked.clear()
+        with self.assertRaisesRegex(ValueError, "no tests match 'unknown'"):
+            selection("unknown")
+        self.assertEqual(invoked, ["map"])
+
+        (sources / "second" / "FeatureTests.cpp").write_text("")
+        invoked.clear()
+        with self.assertRaisesRegex(ValueError, "GUI ownership differs"):
+            selection("first")
+        self.assertEqual(invoked, ["map"])
+
 
 if __name__ == "__main__":
     unittest.main()

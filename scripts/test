@@ -412,6 +412,11 @@ def main():
             raise ValueError(f"expected exactly one registered suite named {args.value!r}")
         if "qt-test" not in suites[0].labels:
             raise ValueError(f"{args.value} is not a QtTest suite")
+    elif args.mode == "feature":
+        suites = [suite for suite in suites
+                  if suite.name == "map-view"
+                  or f"feature:{args.value}" in suite.labels
+                  or (not args.value and not any(label.startswith("feature:") for label in suite.labels))]
     parent = args.artifacts or build / "test-artifacts"
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="discovery-", dir=parent) as discovery:
