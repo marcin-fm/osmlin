@@ -568,26 +568,30 @@ void MapViewTest::searchRankingStrictOrder()
     const Result two{QStringLiteral("#2"), {}, {}, 100, true};
     const Result ten{QStringLiteral("#10"), {}, {}, 100, true};
     const Result closer{QStringLiteral("#10"), {}, {}, 99, true};
-    Result moreWords{QStringLiteral("#10"), {}, {}, 100, true};
+    Result moreWords = ten;
     moreWords.matchedWords = 1;
+    Result address = ten;
+    address.addressMatch = 1;
+    Result nonPrefixAddress = address;
+    nonPrefixAddress.prefix = false;
+    Result nearNonPrefix = closer;
+    nearNonPrefix.prefix = false;
     const Result alphabetic{QStringLiteral("A2"), {}, {}, 100, true};
     const Result overflow{QStringLiteral("#2147483648"), {}, {}, 100, true};
     const Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
     const Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
-    const struct { const char *name; const Result &left; const Result &right; bool expected; } cases[] = {
-        {"numeric title", two, ten, true},
-        {"numeric title reversed", ten, two, false},
-        {"closer distance", closer, two, true},
-        {"more matched words", moreWords, two, true},
-        {"alphabetic title", alphabetic, ten, true},
-        {"overflow title", overflow, ten, true},
-        {"known before unknown", ten, unknown, true},
-        {"unknown after known", unknown, ten, false},
-        {"unknown title ordering", unknown, otherUnknown, true},
-        {"unknown irreflexive", unknown, unknown, false},
-    };
-    for (const auto &test : cases)
-        QVERIFY2(test.left.comesBefore(test.right) == test.expected, test.name);
+    QVERIFY(two.comesBefore(ten));
+    QVERIFY(!ten.comesBefore(two));
+    QVERIFY(closer.comesBefore(two));
+    QVERIFY(moreWords.comesBefore(two));
+    QVERIFY(moreWords.comesBefore(address));
+    QVERIFY(nonPrefixAddress.comesBefore(ten));
+    QVERIFY(ten.comesBefore(nearNonPrefix));
+    QVERIFY(alphabetic.comesBefore(ten));
+    QVERIFY(overflow.comesBefore(ten));
+    QVERIFY(ten.comesBefore(unknown));
+    QVERIFY(!unknown.comesBefore(ten));
+    QVERIFY(unknown.comesBefore(otherUnknown));
 
     QList<MapSearch::Result> ranked;
     for (const auto &candidate : {otherUnknown, ten, unknown, overflow}) {
@@ -599,15 +603,10 @@ void MapViewTest::searchRankingStrictOrder()
     QCOMPARE(ranked.at(1).title, ten.title);
     QCOMPARE(ranked.at(2).title, unknown.title);
     QCOMPARE(ranked.at(3).title, otherUnknown.title);
-    for (const auto &a : ranked) {
-        QVERIFY(!a.comesBefore(a));
-        for (const auto &b : ranked) {
-            QVERIFY(!(a.comesBefore(b) && b.comesBefore(a)));
-            for (const auto &c : ranked)
-                if (a.comesBefore(b) && b.comesBefore(c))
-                    QVERIFY(a.comesBefore(c));
-        }
-    }
+    // Every pair must agree with the strict order above, including the NaN distances.
+    for (qsizetype i = 0; i < ranked.size(); ++i)
+        for (qsizetype j = 0; j < ranked.size(); ++j)
+            QCOMPARE(ranked.at(i).comesBefore(ranked.at(j)), i < j);
 }
 
 void MapViewTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
