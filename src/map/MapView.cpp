@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "downloaded-regions/DownloadedRegionRenderer.h"
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryRenderer.h"
 #include "render-support/MapRenderPrimitives.h"
@@ -66,8 +67,6 @@
 #include <OsmAndCore/Map/TransportStopSymbolsProvider.h>
 #include <OsmAndCore/Map/VectorLineBuilder.h>
 #include <OsmAndCore/Map/VectorLinesCollection.h>
-#include <OsmAndCore/Map/PolygonBuilder.h>
-#include <OsmAndCore/Map/PolygonsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 #include <algorithm>
@@ -274,12 +273,8 @@ public:
         }
         m_panoramax.synchronize(view->m_panoramax.revision, view->m_panoramax.layer);
         m_mapillary.synchronize(view->m_mapillary.revision, view->m_mapillary.layer);
-        if (m_downloadedRegionsRevision != view->m_downloadedRegionsRevision) {
-            m_downloadedRegionsRevision = view->m_downloadedRegionsRevision;
-            m_downloadedRegionItems = view->m_showDownloadedRegions && view->m_mapDownloads
-                ? view->m_mapDownloads->downloadedRegions() : QList<MapDownloads::DownloadedRegion>();
-            m_downloadedRegionsPending = true;
-        }
+        m_downloadedRegions.synchronize(view->m_downloadedRegionsRevision,
+                                        view->m_showDownloadedRegions, view->m_mapDownloads);
         m_boundsMinimumZoom = std::numeric_limits<int>::max();
         if (view->m_osmNotes && view->m_osmNotes->nearbyEnabled())
             m_boundsMinimumZoom = OsmNotes::MinimumNearbyZoom;
@@ -400,8 +395,7 @@ public:
                 || (showAis && (m_aisCenter != m_center || m_aisZoom != m_renderer->getZoom()
                                 || m_aisAzimuth != m_renderer->getAzimuth())))
                 updateAisPins(showAis);
-            if (std::exchange(m_downloadedRegionsPending, false))
-                updateDownloadedRegions();
+            m_downloadedRegions.updateIfPending(*m_renderer);
             m_renderer->update();
             if (m_renderer->prepareFrame()) {
                 if (m_renderer->renderFrame() && m_renderedFrames)
@@ -592,38 +586,6 @@ private:
             addCenteredPin(m_mediaPins, id,
                 OsmAnd::Utilities::convertLatLonTo31(pinLocation(m_mediaItems.at(id))), -191000, icon, true);
         m_renderer->addSymbolsProvider(m_mediaPins, true);
-    }
-
-    void updateDownloadedRegions()
-    {
-        removeSymbolsProvider(*m_renderer, m_downloadedRegionPolygons);
-        if (m_downloadedRegionItems.isEmpty())
-            return;
-
-        m_downloadedRegionPolygons = std::make_shared<OsmAnd::PolygonsCollection>(
-            OsmAnd::ZoomLevel4, OsmAnd::ZoomLevel7);
-        int polygonId = 0;
-        for (const auto &region : std::as_const(m_downloadedRegionItems)) {
-            using Region = MapDownloads::DownloadedRegion;
-            const auto color = OsmAnd::FColorARGB(
-                region.state == Region::Installed ? 0x403aa652u
-                : region.state == Region::UpdateAvailable ? 0x40d99427u : 0x4071869bu);
-            for (const auto &boundary : region.boundaries) {
-                QVector<OsmAnd::PointI> points;
-                points.reserve(boundary.size());
-                for (const auto &point : boundary)
-                    points.append(OsmAnd::PointI(point.x(), point.y()));
-                if (points.size() < 3)
-                    continue;
-                OsmAnd::PolygonBuilder()
-                    .setPolygonId(polygonId++)
-                    .setBaseOrder(-10000)
-                    .setPoints(points)
-                    .setFillColor(color)
-                    .buildAndAddToCollection(m_downloadedRegionPolygons);
-            }
-        }
-        m_renderer->addSymbolsProvider(m_downloadedRegionPolygons, true);
     }
 
     void updateAisPins(bool visible)
@@ -1549,10 +1511,7 @@ private:
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_mediaPins;
     QList<MediaNotes::Pin> m_mediaItems;
     quint64 m_mediaNotesRevision = 0;
-    std::shared_ptr<OsmAnd::PolygonsCollection> m_downloadedRegionPolygons;
-    QList<MapDownloads::DownloadedRegion> m_downloadedRegionItems;
-    quint64 m_downloadedRegionsRevision = 0;
-    bool m_downloadedRegionsPending = false;
+    DownloadedRegionRenderer m_downloadedRegions;
     bool m_mediaPending = false;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_aisPins;
     QList<AisReceiver::MapTarget> m_aisItems, m_aisRendered;

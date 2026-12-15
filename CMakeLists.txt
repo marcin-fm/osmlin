@@ -85,6 +85,8 @@ set(osmlin_shared_sources
     src/map/raster/RasterSourceSelection.h
     src/map/raster/RasterLayerRenderer.cpp
     src/map/raster/RasterLayerRenderer.h
+    src/map/downloaded-regions/DownloadedRegionRenderer.cpp
+    src/map/downloaded-regions/DownloadedRegionRenderer.h
     src/map/raster/RasterLayers.h
     src/map/LocalRasterSource.cpp
     src/map/LocalRasterSource.h
