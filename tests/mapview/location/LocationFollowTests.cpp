@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "LocationTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocationRadius.h"
@@ -22,6 +23,7 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+using CheckedTouch::tapControl;
 
 void LocationTest::followsLocationWithTouch()
 {
@@ -251,13 +253,8 @@ void LocationTest::autoZoomsWhileFollowing()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QTRY_VERIFY(item("myLocation") && item("myLocation")->isVisible());
-    tap(item("myLocation"));
+    QVERIFY(tapControl(window, touch, item("myLocation")));
     QTRY_VERIFY(location.following());
     source->report(first, 1, 5, 90, 0);
     QTRY_COMPARE(map->zoom(), 15);
@@ -282,20 +279,24 @@ void LocationTest::autoZoomsWhileFollowing()
     planner->choosePoint({24.169659, 56.923128});
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tap(item("routeOptions"));
+    QVERIFY(tapControl(window, touch, item("routeOptions")));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("autoZoomScale") && item("autoZoomScale")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("temporaryLimitationsOption") && item("temporaryLimitationsOption")->isVisible());
     QVERIFY(item("temporaryLimitationsOption")->property("checked").toBool());
-    tap(item("temporaryLimitationsOption"));
+    QVERIFY(tapControl(window, touch, item("temporaryLimitationsOption")));
     QTRY_VERIFY(!planner->considerTemporaryLimitations());
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     saveScreenshot(window, QStringLiteral("phone-route-conditional-limits.png"));
     auto *mobileMethod = item("routeCalculationMethodMobile");
     QVERIFY(mobileMethod);
     if (mobileMethod->isVisible()) {
-        tap(mobileMethod);
+        QVERIFY(tapControl(window, touch, mobileMethod));
         auto *methodSheet = window->findChild<QObject *>(QStringLiteral("routeCalculationMethodSheet"));
         QVERIFY(methodSheet);
         QTRY_VERIFY(methodSheet->property("opened").toBool());
@@ -312,24 +313,24 @@ void LocationTest::autoZoomsWhileFollowing()
         QVERIFY(sceneItem(methods, QStringLiteral("routeCalculationSheetDescription-1"))
                     ->property("text").toString().contains(QStringLiteral("different dates")));
         saveScreenshot(window, QStringLiteral("phone-route-method-sheet.png"));
-        tap(standard);
+        QVERIFY(tapControl(window, touch, standard));
         QTRY_VERIFY(!methodSheet->property("opened").toBool());
         QTRY_COMPARE(planner->calculationMethod(), RoutePlanner::StandardOnly);
-        tap(mobileMethod);
+        QVERIFY(tapControl(window, touch, mobileMethod));
         QTRY_VERIFY(methodSheet->property("opened").toBool());
         standard = sceneItem(methods, QStringLiteral("routeCalculationSheetChoice-1"));
         QVERIFY(standard && standard->property("checked").toBool());
-        tap(standard);
+        QVERIFY(tapControl(window, touch, standard));
         QTRY_VERIFY(!methodSheet->property("opened").toBool());
     } else {
         QTRY_VERIFY(item("routeCalculationMethod") && item("routeCalculationMethod")->isVisible());
-        tap(item("routeCalculationMethod"));
+        QVERIFY(tapControl(window, touch, item("routeCalculationMethod")));
         auto *methodPopup = qvariant_cast<QObject *>(item("routeCalculationMethod")->property("popup"));
         QVERIFY(methodPopup);
         QTRY_VERIFY(methodPopup->property("opened").toBool());
         auto *methods = qvariant_cast<QQuickItem *>(methodPopup->property("contentItem"));
         QTRY_VERIFY(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
-        tap(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
+        QVERIFY(tapControl(window, touch, sceneItem(methods, QStringLiteral("routeCalculationMethod-1"))));
     }
     QTRY_COMPARE(planner->calculationMethod(), RoutePlanner::StandardOnly);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
@@ -345,91 +346,91 @@ void LocationTest::autoZoomsWhileFollowing()
     };
     auto *zoomChoice = item("autoZoomScale");
     QVERIFY(centerInOptions(zoomChoice));
-    tap(zoomChoice);
+    QVERIFY(tapControl(window, touch, zoomChoice));
     auto *popup = qvariant_cast<QObject *>(item("autoZoomScale")->property("popup"));
     QVERIFY(popup);
     QTRY_VERIFY(popup->property("opened").toBool());
     auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
     QTRY_VERIFY(sceneItem(choices, QStringLiteral("autoZoomScale-1")));
-    tap(sceneItem(choices, QStringLiteral("autoZoomScale-1")));
+    QVERIFY(tapControl(window, touch, sceneItem(choices, QStringLiteral("autoZoomScale-1"))));
     QTRY_COMPARE(planner->autoZoomScale(), RoutePlanner::ZoomClose);
     saveScreenshot(window, QStringLiteral("phone-auto-zoom-settings.png"));
     planner->setAvailableVoiceEngines({QStringLiteral("test-engine")});
     auto *voice = item("voiceProvider");
     QVERIFY(centerInOptions(voice));
-    tap(voice);
+    QVERIFY(tapControl(window, touch, voice));
     auto *voicePopup = qvariant_cast<QObject *>(voice->property("popup"));
     QVERIFY(voicePopup);
     QTRY_VERIFY(voicePopup->property("opened").toBool());
     auto *voiceChoices = qvariant_cast<QQuickItem *>(voicePopup->property("contentItem"));
     QTRY_VERIFY(sceneItem(voiceChoices, QStringLiteral("voiceProvider-1")));
-    tap(sceneItem(voiceChoices, QStringLiteral("voiceProvider-1")));
+    QVERIFY(tapControl(window, touch, sceneItem(voiceChoices, QStringLiteral("voiceProvider-1"))));
     QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("disabled"));
     QVERIFY(!planner->voiceMuted());
     saveScreenshot(window, QStringLiteral("phone-voice-provider.png"));
-    tap(voice);
+    QVERIFY(tapControl(window, touch, voice));
     QTRY_VERIFY(voicePopup->property("opened").toBool());
     QTRY_VERIFY(sceneItem(voiceChoices, QStringLiteral("voiceProvider-2")));
-    tap(sceneItem(voiceChoices, QStringLiteral("voiceProvider-2")));
+    QVERIFY(tapControl(window, touch, sceneItem(voiceChoices, QStringLiteral("voiceProvider-2"))));
     QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("test-engine"));
     auto *streets = item("speakStreetNamesOption");
     QVERIFY(centerInOptions(streets));
     QVERIFY(streets->property("checked").toBool());
-    tap(streets);
+    QVERIFY(tapControl(window, touch, streets));
     QTRY_VERIFY(!planner->speakStreetNames());
     saveScreenshot(window, QStringLiteral("phone-speak-street-names.png"));
     auto *follow = item("autoFollowDelay");
     QVERIFY(centerInOptions(follow));
-    tap(follow);
+    QVERIFY(tapControl(window, touch, follow));
     auto *followPopup = qvariant_cast<QObject *>(follow->property("popup"));
     QVERIFY(followPopup);
     QTRY_VERIFY(followPopup->property("opened").toBool());
     auto *followChoices = qvariant_cast<QQuickItem *>(followPopup->property("contentItem"));
     QTRY_VERIFY(sceneItem(followChoices, QStringLiteral("autoFollowDelay-1")));
-    tap(sceneItem(followChoices, QStringLiteral("autoFollowDelay-1")));
+    QVERIFY(tapControl(window, touch, sceneItem(followChoices, QStringLiteral("autoFollowDelay-1"))));
     QTRY_COMPARE(planner->autoFollowDelay(), 5);
     saveScreenshot(window, QStringLiteral("phone-auto-follow-settings.png"));
     auto *snap = item("snapToRoadOption");
     QVERIFY(centerInOptions(snap));
     QVERIFY(planner->snapToRoad());
-    tap(snap);
+    QVERIFY(tapControl(window, touch, snap));
     QTRY_VERIFY(!planner->snapToRoad());
     saveScreenshot(window, QStringLiteral("phone-snap-to-road.png"));
     auto *arrival = item("arrivalDistance");
     QVERIFY(centerInOptions(arrival));
-    tap(arrival);
+    QVERIFY(tapControl(window, touch, arrival));
     auto *arrivalPopup = qvariant_cast<QObject *>(arrival->property("popup"));
     QVERIFY(arrivalPopup);
     QTRY_VERIFY(arrivalPopup->property("opened").toBool());
     auto *arrivalChoices = qvariant_cast<QQuickItem *>(arrivalPopup->property("contentItem"));
     QTRY_VERIFY(sceneItem(arrivalChoices, QStringLiteral("arrivalDistance-2")));
-    tap(sceneItem(arrivalChoices, QStringLiteral("arrivalDistance-2")));
+    QVERIFY(tapControl(window, touch, sceneItem(arrivalChoices, QStringLiteral("arrivalDistance-2"))));
     QTRY_COMPARE(planner->arrivalDistance(), RoutePlanner::ArrivalLate);
     saveScreenshot(window, QStringLiteral("phone-arrival-distance-settings.png"));
     auto *recalc = item("offRouteRecalculation");
     QVERIFY(centerInOptions(recalc));
     QTRY_VERIFY(recalc->isVisible());
-    tap(recalc);
+    QVERIFY(tapControl(window, touch, recalc));
     QTRY_VERIFY(!planner->offRouteRecalculation());
     auto *reverse = item("wrongDirectionRecalculation");
     QVERIFY(centerInOptions(reverse));
     QTRY_VERIFY(reverse->isVisible());
-    tap(reverse);
+    QVERIFY(tapControl(window, touch, reverse));
     QTRY_VERIFY(!planner->wrongDirectionRecalculation());
-    tap(reverse);
+    QVERIFY(tapControl(window, touch, reverse));
     QTRY_VERIFY(planner->wrongDirectionRecalculation());
     QVERIFY(centerInOptions(recalc));
-    tap(recalc);
+    QVERIFY(tapControl(window, touch, recalc));
     QTRY_VERIFY(planner->offRouteRecalculation());
     auto *distance = item("routeRecalculationDistance");
     QVERIFY(distance);
-    tap(distance);
+    QVERIFY(tapControl(window, touch, distance));
     auto *distancePopup = qvariant_cast<QObject *>(distance->property("popup"));
     QVERIFY(distancePopup);
     QTRY_VERIFY(distancePopup->property("opened").toBool());
     auto *distanceChoices = qvariant_cast<QQuickItem *>(distancePopup->property("contentItem"));
     QTRY_VERIFY(sceneItem(distanceChoices, QStringLiteral("routeRecalculationDistance-4")));
-    tap(sceneItem(distanceChoices, QStringLiteral("routeRecalculationDistance-4")));
+    QVERIFY(tapControl(window, touch, sceneItem(distanceChoices, QStringLiteral("routeRecalculationDistance-4"))));
     QTRY_COMPARE(planner->routeRecalculationDistance(), 50.0);
     saveScreenshot(window, QStringLiteral("phone-route-recalculation.png"));
     settings.setValue(QStringLiteral("navigation/autoZoom/bicycle"), QStringLiteral("invalid"));
