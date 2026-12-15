@@ -3184,9 +3184,7 @@ Kirigami.ApplicationWindow {
                     orientation: map.orientation
                     orientationModes: root.orientationModes
                     iconSource: Qt.resolvedUrl("compass-"
-                        + (map.orientation === MapView.NorthUp ? "north"
-                           : map.orientation === MapView.MovementDirection ? "bearing"
-                           : map.orientation === MapView.CompassDirection ? "direction" : "manual")
+                        + (root.orientationModes.find(option => option.mode === map.orientation)?.icon ?? "manual")
                         + (map.nightColors ? "-night.svg" : "-day.svg"))
                     onSingleTapped: {
                         if (map.orientation === MapView.NorthUp)
