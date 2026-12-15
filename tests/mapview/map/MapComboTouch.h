@@ -15,7 +15,7 @@ inline auto makeTap(QQuickWindow *window, QPointingDevice *touch, bool wait = tr
         if (wait) {
             if (!QTest::qWaitFor([&] {
                     item = MapViewTestSupport::sceneItem(window->contentItem(), name);
-                    return item && item->isVisible();
+                    return item && item->isVisible() && item->isEnabled();
                 }))
                 return false;
         } else {

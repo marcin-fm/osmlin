@@ -3,6 +3,7 @@
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
 #include "MapViewTest.h"
+#include "MapComboTouch.h"
 #include "mapview/TestSupport.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -127,18 +128,14 @@ void MapViewTest::changesMapLanguageWithTouch()
         }
         QTest::qWait(100);
         sequence.release(0, end, window).commit();
-        QTRY_VERIFY(!list->property("moving").toBool());
+        return QTest::qWaitFor([&] { return !list->property("moving").toBool(); });
     };
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
-        const auto point = sceneCenter(item(name));
-        QVERIFY2(QRect(QPoint(), window->size()).contains(point), name);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    const auto tap = MapComboTouch::makeTap(window, touch);
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("mapConfigurationList"));
     auto *list = item("mapConfigurationList");
     const auto languageRowInViewport = [&] {
@@ -147,10 +144,10 @@ void MapViewTest::changesMapLanguageWithTouch()
             && list->contains(row->mapToItem(list, {row->width() / 2, row->height() / 2}));
     };
     for (int swipe = 0; swipe < 10 && !languageRowInViewport(); ++swipe)
-        swipeUp(list, 0.5);
+        QVERIFY(swipeUp(list, 0.5));
     QVERIFY(languageRowInViewport());
     saveScreenshot(window, QStringLiteral("phone-map-language-configure-row.png"));
-    tap("mapLanguage");
+    QVERIFY(tap(QStringLiteral("mapLanguage")));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mapLanguageDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -167,7 +164,7 @@ void MapViewTest::changesMapLanguageWithTouch()
     saveScreenshot(window, QStringLiteral("phone-map-language-initial.png"));
     const qreal originalY = languageList->property("contentY").toReal();
     for (int gesture = 0; gesture < 32 && !languageList->property("atYEnd").toBool(); ++gesture) {
-        swipeUp(languageList, 0.15);
+        QVERIFY(swipeUp(languageList, 0.15));
         if (gesture == 0)
             saveScreenshot(window, QStringLiteral("phone-map-language-scrolled.png"));
     }
@@ -175,30 +172,30 @@ void MapViewTest::changesMapLanguageWithTouch()
     saveScreenshot(window, QStringLiteral("phone-map-language-bottom.png"));
     languageList->setProperty("contentY", originalY);
     QTRY_VERIFY(item("mapLanguage-en") && item("mapLanguage-en")->isVisible());
-    tap("mapLanguage-en");
+    QVERIFY(tap(QStringLiteral("mapLanguage-en")));
     QTRY_VERIFY(item("transliterateMapLanguage")->isVisible());
     QTRY_VERIFY(item("transliterateMapLanguage")->property("checked").toBool());
-    tap("showLocalMapLanguage");
+    QVERIFY(tap(QStringLiteral("showLocalMapLanguage")));
     saveScreenshot(window, QStringLiteral("phone-map-language.png"));
-    tap("cancelMapLanguage");
+    QVERIFY(tap(QStringLiteral("cancelMapLanguage")));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(map->mapLabelLanguage().isEmpty());
     QVERIFY(!map->showLocalMapLabels());
     QVERIFY(!map->transliterationConfigured());
 
-    tap("mapLanguage");
+    QVERIFY(tap(QStringLiteral("mapLanguage")));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("mapLanguageFilter") && item("mapLanguageFilter")->hasActiveFocus());
     for (const auto key : {Qt::Key_U, Qt::Key_K, Qt::Key_R})
         QTest::keyClick(window, key);
     QCOMPARE(item("mapLanguageFilter")->property("text").toString(), QStringLiteral("ukr"));
     window->grabWindow();
-    tap("mapLanguage-uk");
+    QVERIFY(tap(QStringLiteral("mapLanguage-uk")));
     QTRY_COMPARE(dialog->property("pendingLanguage").toString(), QStringLiteral("uk"));
     window->grabWindow();
-    tap("showLocalMapLanguage");
+    QVERIFY(tap(QStringLiteral("showLocalMapLanguage")));
     QTRY_VERIFY(dialog->property("pendingShowLocal").toBool());
-    tap("applyMapLanguage");
+    QVERIFY(tap(QStringLiteral("applyMapLanguage")));
     QTRY_COMPARE(map->mapLabelLanguage(), QStringLiteral("uk"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!map->transliterateMapLabels());
@@ -208,14 +205,14 @@ void MapViewTest::changesMapLanguageWithTouch()
     QCOMPARE(reopened.mapLabelLanguage(), QStringLiteral("uk"));
     QVERIFY(!reopened.transliterateMapLabels());
     QVERIFY(reopened.showLocalMapLabels());
-    tap("mapLanguage");
+    QVERIFY(tap(QStringLiteral("mapLanguage")));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_COMPARE(dialog->property("pendingLanguage").toString(), QStringLiteral("uk"));
     QTRY_VERIFY(dialog->property("pendingShowLocal").toBool());
-    tap("mapLanguage-");
+    QVERIFY(tap(QStringLiteral("mapLanguage-")));
     QTRY_VERIFY(!item("transliterateMapLanguage")->isVisible());
     QVERIFY(!item("showLocalMapLanguage")->isVisible());
-    tap("applyMapLanguage");
+    QVERIFY(tap(QStringLiteral("applyMapLanguage")));
     QTRY_VERIFY(map->mapLabelLanguage().isEmpty());
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!map->showLocalMapLabels());
@@ -223,5 +220,7 @@ void MapViewTest::changesMapLanguageWithTouch()
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(hasMapDetail(mapImage(window)));
 }

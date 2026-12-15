@@ -10,6 +10,7 @@
 #include "map/MapSession.h"
 #include "map/MapStyles.h"
 #include "map/MapView.h"
+#include "MapComboTouch.h"
 #include "mapview/TestSupport.h"
 
 #include <QFile>
@@ -171,6 +172,8 @@ void MapViewTest::showsDepthContoursWithTouch()
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -191,16 +194,11 @@ void MapViewTest::showsDepthContoursWithTouch()
         Q_ARG(int, depthIndex()), Q_ARG(int, 2))); // ListView.Center
     window->grabWindow();
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
-        const auto point = sceneCenter(item(name));
-        QVERIFY2(QRect(QPoint(), window->size()).contains(point), name);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap("showDepthContours");
+    const auto tap = MapComboTouch::makeTap(window, touch);
+    QTRY_VERIFY(item("showDepthContours") && !item("showDepthContours")->property("checked").toBool());
+    QVERIFY(tap(QStringLiteral("showDepthContours")));
     QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
-    tap("mapAttributes-depth");
+    QVERIFY(tap(QStringLiteral("mapAttributes-depth")));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mapRenderAttributesDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -208,10 +206,10 @@ void MapViewTest::showsDepthContoursWithTouch()
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && item("mapAttribute-depthContourWidth")->isVisible());
     // Let Qt Quick lay out and render the newly opened popup before sending touch input.
     QVERIFY(!window->grabWindow().isNull());
-    tap("depthContours");
+    QVERIFY(tap(QStringLiteral("depthContours")));
     QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("false"));
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && !item("mapAttribute-depthContourWidth")->isVisible());
-    tap("depthContours");
+    QVERIFY(tap(QStringLiteral("depthContours")));
     QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
     QTRY_VERIFY(item("mapAttribute-depthContourWidth")->isVisible());
     QVERIFY(!map->setRenderAttribute(QStringLiteral("depthContourWidth"), QStringLiteral("invalid")));
@@ -221,7 +219,7 @@ void MapViewTest::showsDepthContoursWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     window->grabWindow();
-    tap("mapAttributes-depth");
+    QVERIFY(tap(QStringLiteral("mapAttributes-depth")));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && item("mapAttribute-depthContourWidth")->isVisible());
     QCOMPARE(item("mapAttribute-depthContourWidth")->property("currentText").toString(), QStringLiteral("thick"));
