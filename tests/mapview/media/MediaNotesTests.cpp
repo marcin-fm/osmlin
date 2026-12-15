@@ -59,6 +59,13 @@ bool writeWaveFixture(const QString &path, quint32 milliseconds)
     return out.status() == QDataStream::Ok && wave.flush() && wave.resize(44 + dataSize);
 }
 
+void longPress(QQuickWindow *window, QPointingDevice *touch, const QPoint &point)
+{
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, point, window);
+}
+
 void openMediaNotesAction(QQmlApplicationEngine &engine, BundledPlugins &plugins,
                           MediaNotes &notes, QQuickWindow *&window, Favorites *favorites = nullptr)
 {
@@ -951,11 +958,6 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     saveScreenshot(window, QStringLiteral("phone-media-audio-autoplay.png"));
     QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
-    const auto longPress = [&](const QPoint &point) {
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     const auto copyDuration = [&](const QString &expected) {
         QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
         QTRY_VERIFY(item("mediaNoteDuration") && item("mediaNoteDuration")->isVisible());
@@ -963,7 +965,7 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
         revealControl(detail);
         QTRY_COMPARE(detail->property("detailValue").toString(), expected);
         QGuiApplication::clipboard()->clear();
-        longPress(sceneCenter(detail));
+        longPress(window, touch, sceneCenter(detail));
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
         QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     };
@@ -978,7 +980,7 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QVERIFY(!duration->isVisible());
     QVERIFY(duration->property("detailValue").toString().isEmpty());
     QGuiApplication::clipboard()->setText(QStringLiteral("unchanged"));
-    longPress(stalePoint);
+    longPress(window, touch, stalePoint);
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unchanged"));
     QVERIFY(player->setProperty("durationNoteId", QStringLiteral("A.wav")));
     QTRY_COMPARE(duration->property("detailValue").toString(), QStringLiteral("00:30"));
@@ -1025,7 +1027,7 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QGuiApplication::clipboard()->setText(QStringLiteral("unavailable-sentinel"));
     QVERIFY(QMetaObject::invokeMethod(durationTapHandler, "longPressed"));
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
-    longPress(stalePoint);
+    longPress(window, touch, stalePoint);
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
     QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
     QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
@@ -1263,47 +1265,32 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     auto *nameDetail = item("mediaNoteName");
     QVERIFY(nameDetail && nameDetail->isVisible());
     QCOMPARE(nameDetail->property("detailValue").toString(), QStringLiteral("A"));
-    revealControl(nameDetail);
-    QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
-    const auto namePoint = sceneCenter(nameDetail);
-    QTest::touchEvent(window, touch).press(0, namePoint, window);
-    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-    QTest::touchEvent(window, touch).release(0, namePoint, window);
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("A"));
-    saveScreenshot(window, QStringLiteral("phone-media-copy-name.png"));
-    auto *created = item("mediaNoteCreated");
-    QVERIFY(created && created->isVisible());
-    revealControl(created);
-    QGuiApplication::clipboard()->clear();
-    const auto createdPoint = sceneCenter(created);
-    QTest::touchEvent(window, touch).press(0, createdPoint, window);
-    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-    QTest::touchEvent(window, touch).release(0, createdPoint, window);
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), created->property("detailValue").toString());
-    QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
-    saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
-    for (const char *name : {"mediaNoteDetails", "mediaNoteSize"}) {
-        auto *detail = item(name);
+    const auto copyDetail = [&](QQuickItem *detail, const QString &expected = QString()) {
         QVERIFY(detail && detail->isVisible());
         revealControl(detail);
-        QGuiApplication::clipboard()->clear();
+        if (detail == nameDetail)
+            QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
+        else
+            QGuiApplication::clipboard()->clear();
         const auto point = sceneCenter(detail);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-        QTest::touchEvent(window, touch).release(0, point, window);
-        QTRY_COMPARE(QGuiApplication::clipboard()->text(), detail->property("detailValue").toString());
+        longPress(window, touch, point);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
+                     expected.isNull() ? detail->property("detailValue").toString() : expected);
         QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+    };
+    copyDetail(nameDetail, QStringLiteral("A"));
+    QVERIFY(!QTest::currentTestFailed());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-name.png"));
+    copyDetail(item("mediaNoteCreated"));
+    QVERIFY(!QTest::currentTestFailed());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
+    for (const char *name : {"mediaNoteDetails", "mediaNoteSize"}) {
+        copyDetail(item(name));
+        QVERIFY(!QTest::currentTestFailed());
     }
     saveScreenshot(window, QStringLiteral("phone-media-copy-format-size.png"));
-    auto *resolution = item("mediaNoteResolution");
-    QVERIFY(resolution && resolution->isVisible());
-    revealControl(resolution);
-    QGuiApplication::clipboard()->clear();
-    const auto resolutionPoint = sceneCenter(resolution);
-    QTest::touchEvent(window, touch).press(0, resolutionPoint, window);
-    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-    QTest::touchEvent(window, touch).release(0, resolutionPoint, window);
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("20 × 20"));
+    copyDetail(item("mediaNoteResolution"), QStringLiteral("20 × 20"));
+    QVERIFY(!QTest::currentTestFailed());
     saveScreenshot(window, QStringLiteral("phone-media-copy-resolution.png"));
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
     QVERIFY(tapMediaItem(window, touch, "saveMediaNoteCopy"));
