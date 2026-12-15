@@ -9,17 +9,13 @@
 #include "settings/ApplicationProfiles.h"
 #include "search/ProjectedCoordinates.h"
 #include "map/MapSession.h"
-#include "settings/UnitFormatter.h"
-#include "offline-maps/MapDownloads.h"
 #include "plugins/BundledPlugins.h"
 #include "desktop/PhonePalette.h"
 
-#include <QByteArray>
-#include <QElapsedTimer>
 #include <QStandardPaths>
-#include <QFile>
 #include <QGuiApplication>
 #include <QImage>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -32,8 +28,6 @@
 #include <OsmAndCore/Utilities.h>
 
 #include <algorithm>
-#include <cmath>
-#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -330,28 +324,45 @@ void MapViewTest::switchesMapModeWithTouch()
         QTest::touchEvent(window, touch).move(0, scrollEnd, window);
         QTest::touchEvent(window, touch).release(0, scrollEnd, window);
         QTRY_VERIFY(!list->property("moving").toBool());
-    list->setProperty("contentY", list->property("originY").toReal()
-        + list->property("contentHeight").toReal() - list->height());
-    const auto details = [&] { return sceneItem(window->contentItem(), QStringLiteral("mapAttributes-details")); };
-    QTRY_VERIFY(details() && details()->isVisible());
-    saveScreenshot(window, QStringLiteral("phone-configure-map.png"));
-    const auto detailsPoint = sceneCenter(details());
-        QVERIFY(QRect(QPoint(), window->size()).contains(detailsPoint));
-        QTest::touchEvent(window, touch).press(0, detailsPoint, window);
-        QTest::touchEvent(window, touch).release(0, detailsPoint, window);
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("mapRenderAttributesDialog"));
-    QVERIFY(dialog);
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    auto *moreDetails = sceneItem(window->contentItem(), QStringLiteral("moreDetailed"));
-    QVERIFY(moreDetails && moreDetails->isVisible());
-    const auto controlPoint = sceneCenter(moreDetails);
-    QVERIFY(QRect(QPoint(), window->size()).contains(controlPoint));
-    QTest::touchEvent(window, touch).press(0, controlPoint, window);
-    QTest::touchEvent(window, touch).release(0, controlPoint, window);
-    QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("moreDetailed")).toString(), QStringLiteral("true"));
-    saveScreenshot(window, QStringLiteral("phone-map-details.png"));
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
+        list->setProperty("contentY", list->property("originY").toReal()
+            + list->property("contentHeight").toReal() - list->height());
+        const auto details = QStringLiteral("mapAttributes-details");
+        const auto detailsRow = [&] { return sceneItem(window->contentItem(), details); };
+        QTRY_VERIFY(detailsRow() && detailsRow()->isVisible());
+        saveScreenshot(window, QStringLiteral("phone-configure-map.png"));
+        QVERIFY(tap(details));
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("mapRenderAttributesDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const auto attribute = QStringLiteral("moreDetailed");
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(!frame.isEmpty());
+        QPointer<QQuickItem> control;
+        const auto ready = [&] {
+            control = sceneItem(window->contentItem(), attribute);
+            if (!control || !control->isVisible() || !control->isEnabled()
+                || control->width() <= 0 || control->height() <= 0)
+                return false;
+            const auto center = sceneCenter(control);
+            for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
+                if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
+                    return false;
+            }
+            return window->contentItem()->contains(center);
+        };
+        QTRY_VERIFY(ready());
+        QVERIFY(!control->property("checked").toBool());
+        QVERIFY(!map->renderAttributes().value(attribute).toBool());
+        QSignalSpy clicked(control, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
+        QVERIFY(CheckedTouch::tapControl(window, touch, control));
+        QTRY_COMPARE(clicked.size(), 1);
+        QTRY_VERIFY(control && control->property("checked").toBool());
+        QTRY_COMPARE(map->renderAttributes().value(attribute).toString(), QStringLiteral("true"));
+        saveScreenshot(window, QStringLiteral("phone-map-details.png"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close);
         QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
