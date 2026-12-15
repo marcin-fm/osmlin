@@ -519,52 +519,6 @@ void MapViewTest::showsCoordinateGridWithTouch()
     QCOMPARE(restored.coordinateGridNightColor(), night);
 }
 
-void MapViewTest::projectsNativeCoordinateGrids()
-{
-    struct Control {
-        int code;
-        QPointF location;
-        double toleranceMeters;
-    };
-    const Control controls[] = {
-        {21781, {7.438632, 46.951082}, 2},
-        {2056, {7.438632, 46.951082}, 2},
-        {32635, {24.159547, 56.92607}, 1},
-        {2193, {174.7762, -41.2866}, 3},
-        {28992, {4.8952, 52.3702}, 3}
-    };
-    for (const auto &control : controls) {
-        OsmAnd::GridConfiguration grid;
-        QVERIFY2(ProjectedCoordinates::configureGrid(control.code, grid), qPrintable(QString::number(control.code)));
-        const auto location31 = OsmAnd::Utilities::convertLatLonTo31({control.location.y(), control.location.x()});
-        const auto projected = grid.getSecondaryGridLocation(location31);
-        const QString expected = ProjectedCoordinates::format(control.code, control.location);
-        const auto components = QString(expected).remove(u' ').split(u',');
-        QCOMPARE(components.size(), 2);
-        const auto expectedMetres = QPointF(components[0].toDouble(), components[1].toDouble());
-        const auto delta = QLineF(expectedMetres, {projected.x * 100000, projected.y * 100000}).length();
-        QVERIFY2(delta < control.toleranceMeters,
-                 qPrintable(QStringLiteral("EPSG:%1 differs from PROJ by %2 m").arg(control.code).arg(delta)));
-        const QString coordinate = QStringLiteral("epsg:%1 %2, %3").arg(control.code)
-            .arg(projected.x * 100000, 0, 'f', 2).arg(projected.y * 100000, 0, 'f', 2);
-        const auto reconstructed = ProjectedCoordinates::parse(coordinate);
-        QVERIFY(reconstructed);
-        const auto reconstructed31 = OsmAnd::Utilities::convertLatLonTo31({reconstructed->y(), reconstructed->x()});
-        QVERIFY2(OsmAnd::Utilities::distance31(location31, reconstructed31) < control.toleranceMeters,
-                 qPrintable(coordinate));
-    }
-
-    OsmAnd::GridConfiguration grid;
-    QVERIFY(!ProjectedCoordinates::configureGrid(3857, grid));
-    QVERIFY(!ProjectedCoordinates::configureGrid(2263, grid)); // US survey feet
-    QVERIFY(!ProjectedCoordinates::configureGrid(4326, grid));
-    QVERIFY(!ProjectedCoordinates::configureGrid(999999, grid));
-    QVERIFY(ProjectedCoordinates::search(QStringLiteral("3857"), {}, true).isEmpty());
-    const auto choices = ProjectedCoordinates::search(QStringLiteral("32635"), {}, true);
-    QCOMPARE(choices.size(), 1);
-    QCOMPARE(choices.first().toMap().value(QStringLiteral("code")).toInt(), 32635);
-}
-
 void MapViewTest::switchesMapAppearanceWithTouch()
 {
     QTemporaryDir directory;

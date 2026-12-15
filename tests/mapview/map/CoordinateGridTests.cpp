@@ -1,0 +1,88 @@
+#include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/Map/MapRendererTypes.h>
+#include <OsmAndCore/Utilities.h>
+
+#include "MapViewTest.h"
+#include "map/MapView.h"
+#include "map/coordinate-grid/CoordinateGrid.h"
+#include "search/ProjectedCoordinates.h"
+
+#include <QLineF>
+#include <QtTest>
+
+#include <algorithm>
+
+void MapViewTest::projectsNativeCoordinateGrids()
+{
+    struct Control {
+        int code;
+        QPointF location;
+        double toleranceMeters;
+    };
+    const Control controls[] = {
+        {21781, {7.438632, 46.951082}, 2},
+        {2056, {7.438632, 46.951082}, 2},
+        {32635, {24.159547, 56.92607}, 1},
+        {2193, {174.7762, -41.2866}, 3},
+        {28992, {4.8952, 52.3702}, 3}
+    };
+    for (const auto &control : controls) {
+        OsmAnd::GridConfiguration grid;
+        QVERIFY2(ProjectedCoordinates::configureGrid(control.code, grid), qPrintable(QString::number(control.code)));
+        const auto location31 = OsmAnd::Utilities::convertLatLonTo31({control.location.y(), control.location.x()});
+        const auto projected = grid.getSecondaryGridLocation(location31);
+        const QString expected = ProjectedCoordinates::format(control.code, control.location);
+        const auto components = QString(expected).remove(u' ').split(u',');
+        QCOMPARE(components.size(), 2);
+        const auto expectedMetres = QPointF(components[0].toDouble(), components[1].toDouble());
+        const auto delta = QLineF(expectedMetres, {projected.x * 100000, projected.y * 100000}).length();
+        QVERIFY2(delta < control.toleranceMeters,
+                 qPrintable(QStringLiteral("EPSG:%1 differs from PROJ by %2 m").arg(control.code).arg(delta)));
+        const QString coordinate = QStringLiteral("epsg:%1 %2, %3").arg(control.code)
+            .arg(projected.x * 100000, 0, 'f', 2).arg(projected.y * 100000, 0, 'f', 2);
+        const auto reconstructed = ProjectedCoordinates::parse(coordinate);
+        QVERIFY(reconstructed);
+        const auto reconstructed31 = OsmAnd::Utilities::convertLatLonTo31({reconstructed->y(), reconstructed->x()});
+        QVERIFY2(OsmAnd::Utilities::distance31(location31, reconstructed31) < control.toleranceMeters,
+                 qPrintable(coordinate));
+    }
+
+    const auto countId = [](const QVariantList &choices, const QString &id) {
+        return std::count_if(choices.cbegin(), choices.cend(), [&id](const QVariant &choice) {
+            return choice.toMap().value(QStringLiteral("id")).toString() == id;
+        });
+    };
+    const auto bern = OsmAnd::Utilities::convertLatLonTo31({46.951082, 7.438632});
+    MapView map;
+    const QColor color(26, 0, 204);
+    for (const auto &[alias, code] : {qMakePair(QStringLiteral("builtin:swiss_grid"), 21781),
+                                      qMakePair(QStringLiteral("builtin:swiss_grid_plus"), 2056)}) {
+        OsmAnd::GridConfiguration aliasGrid, nativeGrid;
+        QVERIFY(MapViewPrivate::CoordinateGridFormats::configure(alias, aliasGrid));
+        QVERIFY(ProjectedCoordinates::configureGrid(code, nativeGrid));
+        const auto aliasPoint = aliasGrid.getSecondaryGridLocation(bern);
+        const auto nativePoint = nativeGrid.getSecondaryGridLocation(bern);
+        QCOMPARE(aliasPoint.x, nativePoint.x);
+        QCOMPARE(aliasPoint.y, nativePoint.y);
+        const auto id = QStringLiteral("epsg:%1").arg(code);
+        QVERIFY(map.setCoordinateGrid(true, alias, 0, 22, false, color, color));
+        QCOMPARE(map.coordinateGridFormat(), alias);
+        QCOMPARE(countId(map.coordinateGridFormats(), id), 0);
+        QVERIFY(map.setCoordinateGrid(true, QStringLiteral("EPSG:0%1").arg(code), 0, 22, false, color, color));
+        QCOMPARE(map.coordinateGridFormat(), id);
+        const auto choices = map.coordinateGridFormats();
+        QCOMPARE(countId(choices, alias), 1);
+        QCOMPARE(countId(choices, id), 1);
+        QCOMPARE(countId(map.searchProjectedGridFormats(QString::number(code)), id), 0);
+    }
+
+    OsmAnd::GridConfiguration grid;
+    QVERIFY(!ProjectedCoordinates::configureGrid(3857, grid));
+    QVERIFY(!ProjectedCoordinates::configureGrid(2263, grid)); // US survey feet
+    QVERIFY(!ProjectedCoordinates::configureGrid(4326, grid));
+    QVERIFY(!ProjectedCoordinates::configureGrid(999999, grid));
+    QVERIFY(ProjectedCoordinates::search(QStringLiteral("3857"), {}, true).isEmpty());
+    const auto choices = map.searchProjectedGridFormats(QStringLiteral("32635"));
+    QCOMPARE(choices.size(), 1);
+    QCOMPARE(choices.first().toMap().value(QStringLiteral("code")).toInt(), 32635);
+}

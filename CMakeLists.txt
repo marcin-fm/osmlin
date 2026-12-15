@@ -817,6 +817,7 @@ if(BUILD_TESTING)
         tests/mapview/location/LocationWidgetTests.cpp
         tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
+        tests/mapview/map/CoordinateGridTests.cpp
         tests/mapview/map/ExternalMapStyleTests.cpp
         tests/mapview/map/TerrainGeoTiffTests.cpp
         tests/mapview/map/MapDistanceControlsTests.cpp
