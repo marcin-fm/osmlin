@@ -948,55 +948,49 @@ bool Tracks::relocateFolder(const QString &folder, const QString &parent, const 
 
     const auto previousModes = m_folderSortModes;
     const auto newPrefix = replacement + u'/';
-    const auto relocate = [&](const QString &entry) {
-        return entry == folder ? replacement : newPrefix + entry.mid(oldPrefix.size());
+    const auto belongsTo = [](const QString &entry, const QString &root, const QString &prefix) {
+        return entry == root || entry.startsWith(prefix);
+    };
+    const auto relocate = [](const QString &entry, const QString &from, const QString &to) {
+        return to + entry.mid(from.size());
     };
     for (auto &entry : m_folders) {
-        if (entry == folder || entry.startsWith(oldPrefix))
-            entry = relocate(entry);
+        if (belongsTo(entry, folder, oldPrefix))
+            entry = relocate(entry, folder, replacement);
     }
     for (const auto &entry : m_folderSortModes.keys()) {
-        if (entry == folder || entry.startsWith(oldPrefix))
-            m_folderSortModes.insert(relocate(entry), m_folderSortModes.take(entry));
+        if (belongsTo(entry, folder, oldPrefix))
+            m_folderSortModes.insert(relocate(entry, folder, replacement), m_folderSortModes.take(entry));
     }
     QMap<QString, QString> renamed;
     for (auto &track : m_tracks) {
         if (track.file.startsWith(oldPrefix)) {
-            const auto oldFile = std::exchange(track.file, relocate(track.file));
+            const auto oldFile = std::exchange(track.file, relocate(track.file, folder, replacement));
             renamed.insert(oldFile, track.file);
         }
     }
     saveSettings();
-    if (!m_error.isEmpty() && renameWithoutReplacement(targetPath, path)) {
+    const bool settingsSaved = m_error.isEmpty();
+    if (!settingsSaved && renameWithoutReplacement(targetPath, path)) {
         for (auto &entry : m_folders) {
-            if (entry == replacement || entry.startsWith(newPrefix))
-                entry = folder + entry.mid(replacement.size());
+            if (belongsTo(entry, replacement, newPrefix))
+                entry = relocate(entry, replacement, folder);
         }
         m_folderSortModes = previousModes;
         for (auto &track : m_tracks) {
             if (track.file.startsWith(newPrefix))
-                track.file = oldPrefix + track.file.mid(newPrefix.size());
+                track.file = relocate(track.file, replacement, folder);
         }
         return false;
     }
-    if (!m_error.isEmpty()) {
-        // The folder is already at its new location; report the partial failure
-        // while notifying observers of the actual filesystem state below.
-        if (!renamed.isEmpty()) {
-            emit tracksRelocated(renamed);
-            emit dataChanged(index(0), index(rowCount() - 1), {FileName});
-        }
-        emit foldersChanged();
-        emit sortModeChanged();
-        return false;
-    }
+    // On rollback failure, publish the actual filesystem state as on success.
     if (!renamed.isEmpty()) {
         emit tracksRelocated(renamed);
         emit dataChanged(index(0), index(rowCount() - 1), {FileName});
     }
     emit foldersChanged();
     emit sortModeChanged();
-    return true;
+    return settingsSaved;
 }
 
 bool Tracks::removeFolder(const QString &folder)
