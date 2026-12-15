@@ -519,19 +519,16 @@ void MapViewTest::changesAccessibilitySpeechRateWithTouch()
     QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    const auto speechRate = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("profileAccessibilitySpeechRate"));
     };
-    QTRY_VERIFY(item("profileAccessibilitySpeechRate")
-                && item("profileAccessibilitySpeechRate")->isVisible());
+    QTRY_VERIFY(speechRate() && speechRate()->isVisible());
     waitForLayers(window);
-    revealControl(item("profileAccessibilitySpeechRate"));
-    const auto point = sceneCenter(item("profileAccessibilitySpeechRate"));
+    QVERIFY(!QTest::currentTestFailed() && speechRate());
+    revealControl(speechRate());
     auto *touch = QTest::createTouchDevice();
-    QTest::touchEvent(window, touch).press(0, point, window);
-    QTest::touchEvent(window, touch).release(0, point, window);
-    QTRY_VERIFY(item("profileAccessibilitySpeechRate")
-                    ->property("popup").value<QObject *>()->property("visible").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, speechRate()));
+    QTRY_VERIFY(profilePopupVisible(speechRate()));
     QTest::keyClick(window, Qt::Key_End);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.accessibilitySpeechRate(), 2.0);
@@ -1189,11 +1186,12 @@ void MapViewTest::changesUnitsOnDesktop()
     QCOMPARE(startup->isEnabled(), !profiles.rememberLast());
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-initial.png"));
     auto *combo = item("profileDistanceUnit");
+    QVERIFY(combo);
     QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
     revealControl(combo);
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-scrolled.png"));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
-    QTRY_VERIFY(combo->property("popup").value<QObject *>()->property("visible").toBool());
+    QTRY_VERIFY(profilePopupVisible(combo));
     saveScreenshot(window, QStringLiteral("desktop-profile-units-popup.png"));
     QTRY_VERIFY(window->activeFocusItem() == combo);
     for (int i = 0; i < 5; ++i)
@@ -1203,6 +1201,7 @@ void MapViewTest::changesUnitsOnDesktop()
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
     QTRY_COMPARE(combo->property("currentText").toString(), QStringLiteral("Nautical miles and feet"));
     auto *popup = combo->property("popup").value<QObject *>();
+    QVERIFY(popup);
     QTRY_VERIFY(!popup->property("visible").toBool());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
     QTRY_VERIFY(popup->property("visible").toBool());

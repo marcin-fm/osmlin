@@ -18,6 +18,12 @@ inline QQuickWindow *loadPhoneProfilesWindow(QQmlApplicationEngine &engine, Appl
                                    {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
 }
 
+inline bool profilePopupVisible(QQuickItem *combo)
+{
+    auto *popup = combo ? combo->property("popup").value<QObject *>() : nullptr;
+    return popup && popup->property("visible").toBool();
+}
+
 inline bool controlInViewport(QQuickWindow *window, QQuickItem *control)
 {
     if (!control || !control->isVisible() || !control->isEnabled() ||
