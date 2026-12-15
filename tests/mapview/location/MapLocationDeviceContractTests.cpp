@@ -31,6 +31,7 @@ private slots:
     void rejectsFutureDatedDeviceFix();
     void locationRequestsAvailableMethods();
     void nearbyIgnoresRejectedDeviceFixes();
+    void accessErrorRetryRestartsLocationUpdates();
 };
 
 void MapLocationDeviceContractTest::locationDiagnosticIsOptInAndCoordinateFree()
@@ -192,9 +193,37 @@ void MapLocationDeviceContractTest::nearbyIgnoresRejectedDeviceFixes()
     QCOMPARE(qvariant_cast<QGeoCoordinate>(updates.last().at(0)), QGeoCoordinate(5, 5, 35));
 }
 
+void MapLocationDeviceContractTest::accessErrorRetryRestartsLocationUpdates()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    const QSignalSpy stopped(&location, &MapLocation::updatesStopped);
 
+    location.recenter();
+    QVERIFY(location.following());
+    QCOMPARE(source->starts, 1);
+    QCOMPARE(location.message(), QStringLiteral("Waiting for your location…"));
 
+    emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
+    QVERIFY(!location.following());
+    QCOMPARE(location.message(),
+             QStringLiteral("Location access is unavailable. Check location permissions and services."));
+    QCOMPARE(stopped.size(), 1);
 
+    QVERIFY(location.startUpdates());
+    QCOMPARE(source->starts, 2);
+    QCOMPARE(location.message(), QStringLiteral("Waiting for your location…"));
+
+    QVERIFY(location.startUpdates());
+    QCOMPARE(source->starts, 2);
+    QCOMPARE(location.message(), QStringLiteral("Waiting for your location…"));
+
+    const QPointF freshPosition(24.18, 56.94);
+    source->report(freshPosition, 601);
+    QVERIFY(location.fix().isValid());
+    QCOMPARE(location.fix().coordinate(), QGeoCoordinate(freshPosition.y(), freshPosition.x(), 35));
+    QVERIFY(location.message().isEmpty());
+}
 
 QTEST_GUILESS_MAIN(MapLocationDeviceContractTest)
 #include "MapLocationDeviceContractTests.moc"
