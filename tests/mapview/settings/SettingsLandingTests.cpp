@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "ProfilesTestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/desktop/DesktopDrawer.h"
@@ -53,10 +54,6 @@ void MapViewTest::opensSettingsLanding()
     QVERIFY(drawer);
     QCOMPARE(drawer->property("isMenu").toBool(), !compact);
     auto *touch = QTest::createTouchDevice();
-    const auto layersReady = [window] {
-        waitForLayers(window);
-        return !QTest::currentTestFailed();
-    };
     const auto activate = [&](const QQuickItem *control) {
         if (!control || !control->isVisible() || !control->isEnabled()
             || control->width() <= 0 || control->height() <= 0
@@ -122,7 +119,7 @@ void MapViewTest::opensSettingsLanding()
     }
 
     QTRY_VERIFY(item("settingsLandingPage") && item("settingsLandingPage")->isVisible());
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     saveScreenshot(window, compact ? QStringLiteral("settings-landing-phone.png")
                                    : QStringLiteral("settings-landing-desktop.png"));
     auto *selectedProfile = item("settingsSelectedProfile");
@@ -131,28 +128,28 @@ void MapViewTest::opensSettingsLanding()
     QCOMPARE(selectedProfile->property("text").toString(), QStringLiteral("Cycling"));
     QVERIFY(activate(selectedProfile));
     QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     QVERIFY(activate(item("settingsManageProfiles")));
     QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     auto *profile = item("enableProfile-car");
     QVERIFY(profile);
     QTRY_VERIFY(sceneCenter(profile).y() > 0 && sceneCenter(profile).y() < window->height());
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
 
     QVERIFY(activate(item("settingsCloud")));
     QTRY_VERIFY(item("cloudBackupPage") && item("cloudBackupPage")->isVisible());
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("cloudBackupPage"), "closeRequested"));
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
 
     QVERIFY(activate(item("settingsGlobal")));
     QTRY_VERIFY(item("globalPreferencesPage") && item("globalPreferencesPage")->isVisible());
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     saveScreenshot(window, compact ? QStringLiteral("settings-global-phone.png")
                                    : QStringLiteral("settings-global-desktop.png"));
     auto *remember = item("globalSettingsRememberProfile");
@@ -177,11 +174,11 @@ void MapViewTest::opensSettingsLanding()
     QTRY_VERIFY(!language->property("visible").toBool());
     QVERIFY(activate(item("globalSettingsStorage")));
     QTRY_VERIFY(item("storageLocationPage") && item("storageLocationPage")->isVisible());
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("storageLocationPage"), "closeRequested"));
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("globalPreferencesPage"), "closeRequested"));
-    QVERIFY(layersReady());
+    QVERIFY(profileLayersReady(window));
 
     QVERIFY(activate(item("settingsLocalBackup")));
     auto *backup = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));

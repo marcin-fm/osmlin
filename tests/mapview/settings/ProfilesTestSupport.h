@@ -18,6 +18,12 @@ inline QQuickWindow *loadPhoneProfilesWindow(QQmlApplicationEngine &engine, Appl
                                    {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
 }
 
+inline bool profileLayersReady(QQuickWindow *window)
+{
+    waitForLayers(window);
+    return !QTest::currentTestFailed();
+}
+
 inline bool triggerProfilesAction(QQuickWindow *window)
 {
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));

@@ -778,7 +778,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *firstManagePage = sceneItem(window->contentItem(), QStringLiteral("profilesPage"));
     QTRY_VERIFY(firstManagePage && firstManagePage->isVisible());
     QVERIFY(QMetaObject::invokeMethod(firstManagePage, "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
@@ -868,7 +868,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(profilePage && profilePage->isVisible());
     QVERIFY(QMetaObject::invokeMethod(profilePage, "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     QVERIFY(map->isVisible());
     window->resize(1200, 720);
     QTRY_VERIFY(drawer->property("isMenu").toBool());
@@ -943,7 +943,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, compactTouch).release(0, compactPoint, window);
     auto *compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
     QTRY_VERIFY(compactConfigPage && compactConfigPage->isVisible());
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     auto *configScroll = compactConfigPage->property("flickable").value<QQuickItem *>();
     QVERIFY(configScroll);
     QTest::qWait(300);
@@ -1019,7 +1019,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(configScroll->property("atYEnd").toBool());
     saveScreenshot(window, QStringLiteral("phone-configure-map-bottom.png"));
     QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
     QTRY_VERIFY(map->mapAvailable());
     auto *compactRoute = sceneItem(window->contentItem(), QStringLiteral("compactAction-routeAction"));
@@ -1054,7 +1054,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     QTRY_VERIFY(item("profileStartupMobile") && item("profileStartupMobile")->isVisible());
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     window->grabWindow();
     auto *touch = QTest::createTouchDevice();
     const auto position = sceneCenter(item("profileStartupMobile"));
@@ -1101,30 +1101,29 @@ void MapViewTest::opensProfilesAndLauncherActions()
     saveScreenshot(window, QStringLiteral("phone-profiles.png"));
 
     const auto tap = [window, touch, &item](const char *name) {
-        QTRY_VERIFY(item(name) && item(name)->isVisible());
-        QVERIFY(!window->grabWindow().isNull());
-        auto *control = item(name);
-        QVERIFY(control && control->isVisible());
-        const auto center = sceneCenter(control);
-        QVERIFY(QRect(QPoint(), window->size()).contains(center));
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
+        if (!QTest::qWaitFor([&] { return item(name) && item(name)->isVisible(); }, 5000))
+            return false;
+        if (window->grabWindow().isNull())
+            return false;
+        return CheckedTouch::tapControl(window, touch, item(name));
     };
-    tap("configureMapWidgets");
-    waitForLayers(window);
+    QVERIFY(tap("configureMapWidgets"));
+    QVERIFY(profileLayersReady(window));
     QTRY_VERIFY(item("editWidgetPanelOrder") && item("editWidgetPanelOrder")->isVisible());
+    QVERIFY(item("widgetsPage"));
     auto *pageViewport = qobject_cast<QQuickItem *>(
         item("widgetsPage")->property("flickable").value<QObject *>());
     QVERIFY(pageViewport);
     QVERIFY(pageViewport->contains(pageViewport->mapFromScene(sceneCenter(item("editWidgetPanelOrder")))));
-    tap("editWidgetPanelOrder");
+    QVERIFY(tap("editWidgetPanelOrder"));
     QTRY_VERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
     QTRY_VERIFY(item("panelMoveUp-battery") && item("panelMoveUp-battery")->isVisible());
-    tap("widgetPanelTab-left");
+    QVERIFY(tap("widgetPanelTab-left"));
     QTRY_VERIFY(item("widgetPanelTab-left")->property("checked").toBool());
     QTRY_VERIFY(!item("panelMoveUp-battery")->isVisible());
-    tap("widgetPanelTab-right");
+    QVERIFY(tap("widgetPanelTab-right"));
     QTRY_VERIFY(item("panelMoveUp-battery")->isVisible());
+    QVERIFY(item("widgetsPage"));
     auto *widgetScroll = qobject_cast<QQuickItem *>(
         item("widgetsPage")->property("flickable").value<QObject *>());
     QVERIFY(widgetScroll);
@@ -1136,7 +1135,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
         QPointF(0, item("panelMoveUp-battery")->height() / 2)).y();
     QVERIFY(widgetScroll->setProperty("contentY",
         qBound(origin, targetY - widgetScroll->height() / 2, origin + overflow)));
-    tap("panelMoveUp-battery");
+    QVERIFY(tap("panelMoveUp-battery"));
     const auto panelIds = [](const ApplicationProfiles &source, const QString &layout) {
         QStringList ids;
         for (const auto &entry : source.widgetsForLayout(layout)) {
@@ -1169,7 +1168,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("portrait")));
     QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("right")));
     QVERIFY(widgetScroll->setProperty("contentY", origin));
-    tap("editWidgetPanelOrder");
+    QVERIFY(tap("editWidgetPanelOrder"));
     QTRY_VERIFY(item("showWidget-trip_recording_time"));
     QTRY_VERIFY(item("showWidget-monitoring"));
     QVERIFY(!item("showWidget-trip_recording_time")->isEnabled());
@@ -1211,10 +1210,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(widgetScroll->property("atYEnd").toBool());
     QVERIFY(widgetScroll->setProperty("contentY", origin));
     QTRY_VERIFY(item("showWidget-followingTurn") && item("showWidget-followingTurn")->isVisible());
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     QVERIFY(item("showWidget-streetName") && !item("showWidget-streetName")->property("checked").toBool());
-    tap("showWidget-streetName");
+    QVERIFY(tap("showWidget-streetName"));
     QTRY_VERIFY(item("showWidget-streetName")
                 && item("showWidget-streetName")->property("checked").toBool());
     ApplicationProfiles streetReopened(settings);
@@ -1233,11 +1232,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     const auto orderKey = QStringLiteral("widgets/pedestrian/order");
     settings.setValue(orderKey, QStringList{QStringLiteral("nextTurn"),
         QStringLiteral("future_plugin_widget"), QStringLiteral("followingTurn")});
-    waitForLayers(window);
-    tap("showWidget-followingTurn");
+    QVERIFY(profileLayersReady(window));
+    QVERIFY(tap("showWidget-followingTurn"));
     QTRY_VERIFY(item("showWidget-followingTurn")
                 && !item("showWidget-followingTurn")->property("checked").toBool());
-    tap("moveWidgetUp-followingTurn");
+    QVERIFY(tap("moveWidgetUp-followingTurn"));
     QTRY_COMPARE(profiles.widgets().first().toMap().value(QStringLiteral("id")).toString(),
                  QStringLiteral("followingTurn"));
     QCOMPARE(settings.value(orderKey).toStringList().at(1), QStringLiteral("future_plugin_widget"));
@@ -1271,7 +1270,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, touch).release(0, resetCenter, window);
     QTRY_VERIFY(resetDialog->property("visible").toBool());
     saveScreenshot(window, QStringLiteral("phone-widget-reset-confirmation.png"));
-    tap("cancelWidgetReset");
+    QVERIFY(tap("cancelWidgetReset"));
     QTRY_VERIFY(!resetDialog->property("visible").toBool());
     QCOMPARE(profiles.widgets(), editedWidgets);
     ApplicationProfiles cancelledReopened(settings);
@@ -1288,7 +1287,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
 
     QVERIFY(QMetaObject::invokeMethod(resetAction, "trigger"));
     QTRY_VERIFY(resetDialog->property("visible").toBool());
-    tap("confirmWidgetReset");
+    QVERIFY(tap("confirmWidgetReset"));
     QTRY_VERIFY(!resetDialog->property("visible").toBool());
     QTRY_VERIFY(!streetNameEnabled(profiles));
     QCOMPARE(profiles.widgets().first().toMap().value(QStringLiteral("id")).toString(),
@@ -1300,11 +1299,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(resetReopened.widgets(), carWidgets);
 
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
 
     auto *page = item("profilesPage");
     QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(profileLayersReady(window));
     profiles.setActive(QStringLiteral("car"));
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     map->restoreMaps({fixture}, home, 16);
