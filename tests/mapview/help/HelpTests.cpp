@@ -601,11 +601,16 @@ void HelpTest::browsesHelpWithTouch()
     saveScreenshot(window, QStringLiteral("rtl-map-chrome.png"));
     tap(sceneCenter(compactMenu));
     QTRY_VERIFY(drawer->property("opened").toBool());
+    QVERIFY(drawer->property("position").isValid());
+    QSignalSpy drawerClosed(drawer, SIGNAL(closed()));
+    QVERIFY(drawerClosed.isValid());
     QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
-    QTRY_VERIFY(!drawer->property("opened").toBool());
-    QTest::qWait(500);
+    QTRY_COMPARE(drawerClosed.size(), 1);
+    QVERIFY(!drawer->property("opened").toBool());
+    QCOMPARE(drawer->property("position").toReal(), 0.0);
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
+    QTRY_COMPARE(drawer->property("position").toReal(), 1.0);
     QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
     saveScreenshot(window, QStringLiteral("phone-drawer-overlay-rtl-open.png"));
     const QPoint rtlOverlayPoint(10, window->height() / 2);
