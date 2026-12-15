@@ -4,6 +4,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "articles/OfflineArticleText.h"
 #include "articles/TravelGuide.h"
@@ -69,18 +70,24 @@ void MapViewTest::readsOfflineArticleWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        QVERIFY(control && control->isVisible());
-        revealControl(control);
-        QTest::qWait(100);
+    const auto fullyVisible = [window](QQuickItem *control) {
+        if (!control || !control->isVisible() || !control->isEnabled())
+            return false;
         const auto bounds = control->mapRectToScene(control->boundingRect());
-        QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds));
+        if (!QRectF(0, 0, window->width(), window->height()).contains(bounds))
+            return false;
         for (auto *parent = control->parentItem(); parent; parent = parent->parentItem())
-            if (parent->clip())
-                QVERIFY(parent->mapRectToScene(parent->boundingRect()).contains(bounds));
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+            if (parent->clip() && !parent->mapRectToScene(parent->boundingRect()).contains(bounds))
+                return false;
+        return true;
+    };
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        if (!control || !control->isVisible())
+            return false;
+        revealControl(control);
+        return QTest::qWaitFor([&] { return fullyVisible(item(name)); })
+            && CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("placeQuery"));
     waitForLayers(window);
@@ -88,10 +95,10 @@ void MapViewTest::readsOfflineArticleWithTouch()
     map->search()->setQuery(QStringLiteral("Monte Carlo"));
     QTRY_VERIFY(!map->search()->busy() && item("searchResult"));
     QVERIFY(map->search()->hasWikipedia(0));
-    tap(item("searchResult"));
+    QVERIFY(tap("searchResult"));
     QTRY_VERIFY(item("readWikipedia") && item("readWikipedia")->isVisible());
     waitForLayers(window);
-    tap(item("readWikipedia"));
+    QVERIFY(tap("readWikipedia"));
     QTRY_VERIFY(item("wikiArticlePage"));
     waitForLayers(window);
     const auto visibleBody = [&item] {
@@ -161,7 +168,7 @@ void MapViewTest::readsOfflineArticleWithTouch()
              QStringLiteral("Return to Wikipedia article"));
     waitForLayers(window);
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    tap(item("returnToTravelArticle"));
+    QVERIFY(tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     QTRY_VERIFY(item("wikiArticlePage") && item("wikiArticlePage")->isVisible());
     QCOMPARE(item("wikiArticlePage")->property("translations").toMap(), articleWithLocation);
