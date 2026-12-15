@@ -7,6 +7,7 @@
 #include "imagery/StreetImageryLayer.h"
 #include "mapview/imagery/StreetImageryTileServer.h"
 #include "imagery/PanoramaxTile.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 
 #include <proto/vector_tile.pb.h>
@@ -138,17 +139,14 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     QVERIFY(layer.setFilters({}, {}, false));
     QVERIFY(layer.setContributor({}));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({
+    auto *window = loadMainWindow(engine, {
         {QStringLiteral("width"), 390},
         {QStringLiteral("height"), 720},
         {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
         {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
         {QStringLiteral("panoramax"), QVariant::fromValue(&layer)},
-    });
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    }, MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
@@ -389,17 +387,14 @@ void StreetImageryTest::showsPanoramaxCaptureDate()
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.panoramax"), true));
     layer.setShowOnMap(true);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({
+    auto *window = loadMainWindow(engine, {
         {QStringLiteral("width"), 390},
         {QStringLiteral("height"), 720},
         {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
         {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
         {QStringLiteral("panoramax"), QVariant::fromValue(&layer)},
-    });
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    }, MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
