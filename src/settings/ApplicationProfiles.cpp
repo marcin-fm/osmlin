@@ -495,6 +495,17 @@ void ApplicationProfiles::setRememberLast(bool enabled)
     emit startupChanged();
 }
 
+void ApplicationProfiles::removeAvailability(const QString &id)
+{
+    m_available.removeAll(id);
+    if (m_active == id)
+        setActive(defaultId);
+    if (m_startup == id)
+        setStartup(defaultId);
+    if (m_settings.value(QStringLiteral("profiles/lastUsed")).toString() == id)
+        m_settings.setValue(QStringLiteral("profiles/lastUsed"), defaultId);
+}
+
 bool ApplicationProfiles::setAvailable(const QString &id, bool enabled)
 {
     if (id == defaultId || !hasProfile(id))
@@ -504,13 +515,7 @@ bool ApplicationProfiles::setAvailable(const QString &id, bool enabled)
     if (enabled) {
         m_available.append(id);
     } else {
-        m_available.removeAll(id);
-        if (m_active == id)
-            setActive(defaultId);
-        if (m_startup == id)
-            setStartup(defaultId);
-        if (m_settings.value(QStringLiteral("profiles/lastUsed")).toString() == id)
-            m_settings.setValue(QStringLiteral("profiles/lastUsed"), defaultId);
+        removeAvailability(id);
     }
     m_settings.setValue(QStringLiteral("profiles/available"), m_available);
     emit availabilityChanged();
@@ -566,15 +571,8 @@ void ApplicationProfiles::setPluginProfiles(const QString &owner, const QList<Pr
             profile.insert("pluginWasAvailable", m_available.contains(id));
         if (enabled && profile.value("pluginWasAvailable", true).toBool())
             m_available.append(id);
-        if (!enabled) {
-            m_available.removeAll(id);
-            if (m_active == id)
-                setActive(defaultId);
-            if (m_startup == id)
-                setStartup(defaultId);
-            if (m_settings.value(QStringLiteral("profiles/lastUsed")).toString() == id)
-                m_settings.setValue(QStringLiteral("profiles/lastUsed"), defaultId);
-        }
+        if (!enabled)
+            removeAvailability(id);
         profile.insert("pluginEnabled", enabled);
         entry = profile;
     }
@@ -746,13 +744,7 @@ bool ApplicationProfiles::removeProfile(const QString &id)
     if (found == m_custom.end() || !found->toMap().value("pluginId").toString().isEmpty())
         return false;
     m_custom.erase(found);
-    m_available.removeAll(id);
-    if (m_active == id)
-        setActive(defaultId);
-    if (m_startup == id)
-        setStartup(defaultId);
-    if (m_settings.value(QStringLiteral("profiles/lastUsed")).toString() == id)
-        m_settings.setValue(QStringLiteral("profiles/lastUsed"), defaultId);
+    removeAvailability(id);
     for (const char *pattern : profileSettingsPaths)
         m_settings.remove(QString::fromLatin1(pattern).arg(id));
     m_settings.setValue(QStringLiteral("profiles/custom"), m_custom);

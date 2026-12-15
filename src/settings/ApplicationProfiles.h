@@ -175,6 +175,7 @@ private:
     bool validProfileName(const QString &name, const QString &exceptId = {}) const;
     bool hasProfile(const QString &id) const;
     QString availableOrDefault(const QString &id) const;
+    void removeAvailability(const QString &id);
     QString widgetKey(const QString &setting) const;
     QStringList widgetOrder() const;
     QString unitKey(const QString &setting) const;
