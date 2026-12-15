@@ -384,6 +384,11 @@ void HelpTest::browsesHelpWithTouch()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
+    const auto closeSearchPage = [](QQuickItem *searchPage) {
+        while (searchPage && searchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
+            searchPage = searchPage->parentItem();
+        return searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested");
+    };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QPoint &point) {
         QTest::touchEvent(window, touch).press(0, point, window);
@@ -477,10 +482,7 @@ void HelpTest::browsesHelpWithTouch()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
-    auto *keyboardSearchPage = item("searchAddress");
-    while (keyboardSearchPage && keyboardSearchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
-        keyboardSearchPage = keyboardSearchPage->parentItem();
-    QVERIFY(keyboardSearchPage && QMetaObject::invokeMethod(keyboardSearchPage, "closeRequested"));
+    QVERIFY(closeSearchPage(item("searchAddress")));
     QTRY_VERIFY(compactMenu->isVisible());
     QTRY_VERIFY(!drawer->property("visible").toBool());
     QTest::qWait(700);
@@ -496,10 +498,7 @@ void HelpTest::browsesHelpWithTouch()
     actions->doAction(QAccessibleActionInterface::pressAction());
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
-    auto *accessibleSearchPage = item("searchAddress");
-    while (accessibleSearchPage && accessibleSearchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
-        accessibleSearchPage = accessibleSearchPage->parentItem();
-    QVERIFY(accessibleSearchPage && QMetaObject::invokeMethod(accessibleSearchPage, "closeRequested"));
+    QVERIFY(closeSearchPage(item("searchAddress")));
     QTRY_VERIFY(compactMenu->isVisible());
     QTest::qWait(500);
     auto *compactSearch = item("compactAction-searchAction");
@@ -538,10 +537,7 @@ void HelpTest::browsesHelpWithTouch()
     QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QVERIFY(item("searchAddress")->mapToScene(QPointF()).y() > 0);
-    auto *searchPage = item("searchAddress");
-    while (searchPage && searchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
-        searchPage = searchPage->parentItem();
-    QVERIFY(searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested"));
+    QVERIFY(closeSearchPage(item("searchAddress")));
     QTRY_VERIFY(compactMenu->isVisible());
     auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
     QVERIFY(searchAction);
