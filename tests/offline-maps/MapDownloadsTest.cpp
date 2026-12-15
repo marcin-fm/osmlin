@@ -300,13 +300,6 @@ void MapDownloadsTest::managesElevationCatalog()
         + QByteArray::number(bytes.size()) + "\" timestamp=\"1800000000000\" description=\"Elevation\"/></osmand_regions>";
     QVERIFY(writeFile(indexPath, archiveBytes("index.xml", xml, true)));
     QVERIFY(writeFile(archivePath, bytes));
-    const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
-    QVERIFY2(parsed.error.isEmpty(), qPrintable(parsed.error));
-    QCOMPARE(parsed.entries.size(), 1);
-    QCOMPARE(parsed.entries.first().description, QStringLiteral("Elevation"));
-    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")),
-                                              parsed.entries.first())).queryItemValue(QStringLiteral("heightmap")),
-             QStringLiteral("yes"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
     downloads.setSettings(settings);

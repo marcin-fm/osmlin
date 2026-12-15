@@ -29,6 +29,7 @@ private slots:
     void resourceDownloadQuery_data();
     void resourceDownloadQuery();
     void parsesFontCatalogEntries();
+    void parsesGeoTiffCatalogEntries();
     void fileType_data();
     void fileType();
     void selectsLiveSeries();
@@ -194,6 +195,26 @@ void MapCatalogReaderTest::parsesFontCatalogEntries()
     QCOMPARE(entry.type, MapCatalog::Type::Font);
     QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
                  .queryItemValue(QStringLiteral("fonts")),
+             QStringLiteral("yes"));
+}
+
+void MapCatalogReaderTest::parsesGeoTiffCatalogEntries()
+{
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
+        "<osmand_regions><height type=\"geotiff\" name=\"North_Test.tif\" containerSize=\"456\" contentSize=\"123\" "
+        "timestamp=\"1800000000000\" description=\"Elevation\"/></osmand_regions>", true));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 1);
+    const auto &entry = index.entries.first();
+    QCOMPARE(entry.archiveName, QStringLiteral("North_Test.tif"));
+    QCOMPARE(entry.fileName, QStringLiteral("North Test.tif"));
+    QCOMPARE(entry.downloadSize, qint64(456));
+    QCOMPARE(entry.installedSize, qint64(123));
+    QCOMPARE(entry.timestamp, qint64(1800000000000));
+    QCOMPARE(entry.description, QStringLiteral("Elevation"));
+    QCOMPARE(entry.type, MapCatalog::Type::GeoTiff);
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
+                 .queryItemValue(QStringLiteral("heightmap")),
              QStringLiteral("yes"));
 }
 
