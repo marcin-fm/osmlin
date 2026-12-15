@@ -289,6 +289,7 @@ private slots:
     void ignoresMalformedGpxNumericPointsAndKeepsBoundaries();
     void deletesTrackSegmentWithTouch();
     void addsTrackWaypointWithTouch();
+    void hidesAndRestoresTrackWaypointInRenderedFrame();
     void selectsTrackWaypointPinsWithTouch();
     void selectsAisTargetWithTouch();
     void filtersGpxTrackPoints();

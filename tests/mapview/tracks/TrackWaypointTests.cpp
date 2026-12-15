@@ -11,9 +11,11 @@
 #include "places/LinkedGpxArchive.h"
 
 #include <QAccessible>
+#include <QColor>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -161,6 +163,61 @@ bool writeFixture(const QString &path, const QByteArray &contents)
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.flush();
 }
+
+int waypointColorPixelCount(const QImage &image)
+{
+    constexpr QRgb waypointColor = 0xff336699;
+    const int radius = qRound(48 * image.devicePixelRatio());
+    const QRect area = QRect(image.width() / 2 - radius, image.height() / 2 - radius,
+                             2 * radius, 2 * radius).intersected(image.rect());
+    int pixels = 0;
+    for (int y = area.top(); y <= area.bottom(); ++y) {
+        for (int x = area.left(); x <= area.right(); ++x) {
+            const QColor color(image.pixel(x, y));
+            if (qAbs(color.red() - qRed(waypointColor)) < 12
+                && qAbs(color.green() - qGreen(waypointColor)) < 12
+                && qAbs(color.blue() - qBlue(waypointColor)) < 12)
+                ++pixels;
+        }
+    }
+    return pixels;
+}
+
+struct WaypointWindow
+{
+    MapLocation location{new TestPositionSource};
+    TrackRecorder recorder;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+
+    WaypointWindow(Tracks &tracks, const QString &directory)
+        : recorder(tracks, location, QDir(directory).filePath(QStringLiteral("recording.sqlite")))
+    {
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                     {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    }
+
+    void open()
+    {
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        window->showMaximized();
+        QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+        map = window->findChild<MapView *>();
+        QVERIFY(map);
+    }
+
+    void restore(const QPointF &bridge)
+    {
+        map->restoreMaps({testMap()}, bridge, 16);
+        QTRY_VERIFY(map->mapAvailable());
+        QTRY_COMPARE(map->zoom(), 16);
+    }
+};
 
 QByteArray readTrack(const QString &path)
 {
@@ -651,28 +708,21 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QCOMPARE(tracks.visibleWaypointPins().size(), 1);
     QCOMPARE(tracks.visibleWaypointPins().first().location, bridge);
 
-    MapLocation location(new TestPositionSource);
-    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")));
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    window->showMaximized();
-    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    WaypointWindow fixture(tracks, directory.path());
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
+    auto &recorder = fixture.recorder;
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QPoint &position) {
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
     };
-    map->restoreMaps({testMap()}, bridge, 16);
-    QTRY_VERIFY(map->mapAvailable());
-    QTRY_COMPARE(map->zoom(), 16);
+    fixture.restore(bridge);
+    if (QTest::currentTestFailed())
+        return;
     window->grabWindow();
     const QPoint center = sceneCenter(map);
     QSignalSpy selected(map, &MapView::trackWaypointSelected);
@@ -741,4 +791,41 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     tap(sceneCenter(save));
     QTRY_COMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
                  QStringLiteral("edited bridge"));
+}
+
+void MapViewTest::hidesAndRestoresTrackWaypointInRenderedFrame()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFixture(directory.filePath(trackName), source));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile(trackName);
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, true));
+
+    WaypointWindow fixture(tracks, directory.path());
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    const QPointF bridge(24.159, 56.926);
+    fixture.restore(bridge);
+    if (QTest::currentTestFailed())
+        return;
+
+    const auto waypointRendered = [window](bool visible) {
+        const QImage frame = mapImage(window);
+        return hasMapDetail(frame) && (waypointColorPixelCount(frame) >= 10) == visible;
+    };
+    window->update();
+    QTRY_VERIFY_WITH_TIMEOUT(waypointRendered(true), 10000);
+    saveScreenshot(window, QStringLiteral("phone-track-waypoint-visible.png"));
+
+    QVERIFY(tracks.setWaypointGroupVisible(trackName, QStringLiteral("Walk"), false));
+    QTRY_VERIFY_WITH_TIMEOUT(waypointRendered(false), 10000);
+    saveScreenshot(window, QStringLiteral("phone-track-waypoint-hidden.png"));
+
+    QVERIFY(tracks.setWaypointGroupVisible(trackName, QStringLiteral("Walk"), true));
+    QTRY_VERIFY_WITH_TIMEOUT(waypointRendered(true), 10000);
+    saveScreenshot(window, QStringLiteral("phone-track-waypoint-restored.png"));
 }

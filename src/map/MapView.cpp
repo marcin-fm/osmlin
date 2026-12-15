@@ -723,7 +723,7 @@ private:
                                           pin.waypoint.value(QStringLiteral("effective_icon"),
                                                              pin.waypoint.value(QStringLiteral("icon"))).toString());
             addCenteredPin(m_waypointPins, markerId++,
-                OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)), -190000, icon);
+                OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)), -190000, icon, true);
         }
         m_renderer->addSymbolsProvider(m_waypointPins, true);
     }
