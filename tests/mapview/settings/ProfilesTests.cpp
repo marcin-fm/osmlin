@@ -418,6 +418,14 @@ void MapViewTest::persistsApplicationProfiles()
     {
         ApplicationProfiles profiles(settings);
         QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+        auto available = settings.value(QStringLiteral("profiles/available")).toStringList();
+        QCOMPARE(available.removeAll(QStringLiteral("truck")), 1);
+        QCOMPARE(settings.value(QStringLiteral("profiles/lastUsed")).toString(), QStringLiteral("truck"));
+        QVERIFY(profiles.setAvailable(QStringLiteral("truck"), false));
+        QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+        QCOMPARE(settings.value(QStringLiteral("profiles/available")).toStringList(), available);
+        QCOMPARE(settings.value(QStringLiteral("profiles/lastUsed")).toString(), QStringLiteral("default"));
+        QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
         profiles.setActive(QStringLiteral("truck"));
         profiles.setRememberLast(true);
     }
