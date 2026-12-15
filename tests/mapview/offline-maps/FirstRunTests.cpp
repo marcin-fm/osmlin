@@ -1,5 +1,6 @@
 #include "OfflineMapsTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "offline-maps/MapDownloads.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -38,11 +39,11 @@ public:
         properties.insert(QStringLiteral("firstRun"), true);
         properties.insert(QStringLiteral("width"), 390);
         properties.insert(QStringLiteral("height"), 720);
-        engine.setInitialProperties(properties);
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        window = loadMainWindow(engine, properties, MainWindowReady::Exposed);
     }
 
     QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
 };
 
 void tap(QQuickWindow *window, QPointingDevice *touch, QQuickItem *item)
@@ -71,10 +72,8 @@ void OfflineMapsTest::firstRunRestoreNavigation()
                             {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
                             {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
                             {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     auto *locationTimer = window->findChild<QObject *>("firstRunLocationTimer");
     QVERIFY(locationTimer);
@@ -157,10 +156,8 @@ void OfflineMapsTest::firstRunContinueKeepsDownload()
     downloads.download("New_region_2.obf.zip");
     QTRY_VERIFY(downloads.canCancel());
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
     QTRY_VERIFY(manual() && manual()->isVisible());
@@ -212,10 +209,8 @@ void OfflineMapsTest::firstRunDownloadCancelAndStorage()
     StorageLocation storage(settings, directory.path());
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
                             {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
     QTRY_VERIFY(manual() && manual()->isVisible());
@@ -258,10 +253,8 @@ void OfflineMapsTest::firstRunResumesMapSelection()
     // Manual selection is saved and restored on the next launch.
     {
         FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-        auto &engine = fixture.engine;
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *window = fixture.window;
+        QVERIFY(window);
         const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
         QTRY_VERIFY(manual() && manual()->isVisible());
         auto *touch = QTest::createTouchDevice();
@@ -275,10 +268,8 @@ void OfflineMapsTest::firstRunResumesMapSelection()
     }
     {
         FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-        auto &engine = fixture.engine;
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *window = fixture.window;
+        QVERIFY(window);
         const auto skip = [window] { return sceneItem(window->contentItem(), "skipFirstRunDownload"); };
         waitForLayers(window);
         QTRY_VERIFY(skip() && skip()->isVisible() && skip()->isEnabled());
@@ -303,10 +294,8 @@ void OfflineMapsTest::firstRunResumesMapSelection()
         settings.sync();
         downloads.setRegions({});
         FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-        auto &engine = fixture.engine;
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *window = fixture.window;
+        QVERIFY(window);
         QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
         QVERIFY(!window->property("firstRunNearby").toBool());
         settings.sync();
@@ -315,10 +304,8 @@ void OfflineMapsTest::firstRunResumesMapSelection()
     }
     {
         FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-        auto &engine = fixture.engine;
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *window = fixture.window;
+        QVERIFY(window);
         QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
         QSettings settings;
         settings.sync();
@@ -352,10 +339,8 @@ void OfflineMapsTest::firstRunResumesMapSelection()
         settings.sync();
         downloads.setRegionDownloadUrl(QUrl::fromLocalFile(qEnvironmentVariable("OSMLIN_TEST_REGIONS")));
         FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-        auto &engine = fixture.engine;
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *window = fixture.window;
+        QVERIFY(window);
         QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
         waitForLayers(window);
         QVERIFY(!downloads.regionBoundariesAvailable());
@@ -389,10 +374,8 @@ void OfflineMapsTest::firstRunLowSpaceRecovery()
     StorageLocation storage(settings, directory.path());
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
                             {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
     const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
     QTRY_VERIFY(manual() && manual()->isVisible());
@@ -424,10 +407,8 @@ void OfflineMapsTest::firstRunManualAndOfflineFailure()
     MapLocation location(source);
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
                             {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     const auto manual = [window] { return sceneItem(window->contentItem(), QStringLiteral("firstRunManual")); };
     QTRY_VERIFY(manual() && manual()->isVisible());
     auto *touch = QTest::createTouchDevice();
@@ -457,10 +438,8 @@ void OfflineMapsTest::firstRunSkip()
     MapLocation location(source);
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
                             {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     const auto skip = [window] { return sceneItem(window->contentItem(), QStringLiteral("firstRunSkip")); };
     QTRY_VERIFY(skip() && skip()->isVisible());
     auto *touch = QTest::createTouchDevice();
@@ -486,10 +465,8 @@ void OfflineMapsTest::firstRunIgnoresNonStandardMapInstalls()
     QVERIFY(directory.isValid());
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     for (const auto *name : {"area.road.obf", "area.wiki.obf", "area.srtm.obf",
                              "area.depth.obf", "area.travel.obf", "other.gpx"}) {
         emit downloads.mapInstalled(QUrl::fromLocalFile(directory.filePath(QLatin1String(name))));
@@ -510,10 +487,8 @@ void OfflineMapsTest::firstRunOpensInstalledMap()
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("Fixture.otf"), "font"));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
     FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
-    auto &engine = fixture.engine;
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = fixture.window;
+    QVERIFY(window);
     const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
     QTRY_VERIFY(manual() && manual()->isVisible());
     auto *touch = QTest::createTouchDevice();
