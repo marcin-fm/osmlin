@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 
 #include <QQuickWindow>
@@ -12,15 +13,15 @@ inline auto makeTap(QQuickWindow *window, QPointingDevice *touch, bool wait = tr
     return [window, touch, wait](const QString &name) {
         QQuickItem *item = nullptr;
         if (wait) {
-            QTRY_VERIFY2((item = MapViewTestSupport::sceneItem(window->contentItem(), name))
-                         && item->isVisible(), qPrintable(name));
+            if (!QTest::qWaitFor([&] {
+                    item = MapViewTestSupport::sceneItem(window->contentItem(), name);
+                    return item && item->isVisible();
+                }))
+                return false;
         } else {
             item = MapViewTestSupport::sceneItem(window->contentItem(), name);
-            QVERIFY2(item && item->isVisible(), qPrintable(name));
         }
-        const auto point = MapViewTestSupport::sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return CheckedTouch::tapControl(window, touch, item);
     };
 }
 
