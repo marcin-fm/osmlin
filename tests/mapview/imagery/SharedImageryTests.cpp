@@ -1,0 +1,152 @@
+#include "StreetImageryTest.h"
+
+#include "imagery/MapillaryTile.h"
+#include "imagery/PanoramaxTile.h"
+#include "imagery/StreetImageryLayer.h"
+#include "imagery/StreetImageryTileFixtures.h"
+#include "map/MapView.h"
+#include "mapview/MainWindow.h"
+#include "mapview/TestSupport.h"
+#include "mapview/imagery/StreetImageryTileServer.h"
+#include "plugins/BundledPlugins.h"
+#include "settings/ApplicationProfiles.h"
+
+#include <proto/vector_tile.pb.h>
+
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace MapViewTestSupport;
+
+namespace
+{
+template<typename Scenario>
+void withBothProviders(Scenario scenario)
+{
+    OsmAnd::VectorTile::Tile mapillaryTile;
+    QVERIFY(mapillaryTile.ParseFromString(sampleMapillaryTile().toStdString()));
+    auto *point = mapillaryTile.mutable_layers(0)->mutable_features(0);
+    // The Panoramax tile's center is 9/16 across this zoom-14 tile.
+    point->set_geometry(1, 4608);
+    point->set_geometry(2, 4608);
+    const QByteArray mapillaryBytes = QByteArray::fromStdString(mapillaryTile.SerializeAsString());
+    const auto mapillaryDecoded = Mapillary::decodeTile(mapillaryBytes, 14, 9291, 5025);
+    const auto panoramaxDecoded = Panoramax::decodeTile(sampleTile(), 17, 74332, 40204);
+    QVERIFY(mapillaryDecoded && mapillaryDecoded->pictures.size() == 1);
+    QVERIFY(panoramaxDecoded && panoramaxDecoded->pictures.size() == 1);
+    const auto coordinate = panoramaxDecoded->pictures.first().coordinate;
+    QCOMPARE(mapillaryDecoded->pictures.first().coordinate, coordinate);
+
+    StreetImageryTileServer panoramaxServer(sampleTile());
+    panoramaxServer.selectedPath = "/api/map/2/17/74332/40204.mvt";
+    QVERIFY(panoramaxServer.listen(QHostAddress::LocalHost));
+    panoramaxServer.sequenceBody = R"({"features":[],"links":[]})";
+    StreetImageryTileServer mapillaryServer(mapillaryBytes, QStringLiteral("/tiles/"));
+    mapillaryServer.selectedPath = "/tiles/14/9291/5025/";
+    QVERIFY(mapillaryServer.listen(QHostAddress::LocalHost));
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    StreetImageryLayer panoramax(settings, &profiles, panoramaxServer.endpoint());
+    panoramax.setSequenceEndpoint(panoramaxServer.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    StreetImageryLayer mapillary(StreetImageryLayer::MapillaryProvider, settings, &profiles, {},
+                                mapillaryServer.endpoint());
+    mapillary.setPhotoEndpoint(mapillaryServer.endpoint().resolved(QUrl(QStringLiteral("photo"))));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.panoramax"), true));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.mapillary"), true));
+    panoramax.setShowOnMap(true);
+    mapillary.setShowOnMap(true);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("panoramax"), QVariant::fromValue(&panoramax)},
+        {QStringLiteral("mapillary"), QVariant::fromValue(&mapillary)},
+    }, MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
+                     {coordinate.longitude(), coordinate.latitude()}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_VERIFY(panoramax.enabled() && mapillary.enabled());
+    QTRY_COMPARE(panoramax.features().pictures.size(), 1);
+    QTRY_COMPARE(mapillary.features().pictures.size(), 1);
+    QVERIFY(panoramaxServer.requests.contains(panoramaxServer.selectedPath));
+    QVERIFY(mapillaryServer.requests.contains(mapillaryServer.selectedPath));
+    QVERIFY(panoramax.showOnMap());
+    QVERIFY(mapillary.showOnMap());
+    scenario(window, map, plugins, panoramax, mapillary, coordinate);
+}
+}
+
+void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
+{
+    withBothProviders([](QQuickWindow *window, MapView *map, BundledPlugins &plugins,
+                         StreetImageryLayer &panoramax, StreetImageryLayer &mapillary, const QGeoCoordinate &) {
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(!frame.isEmpty());
+
+        const QSignalSpy selectedPanoramax(map, &MapView::panoramaxPictureSelected);
+        const QSignalSpy selectedMapillary(map, &MapView::mapillaryPictureSelected);
+        auto *touch = QTest::createTouchDevice();
+        const QPoint pin = sceneCenter(map);
+        QVERIFY(QRect(QPoint(), window->size()).contains(pin));
+        QTest::touchEvent(window, touch).press(0, pin, window);
+        QTest::touchEvent(window, touch).release(0, pin, window);
+        QTRY_COMPARE(selectedPanoramax.size(), 1);
+        QCOMPARE(selectedPanoramax.first().first().toString(), QStringLiteral("sample-image"));
+        QCOMPARE(selectedMapillary.size(), 0);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("panoramaxPictureDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(plugins.setEnabled(QStringLiteral("osmand.panoramax"), false));
+        QTRY_VERIFY(!panoramax.enabled());
+        QTRY_VERIFY(panoramax.features().pictures.isEmpty());
+        QCOMPARE(mapillary.features().pictures.size(), 1);
+        frame.clear();
+        window->update();
+        QTRY_VERIFY(!frame.isEmpty());
+        QCOMPARE(sceneCenter(map), pin);
+        QTest::touchEvent(window, touch).press(0, pin, window);
+        QTest::touchEvent(window, touch).release(0, pin, window);
+        QTRY_COMPARE(selectedMapillary.size(), 1);
+        QCOMPARE(selectedMapillary.first().first().toString(), QStringLiteral("9007199254740993"));
+        QCOMPARE(selectedPanoramax.size(), 1);
+        auto *mapillaryDialog = window->findChild<QObject *>(QStringLiteral("mapillaryPictureDialog"));
+        QVERIFY(mapillaryDialog);
+        QTRY_VERIFY(mapillaryDialog->property("opened").toBool());
+        const auto selected = mapillaryDialog->property("picture").toMap();
+        QCOMPARE(selected.value(QStringLiteral("id")).toString(), QStringLiteral("9007199254740993"));
+        map->mapillaryPictureSelected(QStringLiteral("missing"));
+        QVERIFY(mapillaryDialog->property("opened").toBool());
+        QCOMPARE(mapillaryDialog->property("picture").toMap(), selected);
+    });
+}
+
+void StreetImageryTest::clearsBothImageryProvidersWhenMapCloses()
+{
+    withBothProviders([](auto *, auto *map, auto &, auto &panoramax, auto &mapillary, const auto &coordinate) {
+        QVERIFY(map->mapAvailable());
+        QVERIFY(!panoramax.features().pictures.isEmpty());
+        QVERIFY(!mapillary.features().pictures.isEmpty());
+        map->restoreMaps({}, {coordinate.longitude(), coordinate.latitude()}, 17);
+        QTRY_VERIFY(!map->mapAvailable());
+        QTRY_VERIFY(panoramax.features().pictures.isEmpty());
+        QTRY_VERIFY(mapillary.features().pictures.isEmpty());
+        QVERIFY(panoramax.enabled());
+        QVERIFY(mapillary.enabled());
+        QVERIFY(panoramax.showOnMap());
+        QVERIFY(mapillary.showOnMap());
+    });
+}

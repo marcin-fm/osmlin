@@ -828,6 +828,7 @@ if(BUILD_TESTING)
         tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
+        tests/mapview/imagery/SharedImageryTests.cpp
         tests/imagery/StreetImageryTileFixtures.cpp
         tests/mapview/routing/NavigationInfoTests.cpp
         tests/mapview/sensors/HeartRateSensorTests.cpp
