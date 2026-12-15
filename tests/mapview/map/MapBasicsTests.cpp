@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
@@ -10,6 +11,7 @@
 #include <QDir>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -136,27 +138,22 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         QCOMPARE(zoomIn->width(), 48);
         QCOMPARE(zoomIn->height(), 48);
         QVERIFY(sceneCenter(zoomIn).y() < sceneCenter(zoomOut).y());
-        const auto tapHud = [&](const QString &name) {
-            auto *item = sceneItem(window->contentItem(), name);
-            QVERIFY(item && item->isVisible());
-            const auto position = sceneCenter(item);
-            QTest::touchEvent(window, touch).press(0, position, window);
-            QTest::touchEvent(window, touch).release(0, position, window);
-        };
-        tapHud(QStringLiteral("mapZoomIn"));
-        QTRY_COMPARE(map->zoom(), 17);
-        tapHud(QStringLiteral("mapZoomOut"));
-        QTRY_COMPARE(map->zoom(), 16);
         const auto previousDirection = QGuiApplication::layoutDirection();
-        QGuiApplication::setLayoutDirection(Qt::RightToLeft);
-        QTRY_VERIFY(zoomIn->isVisible() && zoomOut->isVisible());
-        QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomIn)));
-        QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomOut)));
-        tapHud(QStringLiteral("mapZoomIn"));
-        QTRY_COMPARE(map->zoom(), 17);
-        tapHud(QStringLiteral("mapZoomOut"));
-        QTRY_COMPARE(map->zoom(), 16);
-        QGuiApplication::setLayoutDirection(previousDirection);
+        for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+            const auto restore = qScopeGuard([previousDirection] {
+                QGuiApplication::setLayoutDirection(previousDirection);
+            });
+            QGuiApplication::setLayoutDirection(direction);
+            QTRY_VERIFY(zoomIn->isVisible() && zoomOut->isVisible());
+            QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomIn)));
+            QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomOut)));
+            QVERIFY(CheckedTouch::tapControl(window, touch, zoomIn));
+            QTRY_COMPARE(map->zoom(), 17);
+            QVERIFY(QLineF(initialCenter, map->center()).length() < 0.00005);
+            QVERIFY(CheckedTouch::tapControl(window, touch, zoomOut));
+            QTRY_COMPARE(map->zoom(), 16);
+            QVERIFY(QLineF(initialCenter, map->center()).length() < 0.00005);
+        }
         auto *button = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
         QVERIFY(button);
         const auto toggle = [&] {
