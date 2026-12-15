@@ -303,22 +303,28 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     QTRY_VERIFY(server.requests.size() > requestsBeforeClear);
     QTRY_VERIFY(!layer.error().isEmpty());
     QVERIFY(layer.features().pictures.isEmpty());
+    QTRY_VERIFY(!layer.loading());
     server.malformed = false;
-    const auto requestsBeforeRetry = server.requests.size();
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-panoramax-cache-error.png"));
-    qInfo() << "retry target" << sceneCenter(item("retryPanoramax"))
-            << "window" << window->size();
+    auto *cacheRetry = item("retryPanoramax");
+    QVERIFY(cacheRetry && cacheRetry->isVisible() && cacheRetry->isEnabled());
+    QSignalSpy cacheRetryClicked(cacheRetry, SIGNAL(clicked()));
+    QVERIFY(cacheRetryClicked.isValid());
+    const auto requestsBeforeRetry = server.requests.size();
     touchItem("retryPanoramax");
-    QTest::qWait(1500);
-    if (server.requests.size() <= requestsBeforeRetry) {
-        qInfo() << "retry touch did not issue request; testing direct model retry";
-        layer.retry();
-        QTRY_VERIFY(server.requests.size() > requestsBeforeRetry);
-        QFAIL("Retry touch did not issue a request; direct model retry did");
-    }
+    QTRY_COMPARE(cacheRetryClicked.size(), 1);
+    const auto hasFreshCacheRequest = [&] {
+        for (auto index = requestsBeforeRetry; index < server.requests.size(); ++index) {
+            if (server.requests.at(index) == server.selectedPath)
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY(hasFreshCacheRequest());
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     QVERIFY(layer.error().isEmpty());
+    QCOMPARE(cacheRetryClicked.size(), 1);
     saveScreenshot(window, QStringLiteral("phone-panoramax-cache-retry.png"));
     QVERIFY(QMetaObject::invokeMethod(settingsDialog, "close"));
     QTRY_VERIFY(!settingsDialog->property("opened").toBool());
