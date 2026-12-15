@@ -27,6 +27,7 @@
 #include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QWheelEvent>
@@ -40,10 +41,7 @@ using namespace MapViewTestSupport;
 void MapViewTest::profileHeaderLargeTextWithTouch()
 {
     const QFont previousFont = QGuiApplication::font();
-    struct RestoreFont {
-        QFont font;
-        ~RestoreFont() { QGuiApplication::setFont(font); }
-    } restore{previousFont};
+    const auto restoreFont = qScopeGuard([previousFont] { QGuiApplication::setFont(previousFont); });
     QFont enlarged = previousFont;
     QVERIFY(enlarged.pointSizeF() > 0);
     enlarged.setPointSizeF(enlarged.pointSizeF() * 1.5);
@@ -61,9 +59,9 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
     QTRY_VERIFY(drawer->property("opened").toBool());
     auto *content = drawer->property("contentItem").value<QQuickItem *>();
     QVERIFY(content);
-    auto *configure = sceneItem(content, QStringLiteral("drawerConfigureProfile"));
-    QTRY_VERIFY(configure && configure->isVisible());
-    QTest::qWait(500);
+    const auto configureButton = [content] { return sceneItem(content, QStringLiteral("drawerConfigureProfile")); };
+    QTRY_VERIFY(configureButton() && configureButton()->isVisible());
+    auto *configure = configureButton();
     auto *name = sceneItem(content, QStringLiteral("drawerProfileName"));
     auto *label = configure->property("contentItem").value<QQuickItem *>();
     QVERIFY(name && label);
@@ -78,7 +76,8 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
              icon->mapToScene(icon->boundingRect().center()));
     QTRY_VERIFY(name->isVisible() && label->isVisible()
                 && name->width() > 0 && name->height() > 0
-                && label->width() > 0 && label->height() > 0);
+                && label->width() > 0 && label->height() > 0
+                && name->property("contentWidth").toReal() > 0 && label->property("contentWidth").toReal() > 0);
     const auto verifyFullTextFits = [](QQuickItem *item, const QString &expected) {
         QVERIFY(item->isVisible());
         QVERIFY(std::isfinite(item->width()) && std::isfinite(item->height()));
@@ -113,12 +112,13 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
         QVERIFY(textWidth <= available);
     };
     verifyFullTextFits(name, drawer->property("title").toString());
+    if (QTest::currentTestFailed())
+        return;
     verifyFullTextFits(label, configure->property("text").toString());
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(configure)));
-    auto *touch = QTest::createTouchDevice();
-    const auto point = sceneCenter(configure);
-    QTest::touchEvent(window, touch).press(0, point, window);
-    QTest::touchEvent(window, touch).release(0, point, window);
+    QVERIFY(CheckedTouch::tapControl(window, QTest::createTouchDevice(), configure));
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
                 && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
