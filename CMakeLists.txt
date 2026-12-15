@@ -847,6 +847,7 @@ if(BUILD_TESTING)
         tests/mapview/plugins/PluginFilterTokens.h
         tests/mapview/astronomy/AstronomyTests.cpp
         tests/mapview/settings/ScreenControlTests.cpp
+        tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
         tests/mapview/settings/DrawerNavigationTests.cpp
         tests/mapview/settings/DisplayLanguageTests.cpp
