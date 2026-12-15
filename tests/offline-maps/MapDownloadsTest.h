@@ -63,6 +63,7 @@ private slots:
     void identifiesAvailableUpdates();
     void matchingBackupSuppressesUpdate();
     void countsActiveNetworkCatalogUpdates();
+    void recoversFromMalformedCatalogRefresh();
     void countsAuxiliaryMapUpdatesInDrawer();
     void replacesMapAndClearsUpdate();
     void identifiesWikipediaArticleUpdate();

@@ -195,6 +195,42 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     QCOMPARE(downloads.updateCount(), 1);
 }
 
+void MapDownloadsTest::recoversFromMalformedCatalogRefresh()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    downloads.setRegions({});
+    const auto refresh = [&](const QByteArray &entry) {
+        const auto xml = "<osmand_regions>" + entry + "</osmand_regions>";
+        const auto archive = archiveBytes("index.xml", xml, true);
+        if (archive.isEmpty() || !writeFile(indexPath, archive))
+            return false;
+        downloads.refresh();
+        return !downloads.activity().isEmpty() && QTest::qWaitFor([&] { return downloads.activity().isEmpty(); });
+    };
+    const int fileNameRole = downloads.roleNames().key("fileName", -1);
+    QVERIFY(fileNameRole >= 0);
+    const auto firstFile = [&] { return downloads.data(downloads.index(0), fileNameRole).toString(); };
+
+    QVERIFY(refresh("<region type=\"map\" name=\"A_2.obf.zip\"/>"));
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(firstFile(), QStringLiteral("A.obf"));
+
+    // The archive is valid, but the region element is not closed.
+    QVERIFY(refresh("<region type=\"map\" name=\"Broken_2.obf.zip\">"));
+    QVERIFY(!downloads.error().isEmpty());
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(firstFile(), QStringLiteral("A.obf"));
+
+    QVERIFY(refresh("<region type=\"map\" name=\"B_2.obf.zip\"/>"));
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(firstFile(), QStringLiteral("B.obf"));
+}
+
 void MapDownloadsTest::countsAuxiliaryMapUpdatesInDrawer()
 {
     QTemporaryDir directory;
