@@ -977,8 +977,7 @@ Kirigami.ApplicationWindow {
 
     function openWikipedia(location, title, reference, travelContext = null) {
         root.pageStack.layers.push(wikipediaPage,
-            {placeName: title, location: location, downloadsAvailable: root.downloads !== null,
-             travelContext: travelContext})
+            {placeName: title, location, downloadsAvailable: root.downloads !== null, travelContext})
         map.lookupWikipedia(location, title, reference)
     }
 
@@ -1967,10 +1966,9 @@ Kirigami.ApplicationWindow {
         WikiArticlePage {
             id: articlePage
             property var travelContext: null
-            property var returnContext: null
             guide: root.travelGuide
             onCloseRequested: {
-                const travel = articlePage.returnContext ? articlePage.travelContext : null
+                const travel = articlePage.snapshot ? articlePage.travelContext : null
                 root.pageStack.layers.pop()
                 if (travel)
                     root.pageStack.layers.push(travelGuidePage, {returnContext: travel})
@@ -1981,11 +1979,9 @@ Kirigami.ApplicationWindow {
                 root.travelReturnContext = null
                 root.wikiReturnContext = {
                     placeName: articlePage.placeName,
-                    longitude: articlePage.location.x,
-                    latitude: articlePage.location.y,
+                    location: Qt.point(articlePage.location.x, articlePage.location.y),
                     travelContext: articlePage.travelContext,
-                    article: articlePage.currentArticleState(),
-                    history: articlePage.history
+                    snapshot: articlePage.currentSnapshot()
                 }
                 root.openGeoLink(target)
             }
@@ -1999,12 +1995,6 @@ Kirigami.ApplicationWindow {
                 target: map
                 function onWikipediaLoaded(language, translations) {
                     articlePage.showArticle(language, translations)
-                }
-            }
-            Component.onCompleted: {
-                if (returnContext) {
-                    history = returnContext.history
-                    restoreArticleState(returnContext.article)
                 }
             }
             Component.onDestruction: map.cancelWikipediaLookup()
@@ -3071,13 +3061,8 @@ Kirigami.ApplicationWindow {
                 if (root.wikiReturnContext) {
                     const context = root.wikiReturnContext
                     root.wikiReturnContext = null
-                    root.pageStack.layers.push(wikipediaPage, {
-                        placeName: context.placeName,
-                        location: Qt.point(context.longitude, context.latitude),
-                        downloadsAvailable: root.downloads !== null,
-                        travelContext: context.travelContext,
-                        returnContext: context
-                    })
+                    context.downloadsAvailable = root.downloads !== null
+                    root.pageStack.layers.push(wikipediaPage, context)
                 } else {
                     const context = root.travelReturnContext
                     root.travelReturnContext = null

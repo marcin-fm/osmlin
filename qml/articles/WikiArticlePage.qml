@@ -14,6 +14,7 @@ Kirigami.ScrollablePage {
     required property bool downloadsAvailable
     required property point location
     required property TravelGuide guide
+    property var snapshot: null
     property bool loading: true
     property var translations: ({})
     property string language
@@ -48,6 +49,10 @@ Kirigami.ScrollablePage {
         return {translations, language, placeName, scrollY: flickable.contentY}
     }
 
+    function currentSnapshot() {
+        return {article: currentArticleState(), history}
+    }
+
     function restoreArticleState(previous) {
         showArticle(previous.language, previous.translations)
         placeName = previous.placeName
@@ -62,6 +67,13 @@ Kirigami.ScrollablePage {
         translations = localTranslations
         language = selectedLanguage
         loading = false
+    }
+
+    Component.onCompleted: {
+        if (snapshot) {
+            history = snapshot.history
+            restoreArticleState(snapshot.article)
+        }
     }
 
     QQC.Dialog {
