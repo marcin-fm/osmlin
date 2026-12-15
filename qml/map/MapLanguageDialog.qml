@@ -141,5 +141,5 @@ QQC.Dialog {
         }
     }
     onAccepted: mapView.setMapLabelPreferences(pendingLanguage,
-            pendingLanguage !== "" && pendingTransliterate, pendingLanguage !== "" && pendingShowLocal)
+            pendingTransliterate, pendingShowLocal)
 }
