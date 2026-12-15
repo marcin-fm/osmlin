@@ -1,4 +1,5 @@
 #include "routing/ordering/RouteStopOrder.h"
+#include "routing/stop-edit/StopEditTransaction.h"
 
 #include <QtTest>
 
@@ -21,6 +22,10 @@ private slots:
     void twelveStopsUseExactFixedEndpointOrdering();
     void thirteenStopLocalMinimumRemainsUnchanged();
     void thirteenReversedStopsImprove();
+    void stopEditRejectsEveryStaleSnapshotField();
+    void stopEditDeltaPreservesTargetMetadataAndOrder();
+    void stopEditClearDiscardsMetadata();
+    void stopEditReorderAndRemovalKeepRemainingMetadata();
 };
 
 void RouteStopOrderTest::roundedTieKeepsCurrentOrder()
@@ -63,6 +68,86 @@ void RouteStopOrderTest::thirteenReversedStopsImprove()
         {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0},
         {8, 0}, {9, 0}, {10, 0}, {11, 0}, {12, 0}, {13, 0}
     }));
+}
+
+void RouteStopOrderTest::stopEditRejectsEveryStaleSnapshotField()
+{
+    const StopEditTransaction::Snapshot original{{{2, 0}}, {1, 0}, {3, 0}, "car", true, true};
+    StopEditTransaction edit;
+    edit.begin(original);
+    QVERIFY(edit.matches(original));
+    auto other = original;
+    other.stops.append({4, 0}); QVERIFY(!edit.matches(other)); other = original;
+    other.start = {4, 0}; QVERIFY(!edit.matches(other)); other = original;
+    other.end = {4, 0}; QVERIFY(!edit.matches(other)); other = original;
+    other.profile = "bike"; QVERIFY(!edit.matches(other)); other = original;
+    other.destinationSet = false; QVERIFY(!edit.matches(other)); other = original;
+    other.hasStart = false; QVERIFY(!edit.matches(other));
+    QVERIFY(!edit.delta(original).changed());
+}
+
+void RouteStopOrderTest::stopEditDeltaPreservesTargetMetadataAndOrder()
+{
+    const StopEditTransaction::Snapshot original{{{2, 0}}, {1, 0}, {3, 0}, "car", true, true};
+    StopEditTransaction edit;
+    edit.begin(original);
+    edit.replaceEndpoint({4, 0}, false, "First destination", true);
+    edit.insert({5, 0}, 2, "Final destination", false);
+    edit.insert({6, 0}, 0, "New stop", true);
+    const auto delta = edit.delta(original);
+    QVERIFY(delta.stopsDiffer);
+    QVERIFY(delta.endChanged);
+    QVERIFY(!delta.startChanged);
+    QCOMPARE(delta.stops, (QList<QPointF>{{6, 0}, {2, 0}, {4, 0}}));
+    QCOMPARE(delta.selectedTargets.size(), 3);
+    QCOMPARE(delta.selectedTargets[0].point, QPointF(5, 0));
+    QCOMPARE(delta.selectedTargets[0].name, QString("Final destination"));
+    QVERIFY(!delta.selectedTargets[0].address);
+    QCOMPARE(delta.selectedTargets[1].point, QPointF(6, 0));
+    QCOMPARE(delta.selectedTargets[1].name, QString("New stop"));
+    QVERIFY(delta.selectedTargets[1].address);
+    QCOMPARE(delta.selectedTargets[2].point, QPointF(4, 0));
+    QCOMPARE(delta.selectedTargets[2].name, QString("First destination"));
+    QVERIFY(delta.selectedTargets[2].address);
+}
+
+void RouteStopOrderTest::stopEditClearDiscardsMetadata()
+{
+    const StopEditTransaction::Snapshot original{{}, {1, 0}, {3, 0}, "car", true, false};
+    StopEditTransaction edit;
+    edit.begin(original);
+    edit.insert({2, 0}, 1, "Discarded", true);
+    edit.clear();
+    edit.begin(original);
+    edit.insert({2, 0}, 1, {}, false);
+    edit.replaceEndpoint({1, 0}, true, {}, false);
+    const auto delta = edit.delta(original);
+    QVERIFY(delta.startChanged);
+    QCOMPARE(delta.selectedTargets.size(), 1);
+    QCOMPARE(delta.selectedTargets[0].point, QPointF(2, 0));
+    QVERIFY(delta.selectedTargets[0].name.isEmpty());
+    QVERIFY(!delta.selectedTargets[0].address);
+}
+
+void RouteStopOrderTest::stopEditReorderAndRemovalKeepRemainingMetadata()
+{
+    const StopEditTransaction::Snapshot original{{}, {0, 0}, {4, 0}, "car", true, true};
+    StopEditTransaction edit;
+    edit.begin(original);
+    edit.insert({3, 0}, 1, "Third", true);
+    edit.insert({1, 0}, 1, "First", false);
+    edit.insert({2, 0}, 1, "Second", true);
+    edit.move(2, 0);
+    QCOMPARE(edit.stops(), (QList<QPointF>{{2, 0}, {3, 0}, {1, 0}}));
+    QVERIFY(edit.sortByDistance(QGeoCoordinate(0, 0)));
+    QCOMPARE(edit.stops(), (QList<QPointF>{{1, 0}, {2, 0}, {3, 0}}));
+    edit.remove(1);
+    const auto delta = edit.delta(original);
+    QCOMPARE(delta.selectedTargets.size(), 2);
+    QCOMPARE(delta.selectedTargets[0].name, QString("First"));
+    QVERIFY(!delta.selectedTargets[0].address);
+    QCOMPARE(delta.selectedTargets[1].name, QString("Third"));
+    QVERIFY(delta.selectedTargets[1].address);
 }
 
 QTEST_APPLESS_MAIN(RouteStopOrderTest)

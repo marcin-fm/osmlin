@@ -4,6 +4,7 @@
 #include "NavigationZoom.h"
 #include "RouteAnnouncements.h"
 #include "RouteProgress.h"
+#include "stop-edit/StopEditTransaction.h"
 #include "RouteProximity.h"
 
 #include <QElapsedTimer>
@@ -273,7 +274,7 @@ public:
     QList<QPointF> navigationTargets() const;
     bool hasDestination() const { return m_destinationSet || (followingTrack() && !m_route.points.isEmpty()); }
     QGeoCoordinate routeStart() const;
-    QList<QPointF> draftStops() const { return m_draftStops; }
+    QList<QPointF> draftStops() const { return m_stopEdit.stops(); }
     QGeoCoordinate draftStart() const;
     QGeoCoordinate draftDestination() const;
     QGeoCoordinate nextTarget() const;
@@ -465,19 +466,8 @@ private:
     QPointF m_start;
     QPointF m_end;
     QList<QPointF> m_stops;
-    QList<QPointF> m_draftStops;
-    QList<QPair<QPointF, QString>> m_draftStopNames;
-    QList<QPointF> m_draftAddressStops;
-    QList<QPointF> m_stopEditOriginal;
-    QPointF m_stopEditStart;
-    QPointF m_stopEditEnd;
-    std::optional<QPointF> m_draftStart;
-    QPointF m_draftEnd;
-    QString m_draftEndName;
-    bool m_draftEndAddress = false;
-    QString m_stopEditProfile;
-    bool m_stopEditDestinationSet = false;
-    bool m_stopEditHasStart = false;
+    StopEditTransaction m_stopEdit;
+    StopEditTransaction::Snapshot stopEditSnapshot() const;
     bool m_editingStops = false;
     qsizetype m_passedStops = 0;
     qsizetype m_rerouteStopOffset = 0;
