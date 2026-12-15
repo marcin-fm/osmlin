@@ -14,19 +14,6 @@ const QByteArray waypointGroupGpx = QByteArrayLiteral(
     "<wpt lat=\"56.93000002\" lon=\"24.15000003\"><name>Bridge</name><type>Walks</type></wpt>"
     "<wpt lat=\"56.94\" lon=\"24.16\"><name>Spring</name></wpt></gpx>");
 
-void TestPositionSource::report(const QPointF &point, int seconds, double accuracy, double bearing,
-                                double speed, double altitude)
-{
-    QGeoPositionInfo fix({point.y(), point.x(), altitude}, epoch.addSecs(seconds));
-    if (accuracy >= 0)
-        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, accuracy);
-    if (speed >= 0)
-        fix.setAttribute(QGeoPositionInfo::GroundSpeed, speed);
-    if (bearing >= 0)
-        fix.setAttribute(QGeoPositionInfo::Direction, bearing);
-    emit positionUpdated(fix);
-}
-
 QImage mapImage(QQuickWindow *window)
 {
     const auto frame = window->grabWindow();

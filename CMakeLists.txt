@@ -729,6 +729,17 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-route-progress-contract-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME route-progress-contract COMMAND osmlin-route-progress-contract-test)
     set_tests_properties(route-progress-contract PROPERTIES LABELS "qt-test;feature:routing")
+    add_executable(osmlin-map-location-device-contract-test
+        tests/mapview/location/MapLocationDeviceContractTests.cpp
+        tests/mapview/location/TestPositionSource.cpp
+        tests/mapview/location/TestPositionSource.h
+        src/location/MapLocation.cpp src/location/MapLocation.h
+        src/map/AndroidGeomagneticField.cpp src/map/AndroidGeomagneticField.h)
+    target_include_directories(osmlin-map-location-device-contract-test PRIVATE src)
+    target_link_libraries(osmlin-map-location-device-contract-test PRIVATE
+        Qt6::Core Qt6::Positioning Qt6::Qml Qt6::Test)
+    add_test(NAME map-location-device-contract COMMAND osmlin-map-location-device-contract-test)
+    set_tests_properties(map-location-device-contract PROPERTIES LABELS "qt-test;feature:location")
     add_executable(osmlin-route-alarm-test tests/routing/RouteAlarmTest.cpp src/routing/RouteAlarm.cpp)
     target_include_directories(osmlin-route-alarm-test PRIVATE src)
     target_link_libraries(osmlin-route-alarm-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
@@ -757,6 +768,7 @@ if(BUILD_TESTING)
         tests/MapViewTest.h
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
+        tests/mapview/location/TestPositionSource.cpp
         tests/mapview/CheckedTouch.h
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/backup/CloudSyncSchedulingTests.cpp

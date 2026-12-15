@@ -13,11 +13,8 @@
 #include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
-#include <QScopeGuard>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -28,82 +25,6 @@
 
 using namespace MapViewTestSupport;
 using CheckedTouch::tapControl;
-
-namespace {
-thread_local QStringList *locationDiagnosticMessages = nullptr;
-
-void captureLocationDiagnostic(QtMsgType, const QMessageLogContext &context, const QString &message)
-{
-    if (locationDiagnosticMessages && QByteArrayView(context.category) == "osmlin.location.diagnostic")
-        locationDiagnosticMessages->append(message);
-}
-}
-
-void LocationTest::locationDiagnosticIsOptInAndCoordinateFree()
-{
-    QStringList messages;
-    locationDiagnosticMessages = &messages;
-    const auto previousHandler = qInstallMessageHandler(captureLocationDiagnostic);
-    const auto previousValue = qgetenv("OSMLIN_LOCATION_DIAGNOSTIC");
-    const auto restore = qScopeGuard([&] {
-        qInstallMessageHandler(previousHandler);
-        locationDiagnosticMessages = nullptr;
-        if (previousValue.isNull())
-            qunsetenv("OSMLIN_LOCATION_DIAGNOSTIC");
-        else
-            qputenv("OSMLIN_LOCATION_DIAGNOSTIC", previousValue);
-    });
-
-    const auto now = QDateTime::currentDateTimeUtc();
-    const QGeoPositionInfo stale(QGeoCoordinate(11.234567, 22.345678), now.addSecs(-7200));
-    QGeoPositionInfo recent(QGeoCoordinate(33.456789, 44.567891), now.addSecs(-15));
-    recent.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 47.36);
-    qunsetenv("OSMLIN_LOCATION_DIAGNOSTIC");
-    {
-        auto *source = new TestPositionSource;
-        source->cached = stale;
-        MapLocation location(source);
-        QVERIFY(location.startUpdates());
-        emit source->positionUpdated(recent);
-        QCOMPARE(location.fix(), recent);
-    }
-    QVERIFY(messages.isEmpty());
-
-    qputenv("OSMLIN_LOCATION_DIAGNOSTIC", "1");
-    auto *source = new TestPositionSource;
-    source->cached = stale;
-    MapLocation location(source);
-    QVERIFY(location.startUpdates());
-    QVERIFY(!location.fix().isValid());
-    emit source->positionUpdated(recent);
-    QCOMPARE(location.fix(), recent);
-    emit source->positionUpdated(stale);
-    location.prepareForSleep(true);
-    location.prepareForSleep(false);
-    emit source->positionUpdated(recent);
-    QVERIFY(!location.fix().isValid());
-
-    const QList<QByteArray> expected = {
-        R"({"event":"source","supported_satellite":true,"supported_nonsatellite":true,"preferred_satellite":true,"preferred_nonsatellite":true})",
-        R"({"event":"fix","origin":"last_known","result":"stale_initial","valid":true,"displayed":false,"age":"hour_or_more","accuracy":"unknown"})",
-        R"({"event":"fix","origin":"update","result":"accepted","valid":true,"displayed":true,"age":"under_minute","accuracy":"under_100m"})",
-        R"({"event":"display","valid":true,"estimated":false,"simulated":false})",
-        R"({"event":"fix","origin":"update","result":"older","valid":true,"displayed":false,"age":"hour_or_more","accuracy":"unknown"})",
-        R"({"event":"sleep"})",
-        R"({"event":"display","valid":false,"estimated":false,"simulated":false})",
-        R"({"event":"wake"})",
-        R"({"event":"source","supported_satellite":true,"supported_nonsatellite":true,"preferred_satellite":true,"preferred_nonsatellite":true})",
-        R"({"event":"fix","origin":"update","result":"same_after_wake","valid":true,"displayed":false,"age":"under_minute","accuracy":"under_100m"})",
-    };
-    const auto prefix = QStringLiteral("OSMLIN_LOCATION_DIAG ");
-    QCOMPARE(messages.size(), expected.size());
-    for (qsizetype i = 0; i < messages.size(); ++i) {
-        QVERIFY(messages[i].startsWith(prefix));
-        const auto actual = QJsonDocument::fromJson(messages[i].mid(prefix.size()).toUtf8());
-        QVERIFY(actual.isObject());
-        QCOMPARE(actual.object(), QJsonDocument::fromJson(expected[i]).object());
-    }
-}
 
 void LocationTest::locationRadiusProfile()
 {
@@ -206,23 +127,6 @@ void LocationTest::locationRadiusProfile()
     }
 }
 
-void LocationTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()
-{
-    auto *source = new TestPositionSource;
-    MapLocation location(source);
-    QVERIFY(location.startUpdates());
-    location.prepareForSleep(true);
-    location.prepareForSleep(false);
-    QVERIFY(!location.fix().isValid());
-
-    // GeoClue can queue its cache as an ordinary positionUpdated on start.
-    // With no earlier device fix, its payload cannot identify its origin.
-    const QGeoPositionInfo update(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
-    QMetaObject::invokeMethod(source, [source, update] { emit source->positionUpdated(update); },
-                              Qt::QueuedConnection);
-    QTRY_COMPARE(location.fix(), update);
-}
-
 void LocationTest::rejectsStaleInitialDeviceFix()
 {
     const auto now = QDateTime::currentDateTimeUtc();
@@ -271,47 +175,6 @@ void LocationTest::rejectsStaleInitialDeviceFix()
     QCOMPARE(callbackLocation.fix(), recent);
     QCOMPARE(callbackUpdates.size(), 1);
     QCOMPARE(callbackNavigation.size(), 1);
-}
-
-void LocationTest::rejectsFutureDatedDeviceFix()
-{
-    const auto now = QDateTime::currentDateTimeUtc();
-    const QGeoPositionInfo future(QGeoCoordinate(1, 1), now.addDays(1));
-    const QGeoPositionInfo first(QGeoCoordinate(2, 2), now.addSecs(-30));
-    const QGeoPositionInfo current(QGeoCoordinate(3, 3), now);
-    auto *source = new TestPositionSource;
-    source->cached = future;
-    MapLocation location(source);
-    const QSignalSpy updates(&location, &MapLocation::devicePositionUpdated);
-    const QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
-    QVERIFY(location.startUpdates());
-    QVERIFY(!location.fix().isValid());
-    emit source->positionUpdated(future);
-    QVERIFY(!location.fix().isValid());
-    QVERIFY(updates.isEmpty());
-    QVERIFY(navigation.isEmpty());
-
-    emit source->positionUpdated(first);
-    QCOMPARE(location.fix(), first);
-    emit source->positionUpdated(future);
-    QCOMPARE(location.fix(), first);
-    QCOMPARE(updates.size(), 1);
-    QCOMPARE(navigation.size(), 1);
-    emit source->positionUpdated(current);
-    QCOMPARE(location.fix(), current);
-    emit source->positionUpdated(first);
-    QCOMPARE(location.fix(), current);
-    QCOMPARE(updates.size(), 2);
-    QCOMPARE(navigation.size(), 2);
-
-    location.prepareForSleep(true);
-    location.prepareForSleep(false);
-    emit source->positionUpdated(future);
-    QVERIFY(!location.fix().isValid());
-    const QGeoPositionInfo afterWake(QGeoCoordinate(4, 4), now.addSecs(1));
-    emit source->positionUpdated(afterWake);
-    QCOMPARE(location.fix(), afterWake);
-    QCOMPARE(updates.size(), 3);
 }
 
 void LocationTest::showsWideDesktopCompass()
@@ -375,41 +238,6 @@ void LocationTest::locationSuspendDoesNotRestoreStaleFix()
     location.setSimulatedFix(oldFix);
     location.endSimulation();
     QCOMPARE(location.fix(), freshFix);
-}
-
-void LocationTest::locationRequestsAvailableMethods()
-{
-    auto *source = new TestPositionSource;
-    MapLocation location(source);
-    QCOMPARE(source->preferredPositioningMethods(), QGeoPositionInfoSource::NoPositioningMethods);
-    QVERIFY(location.startUpdates());
-    QCOMPARE(source->methodsAtStart, QGeoPositionInfoSource::AllPositioningMethods);
-    location.prepareForSleep(true);
-    source->setPreferredPositioningMethods(QGeoPositionInfoSource::NoPositioningMethods);
-    location.prepareForSleep(false);
-    QCOMPARE(source->starts, 2);
-    QCOMPARE(source->methodsAtStart, QGeoPositionInfoSource::AllPositioningMethods);
-}
-
-void LocationTest::nearbyIgnoresRejectedDeviceFixes()
-{
-    auto *source = new TestPositionSource;
-    MapLocation location(source);
-    const QSignalSpy updates(&location, &MapLocation::devicePositionUpdated);
-    QVERIFY(location.startUpdates());
-    source->report(QPointF(1, 1), 2);
-    QCOMPARE(updates.size(), 1);
-    source->report(QPointF(2, 2), 1); // Valid but older than the accepted fix.
-    QCOMPARE(updates.size(), 1);
-    location.prepareForSleep(true);
-    source->report(QPointF(3, 3), 3);
-    QCOMPARE(updates.size(), 1);
-    location.prepareForSleep(false);
-    source->report(QPointF(4, 4), 2); // Same timestamp is not fresh after wake.
-    QCOMPARE(updates.size(), 1);
-    source->report(QPointF(5, 5), 3);
-    QCOMPARE(updates.size(), 2);
-    QCOMPARE(qvariant_cast<QGeoCoordinate>(updates.last().at(0)), QGeoCoordinate(5, 5, 35));
 }
 
 void LocationTest::restoredCenterAndDeviceFixesAreDistinct()
