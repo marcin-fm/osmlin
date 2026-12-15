@@ -760,9 +760,6 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     }
     if (validateOnly)
         return plugin.renderingPaths.isEmpty() || m_map->validatePluginMapStyles(plugin.id, styles, error);
-    if (enabled && !plugin.renderingPaths.isEmpty()
-        && !m_map->validatePluginMapStyles(plugin.id, styles, error))
-        return false;
     if (!plugin.renderingPaths.isEmpty() && !m_map->setPluginMapStyles(plugin.id, styles, error))
         return false;
     if (!plugin.tileDatabasePaths.isEmpty()) {
