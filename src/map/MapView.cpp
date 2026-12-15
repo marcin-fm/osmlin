@@ -2,6 +2,7 @@
 
 #include "MapView.h"
 #include "offline-maps/MapDownloads.h"
+#include "routing/MeasureRoute.h"
 #include "viewport/ViewportBounds.h"
 #include "coordinate-grid/CoordinateGrid.h"
 #include "open/MapOpenScan.h"
@@ -40,7 +41,6 @@
 #include <QPointer>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QSurfaceFormat>

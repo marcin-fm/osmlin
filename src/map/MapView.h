@@ -10,7 +10,6 @@
 #include "places/MapMarkers.h"
 #include "search/MapSearch.h"
 #include "MapStyles.h"
-#include "routing/MeasureRoute.h"
 #include "editing/OsmNotes.h"
 #include "media/MediaNotes.h"
 #include "imagery/StreetImageryLayer.h"
@@ -36,8 +35,8 @@
 #include <atomic>
 #include <limits>
 
-class LocalRasterSource;
 class MapDownloads;
+class MeasureRoute;
 class RasterSourceSelection;
 class OnlineRasterSources;
 
@@ -47,6 +46,7 @@ class SimpleQueryController;
 }
 
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
+Q_MOC_INCLUDE("routing/MeasureRoute.h")
 
 class MapView : public QQuickFramebufferObject
 {

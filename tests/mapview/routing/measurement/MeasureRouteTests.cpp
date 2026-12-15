@@ -3,8 +3,8 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
-#include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
+#include "routing/MeasureRoute.h"
 #include "routing/RouteGeometry.h"
 #include "settings/ApplicationProfiles.h"
 

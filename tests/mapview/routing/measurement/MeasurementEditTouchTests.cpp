@@ -3,6 +3,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
+#include "routing/MeasureRoute.h"
 
 #include <QAccessible>
 #include <QQmlApplicationEngine>

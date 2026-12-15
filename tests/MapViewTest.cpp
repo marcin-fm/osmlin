@@ -34,6 +34,7 @@
 #include "map/MapView.h"
 #include "media/MediaCapture.h"
 #include "routing/NavigationInfo.h"
+#include "routing/MeasureRoute.h"
 #include "sensors/HeartRateSensor.h"
 #include "sensors/AntHeartRateSensor.h"
 #include "marine/AisReceiver.h"
