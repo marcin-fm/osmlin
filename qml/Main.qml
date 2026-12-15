@@ -2444,6 +2444,8 @@ Kirigami.ApplicationWindow {
         id: page
         objectName: "mainMapPage"
         readonly property bool compactMapChrome: !root.globalDrawer.isMenu
+        readonly property bool hudAvailable: map.mapAvailable && map.error.length === 0
+            && !placePanel.visible && !root.measuring
         title: ""
         globalToolBarStyle: compactMapChrome ? Kirigami.ApplicationHeaderStyle.None
                                             : Kirigami.ApplicationHeaderStyle.ToolBar
@@ -2997,7 +2999,7 @@ Kirigami.ApplicationWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.topMargin: Kirigami.Units.largeSpacing
             width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+            visible: page.hudAvailable
             profiles: root.profiles
             mapView: map
             location: root.location
@@ -3013,7 +3015,7 @@ Kirigami.ApplicationWindow {
             mapView: map
             profiles: root.profiles
             location: root.location
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+            visible: page.hudAvailable
                 && (root.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
         }
 
@@ -3047,8 +3049,7 @@ Kirigami.ApplicationWindow {
             anchors.margins: Kirigami.Units.largeSpacing
             profiles: root.profiles
             mapCenter: map.center
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
-                && widgets.length > 0
+            visible: page.hudAvailable && widgets.length > 0
         }
 
         component PlacedDeviceWidgets: DeviceWidgetPanel {
@@ -3065,8 +3066,7 @@ Kirigami.ApplicationWindow {
             magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
             relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
             onRecordingRequested: recordingDialog.open()
-            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
-                && widgets.length > 0
+            visible: page.hudAvailable && widgets.length > 0
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
                 && ((widget.panel === "sensors" && placement === "right" && root.heartRateActive)
                     || (widget.panel === "recording" && root.recordingActive && root.recorder !== null
@@ -3116,8 +3116,7 @@ Kirigami.ApplicationWindow {
             readonly property real stackBottom: visible ? y + height : deviceWidgets.stackBottom
             anchors.right: parent.right
             anchors.margins: Kirigami.Units.largeSpacing
-            visible: root.vehicleMetricsActive && map.mapAvailable && map.error.length === 0
-                && !placePanel.visible && !root.measuring && metrics.length > 0
+            visible: root.vehicleMetricsActive && page.hudAvailable && metrics.length > 0
             readonly property var metrics: root.profiles?.widgets.filter(widget =>
                 widget.enabled && widget.panel === "obd") ?? []
 
