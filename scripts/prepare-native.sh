@@ -61,6 +61,7 @@ prepare OsmAnd-core 8559d61432357d9c303dc7e28313fe5598008748 core \
     "$patches/core-linux-gles.patch" \
     "$patches/core-cmake-qt6.patch" \
     "$patches/core-qt6-symbol-count.patch" \
+    "$patches/core-polygon-upload.patch" \
     "$patches/core-address-street-city.patch" \
     "$patches/core-address-postcodes.patch" \
     "$patches/core-gpx-hidden-group.patch" \

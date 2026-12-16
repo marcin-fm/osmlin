@@ -81,6 +81,10 @@ Enable **External sensors** in **Plugins** to connect Bluetooth Low Energy heart
 
 ## Build and run
 
+When `patches/native` or the pinned core revision changes, configure in a fresh
+build directory. The preparation script reuses existing native sources, so an
+incremental build can retain headers from the previous patch set.
+
 Keep the `OsmAnd-core`, `OsmAnd-core-legacy`, `OsmAnd-build`, and `OsmAnd-resources` checkouts alongside `osmlin`, or point `-DOSMAND_UPSTREAM` at the directory containing them. The build prepares patched copies in `build/native`; it needs the upstream revisions named in `scripts/prepare-native.sh` and internet access on its first run to fetch the core dependencies.
 
 You need CMake, Ninja, a C++17 compiler, the `sqlite3` command, Qt 6 Quick, OpenGL, Multimedia, Positioning, Sensors, Bluetooth, SQL (with QSQLite), TextToSpeech, and Core5Compat, KDE Frameworks ColorScheme and Config, plus Kirigami 6 at runtime, desktop OpenGL/EGL and GLU, and libarchive. On Fedora, install `sqlite`, `qt6-qtbase-devel`, `qt6-qtdeclarative-devel`, `qt6-qtmultimedia-devel`, `qt6-qtpositioning-devel`, `qt6-qtsensors-devel`, `qt6-qtconnectivity-devel`, `qt6-qtspeech-devel`, `qt6-qt5compat-devel`, `kf6-kcolorscheme-devel`, `kf6-kconfig-devel`, `kf6-kirigami`, `libglvnd-devel`, `mesa-libGLU-devel`, `libarchive-devel`, and `zlib-ng-compat-devel` alongside the build tools. Use `qt6-qtwayland` for native Wayland and `bluez` for Bluetooth sensors. Install `qt6-qtspeech-speechd` with a configured Speech Dispatcher voice, or `qt6-qtspeech-flite`, for spoken directions.

@@ -8,6 +8,30 @@
 
 #include <utility>
 
+namespace {
+class RegionPolygons final : public OsmAnd::PolygonsCollection
+{
+public:
+    using PolygonsCollection::PolygonsCollection;
+
+    bool obtainData(const OsmAnd::IMapDataProvider::Request &request,
+                    std::shared_ptr<OsmAnd::IMapDataProvider::Data> &data,
+                    std::shared_ptr<OsmAnd::Metric> *metric) override
+    {
+        if (!PolygonsCollection::obtainData(request, data, metric))
+            return false;
+        if (data) {
+            const auto keyed = std::static_pointer_cast<OsmAnd::IMapKeyedSymbolsProvider::Data>(data);
+            if (const auto group = std::static_pointer_cast<OsmAnd::Polygon::SymbolsGroup>(keyed->symbolsGroup))
+                group->uploadPending = uploaded;
+        }
+        return true;
+    }
+
+    const std::shared_ptr<std::atomic_bool> uploaded = std::make_shared<std::atomic_bool>(false);
+};
+}
+
 void DownloadedRegionRenderer::synchronize(quint64 revision, bool visible, const MapDownloads *downloads)
 {
     if (m_revision != revision) {
@@ -20,8 +44,18 @@ void DownloadedRegionRenderer::synchronize(quint64 revision, bool visible, const
 
 void DownloadedRegionRenderer::updateIfPending(OsmAnd::IMapRenderer &renderer)
 {
-    if (!std::exchange(m_pending, false))
+    if (!std::exchange(m_pending, false)) {
+        // A layout at provider registration can precede the GPU upload.
+        // Coalesce uploads until the first quiet frame, bounded for long bursts.
+        if (m_polygons && std::static_pointer_cast<RegionPolygons>(m_polygons)->uploaded->exchange(false)
+            && ++m_uploadFrames < 8) {
+            renderer.forcedFrameInvalidate();
+        } else if (std::exchange(m_uploadFrames, 0)) {
+            renderer.setUpdateSymbols(true);
+        }
         return;
+    }
+    m_uploadFrames = 0;
     if (m_polygons) {
         renderer.removeSymbolsProvider(m_polygons);
         m_polygons.reset();
@@ -29,7 +63,7 @@ void DownloadedRegionRenderer::updateIfPending(OsmAnd::IMapRenderer &renderer)
     if (m_items.isEmpty())
         return;
 
-    m_polygons = std::make_shared<OsmAnd::PolygonsCollection>(
+    m_polygons = std::make_shared<RegionPolygons>(
         OsmAnd::ZoomLevel4, OsmAnd::ZoomLevel7);
     int polygonId = 0;
     for (const auto &region : std::as_const(m_items)) {

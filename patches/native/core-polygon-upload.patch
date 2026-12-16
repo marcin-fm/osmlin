@@ -1,0 +1,16 @@
+--- a/include/OsmAndCore/Map/Polygon.h
++++ b/include/OsmAndCore/Map/Polygon.h
+@@ -6,2 +6,3 @@
+ #include <OsmAndCore/QtExtensions.h>
++#include <atomic>
+ #include <QVector>
+@@ -52,2 +53,9 @@
+             virtual bool updatesPresent();
++            // Optional, set by the provider before publishing the group.
++            std::shared_ptr<std::atomic_bool> uploadPending;
++            void onUploadedToGPU() override
++            {
++                if (uploadPending)
++                    uploadPending->store(true);
++            }
+             virtual UpdateResult update(const MapState& mapState);

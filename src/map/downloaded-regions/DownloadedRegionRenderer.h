@@ -21,4 +21,5 @@ private:
     QList<MapDownloads::DownloadedRegion> m_items;
     quint64 m_revision = 0;
     bool m_pending = false;
+    int m_uploadFrames = 0;
 };
