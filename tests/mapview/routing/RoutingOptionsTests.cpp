@@ -554,6 +554,7 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
     QVERIFY(!settings.contains(ridingStyle));
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QCOMPARE(planner->points(), original);
 
     const auto dimension = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("routingDimension-width"));
@@ -694,6 +695,7 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QTRY_VERIFY(item("removeAvoidedRoad0")->isEnabled());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("removeAvoidedRoad0")));
     QTRY_VERIFY(planner->avoidedRoads().isEmpty());
+    QCOMPARE(settings.value(QStringLiteral("routing/avoidedRoads/car")).toList(), QVariantList{});
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->points(), baseline.points);
 }
