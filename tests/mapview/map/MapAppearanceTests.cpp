@@ -565,6 +565,8 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *touch = QTest::createTouchDevice();
     const auto tap = MapComboTouch::makeTap(window, touch);
     QVERIFY(tap(QStringLiteral("mapAppearance")));
@@ -589,13 +591,14 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QTRY_VERIFY(!containsSkiStyle());
     auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapAppearancePreview"));
     QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
-    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapStyleChoice"),
-                                  QStringLiteral("mapStyle-topo"), QStringLiteral("topo")));
-    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
-    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapMagnifier"),
-                                  QStringLiteral("mapMagnifier-125"), 125));
-    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapTextScale"),
-                                  QStringLiteral("mapTextScale-150"), 150));
+    const auto previewTopo = [window, touch, map] {
+        using namespace Qt::StringLiterals;
+        return MapComboTouch::select(window, touch, u"mapStyleChoice"_s, u"mapStyle-topo"_s, u"topo"_s)
+            && map->mapStyle() == u"default"_s
+            && MapComboTouch::select(window, touch, u"mapMagnifier"_s, u"mapMagnifier-125"_s, 125)
+            && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
+    };
+    QVERIFY(previewTopo());
     QTest::qWait(1500);
     saveScreenshot(window, QStringLiteral("phone-map-appearance-settings.png"));
     QCOMPARE(map->mapMagnifier(), 100);
@@ -623,12 +626,7 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     profiles.setActive(QStringLiteral("car"));
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     QTRY_VERIFY(appearanceDialog->property("opened").toBool());
-    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapStyleChoice"),
-                                  QStringLiteral("mapStyle-topo"), QStringLiteral("topo")));
-    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapMagnifier"),
-                                  QStringLiteral("mapMagnifier-125"), 125));
-    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("mapTextScale"),
-                                  QStringLiteral("mapTextScale-150"), 150));
+    QVERIFY(previewTopo());
     QVERIFY(tap(QStringLiteral("applyMapAppearance")));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
     QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
@@ -637,6 +635,8 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(hasMapDetail(changedMapImage(window, {original})));
     QTest::qWait(300);
     saveScreenshot(window, QStringLiteral("phone-topo-map.png"));
