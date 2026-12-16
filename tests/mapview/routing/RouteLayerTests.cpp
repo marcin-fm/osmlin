@@ -3,6 +3,7 @@
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -218,17 +219,21 @@ void MapViewTest::showsRouteLayersWithTouch()
     };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
+        const auto ready = [&] {
+            auto *control = item(name);
+            return control && control->isVisible() && control->isEnabled();
+        };
+        if (!QTest::qWaitFor(ready))
+            return false;
         revealControl(item(name));
         window->grabWindow();
-        const auto point = sceneCenter(item(name));
-        QVERIFY2(QRect(QPoint(), window->size()).contains(point), name);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return !QTest::currentTestFailed() && ready() && CheckedTouch::tapControl(window, touch, item(name));
     };
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("mapConfigurationList"));
     auto *list = item("mapConfigurationList");
     const auto entries = list->property("model").toList();
@@ -240,48 +245,57 @@ void MapViewTest::showsRouteLayersWithTouch()
     QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex",
         Q_ARG(int, routeIndex), Q_ARG(int, 2))); // ListView.Center
     window->grabWindow();
-    tap("routeLayers");
+    QVERIFY(tap("routeLayers"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("routeLayersDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     const bool compact = dialog->property("compactLayout").toBool();
-    tap("routeLayer-showCycleRoutes");
-    QTRY_VERIFY(item("routeLayer-showCycleRoutes")->property("checked").toBool());
-    if (compact)
-        tap("routeLayerDetails-showCycleRoutes");
+    QVERIFY(tap("routeLayer-showCycleRoutes"));
+    QTRY_VERIFY(item("routeLayer-showCycleRoutes")
+                && item("routeLayer-showCycleRoutes")->property("checked").toBool());
+    if (compact) {
+        QVERIFY(tap("routeLayerDetails-showCycleRoutes"));
+    }
     const auto *cycleChoice = compact ? "routeLayerOption-showCycleRoutes-1" : "routeLayerNodes";
-    tap(cycleChoice);
-    QTRY_VERIFY(item(cycleChoice)->property("checked").toBool());
-    if (compact)
-        tap("routeLayerList");
-    tap("routeLayer-showMtbRoutes");
-    tap(compact ? "routeLayerDetails-showMtbRoutes" : "routeLayerOption-showMtbRoutes");
-    tap("routeLayerOption-showMtbRoutes-1");
+    QVERIFY(tap(cycleChoice));
+    QTRY_VERIFY(item(cycleChoice) && item(cycleChoice)->property("checked").toBool());
+    if (compact) {
+        QVERIFY(tap("routeLayerList"));
+    }
+    QVERIFY(tap("routeLayer-showMtbRoutes"));
+    const auto *mountainDetails =
+        compact ? "routeLayerDetails-showMtbRoutes" : "routeLayerOption-showMtbRoutes";
+    QVERIFY(tap(mountainDetails));
+    QVERIFY(tap("routeLayerOption-showMtbRoutes-1"));
     QCOMPARE(map->routeLayerSettings().value(QStringLiteral("options")).toMap()
                  .value(QStringLiteral("showMtbRoutes")).toString(), QStringLiteral("showMtbScaleIMBATrails"));
     saveScreenshot(window, QStringLiteral("phone-route-layers.png"));
-    if (compact)
-        tap("routeLayerList");
-    tap("routeLayer-showCycleRoutes");
-    if (compact)
-        tap("routeLayerDetails-showCycleRoutes");
-    QTRY_VERIFY(!item(cycleChoice)->isVisible());
-    tap("routeLayer-showCycleRoutes");
-    QTRY_VERIFY(item(cycleChoice)->isVisible() && item(cycleChoice)->property("checked").toBool());
     if (compact) {
-        tap("routeLayerList");
-        tap("routeLayerDetails-pisteRoutes");
+        QVERIFY(tap("routeLayerList"));
     }
-    tap("switchToWinterRouteStyle");
+    QVERIFY(tap("routeLayer-showCycleRoutes"));
+    if (compact) {
+        QVERIFY(tap("routeLayerDetails-showCycleRoutes"));
+    }
+    QTRY_VERIFY(item(cycleChoice) && !item(cycleChoice)->isVisible());
+    QVERIFY(tap("routeLayer-showCycleRoutes"));
+    QTRY_VERIFY(item(cycleChoice) && item(cycleChoice)->isVisible()
+                && item(cycleChoice)->property("checked").toBool());
+    if (compact) {
+        QVERIFY(tap("routeLayerList"));
+        QVERIFY(tap("routeLayerDetails-pisteRoutes"));
+    }
+    QVERIFY(tap("switchToWinterRouteStyle"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("skimap"));
     window->grabWindow();
-    tap("routeLayer-pisteRoutes");
+    QVERIFY(tap("routeLayer-pisteRoutes"));
     QTRY_VERIFY(map->routeLayerSettings().value(QStringLiteral("enabled")).toStringList()
                     .contains(QStringLiteral("pisteRoutes")));
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     window->grabWindow();
-    tap("routeLayers");
+    QVERIFY(tap("routeLayers"));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    QTRY_VERIFY(item("routeLayer-pisteRoutes") && item("routeLayer-pisteRoutes")->property("checked").toBool());
+    QTRY_VERIFY(item("routeLayer-pisteRoutes")
+                && item("routeLayer-pisteRoutes")->property("checked").toBool());
 }
