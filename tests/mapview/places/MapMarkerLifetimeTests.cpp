@@ -92,3 +92,34 @@ void MapMarkerTest::notifiesActiveMarkerProperties()
     QVERIFY(!markers.firstActiveLocation().isValid());
     QVERIFY(markers.sideMarkers().isEmpty());
 }
+
+void MapMarkerTest::selectsActiveMarkerRouteLocations()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    QVERIFY(markers.add(QStringLiteral("Passed"), {5, 15}));
+    QVERIFY(markers.add(QStringLiteral("Delta"), {4, 14}));
+    QVERIFY(markers.add(QStringLiteral("Charlie"), {3, 13}));
+    QVERIFY(markers.add(QStringLiteral("Bravo"), {2, 12}));
+    QVERIFY(markers.add(QStringLiteral("Alpha"), {1, 11}));
+    QCOMPARE(markers.rowCount(), 5);
+    QVERIFY(markers.setPassed(4, true));
+
+    const auto choices = markers.activeRouteChoices();
+    QCOMPARE(choices.size(), 4);
+    const QStringList names{QStringLiteral("Alpha"), QStringLiteral("Bravo"),
+                            QStringLiteral("Charlie"), QStringLiteral("Delta")};
+    const QList<QPointF> locations{{1, 11}, {2, 12}, {3, 13}, {4, 14}};
+    for (int i = 0; i < choices.size(); ++i) {
+        const auto choice = choices.at(i).toMap();
+        QCOMPARE(choice.value(QStringLiteral("name")).toString(), names.at(i));
+        QCOMPARE(choice.value(QStringLiteral("location")).toPointF(), locations.at(i));
+    }
+
+    QCOMPARE(markers.selectedActiveLocations({3, 1, 3, 0}),
+             (QList<QPointF>{{1, 11}, {2, 12}, {4, 14}}));
+    QVERIFY(markers.selectedActiveLocations({0, -1}).isEmpty());
+    QVERIFY(markers.selectedActiveLocations({0, markers.rowCount()}).isEmpty());
+    QVERIFY(markers.selectedActiveLocations({0, 4}).isEmpty());
+}

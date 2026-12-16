@@ -10,6 +10,7 @@ private slots:
     void storesMapMarkers();
     void tracksMarkerModelLifetime();
     void notifiesActiveMarkerProperties();
+    void selectsActiveMarkerRouteLocations();
     void markerSideWidgetBackend();
     void markerSideWidgetTouch();
     void sortsActiveMapMarkers();
