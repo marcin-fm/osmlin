@@ -146,13 +146,25 @@ void MapViewTest::configuresRouteLayers()
         map.setShowTransport(false);
         QVERIFY(map.renderOptions().contains(QStringLiteral("transportStops")));
         QVERIFY(map.setRouteLayerEnabled(hiking, true));
-        QVERIFY(map.setRouteClassEnabled(classId, false));
-        QVERIFY(!map.setRouteClassEnabled(QStringLiteral(".route.invalid"), false));
-
         QSignalSpy applied(&map, &MapView::routeLayerSettingsApplied);
         QSignalSpy changed(&map, &MapView::routeLayerSettingsChanged);
         QVERIFY(applied.isValid());
         QVERIFY(changed.isValid());
+        QVERIFY(map.setRouteClassEnabled(classId, false));
+        QCOMPARE(applied.count(), 1);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(map.setRouteClassEnabled(classId, false));
+        QCOMPARE(applied.count(), 2);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!map.setRouteClassEnabled(QStringLiteral(".route.invalid"), false));
+        QCOMPARE(applied.count(), 2);
+        QCOMPARE(changed.count(), 1);
+        const auto configuredClasses = map.routeLayerSettings().value(QStringLiteral("classes")).toMap();
+        QVERIFY(configuredClasses.contains(classId));
+        QCOMPARE(configuredClasses.value(classId).toBool(), false);
+
+        applied.clear();
+        changed.clear();
         const auto beforeOption = map.routeLayerSettings();
         QVERIFY(!map.setRouteLayerOption(hiking, QStringLiteral("invalidHikingOption")));
         QCOMPARE(map.routeLayerSettings(), beforeOption);
@@ -205,7 +217,9 @@ void MapViewTest::configuresRouteLayers()
     QVERIFY(reopened.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
     QVERIFY(reopened.setRouteLayerEnabled(hiking, true));
     QCOMPARE(reopened.routeLayerSettings().value(QStringLiteral("options")).toMap().value(hiking).toString(), hikingNodes);
-    QCOMPARE(reopened.routeLayerSettings().value(QStringLiteral("classes")).toMap().value(classId).toBool(), false);
+    const auto restoredClasses = reopened.routeLayerSettings().value(QStringLiteral("classes")).toMap();
+    QVERIFY(restoredClasses.contains(classId));
+    QCOMPARE(restoredClasses.value(classId).toBool(), false);
 }
 
 void MapViewTest::showsRouteLayersWithTouch()
