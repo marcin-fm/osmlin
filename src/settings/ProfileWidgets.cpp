@@ -1,5 +1,6 @@
 #include "ApplicationProfiles.h"
 
+#include <QHash>
 #include <QSet>
 #include <QSettings>
 #include <algorithm>
@@ -191,33 +192,32 @@ QVariantList ApplicationProfiles::widgetsForLayout(const QString &layout) const
     auto result = widgets();
     if (layout != QLatin1String("portrait") && layout != QLatin1String("landscape"))
         return result;
-    const auto saved = m_settings.value(widgetKey(QStringLiteral("panelOrder/") + layout)).toStringList();
+    auto saved = m_settings.value(widgetKey(QStringLiteral("panelOrder/") + layout)).toStringList();
     if (saved.isEmpty())
         return result;
     // Replace only movable entries, preserving the positions of other widget categories.
     // Legacy layouts predate placement for recording widgets: keep their old
     // order slots until the layout explicitly saves them as movable.
-    const auto participates = [&saved](const QVariantMap &entry) {
-        const auto id = entry.value(QStringLiteral("id")).toString();
-        const auto recording = entry.value(QStringLiteral("panel")) == QLatin1String("recording");
-        return entry.contains(QStringLiteral("placement")) && (!recording || saved.contains(id));
-    };
-    QVariantList movable;
-    for (const auto &id : saved) {
-        for (const auto &entry : std::as_const(result)) {
-            const auto map = entry.toMap();
-            if (map.value(QStringLiteral("id")).toString() == id
-                && participates(map) && !movable.contains(entry))
-                movable.append(entry);
+    const QSet<QString> savedIds(saved.cbegin(), saved.cend());
+    // widgets() returns one entry per catalog ID; remove each as it is ordered.
+    QHash<QString, QVariant> remaining;
+    QList<qsizetype> positions;
+    for (qsizetype i = 0; i < result.size(); ++i) {
+        const auto map = result.at(i).toMap();
+        const auto id = map.value(QStringLiteral("id")).toString();
+        const auto recording = map.value(QStringLiteral("panel")) == QLatin1String("recording");
+        if (map.contains(QStringLiteral("placement")) && (!recording || savedIds.contains(id))) {
+            positions.append(i);
+            saved.append(id); // Unlisted widgets follow the saved order in their original sequence.
+            remaining.insert(id, result.at(i));
         }
     }
-    for (const auto &entry : std::as_const(result))
-        if (participates(entry.toMap()) && !movable.contains(entry))
-            movable.append(entry);
-    int index = 0;
-    for (auto &entry : result)
-        if (participates(entry.toMap()))
-            entry = movable.at(index++);
+    qsizetype next = 0;
+    for (const auto &id : std::as_const(saved)) {
+        const auto entry = remaining.take(id);
+        if (entry.isValid())
+            result[positions.at(next++)] = entry;
+    }
     return result;
 }
 
