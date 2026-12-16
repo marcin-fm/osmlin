@@ -228,29 +228,40 @@ void MapViewTest::colorsTracksBySpeedWithTouch()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [&](const QPoint &position) {
-        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+    const auto tap = [window, touch](QQuickItem *control, bool entry = false) {
+        if (!control || !control->isVisible())
+            return false;
+        const auto position = entry
+            ? control->mapToScene(QPointF(40, control->height() / 2)).toPoint()
+            : sceneCenter(control);
+        if (!QRect(QPoint(), window->size()).contains(position))
+            return false;
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
+        return true;
     };
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!window->grabWindow().isNull());
-    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QVERIFY(tap(item("trackEntry"), true));
     QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(item("trackAppearance")));
+    QVERIFY(tap(item("trackAppearance")));
     QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(item("trackColoring")));
+    QVERIFY(tap(item("trackColoring")));
     QTRY_VERIFY(item("trackColoring-speed") && item("trackColoring-speed")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(item("trackColoring-speed")));
+    QVERIFY(tap(item("trackColoring-speed")));
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("speed"));
     saveScreenshot(window, QStringLiteral("phone-track-color-by-speed.png"));
     QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
-    tap(sceneCenter(item("saveTrackAppearance")));
+    QVERIFY(tap(item("saveTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("speed"));
     const auto segments = tracks.visibleSegments();
     QCOMPARE(segments.size(), 1);
