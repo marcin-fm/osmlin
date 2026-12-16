@@ -399,6 +399,95 @@ void MapViewTest::pausesAndResumesNavigationWithTouch()
     saveScreenshot(window, QStringLiteral("phone-follow-track-remove-next.png"));
 }
 
+void MapViewTest::showsNavigationQuickActionLabelsAndEnabledState()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation-menu.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("profiles/available"),
+                      QStringList{RouteProvider::aircraftProfile, QStringLiteral("car")});
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.development"), true));
+    profiles.setActive(RouteProvider::aircraftProfile);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction(QStringLiteral("navigationStartStop")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("navigationPauseResume")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.destination.remove")));
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("startupMaps"), QVariantList{testMap()}}
+    });
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+
+    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
+    QVERIFY(menu);
+    auto *touch = QTest::createTouchDevice();
+    const auto navigationMenuMatches = [menu](const QString &resumeLabel, bool resumeEnabled,
+                                               bool removeEnabled) {
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        if (!content)
+            return false;
+        const auto actionMatches = [content](const QString &key, const QString &label, bool enabled) {
+            auto *action = sceneItem(content, QStringLiteral("quickActionRun-") + key);
+            return action && action->isVisible()
+                && action->property("text").toString() == label
+                && action->isEnabled() == enabled;
+        };
+        return actionMatches(QStringLiteral("navigationPauseResume"), resumeLabel, resumeEnabled)
+            && actionMatches(QStringLiteral("navigationStartStop"), QStringLiteral("Start navigation"), true)
+            && actionMatches(QStringLiteral("nav.destination.remove"),
+                             QStringLiteral("Remove next destination"), removeEnabled);
+    };
+    const auto openMenu = [window, touch, menu] {
+        if (menu->property("opened").toBool())
+            return false;
+        QQuickItem *button = nullptr;
+        if (!QTest::qWaitFor([&] {
+                button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+                return controlInViewport(window, button);
+            }))
+            return false;
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        if (!QTest::qWaitFor([&frame] { return !frame.isEmpty(); }))
+            return false;
+        button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+        if (!controlInViewport(window, button))
+            return false;
+        return CheckedTouch::tapControl(window, touch, button);
+    };
+
+    auto *planner = map->routePlanner();
+    QVERIFY(planner);
+    planner->setSettings(settings);
+    planner->setProfile(RouteProvider::aircraftProfile);
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(openMenu());
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTRY_VERIFY(navigationMenuMatches(QStringLiteral("Resume navigation"), false, false));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+
+    planner->beginTo({0.02, 0}, QGeoPositionInfo(
+        QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(openMenu());
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTRY_VERIFY(navigationMenuMatches(QStringLiteral("Resume navigation"), true, true));
+}
+
 void MapViewTest::persistsApplicationProfiles()
 {
     const QTemporaryDir directory;

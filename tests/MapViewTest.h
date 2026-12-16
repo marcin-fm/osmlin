@@ -428,6 +428,7 @@ private slots:
     void persistsAccessibilitySpeechRate();
     void changesAccessibilitySpeechRateWithTouch();
     void quickActionsWithTouch();
+    void showsNavigationQuickActionLabelsAndEnabledState();
     void mapModeQuickActionWithTouch();
     void overlayQuickActionsWithTouch();
     void quickMapActions();
