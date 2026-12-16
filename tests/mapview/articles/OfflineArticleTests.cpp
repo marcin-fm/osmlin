@@ -894,13 +894,10 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     QVERIFY2(guide.addBook(book), qPrintable(guide.error()));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
     auto *open = window->findChild<QObject *>(QStringLiteral("travelGuideAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
     const auto item = articleItemLookup(window);
