@@ -41,6 +41,7 @@ set(osmlin_shared_sources
     src/astronomy/Astronomy.cpp src/astronomy/Astronomy.h
     src/settings/ApplicationProfiles.cpp
     src/settings/MapQuickActionSettings.cpp
+    src/settings/ProfileUnits.cpp
     src/settings/AndroidProfilePreferences.cpp
     src/settings/ApplicationProfiles.h
     src/desktop/ScreenWake.cpp src/desktop/ScreenWake.h
