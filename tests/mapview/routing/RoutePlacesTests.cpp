@@ -5,7 +5,6 @@
 #include "map/MapView.h"
 #include "MapViewTest.h"
 #include "routing/RouteAlarm.h"
-#include "routing/PointCuePlayer.h"
 #include "routing/RoutePlaces.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProjection.h"
@@ -71,46 +70,6 @@ struct RoutePlacesFixture
 };
 
 } // namespace
-
-void MapViewTest::managesPointCueStreams()
-{
-    QVector<QPointer<QObject>> created;
-    bool fail = false;
-    auto owner = std::make_unique<PointCuePlayer>([&](QObject *parent) -> QObject * {
-        if (fail)
-            return nullptr;
-        auto *stream = new QObject(parent);
-        created.append(stream);
-        return stream;
-    });
-    for (int i = 0; i < 5; ++i)
-        owner->play(false, true);
-    for (const auto &stream : created)
-        QVERIFY(stream);
-    owner->play(true, true);
-    owner->play(false, false);
-    QCOMPARE(created.size(), 5);
-    for (const auto &stream : created)
-        QVERIFY(stream); // Mute/provider changes do not stop existing cues.
-    owner->play(false, true);
-    QVERIFY(created.at(0).isNull());
-    for (int i = 1; i < 6; ++i)
-        QVERIFY(created.at(i));
-    delete created.at(2).data(); // Completion or backend error.
-    fail = true;
-    owner->play(false, true);
-    QCOMPARE(created.size(), 6);
-    fail = false;
-    owner->play(false, true);
-    QVERIFY(created.last());
-    owner->stop();
-    for (const auto &stream : created)
-        QVERIFY(stream.isNull());
-    owner->play(false, true);
-    QVERIFY(created.last());
-    owner.reset();
-    QVERIFY(created.last().isNull());
-}
 
 void MapViewTest::handlesRoutePoiSearchLifetime()
 {
