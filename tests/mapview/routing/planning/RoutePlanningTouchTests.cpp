@@ -3,6 +3,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "location/MapLocation.h"
@@ -61,19 +62,28 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
             return page ? sceneItem(page, name) : nullptr;
         };
         QQuickItem *button = nullptr;
-        QTRY_VERIFY2((button = find()) && button->isVisible(), qPrintable(name));
+        const auto visible = [&] {
+            button = find();
+            return button && button->isVisible();
+        };
+        if (!QTest::qWaitFor(visible)) {
+            qWarning() << "Route control did not appear:" << name;
+            return false;
+        }
         revealControl(button);
-        QVERIFY(!window->grabWindow().isNull());
-        const auto point = sceneCenter(button);
-        QVERIFY2(window->contentItem()->contains(point), qPrintable(name));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        if (window->grabWindow().isNull()) {
+            qWarning() << "Empty route frame before tapping" << name;
+            return false;
+        }
+        return CheckedTouch::tapControl(window, touch, find());
     };
     const auto choosePoint = [window, &item, &tap](const QString &button, const QString &coordinates) {
-        tap(button);
-        tap(QStringLiteral("routePointSearch"));
+        QVERIFY(tap(button));
+        QVERIFY(tap(QStringLiteral("routePointSearch")));
         waitForLayers(window);
-        tap(QStringLiteral("placeQuery"));
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(tap(QStringLiteral("placeQuery")));
         const auto *query = item(QStringLiteral("placeQuery"));
         if (!query || !query->hasActiveFocus())
             saveScreenshot(window, QStringLiteral("phone-route-endpoint-search-focus.png"));
@@ -88,7 +98,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
         QCOMPARE(query->property("text").toString(), coordinates);
         QTRY_VERIFY(item(QStringLiteral("searchResult"))
                     && item(QStringLiteral("searchResult"))->property("placeDetail").toString() == QStringLiteral("Coordinates"));
-        tap(QStringLiteral("searchResult"));
+        QVERIFY(tap(QStringLiteral("searchResult")));
         QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
         waitForLayers(window);
     };
@@ -98,58 +108,72 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.92000")));
     QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.93000")));
     choosePoint(from, QStringLiteral("56.91,24.14"));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.91, 24.14));
     QCOMPARE(history.count(), 0);
     QCOMPARE(planner->points(), originalRoute);
-    tap(QStringLiteral("cancelRouteStops"));
+    QVERIFY(tap(QStringLiteral("cancelRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QCOMPARE(planner->points(), originalRoute);
     QCOMPARE(planner->stops(), intermediateStops);
 
-    tap(to);
-    tap(QStringLiteral("routePointAddress"));
+    QVERIFY(tap(to));
+    QVERIFY(tap(QStringLiteral("routePointAddress")));
     QTRY_COMPARE(map->search()->addressMode(), MapSearch::Address);
     QTRY_VERIFY(item(QStringLiteral("routePointSearchPage")));
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("routePointSearchPage")), "closeRequested"));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
-    tap(QStringLiteral("cancelRouteStops"));
+    QVERIFY(tap(QStringLiteral("cancelRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QCOMPARE(planner->points(), originalRoute);
 
     choosePoint(to, QStringLiteral("56.94,24.19"));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(history.count(), 0);
     const QPointF matchingPoint(24.13, 56.90);
     QVERIFY(history.record(QStringLiteral("Matching route point"), {}, matchingPoint));
     const auto matchingBefore = history.backupEntries();
-    tap(QStringLiteral("replaceRouteStart"));
-    tap(QStringLiteral("routePointSearch"));
+    QVERIFY(tap(QStringLiteral("replaceRouteStart")));
+    QVERIFY(tap(QStringLiteral("routePointSearch")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     map->search()->setQuery(QStringLiteral("Matching route point"));
     QTRY_VERIFY(item(QStringLiteral("matchingSearchHistoryEntry")));
     saveScreenshot(window, QStringLiteral("phone-route-matching-history.png"));
-    tap(QStringLiteral("matchingSearchHistoryEntry"));
+    QVERIFY(tap(QStringLiteral("matchingSearchHistoryEntry")));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.90, 24.13));
     QCOMPARE(history.backupEntries(), matchingBefore);
     choosePoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
+    if (QTest::currentTestFailed())
+        return;
     const QPointF namedStop(24.175, 56.925);
     QVERIFY(history.clear());
     QVERIFY(history.record(QStringLiteral("Riverside stop"), {}, namedStop));
     const auto historyBefore = history.backupEntries();
-    tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage"));
-    tap(QStringLiteral("routePointSearch"));
+    QVERIFY(tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage")));
+    QVERIFY(tap(QStringLiteral("routePointSearch")));
     QTRY_VERIFY(item(QStringLiteral("placeQuery")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     map->search()->setQuery(QString());
     QTRY_VERIFY(item(QStringLiteral("searchHistoryTab")) && item(QStringLiteral("searchHistoryTab"))->isVisible());
-    tap(QStringLiteral("searchHistoryTab"));
+    QVERIFY(tap(QStringLiteral("searchHistoryTab")));
     QTRY_VERIFY(item(QStringLiteral("searchHistoryEntry"))
         && item(QStringLiteral("searchHistoryEntry"))->property("text").toString() == QStringLiteral("Riverside stop"));
     saveScreenshot(window, QStringLiteral("phone-route-history-selection.png"));
-    tap(QStringLiteral("searchHistoryEntry"));
+    QVERIFY(tap(QStringLiteral("searchHistoryEntry")));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto expectedStops = intermediateStops;
     expectedStops.append(namedStop);
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.91, 24.14));
@@ -159,7 +183,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(planner->points(), originalRoute);
     QVERIFY(selectedTargets.isEmpty());
     saveScreenshot(window, QStringLiteral("phone-route-endpoint-draft.png"));
-    tap(QStringLiteral("applyRouteStops"));
+    QVERIFY(tap(QStringLiteral("applyRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->points().first(), QPointF(24.14, 56.91));
@@ -170,17 +194,19 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(selectedTargets.at(1), (QList<QVariant>{namedStop, QStringLiteral("Riverside stop"), false}));
     QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.91000")));
     QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.94000")));
-    tap(QStringLiteral("reverseRoute"));
+    QVERIFY(tap(QStringLiteral("reverseRoute")));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.94000")));
     QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.91000")));
 
     const auto committedStops = planner->stops();
     choosePoint(QStringLiteral("planRouteAddStop"), QStringLiteral("56.93,24.18"));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->stops(), committedStops);
     QCOMPARE(planner->draftStops().size(), committedStops.size() + 1);
     QCOMPARE(planner->draftStops().last(), QPointF(24.18, 56.93));
-    tap(QStringLiteral("cancelRouteStops"));
+    QVERIFY(tap(QStringLiteral("cancelRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QCOMPARE(planner->stops(), committedStops);
 }
