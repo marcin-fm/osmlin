@@ -56,7 +56,6 @@ void MapViewTest::preventsMeasurementEditDialogMapDrag()
             QTest::qWait(20);
         }
         QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(300);
     };
     QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
     waitForLayers(window);
@@ -70,6 +69,8 @@ void MapViewTest::preventsMeasurementEditDialogMapDrag()
     const auto center = map->center();
     const auto start = sceneCenter(item("measurementSegmentOptions"));
     swipe(start, start - QPoint(0, 100));
+    // Observe the same post-release window for delayed map motion before the negative assertion.
+    QTest::qWait(300);
     QCOMPARE(map->center(), center);
     QVERIFY(dialog->property("opened").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
