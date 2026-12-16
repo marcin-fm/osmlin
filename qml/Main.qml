@@ -149,8 +149,6 @@ Kirigami.ApplicationWindow {
     }
     Connections {
         target: root.downloads
-        function onMeteredDownloadConfirmationRequested() { meteredDownloadDialog.open() }
-        function onLowSpaceDownloadConfirmationRequested() { lowSpaceDownloadDialog.open() }
         function onTransferFinished(error) {
             if (root.backgroundNotifications && !root.quitAfterCancellation && (!root.visible || !root.active))
                 root.backgroundNotifications.showResult(
@@ -172,28 +170,11 @@ Kirigami.ApplicationWindow {
             }
         }
     }
-    DuplicateMapDialog {
+    MapDownloadConsentDialogs {
         downloads: root.downloads
     }
-    DownloadConfirmationDialog {
-        id: lowSpaceDownloadDialog
-        objectName: "lowSpaceDownloadDialog"
-        title: qsTr("Storage almost full")
-        message: qsTr("This download may leave less than 10 MB of free space.")
-        cancelObjectName: "cancelLowSpaceMapDownload"
-        confirmObjectName: "confirmLowSpaceMapDownload"
-        onAccepted: root.downloads?.confirmLowSpaceDownload(true)
-        onClosed: root.downloads?.confirmLowSpaceDownload(false)
-    }
-    DownloadConfirmationDialog {
-        id: meteredDownloadDialog
-        objectName: "meteredDownloadDialog"
-        title: qsTr("Download on a metered connection?")
-        message: qsTr("Map downloads may use a large amount of data.")
-        cancelObjectName: "cancelMeteredMapDownload"
-        confirmObjectName: "confirmMeteredMapDownload"
-        onAccepted: root.downloads?.confirmMeteredDownload(true)
-        onClosed: root.downloads?.confirmMeteredDownload(false)
+    DuplicateMapDialog {
+        downloads: root.downloads
     }
     Connections {
         target: root.backgroundNotifications
