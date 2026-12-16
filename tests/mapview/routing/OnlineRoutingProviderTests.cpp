@@ -9,7 +9,11 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -17,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QUrlQuery>
 #include <QtConcurrent>
 #include <QtTest>
 
@@ -200,6 +205,97 @@ void MapViewTest::onlineRoutingProvider()
     QVERIFY(!configured.onlineRoutingInstances().contains(instanceId));
 }
 
+namespace {
+void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArray &body,
+                     const QByteArray &expected, bool success, bool credential = true,
+                     const QString &expectedTurn = QStringLiteral("TL"))
+{
+    RouteProvider::Options options;
+    options.onlineRouting = true;
+    options.onlineProvider = provider;
+    options.onlineVehicle = provider == QLatin1String("ors") ? QStringLiteral("foot-hiking") : QStringLiteral("bike");
+    if (credential)
+        options.onlineApiKey = QStringLiteral("fixture-key");
+    options.onlineGpxTimestamps = true;
+    options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
+    if (provider == QLatin1String("graphhopper"))
+        options.onlineUrl += QStringLiteral("?existing=retained");
+    auto future = QtConcurrent::run([options] {
+        return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {{2, 3}}, options);
+    });
+
+    QTcpSocket *socket = nullptr;
+    QByteArray request;
+    bool complete = false;
+    QElapsedTimer timer;
+    timer.start();
+    while (!complete && !future.isFinished() && timer.elapsed() < 10000) {
+        if (!socket && server.hasPendingConnections())
+            socket = server.nextPendingConnection();
+        if (socket) {
+            request += socket->readAll();
+            const auto headerEnd = request.indexOf("\r\n\r\n");
+            if (headerEnd >= 0) {
+                qsizetype length = 0;
+                bool hasLength = false;
+                for (const auto &line : request.left(headerEnd).split('\n')) {
+                    if (line.toLower().startsWith("content-length:")) {
+                        bool valid = false;
+                        length = line.mid(15).trimmed().toLongLong(&valid);
+                        hasLength = valid && length >= 0;
+                    }
+                }
+                complete = (provider != QLatin1String("ors") || hasLength)
+                    && request.size() >= headerEnd + 4 + length;
+            }
+        }
+        if (!complete)
+            QTest::qWait(10);
+    }
+    if (socket && complete) {
+        socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                      + "\r\nConnection: close\r\n\r\n" + body);
+        socket->flush();
+    } else if (socket) {
+        socket->abort();
+    } else {
+        server.close();
+    }
+    future.waitForFinished();
+    const auto route = future.result();
+    QVERIFY2(complete, "Timed out receiving the complete HTTP request");
+    QVERIFY2(request.contains(expected), request.constData());
+    if (provider == QLatin1String("graphhopper")) {
+        const auto target = request.left(request.indexOf("\r\n")).split(' ').value(1);
+        const QUrlQuery query(QUrl::fromEncoded(target));
+        QCOMPARE(query.allQueryItemValues(QStringLiteral("point")),
+                 (QStringList{QStringLiteral("2.000000,1.000000"), QStringLiteral("3.000000,2.000000"),
+                              QStringLiteral("4.000000,3.000000")}));
+        QCOMPARE(query.queryItemValue(QStringLiteral("existing")), QStringLiteral("retained"));
+    }
+    if (provider == QLatin1String("ors")) {
+        QCOMPARE(request.contains("Authorization: fixture-key"), credential);
+        const auto json = QJsonDocument::fromJson(request.mid(request.indexOf("\r\n\r\n") + 4));
+        QCOMPARE(json.object().value(QStringLiteral("coordinates")).toArray(),
+                 (QJsonArray{QJsonArray{1, 2}, QJsonArray{2, 3}, QJsonArray{3, 4}}));
+    }
+    if (!success) {
+        QVERIFY(!route.error.isEmpty());
+        return;
+    }
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+    QCOMPARE(route.points.size(), 3);
+    if (provider == QLatin1String("gpx"))
+        QCOMPARE(route.duration, 120.0);
+    if (provider != QLatin1String("gpx")) {
+        QCOMPARE(route.stopIndices.size(), 1);
+        QCOMPARE(route.steps.size(), 1);
+        QCOMPARE(route.steps.first().turn, expectedTurn);
+        QCOMPARE(route.duration, 120.0);
+    }
+}
+}
+
 void MapViewTest::onlineRoutingEngines()
 {
     QTemporaryDir directory;
@@ -305,72 +401,26 @@ void MapViewTest::onlineRoutingEngines()
 
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    const auto run = [&](const QString &provider, const QByteArray &body, const QByteArray &expected,
-                         bool success, bool credential = true, const QString &expectedTurn = QStringLiteral("TL")) {
-        RouteProvider::Options options;
-        options.onlineRouting = true;
-        options.onlineProvider = provider;
-        options.onlineVehicle = provider == QLatin1String("ors") ? QStringLiteral("foot-hiking") : QStringLiteral("bike");
-        if (credential)
-            options.onlineApiKey = QStringLiteral("fixture-key");
-        options.onlineGpxTimestamps = true;
-        options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
-        auto future = QtConcurrent::run([options] {
-            return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {{2, 3}}, options);
-        });
-        QTRY_VERIFY(server.hasPendingConnections());
-        auto *socket = server.nextPendingConnection();
-        QTRY_VERIFY(socket->bytesAvailable() > 0);
-        QByteArray request = socket->readAll();
-        if (provider == QLatin1String("ors")) {
-            QTRY_VERIFY(request.contains("\r\n\r\n"));
-            const auto bodyStart = request.indexOf("\r\n\r\n") + 4;
-            QTRY_VERIFY_WITH_TIMEOUT(request.size() > bodyStart || (request += socket->readAll()).size() > bodyStart, 5000);
-        }
-        QVERIFY2(request.contains(expected), request.constData());
-        if (provider == QLatin1String("ors")) {
-            QCOMPARE(request.contains("Authorization: fixture-key"), credential);
-            QVERIFY(request.contains("[1,2]"));
-        }
-        socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
-        socket->flush();
-        QTRY_VERIFY(future.isFinished());
-        const auto route = future.result();
-        if (!success) {
-            QVERIFY(!route.error.isEmpty());
-            return;
-        }
-        QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
-        QCOMPARE(route.points.size(), 3);
-        if (provider == QLatin1String("gpx"))
-            QCOMPARE(route.duration, 120.0);
-        if (provider != QLatin1String("gpx")) {
-            QCOMPARE(route.stopIndices.size(), 1);
-            QCOMPARE(route.steps.size(), 1);
-            QCOMPARE(route.steps.first().turn, expectedTurn);
-            QCOMPARE(route.duration, 120.0);
-        }
-    };
-    run(QStringLiteral("graphhopper"),
+    runOnlineEngine(server, QStringLiteral("graphhopper"),
         R"({"paths":[{"distance":1000,"time":120000,"points":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"instructions":[{"sign":-2,"text":"Turn left","street_name":"Main","distance":100,"interval":[1,2]}]}]})",
         "profile=bike", true);
-    run(QStringLiteral("ors"),
+    runOnlineEngine(server, QStringLiteral("ors"),
         R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":0,"instruction":"Turn left","name":"Main","distance":100,"way_points":[1,2]}]}]}}]})",
         "POST /route/foot-hiking/geojson", true);
-    run(QStringLiteral("ors"),
+    runOnlineEngine(server, QStringLiteral("ors"),
         R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":7,"exit_number":3,"instruction":"Take third exit","distance":100,"way_points":[1,2]}]}]}}]})",
         "POST /route/foot-hiking/geojson", true, true, QStringLiteral("RNDB3"));
-    run(QStringLiteral("ors"),
+    runOnlineEngine(server, QStringLiteral("ors"),
         R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":7,"instruction":"Roundabout","distance":100,"way_points":[1,2]}]}]}}]})",
         "POST /route/foot-hiking/geojson", true, true, QStringLiteral("RNDB"));
-    run(QStringLiteral("gpx"),
+    runOnlineEngine(server, QStringLiteral("gpx"),
         R"(<?xml version="1.0"?><gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="2" lon="1"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="3" lon="2"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="4" lon="3"><time>2026-01-01T00:02:00Z</time></trkpt></trkseg></trk></gpx>)",
         "point=2.000000,1.000000", true);
-    run(QStringLiteral("graphhopper"), R"({"message":"bad key"})", "profile=bike", false);
-    run(QStringLiteral("ors"), "not json", "POST /route/foot-hiking/geojson", false);
-    run(QStringLiteral("ors"), R"({"error":{"message":"API key required"}})",
+    runOnlineEngine(server, QStringLiteral("graphhopper"), R"({"message":"bad key"})", "profile=bike", false);
+    runOnlineEngine(server, QStringLiteral("ors"), "not json", "POST /route/foot-hiking/geojson", false);
+    runOnlineEngine(server, QStringLiteral("ors"), R"({"error":{"message":"API key required"}})",
         "POST /route/foot-hiking/geojson", false, false);
-    run(QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
+    runOnlineEngine(server, QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
 
     // The GPX provider can match a downloaded trace against the installed roads.
     const auto &trace = offline.points;
