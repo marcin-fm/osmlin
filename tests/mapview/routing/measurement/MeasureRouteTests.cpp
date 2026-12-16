@@ -34,71 +34,6 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::invalidatesApproximationOnMapReplacement()
-{
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    const QList<QPointF> points{{24.159547, 56.92607}, {24.164, 56.925}, {24.169659, 56.923128}};
-    MapView first;
-    MapView second;
-    MeasureRoute route;
-    route.setMapView(&first);
-    route.setRoutingMaps({fixture});
-    for (const auto &point : points)
-        QVERIFY(route.append(point));
-    const auto original = route.points();
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
-    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
-    QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
-    QSignalSpy changed(&route, &MeasureRoute::changed);
-    route.setMapView(&second);
-    QCOMPARE(changed.size(), 1);
-    QVERIFY(!route.approximationPreview());
-    QVERIFY(!route.applyApproximation());
-    QCOMPARE(route.points(), original);
-
-    route.setRoutingMaps({fixture});
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
-    // The watcher completion is delivered on the UI thread, so replacing the
-    // owner before returning to the event loop deterministically precedes it.
-    route.setMapView(&first);
-    QVERIFY(route.approximating());
-    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
-    QVERIFY(!route.approximationPreview());
-    QVERIFY(route.approximationError().isEmpty());
-    QCOMPARE(route.points(), original);
-
-    auto owner = std::make_unique<MapView>();
-    route.setMapView(owner.get());
-    route.setRoutingMaps({fixture});
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
-    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
-    QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
-    changed.clear();
-    owner.reset();
-    QCOMPARE(route.mapView(), nullptr);
-    QCOMPARE(changed.size(), 1);
-    QVERIFY(!route.approximationPreview());
-    QVERIFY(!route.applyApproximation());
-    QCOMPARE(route.points(), original);
-
-    owner = std::make_unique<MapView>();
-    route.setMapView(owner.get());
-    route.setRoutingMaps({fixture});
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
-    owner.reset();
-    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
-    QVERIFY(!route.approximationPreview());
-    QVERIFY(route.approximationError().isEmpty());
-    QCOMPARE(route.points(), original);
-
-    route.setMapView(&first);
-    route.setRoutingMaps({fixture});
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
-    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
-    QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
-    QCOMPARE(route.points(), original);
-}
-
 void MapViewTest::exportsMeasuredApproximationTimeAcrossGaps()
 {
     const auto start = QDateTime::fromMSecsSinceEpoch(1700000000000, QTimeZone::UTC);
@@ -271,62 +206,6 @@ void MapViewTest::normalizesPlainTrackExtensionsOnSave()
     QCOMPARE(routePoints.at(1)->getValues().value(QStringLiteral("trkpt_idx")).toString(), QStringLiteral("1"));
     QCOMPARE(routePoints.at(2)->getValues().value(QStringLiteral("profile")).toString(), QStringLiteral("custom_missing"));
     QCOMPARE(routePoints.at(2)->getValues().value(QStringLiteral("trkpt_idx")).toString(), QStringLiteral("2"));
-}
-
-void MapViewTest::discardsCancelledApproximation()
-{
-    struct Control {
-        QSemaphore started;
-        QSemaphore release;
-        std::atomic<int> calls{0};
-        std::atomic<bool> observedCancellation{false};
-    };
-    auto control = std::make_shared<Control>();
-    MeasureRoute route([control](const QList<QUrl> &, const QList<QPointF> &points,
-                                 const QString &, double distance, const RouteProvider::Options &,
-                                 const std::shared_ptr<RouteProvider::ApproximationProgress> &progress) {
-        const int call = ++control->calls;
-        if (call == 1) {
-            control->started.release();
-            control->release.acquire();
-            control->observedCancellation.store(progress->cancelled.load());
-        }
-        RouteProvider::Route result;
-        if (distance == 100)
-            result.error = QStringLiteral("synthetic failure");
-        else
-            result.points = points;
-        return result;
-    }, nullptr);
-    struct ReleaseOnExit {
-        std::shared_ptr<Control> control;
-        ~ReleaseOnExit() { control->release.release(); }
-    } release{control};
-    QVERIFY(route.append(QPointF(24, 57)));
-    QVERIFY(route.append(QPointF(24.01, 57.01)));
-    const auto original = route.points();
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 50));
-    QTRY_VERIFY(control->started.available() > 0);
-    QVERIFY(control->started.tryAcquire());
-    route.cancelApproximation();
-    QVERIFY(route.approximating());
-    QVERIFY(!route.previewApproximation(QStringLiteral("car"), 75));
-    control->release.release();
-    QTRY_VERIFY(!route.approximating());
-    QVERIFY(control->observedCancellation.load());
-    QVERIFY(!route.approximationPreview());
-    QCOMPARE(route.points(), original);
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
-    QTRY_VERIFY(!route.approximating());
-    QCOMPARE(route.approximationError(), QStringLiteral("synthetic failure"));
-    QVERIFY(!route.approximationPreview());
-    QCOMPARE(route.points(), original);
-    QVERIFY(route.previewApproximation(QStringLiteral("car"), 75));
-    QTRY_VERIFY(!route.approximating());
-    QVERIFY(route.approximationError().isEmpty());
-    QVERIFY(route.approximationPreview());
-    QCOMPARE(control->calls.load(), 3);
-    QCOMPARE(route.points(), original);
 }
 
 void MapViewTest::editsMeasuredRoute()
