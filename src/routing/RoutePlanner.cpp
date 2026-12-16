@@ -374,16 +374,12 @@ QVariantList RoutePlanner::applicationRoutingProfiles() const
     QVariantList result;
     if (!m_applicationProfiles)
         return result;
-    for (const auto &value : m_applicationProfiles->profiles()) {
-        const auto row = value.toMap();
-        const auto id = row.value(QStringLiteral("id")).toString();
-        const auto router = m_applicationProfiles->routingProfileFor(id);
-        if (id == QLatin1String("default") || !row.value(QStringLiteral("available")).toBool()
-            || !RouteProvider::supportsProfile(router))
+    for (const auto &choice : m_applicationProfiles->availableRoutingChoices()) {
+        if (!RouteProvider::supportsProfile(choice.routingProfile))
             continue;
-        result.append(QVariantMap{{QStringLiteral("id"), id},
-                                  {QStringLiteral("name"), row.value(QStringLiteral("label"))},
-                                  {QStringLiteral("routingProfile"), router}});
+        result.append(QVariantMap{{QStringLiteral("id"), choice.id},
+                                  {QStringLiteral("name"), choice.name},
+                                  {QStringLiteral("routingProfile"), choice.routingProfile}});
     }
     return result;
 }

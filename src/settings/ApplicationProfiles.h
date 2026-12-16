@@ -45,9 +45,16 @@ class ApplicationProfiles : public QObject
     Q_PROPERTY(QVariantList coordinateFormatChoices READ coordinateFormatChoices CONSTANT FINAL)
 
 public:
+    struct RoutingChoice {
+        QString id;
+        QVariant name;
+        QString routingProfile;
+    };
+
     explicit ApplicationProfiles(QSettings &settings);
 
     QVariantList profiles() const;
+    QList<RoutingChoice> availableRoutingChoices() const;
     QVariantList profileIcons() const;
     QString active() const { return m_active; }
     QString routingProfile() const;

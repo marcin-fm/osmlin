@@ -116,6 +116,14 @@ bool isProfileIcon(const QString &icon)
         [&icon](const Profile &candidate) { return icon == QLatin1String(candidate.icon); });
 }
 
+QString customRoutingProfile(const QVariantMap &custom)
+{
+    const auto pluginId = custom.value(QStringLiteral("pluginId")).toString();
+    return pluginId.isEmpty()
+        ? custom.value(QStringLiteral("routingProfile")).toString()
+        : RouteProvider::pluginRouterId(pluginId, custom.value(QStringLiteral("pluginRoutingProfile")).toString());
+}
+
 void setProfileAppearance(QVariantMap &profile, const Profile &fallback, const QJsonObject &metadata = {})
 {
     static const QHash<QString, QRgb> colors{
@@ -266,6 +274,40 @@ QVariantList ApplicationProfiles::profiles() const
     return result;
 }
 
+QList<ApplicationProfiles::RoutingChoice> ApplicationProfiles::availableRoutingChoices() const
+{
+    QList<RoutingChoice> result;
+    QHash<QString, QString> customRouting;
+    for (const auto &value : m_custom) {
+        const auto profile = value.toMap();
+        const auto id = profile.value(QStringLiteral("id")).toString();
+        if (!customRouting.contains(id))
+            customRouting.insert(id, profile.value(QStringLiteral("pluginEnabled"), true).toBool()
+                                       ? customRoutingProfile(profile) : QString());
+    }
+
+    QSet<QString> available;
+    for (const auto &id : m_available)
+        available.insert(id);
+    const auto append = [&](const QString &id, const QVariant &name) {
+        const auto router = customRouting.contains(id) ? customRouting.value(id) : id;
+        if (id == defaultId || !available.contains(id))
+            return;
+        result.append({id, name, router});
+    };
+    for (const auto &profile : builtIn) {
+        const auto id = QString::fromLatin1(profile.id);
+        append(id, tr(profile.label));
+    }
+    for (const auto &value : m_custom) {
+        const auto profile = value.toMap();
+        if (!profile.value(QStringLiteral("pluginEnabled"), true).toBool())
+            continue;
+        append(profile.value(QStringLiteral("id")).toString(), profile.value(QStringLiteral("label")));
+    }
+    return result;
+}
+
 QVariantList ApplicationProfiles::profileIcons() const
 {
     QVariantList result;
@@ -321,14 +363,7 @@ QString ApplicationProfiles::routingProfileFor(const QString &id) const
     const auto custom = customProfile(id);
     if (custom.isEmpty())
         return builtInProfile(id) ? id : QString();
-    if (!custom.value("pluginEnabled", true).toBool())
-        return {};
-    if (!custom.value("pluginId").toString().isEmpty()) {
-        const auto router = RouteProvider::pluginRouterId(custom.value("pluginId").toString(),
-                                                          custom.value("pluginRoutingProfile").toString());
-        return router;
-    }
-    return custom.value("routingProfile").toString();
+    return custom.value(QStringLiteral("pluginEnabled"), true).toBool() ? customRoutingProfile(custom) : QString();
 }
 
 QString ApplicationProfiles::availableOrDefault(const QString &id) const

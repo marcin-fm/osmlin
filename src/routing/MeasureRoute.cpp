@@ -167,15 +167,12 @@ QVariantList MeasureRoute::routingProfiles() const
     if (!m_profiles)
         return RouteProvider::profiles();
     QVariantList result;
-    for (const auto &value : m_profiles->profiles()) {
-        const auto row = value.toMap();
-        const auto id = row.value(QStringLiteral("id")).toString();
-        const auto router = resolveProfile(id);
-        if (!row.value(QStringLiteral("available")).toBool() || id == QLatin1String("default")
-            || router == QLatin1String("public_transport") || !RouteProvider::usesOfflineRouter(router))
+    for (const auto &choice : m_profiles->availableRoutingChoices()) {
+        if (choice.routingProfile == QLatin1String("public_transport")
+            || !RouteProvider::usesOfflineRouter(choice.routingProfile))
             continue;
-        result.append(QVariantMap{{QStringLiteral("id"), id},
-                                  {QStringLiteral("name"), row.value(QStringLiteral("label"))},
+        result.append(QVariantMap{{QStringLiteral("id"), choice.id},
+                                  {QStringLiteral("name"), choice.name},
                                   {QStringLiteral("offlineRouter"), true}});
     }
     return result;
