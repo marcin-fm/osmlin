@@ -99,8 +99,12 @@ void MapViewTest::onlineRoutingProvider()
     QTRY_VERIFY(optionsButton && optionsButton->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, optionsButton));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeOptionsPage")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *add = sceneItem(window->contentItem(), QStringLiteral("addOnlineRoutingInstance"));
     QTRY_VERIFY(add && add->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, add));
@@ -112,6 +116,8 @@ void MapViewTest::onlineRoutingProvider()
     auto *back = window->findChild<QObject *>(QStringLiteral("closeRouteOptions"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     uiPlanner->setOnlineRoutingInstance({});
     uiPlanner->choosePoint({1, 2});
     uiPlanner->choosePoint({3, 4});
@@ -131,6 +137,8 @@ void MapViewTest::onlineRoutingProvider()
     };
     QTRY_VERIFY(alternative() && alternative()->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(CheckedTouch::tapControl(window, touch, alternative()));
     QTRY_VERIFY(alternative()->property("popup").value<QObject *>()->property("visible").toBool());
     auto *popup = alternative()->property("popup").value<QObject *>();

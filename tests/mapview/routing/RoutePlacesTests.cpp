@@ -11,6 +11,7 @@
 #include "routing/RouteProjection.h"
 #include "routing/RouteProximity.h"
 #include "search/MapSearch.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 
 #include <QGeoCoordinate>
@@ -2045,22 +2046,20 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [window, touch](QQuickItem *control) {
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tap(item("routeOptions"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("routeOptions")));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("showAlongRoute") && item("showAlongRoute")->isVisible());
     waitForLayers(window);
-    tap(item("showAlongRoute"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showAlongRoute")));
     QTRY_VERIFY(item("showFavoritesAlongRoute") && item("showFavoritesAlongRoute")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("showAlarmsAlongRoute") && item("showAlarmsAlongRoute")->isVisible());
-    tap(item("showAlarmsAlongRoute"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showAlarmsAlongRoute")));
     QTRY_VERIFY(places.showAlarms());
     QTRY_VERIFY(item("visibleRouteAlarm-cameras") && item("visibleRouteAlarm-cameras")->isVisible());
     auto *page = item("routePlacesPage");
@@ -2077,7 +2076,7 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     };
     QVERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
     positionOption(item("visibleRouteAlarm-cameras"));
-    tap(item("visibleRouteAlarm-cameras"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("visibleRouteAlarm-cameras")));
     QTRY_VERIFY(places.visibleAlarmTypes() & RoutePlaces::Cameras);
     settings.sync();
     QSettings reloadedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -2085,13 +2084,13 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     RoutePlaces reloaded(reloadedSettings, reloadedProfiles, favorites);
     QVERIFY(reloaded.visibleAlarmTypes() & RoutePlaces::Cameras);
     positionOption(item("visibleRouteAlarm-cameras"));
-    tap(item("visibleRouteAlarm-cameras"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("visibleRouteAlarm-cameras")));
     QTRY_VERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
     positionOption(item("showAlarmsAlongRoute"));
-    tap(item("showAlarmsAlongRoute"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showAlarmsAlongRoute")));
     QTRY_VERIFY(!places.showAlarms());
     positionOption(item("showFavoritesAlongRoute"));
-    tap(item("showFavoritesAlongRoute"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showFavoritesAlongRoute")));
     QTRY_VERIFY(places.showFavorites());
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
@@ -2102,7 +2101,7 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QTRY_VERIFY(item("dismissRouteFavorite-0") && item("dismissRouteFavorite-0")->isVisible());
     QTRY_VERIFY(item("dismissRouteFavorite-0")->width() > 0
                 && item("dismissRouteFavorite-0")->height() > 0);
-    tap(item("dismissRouteFavorite-0"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("dismissRouteFavorite-0")));
     QTRY_VERIFY(places.places().isEmpty());
     QSignalSpy favoriteOptions(&places, &RoutePlaces::optionsChanged);
     places.setAnnounceFavorites(false);
@@ -2129,9 +2128,9 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QCOMPARE(restored.places().size(), 1);
 
     QTRY_VERIFY(item("routePoiFilter") && item("routePoiFilter")->isVisible());
-    tap(item("routePoiFilter"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("routePoiFilter")));
     QTRY_VERIFY(item("routePoiFilter-sustenance") && item("routePoiFilter-sustenance")->isVisible());
-    tap(item("routePoiFilter-sustenance"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("routePoiFilter-sustenance")));
     QTRY_COMPARE(places.poiFilter(), QStringLiteral("sustenance"));
     QTRY_VERIFY(!places.poiBusy());
     QCOMPARE(places.poiRadius(), 100);
@@ -2163,11 +2162,11 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QTRY_VERIFY(item("showWaypointsAlongRoute") && item("showWaypointsAlongRoute")->isVisible());
     if (!places.showWaypoints())
-        tap(item("showWaypointsAlongRoute"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("showWaypointsAlongRoute")));
     QTRY_VERIFY(item("routeWaypoint-0") && item("routeWaypoint-0")->isVisible());
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Track rest"));
     saveScreenshot(window, QStringLiteral("phone-waypoints-along-route.png"));
     QTRY_VERIFY(item("dismissRouteWaypoint-0") && item("dismissRouteWaypoint-0")->isVisible());
-    tap(item("dismissRouteWaypoint-0"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("dismissRouteWaypoint-0")));
     QTRY_VERIFY(places.places().isEmpty());
 }
