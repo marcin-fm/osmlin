@@ -178,6 +178,7 @@ private:
     void removeAvailability(const QString &id);
     QString widgetKey(const QString &setting) const;
     QStringList widgetOrder() const;
+    void saveQuickActions(const QStringList &actions);
     QString unitKey(const QString &setting) const;
     void setUnit(const QString &setting, int unit, int maximum);
 
