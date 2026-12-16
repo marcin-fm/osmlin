@@ -4,6 +4,7 @@
 #include "mapview/plugins/PluginTest.h"
 #include "mapview/map/RasterTestSupport.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapSession.h"
@@ -99,16 +100,11 @@ void PluginTest::managesPackagedSqliteRasterSources()
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
         auto *touch = QTest::createTouchDevice();
-        const auto tap = [window, touch](QQuickItem *control) {
-            const auto center = sceneCenter(control);
-            QTest::touchEvent(window, touch).press(0, center, window);
-            QTest::touchEvent(window, touch).release(0, center, window);
-        };
         QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
-        tap(item("localRasterSource"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
         QTRY_VERIFY(item("downloadedRasterSource") && item("downloadedRasterSource")->isVisible());
         QTest::qWait(500);
-        tap(item("downloadedRasterSource"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("downloadedRasterSource")));
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), emptyIdentity);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
@@ -344,17 +340,12 @@ void PluginTest::managesPackagedSqliteRasterSources()
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
         auto *touch = QTest::createTouchDevice();
-        const auto tap = [window, touch](QQuickItem *control) {
-            const auto center = sceneCenter(control);
-            QTest::touchEvent(window, touch).press(0, center, window);
-            QTest::touchEvent(window, touch).release(0, center, window);
-        };
         QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
-        tap(item("localRasterSource"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
         QTRY_VERIFY(item("downloadedRasterSource") && item("downloadedRasterSource")->isVisible());
         // Let the modal dialog finish its opening transition before deriving the touch point.
         QTest::qWait(500);
-        tap(item("downloadedRasterSource"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("downloadedRasterSource")));
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), url);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));

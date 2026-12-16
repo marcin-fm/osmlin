@@ -2,6 +2,7 @@
 
 #include "RasterTest.h"
 #include "RasterTestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocalRasterSource.h"
@@ -208,18 +209,13 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
         auto *touch = QTest::createTouchDevice();
-        const auto tap = [window, touch](QQuickItem *control) {
-            const auto center = sceneCenter(control);
-            QTest::touchEvent(window, touch).press(0, center, window);
-            QTest::touchEvent(window, touch).release(0, center, window);
-        };
         const auto closeConfigureMap = [window] {
             auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
             return close && QMetaObject::invokeMethod(close, "trigger");
         };
         QTRY_VERIFY(item("rasterOverlay") && item("rasterOverlay")->isVisible());
         window->grabWindow();
-        tap(item("rasterOverlay"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("rasterOverlay")));
         QTRY_VERIFY(map->rasterOverlay());
         QCOMPARE(map->overlayOpacity(), 100);
         QVERIFY(item("rasterOverlayOpacity")->isVisible());
@@ -245,7 +241,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         waitForLayers(window);
         QTRY_VERIFY(item("rasterUnderlay") && item("rasterUnderlay")->isVisible());
         window->grabWindow();
-        tap(item("rasterOverlay"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("rasterOverlay")));
         QTRY_VERIFY(!map->rasterOverlay());
         QVERIFY(closeConfigureMap());
         waitForLayers(window);
@@ -255,10 +251,10 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         waitForLayers(window);
         QTRY_VERIFY(item("rasterUnderlay") && item("rasterUnderlay")->isVisible());
-        tap(item("rasterUnderlay"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("rasterUnderlay")));
         QTRY_VERIFY(map->rasterUnderlay());
         QVERIFY(item("underlayPolygons")->isVisible());
-        tap(item("underlayPolygons"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("underlayPolygons")));
         QTRY_VERIFY(map->underlayPolygons());
         map->setVectorOpacity(-1);
         QCOMPARE(map->vectorOpacity(), 0);
@@ -270,7 +266,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         waitForLayers(window);
         QTRY_VERIFY(item("mapSource1") && item("mapSource1")->isVisible());
         window->grabWindow();
-        tap(item("mapSource1"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("mapSource1")));
         QTRY_COMPARE(map->mapSource(), MapView::OsmAndHd);
         QVERIFY(item("rasterOverlay")->isEnabled());
         QVERIFY(item("rasterUnderlay")->isEnabled());
@@ -594,13 +590,8 @@ void RasterTest::showsLocalRasterWithTouch()
         const auto item = [window](const char *name) {
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
-        const auto tap = [window, touch](QQuickItem *control) {
-            const auto center = sceneCenter(control);
-            QTest::touchEvent(window, touch).press(0, center, window);
-            QTest::touchEvent(window, touch).release(0, center, window);
-        };
         QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
-        tap(item("localRasterSource"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
         QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
         auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
         QVERIFY(dialog);
