@@ -19,6 +19,7 @@
 #include <QQmlProperty>
 #include <QQuickTextDocument>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTcpServer>
@@ -384,10 +385,13 @@ void HelpTest::browsesHelpWithTouch()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto closeSearchPage = [](QQuickItem *searchPage) {
+    const auto closeSearchPage = [window](QQuickItem *searchPage) {
         while (searchPage && searchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
             searchPage = searchPage->parentItem();
-        return searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested");
+        if (!searchPage || !QMetaObject::invokeMethod(searchPage, "closeRequested"))
+            return false;
+        waitForLayers(window);
+        return !QTest::currentTestFailed();
     };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QPoint &point) {
@@ -485,7 +489,6 @@ void HelpTest::browsesHelpWithTouch()
     QVERIFY(closeSearchPage(item("searchAddress")));
     QTRY_VERIFY(compactMenu->isVisible());
     QTRY_VERIFY(!drawer->property("visible").toBool());
-    QTest::qWait(700);
     tap(sceneCenter(compactMenu));
     QTRY_VERIFY(drawer->property("opened").toBool());
     drawerSearch = item("compactDrawerAction-searchAction");
@@ -500,7 +503,11 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
     QVERIFY(closeSearchPage(item("searchAddress")));
     QTRY_VERIFY(compactMenu->isVisible());
-    QTest::qWait(500);
+    QTRY_VERIFY(item("compactAction-searchAction")
+                 && item("compactAction-searchAction")->isVisible()
+                 && item("compactConfigureMap") && item("compactConfigureMap")->isVisible()
+                 && item("mapCompass") && item("mapCompass")->isVisible()
+                 && item("compactAction-routeAction") && item("compactAction-routeAction")->isVisible());
     auto *compactSearch = item("compactAction-searchAction");
     QVERIFY(compactSearch && compactSearch->isVisible());
     QVERIFY(compactSearch->width() >= 48 && compactSearch->height() >= 48);
@@ -545,7 +552,6 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTRY_VERIFY(!drawer->property("visible").toBool());
     QTRY_VERIFY(!drawer->property("handleVisible").toBool());
-    QTest::qWait(700);
     if (!qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_KIOSK")) {
         window->resize(1000, 720);
         QTRY_VERIFY(!compactMenu->isVisible());
@@ -587,13 +593,15 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(drawerFocus->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(!drawer->property("visible").toBool());
     QCOMPARE(map->center(), originalCenter);
     const auto direction = QGuiApplication::layoutDirection();
+    const auto restoreDirection = qScopeGuard([direction] { QGuiApplication::setLayoutDirection(direction); });
     QGuiApplication::setLayoutDirection(Qt::RightToLeft);
-    QTRY_VERIFY(compactMenu->isVisible());
-    QTRY_VERIFY(sceneCenter(compass).x() > window->width() / 2);
-    QVERIFY(sceneCenter(compass).y() > sceneCenter(compactConfigure).y());
-    QTest::qWait(500);
+    QTRY_VERIFY(compactMenu->isVisible()
+                && compactMenu->isEnabled() && sceneCenter(compactMenu).x() > window->width() / 2
+                && sceneCenter(compass).x() > window->width() / 2
+                && sceneCenter(compass).y() > sceneCenter(compactConfigure).y());
     saveScreenshot(window, QStringLiteral("rtl-map-chrome.png"));
     tap(sceneCenter(compactMenu));
     QTRY_VERIFY(drawer->property("opened").toBool());
@@ -613,6 +621,7 @@ void HelpTest::browsesHelpWithTouch()
     QVERIFY(rtlOverlayPoint.x() < window->width() - drawer->property("width").toReal());
     tap(rtlOverlayPoint);
     QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(!drawer->property("visible").toBool());
     QGuiApplication::setLayoutDirection(direction);
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
