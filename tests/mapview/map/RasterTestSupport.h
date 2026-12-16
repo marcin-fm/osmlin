@@ -2,11 +2,33 @@
 
 #include <QBuffer>
 #include <QImage>
+#include <QList>
 #include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QTcpServer>
+#include <QTcpSocket>
 
 namespace RasterTestSupport {
+
+inline void servePngTiles(QTcpServer &server, const QByteArray &png, QList<QByteArray> &requests)
+{
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, png, &requests] {
+        while (server.hasPendingConnections()) {
+            auto *socket = server.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [&requests, png, socket, header = QByteArray()]() mutable {
+                header += socket->readAll();
+                if (!header.contains("\r\n\r\n"))
+                    return;
+                requests.append(header);
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(png.size()) + "\r\n\r\n" + png);
+                socket->disconnectFromHost();
+            });
+        }
+    });
+}
 
 inline QByteArray pngTile(QRgb color, QImage::Format format = QImage::Format_RGB32)
 {

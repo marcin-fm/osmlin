@@ -26,7 +26,6 @@
 #include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTcpServer>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -851,24 +850,10 @@ void RasterTest::rendersOnlineRasterWithTouch()
     constexpr QRgb color = qRgb(153, 208, 112);
     const auto png = RasterTestSupport::pngTile(color);
     QVERIFY(!png.isEmpty());
+    QList<QByteArray> requests;
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    QList<QByteArray> requests;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        while (server.hasPendingConnections()) {
-            auto *socket = server.nextPendingConnection();
-            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-            connect(socket, &QTcpSocket::readyRead, socket, [&, socket, header = QByteArray()]() mutable {
-                header += socket->readAll();
-                if (!header.contains("\r\n\r\n"))
-                    return;
-                requests.append(header);
-                socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\nContent-Length: "
-                              + QByteArray::number(png.size()) + "\r\n\r\n" + png);
-                socket->disconnectFromHost();
-            });
-        }
-    });
+    RasterTestSupport::servePngTiles(server, png, requests);
     const auto xml = directory.filePath(QStringLiteral("catalog.xml"));
     QVERIFY(MapDownloadFixtures::writeFile(xml,
         "<tile_sources><tile_source name=\"Survey\" url_template=\"http://127.0.0.1:"
