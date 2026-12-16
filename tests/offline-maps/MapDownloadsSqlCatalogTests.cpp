@@ -56,9 +56,11 @@ void MapDownloadsTest::managesRasterCatalog()
     QVERIFY(catalog.open(QIODevice::ReadOnly));
     const auto index = MapCatalog::readIndex(catalog.readAll());
     QCOMPARE(index.entries.size(), 4);
-    const auto entry = *std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &item) {
+    const auto found = std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &item) {
         return item.type == MapCatalog::Type::Hillshade;
     });
+    QVERIFY(found != index.entries.cend());
+    const auto entry = *found;
     QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
                  .queryItemValue(QStringLiteral("hillshade")), QStringLiteral("yes"));
     MapDownloads browser(directory.path(), QUrl::fromLocalFile(feed), QUrl::fromLocalFile(source));
@@ -82,7 +84,16 @@ void MapDownloadsTest::managesRasterCatalog()
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), bytes);
     installed.close();
-    QCOMPARE(browser.installedRasterSources().size(), 1);
+    const auto link = directory.filePath(QStringLiteral("linked.sqlitedb"));
+    QVERIFY(QFile::link(installed.fileName(), link));
+    QVERIFY(QFileInfo(link).isSymLink());
+    const auto sources = browser.installedRasterSources();
+    QCOMPARE(sources.size(), 1);
+    const auto raster = sources.first().toMap();
+    QCOMPARE(raster.value(QStringLiteral("title")).toString(), QStringLiteral("Hillshade terrain"));
+    QCOMPARE(raster.value(QStringLiteral("url")).toUrl(),
+             QUrl::fromLocalFile(directory.filePath(QStringLiteral("Hillshade terrain.sqlitedb"))));
+    QVERIFY(QFile::remove(link));
     QVERIFY(writeFile(source, QByteArray("invalid")));
     QVERIFY(!MapCatalog::installArchive(source, entry, directory.path()).isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
