@@ -243,6 +243,48 @@ void PluginTest::duplicateRoutingProfilesUseFirstRouter()
     }
 }
 
+void PluginTest::isolatesPluginRoutersByOwner()
+{
+    const auto firstOwner = QStringLiteral("example.router_owner_first");
+    const auto secondOwner = QStringLiteral("example.router_owner_second");
+    const auto fileName = QStringLiteral("shared.xml");
+    const auto firstId = QStringLiteral("plugin:example.router_owner_first/shared.xml/bicycle");
+    const auto secondId = QStringLiteral("plugin:example.router_owner_second/shared.xml/bicycle");
+    const auto firstRouter = QByteArrayLiteral(
+        "<osmand_routing_config defaultProfile=\"bicycle\">"
+        "<routingProfile name=\"bicycle\" baseProfile=\"bicycle\">"
+        "<parameter id=\"first_owner_parameter\" name=\"First owner\" type=\"boolean\" default=\"true\"/>"
+        "</routingProfile></osmand_routing_config>");
+    const auto secondRouter = QByteArrayLiteral(
+        "<osmand_routing_config defaultProfile=\"bicycle\">"
+        "<routingProfile name=\"bicycle\" baseProfile=\"bicycle\">"
+        "<parameter id=\"second_owner_parameter\" name=\"Second owner\" type=\"boolean\" default=\"false\"/>"
+        "</routingProfile></osmand_routing_config>");
+    const auto clearRouters = qScopeGuard([&] {
+        RouteProvider::setPluginRouters(firstOwner, {});
+        RouteProvider::setPluginRouters(secondOwner, {});
+    });
+
+    RouteProvider::setPluginRouters(firstOwner, {{fileName, firstRouter}});
+    RouteProvider::setPluginRouters(secondOwner, {{fileName, secondRouter}});
+    QCOMPARE(RouteProvider::pluginRouterId(firstOwner, QStringLiteral("shared.xml/bicycle")), firstId);
+    QCOMPARE(RouteProvider::pluginRouterId(secondOwner, QStringLiteral("shared.xml/bicycle")), secondId);
+    const auto firstParameters = RouteProvider::availableParameters(firstId);
+    const auto secondParameters = RouteProvider::availableParameters(secondId);
+    QCOMPARE(firstParameters.size(), 1);
+    QCOMPARE(firstParameters.first().id, QStringLiteral("first_owner_parameter"));
+    QCOMPARE(secondParameters.size(), 1);
+    QCOMPARE(secondParameters.first().id, QStringLiteral("second_owner_parameter"));
+
+    RouteProvider::setPluginRouters(firstOwner, {});
+    QVERIFY(RouteProvider::pluginRouterId(firstOwner, QStringLiteral("shared.xml/bicycle")).isEmpty());
+    QVERIFY(!RouteProvider::supportsProfile(firstId));
+    QCOMPARE(RouteProvider::pluginRouterId(secondOwner, QStringLiteral("shared.xml/bicycle")), secondId);
+    const auto survivingParameters = RouteProvider::availableParameters(secondId);
+    QCOMPARE(survivingParameters.size(), 1);
+    QCOMPARE(survivingParameters.first().id, QStringLiteral("second_owner_parameter"));
+}
+
 void PluginTest::activatesAndroidPluginProfiles()
 {
     FrenchPluginTokens translator;
