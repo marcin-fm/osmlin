@@ -605,6 +605,10 @@ void MapViewTest::showsTransitItineraryWithTouch()
     secondRide.line = QStringLiteral("12");
     secondRide.interval = QStringLiteral("20");
     secondRide.transferTime = 180;
+    // Only the second itinerary crosses this point, between stops.
+    const QPointF detour(35.346, 45.744);
+    QVERIFY(!secondRide.paths.isEmpty() && secondRide.paths.first().size() >= 2);
+    secondRide.paths.first().insert(1, detour);
     alternative.legs.insert(2, secondRide);
     alternative.transfers = 1;
     planner->m_route.transit[0].legs[1].interval = QStringLiteral("00:15");
@@ -636,6 +640,14 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("interval")).toString(), QStringLiteral("20"));
     QSignalSpy visibility(map, &MapView::transitLineVisibleChanged);
     QVERIFY(!map->transitLineVisible());
+    // The original geometry is still present. A fit of only the first
+    // itinerary (or only the stops) would miss the added path point.
+    geometry.append(detour);
+    map->showLinkedPlace({35.316, 45.744}, 18);
+    QTRY_VERIFY(map->zoom() >= 17.9);
+    QVERIFY(!fitsAtReportedZoom());
+    map->showTransitRoute();
+    QTRY_VERIFY(fitsAtReportedZoom());
     map->showTransitLeg(1);
     QVERIFY(map->transitLineVisible());
     QCOMPARE(visibility.count(), 1);
