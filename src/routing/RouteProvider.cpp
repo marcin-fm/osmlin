@@ -124,14 +124,19 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
     QList<QPointF> waypoints{start};
     waypoints.append(stops);
     waypoints.append(end);
+    QUrlQuery query(base);
+    QJsonArray requestPoints;
     QStringList coordinates;
     for (const auto &point : waypoints) {
         if (!QGeoCoordinate(point.y(), point.x()).isValid())
             return fail(QCoreApplication::translate("RouteProvider", "Invalid route coordinate."));
-        coordinates.append(QString::number(point.x(), 'f', 6) + u',' + QString::number(point.y(), 'f', 6));
+        if (provider == QLatin1String("ors"))
+            requestPoints.append(QJsonArray{point.x(), point.y()});
+        else if (provider == QLatin1String("osrm"))
+            coordinates.append(QString::number(point.x(), 'f', 6) + u',' + QString::number(point.y(), 'f', 6));
+        else
+            query.addQueryItem(QStringLiteral("point"), QString::number(point.y(), 'f', 6) + u',' + QString::number(point.x(), 'f', 6));
     }
-    QUrlQuery query(base);
-    QJsonArray requestPoints;
     if (provider == QLatin1String("osrm")) {
         QString path = base.path();
         if (!path.endsWith(u'/')) path += u'/';
@@ -144,16 +149,10 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
         QString path = base.path();
         if (!path.endsWith(u'/')) path += u'/';
         base.setPath(path + vehicle + QStringLiteral("/geojson"));
-        for (const auto &point : waypoints)
-            requestPoints.append(QJsonArray{point.x(), point.y()});
-    } else {
-        for (const auto &point : waypoints)
-            query.addQueryItem(QStringLiteral("point"), QString::number(point.y(), 'f', 6) + u',' + QString::number(point.x(), 'f', 6));
-        if (provider == QLatin1String("graphhopper")) {
-            query.addQueryItem(QStringLiteral("profile"), vehicle);
-            query.addQueryItem(QStringLiteral("points_encoded"), QStringLiteral("false"));
-            if (!options.onlineApiKey.isEmpty()) query.addQueryItem(QStringLiteral("key"), options.onlineApiKey);
-        }
+    } else if (provider == QLatin1String("graphhopper")) {
+        query.addQueryItem(QStringLiteral("profile"), vehicle);
+        query.addQueryItem(QStringLiteral("points_encoded"), QStringLiteral("false"));
+        if (!options.onlineApiKey.isEmpty()) query.addQueryItem(QStringLiteral("key"), options.onlineApiKey);
     }
     if (!query.isEmpty()) base.setQuery(query);
     QNetworkAccessManager manager;
