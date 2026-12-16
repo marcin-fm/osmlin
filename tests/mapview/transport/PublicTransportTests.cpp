@@ -436,6 +436,13 @@ void MapViewTest::routesPublicTransportOffline()
     QVERIFY2(!direct.transit.isEmpty(), qPrintable(direct.error));
     for (const auto &alternative : direct.transit)
         QCOMPARE(alternative.transfers, 0);
+
+    const auto withStop = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile,
+                                                   {intermediate});
+    QCOMPARE(withStop.error, QCoreApplication::translate(
+                                "RouteProvider", "Public transport does not support intermediate destinations."));
+    QVERIFY(withStop.transit.isEmpty());
+    QVERIFY(withStop.points.isEmpty());
 }
 
 void MapViewTest::showsTransitItineraryWithTouch()
