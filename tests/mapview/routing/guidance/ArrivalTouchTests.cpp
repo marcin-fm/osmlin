@@ -1,0 +1,112 @@
+#include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
+#include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
+#include "location/MapLocation.h"
+#include "map/MapView.h"
+#include "routing/RoutePlanner.h"
+#include "routing/RouteProvider.h"
+#include "search/MapSearch.h"
+
+#include <QAccessible>
+#include <QDateTime>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::arrivalParkingTouch()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo start(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    const QGeoPositionInfo arrival(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc());
+    QVERIFY(planner->beginThrough({{0, 0}, {0.01, 0.005}, {0.02, 0.01}}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    planner->updatePosition(QGeoPositionInfo(QGeoCoordinate(0.005, 0.01), QDateTime::currentDateTimeUtc()));
+    QVERIFY(planner->guiding());
+    QVERIFY(planner->stops().isEmpty());
+    QVERIFY(!planner->arrivalPending());
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("arrivalHeading"));
+    QVERIFY(heading && heading->isVisible());
+    const auto *accessibleHeading = QAccessible::queryAccessibleInterface(heading);
+    QVERIFY(accessibleHeading);
+    QCOMPARE(accessibleHeading->role(), QAccessible::Heading);
+    QCOMPARE(accessibleHeading->text(QAccessible::Name), QStringLiteral("You have arrived."));
+    auto *touch = QTest::createTouchDevice();
+    const auto ready = [window](const QString &name) -> QQuickItem * {
+        auto *item = sceneItem(window->contentItem(), name);
+        QPointF center;
+        return CheckedTouch::centerVisibleThroughClips(item, center) ? item : nullptr;
+    };
+    const auto tap = [&](const QString &name) {
+        QQuickItem *control = nullptr;
+        if (!QTest::qWaitFor([&] { return (control = ready(name)) != nullptr; }))
+            return false;
+        return CheckedTouch::tapControl(window, touch, control);
+    };
+    QVERIFY(tap(QStringLiteral("continueAfterArrival")));
+    QVERIFY(!planner->arrivalPending());
+    planner->startGuidance();
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    planner->m_profile = QStringLiteral("car");
+    emit planner->profileChanged();
+    QVERIFY(tap(QStringLiteral("recalculateAfterArrival")));
+    QTRY_VERIFY(!planner->arrivalError().isEmpty());
+    QVERIFY(planner->arrivalPending());
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("arrivalError"));
+    QVERIFY(error && error->isVisible());
+    const auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), planner->arrivalError());
+    QCOMPARE(planner->state(), RoutePlanner::Ready);
+    QCOMPARE(planner->nextTarget(), QGeoCoordinate(0.01, 0.02));
+    saveScreenshot(window, QStringLiteral("phone-arrival-recalculate-error.png"));
+    planner->m_profile = RouteProvider::aircraftProfile;
+    emit planner->profileChanged();
+    QVERIFY(tap(QStringLiteral("recalculateAfterArrival")));
+    QTRY_VERIFY(planner->guiding());
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    QVERIFY(tap(QStringLiteral("finishArrival")));
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    planner->beginTo({0.02, 0.01}, start);
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    planner->m_profile = QStringLiteral("car");
+    emit planner->profileChanged();
+    QTRY_VERIFY(ready(QStringLiteral("findParkingAfterArrival")));
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-arrival-parking.png"));
+    const auto searchVisible = [window] {
+        const auto *page = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+        return page && page->isVisible();
+    };
+    QVERIFY(!searchVisible());
+    QVERIFY(map->search()->category() != QStringLiteral("parking"));
+    QVERIFY(tap(QStringLiteral("findParkingAfterArrival")));
+    QTRY_COMPARE(map->search()->category(), QStringLiteral("parking"));
+    QTRY_VERIFY(searchVisible());
+    QVERIFY(!planner->arrivalPending());
+}
