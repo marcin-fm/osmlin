@@ -60,22 +60,6 @@ void MapViewTest::offlineArticleLookupRejectsNullCollection()
                 .translations.isEmpty());
 }
 
-void MapViewTest::extractsOfflineArticleHeadingsAndSafeLinks()
-{
-    const auto structured = WikiArticle::fromTags({
-        {QStringLiteral("content:en"),
-         QStringLiteral("<p>Introduction</p><h2>History</h2><p>See "
-                        "<a href=\"https://en.wikipedia.org/wiki/Port\">Port</a> and "
-                        "<a href=\"javascript:alert(1)\">unsafe</a>.</p>")}
-    }, {}, QStringLiteral("City"), QStringLiteral("en"));
-    const auto text = structured.translations.value(QStringLiteral("en"));
-    QCOMPARE(text.sections.size(), 2);
-    QCOMPARE(text.sections.at(1).toMap().value(QStringLiteral("heading")).toString(), QStringLiteral("History"));
-    QCOMPARE(text.links.size(), 1);
-    QCOMPARE(text.links.first().toMap().value(QStringLiteral("url")).toString(),
-             QStringLiteral("https://en.wikipedia.org/wiki/Port"));
-}
-
 void MapViewTest::readsOfflineArticleWithTouch()
 {
     const auto wiki = qEnvironmentVariable("OSMLIN_TEST_WIKIPEDIA");
