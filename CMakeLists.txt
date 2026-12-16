@@ -366,6 +366,7 @@ set(osmlin_qml_files
     qml/settings/DisplayLanguageDialog.qml
     qml/settings/AvailableProfileCombo.qml
     qml/settings/ProfileEditDialog.qml
+    qml/settings/ProfileAppearanceDialog.qml
     qml/settings/ProfileImportChoice.qml
     qml/settings/ProfileBackupDialogs.qml
     qml/settings/ProfilesPage.qml

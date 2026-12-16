@@ -480,7 +480,7 @@ Kirigami.ScrollablePage {
             objectName: "editProfileAppearance"
             text: qsTr("Profile appearance")
             icon.name: "preferences-desktop-color"
-            onClicked: appearance.begin()
+            onClicked: appearance.begin(page.activeProfile)
         }
         QQC.Button {
             objectName: "removeApplicationProfile"
@@ -833,100 +833,10 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    ProfileAppearanceDialog {
         id: appearance
-        objectName: "profileAppearanceDialog"
-        property string profileId
-        property string iconId
-        property color tint
-        property int locationRadiusVisibility
-        title: qsTr("Profile appearance")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min((QQC.Overlay.overlay?.width ?? Kirigami.Units.gridUnit * 22)
-                        - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-
-        function begin() {
-            profileId = page.profiles.active
-            iconId = page.activeProfile.iconId
-            tint = page.activeProfile.color
-            locationRadiusVisibility = page.mapView.locationRadiusVisibility
-            open()
-        }
-
-        onAccepted: {
-            page.profiles.updateProfileAppearance(profileId, iconId, tint)
-            if (profileId === page.profiles.active)
-                page.mapView.locationRadiusVisibility = locationRadiusVisibility
-        }
-
-        contentItem: ColumnLayout {
-            QQC.Label { text: qsTr("Location radius") }
-            QQC.ComboBox {
-                objectName: "profileLocationRadiusVisibility"
-                Accessible.name: qsTr("Location radius visibility")
-                Layout.fillWidth: true
-                model: [qsTr("Off"), qsTr("Resting position"), qsTr("Navigation position"), qsTr("Resting and navigation")]
-                currentIndex: appearance.locationRadiusVisibility
-                onActivated: appearance.locationRadiusVisibility = currentIndex
-            }
-            QQC.Label { text: qsTr("Icon") }
-            RowLayout {
-                Kirigami.Icon {
-                    source: page.profiles.profileIcons.find(icon => icon.id === appearance.iconId)?.source ?? ""
-                    isMask: true
-                    color: appearance.tint
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                    Layout.preferredHeight: Layout.preferredWidth
-                }
-                QQC.ComboBox {
-                    id: appearanceIcon
-                    objectName: "profileAppearanceIcon"
-                    Accessible.name: qsTr("Profile icon")
-                    Layout.fillWidth: true
-                    model: page.profiles.profileIcons
-                    textRole: "label"
-                    valueRole: "id"
-                    currentValue: appearance.iconId
-                    onActivated: appearance.iconId = currentValue
-                    delegate: QQC.MenuItem {
-                        required property var modelData
-                        required property int index
-                        objectName: "profileAppearanceIcon-" + modelData.id
-                        width: ListView.view?.width ?? implicitWidth
-                        text: modelData.label
-                        highlighted: appearanceIcon.highlightedIndex === index
-                    }
-                }
-            }
-            QQC.Button {
-                text: qsTr("Choose color")
-                onClicked: {
-                    profileTint.selectedColor = appearance.tint
-                    profileTint.open()
-                }
-            }
-        }
-
-        ColorDialog {
-            id: profileTint
-            objectName: "profileAppearanceColorDialog"
-            title: qsTr("Profile color")
-            onAccepted: appearance.tint = selectedColor
-        }
-
-        footer: QQC.DialogButtonBox {
-            QQC.Button {
-                objectName: "saveProfileAppearance"
-                text: qsTr("Save")
-                onClicked: appearance.accept()
-            }
-            QQC.Button {
-                objectName: "cancelProfileAppearance"
-                text: qsTr("Cancel")
-                onClicked: appearance.reject()
-            }
-        }
+        profiles: page.profiles
+        mapView: page.mapView
     }
 
     ProfileEditDialog {
