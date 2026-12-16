@@ -467,6 +467,13 @@ void MapViewTest::showsTransitItineraryWithTouch()
         QTest::touchEvent(window, touch).release(0, point, window);
         return true;
     };
+    const auto openRouteDirections = [&] {
+        if (!tap(QStringLiteral("routeDirections"))
+            || !QTest::qWaitFor([&] { return item(QStringLiteral("routeDirectionsPage")); }))
+            return false;
+        waitForLayers(window);
+        return !QTest::currentTestFailed();
+    };
     QVERIFY(tap(QStringLiteral("routeProfile")));
     auto *selector = item(QStringLiteral("routeProfile"));
     QVERIFY(selector);
@@ -494,9 +501,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
     planner->startGuidance();
     QVERIFY(!planner->guiding());
     QTRY_VERIFY(item(QStringLiteral("startGuidance")) && !item(QStringLiteral("startGuidance"))->isVisible());
-    QVERIFY(tap(QStringLiteral("routeDirections")));
-    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
-    waitForLayers(window);
+    QVERIFY(openRouteDirections());
     QTRY_VERIFY(item(QStringLiteral("routeDirectionRow-1")));
     QVERIFY(planner->summary().contains(QStringLiteral("0 transfer")));
     const auto rideDetails = planner->transitLegs().at(1).toMap();
@@ -526,29 +531,21 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QVERIFY(tap(QStringLiteral("transitBoardingStop-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), stops.first().toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
-    QVERIFY(tap(QStringLiteral("routeDirections")));
-    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
-    waitForLayers(window);
+    QVERIFY(openRouteDirections());
     QVERIFY(tap(QStringLiteral("transitExpandStops-1")));
     QTRY_VERIFY(item(QStringLiteral("transitIntermediateStop-1-0")));
     QVERIFY(tap(QStringLiteral("transitIntermediateStop-1-0")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), stops.at(1).toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
-    QVERIFY(tap(QStringLiteral("routeDirections")));
-    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
-    waitForLayers(window);
+    QVERIFY(openRouteDirections());
     QVERIFY(tap(QStringLiteral("transitAlightingStop-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), stops.last().toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
-    QVERIFY(tap(QStringLiteral("routeDirections")));
-    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
-    waitForLayers(window);
+    QVERIFY(openRouteDirections());
     QVERIFY(tap(QStringLiteral("routeDirectionRow-0")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(map->transitLineVisible());
-    QVERIFY(tap(QStringLiteral("routeDirections")));
-    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
-    waitForLayers(window);
+    QVERIFY(openRouteDirections());
     QTRY_VERIFY(!map->transitLineVisible());
     QCOMPARE(planner->transitIndex(), 0);
     QCOMPARE(planner->transitLegs().at(1).toMap(), rideDetails);
