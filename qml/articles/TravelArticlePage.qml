@@ -16,7 +16,6 @@ Kirigami.ScrollablePage {
     property real restoredScrollY: -1
     readonly property var translation: article.translations[language]
     readonly property var sections: translation.sections || []
-    readonly property int firstHeading: sections.length && !sections[0].heading ? 1 : 0
     readonly property bool saved: guide.saved.some(entry => entry.id === article.id)
     property string resolvingLink: ""
     property string loadingTrackLanguage: ""
@@ -251,31 +250,13 @@ Kirigami.ScrollablePage {
             }
         }
     }
-    Kirigami.Dialog {
+    ArticleOutline {
         id: contents
         objectName: "travelArticleOutline"
         title: qsTr("Contents")
-        standardButtons: Kirigami.Dialog.Close
-        ColumnLayout {
-            Repeater {
-                model: page.sections.slice(page.firstHeading)
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    required property int index
-                    objectName: "travelArticleHeading" + index
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Math.max(0, modelData.level - 2) * Kirigami.Units.smallSpacing
-                    text: modelData.heading
-                    onClicked: {
-                        const scroll = page.flickable
-                        const section = sectionItems.itemAt(index + page.firstHeading)
-                        const y = section.mapToItem(scroll.contentItem, 0, 0).y
-                        scroll.contentY = Math.max(scroll.originY, Math.min(y,
-                            scroll.originY + scroll.contentHeight - scroll.height))
-                        contents.close()
-                    }
-                }
-            }
-        }
+        sections: page.sections
+        sectionRepeater: sectionItems
+        scrollView: page.flickable
+        headingObjectNamePrefix: "travelArticleHeading"
     }
 }

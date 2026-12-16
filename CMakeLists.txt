@@ -273,6 +273,7 @@ set(osmlin_qml_files
     qml/offline-maps/FirstRunDialog.qml
     qml/Main.qml
     qml/articles/ArticleImageDelegate.qml
+    qml/articles/ArticleOutline.qml
     qml/articles/TravelArticlePage.qml
     qml/articles/TravelGuidePage.qml
     qml/articles/WikiArticlePage.qml

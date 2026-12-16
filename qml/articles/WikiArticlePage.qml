@@ -21,7 +21,6 @@ Kirigami.ScrollablePage {
     property var history: []
     readonly property var article: translations[language]
     readonly property var sections: article?.sections || []
-    readonly property int firstHeading: sections.length && !sections[0].heading ? 1 : 0
     signal closeRequested
     signal downloadRequested
     signal linkedArticleRequested(string title, string reference)
@@ -235,31 +234,13 @@ Kirigami.ScrollablePage {
             }
         }
     }
-    Kirigami.Dialog {
+    ArticleOutline {
         id: contents
         objectName: "wikiArticleOutline"
         title: qsTr("Contents")
-        standardButtons: Kirigami.Dialog.Close
-        ColumnLayout {
-            Repeater {
-                model: page.sections.slice(page.firstHeading)
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    required property int index
-                    objectName: "wikiArticleHeading" + index
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Math.max(0, modelData.level - 2) * Kirigami.Units.smallSpacing
-                    text: modelData.heading
-                    onClicked: {
-                        const scroll = page.flickable
-                        const section = sectionItems.itemAt(index + page.firstHeading)
-                        const y = section.mapToItem(scroll.contentItem, 0, 0).y
-                        scroll.contentY = Math.max(scroll.originY, Math.min(y,
-                            scroll.originY + scroll.contentHeight - scroll.height))
-                        contents.close()
-                    }
-                }
-            }
-        }
+        sections: page.sections
+        sectionRepeater: sectionItems
+        scrollView: page.flickable
+        headingObjectNamePrefix: "wikiArticleHeading"
     }
 }
