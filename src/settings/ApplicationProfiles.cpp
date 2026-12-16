@@ -893,27 +893,6 @@ bool ApplicationProfiles::removeQuickAction(const QString &id)
     return true;
 }
 
-QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
-{
-    if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change") && id != QLatin1String("mapoverlay.change")
-        && id != QLatin1String("mapunderlay.change") && id != QLatin1String("tracks.showhide"))
-        return {};
-    return m_settings.value(QStringLiteral("quickActions/%1/options/%2").arg(m_active, id)).toStringList();
-}
-
-void ApplicationProfiles::setMapQuickActionChoices(const QString &id, const QStringList &choices)
-{
-    if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change") && id != QLatin1String("mapoverlay.change")
-        && id != QLatin1String("mapunderlay.change") && id != QLatin1String("tracks.showhide"))
-        return;
-    auto unique = choices;
-    unique.removeDuplicates();
-    m_settings.setValue(QStringLiteral("quickActions/%1/options/%2").arg(m_active, id), unique);
-    emit quickActionsChanged();
-}
-
 QVariantMap ApplicationProfiles::savedQuickActionOptions(const QString &id) const
 {
     if (id != QLatin1String("add.favorite") && id != QLatin1String("add.marker")
@@ -1023,23 +1002,6 @@ void ApplicationProfiles::setGpxSimulationQuickAction(const QVariantMap &options
                                     {QStringLiteral("current"), options.value(QStringLiteral("current"), false).toBool()},
                                     {QStringLiteral("speedup"), speedup},
                                     {QStringLiteral("cutoff"), cutoff}});
-    emit quickActionsChanged();
-}
-
-bool ApplicationProfiles::mapQuickActionShowsDialog(const QString &id) const
-{
-    if (id != QLatin1String("mapstyle.change") && id != QLatin1String("mapsource.change")
-        && id != QLatin1String("mapoverlay.change") && id != QLatin1String("mapunderlay.change"))
-        return false;
-    return m_settings.value(QStringLiteral("quickActions/%1/dialog/%2").arg(m_active, id), false).toBool();
-}
-
-void ApplicationProfiles::setMapQuickActionShowsDialog(const QString &id, bool show)
-{
-    if (id != QLatin1String("mapstyle.change") && id != QLatin1String("mapsource.change")
-        && id != QLatin1String("mapoverlay.change") && id != QLatin1String("mapunderlay.change"))
-        return;
-    m_settings.setValue(QStringLiteral("quickActions/%1/dialog/%2").arg(m_active, id), show);
     emit quickActionsChanged();
 }
 

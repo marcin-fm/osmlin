@@ -186,13 +186,21 @@ void MapViewTest::persistsQuickActions()
         QVERIFY(mapReloaded.quickActions().contains(id));
     mapReloaded.setMapQuickActionChoices("mapoverlay.change", {"none", "online:Survey"});
     mapReloaded.setMapQuickActionChoices("mapunderlay.change", {"online:Survey", "none"});
+    QSignalSpy mapOptionsChanged(&mapReloaded, &ApplicationProfiles::quickActionsChanged);
     mapReloaded.setMapQuickActionShowsDialog("mapoverlay.change", true);
-    mapReloaded.setMapQuickActionShowsDialog("invalid", true);
+    QCOMPARE(mapOptionsChanged.size(), 1);
+    const QStringList withoutDialog{"invalid", "orientation", "tracks.showhide"};
+    for (const auto &id : withoutDialog) {
+        mapReloaded.setMapQuickActionShowsDialog(id, true);
+        QCOMPARE(mapOptionsChanged.size(), 1);
+        QVERIFY(!settings.contains(QStringLiteral("quickActions/default/dialog/%1").arg(id)));
+    }
     ApplicationProfiles layerReloaded(settings);
     QCOMPARE(layerReloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none", "online:Survey"}));
     QCOMPARE(layerReloaded.mapQuickActionChoices("mapunderlay.change"), (QStringList{"online:Survey", "none"}));
     QVERIFY(layerReloaded.mapQuickActionShowsDialog("mapoverlay.change"));
-    QVERIFY(!layerReloaded.mapQuickActionShowsDialog("invalid"));
+    for (const auto &id : withoutDialog)
+        QVERIFY(!layerReloaded.mapQuickActionShowsDialog(id));
     layerReloaded.setActive("bicycle");
     QVERIFY(layerReloaded.mapQuickActionChoices("mapoverlay.change").isEmpty());
     QVERIFY(!layerReloaded.mapQuickActionShowsDialog("mapoverlay.change"));
