@@ -9,9 +9,35 @@ class StreetImageryTileTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void enforcesTileByteLimit();
     void decodesPanoramaxTiles();
     void decodesMapillaryTiles();
 };
+
+void StreetImageryTileTest::enforcesTileByteLimit()
+{
+    constexpr int limit = StreetImagery::MaxTileBytes;
+    OsmAnd::VectorTile::Tile tile;
+    auto *layer = tile.add_layers();
+    layer->set_version(2);
+    // Both providers ignore this layer. Keep both length prefixes below the 2 MiB
+    // varint transition when measuring overhead, just as in the final messages.
+    auto *name = layer->mutable_name();
+    name->assign(limit / 2, 'x');
+    const auto overhead = tile.SerializeAsString().size() - name->size();
+    QVERIFY(overhead < name->size());
+    name->resize(limit - overhead, 'x');
+    const auto atLimit = QByteArray::fromStdString(tile.SerializeAsString());
+    QCOMPARE(atLimit.size(), limit);
+    QVERIFY(Panoramax::decodeTile(atLimit, Panoramax::PictureZoom, 0, 0));
+    QVERIFY(Mapillary::decodeTile(atLimit, Mapillary::ImageZoom, 0, 0));
+
+    name->push_back('x');
+    const auto overLimit = QByteArray::fromStdString(tile.SerializeAsString());
+    QCOMPARE(overLimit.size(), limit + 1);
+    QVERIFY(!Panoramax::decodeTile(overLimit, Panoramax::PictureZoom, 0, 0));
+    QVERIFY(!Mapillary::decodeTile(overLimit, Mapillary::ImageZoom, 0, 0));
+}
 
 void StreetImageryTileTest::decodesPanoramaxTiles()
 {
@@ -154,7 +180,6 @@ void StreetImageryTileTest::decodesPanoramaxTiles()
     QVERIFY(!Panoramax::decodeTile(bytes, 14, 0, 0));
     QVERIFY(!Panoramax::decodeTile(bytes, 17, 131072, 0));
     QVERIFY(!Panoramax::decodeTile(bytes.chopped(1), 17, 0, 0));
-    QVERIFY(!Panoramax::decodeTile(QByteArray(Panoramax::MaxTileBytes + 1, '\0'), 17, 0, 0));
     const auto empty = Panoramax::decodeTile({}, 17, 0, 0);
     QVERIFY(empty && empty->pictures.isEmpty() && empty->sequences.isEmpty());
 
