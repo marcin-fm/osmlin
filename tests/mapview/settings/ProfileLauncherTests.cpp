@@ -629,7 +629,12 @@ void MapViewTest::opensProfilesAndLauncherActions()
     orderedReopened.setActive(QStringLiteral("car"));
     QCOMPARE(panelIds(orderedReopened, QStringLiteral("portrait")), landscape);
     orderedReopened.setActive(QStringLiteral("pedestrian"));
+    const auto landscapeKey = QStringLiteral("widgets/pedestrian/panelOrder/landscape");
+    const auto pluginId = QStringLiteral("future_plugin_widget");
+    settings.setValue(landscapeKey, QStringList{pluginId});
+    QCOMPARE(panelIds(profiles, QStringLiteral("landscape")), landscape);
     QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("landscape")));
+    QCOMPARE(settings.value(landscapeKey).toStringList().value(0), pluginId);
     QCOMPARE(panelIds(profiles, QStringLiteral("portrait")), portrait);
     QCOMPARE(panelIds(profiles, QStringLiteral("landscape")), portrait);
     QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("left")));

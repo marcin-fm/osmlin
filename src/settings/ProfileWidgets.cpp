@@ -97,6 +97,25 @@ bool validPlacement(const QString &panel)
     return panel == QLatin1String("left") || panel == QLatin1String("right")
         || panel == QLatin1String("top") || panel == QLatin1String("bottom");
 }
+
+// Refill known slots in their new order, leaving future/plugin IDs in place.
+QStringList mergeWidgetOrder(const QStringList &saved, const QStringList &order)
+{
+    QStringList merged;
+    QSet<QString> seen;
+    int next = 0;
+    for (const auto &id : saved) {
+        if (!findWidget(id)) {
+            merged.append(id);
+        } else if (order.contains(id) && !seen.contains(id)) {
+            merged.append(order.at(next++));
+            seen.insert(id);
+        }
+    }
+    while (next < order.size())
+        merged.append(order.at(next++));
+    return merged;
+}
 }
 
 QStringList ApplicationProfiles::widgetOrder() const
@@ -228,10 +247,7 @@ bool ApplicationProfiles::moveWidgetInPanel(const QString &id, int offset, const
             order.swapItemsAt(from, to);
             const auto orderKey = widgetKey(QStringLiteral("panelOrder/") + layout);
             const auto saved = m_settings.value(orderKey).toStringList();
-            for (const auto &unknown : saved)
-                if (!findWidget(unknown))
-                    order.append(unknown);
-            m_settings.setValue(orderKey, order);
+            m_settings.setValue(orderKey, mergeWidgetOrder(saved, order));
             emit widgetsChanged();
             return true;
         }
@@ -327,24 +343,9 @@ bool ApplicationProfiles::moveWidget(const QString &id, int offset)
     while (to >= 0 && to < order.size()) {
         if (QLatin1String(findWidget(order.at(to))->panel) == QLatin1String(widget->panel)) {
             order.swapItemsAt(from, to);
-            // Retain entries belonging to widgets this version cannot yet render.
-            // Otherwise moving any known widget destroys future/plugin ordering.
             const auto key = widgetKey(QStringLiteral("order"));
             const auto saved = m_settings.value(key).toStringList();
-            QStringList merged;
-            QSet<QString> seen;
-            int next = 0;
-            for (const auto &entry : saved) {
-                if (!findWidget(entry))
-                    merged.append(entry);
-                else if (!seen.contains(entry) && next < order.size()) {
-                    merged.append(order.at(next++));
-                    seen.insert(entry);
-                }
-            }
-            while (next < order.size())
-                merged.append(order.at(next++));
-            m_settings.setValue(key, merged);
+            m_settings.setValue(key, mergeWidgetOrder(saved, order));
             emit widgetsChanged();
             return true;
         }
