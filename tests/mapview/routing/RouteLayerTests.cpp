@@ -145,7 +145,6 @@ void MapViewTest::configuresRouteLayers()
         map.setShowTransport(false);
         QVERIFY(map.renderOptions().contains(QStringLiteral("transportStops")));
         QVERIFY(map.setRouteLayerEnabled(hiking, true));
-        QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
         QVERIFY(map.setRouteClassEnabled(classId, false));
         QVERIFY(!map.setRouteClassEnabled(QStringLiteral(".route.invalid"), false));
 
@@ -153,6 +152,19 @@ void MapViewTest::configuresRouteLayers()
         QSignalSpy changed(&map, &MapView::routeLayerSettingsChanged);
         QVERIFY(applied.isValid());
         QVERIFY(changed.isValid());
+        const auto beforeOption = map.routeLayerSettings();
+        QVERIFY(!map.setRouteLayerOption(hiking, QStringLiteral("invalidHikingOption")));
+        QCOMPARE(map.routeLayerSettings(), beforeOption);
+        QCOMPARE(applied.count(), 0);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
+        QCOMPARE(applied.count(), 1);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
+        QCOMPARE(applied.count(), 2);
+        QCOMPARE(changed.count(), 1);
+        applied.clear();
+        changed.clear();
         const auto before = map.routeLayerSettings();
         QVERIFY(!map.setRouteLayerEnabled(piste, true));
         QCOMPARE(applied.count(), 0);
