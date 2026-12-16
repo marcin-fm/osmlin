@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
@@ -117,20 +118,15 @@ void MapViewTest::onlineRoutingProvider()
     uiPlanner->setRoutingProvider(QStringLiteral("osrm"));
     uiPlanner->begin();
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
     QTRY_VERIFY(optionsButton && optionsButton->isVisible());
-    tap(optionsButton);
+    QVERIFY(CheckedTouch::tapControl(window, touch, optionsButton));
     continueToRouteOptions(window, touch);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeOptionsPage")));
     waitForLayers(window);
     auto *add = sceneItem(window->contentItem(), QStringLiteral("addOnlineRoutingInstance"));
     QTRY_VERIFY(add && add->isVisible());
-    tap(add);
+    QVERIFY(CheckedTouch::tapControl(window, touch, add));
     QTRY_VERIFY(!uiPlanner->onlineRoutingInstance().isEmpty());
     const auto instanceId = uiPlanner->onlineRoutingInstance();
     auto *name = sceneItem(window->contentItem(), QStringLiteral("onlineRoutingInstanceName"));
@@ -152,13 +148,13 @@ void MapViewTest::onlineRoutingProvider()
     QCOMPARE(uiPlanner->routeAlternatives().size(), 2);
     auto *directions = sceneItem(window->contentItem(), QStringLiteral("routeDirections"));
     QVERIFY(directions && directions->isVisible());
-    tap(directions);
+    QVERIFY(CheckedTouch::tapControl(window, touch, directions));
     const auto alternative = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("routeAlternativeChoices"));
     };
     QTRY_VERIFY(alternative() && alternative()->isVisible());
     waitForLayers(window);
-    tap(alternative());
+    QVERIFY(CheckedTouch::tapControl(window, touch, alternative()));
     QTRY_VERIFY(alternative()->property("popup").value<QObject *>()->property("visible").toBool());
     auto *popup = alternative()->property("popup").value<QObject *>();
     auto *content = popup->property("contentItem").value<QQuickItem *>();
@@ -172,7 +168,7 @@ void MapViewTest::onlineRoutingProvider()
             self(self, child);
     };
     QTRY_VERIFY(([&] { findChoice(findChoice, content); return choice != nullptr; })());
-    tap(choice);
+    QVERIFY(CheckedTouch::tapControl(window, touch, choice));
     QTRY_COMPARE(uiPlanner->routeAlternativeIndex(), 1);
     QCOMPARE(uiPlanner->points().size(), 3);
     saveScreenshot(window, QStringLiteral("phone-online-route-alternatives.png"));
@@ -508,28 +504,23 @@ void MapViewTest::editsNumericRoutingChoicesWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QQuickItem *control) {
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("profilesAction")), "trigger"));
     waitForLayers(window);
     QTRY_VERIFY(item("profileTransitRoutingOptions") && item("profileTransitRoutingOptions")->isVisible());
-    tap(item("profileTransitRoutingOptions"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("profileTransitRoutingOptions")));
     waitForLayers(window);
     QTRY_VERIFY(item("routingChoice-max_num_changes"));
     auto *combo = item("routingChoice-max_num_changes");
     QCOMPARE(combo->property("currentText").toString(), QStringLiteral("2"));
     auto *popup = combo->property("popup").value<QObject *>();
     QVERIFY(popup);
-    tap(combo);
+    QVERIFY(CheckedTouch::tapControl(window, touch, combo));
     QTRY_VERIFY(popup->property("visible").toBool());
     auto *choices = popup->property("contentItem").value<QQuickItem *>();
     QVERIFY(choices);
     const auto first = [&] { return sceneItem(choices, QStringLiteral("routingChoiceValue-0.0")); };
     QTRY_VERIFY(first() && first()->isVisible());
-    tap(first());
+    QVERIFY(CheckedTouch::tapControl(window, touch, first()));
     const auto key = QStringLiteral("routing/numericChoices/public_transport/max_num_changes");
     QTRY_COMPARE(settings.value(key).toString(), QStringLiteral("0.0"));
     QTRY_VERIFY(item("routingChoice-max_num_changes"));
@@ -818,14 +809,9 @@ void MapViewTest::appliesRoutingOptions()
     const auto original = planner->points();
 
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
     QVERIFY(optionsButton);
-    tap(optionsButton);
+    QVERIFY(CheckedTouch::tapControl(window, touch, optionsButton));
     continueToRouteOptions(window, touch);
     const auto item = [window, optionId] {
         return sceneItem(window->contentItem(), QStringLiteral("routingSwitch-") + optionId);
@@ -836,7 +822,7 @@ void MapViewTest::appliesRoutingOptions()
     QVERIFY(optionsList);
     QTRY_VERIFY(item() && optionsList->contains(optionsList->mapFromScene(sceneCenter(item()))));
     QVERIFY(!item()->property("checked").toBool());
-    tap(item());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item()));
     QCOMPARE(planner->state(), RoutePlanner::Calculating);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->points(), route.points);
@@ -875,7 +861,7 @@ void MapViewTest::appliesRoutingOptions()
     QVERIFY(optionsList);
     QTRY_VERIFY(item() && optionsList->contains(optionsList->mapFromScene(sceneCenter(item()))));
     QVERIFY(item()->property("checked").toBool());
-    tap(item());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item()));
     QCOMPARE(planner->state(), RoutePlanner::Calculating);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->points(), original);
@@ -969,14 +955,9 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     const auto original = planner->points();
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
     QVERIFY(optionsButton);
-    tap(optionsButton);
+    QVERIFY(CheckedTouch::tapControl(window, touch, optionsButton));
     continueToRouteOptions(window, touch);
     const auto choice = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("routingChoice-driving_style"));
@@ -988,7 +969,7 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("relief_smoothness_factor_hills"));
     QVERIFY(!settings.contains(ridingStyle));
     revealControl(choice());
-    tap(choice());
+    QVERIFY(CheckedTouch::tapControl(window, touch, choice()));
     QTRY_VERIFY(choice()->property("popup").value<QObject *>()->property("visible").toBool());
     QTest::keyClick(window, Qt::Key_End);
     QTest::keyClick(window, Qt::Key_Return);
@@ -1006,7 +987,7 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     waitForLayers(window);
     QTRY_VERIFY(dimension() && dimension()->isVisible() && optionsList->contains(
         dimension()->mapToItem(optionsList, dimension()->boundingRect().center())));
-    tap(dimension());
+    QVERIFY(CheckedTouch::tapControl(window, touch, dimension()));
     const auto input = [window] { return sceneItem(window->contentItem(), QStringLiteral("routingDimensionInput")); };
     QTRY_VERIFY(input() && input()->hasActiveFocus());
     const QString value = QLocale().toString(1.5, 'f', 1);
@@ -1071,11 +1052,6 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QCOMPARE(planner->points(), baseline.points);
 
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1088,7 +1064,7 @@ void MapViewTest::managesAvoidedRoadWithTouch()
         return;
     QVERIFY(!window->grabWindow().isNull());
     QVERIFY(item("avoidRoadAtPlace") && item("avoidRoadAtPlace")->isVisible());
-    tap(item("avoidRoadAtPlace"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("avoidRoadAtPlace")));
     QTRY_COMPARE(planner->avoidedRoads().size(), 1);
     settings.sync();
     const auto stored = settings.value(QStringLiteral("routing/avoidedRoads/car")).toList();
@@ -1113,11 +1089,11 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QCOMPARE(restored.avoidedRoads().size(), 1);
 
     QVERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tap(item("routeOptions"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("routeOptions")));
     continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("avoidedRoadsOption") && item("avoidedRoadsOption")->isVisible());
     waitForLayers(window);
-    tap(item("avoidedRoadsOption"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("avoidedRoadsOption")));
     QTRY_VERIFY(item("removeAvoidedRoad0") && item("removeAvoidedRoad0")->isVisible());
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-avoided-roads.png"));
@@ -1138,7 +1114,7 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QVERIFY(planner->guidancePaused());
     planner->stopGuidance();
     QTRY_VERIFY(item("removeAvoidedRoad0")->isEnabled());
-    tap(item("removeAvoidedRoad0"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("removeAvoidedRoad0")));
     QTRY_VERIFY(planner->avoidedRoads().isEmpty());
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->points(), baseline.points);
