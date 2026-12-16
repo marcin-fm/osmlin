@@ -118,6 +118,7 @@ void MapViewTest::changesMapLanguageWithTouch()
     };
     auto *touch = QTest::createTouchDevice();
     const auto swipeUp = [&](QQuickItem *list, qreal endFraction) {
+        const qreal previousY = list->property("contentY").toReal();
         const QPoint start = list->mapToScene({list->width() * 0.55, list->height() * 0.85}).toPoint();
         const QPoint end = list->mapToScene({list->width() * 0.55, list->height() * endFraction}).toPoint();
         auto sequence = QTest::touchEvent(window, touch);
@@ -128,7 +129,10 @@ void MapViewTest::changesMapLanguageWithTouch()
         }
         QTest::qWait(100);
         sequence.release(0, end, window).commit();
-        return QTest::qWaitFor([&] { return !list->property("moving").toBool(); });
+        return QTest::qWaitFor([&] {
+            return list->property("contentY").toReal() > previousY
+                && !list->property("moving").toBool();
+        });
     };
     const auto tap = MapComboTouch::makeTap(window, touch);
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
