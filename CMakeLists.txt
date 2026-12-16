@@ -981,9 +981,10 @@ if(BUILD_TESTING)
         tests/mapview/routing/RoutingProfileSelectionTests.cpp
         tests/mapview/routing/VoicePreferencesTests.cpp
         tests/mapview/routing/OnlineRoutingControlsTests.cpp
-        tests/mapview/routing/RouteStopsPageTests.cpp
+        tests/mapview/routing/planning/RouteStopsPageTests.cpp
+        tests/mapview/routing/planning/RoutePlanningTouchTests.cpp
         tests/mapview/routing/RoutingTests.cpp
-        tests/mapview/routing/LiveRouteTargetTests.cpp
+        tests/mapview/routing/planning/LiveRouteTargetTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
         tests/mapview/search/SearchTests.cpp
         tests/mapview/search/CoordinateSearchTests.cpp
