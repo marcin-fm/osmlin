@@ -15,15 +15,8 @@ ScreenWake::ScreenWake(ApplicationProfiles &profiles, ScreenWakeBackend &backend
     m_instructionTimer.setSingleShot(true);
     connect(&m_interactionTimer, &QTimer::timeout, this, &ScreenWake::refresh);
     connect(&m_instructionTimer, &QTimer::timeout, this, &ScreenWake::refresh);
-    const auto changed = [this] {
-        m_interactionTimer.stop();
-        m_instructionTimer.stop();
-        if (m_visible && !m_profiles.systemScreenTimeout() && m_profiles.screenWakeSeconds() > 0)
-            m_interactionTimer.start(m_profiles.screenWakeSeconds() * 1000);
-        refresh();
-    };
-    connect(&profiles, &ApplicationProfiles::activeChanged, this, changed);
-    connect(&profiles, &ApplicationProfiles::screenWakeChanged, this, changed);
+    connect(&profiles, &ApplicationProfiles::activeChanged, this, &ScreenWake::resetTimersAndRefresh);
+    connect(&profiles, &ApplicationProfiles::screenWakeChanged, this, &ScreenWake::resetTimersAndRefresh);
 }
 
 bool ScreenWake::eventFilter(QObject *, QEvent *event)
@@ -50,9 +43,14 @@ void ScreenWake::setVisible(bool visible)
 {
     if (m_visible == visible) return;
     m_visible = visible;
+    resetTimersAndRefresh();
+}
+
+void ScreenWake::resetTimersAndRefresh()
+{
     m_interactionTimer.stop();
     m_instructionTimer.stop();
-    if (visible && !m_profiles.systemScreenTimeout() && m_profiles.screenWakeSeconds() > 0)
+    if (m_visible && !m_profiles.systemScreenTimeout() && m_profiles.screenWakeSeconds() > 0)
         m_interactionTimer.start(m_profiles.screenWakeSeconds() * 1000);
     refresh();
 }

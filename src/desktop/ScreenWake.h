@@ -26,6 +26,7 @@ public:
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void resetTimersAndRefresh();
     void refresh();
     ApplicationProfiles &m_profiles;
     ScreenWakeBackend &m_backend;
