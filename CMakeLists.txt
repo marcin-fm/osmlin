@@ -193,6 +193,8 @@ set(osmlin_shared_sources
     src/search/SearchHistory.h
     src/routing/RouteProvider.cpp
     src/routing/RouteProvider.h
+    src/routing/plugins/PluginRouterRegistry.cpp
+    src/routing/plugins/PluginRouterRegistry.h
     src/routing/online/OnlineRouteDecoder.cpp
     src/routing/online/OnlineRouteDecoder.h
     src/routing/rendering/RouteLineStyle.cpp
