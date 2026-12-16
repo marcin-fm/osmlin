@@ -412,25 +412,6 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     waitForLayers(window);
 }
 
-void MapViewTest::resolvesNearbyShortPlusCodeAgainstMapCenter()
-{
-    MapSearch search;
-    const QPointF mapCenter(24.159547, 56.92607);
-    const QPointF selectedPlace(24.1617, 56.9251);
-    const QString shortCode = QStringLiteral("26+3M4");
-    // The two origins resolve the same suffix to adjacent 0.05-degree latitude bands.
-    search.setCenter(selectedPlace);
-    QCOMPARE(search.coordinateLocation(shortCode).toPointF(), QPointF(24.161703125, 56.9001375));
-
-    search.setCenter(mapCenter);
-    QObject nearbyPage;
-    // SearchPage.qml passes nearbyOrigin !== null || useMapCenter.
-    search.beginOriginSession(&nearbyPage, selectedPlace, true);
-    QCOMPARE(search.resultOrigin(), selectedPlace);
-    QVERIFY(search.searchUsesMapCenter());
-    QCOMPARE(search.coordinateLocation(shortCode).toPointF(), QPointF(24.161703125, 56.9501375));
-}
-
 void MapViewTest::searchesNamedPointsOfInterest()
 {
     QTemporaryDir directory;

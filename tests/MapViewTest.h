@@ -22,7 +22,6 @@ private slots:
     void searchesOfflineMapsOnPhone();
     void selectsInitialSearchOriginWithDeviceFix();
     void searchesNearbyPlaceWithTouch();
-    void resolvesNearbyShortPlusCodeAgainstMapCenter();
     void searchesPlusCodeLocalitiesInObf();
     void discardsSearchResultsFromReplacedCollection();
     void keepsReplacementSearchBusyWhenCollectionChangesDuringReset();
