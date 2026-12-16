@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QLineF>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
@@ -390,7 +391,10 @@ void HelpTest::browsesHelpWithTouch()
         return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
     };
     QVERIFY(cacheArticle("https://osmand.net/docs/user/map/",
-                         "<article><h1>Map display</h1><p><a href='../tracks/'>Track guide</a></p></article>"));
+                         "<article><h1>Map display</h1><p><a href='../tracks/'>Track guide</a></p>"
+                         "<p><a href='#details'>See details</a></p>"
+                         + QByteArray("<p>Map instructions</p>").repeated(50)
+                         + "<h2><a name='details'>Details</a></h2></article>"));
     QVERIFY(cacheArticle("https://osmand.net/docs/user/tracks/",
                          "<article><h1>Track guide</h1><p>Saved track instructions.</p></article>"));
 
@@ -670,18 +674,18 @@ void HelpTest::browsesHelpWithTouch()
     QVERIFY(drawerContent);
     auto *helpAction = window->findChild<QObject *>(QStringLiteral("helpAction"));
     QVERIFY(helpAction);
-    const auto findHelp = [helpAction](auto &&find, QQuickItem *parent) -> QQuickItem * {
-        if (parent->property("tAction").value<QObject *>() == helpAction
+    const auto findAction = [](auto &&find, QQuickItem *parent, const char *key, QObject *action) -> QQuickItem * {
+        if (parent->property(key).value<QObject *>() == action
             && parent->property("pressed").isValid() && parent->isVisible())
             return parent;
         for (auto *child : parent->childItems()) {
-            if (auto *match = find(find, child))
+            if (auto *match = find(find, child, key, action))
                 return match;
         }
         return nullptr;
     };
-    QTRY_VERIFY(findHelp(findHelp, drawerContent));
-    auto *helpEntry = findHelp(findHelp, drawerContent);
+    QQuickItem *helpEntry = nullptr;
+    QTRY_VERIFY((helpEntry = findAction(findAction, drawerContent, "tAction", helpAction)));
     revealControl(helpEntry);
     QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(helpEntry)));
     saveScreenshot(window, QStringLiteral("phone-drawer-help-icon.png"));
@@ -702,15 +706,25 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("helpError")->isVisible());
     QVERIFY(item("helpPage")->property("articleCached").toBool());
 
-    auto *article = item("helpArticle");
-    auto *document = article->property("textDocument").value<QQuickTextDocument *>();
-    QVERIFY(document);
-    const auto link = document->textDocument()->find(QStringLiteral("Track guide"));
-    QVERIFY(!link.isNull());
-    QRectF linkPosition;
-    QVERIFY(QMetaObject::invokeMethod(article, "positionToRectangle", Q_RETURN_ARG(QRectF, linkPosition),
-                                      Q_ARG(int, link.selectionStart() + 2)));
-    tap(article->mapToScene(linkPosition.center()).toPoint());
+    const auto tapLink = [&](const QString &label) {
+        auto *article = item("helpArticle");
+        if (!article || !article->isVisible())
+            return false;
+        auto *document = article->property("textDocument").value<QQuickTextDocument *>();
+        if (!document || !document->textDocument())
+            return false;
+        const auto link = document->textDocument()->find(label);
+        QRectF position;
+        if (link.isNull() || !QMetaObject::invokeMethod(article, "positionToRectangle",
+                Q_RETURN_ARG(QRectF, position), Q_ARG(int, link.selectionStart() + 2)))
+            return false;
+        const auto point = article->mapToScene(position.center()).toPoint();
+        if (!window->contentItem()->contains(point))
+            return false;
+        tap(point);
+        return !QTest::currentTestFailed();
+    };
+    QVERIFY(tapLink(QStringLiteral("Track guide")));
     QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Saved track instructions.")));
     QTRY_VERIFY(item("helpError")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-help-cached-topic.png"));
@@ -718,6 +732,41 @@ void HelpTest::browsesHelpWithTouch()
     indexAvailable = false;
     auto *back = item("helpPage")->findChild<QObject *>(QStringLiteral("helpBack"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Map display")));
+    auto *page = item("helpPage");
+    QVERIFY(page);
+    const auto base = QStringLiteral("https://osmand.net/docs/user/map/");
+    QCOMPARE(page->property("readerUrl").toString(), base);
+    QTRY_VERIFY(!page->property("loading").toBool());
+    auto *article = item("helpArticle");
+    const int detailsPosition = HelpContent::anchorPosition(article->property("text").toString(), QStringLiteral("details"));
+    QVERIFY(detailsPosition > 0);
+    QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+    window->update();
+    QVERIFY(frames.wait());
+    QRectF target;
+    QVERIFY(QMetaObject::invokeMethod(article, "positionToRectangle", Q_RETURN_ARG(QRectF, target), Q_ARG(int, detailsPosition)));
+    auto *viewport = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(viewport && viewport->isAncestorOf(article));
+    const auto anchorPoint = [&] { return article->mapToItem(viewport, target.center()); };
+    QVERIFY(anchorPoint().y() > viewport->height());
+    QSignalSpy links(article, SIGNAL(linkActivated(QString)));
+    QVERIFY(links.isValid());
+    QVERIFY(tapLink(QStringLiteral("See details")));
+    QTRY_COMPARE(links.size(), 1);
+    QTRY_COMPARE(page->property("readerUrl").toString(), base + QStringLiteral("#details"));
+    QTRY_VERIFY(viewport->contains(anchorPoint()));
+    const auto history = [&] { return engine.newQObject(page).property(QStringLiteral("history")).toVariant().toList(); };
+    QCOMPARE(history().size(), 1);
+    QCOMPARE(history().first().toMap().value(QStringLiteral("url")).toString(), base);
+    QQuickItem *backButton = nullptr;
+    QTRY_VERIFY((backButton = findAction(findAction, window->contentItem(), "action", back))
+                && backButton->isEnabled() && window->contentItem()->contains(sceneCenter(backButton)));
+    tap(sceneCenter(backButton));
+    QTRY_COMPARE(page->property("readerUrl").toString(), base);
+    QVERIFY(history().isEmpty());
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QVERIFY(page->property("articleCached").toBool());
     QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Map display")));
     QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
     QTRY_VERIFY(item("helpSearch")->isVisible());

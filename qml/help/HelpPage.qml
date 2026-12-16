@@ -115,9 +115,11 @@ Kirigami.ScrollablePage {
         let anchor = parts.slice(1).join("#")
         try { anchor = decodeURIComponent(anchor) } catch (e) {}
         const position = help.anchorPosition(readerHtml, anchor)
-        if (position >= 0)
-            list.contentY = Math.max(0, article.y + article.positionToRectangle(position).y)
-        else
+        if (position >= 0) {
+            const article = list.headerItem.reader
+            const y = article.mapToItem(list.contentItem, 0, article.positionToRectangle(position).y).y
+            list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height))
+        } else
             errorMessage = qsTr("This section is unavailable.")
     }
     Component.onCompleted: load()
@@ -197,6 +199,7 @@ Kirigami.ScrollablePage {
         id: list
         model: page.readerUrl ? [] : page.displayed
         header: ColumnLayout {
+            readonly property alias reader: article
             width: list.width
             QQC.BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: page.loading; visible: running }
             QQC.Label {
