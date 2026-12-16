@@ -3078,19 +3078,19 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     case RouteAnnouncements::Now:
         if (!step)
             break;
-        if (following && following->turn != QStringLiteral("C") && following->turn != QStringLiteral("TRU")
-            && !spokenInstruction(following).isEmpty()) {
-            message = tr("%1. Then in %2: %3.").arg(spokenInstruction(step),
-                followingDistance, spokenInstruction(following));
-        } else if (followingIntermediate) {
-            message = tr("%1. Continue for %2, then arrive at the intermediate destination.")
-                          .arg(spokenInstruction(step), followingDistance);
-        } else if (followingDestination) {
-            message = tr("%1. Continue for %2, then arrive at the destination.")
-                          .arg(spokenInstruction(step), followingDistance);
-        } else if (step->turn != QStringLiteral("C")) {
-            message = spokenInstruction(step);
+        if (following && following->turn != QStringLiteral("C") && following->turn != QStringLiteral("TRU")) {
+            const auto next = spokenInstruction(following);
+            if (!next.isEmpty())
+                return tr("%1. Then in %2: %3.").arg(spokenInstruction(step), followingDistance, next);
         }
+        if (followingIntermediate)
+            return tr("%1. Continue for %2, then arrive at the intermediate destination.")
+                .arg(spokenInstruction(step), followingDistance);
+        if (followingDestination)
+            return tr("%1. Continue for %2, then arrive at the destination.")
+                .arg(spokenInstruction(step), followingDistance);
+        if (step->turn != QStringLiteral("C"))
+            return spokenInstruction(step);
         break;
     case RouteAnnouncements::None:
         break;
