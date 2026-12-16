@@ -217,12 +217,16 @@ void MapViewTest::persistsQuickActions()
     layerReloaded.setActive("bicycle");
     QVERIFY(layerReloaded.mapQuickActionChoices("mapoverlay.change").isEmpty());
     QVERIFY(!layerReloaded.mapQuickActionShowsDialog("mapoverlay.change"));
-    settings.setValue("quickActions/bicycle/list", QStringList{"change.map.orientation", "orientation", "map.zoom.in", "map.zoom.out"});
+    settings.setValue("quickActions/bicycle/list",
+                      QStringList{"change.map.orientation", "unsupported.action", "map.zoom.in",
+                                  "orientation", "map.zoom.out"});
     QCOMPARE(layerReloaded.quickActions(), (QStringList{"orientation", "zoomIn", "zoomOut"}));
     QVERIFY(layerReloaded.addQuickAction("daynight.switch"));
+    const QStringList expected{"orientation", "zoomIn", "zoomOut", "daynight.switch"};
+    QCOMPARE(settings.value("quickActions/bicycle/list").toStringList(), expected);
     ApplicationProfiles migrated(settings);
     migrated.setActive("bicycle");
-    QCOMPARE(migrated.quickActions(), (QStringList{"orientation", "zoomIn", "zoomOut", "daynight.switch"}));
+    QCOMPARE(migrated.quickActions(), expected);
 }
 
 void MapViewTest::mapModeQuickActionWithTouch()
