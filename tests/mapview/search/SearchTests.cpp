@@ -2897,17 +2897,13 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     QVERIFY(file.isLocalFile());
     SearchHistory searchHistory(directory.filePath("search.json"));
     SearchHistory navigation(directory.filePath("navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&searchHistory)},
-                                 {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigation)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    SearchMapWindow fixture;
+    fixture.initialize({{QStringLiteral("searchHistory"), QVariant::fromValue(&searchHistory)},
+                        {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigation)}});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     const QList<QUrl> maps{testMap(), file};
     map->restoreMaps(maps, QPointF(-70.46783, 43.75258), 16);
     QTRY_COMPARE(map->openedMaps(), maps);
@@ -2921,20 +2917,22 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
     const auto tap = [window, touch, &item](const QString &name) {
         QQuickItem *control = nullptr;
-        QTRY_VERIFY((control = item(name)) && control->isVisible());
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+        if (!QTest::qWaitFor([&] {
+                control = item(name);
+                return control && control->isVisible() && control->isEnabled();
+            }, 5000))
+            return false;
+        return CheckedTouch::tapControl(window, touch, control);
     };
-    tap(QStringLiteral("routeStops"));
-    waitForLayers(window);
-    tap(QStringLiteral("replaceRouteDestination"));
-    waitForLayers(window);
-    tap(QStringLiteral("routePointSearch"));
-    waitForLayers(window);
-    tap(QStringLiteral("placeQuery"));
-    auto *query = item(QStringLiteral("placeQuery"));
-    QTRY_VERIFY(query && query->hasActiveFocus());
+    for (const auto &name : {QStringLiteral("routeStops"), QStringLiteral("replaceRouteDestination"),
+                             QStringLiteral("routePointSearch")}) {
+        QVERIFY2(tap(name), qPrintable(name));
+        waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
+    }
+    QVERIFY(tap(QStringLiteral("placeQuery")));
+    QTRY_VERIFY(item(QStringLiteral("placeQuery")) && item(QStringLiteral("placeQuery"))->hasActiveFocus());
     for (const auto character : QStringLiteral("100 BRIDGE STREET WESTBROOK"))
         QTest::keyClick(window, character.toLatin1());
     auto *search = map->search();
@@ -2944,12 +2942,14 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     const auto location = item(QStringLiteral("searchResult"))->property("placeLocation").toPointF();
     QCOMPARE(search->data(search->index(0), search->roleNames().key("navigationAddress")).toString(),
              QStringLiteral("Bridge Street 100, Westbrook"));
-    tap(QStringLiteral("searchResult"));
+    QVERIFY(tap(QStringLiteral("searchResult")));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(searchHistory.count(), 0);
     QCOMPARE(navigation.count(), 0);
-    tap(QStringLiteral("applyRouteStops"));
+    QVERIFY(tap(QStringLiteral("applyRouteStops")));
     QTRY_COMPARE(navigation.count(), 1);
     const auto address = navigation.backupEntries().first().toObject();
     QCOMPARE(address.value("pointDescription").toString(), QStringLiteral("address#Bridge Street 100, Westbrook"));
