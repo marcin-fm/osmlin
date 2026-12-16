@@ -5,6 +5,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
 #include "map/MapSession.h"
@@ -177,13 +178,10 @@ void MapViewTest::showsWikipediaLayerWithTouch()
     const auto originalProfile = profiles.active();
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = MapViewTestSupport::loadMainWindow(engine, {
+        {"width", 390}, {"height", 720}, {"profiles", QVariant::fromValue(&profiles)},
+        {"plugins", QVariant::fromValue(&plugins)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);
@@ -231,12 +229,15 @@ void MapViewTest::showsWikipediaLayerWithTouch()
         tap("configureWikipediaLanguages");
         QVERIFY(!QTest::currentTestFailed());
         if (!capturedLanguages) {
-            QTRY_VERIFY(item("wikipediaLanguageList") && item("wikipediaLanguageList")->isVisible());
-            auto *languageList = item("wikipediaLanguageList");
-            QTRY_VERIFY(controlFits("wikipediaLanguageSearch")
+            auto *dialog = window->findChild<QObject *>(QStringLiteral("wikipediaLanguagesDialog"));
+            QTRY_VERIFY(dialog && dialog->property("opened").toBool()
+                        && controlFits("wikipediaLanguageList")
+                        && controlFits("wikipediaLanguageSearch")
                         && controlFits("cancelWikipediaLanguages")
                         && controlFits("applyWikipediaLanguages"));
-            QTest::qWait(300);
+            auto *languageList = item("wikipediaLanguageList");
+            QTRY_VERIFY(languageList && languageList->property("count").toInt() > 0
+                        && languageList->width() > 0 && languageList->height() > 0);
             saveScreenshot(window, QStringLiteral("phone-wikipedia-languages-initial.png"));
             const QPoint start = languageList->mapToScene({languageList->width() * 0.5,
                                                           languageList->height() * 0.8}).toPoint();
