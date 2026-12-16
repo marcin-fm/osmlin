@@ -434,6 +434,7 @@ private slots:
     void overlayQuickActionsWithTouch();
     void quickMapActions();
     void importsAndroidProfiles();
+    void preservesUnknownImportedProfileIconOnColorEdit();
     void preservesConflictingProfileCopiesAfterReopen();
     void restoresRetainedUnitsWithoutOverridingLocalChoices();
     void rejectsInvalidProfileArchives();

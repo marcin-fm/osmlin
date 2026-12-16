@@ -286,6 +286,46 @@ void MapViewTest::importsAndroidProfiles()
     QCOMPARE(reloaded.startup(), QStringLiteral("default"));
 }
 
+void MapViewTest::preservesUnknownImportedProfileIconOnColorEdit()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("unknown-icon.osf"));
+    const QByteArray profileManifest = R"json({"version":3,"items":[
+      {"type":"PROFILE","file":"profile_winter_bike.json","appMode":{"stringKey":"winter_bike",
+       "userProfileName":"Winter bike","parent":"bicycle","iconName":"ic_future_profile"}}
+    ]})json";
+    QVERIFY(writeFile(archive, archiveBytes({
+        {"items.json", profileManifest},
+        {"profile_winter_bike.json", "{}"}
+    })));
+
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(archive)).isEmpty());
+    profiles.setActive(QStringLiteral("winter_bike"));
+    QCOMPARE(profiles.active(), QStringLiteral("winter_bike"));
+    const auto imported = profiles.profiles();
+    const auto profile = std::find_if(imported.cbegin(), imported.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("winter_bike");
+    });
+    QVERIFY(profile != imported.cend());
+    const auto observedIcon = profile->toMap().value(QStringLiteral("iconId")).toString();
+    QCOMPARE(observedIcon, QStringLiteral("ic_action_bicycle_dark"));
+
+    const QColor tint(QStringLiteral("#eb445d"));
+    QVERIFY(profiles.updateProfileAppearance(QStringLiteral("winter_bike"), observedIcon, tint));
+    const auto exportedPath = directory.filePath(QStringLiteral("updated.osf"));
+    QVERIFY(profiles.exportProfile(QUrl::fromLocalFile(exportedPath)).isEmpty());
+    const auto exported = ProfileArchive::read(exportedPath);
+    QVERIFY(exported && exported->size() == 1);
+    QCOMPARE(exported->first().modeMetadata.value(QStringLiteral("iconName")).toString(),
+             QStringLiteral("ic_future_profile"));
+    QCOMPARE(exported->first().modeMetadata.value(QStringLiteral("customIconColor")).toInt(),
+             static_cast<qint32>(tint.rgba()));
+}
+
 void MapViewTest::preservesConflictingProfileCopiesAfterReopen()
 {
     using namespace MapDownloadFixtures;
