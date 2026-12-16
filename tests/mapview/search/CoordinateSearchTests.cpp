@@ -431,6 +431,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(offersCompletion());
     QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
     QCOMPARE(ordinaryDialog->property("message").toString(), QString());
     QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
@@ -486,7 +487,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(offersCompletion());
     QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    QTRY_VERIFY(item("coordinateSearchFirst")->hasActiveFocus());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->hasActiveFocus());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("56.95, "));
     for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
         QTest::keyClick(window, key);
