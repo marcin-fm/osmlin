@@ -67,9 +67,13 @@ void MapViewTest::editsNumericRoutingChoicesWithTouch()
     auto *touch = QTest::createTouchDevice();
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("profilesAction")), "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("profileTransitRoutingOptions") && item("profileTransitRoutingOptions")->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("profileTransitRoutingOptions")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("routingChoice-max_num_changes"));
     auto *combo = item("routingChoice-max_num_changes");
     QCOMPARE(combo->property("currentText").toString(), QStringLiteral("2"));
@@ -248,8 +252,12 @@ void MapViewTest::changesRoutingProfileWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     touchAt(sceneCenter(item("routeOptions")));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("routeOptionsPage"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *optionsList = positionRoutingOption(window, planner, QStringLiteral("allow_private_for_truck"));
     QVERIFY(optionsList);
     QTRY_VERIFY(item("routingSwitch-allow_private_for_truck")
@@ -262,11 +270,15 @@ void MapViewTest::changesRoutingProfileWithTouch()
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *back = window->findChild<QObject *>(QStringLiteral("closeRouteOptions"));
     QVERIFY(back);
     QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("routeProfile") && item("routeProfile")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
     auto *selector = item("routeProfile");
@@ -670,11 +682,17 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     QVERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("routeOptions")));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("avoidedRoadsOption") && item("avoidedRoadsOption")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(CheckedTouch::tapControl(window, touch, item("avoidedRoadsOption")));
     QTRY_VERIFY(item("removeAvoidedRoad0") && item("removeAvoidedRoad0")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-avoided-roads.png"));
     planner->startGuidance();
     QVERIFY(planner->guiding());
