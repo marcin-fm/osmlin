@@ -9,6 +9,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -67,9 +68,19 @@ void checkNearbyCleanup(Cleanup cleanup)
         QVERIFY(!server.heldGetDisconnected);
         QCOMPARE(notes.details(QStringLiteral("41")), fetched);
         QCOMPARE(map->osmNotes(), &notes);
+
+        QSignalSpy changed(map, &MapView::osmNotesChanged);
+        QVERIFY(changed.isValid());
+        map->setOsmNotes(&notes);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(notes.loading());
+        QVERIFY(!server.heldGetDisconnected);
+
         map->setOsmNotes(nullptr);
+        QCOMPARE(changed.count(), 1);
         QCOMPARE(map->osmNotes(), nullptr);
         QTRY_VERIFY(server.heldGetDisconnected);
+        QCOMPARE(server.boxes.size(), 2);
         QVERIFY(map->mapAvailable());
     }
     QTRY_VERIFY(!notes.loading());
