@@ -19,8 +19,6 @@
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
 #include "transport/TransportStops.h"
-#include "articles/WikiArticle.h"
-
 #include <QQuickFramebufferObject>
 #include <QCompass>
 #include <QElapsedTimer>
@@ -45,6 +43,8 @@ namespace OsmAnd {
 class IMapStyle;
 class SimpleQueryController;
 }
+
+namespace WikiArticle { struct Article; }
 
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
 Q_MOC_INCLUDE("media/MediaNotes.h")

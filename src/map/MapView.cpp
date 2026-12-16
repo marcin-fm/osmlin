@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "articles/WikiArticle.h"
 #include "downloaded-regions/DownloadedRegionRenderer.h"
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryRenderer.h"
@@ -38,7 +39,6 @@
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPointer>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>

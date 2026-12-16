@@ -12,6 +12,7 @@
 #include "map/MapView.h"
 #include "articles/OfflineArticleText.h"
 #include "articles/TravelGuide.h"
+#include "articles/WikiArticle.h"
 
 #include <QQmlApplicationEngine>
 #include <QAccessible>

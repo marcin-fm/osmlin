@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "articles/WikiArticle.h"
 
 #include <OsmAndCore/SimpleQueryController.h>
 #include <QLocale>
