@@ -269,15 +269,16 @@ void MapViewTest::readsTravelGuideWithTouch()
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath),
                            QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing-download"))));
     downloads.setRegions({});
-    const auto location = guide.results().constFirst().toMap().value(QStringLiteral("location")).toPointF();
     const auto savedDestination = guide.results().constFirst().toMap();
+    const auto location = savedDestination.value(QStringLiteral("location")).toPointF();
     QCOMPARE(downloads.neededTravelMaps({savedDestination}).value(QStringLiteral("status")).toString(),
              QStringLiteral("regions"));
     const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
     const int x = point.x, y = point.y;
-    downloads.setRegions({{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                              {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    const MapDownloads::Region port{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
+                                    {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                                      {x + 1000, y + 1000}, {x - 1000, y + 1000}}}};
+    downloads.setRegions({port});
     QCOMPARE(downloads.neededTravelMaps({savedDestination}).value(QStringLiteral("status")).toString(),
              QStringLiteral("catalog"));
     downloads.refresh();
@@ -300,9 +301,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     // resource types; an unmatched third must not suppress the usable results.
     const auto otherPoint = OsmAnd::Utilities::convertLatLonTo31({0.0, 0.0});
     const int otherX = otherPoint.x, otherY = otherPoint.y;
-    downloads.setRegions({{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}},
+    downloads.setRegions({port,
                           {QStringLiteral("docks"), {}, QStringLiteral("Docks"), QStringLiteral("Docks_europe"),
                            {{{otherX - 1000, otherY - 1000}, {otherX + 1000, otherY - 1000},
                              {otherX + 1000, otherY + 1000}, {otherX - 1000, otherY + 1000}}}}});
@@ -318,9 +317,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QCOMPARE(downloads.rowCount(), 0);
     downloads.browseStandardMaps();
     QVERIFY(downloads.rowCount() > 0);
-    downloads.setRegions({{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    downloads.setRegions({port});
     auto invalidDestination = savedDestination;
     invalidDestination.remove(QStringLiteral("location"));
     QCOMPARE(downloads.neededTravelMaps({invalidDestination}).value(QStringLiteral("unresolved")).toInt(), 1);
@@ -329,9 +326,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QCOMPARE(needed().size(), 1);
     QVERIFY(needed().constFirst().toMap().value(QStringLiteral("archiveName")).toString().contains(QStringLiteral("wiki")));
     QVERIFY(QFile::remove(installed));
-    downloads.setRegions({{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                              {x + 1000, y + 1000}, {x - 1000, y + 1000}}}},
+    downloads.setRegions({port,
                           {QStringLiteral("docks"), QStringLiteral("port"), QStringLiteral("Docks"),
                            QStringLiteral("Docks_europe"),
                            {{{x - 500, y - 500}, {x + 500, y - 500},
@@ -344,9 +339,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     QVERIFY(needed().isEmpty());
     QVERIFY(QFile::remove(installedWiki));
     QVERIFY(QFile::remove(installed));
-    downloads.setRegions({{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                              {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    downloads.setRegions({port});
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)},
