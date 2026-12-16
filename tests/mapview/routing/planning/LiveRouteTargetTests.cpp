@@ -5,6 +5,20 @@
 
 #include <QtTest>
 
+void MapViewTest::repeatedAircraftStopsShareOneRoutePoint()
+{
+    const QPointF start(0, 0), via(0.1, 0), end(0.2, 0);
+    const auto route = RouteProvider::calculate({}, start, end, RouteProvider::aircraftProfile, {via, via});
+
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+    QCOMPARE(route.stopIndices, (QList<qsizetype>{1, 1}));
+    QCOMPARE(route.points, (QList<QPointF>{start, via, end}));
+    QCOMPARE(route.steps.size(), 2);
+    QCOMPARE(route.edgeTimes.size(), 2);
+    QVERIFY(route.edgeTimes.first() > 0);
+    QVERIFY(route.edgeTimes.last() > 0);
+}
+
 void MapViewTest::editsLiveRouteTargetsWithExpectedStops()
 {
     NavigationLink link;
