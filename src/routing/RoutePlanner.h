@@ -467,8 +467,8 @@ private:
     QPointF m_end;
     QList<QPointF> m_stops;
     StopEditTransaction m_stopEdit;
+    void notifyLiveStopsChanged();
     StopEditTransaction::Snapshot stopEditSnapshot() const;
-    bool m_editingStops = false;
     qsizetype m_passedStops = 0;
     qsizetype m_rerouteStopOffset = 0;
     bool m_destinationSet = false;

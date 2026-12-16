@@ -37,6 +37,7 @@ public:
 
     void begin(const Snapshot &snapshot);
     void clear();
+    bool active() const { return m_active; }
     bool matches(const Snapshot &current) const;
     Delta delta(const Snapshot &current) const;
 
@@ -51,6 +52,7 @@ public:
     void replaceEndpoint(const QPointF &point, bool replaceStart, const QString &name, bool address);
 
 private:
+    bool m_active = false;
     Snapshot m_original{{}, {}, {}, {}, false, false};
     QList<QPointF> m_stops;
     std::optional<QPointF> m_start;

@@ -74,7 +74,9 @@ void RouteStopOrderTest::stopEditRejectsEveryStaleSnapshotField()
 {
     const StopEditTransaction::Snapshot original{{{2, 0}}, {1, 0}, {3, 0}, "car", true, true};
     StopEditTransaction edit;
+    QVERIFY(!edit.active());
     edit.begin(original);
+    QVERIFY(edit.active());
     QVERIFY(edit.matches(original));
     auto other = original;
     other.stops.append({4, 0}); QVERIFY(!edit.matches(other)); other = original;
@@ -84,6 +86,8 @@ void RouteStopOrderTest::stopEditRejectsEveryStaleSnapshotField()
     other.destinationSet = false; QVERIFY(!edit.matches(other)); other = original;
     other.hasStart = false; QVERIFY(!edit.matches(other));
     QVERIFY(!edit.delta(original).changed());
+    edit.clear();
+    QVERIFY(!edit.active());
 }
 
 void RouteStopOrderTest::stopEditDeltaPreservesTargetMetadataAndOrder()

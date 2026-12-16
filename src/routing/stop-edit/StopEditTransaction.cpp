@@ -6,6 +6,7 @@
 
 void StopEditTransaction::begin(const Snapshot &snapshot)
 {
+    m_active = true;
     m_original = snapshot;
     m_stops = snapshot.stops;
     m_start = snapshot.hasStart ? std::optional{snapshot.start} : std::nullopt;
@@ -14,6 +15,7 @@ void StopEditTransaction::begin(const Snapshot &snapshot)
 
 void StopEditTransaction::clear()
 {
+    m_active = false;
     m_start.reset();
     m_stops.clear();
     m_stopNames.clear();
