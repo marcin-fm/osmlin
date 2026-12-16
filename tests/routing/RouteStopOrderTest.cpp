@@ -21,6 +21,7 @@ private slots:
     void roundedTieKeepsCurrentOrder();
     void twelveStopsUseExactFixedEndpointOrdering();
     void thirteenStopLocalMinimumRemainsUnchanged();
+    void thirteenStopsRestoreSwappedNeighbors();
     void thirteenReversedStopsImprove();
     void stopEditRejectsEveryStaleSnapshotField();
     void stopEditDeltaPreservesTargetMetadataAndOrder();
@@ -55,6 +56,20 @@ void RouteStopOrderTest::thirteenStopLocalMinimumRemainsUnchanged()
     const auto original = stops;
     QVERIFY(!RouteStopOrder::improve(stops, start, {0.98, 0.43}));
     QCOMPARE(stops, original);
+}
+
+void RouteStopOrderTest::thirteenStopsRestoreSwappedNeighbors()
+{
+    const QPointF destination(0.98, 0.43);
+    auto expected = localMinimum;
+    expected.append(QPointF(0.98, 0.95));
+    auto stops = expected;
+    stops.swapItemsAt(4, 5);
+
+    QVERIFY(RouteStopOrder::improve(stops, start, destination));
+    QCOMPARE(stops, expected);
+    QVERIFY(!RouteStopOrder::improve(stops, start, destination));
+    QCOMPARE(stops, expected);
 }
 
 void RouteStopOrderTest::thirteenReversedStopsImprove()
