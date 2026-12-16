@@ -1438,23 +1438,22 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(repeatRequested.isValid());
     QVERIFY(!planner->voiceMuted());
     QVERIFY(planner->voiceProvider() != QStringLiteral("disabled"));
-    // The navigation panel moves into place after guidance starts; derive the
-    // touch point only after its entry transition has settled.
-    QTest::qWait(500);
+    // Let the guidance layout render before sampling the turn's touch point.
+    QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-repeat-before-touch.png"));
-    QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(next)));
-    tap(sceneCenter(next));
-    QTRY_COMPARE(repeatRequested.count(), 1);
-    QTRY_COMPARE(repeatSpeech.count() + repeatCommands.count(), 1);
-    QTest::qWait(250);
-    QCOMPARE(repeatSpeech.count() + repeatCommands.count(), 1);
-    saveScreenshot(window, QStringLiteral("phone-repeat-after-first-touch.png"));
-    tap(sceneCenter(next));
-    QTRY_COMPARE(repeatRequested.count(), 2);
-    QTRY_COMPARE(repeatSpeech.count() + repeatCommands.count(), 2);
-    QTest::qWait(250);
-    QCOMPARE(repeatSpeech.count() + repeatCommands.count(), 2);
-    saveScreenshot(window, QStringLiteral("phone-repeat-after-second-touch.png"));
+    for (int count = 1; count <= 2; ++count) {
+        QTRY_VERIFY(next->isVisible() && next->property("repeatEnabled").toBool());
+        const auto point = sceneCenter(next);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        tap(point);
+        QTRY_COMPARE(repeatRequested.count(), count);
+        QTRY_COMPARE(repeatSpeech.count() + repeatCommands.count(), count);
+        QTest::qWait(250); // Catch late duplicate requests or speech from this tap.
+        QCOMPARE(repeatRequested.count(), count);
+        QCOMPARE(repeatSpeech.count() + repeatCommands.count(), count);
+        saveScreenshot(window, count == 1 ? QStringLiteral("phone-repeat-after-first-touch.png")
+                                          : QStringLiteral("phone-repeat-after-second-touch.png"));
+    }
     auto *eta = sceneItem(window->contentItem(), QStringLiteral("navigationTime"));
     QVERIFY(eta);
     QTRY_VERIFY(eta->isVisible());
