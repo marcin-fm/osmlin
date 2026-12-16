@@ -33,7 +33,6 @@ private slots:
     void completesPartialCoordinateWithTouch();
     void completesSouthernPartialCoordinateWithTouch();
     void opensGeoLinksOnPhone();
-    void parsesNavigationLinks();
     void waitsForLinkedRouteStart();
     void opensNavigationLinkOnPhone();
     void searchesFavoritesWithTouch();

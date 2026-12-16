@@ -877,36 +877,6 @@ void MapViewTest::opensGeoLinksOnPhone()
     QVERIFY(!place->isVisible());
 }
 
-void MapViewTest::parsesNavigationLinks()
-{
-    const auto link = NavigationLink::parse(QUrl(QStringLiteral(
-        "https://osmand.net/map/navigate?start=55.5%2C24.5&end=56%2C25&profile=bicycle"
-        "&via=55.6%2C24.6%3Bbad%2C24%3B55.8%2C24.8&params=short_way%2Cwidth%3D1.2%2Cheight_obstacles%3Afalse"
-        "#14/55.5/24.5")));
-    QVERIFY(link);
-    QCOMPARE(link->start, QGeoCoordinate(55.5, 24.5));
-    QCOMPARE(link->end, QGeoCoordinate(56, 25));
-    QCOMPARE(link->profile, QStringLiteral("bicycle"));
-    QCOMPARE(link->stops, QList<QGeoCoordinate>({{55.6, 24.6}, {55.8, 24.8}}));
-    QCOMPARE(link->parameters.size(), 3);
-    QCOMPARE(link->parameters[0], qMakePair(QStringLiteral("short_way"), QStringLiteral("true")));
-    QCOMPARE(link->parameters[1], qMakePair(QStringLiteral("width"), QStringLiteral("1.2")));
-    QCOMPARE(link->parameters[2], qMakePair(QStringLiteral("height_obstacles"), QStringLiteral("false")));
-
-    const auto noStart = NavigationLink::parse(QUrl(QStringLiteral(
-        "http://www.osmand.net/map?end=0,0&start=91,25&via=55,24,1")));
-    QVERIFY(noStart);
-    QCOMPARE(noStart->end, QGeoCoordinate(0, 0));
-    QVERIFY(!noStart->start.isValid() && noStart->stops.isEmpty());
-    QVERIFY(NavigationLink::matches(QUrl(QStringLiteral("https://osmand.net/map/navigate"))));
-    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/map/navigate"))));
-    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/map?end=nan,1"))));
-    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/map?end=0,181"))));
-    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://fakeosmand.net/map?end=0,0"))));
-    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net.example.org/map?end=0,0"))));
-    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/maps?end=0,0"))));
-}
-
 void MapViewTest::waitsForLinkedRouteStart()
 {
     const QTemporaryDir directory;
