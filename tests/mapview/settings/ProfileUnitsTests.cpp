@@ -550,6 +550,8 @@ void MapViewTest::changesUnitsWithTouch()
     QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersMeters));
     QVERIFY2(prepareChoice(window, sheet, distanceChoiceName, choice), "Reopened distance choice did not become touchable");
     tap(choice);
+    QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::NauticalFeet));
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
@@ -640,6 +642,7 @@ void MapViewTest::changesUnitsWithTouch()
     QVERIFY2(prepareChoice(window, sheet, kmhName, kmh), "Reopened speed choice did not become touchable");
     tap(kmh);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersPerHour));
+    QCOMPARE(profiles.speedUnit(), UnitFormatter::Knots);
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.speedUnit(), UnitFormatter::KilometersPerHour);
@@ -675,6 +678,8 @@ void MapViewTest::changesUnitsWithTouch()
     QCOMPARE(sheet->property("selectedUnit").toInt(), int(originalAngle));
     QVERIFY2(prepareChoice(window, sheet, milsName, mils), "Reopened angle choice did not become touchable");
     tap(mils);
+    QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Mils));
+    QCOMPARE(profiles.angleUnit(), originalAngle);
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.angleUnit(), UnitFormatter::Mils);
