@@ -358,6 +358,7 @@ private slots:
     void projectsNativeCoordinateGrids();
     void invalidProfileGridClearsPreviousSelection();
     void projectedGridSearchRefillsExcludedResults();
+    void coordinateGridChangesOnlyOnAcceptedMutation();
     void switchesMapAppearanceWithTouch();
     void managesExternalMapStyles();
     void appliesExternalMapStyleWithTouch();

@@ -10,6 +10,7 @@
 #include "settings/ApplicationProfiles.h"
 
 #include <QLineF>
+#include <QSignalSpy>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -55,6 +56,48 @@ void MapViewTest::invalidProfileGridClearsPreviousSelection()
     profiles.setActive(QStringLiteral("default"));
     QVERIFY(map.coordinateGridEnabled());
     QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:dms"));
+}
+
+void MapViewTest::coordinateGridChangesOnlyOnAcceptedMutation()
+{
+    MapView map;
+    const QColor initialDay(26, 0, 204);
+    const QColor initialNight(12, 34, 56);
+    QVERIFY(map.setCoordinateGrid(true, QStringLiteral("builtin:dms"), 5, 15, true,
+                                  initialDay, initialNight));
+    QSignalSpy changed(&map, &MapView::coordinateGridChanged);
+    QVERIFY(changed.isValid());
+
+    const auto formats = map.coordinateGridFormats();
+    QVERIFY(!map.setCoordinateGrid(false, QStringLiteral("epsg:0"), 2, 18, false,
+                                   Qt::red, Qt::green));
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(map.coordinateGridFormats(), formats);
+    QVERIFY(map.coordinateGridEnabled());
+    QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:dms"));
+    QCOMPARE(map.coordinateGridMinimum(), 5);
+    QCOMPARE(map.coordinateGridMaximum(), 15);
+    QVERIFY(map.coordinateGridCentered());
+    QCOMPARE(map.coordinateGridDayColor(), initialDay);
+    QCOMPARE(map.coordinateGridNightColor(), initialNight);
+
+    const QColor updatedDay(80, 90, 100);
+    const QColor updatedNight(110, 120, 130);
+    QVERIFY(map.setCoordinateGrid(false, QStringLiteral("builtin:ddd"), 2, 18, false,
+                                  updatedDay, updatedNight));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(map.coordinateGridFormats(), formats);
+    QVERIFY(!map.coordinateGridEnabled());
+    QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:ddd"));
+    QCOMPARE(map.coordinateGridMinimum(), 2);
+    QCOMPARE(map.coordinateGridMaximum(), 18);
+    QVERIFY(!map.coordinateGridCentered());
+    QCOMPARE(map.coordinateGridDayColor(), updatedDay);
+    QCOMPARE(map.coordinateGridNightColor(), updatedNight);
+
+    QVERIFY(map.setCoordinateGrid(false, QStringLiteral("builtin:ddd"), 2, 18, false,
+                                  updatedDay, updatedNight));
+    QCOMPARE(changed.count(), 1);
 }
 
 void MapViewTest::projectsNativeCoordinateGrids()
