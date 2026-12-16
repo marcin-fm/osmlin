@@ -358,19 +358,27 @@ void RasterTest::opensLocalRasterSources()
 
     constexpr int zoom = 12;
     constexpr int x = 373, y = 2061;
-    const auto verify = [&](const std::shared_ptr<LocalRasterSource> &source, const QString &title) {
+    const QPointF expectedCenter(-147.1728515625, -1.1864386394); // Web Mercator tile midpoint
+    const auto verify = [&](const std::shared_ptr<LocalRasterSource> &source, const QString &title,
+                            bool empty = false) {
         QVERIFY(source);
         QCOMPARE(source->title(), title);
         QCOMPARE(int(source->getMinZoom()), zoom);
         QCOMPARE(int(source->getMaxZoom()), zoom + 1);
-        QCOMPARE(source->initialZoom(), zoom);
+        QCOMPARE(source->initialZoom(), empty ? 0 : zoom);
         QCOMPARE(source->getTileSize(), 256u);
+        if (!empty)
+            QVERIFY(QLineF(source->center(), expectedCenter).length() < 0.000001);
         OsmAnd::IRasterMapLayerProvider::Request request;
         request.zoom = OsmAnd::ZoomLevel(zoom);
         request.tileId.x = x;
         request.tileId.y = y;
         std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
         QVERIFY(source->obtainData(request, data));
+        if (empty) {
+            QVERIFY(!data);
+            return;
+        }
         QVERIFY(data);
         const auto raster = std::dynamic_pointer_cast<OsmAnd::IRasterMapLayerProvider::Data>(data);
         QVERIFY(raster && raster->images.value(0));
@@ -407,18 +415,9 @@ void RasterTest::opensLocalRasterSources()
         }
         QSqlDatabase::removeDatabase(QStringLiteral("empty-raster"));
         const auto source = LocalRasterSource::open(path);
-        QVERIFY(source);
-        QCOMPARE(int(source->getMinZoom()), zoom);
-        QCOMPARE(int(source->getMaxZoom()), zoom + 1);
-        QCOMPARE(source->initialZoom(), 0);
-        QCOMPARE(source->getTileSize(), 256u);
-        OsmAnd::IRasterMapLayerProvider::Request request;
-        request.zoom = OsmAnd::ZoomLevel(zoom);
-        request.tileId.x = x;
-        request.tileId.y = y;
-        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
-        QVERIFY(source->obtainData(request, data));
-        QVERIFY(!data);
+        verify(source, QStringLiteral("Offline tiles"), /*empty=*/true);
+        if (QTest::currentTestFailed())
+            return;
         {
             auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("corrupt-raster"));
             db.setDatabaseName(path);
