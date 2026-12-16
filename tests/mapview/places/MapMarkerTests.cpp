@@ -1223,19 +1223,19 @@ void MapMarkerTest::managesMapMarkersWithTouch()
     QVERIFY(openMarkers());
     auto *list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
     QVERIFY(list && list->height() > 0);
+    QTRY_VERIFY(!list->property("atYEnd").toBool() && !list->property("moving").toBool());
     const QPoint start = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.8)).toPoint();
     const QPoint end = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.3)).toPoint();
-    const auto previousY = list->property("contentY").toDouble();
     for (int swipe = 0; swipe < 8 && !list->property("atYEnd").toBool(); ++swipe) {
+        const auto previousY = list->property("contentY").toDouble();
         QTest::touchEvent(window, touch).press(0, start, window);
         for (int i = 1; i <= 10; ++i) {
             QTest::touchEvent(window, touch).move(0, start + (end - start) * i / 10, window);
             QTest::qWait(25);
         }
         QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(500);
+        QTRY_VERIFY(list->property("contentY").toDouble() > previousY && !list->property("moving").toBool());
     }
-    QTRY_VERIFY(list->property("contentY").toDouble() > previousY);
     QTRY_VERIFY(list->property("atYEnd").toBool());
     saveScreenshot(window, QStringLiteral("phone-map-markers-scrolled.png"));
 }
