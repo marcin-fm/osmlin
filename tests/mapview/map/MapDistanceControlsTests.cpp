@@ -117,6 +117,13 @@ void MapViewTest::radiusRulerTouchAndState()
     QCOMPARE(layer->property("referenceDistance").toDouble(), referenceDistance);
     QTRY_COMPARE(layer->property("roundedDistance").toDouble(), expectedRoundedDistance);
     profiles.setDistanceUnit(originalUnit);
+
+    // At the same latitude, two zoom levels quadruple the distance covered
+    // by the ruler's fixed reference width.
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    map->showLinkedPlace(map->center(), 14);
+    QTRY_COMPARE(map->zoom(), 14.0f);
+    QTRY_VERIFY(qAbs(layer->property("referenceDistance").toDouble() / referenceDistance - 4.0) < 0.1);
 }
 
 void MapViewTest::measuresDistanceByTap()

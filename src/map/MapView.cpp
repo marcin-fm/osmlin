@@ -927,7 +927,7 @@ private:
         const float azimuth = m_renderer->getAzimuth();
         const float elevation = m_renderer->getElevationAngle();
         const auto size = framebufferObject()->size();
-        const double metersPerPixel = m_renderer->getState().metersPerPixel
+        const double metersPerPixel = m_renderer->getMapState().metersPerPixel
             * size.width() / m_logicalSize.width();
         if (center == m_center && zoom == m_zoom && azimuth == m_azimuth
             && elevation == m_viewportElevation && size == m_viewportSize
