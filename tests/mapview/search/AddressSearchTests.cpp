@@ -30,7 +30,6 @@
 
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
-using SearchTestSupport::tapSearchItem;
 
 void MapViewTest::browsesOfflineAddressesWithTouch()
 {
@@ -84,13 +83,17 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchAddress")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *search = map->search();
     QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
     search->setSettings(settings);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QString &name) { tapSearchItem(window, touch, name); };
-    tap(QStringLiteral("searchAddress"));
+    const auto tap = [window, touch](const QString &name) {
+        return CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), name));
+    };
+    QVERIFY(tap(QStringLiteral("searchAddress")));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);
     QTRY_VERIFY(!search->busy());
     QVERIFY(search->rowCount() > 0);
@@ -109,14 +112,14 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_VERIFY(addressCoordinates->isVisible());
     QVERIFY(sceneItem(window->contentItem(), QStringLiteral("searchByCity"))->isVisible());
     QVERIFY(sceneItem(window->contentItem(), QStringLiteral("searchByPostcode"))->isVisible());
-    tap(QStringLiteral("addressCoordinateSearch"));
+    QVERIFY(tap(QStringLiteral("addressCoordinateSearch")));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))
                 && sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))->isVisible());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))
                 || !sceneItem(window->contentItem(), QStringLiteral("coordinateSearchFirst"))->isVisible());
 
-    tap(QStringLiteral("searchByPostcode"));
+    QVERIFY(tap(QStringLiteral("searchByPostcode")));
     QTRY_COMPARE(search->addressMode(), MapSearch::Postcode);
     QVERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
@@ -129,14 +132,14 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QCOMPARE(search->rowCount(), 0);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))
                 && sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))->isVisible());
-    tap(QStringLiteral("searchMorePlaces"));
+    QVERIFY(tap(QStringLiteral("searchMorePlaces")));
     QCOMPARE(search->searchRadius(), 20000);
     QTRY_VERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
     saveScreenshot(window, QStringLiteral("phone-search-postcode-further.png"));
-    tap(QStringLiteral("backAddressScope"));
+    QVERIFY(tap(QStringLiteral("backAddressScope")));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);
-    tap(QStringLiteral("searchByCity"));
+    QVERIFY(tap(QStringLiteral("searchByCity")));
     QTRY_COMPARE(search->addressMode(), MapSearch::City);
     search->setQuery(QStringLiteral("Westbrook"));
     QTRY_VERIFY(!search->busy());
@@ -157,16 +160,16 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
     QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, 0), Q_ARG(int, 2)));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
-    tap(QStringLiteral("searchResult"));
+    QVERIFY(tap(QStringLiteral("searchResult")));
     QTRY_COMPARE(search->addressScope(), QStringLiteral("Westbrook"));
     QCOMPARE(search->lastCityName(), QStringLiteral("Westbrook"));
     MapSearch reopened;
     reopened.setSettings(settings);
     QCOMPARE(reopened.lastCityName(), QStringLiteral("Westbrook"));
 
-    tap(QStringLiteral("searchAddress"));
+    QVERIFY(tap(QStringLiteral("searchAddress")));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);
-    tap(QStringLiteral("searchLastCity"));
+    QVERIFY(tap(QStringLiteral("searchLastCity")));
     QTRY_COMPARE(search->addressScope(), QStringLiteral("Westbrook"));
     QTRY_VERIFY(!search->busy());
     QVERIFY(search->rowCount() > 0);
@@ -174,15 +177,16 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_VERIFY(!search->busy());
     QCOMPARE(firstTitle(*search), QStringLiteral("Bridge Street"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
-    tap(QStringLiteral("searchResult"));
+    QVERIFY(tap(QStringLiteral("searchResult")));
     QTRY_COMPARE(search->addressScope(), QStringLiteral("Bridge Street"));
     search->setQuery(QStringLiteral("100"));
     QTRY_VERIFY(!search->busy());
     QCOMPARE(firstTitle(*search), QStringLiteral("100"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
     saveScreenshot(window, QStringLiteral("phone-search-house.png"));
-    tap(QStringLiteral("searchResult"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+    QVERIFY(tap(QStringLiteral("searchResult")));
+    const auto panel = [window] { return sceneItem(window->contentItem(), QStringLiteral("placePanel")); };
+    QTRY_VERIFY(panel() && panel()->isVisible());
 }
 
 
@@ -232,16 +236,18 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     search->setQuery(QStringLiteral("100 Bridge Street Westbrook"));
     QTRY_VERIFY(!search->busy());
     const auto firstRow = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
-    QTRY_VERIFY(firstRow() && firstRow()->isVisible());
-    QTRY_COMPARE(firstRow()->property("placeTitle").toString(), QStringLiteral("100"));
+    QTRY_VERIFY(firstRow() && firstRow()->isVisible()
+                && firstRow()->property("placeTitle").toString() == QStringLiteral("100"));
     saveScreenshot(window, QStringLiteral("phone-search-full-address.png"));
-    const auto position = sceneCenter(firstRow());
-    const auto location = firstRow()->property("placeLocation").toPointF();
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    auto *row = firstRow();
+    QVERIFY(row);
+    QCOMPARE(row->property("placeTitle").toString(), QStringLiteral("100"));
+    const auto location = row->property("placeLocation").toPointF();
+    QVERIFY(CheckedTouch::tapControl(window, touch, row));
     QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
-    auto *addressPanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    const auto panel = [window] { return sceneItem(window->contentItem(), QStringLiteral("placePanel")); };
+    QTRY_VERIFY(panel() && panel()->isVisible());
+    auto *addressPanel = panel();
     QCOMPARE(addressPanel->property("placeAddress").toString(), QStringLiteral("100 Bridge Street, Westbrook"));
     QVERIFY(addressPanel->property("shareMessage").toString().contains(QStringLiteral("100 Bridge Street, Westbrook")));
     waitForLayers(window);
