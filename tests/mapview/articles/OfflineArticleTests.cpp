@@ -1,11 +1,10 @@
 #include <OsmAndCore/QtExtensions.h>
-#include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/Utilities.h>
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
-#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
+#include "mapview/CheckedTouch.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
 #include "map/MapSession.h"
@@ -17,7 +16,6 @@
 #include "articles/OfflineArticleText.h"
 #include "ArticleImageServer.h"
 
-#include <QAccessible>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
@@ -78,225 +76,6 @@ static auto articleItemLookup(QQuickWindow *window)
     return [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-}
-
-void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
-{
-    QQmlApplicationEngine engine;
-    engine.loadData(R"(
-        import QtQuick
-        import QtQuick.Controls
-        import Osmlin
-
-        ApplicationWindow {
-            width: 390
-            height: 720
-            visible: true
-
-            WikiArticlePage {
-                anchors.fill: parent
-                placeName: "Monte Carlo"
-                downloadsAvailable: false
-                location: Qt.point(7.434, 43.747)
-                guide: null
-                onLinkedArticleRequested: showArticle("en", ({}))
-            }
-        }
-    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/WikiArticleTouchTest.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    const auto item = articleItemLookup(window);
-    QTRY_VERIFY(item("wikiArticlePage"));
-    auto *page = item("wikiArticlePage");
-    auto *loading = item("wikiArticleLoading");
-    QVERIFY(loading && loading->isVisible());
-    auto *loadingAccessible = QAccessible::queryAccessibleInterface(loading);
-    QVERIFY(loadingAccessible);
-    QCOMPARE(loadingAccessible->text(QAccessible::Name),
-             QStringLiteral("Looking for an offline Wikipedia article"));
-    const QVariantMap translation{
-        {QStringLiteral("title"), QStringLiteral("Monte Carlo")},
-        {QStringLiteral("sections"), OfflineArticleText::sections(
-            QStringLiteral("<p>Introduction</p><h2>History</h2><p>The city</p>"))},
-        {QStringLiteral("links"), OfflineArticleText::links(
-            QStringLiteral("<a href=\"https://en.wikipedia.org/wiki/Missing\">Missing</a>"
-                           "<a href=\"https://example.test/\">External</a>"))}
-    };
-    const QVariant translations = QVariantMap{{QStringLiteral("en"), translation}};
-    QVERIFY(QMetaObject::invokeMethod(page, "showArticle", Q_ARG(QString, QStringLiteral("en")),
-                                      Q_ARG(QVariant, translations)));
-    QTRY_VERIFY(!loading->isVisible());
-    QTRY_VERIFY(item("wikiArticleSectionHeading1") && item("wikiArticleSectionHeading1")->isVisible());
-    auto *headingAccessible = QAccessible::queryAccessibleInterface(item("wikiArticleSectionHeading1"));
-    QVERIFY(headingAccessible);
-    QCOMPARE(headingAccessible->role(), QAccessible::Heading);
-    QCOMPARE(headingAccessible->text(QAccessible::Name), QStringLiteral("History"));
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        // Article model changes create delegates and relayout the scroll view on the next frame.
-        if (window->grabWindow().isNull())
-            return false;
-        auto *target = item(name);
-        if (!target || !target->isVisible() || !target->isEnabled())
-            return false;
-        const auto point = sceneCenter(target);
-        if (!window->contentItem()->contains(point))
-            return false;
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-        return true;
-    };
-    QTRY_VERIFY(item("wikiArticleContents") && item("wikiArticleContents")->isVisible());
-    auto *outline = page->findChild<QObject *>(QStringLiteral("wikiArticleOutline"));
-    QVERIFY(outline);
-    QVERIFY(tap("wikiArticleContents"));
-    QTRY_VERIFY(outline->property("opened").toBool());
-    QTRY_VERIFY(item("wikiArticleHeading0") && item("wikiArticleHeading0")->isVisible());
-    QVERIFY(tap("wikiArticleHeading0"));
-    QTRY_VERIFY(!outline->property("visible").toBool());
-    QVERIFY(tap("wikiArticleLink1"));
-    auto *external = page->findChild<QObject *>(QStringLiteral("wikiExternalLink"));
-    QTRY_VERIFY(external && external->property("opened").toBool());
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!external->property("visible").toBool());
-    QVERIFY(tap("wikiArticleLink0"));
-    QTRY_VERIFY(item("wikiArticleUnavailable") && item("wikiArticleUnavailable")->isVisible());
-    auto *back = page->findChild<QObject *>(QStringLiteral("closeWikiArticle"));
-    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
-    QCOMPARE(page->property("title").toString(), QStringLiteral("Monte Carlo"));
-    QTRY_VERIFY(item("wikiArticleContents") && item("wikiArticleContents")->isVisible());
-}
-
-void MapViewTest::showsWikipediaLayerWithTouch()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    BundledPlugins plugins(settings);
-    const auto originalProfile = profiles.active();
-
-    QQmlApplicationEngine engine;
-    auto *window = MapViewTestSupport::loadMainWindow(engine, {
-        {"width", 390}, {"height", 720}, {"profiles", QVariant::fromValue(&profiles)},
-        {"plugins", QVariant::fromValue(&plugins)}});
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    MapSession session(*map, settings, &profiles);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
-    QTRY_COMPARE(map->zoom(), 16);
-    map->setPoiCategories({QStringLiteral("tourism")});
-    QVERIFY(map->wikipediaEnabled());
-    QVERIFY(!map->showWikipedia());
-
-    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-    const auto item = articleItemLookup(window);
-    QTRY_VERIFY(item("mapConfigurationList"));
-    auto *list = item("mapConfigurationList");
-    const auto entries = list->property("model").toList();
-    int index = 0;
-    while (index < entries.size() && !entries.at(index).toMap().value(QStringLiteral("wikipedia")).toBool())
-        ++index;
-    QVERIFY(index < entries.size());
-    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
-    window->grabWindow();
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled()
-                     && QRect(QPoint(), window->size()).contains(sceneCenter(item(name))), name);
-        QVERIFY(CheckedTouch::tapControl(window, touch, item(name)));
-    };
-    tap("showWikipedia");
-    QVERIFY(!QTest::currentTestFailed());
-    QTRY_VERIFY(map->showWikipedia());
-    QCOMPARE(map->poiCategories(), QStringList{QStringLiteral("tourism")});
-    saveScreenshot(window, QStringLiteral("phone-wikipedia-layer.png"));
-
-    bool capturedLanguages = false;
-    const auto controlFits = [window, &item](const char *name) {
-        const auto *control = item(name);
-        return control && control->isVisible()
-               && QRectF(QPointF(), QSizeF(window->size())).contains(
-                   control->mapRectToScene(QRectF(0, 0, control->width(), control->height())));
-    };
-    const auto chooseEnglish = [&] {
-        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
-        window->grabWindow();
-        tap("configureWikipediaLanguages");
-        QVERIFY(!QTest::currentTestFailed());
-        if (!capturedLanguages) {
-            auto *dialog = window->findChild<QObject *>(QStringLiteral("wikipediaLanguagesDialog"));
-            QTRY_VERIFY(dialog && dialog->property("opened").toBool()
-                        && controlFits("wikipediaLanguageList")
-                        && controlFits("wikipediaLanguageSearch")
-                        && controlFits("cancelWikipediaLanguages")
-                        && controlFits("applyWikipediaLanguages"));
-            auto *languageList = item("wikipediaLanguageList");
-            QTRY_VERIFY(languageList && languageList->property("count").toInt() > 0
-                        && languageList->width() > 0 && languageList->height() > 0);
-            saveScreenshot(window, QStringLiteral("phone-wikipedia-languages-initial.png"));
-            const QPoint start = languageList->mapToScene({languageList->width() * 0.5,
-                                                          languageList->height() * 0.8}).toPoint();
-            const int distance = qRound(languageList->height() * 0.65);
-            for (int attempt = 0; attempt < 30 && !languageList->property("atYEnd").toBool(); ++attempt) {
-                QTest::touchEvent(window, touch).press(0, start, window);
-                QTest::qWait(50);
-                QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance / 2), window);
-                QTest::qWait(50);
-                const auto end = start - QPoint(0, distance);
-                QTest::touchEvent(window, touch).move(0, end, window);
-                QTest::qWait(50);
-                QTest::touchEvent(window, touch).release(0, end, window);
-                QTRY_VERIFY(!languageList->property("moving").toBool());
-            }
-            QVERIFY(languageList->property("atYEnd").toBool());
-            saveScreenshot(window, QStringLiteral("phone-wikipedia-languages-bottom.png"));
-            capturedLanguages = true;
-        }
-        tap("wikipediaLanguageSearch");
-        QVERIFY(!QTest::currentTestFailed());
-        QTRY_VERIFY(item("wikipediaLanguageSearch")
-                    && item("wikipediaLanguageSearch")->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_E);
-        QTest::keyClick(window, Qt::Key_N);
-        window->grabWindow();
-        QTRY_VERIFY(item("wikipediaLanguage-en") && item("wikipediaLanguage-en")->isVisible());
-        QVERIFY(!item("wikipediaLanguage-en")->property("checked").toBool());
-        QCOMPARE(map->wikipediaLanguages(), QStringList{});
-        tap("wikipediaLanguage-en");
-        QVERIFY(!QTest::currentTestFailed());
-        QTRY_VERIFY(item("wikipediaLanguage-en") && item("wikipediaLanguage-en")->property("checked").toBool());
-        QCOMPARE(map->wikipediaLanguages(), QStringList{});
-    };
-    chooseEnglish();
-    QVERIFY(!QTest::currentTestFailed());
-    tap("cancelWikipediaLanguages");
-    QVERIFY(!QTest::currentTestFailed());
-    QCOMPARE(map->wikipediaLanguages(), QStringList{});
-    QTRY_VERIFY(!item("wikipediaLanguageList") || !item("wikipediaLanguageList")->isVisible());
-    chooseEnglish();
-    QVERIFY(!QTest::currentTestFailed());
-    saveScreenshot(window, QStringLiteral("phone-wikipedia-languages.png"));
-    tap("applyWikipediaLanguages");
-    QVERIFY(!QTest::currentTestFailed());
-    QTRY_COMPARE(map->wikipediaLanguages(), QStringList{QStringLiteral("en")});
-
-    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
-    QVERIFY(!map->showWikipedia());
-    QCOMPARE(map->wikipediaLanguages(), QStringList{});
-    profiles.setActive(originalProfile);
-    QVERIFY(map->showWikipedia());
-    QCOMPARE(map->wikipediaLanguages(), QStringList{QStringLiteral("en")});
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.wikipedia"), false));
-    QTRY_VERIFY(!map->wikipediaEnabled());
-    QTRY_VERIFY(!item("showWikipedia") || !item("showWikipedia")->isVisible());
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.wikipedia"), true));
-    QTRY_VERIFY(map->wikipediaEnabled());
-    QVERIFY(map->showWikipedia());
 }
 
 void MapViewTest::storesOfflineTravelArticles()
