@@ -268,6 +268,17 @@ Kirigami.ScrollablePage {
                         id: selectedMapActionOption
                         required property string modelData
                         required property int index
+
+                        function moveBy(offset: int): void {
+                            const actionId = mapActionSettings.modelData
+                            const choices = quickSettings.profiles.mapQuickActionChoices(actionId)
+                            const target = index + offset
+                            const value = choices[index]
+                            choices[index] = choices[target]
+                            choices[target] = value
+                            quickSettings.profiles.setMapQuickActionChoices(actionId, choices)
+                        }
+
                         QQC.Label {
                             Layout.fillWidth: true
                             text: {
@@ -280,27 +291,13 @@ Kirigami.ScrollablePage {
                             objectName: "quickActionOptionUp-" + mapActionSettings.modelData + "-" + selectedMapActionOption.modelData
                             text: "↑"
                             enabled: selectedMapActionOption.index > 0
-                            onClicked: {
-                                const choices = quickSettings.profiles.mapQuickActionChoices(mapActionSettings.modelData)
-                                const index = selectedMapActionOption.index
-                                const value = choices[index]
-                                choices[index] = choices[index - 1]
-                                choices[index - 1] = value
-                                quickSettings.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
-                            }
+                            onClicked: selectedMapActionOption.moveBy(-1)
                         }
                         QQC.ToolButton {
                             objectName: "quickActionOptionDown-" + mapActionSettings.modelData + "-" + selectedMapActionOption.modelData
                             text: "↓"
                             enabled: selectedMapActionOption.index + 1 < quickSettings.profiles.mapQuickActionChoices(mapActionSettings.modelData).length
-                            onClicked: {
-                                const choices = quickSettings.profiles.mapQuickActionChoices(mapActionSettings.modelData)
-                                const index = selectedMapActionOption.index
-                                const value = choices[index]
-                                choices[index] = choices[index + 1]
-                                choices[index + 1] = value
-                                quickSettings.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
-                            }
+                            onClicked: selectedMapActionOption.moveBy(1)
                         }
                     }
                 }

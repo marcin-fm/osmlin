@@ -841,6 +841,20 @@ void MapActionTest::quickActionOptionsWithTouch()
     ui.tap(survey());
     QCOMPARE(rechecked.count(), 1);
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none", "online:Survey"}));
+
+    const auto disabled = [&ui](const char *name) {
+        auto *button = ui.item(name);
+        return button && button->isVisible() && !button->isEnabled();
+    };
+    QTRY_VERIFY(disabled("quickActionOptionUp-mapoverlay.change-none"));
+    QTRY_VERIFY(disabled("quickActionOptionDown-mapoverlay.change-online:Survey"));
+    QString error;
+    QVERIFY2(ui.tapControl("quickActionOptionUp-mapoverlay.change-online:Survey", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.mapQuickActionChoices("mapoverlay.change"), (QStringList{"online:Survey", "none"}));
+    QTRY_VERIFY(disabled("quickActionOptionUp-mapoverlay.change-online:Survey"));
+    QTRY_VERIFY(disabled("quickActionOptionDown-mapoverlay.change-none"));
+    QVERIFY2(ui.tapControl("quickActionOptionDown-mapoverlay.change-online:Survey", &error), qPrintable(error));
+    QTRY_COMPARE(ui.profiles.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none", "online:Survey"}));
 }
 
 void MapActionTest::quickActionDeviceAndSimulationSettingsWithTouch()
