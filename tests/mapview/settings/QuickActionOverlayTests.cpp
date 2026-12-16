@@ -88,6 +88,30 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTest::touchEvent(window, touch).press(0, askPoint, window);
     QTest::touchEvent(window, touch).release(0, askPoint, window);
     QTRY_VERIFY(!profiles.savedQuickActionOptions("tracks.showhide").value("ask").toBool());
+    const auto toggleTrack = [&](const QString &name, const QStringList &expected) {
+        auto *choice = sceneItem(window->contentItem(), "quickActionTrack-" + name);
+        QVERIFY(choice && choice->isVisible() && choice->isEnabled());
+        revealControl(choice);
+        QSignalSpy clicked(choice, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
+        QVERIFY(CheckedTouch::tapControl(window, touch, choice));
+        QCOMPARE(clicked.count(), 1);
+        QCOMPARE(profiles.mapQuickActionChoices("tracks.showhide"), expected);
+    };
+    const QStringList original{"a.gpx", "c.gpx", "missing.gpx"};
+    QCOMPARE(profiles.mapQuickActionChoices("tracks.showhide"), original);
+    toggleTrack("b.gpx", original + QStringList{"b.gpx"});
+    if (QTest::currentTestFailed())
+        return;
+    toggleTrack("currentRecording", original + QStringList{"b.gpx", "@current-recording"});
+    if (QTest::currentTestFailed())
+        return;
+    toggleTrack("b.gpx", original + QStringList{"@current-recording"});
+    if (QTest::currentTestFailed())
+        return;
+    toggleTrack("currentRecording", original);
+    if (QTest::currentTestFailed())
+        return;
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();

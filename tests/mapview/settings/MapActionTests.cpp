@@ -835,6 +835,12 @@ void MapActionTest::quickActionOptionsWithTouch()
     ApplicationProfiles reloaded(ui.settings);
     QCOMPARE(reloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none"}));
     QVERIFY(reloaded.mapQuickActionShowsDialog("mapstyle.change"));
+    QTRY_VERIFY(ui.touchTargetReady(survey()) && !survey()->property("checked").toBool());
+    QSignalSpy rechecked(survey(), SIGNAL(clicked()));
+    QVERIFY(rechecked.isValid());
+    ui.tap(survey());
+    QCOMPARE(rechecked.count(), 1);
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none", "online:Survey"}));
 }
 
 void MapActionTest::quickActionDeviceAndSimulationSettingsWithTouch()
