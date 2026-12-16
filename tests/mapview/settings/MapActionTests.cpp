@@ -790,6 +790,7 @@ void MapActionTest::quickActionOptionsWithTouch()
     const QPoint start(ui.window->width() / 2, ui.window->height() * 3 / 4);
     const QPoint end(ui.window->width() / 2, ui.window->height() / 3);
     for (int swipe = 0; swipe < 8 && (swipe == 0 || !visibleInClips(skiChoice)); ++swipe) {
+        const auto beforeSwipeY = flick->property("contentY").toReal();
         auto sequence = QTest::touchEvent(ui.window, ui.touch);
         sequence.press(0, start, ui.window).commit();
         for (int step = 1; step <= 12; ++step) {
@@ -797,7 +798,8 @@ void MapActionTest::quickActionOptionsWithTouch()
             sequence.move(0, start + (end - start) * step / 12, ui.window).commit();
         }
         sequence.release(0, end, ui.window).commit();
-        QTest::qWait(500);
+        QTRY_VERIFY(flick->property("contentY").toReal() > beforeSwipeY
+                    && !flick->property("moving").toBool());
     }
     QTRY_VERIFY(!flick->property("moving").toBool());
     QVERIFY(flick->property("contentY").toReal() > initialY);
@@ -811,9 +813,8 @@ void MapActionTest::quickActionOptionsWithTouch()
     ApplicationProfiles savedWithSki(ui.settings);
     QVERIFY(savedWithSki.mapQuickActionChoices("mapstyle.change").contains("skimap"));
     skiChoice = ui.item("quickActionOption-mapstyle.change-skimap");
-    QTest::qWait(500);
-    QVERIFY(skiChoice && visibleInClips(skiChoice));
-    QVERIFY(skiChoice->property("checked").toBool());
+    QTRY_VERIFY(skiChoice && skiChoice->isVisible() && skiChoice->isEnabled()
+                && visibleInClips(skiChoice) && skiChoice->property("checked").toBool());
     saveScreenshot(ui.window, QStringLiteral("phone-ski-quick-action-retained.png"));
     ui.tap(skiChoice);
     QTRY_VERIFY(!ui.profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
@@ -823,8 +824,6 @@ void MapActionTest::quickActionOptionsWithTouch()
     revealControl(choice);
     QTRY_VERIFY(!flick->property("moving").toBool());
     QTRY_VERIFY(choice->isVisible() && choice->isEnabled() && visibleInClips(choice));
-    QTest::qWait(500);
-    QVERIFY(visibleInClips(choice));
     ui.tap(choice);
     QTRY_VERIFY(!ui.profiles.mapQuickActionChoices("mapoverlay.change").contains("online:Survey"));
     ApplicationProfiles reloaded(ui.settings);
