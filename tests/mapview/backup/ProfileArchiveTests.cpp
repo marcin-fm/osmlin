@@ -761,6 +761,7 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     QVERIFY(tap(editAppearance));
     QTRY_VERIFY(appearance->property("opened").toBool());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
+    QTRY_COMPARE(iconChoice->property("currentValue").toString(), QStringLiteral("ic_action_bicycle_dark"));
     QVERIFY(tap(radiusChoice));
     QTest::keyClick(window, Qt::Key_Home);
     QTest::keyClick(window, Qt::Key_Down);
@@ -778,6 +779,7 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     QVERIFY(tap(editAppearance));
     QTRY_VERIFY(appearance->property("opened").toBool());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
+    QTRY_COMPARE(iconChoice->property("currentValue").toString(), QStringLiteral("ic_world_globe_dark"));
     QVERIFY(tap(cancelAppearance));
     QTRY_VERIFY(!appearance->property("visible").toBool());
 
