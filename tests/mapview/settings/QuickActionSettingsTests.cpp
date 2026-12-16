@@ -23,11 +23,11 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::persistsQuickActions()
+void MapViewTest::persistsKeyboardBindings()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    QSettings settings(directory.filePath(QStringLiteral("keyboard.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Up")).toString(), QStringLiteral("scrollUp"));
     QCOMPARE(profiles.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
@@ -46,6 +46,33 @@ void MapViewTest::persistsQuickActions()
     QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Up")).toString(), QStringLiteral("zoomIn"));
     QVERIFY(profiles.setInputDeviceProfile(QStringLiteral("keyboard")));
     QCOMPARE(settings.value(QStringLiteral("keyboard/default/device")).toString(), QStringLiteral("keyboard"));
+
+    profiles.setActive(QStringLiteral("bicycle"));
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
+    QVERIFY(profiles.setInputDeviceProfile(QStringLiteral("parrot")));
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Left")).toString(), QStringLiteral("zoomOut"));
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.inputDeviceProfile(), QStringLiteral("keyboard"));
+
+    ApplicationProfiles reloaded(settings);
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("zoomIn"));
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QString());
+    QVERIFY(reloaded.setInputDeviceProfile(QStringLiteral("parrot")));
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("Left")).toString(), QStringLiteral("search"));
+    QVERIFY(reloaded.setInputDeviceProfile(QStringLiteral("keyboard")));
+    settings.setValue(QStringLiteral("keyboard/default/actions"),
+                      QVariantMap{{QStringLiteral("S"), QStringLiteral("invalid")},
+                                  {QStringLiteral("C"), 42}});
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QStringLiteral("myLocation"));
+}
+
+void MapViewTest::persistsQuickActions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
     QVERIFY(!profiles.quickActionsEnabled());
     QVERIFY(!profiles.addQuickAction(QStringLiteral("invalid")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("zoomIn")));
@@ -76,27 +103,13 @@ void MapViewTest::persistsQuickActions()
              storedActionsBeforeRejectedMoves);
     profiles.setQuickActionsEnabled(true);
     profiles.setActive(QStringLiteral("bicycle"));
-    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
-    QVERIFY(profiles.setInputDeviceProfile(QStringLiteral("parrot")));
-    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Left")).toString(), QStringLiteral("zoomOut"));
     QVERIFY(!profiles.quickActionsEnabled());
     QVERIFY(profiles.quickActions().isEmpty());
     QVERIFY(profiles.addQuickAction(QStringLiteral("search")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("tilt")));
     QVERIFY(profiles.moveQuickActionTo(QStringLiteral("search"), 1));
     profiles.setActive(QStringLiteral("default"));
-    QCOMPARE(profiles.inputDeviceProfile(), QStringLiteral("keyboard"));
     ApplicationProfiles reloaded(settings);
-    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("zoomIn"));
-    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QString());
-    QVERIFY(reloaded.setInputDeviceProfile(QStringLiteral("parrot")));
-    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("Left")).toString(), QStringLiteral("search"));
-    QVERIFY(reloaded.setInputDeviceProfile(QStringLiteral("keyboard")));
-    settings.setValue(QStringLiteral("keyboard/default/actions"),
-                      QVariantMap{{QStringLiteral("S"), QStringLiteral("invalid")},
-                                  {QStringLiteral("C"), 42}});
-    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
-    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QStringLiteral("myLocation"));
     QCOMPARE(reloaded.quickActions(), (QStringList{QStringLiteral("zoomIn"), QStringLiteral("zoomOut"),
                                                    QStringLiteral("myLocation"), QStringLiteral("tilt"),
                                                    QStringLiteral("orientation")}));
