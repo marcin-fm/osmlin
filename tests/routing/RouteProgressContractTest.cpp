@@ -13,6 +13,7 @@ class RouteProgressContractTest : public QObject
 private slots:
     void associatesIntermediateDirections();
     void preservesForwardGuidanceProgressUntilReset();
+    void tracksTurnAroundThresholdCorrectionAndTimestampRollback();
     void measuresDistanceToFollowingTurn();
     void measuresGeometryAtStartAndAgainstDeviationLimit();
     void advancesGeometryAlongRouteAndArrives();
@@ -31,9 +32,10 @@ static RouteProvider::Route geometryRoute()
     return route;
 }
 
-static QGeoPositionInfo geometryFix(double lon, double lat, double bearing)
+static QGeoPositionInfo geometryFix(double lon, double lat, double bearing,
+                                    const QDateTime &timestamp = QDateTime::currentDateTimeUtc())
 {
-    QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
+    QGeoPositionInfo result({lat, lon}, timestamp);
     result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
     result.setAttribute(QGeoPositionInfo::Direction, bearing);
     return result;
@@ -149,6 +151,32 @@ void RouteProgressContractTest::preservesForwardGuidanceProgressUntilReset()
     QCOMPARE(backwards.guidanceStep, 3);
     tracker.reset(route, {route.points.at(4)});
     QCOMPARE(tracker.advance(start, route, 12).guidanceStep, 0);
+}
+
+void RouteProgressContractTest::tracksTurnAroundThresholdCorrectionAndTimestampRollback()
+{
+    const auto route = geometryRoute();
+    RouteProgress progress;
+    progress.reset(route);
+    const auto start = QDateTime::fromMSecsSinceEpoch(1'000'000, QTimeZone::UTC);
+    const auto reportOpposite = [&](qint64 elapsedMs) {
+        return progress.advance(geometryFix(0.001, 0, 270, start.addMSecs(elapsedMs)), route, 12);
+    };
+
+    QVERIFY(!reportOpposite(0).turnAround);
+    QVERIFY(!reportOpposite(10'000).turnAround);
+    QVERIFY(reportOpposite(10'001).turnAround);
+
+    const auto corrected = progress.advance(geometryFix(0.001, 0, 89, start.addMSecs(11'000)), route, 12);
+    QVERIFY(!corrected.turnAround);
+    QVERIFY(!reportOpposite(12'000).turnAround);
+    QVERIFY(!reportOpposite(22'000).turnAround);
+    QVERIFY(reportOpposite(22'001).turnAround);
+
+    // Roll back before the current interval began at 12 seconds.
+    QVERIFY(!reportOpposite(9'000).turnAround);
+    QVERIFY(!reportOpposite(19'000).turnAround);
+    QVERIFY(reportOpposite(19'001).turnAround);
 }
 
 void RouteProgressContractTest::measuresDistanceToFollowingTurn()
