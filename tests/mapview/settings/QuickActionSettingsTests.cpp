@@ -242,7 +242,7 @@ void MapViewTest::mapModeQuickActionWithTouch()
     QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
     QTRY_VERIFY(item("quickActionRun-map.scroll.right") && item("quickActionRun-map.scroll.right")->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-map.scroll.right")));
-    QTRY_VERIFY(map->center() != center);
+    QTRY_VERIFY(map->center().x() > center.x());
 }
 
 void MapViewTest::quickMapActions()
@@ -272,6 +272,12 @@ void MapViewTest::quickMapActions()
     const auto originalCenter = map->center();
     QTest::keyClick(window, Qt::Key_Up);
     QTRY_VERIFY(map->center().y() > originalCenter.y());
+    const auto downCenter = map->center();
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(map->center().y() < downCenter.y());
+    const auto leftCenter = map->center();
+    QTest::keyClick(window, Qt::Key_Left);
+    QTRY_VERIFY(map->center().x() < leftCenter.x());
     const auto keyboardZoom = map->zoom();
     QTest::keyClick(window, Qt::Key_Equal);
     QTRY_VERIFY(map->zoom() > keyboardZoom);
