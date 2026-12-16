@@ -1,3 +1,4 @@
+#include "OpenTrackAppearance.h"
 #include "MapViewTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
@@ -112,27 +113,12 @@ void MapViewTest::selectsSlopeWithTouch()
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
                                            {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     QVERIFY(window);
-    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
-    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
-    waitForLayers(window);
+    openTrackAppearance(window, touch);
     if (QTest::currentTestFailed())
         return;
-    auto *entry = item("trackEntry");
-    QVERIFY(entry && entry->isVisible());
-    const auto point = entry->mapToScene(QPointF(40, entry->height() / 2)).toPoint();
-    QVERIFY(QRect(QPoint(), window->size()).contains(point));
-    QTest::touchEvent(window, touch).press(0, point, window);
-    QTest::touchEvent(window, touch).release(0, point, window);
-    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
-    QVERIFY(tap("trackAppearance"));
-    QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
     QVERIFY(tap("trackColoring"));
     QTRY_VERIFY(item("trackColoring-slope") && item("trackColoring-slope")->isVisible());
     QVERIFY(tap("trackColoring-slope"));

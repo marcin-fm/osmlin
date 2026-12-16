@@ -1,3 +1,4 @@
+#include "appearance/OpenTrackAppearance.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -326,26 +327,14 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     if (QTest::currentTestFailed())
         return;
     auto *window = rendering.window;
-    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [&](const QPoint &position) {
-        if (!QRect(QPoint(), window->size()).contains(position))
-            return false;
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-        return true;
-    };
-    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
-    waitForLayers(window);
-    QVERIFY(tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint()));
-    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
-    waitForLayers(window);
-    QVERIFY(tap(sceneCenter(item("trackAppearance"))));
-    QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
+    const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
+    openTrackAppearance(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     const QList<QPair<QString, QString>> colorings{
         {QStringLiteral("routeInfo_surface"), QStringLiteral("track-route-surface-choice.png")},
         {QStringLiteral("routeInfo_roadClass"), QStringLiteral("track-route-road-type-choice.png")},
@@ -355,12 +344,12 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
         {QStringLiteral("routeInfo_roadClass"), {}},
     };
     for (const auto &[value, screenshot] : colorings) {
-        QVERIFY(tap(sceneCenter(item("trackColoring"))));
+        QVERIFY(tap("trackColoring"));
         const auto selector = QStringLiteral("trackColoring-") + value;
         QTRY_VERIFY(item(selector.toLatin1().constData())
                     && item(selector.toLatin1().constData())->isVisible()
                     && item(selector.toLatin1().constData())->isEnabled());
-        QVERIFY(tap(sceneCenter(item(selector.toLatin1().constData()))));
+        QVERIFY(tap(selector.toLatin1().constData()));
         QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), value);
         if (!screenshot.isEmpty())
             saveScreenshot(window, screenshot);
@@ -371,7 +360,7 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     QVERIFY(flick);
     flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
     QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
-    QVERIFY(tap(sceneCenter(item("saveTrackAppearance"))));
+    QVERIFY(tap("saveTrackAppearance"));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("routeInfo_roadClass"));
     Tracks reopened(directory.filePath("tracks"));
     QCOMPARE(reopened.appearance(reopened.rowForFile("route.gpx")).value("coloring").toString(), QStringLiteral("routeInfo_roadClass"));
@@ -427,29 +416,17 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QTRY_VERIFY(showsTrack(mapImage(window), 0xffff00ff));
     saveScreenshot(window, QStringLiteral("track-palette-before.png"));
     QVERIFY(!showsTrack(mapImage(window), 0xff0000ff));
-    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    const auto tap = [&](const QPoint &position) {
-        if (!QRect(QPoint(), window->size()).contains(position))
-            return false;
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-        return true;
-    };
-    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
-    waitForLayers(window);
-    QVERIFY(tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint()));
-    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
-    waitForLayers(window);
-    QVERIFY(tap(sceneCenter(item("trackAppearance"))));
-    QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
-    QVERIFY(tap(sceneCenter(item("trackColoring"))));
+    const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
+    openTrackAppearance(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(tap("trackColoring"));
     QTRY_VERIFY(item("trackColoring-elevation") && item("trackColoring-elevation")->isVisible());
-    QVERIFY(tap(sceneCenter(item("trackColoring-elevation"))));
+    QVERIFY(tap("trackColoring-elevation"));
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("elevation"));
     auto *palette = item("trackGradientPalette");
     QTRY_VERIFY(palette && palette->isVisible());
@@ -457,9 +434,9 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QVERIFY(accessiblePalette);
     QCOMPARE(accessiblePalette->role(), QAccessible::ComboBox);
     QCOMPARE(accessiblePalette->text(QAccessible::Name), QStringLiteral("Track gradient palette"));
-    QVERIFY(tap(sceneCenter(palette)));
+    QVERIFY(tap("trackGradientPalette"));
     QTRY_VERIFY(item("trackGradientPalette-test") && item("trackGradientPalette-test")->isVisible());
-    QVERIFY(tap(sceneCenter(item("trackGradientPalette-test"))));
+    QVERIFY(tap("trackGradientPalette-test"));
     QTRY_COMPARE(palette->property("currentValue").toString(), QStringLiteral("test"));
     saveScreenshot(window, QStringLiteral("phone-track-color-by-elevation.png"));
     auto *save = item("saveTrackAppearance");
@@ -485,7 +462,7 @@ void MapViewTest::colorsTracksByElevationWithTouch()
         appearanceFlick, QPointF(save->width() / 2, save->height() / 2))));
     appearanceFlick->setProperty("contentY", appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(save)));
-    QVERIFY(tap(sceneCenter(save)));
+    QVERIFY(tap("saveTrackAppearance"));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("elevation"));
     const auto visibleSegments = tracks.visibleSegments();
     QVERIFY(!visibleSegments.isEmpty());
@@ -502,9 +479,13 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QVERIFY(layers);
     QVERIFY(item("trackOverviewPage") && QMetaObject::invokeMethod(item("trackOverviewPage"), "closeRequested"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     if (item("tracksPage") && item("tracksPage")->isVisible()) {
         QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
     }
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QVERIFY(map->isVisible());
