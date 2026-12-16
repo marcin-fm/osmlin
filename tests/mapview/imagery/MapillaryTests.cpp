@@ -30,29 +30,33 @@
 
 using namespace MapViewTestSupport;
 
+void StreetImageryTest::keepsStandalonePictureSequenceUnavailable()
+{
+    StreetImageryTileServer server(sampleMapillaryTile(true, ""), QStringLiteral("/tiles/"));
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, nullptr, {}, server.endpoint());
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    layer.setEnabled(true);
+    layer.setShowOnMap(true);
+    layer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+    QTRY_COMPARE(layer.features().pictures.size(), 2);
+    const QString id = QStringLiteral("9007199254740993");
+    QVERIFY(!layer.pictureDetails(id).isEmpty());
+    QVERIFY(layer.sequenceNeighbor(id, 1).isEmpty());
+    QVERIFY(layer.sequenceStatus(id).contains(QStringLiteral("unavailable")));
+    const auto requests = server.requests.size();
+    layer.loadSequence(id);
+    QVERIFY(layer.sequenceStatus(id).contains(QStringLiteral("unavailable")));
+    layer.retrySequence(id);
+    QVERIFY(layer.sequenceStatus(id).contains(QStringLiteral("unavailable")));
+    QCOMPARE(server.requests.size(), requests);
+}
+
 void StreetImageryTest::navigatesLoadedImagerySequence()
 {
-    {
-        StreetImageryTileServer standaloneServer(sampleMapillaryTile(true, ""), QStringLiteral("/tiles/"));
-        QVERIFY(standaloneServer.listen(QHostAddress::LocalHost));
-        QTemporaryDir standaloneDirectory;
-        QSettings standaloneSettings(standaloneDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        StreetImageryLayer standalone(StreetImageryLayer::MapillaryProvider, standaloneSettings, nullptr, {},
-                                      standaloneServer.endpoint());
-        standalone.setSequenceEndpoint(standaloneServer.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
-        standalone.setEnabled(true);
-        standalone.setShowOnMap(true);
-        standalone.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
-        QTRY_COMPARE(standalone.features().pictures.size(), 2);
-        const QString id = QStringLiteral("9007199254740993");
-        QVERIFY(!standalone.pictureDetails(id).isEmpty());
-        QVERIFY(standalone.sequenceNeighbor(id, 1).isEmpty());
-        QVERIFY(standalone.sequenceStatus(id).contains(QStringLiteral("unavailable")));
-        const auto requests = standaloneServer.requests.size();
-        standalone.loadSequence(id);
-        standalone.retrySequence(id);
-        QCOMPARE(standaloneServer.requests.size(), requests);
-    }
     StreetImageryTileServer server(sampleMapillaryTile(true, "river+&=test"), QStringLiteral("/tiles/"));
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QTemporaryDir directory;
