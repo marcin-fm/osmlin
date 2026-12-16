@@ -816,15 +816,21 @@ void MapActionTest::quickActionOptionsWithTouch()
     QTRY_VERIFY(skiChoice && skiChoice->isVisible() && skiChoice->isEnabled()
                 && visibleInClips(skiChoice) && skiChoice->property("checked").toBool());
     saveScreenshot(ui.window, QStringLiteral("phone-ski-quick-action-retained.png"));
+    const auto heightWithSki = flick->property("contentHeight").toReal();
     ui.tap(skiChoice);
     QTRY_VERIFY(!ui.profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
     QTRY_VERIFY(!ui.item("quickActionOption-mapstyle.change-skimap"));
-    auto *choice = ui.item("quickActionOption-mapoverlay.change-online:Survey");
-    QVERIFY(choice);
-    revealControl(choice);
-    QTRY_VERIFY(!flick->property("moving").toBool());
-    QTRY_VERIFY(choice->isVisible() && choice->isEnabled() && visibleInClips(choice));
-    ui.tap(choice);
+    // Removing the ski rows shifts the overlay controls before the next tap.
+    QTRY_VERIFY(flick->property("contentHeight").toReal() < heightWithSki);
+    const auto survey = [&ui] { return ui.item("quickActionOption-mapoverlay.change-online:Survey"); };
+    QTRY_VERIFY(survey());
+    revealControl(survey());
+    QTRY_VERIFY(!flick->property("moving").toBool() && ui.touchTargetReady(survey())
+                && visibleInClips(survey()) && survey()->property("checked").toBool());
+    QSignalSpy clicked(survey(), SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    ui.tap(survey());
+    QCOMPARE(clicked.count(), 1);
     QTRY_VERIFY(!ui.profiles.mapQuickActionChoices("mapoverlay.change").contains("online:Survey"));
     ApplicationProfiles reloaded(ui.settings);
     QCOMPARE(reloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none"}));
