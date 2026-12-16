@@ -13,6 +13,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -121,7 +122,21 @@ void MapViewTest::configuresRouteLayers()
         QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
         QVERIFY(map.setRouteClassEnabled(classId, false));
         QVERIFY(!map.setRouteClassEnabled(QStringLiteral(".route.invalid"), false));
+
+        QSignalSpy applied(&map, &MapView::routeLayerSettingsApplied);
+        QSignalSpy changed(&map, &MapView::routeLayerSettingsChanged);
+        QVERIFY(applied.isValid());
+        QVERIFY(changed.isValid());
+        const auto before = map.routeLayerSettings();
         QVERIFY(!map.setRouteLayerEnabled(piste, true));
+        QCOMPARE(applied.count(), 0);
+        QVERIFY(map.setRouteLayerEnabled(piste, false));
+        QCOMPARE(applied.count(), 1);
+        QVERIFY(map.setRouteLayerEnabled(hiking, true));
+        QCOMPARE(applied.count(), 2);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(map.routeLayerSettings(), before);
+
         profiles.setActive(QStringLiteral("pedestrian"));
         QVERIFY(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
         QVERIFY(map.setRouteLayerEnabled(cycle, true));
