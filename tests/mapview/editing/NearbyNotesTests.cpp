@@ -15,7 +15,10 @@
 using namespace MapViewTestSupport;
 using namespace OsmNotesTestSupport;
 
-void OsmEditingTest::clearsNearbyOsmNotesWhenMapCloses()
+namespace {
+enum class Cleanup { CloseMap, DetachProvider };
+
+void checkNearbyCleanup(Cleanup cleanup)
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -23,6 +26,7 @@ void OsmEditingTest::clearsNearbyOsmNotesWhenMapCloses()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+    notes.setProfile(QStringLiteral("default"));
     notes.setNearbyEnabled(true);
 
     QQmlApplicationEngine engine;
@@ -52,10 +56,36 @@ void OsmEditingTest::clearsNearbyOsmNotesWhenMapCloses()
     QCOMPARE(draft.value(QStringLiteral("action")).toString(), QStringLiteral("CREATE"));
     QCOMPARE(draft.value(QStringLiteral("text")).toString(), QStringLiteral("Local crossing draft"));
 
-    map->restoreMaps({}, center, 16);
-    QTRY_VERIFY(!map->mapAvailable());
+    if (cleanup == Cleanup::CloseMap) {
+        map->restoreMaps({}, center, 16);
+        QTRY_VERIFY(!map->mapAvailable());
+    } else {
+        server.holdGetResponses = true;
+        notes.refresh();
+        QTRY_COMPARE(server.boxes.size(), 2);
+        QVERIFY(notes.loading());
+        QVERIFY(!server.heldGetDisconnected);
+        QCOMPARE(notes.details(QStringLiteral("41")), fetched);
+        QCOMPARE(map->osmNotes(), &notes);
+        map->setOsmNotes(nullptr);
+        QCOMPARE(map->osmNotes(), nullptr);
+        QTRY_VERIFY(server.heldGetDisconnected);
+        QVERIFY(map->mapAvailable());
+    }
     QTRY_VERIFY(!notes.loading());
-    QVERIFY(notes.nearbyEnabled());
     QTRY_VERIFY(notes.details(QStringLiteral("41")).isEmpty());
+    QVERIFY(notes.nearbyEnabled());
+    QCOMPARE(settings.value(QStringLiteral("profiles/default/osmNotes/nearby")).toBool(), true);
     QCOMPARE(notes.draft(QStringLiteral("-2")), draft);
+}
+} // namespace
+
+void OsmEditingTest::clearsNearbyOsmNotesWhenMapCloses()
+{
+    checkNearbyCleanup(Cleanup::CloseMap);
+}
+
+void OsmEditingTest::clearsNearbyOsmNotesWhenProviderIsDetached()
+{
+    checkNearbyCleanup(Cleanup::DetachProvider);
 }
