@@ -5,7 +5,9 @@
 #include <OsmAndCore/Map/IMapRenderer.h>
 #include <OsmAndCore/Map/MapMarkerBuilder.h>
 #include <OsmAndCore/Map/MapMarkersCollection.h>
+#include <OsmAndCore/SingleSkImage.h>
 #include <OsmAndCore/Utilities.h>
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -51,6 +53,20 @@ const Pin *nearestPin(OsmAnd::IMapRenderer &renderer, qreal scale,
         }
     }
     return closest;
+}
+
+inline auto addBottomPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
+                         int id, const QPointF &location, int order, const OsmAnd::SingleSkImage &icon)
+{
+    const auto latitude = std::clamp(location.y(), -85.05112878, 85.05112878);
+    return OsmAnd::MapMarkerBuilder()
+        .setMarkerId(id)
+        .setPosition(OsmAnd::Utilities::convertLatLonTo31({latitude, location.x()}))
+        .setBaseOrder(order)
+        .setPinIcon(icon)
+        .setPinIconVerticalAlignment(OsmAnd::MapMarker::Bottom)
+        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
+        .buildAndAddToCollection(collection);
 }
 
 template <typename Icon>

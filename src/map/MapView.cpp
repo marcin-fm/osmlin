@@ -465,16 +465,8 @@ private:
                 addLine(m_scale, m_measurementLines, path, measureColor, lineId++, 4, -75000);
         }
         for (int index = 0; index < m_measurementPoints.size(); ++index) {
-            const auto &point = m_measurementPoints.at(index);
-            OsmAnd::MapMarkerBuilder()
-                .setMarkerId(index)
-                .setBaseOrder(-195000)
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31(
-                    {std::clamp(point.y(), -85.05112878, 85.05112878), point.x()}))
-                .setPinIcon(index == m_measurementSelection ? selectedPin : pin)
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::Bottom)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(m_measurementPins);
+            addBottomPin(m_measurementPins, index, m_measurementPoints.at(index), -195000,
+                         index == m_measurementSelection ? selectedPin : pin);
         }
         m_renderer->addSymbolsProvider(m_measurementLines);
         m_renderer->addSymbolsProvider(m_measurementPins);
@@ -493,15 +485,9 @@ private:
             auto icon = icons.constFind(marker.color);
             if (icon == icons.cend())
                 icon = icons.insert(marker.color, placePin(m_scale, MapMarkers::color(marker.color)).sp);
-            const auto symbol = OsmAnd::MapMarkerBuilder()
-                .setMarkerId(markerId)
-                .setPosition(OsmAnd::Utilities::convertLatLonTo31(
-                    {std::clamp(marker.location.y(), -85.05112878, 85.05112878), marker.location.x()}))
-                .setBaseOrder(-190000 + markerId++)
-                .setPinIcon(OsmAnd::SingleSkImage(*icon))
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::Bottom)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .buildAndAddToCollection(m_mapMarkers);
+            const auto symbol = addBottomPin(m_mapMarkers, markerId, marker.location,
+                                             -190000 + markerId, OsmAnd::SingleSkImage(*icon));
+            ++markerId;
             symbol->setUpdateAfterCreated(true);
         }
         m_renderer->addSymbolsProvider(m_mapMarkers, true);
