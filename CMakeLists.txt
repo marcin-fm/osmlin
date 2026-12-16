@@ -983,6 +983,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/OnlineRoutingControlsTests.cpp
         tests/mapview/routing/RouteStopsPageTests.cpp
         tests/mapview/routing/RoutingTests.cpp
+        tests/mapview/routing/LiveRouteTargetTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
         tests/mapview/search/SearchTests.cpp
         tests/mapview/search/CoordinateSearchTests.cpp
