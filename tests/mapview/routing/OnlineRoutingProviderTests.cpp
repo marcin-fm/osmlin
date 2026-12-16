@@ -18,6 +18,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -54,10 +55,11 @@ void MapViewTest::onlineRoutingProvider()
     });
     QTRY_VERIFY(server.hasPendingConnections());
     auto *socket = server.nextPendingConnection();
-    QTRY_VERIFY(socket->bytesAvailable() > 0);
-    const auto request = socket->readAll();
-    QVERIFY(request.contains("/route/v1/bike/1.000000,2.000000;2.000000,3.000000;3.000000,4.000000"));
-    QVERIFY(request.contains("alternatives=true"));
+    QTRY_VERIFY(socket->canReadLine());
+    const auto target = QUrl::fromEncoded(socket->readLine().trimmed().split(' ').value(1));
+    QCOMPARE(target.path(), QStringLiteral(
+        "/route/v1/bike/1.000000,2.000000;2.000000,3.000000;3.000000,4.000000"));
+    QCOMPARE(QUrlQuery(target).allQueryItemValues(QStringLiteral("alternatives")), QStringList{QStringLiteral("true")});
     const QByteArray body = R"({"code":"Ok","routes":[{"distance":1000,"duration":100,"geometry":{"type":"LineString","coordinates":[[1,2],[3,4]]},"legs":[{"steps":[{"distance":20,"name":"Main","maneuver":{"type":"turn","modifier":"left","location":[1,2]}},{"distance":30,"name":"","maneuver":{"type":"roundabout","exit":2,"location":[3,4]}}]}]},{"distance":1200,"duration":120,"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"legs":[]}]})";
     socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
     socket->flush();
@@ -272,6 +274,7 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
                  (QStringList{QStringLiteral("2.000000,1.000000"), QStringLiteral("3.000000,2.000000"),
                               QStringLiteral("4.000000,3.000000")}));
         QCOMPARE(query.queryItemValue(QStringLiteral("existing")), QStringLiteral("retained"));
+        QCOMPARE(query.allQueryItemValues(QStringLiteral("points_encoded")), QStringList{QStringLiteral("false")});
     }
     if (provider == QLatin1String("ors")) {
         QCOMPARE(request.contains("Authorization: fixture-key"), credential);
@@ -293,6 +296,28 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
         QCOMPARE(route.steps.first().turn, expectedTurn);
         QCOMPARE(route.duration, 120.0);
     }
+}
+
+void verifyInvalidStopRejectedBeforeRequest(QTcpServer &server)
+{
+    RouteProvider::Options options;
+    options.onlineRouting = true;
+    options.onlineProvider = QStringLiteral("graphhopper");
+    options.onlineVehicle = QStringLiteral("bike");
+    options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
+    QSignalSpy connections(&server, &QTcpServer::newConnection);
+    QVERIFY(connections.isValid());
+    auto future = QtConcurrent::run([options] {
+        return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"),
+                                        {{2, 3}, {4, 91}}, options);
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(future.isFinished() || server.hasPendingConnections(), 3000);
+    if (server.hasPendingConnections())
+        server.nextPendingConnection()->abort();
+    QCOMPARE(connections.count(), 0);
+    const auto route = future.result();
+    QCOMPARE(route.error, QCoreApplication::translate("RouteProvider", "Invalid route coordinate."));
+    QVERIFY(route.points.isEmpty());
 }
 }
 
@@ -401,6 +426,9 @@ void MapViewTest::onlineRoutingEngines()
 
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
+    verifyInvalidStopRejectedBeforeRequest(server);
+    if (QTest::currentTestFailed())
+        return;
     runOnlineEngine(server, QStringLiteral("graphhopper"),
         R"({"paths":[{"distance":1000,"time":120000,"points":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"instructions":[{"sign":-2,"text":"Turn left","street_name":"Main","distance":100,"interval":[1,2]}]}]})",
         "profile=bike", true);
