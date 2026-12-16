@@ -12,6 +12,7 @@
 #include "plugins/BundledPlugins.h"
 #include "plugins/PluginPackages.h"
 #include "routing/MeasureRoute.h"
+#include "routing/RoutePlanner.h"
 #include "routing/RouteProvider.h"
 #include "search/MapSearch.h"
 #include "search/PoiAdditionalNames.h"
@@ -533,6 +534,37 @@ void PluginTest::activatesAndroidPluginProfiles()
     measurement.setApplicationProfiles(&profiles);
     measurement.setPluginPackages(&restored);
     measurement.setRoutingMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
+    RoutePlanner planner;
+    planner.setApplicationProfiles(&profiles);
+    const auto plannerRows = planner.applicationRoutingProfiles();
+    QStringList plannerIds;
+    for (const auto &entry : plannerRows) {
+        const auto row = entry.toMap();
+        plannerIds.append(row.value(QStringLiteral("id")).toString());
+        QCOMPARE(row.keys(), (QStringList{QStringLiteral("id"), QStringLiteral("name"),
+                                          QStringLiteral("routingProfile")}));
+    }
+    QCOMPARE(plannerIds, (QStringList{QStringLiteral("car"), QStringLiteral("bicycle"),
+                                      QStringLiteral("pedestrian"), QStringLiteral("public_transport"),
+                                      profileId}));
+    QCOMPARE(plannerRows.last().toMap(),
+             (QVariantMap{{QStringLiteral("id"), profileId}, {QStringLiteral("name"), QStringLiteral("Winter bike")},
+                          {QStringLiteral("routingProfile"), routingId}}));
+
+    const auto measurementRows = measurement.routingProfiles();
+    QStringList measurementIds;
+    for (const auto &entry : measurementRows) {
+        const auto row = entry.toMap();
+        measurementIds.append(row.value(QStringLiteral("id")).toString());
+        QCOMPARE(row.keys(), (QStringList{QStringLiteral("id"), QStringLiteral("name"),
+                                          QStringLiteral("offlineRouter")}));
+    }
+    QCOMPARE(measurementIds, (QStringList{QStringLiteral("car"), QStringLiteral("bicycle"),
+                                          QStringLiteral("pedestrian"), profileId}));
+    QCOMPARE(measurementRows.last().toMap(),
+             (QVariantMap{{QStringLiteral("id"), profileId}, {QStringLiteral("name"), QStringLiteral("Winter bike")},
+                          {QStringLiteral("offlineRouter"), true}}));
+
     const auto containsMeasurementProfile = [&measurement, &profileId] {
         const auto rows = measurement.routingProfiles();
         return std::any_of(rows.cbegin(), rows.cend(), [&profileId](const QVariant &entry) {
