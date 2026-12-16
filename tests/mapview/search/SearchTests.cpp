@@ -1335,18 +1335,14 @@ void MapViewTest::completesPartialCoordinateWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *control) {
-        QVERIFY(control && control->isVisible());
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     const auto *const completionName = "completeCoordinateSearch";
     const auto offersCompletion = [&] { return item(completionName) && item(completionName)->isVisible(); };
 
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     // Each edit must dismiss a visible offer, even when it completes a valid pair.
     for (const auto &[partial, text] : {std::pair{"56", "56 Riga"}, {"90", "90.1"},
                                        {"56.95", "56.95,24.1"}, {"S 12", "S -12"},
@@ -1383,7 +1379,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
 
     map->search()->setQuery(QStringLiteral("ordinary place"));
     QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
-    tap(item("advancedCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("advancedCoordinateSearch")));
     auto *ordinaryDialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
     QVERIFY(ordinaryDialog);
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
@@ -1397,7 +1393,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(offersCompletion());
     QCOMPARE(item(completionName)->property("text").toString(),
              QStringLiteral("Complete coordinates: 0"));
-    tap(item(completionName));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->hasActiveFocus());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("0, "));
@@ -1409,7 +1405,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(offersCompletion());
     QCOMPARE(item(completionName)->property("text").toString(),
              QStringLiteral("Complete coordinates: -12.5"));
-    tap(item(completionName));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->hasActiveFocus());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, "));
@@ -1420,7 +1416,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     // The ordinary Coordinates action also carries a partial latitude forward.
     map->search()->setQuery(QStringLiteral("  -12.5,  "));
     QTRY_VERIFY(offersCompletion());
-    tap(item("advancedCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("advancedCoordinateSearch")));
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, "));
@@ -1432,12 +1428,12 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(offersCompletion());
     QCOMPARE(item(completionName)->property("text").toString(),
              QStringLiteral("Complete coordinates: 12.5"));
-    tap(item(completionName));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
     QCOMPARE(ordinaryDialog->property("formatId").toString(), QStringLiteral("builtin:ddd"));
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
-    tap(item("showCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showCoordinateSearch")));
     QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(item("coordinateSearchError"));
     QVERIFY(accessibleError);
@@ -1448,7 +1444,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(offersCompletion());
-    tap(item(completionName));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
     QCOMPARE(ordinaryDialog->property("message").toString(), QString());
@@ -1459,15 +1455,15 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(offersCompletion());
     map->search()->setQuery(QString());
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
-    tap(item("searchAddress"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("searchAddress")));
     map->search()->setQuery(QStringLiteral("56.95"));
     QTRY_VERIFY(!offersCompletion());
     map->search()->setQuery(QString());
     QTRY_VERIFY(item("searchEverywhere") && item("searchEverywhere")->isVisible());
-    tap(item("searchEverywhere"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("searchEverywhere")));
     auto *query = item("placeQuery");
     QVERIFY(query);
-    tap(query);
+    QVERIFY(CheckedTouch::tapControl(window, touch, query));
     QTRY_VERIFY(query->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const auto key : {Qt::Key_S, Qt::Key_Space, Qt::Key_1, Qt::Key_2, Qt::Key_Period, Qt::Key_5})
@@ -1476,7 +1472,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(item(completionName)->property("text").toString().contains(QStringLiteral("-12.5")));
     saveScreenshot(window, QStringLiteral("phone-partial-coordinate-offer.png"));
 
-    tap(item(completionName));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -1487,9 +1483,9 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QCOMPARE(input->property("text").toString(), QStringLiteral("-12.5, "));
     QCOMPARE(input->property("cursorPosition").toInt(), 7);
     saveScreenshot(window, QStringLiteral("phone-partial-coordinate-prefill.png"));
-    tap(item("showCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showCoordinateSearch")));
     QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
-    tap(input);
+    QVERIFY(CheckedTouch::tapControl(window, touch, input));
     QTRY_VERIFY(input->hasActiveFocus());
     QString edited = input->property("text").toString();
     edited.insert(input->property("cursorPosition").toInt(), QLatin1Char('2'));
@@ -1503,13 +1499,13 @@ void MapViewTest::completesPartialCoordinateWithTouch()
 
     map->search()->setQuery(QStringLiteral("56.95,"));
     QTRY_VERIFY(offersCompletion());
-    tap(item(completionName));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item(completionName)));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("coordinateSearchFirst")->hasActiveFocus());
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("56.95, "));
     for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
         QTest::keyClick(window, key);
-    tap(item("showCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showCoordinateSearch")));
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.95)).length() < 0.00001);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
@@ -1532,20 +1528,16 @@ void MapViewTest::completesSouthernPartialCoordinateWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *control) {
-        QVERIFY(control && control->isVisible());
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     map->search()->setQuery(QStringLiteral("S 12.5"));
     QTRY_VERIFY(item("completeCoordinateSearch") && item("completeCoordinateSearch")->isVisible());
     QCOMPARE(item("completeCoordinateSearch")->property("text").toString(),
              QStringLiteral("Complete coordinates: -12.5"));
-    tap(item("completeCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("completeCoordinateSearch")));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -1555,7 +1547,7 @@ void MapViewTest::completesSouthernPartialCoordinateWithTouch()
     for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
         QTest::keyClick(window, key);
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, 24.1"));
-    tap(item("showCoordinateSearch"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("showCoordinateSearch")));
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, -12.5)).length() < 0.00001);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
 }
