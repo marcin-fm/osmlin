@@ -19,6 +19,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
+#include <QNetworkReply>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -41,27 +42,38 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const auto origin = server.origin();
     const auto url = server.imageUrl();
+    // get() creates the reply before returning, even before the server sees traffic.
+    const auto hasReply = [&guide](const QString &source) {
+        for (const auto *reply : guide.findChildren<QNetworkReply *>()) {
+            if (reply->url() == QUrl(source))
+                return true;
+        }
+        return false;
+    };
     QCOMPARE(guide.imageDownloadPolicy(), 2);
     wifi = true;
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
     QVERIFY(guide.cachedArticleImage(QStringLiteral("data:image/svg+xml;base64,PHN2Zy8+")).isEmpty());
-    QTest::qWait(50);
+    QVERIFY(!hasReply(url));
     QCOMPARE(server.requestCount(), 0);
     guide.setImageFixtureOrigin(origin);
     wifi = false;
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
-    QCoreApplication::processEvents();
+    QVERIFY(!hasReply(url));
     QCOMPARE(server.requestCount(), 0);
     wifi = true;
     QSignalSpy finished(&guide, &TravelGuide::articleImageChanged);
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
+    QVERIFY(hasReply(url));
     QTRY_COMPARE(finished.size(), 1);
     QCOMPARE(server.requestCount(), 1);
     QVERIFY(guide.cachedArticleImage(url).isLocalFile());
     guide.setImageDownloadPolicy(0);
     wifi = false;
     QVERIFY(guide.cachedArticleImage(url).isLocalFile());
-    QVERIFY(guide.cachedArticleImage(url + QStringLiteral("?new")).isEmpty());
+    const auto uncached = url + QStringLiteral("?new");
+    QVERIFY(guide.cachedArticleImage(uncached).isEmpty());
+    QVERIFY(!hasReply(uncached));
     QCOMPARE(server.requestCount(), 1);
     TravelGuide reopened(settings);
     reopened.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
