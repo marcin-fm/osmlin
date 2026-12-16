@@ -8,19 +8,21 @@
 
 namespace MapComboTouch {
 
+inline QQuickItem *waitForControl(QQuickWindow *window, const QString &name)
+{
+    QQuickItem *item = nullptr;
+    const bool ready = QTest::qWaitFor([&] {
+        item = MapViewTestSupport::sceneItem(window->contentItem(), name);
+        return item && item->isVisible() && item->isEnabled();
+    });
+    return ready ? item : nullptr;
+}
+
 inline auto makeTap(QQuickWindow *window, QPointingDevice *touch, bool wait = true)
 {
     return [window, touch, wait](const QString &name) {
-        QQuickItem *item = nullptr;
-        if (wait) {
-            if (!QTest::qWaitFor([&] {
-                    item = MapViewTestSupport::sceneItem(window->contentItem(), name);
-                    return item && item->isVisible() && item->isEnabled();
-                }))
-                return false;
-        } else {
-            item = MapViewTestSupport::sceneItem(window->contentItem(), name);
-        }
+        auto *item = wait ? waitForControl(window, name)
+                          : MapViewTestSupport::sceneItem(window->contentItem(), name);
         return CheckedTouch::tapControl(window, touch, item);
     };
 }
@@ -28,31 +30,19 @@ inline auto makeTap(QQuickWindow *window, QPointingDevice *touch, bool wait = tr
 inline bool select(QQuickWindow *window, QPointingDevice *touch, const QString &choiceName,
                    const QString &optionName, const QVariant &value)
 {
-    using namespace MapViewTestSupport;
-    QQuickItem *choice = nullptr;
-    if (!QTest::qWaitFor([&] {
-            choice = sceneItem(window->contentItem(), choiceName);
-            return choice && choice->isVisible() && choice->isEnabled();
-        }))
+    auto *choice = waitForControl(window, choiceName);
+    if (!choice)
         return false;
     auto *popup = choice->property("popup").value<QObject *>();
     if (!popup || popup->property("visible").toBool())
         return false;
-    const auto tap = [window, touch](QQuickItem *item) {
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap(choice);
+    if (!CheckedTouch::tapControl(window, touch, choice))
+        return false;
     if (!QTest::qWaitFor([&] { return popup->property("opened").toBool(); }))
         return false;
-    QQuickItem *option = nullptr;
-    if (!QTest::qWaitFor([&] {
-            option = sceneItem(window->contentItem(), optionName);
-            return option && option->isVisible() && option->isEnabled();
-        }))
+    auto *option = waitForControl(window, optionName);
+    if (!option || !CheckedTouch::tapControl(window, touch, option))
         return false;
-    tap(option);
     return QTest::qWaitFor([&] {
         return !popup->property("visible").toBool() && choice->property("currentValue") == value;
     });
