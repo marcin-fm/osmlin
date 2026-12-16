@@ -206,17 +206,14 @@ void MapViewTest::showsWikipediaLayerWithTouch()
     QVERIFY(index < entries.size());
     QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
     window->grabWindow();
-    QTRY_VERIFY(item("showWikipedia") && item("showWikipedia")->isVisible()
-                && QRect(QPoint(), window->size()).contains(sceneCenter(item("showWikipedia"))));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled()
                      && QRect(QPoint(), window->size()).contains(sceneCenter(item(name))), name);
-        const auto point = sceneCenter(item(name));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        QVERIFY(CheckedTouch::tapControl(window, touch, item(name)));
     };
     tap("showWikipedia");
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(map->showWikipedia());
     QCOMPARE(map->poiCategories(), QStringList{QStringLiteral("tourism")});
     saveScreenshot(window, QStringLiteral("phone-wikipedia-layer.png"));
@@ -260,7 +257,9 @@ void MapViewTest::showsWikipediaLayerWithTouch()
             capturedLanguages = true;
         }
         tap("wikipediaLanguageSearch");
-        QTRY_VERIFY(item("wikipediaLanguageSearch")->hasActiveFocus());
+        QVERIFY(!QTest::currentTestFailed());
+        QTRY_VERIFY(item("wikipediaLanguageSearch")
+                    && item("wikipediaLanguageSearch")->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_E);
         QTest::keyClick(window, Qt::Key_N);
         window->grabWindow();
@@ -268,18 +267,21 @@ void MapViewTest::showsWikipediaLayerWithTouch()
         QVERIFY(!item("wikipediaLanguage-en")->property("checked").toBool());
         QCOMPARE(map->wikipediaLanguages(), QStringList{});
         tap("wikipediaLanguage-en");
+        QVERIFY(!QTest::currentTestFailed());
         QTRY_VERIFY(item("wikipediaLanguage-en") && item("wikipediaLanguage-en")->property("checked").toBool());
         QCOMPARE(map->wikipediaLanguages(), QStringList{});
     };
     chooseEnglish();
     QVERIFY(!QTest::currentTestFailed());
     tap("cancelWikipediaLanguages");
+    QVERIFY(!QTest::currentTestFailed());
     QCOMPARE(map->wikipediaLanguages(), QStringList{});
     QTRY_VERIFY(!item("wikipediaLanguageList") || !item("wikipediaLanguageList")->isVisible());
     chooseEnglish();
     QVERIFY(!QTest::currentTestFailed());
     saveScreenshot(window, QStringLiteral("phone-wikipedia-languages.png"));
     tap("applyWikipediaLanguages");
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_COMPARE(map->wikipediaLanguages(), QStringList{QStringLiteral("en")});
 
     profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
