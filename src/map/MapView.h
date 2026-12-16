@@ -723,8 +723,7 @@ private:
     int m_previewPalette = -1;
     QTimer m_paletteTimer;
     QLightSensor m_lightSensor;
-    QElapsedTimer m_ambientPaletteChanged;
-    bool m_ambientNight = false;
+    AmbientLightPolicy m_ambientLight;
     QStringList m_renderOptions;
     QVariantMap m_renderAttributes;
     int m_contourZoom = 0;

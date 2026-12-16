@@ -11,6 +11,7 @@ private slots:
     void opensAstronomyWithTouch();
     void calculatesSunriseAndSunset();
     void selectsMapModeFromAmbientLight();
+    void suppressesAmbientChangesThroughTenSeconds();
     void showsSolarWidgetsWithTouch();
     void configuresDesktopSolarWidgetMode();
 };

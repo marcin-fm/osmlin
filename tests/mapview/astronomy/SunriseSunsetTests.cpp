@@ -17,6 +17,7 @@
 #include <QtTest>
 
 #include <cmath>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -92,6 +93,45 @@ void AstronomyTest::selectsMapModeFromAmbientLight()
     map.setPalette(MapView::LightSensor);
     factory.backend->report(150);
     QVERIFY(!map.nightColors());
+    factory.backend->report(100);
+    QVERIFY(map.nightColors());
+    map.previewMapMode(MapView::Day);
+    QVERIFY(!map.nightColors());
+    map.endMapModePreview();
+    QVERIFY(!map.nightColors());
+    factory.backend->report(100);
+    QVERIFY(map.nightColors());
+}
+
+void AstronomyTest::suppressesAmbientChangesThroughTenSeconds()
+{
+    using namespace std::chrono;
+    AmbientLightPolicy policy;
+    const AmbientLightPolicy::Clock::time_point start{};
+    policy.enter();
+    QVERIFY(!policy.read(101, start));
+    QVERIFY(!policy.read(-1, start));
+    QVERIFY(!policy.read(std::numeric_limits<double>::quiet_NaN(), start));
+    QVERIFY(!policy.read(std::numeric_limits<double>::infinity(), start));
+    QVERIFY(policy.read(100, start));
+    QVERIFY(policy.night());
+    QVERIFY(!policy.read(150, start + milliseconds(10000)));
+    QVERIFY(!policy.read(100, start + milliseconds(10000)));
+    QVERIFY(!policy.read(-1, start + milliseconds(10000)));
+    QVERIFY(!policy.read(std::numeric_limits<double>::quiet_NaN(), start + milliseconds(10000)));
+    QVERIFY(policy.read(150, start + milliseconds(10001)));
+    QVERIFY(!policy.night());
+
+    QVERIFY(!policy.read(100, start + milliseconds(20001)));
+    QVERIFY(policy.read(100, start + milliseconds(20002)));
+    policy.enter();
+    QVERIFY(policy.night());
+    QVERIFY(policy.read(150, start + milliseconds(20002)));
+    QVERIFY(policy.read(100, start + milliseconds(30003)));
+    policy.exit();
+    QVERIFY(!policy.night());
+    policy.enter();
+    QVERIFY(policy.read(100, start + milliseconds(30003)));
 }
 
 void AstronomyTest::calculatesSunriseAndSunset()

@@ -2,7 +2,24 @@
 
 #include <QString>
 
+#include <chrono>
+#include <optional>
+
 class MapStyles;
+
+class AmbientLightPolicy {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    void enter() { m_changed.reset(); }
+    void exit() { m_night = false; }
+    bool night() const { return m_night; }
+    bool read(double lux, Clock::time_point now);
+
+private:
+    std::optional<Clock::time_point> m_changed;
+    bool m_night = false;
+};
 
 struct MapAppearance {
     QString style = QStringLiteral("default");

@@ -10,7 +10,6 @@
 #include <QDynamicPropertyChangeEvent>
 #include <QLightSensor>
 
-#include <cmath>
 #include <utility>
 
 MapView::Palette MapView::palette() const
@@ -56,11 +55,11 @@ void MapView::updatePaletteMode()
     else
         m_paletteTimer.stop();
     if (palette == LightSensor && lightSensorAvailable()) {
-        m_ambientPaletteChanged.invalidate();
+        m_ambientLight.enter();
         m_lightSensor.start();
     } else {
         m_lightSensor.stop();
-        m_ambientNight = false;
+        m_ambientLight.exit();
     }
     refreshPalette();
 }
@@ -77,7 +76,7 @@ void MapView::refreshPalette()
 {
     const auto palette = effectivePalette();
     bool night = palette == Night
-        || (palette == LightSensor && m_ambientNight)
+        || (palette == LightSensor && m_ambientLight.night())
         || (palette == AppTheme && EffectiveColorScheme::current() == Qt::ColorScheme::Dark);
     if (palette == Automatic) {
         auto coordinate = m_location ? m_location->deviceCoordinate() : QGeoCoordinate();
@@ -96,15 +95,8 @@ void MapView::readAmbientLight()
 {
     if (effectivePalette() != LightSensor || !m_lightSensor.reading())
         return;
-    const auto lux = m_lightSensor.reading()->lux();
-    if (!std::isfinite(lux) || lux < 0)
-        return;
-    const bool night = lux <= 100;
-    if (night == m_ambientNight || (m_ambientPaletteChanged.isValid() && m_ambientPaletteChanged.elapsed() <= 10000))
-        return;
-    m_ambientNight = night;
-    m_ambientPaletteChanged.start();
-    refreshPalette();
+    if (m_ambientLight.read(m_lightSensor.reading()->lux(), AmbientLightPolicy::Clock::now()))
+        refreshPalette();
 }
 
 QStringList MapView::renderOptions() const

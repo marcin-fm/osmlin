@@ -2,6 +2,21 @@
 
 #include "map/MapStyles.h"
 
+#include <cmath>
+
+bool AmbientLightPolicy::read(double lux, Clock::time_point now)
+{
+    if (!std::isfinite(lux) || lux < 0)
+        return false;
+    const bool night = lux <= 100;
+    if (night == m_night
+        || (m_changed && std::chrono::duration_cast<std::chrono::milliseconds>(now - *m_changed).count() <= 10000))
+        return false;
+    m_night = night;
+    m_changed = now;
+    return true;
+}
+
 bool MapAppearance::operator==(const MapAppearance &other) const
 {
     return style == other.style && magnifier == other.magnifier && textScale == other.textScale;
