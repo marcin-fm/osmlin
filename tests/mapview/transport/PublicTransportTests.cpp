@@ -327,9 +327,17 @@ void MapViewTest::browsesTransitStopWithTouch()
     QTRY_VERIFY(map->transitLineVisible());
     QTRY_VERIFY(showsRoute(mapImage(window)));
     saveScreenshot(window, QStringLiteral("phone-transport-line-map.png"));
+    // A station line belongs to the stop, not the planner's itinerary.
+    QSignalSpy routeChanges(map->routePlanner(), &RoutePlanner::routeChanged);
+    QSignalSpy visibility(map, &MapView::transitLineVisibleChanged);
+    map->routePlanner()->clear();
+    QCOMPARE(routeChanges.count(), 1);
+    QVERIFY(map->transitLineVisible());
+    QCOMPARE(visibility.count(), 0);
     QTRY_VERIFY(item(QStringLiteral("clearTransitLine")) && item(QStringLiteral("clearTransitLine"))->isVisible());
     tap(sceneCenter(item(QStringLiteral("clearTransitLine"))));
     QTRY_VERIFY(!map->transitLineVisible());
+    QCOMPARE(visibility.count(), 1);
     QTRY_VERIFY(!showsTrack(window->grabWindow(), qRgb(78, 78, 255)));
 
     map->lookupTransitStop({24.1, 56.95}, QStringLiteral("0"));
