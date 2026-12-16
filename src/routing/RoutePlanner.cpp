@@ -386,28 +386,25 @@ QVariantList RoutePlanner::applicationRoutingProfiles() const
 
 void RoutePlanner::reconcileApplicationRoutingProfile(const QString &preferred)
 {
-    const auto rows = applicationRoutingProfiles();
-    const auto usable = [this](const QVariantMap &row) {
-        return !(followingTrack() && row.value(QStringLiteral("routingProfile")).toString() == RouteProvider::transitProfile);
-    };
-    const auto select = [this, &rows, &usable](const QString &id) {
-        for (const auto &value : rows) {
-            const auto row = value.toMap();
-            if (row.value(QStringLiteral("id")).toString() == id && usable(row)) {
-                setSelectedApplicationProfile(id);
-                return true;
+    if (m_applicationProfiles) {
+        const auto choices = m_applicationProfiles->availableRoutingChoices();
+        const auto active = m_applicationProfiles->active();
+        const ApplicationProfiles::RoutingChoice *fallback = nullptr;
+        for (const auto &choice : choices) {
+            if (!RouteProvider::supportsProfile(choice.routingProfile)
+                || (followingTrack() && choice.routingProfile == RouteProvider::transitProfile))
+                continue;
+            if (choice.id == preferred) {
+                setSelectedApplicationProfile(choice.id);
+                return;
             }
+            if (!fallback || choice.id == active)
+                fallback = &choice;
         }
-        return false;
-    };
-    if (select(preferred))
-        return;
-    if (m_applicationProfiles && select(m_applicationProfiles->active()))
-        return;
-    for (const auto &value : rows) {
-        const auto row = value.toMap();
-        if (usable(row) && select(row.value(QStringLiteral("id")).toString()))
+        if (fallback) {
+            setSelectedApplicationProfile(fallback->id);
             return;
+        }
     }
     if (!m_selectedApplicationProfile.isEmpty()) {
         m_selectedApplicationProfile.clear();
