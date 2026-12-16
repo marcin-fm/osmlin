@@ -1055,21 +1055,18 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
     auto *category = item("waypointMarkerCategory");
     QCOMPARE(category->property("text").toString(), QStringLiteral("Walks"));
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        QVERIFY(!window->grabWindow().isNull());
-        const auto center = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
+    const auto tap = [window, touch, &item](const char *name) {
+        return !window->grabWindow().isNull() && CheckedTouch::tapControl(window, touch, item(name));
     };
     saveScreenshot(window, QStringLiteral("phone-track-waypoint-categories.png"));
-    tap(category);
-    QTRY_VERIFY(!category->property("checked").toBool());
+    QVERIFY(tap("waypointMarkerCategory"));
+    QTRY_VERIFY(item("waypointMarkerCategory") && !item("waypointMarkerCategory")->property("checked").toBool());
     saveScreenshot(window, QStringLiteral("phone-track-waypoint-categories.png"));
     auto *apply = item("applyWaypointMarkers");
     QVERIFY(apply && apply->isVisible());
     const auto markersPath = directory.filePath(QStringLiteral("markers.json"));
     QVERIFY(QDir().mkdir(markersPath));
-    tap(apply);
+    QVERIFY(tap("applyWaypointMarkers"));
     auto *error = item("waypointMarkerGroupsError");
     QTRY_VERIFY(error && error->isVisible());
     QVERIFY(dialog->property("opened").toBool());
@@ -1080,7 +1077,7 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
     QCOMPARE(accessibleError->text(QAccessible::Name), markers.error());
     QVERIFY(!markers.error().isEmpty());
     QVERIFY(QDir().rmdir(markersPath));
-    tap(apply);
+    QVERIFY(tap("applyWaypointMarkers"));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QCOMPARE(markers.activeMarkers().first().name, QStringLiteral("Spring"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -1090,7 +1087,7 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-marker-subtitle.png"));
     auto *pass = item("toggleMarkerPassed");
     QVERIFY(pass && pass->isVisible());
-    tap(pass);
+    QVERIFY(tap("toggleMarkerPassed"));
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
     QVERIFY(tracks.waypoints(0).last().passed);
 }

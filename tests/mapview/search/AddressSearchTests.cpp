@@ -245,25 +245,26 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QCOMPARE(addressPanel->property("placeAddress").toString(), QStringLiteral("100 Bridge Street, Westbrook"));
     QVERIFY(addressPanel->property("shareMessage").toString().contains(QStringLiteral("100 Bridge Street, Westbrook")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto tapControl = [window, touch](const QString &name) {
         auto *control = sceneItem(window->contentItem(), name);
-        QVERIFY(control && control->isVisible());
+        if (!control || !control->isVisible())
+            return false;
         revealControl(control);
-        QVERIFY(!window->grabWindow().isNull());
-        const auto center = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
+        return !window->grabWindow().isNull()
+            && CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), name));
     };
-    tapControl(QStringLiteral("sharePlace"));
+    QVERIFY(tapControl(QStringLiteral("sharePlace")));
     auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
     QVERIFY(shareDialog);
     QTRY_VERIFY(shareDialog->property("opened").toBool());
-    tapControl(QStringLiteral("copyPlaceAddress"));
+    QVERIFY(tapControl(QStringLiteral("copyPlaceAddress")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("100 Bridge Street, Westbrook"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
-    tapControl(QStringLiteral("sharePlace"));
+    QVERIFY(tapControl(QStringLiteral("sharePlace")));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
-    tapControl(QStringLiteral("copyPlaceShareCoordinates"));
+    QVERIFY(tapControl(QStringLiteral("copyPlaceShareCoordinates")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("%1, %2")
         .arg(location.y(), 0, 'f', 6).arg(location.x(), 0, 'f', 6));
 }
