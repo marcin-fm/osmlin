@@ -28,6 +28,7 @@ private slots:
     void refreshesInactiveWeatherRegion();
     void refreshesQueuedWeatherRegionsWithoutOpenForecast();
     void weatherWifiOnlyDefersUpdates();
+    void observesWeatherPointerLifetime();
     void retainsDownloadedWeatherRegions();
     void downloadsWeatherWithTouch();
     void showsOfflineWeatherWithTouch();

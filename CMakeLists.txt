@@ -1003,6 +1003,7 @@ if(BUILD_TESTING)
         tests/mapview/weather/WeatherTest.h
         tests/mapview/weather/WeatherTestSupport.h
         tests/mapview/weather/WeatherTests.cpp
+        tests/mapview/weather/WeatherLifetimeTests.cpp
         tests/mapview/weather/WeatherTouchTests.cpp
         ${osmlin_shared_headers}
         $<TARGET_OBJECTS:osmlin-shared-objects>
