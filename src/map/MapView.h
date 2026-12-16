@@ -571,10 +571,7 @@ private:
         QPointF end;
         double meters = 0;
         bool night = false;
-        bool operator==(const RulerDisplay &other) const
-        {
-            return start == other.start && end == other.end && meters == other.meters && night == other.night;
-        }
+        bool operator==(const RulerDisplay &other) const;
     };
     RulerDisplay m_rulerDisplay;
     bool m_distanceByTap = false;
@@ -613,6 +610,7 @@ private:
                         double metersPerPixel);
     void reportCameraDistances(double cameraDistance, double targetDistance);
     void reportMapAvailability(bool available);
+    void startRulerInput(const Input &input);
     void reportRuler(const RulerDisplay &display);
     void applyOrientation(Orientation orientation, std::optional<float> restoredAzimuth);
     void rotateTo(float azimuth);
