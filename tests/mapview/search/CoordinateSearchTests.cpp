@@ -169,8 +169,9 @@ void MapViewTest::opensCoordinateResultWithTouch()
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QVERIFY(panel);
     QTRY_VERIFY(panel->isVisible());
-    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
-             QStringLiteral("56.950000, 24.100000"));
+    auto *placeName = sceneItem(panel, QStringLiteral("placeName"));
+    QVERIFY(placeName);
+    QCOMPARE(placeName->property("text").toString(), QStringLiteral("56.950000, 24.100000"));
     auto *zoomPanel = sceneItem(window->contentItem(), QStringLiteral("mapZoomPanel"));
     QVERIFY(zoomPanel);
     auto *zoomIn = sceneItem(window->contentItem(), QStringLiteral("mapZoomIn"));
@@ -178,10 +179,16 @@ void MapViewTest::opensCoordinateResultWithTouch()
     auto *tilt = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
     QVERIFY(zoomIn && zoomIn->isVisible());
     QVERIFY(zoomOut && zoomOut->isVisible());
-QVERIFY(tilt && !tilt->isVisible());
-    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapTopActions"))->isVisible());
-    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("mapCompass"))->isVisible());
-    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+    QVERIFY(tilt && !tilt->isVisible());
+    auto *compactMapTopActions = sceneItem(window->contentItem(), QStringLiteral("compactMapTopActions"));
+    QVERIFY(compactMapTopActions);
+    QVERIFY(compactMapTopActions->isVisible());
+    auto *mapCompass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
+    QVERIFY(mapCompass);
+    QVERIFY(mapCompass->isVisible());
+    auto *compactMapActions = sceneItem(window->contentItem(), QStringLiteral("compactMapActions"));
+    QVERIFY(compactMapActions);
+    QVERIFY(!compactMapActions->isVisible());
     QVERIFY(zoomPanel->mapToScene(QPointF(0, zoomPanel->height())).y()
             <= panel->mapToScene(QPointF()).y());
     saveScreenshot(window, QStringLiteral("phone-place-hud.png"));
@@ -209,8 +216,9 @@ QVERIFY(tilt && !tilt->isVisible());
     QTest::touchEvent(window, touch).release(0, searchLinkPosition, window);
     QTRY_VERIFY(QLineF(map->center(), searchLinkLocation).length() < 0.00001);
     QTRY_VERIFY(panel->isVisible());
-    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
-             QStringLiteral("56.975000, 24.105000"));
+    placeName = sceneItem(panel, QStringLiteral("placeName"));
+    QVERIFY(placeName);
+    QCOMPARE(placeName->property("text").toString(), QStringLiteral("56.975000, 24.105000"));
     waitForLayers(window);
     if (QTest::currentTestFailed())
         return;
@@ -251,8 +259,9 @@ QVERIFY(tilt && !tilt->isVisible());
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.97)).length() < 0.00001);
     QTRY_COMPARE(map->zoom(), 12.0f);
     QTRY_VERIFY(panel->isVisible());
-    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
-             QStringLiteral("56.970000, 24.100000"));
+    placeName = sceneItem(panel, QStringLiteral("placeName"));
+    QVERIFY(placeName);
+    QCOMPARE(placeName->property("text").toString(), QStringLiteral("56.970000, 24.100000"));
     saveScreenshot(window, QStringLiteral("phone-coordinate-link-result.png"));
 
     const auto plusPoint = CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+R9CFGHJ"));
