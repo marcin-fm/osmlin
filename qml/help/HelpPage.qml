@@ -189,7 +189,12 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.No
         modal: true
         anchors.centerIn: parent
-        QQC.Label { text: page.pendingExternal; wrapMode: Text.WrapAnywhere; width: Math.min(page.width - 80, 400) }
+        width: Math.max(0, Math.min(page.width - 2 * Kirigami.Units.largeSpacing, 400))
+        contentItem: QQC.Label {
+            objectName: "helpExternalUrl"
+            text: page.pendingExternal
+            wrapMode: Text.WrapAnywhere
+        }
         onAccepted: {
             if (!Qt.openUrlExternally(page.pendingExternal))
                 page.errorMessage = qsTr("Could not open the link.")

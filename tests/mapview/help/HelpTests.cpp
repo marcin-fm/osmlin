@@ -19,6 +19,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlProperty>
 #include <QQuickTextDocument>
+#include <QRegularExpression>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
@@ -383,6 +384,7 @@ void HelpTest::dismissesDrawerOverSearchWithTouch()
 
 void HelpTest::browsesHelpWithTouch()
 {
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("HelpPage\\.qml:.*Binding loop detected.*implicitWidth")));
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto cacheArticle = [&directory](const QByteArray &url, const QByteArray &body) {
@@ -787,4 +789,21 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(externalDialog && externalDialog->property("visible").toBool());
     QCOMPARE(item("helpPage")->property("pendingExternal").toString(),
              QStringLiteral("https://github.com/osmandapp/OsmAnd/issues"));
+    const auto longUrl = QStringLiteral("https://example.org/") + QString(160, u'x');
+    QVERIFY(page->setProperty("pendingExternal", longUrl));
+    auto *url = item("helpExternalUrl");
+    QVERIFY(url);
+    const auto fits = [&] {
+        return url->isVisible() && url->property("text").toString() == longUrl
+            && url->property("lineCount").toInt() > 1
+            && url->property("contentWidth").toReal() <= url->width() + 1
+            && url->property("contentHeight").toReal() <= url->height() + 1
+            && window->contentItem()->boundingRect().contains(url->mapRectToScene(url->boundingRect()));
+    };
+    QTRY_VERIFY(fits());
+    if (!qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_KIOSK")) {
+        const auto phoneWidth = url->width();
+        window->resize(1000, 720);
+        QTRY_VERIFY(url->width() > phoneWidth && fits());
+    }
 }
