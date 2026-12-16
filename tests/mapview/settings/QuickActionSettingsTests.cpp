@@ -381,6 +381,7 @@ void MapViewTest::quickActionsWithTouch()
     QTest::touchEvent(window, touch).release(0, end, window);
     QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
     ApplicationProfiles reloaded(settings);
+    // Persistence is checked separately; this reloaded instance is not bound to the live overlay.
     QCOMPARE(reloaded.quickActions(), profiles.quickActions());
     QVERIFY(profiles.addQuickAction(QStringLiteral("nav.destination.replace")));
     auto *page = item("quickActionsPage");
@@ -405,6 +406,38 @@ void MapViewTest::quickActionsWithTouch()
     ApplicationProfiles optionsReloaded(settings);
     QVERIFY(!optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.destination.replace")));
     saveScreenshot(window, QStringLiteral("phone-quick-actions.png"));
+
+    auto *pageStack = window->property("pageStack").value<QObject *>();
+    QVERIFY(pageStack);
+    auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
+    QTRY_VERIFY(!layers->property("busy").toBool());
+    QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
+    auto *menu = item("quickActionsMenu");
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(menuContent);
+    const auto visibleAction = [menuContent](const QString &name) -> QQuickItem * {
+        auto *action = sceneItem(menuContent, name);
+        return action && action->isVisible() && !action->boundingRect().isEmpty() ? action : nullptr;
+    };
+    QTRY_VERIFY(visibleAction(QStringLiteral("quickActionRun-search"))
+                && visibleAction(QStringLiteral("quickActionRun-tilt")));
+    auto *searchAction = visibleAction(QStringLiteral("quickActionRun-search"));
+    auto *tiltAction = visibleAction(QStringLiteral("quickActionRun-tilt"));
+    const QRectF searchRect = searchAction->mapRectToScene(searchAction->boundingRect());
+    const QRectF tiltRect = tiltAction->mapRectToScene(tiltAction->boundingRect());
+    const QRectF menuRect = menu->mapRectToScene(menu->boundingRect());
+    QVERIFY(menuRect.contains(searchRect));
+    QVERIFY(menuRect.contains(tiltRect));
+    QVERIFY(searchRect.center().y() < tiltRect.center().y());
+    QVERIFY(CheckedTouch::tapControl(window, touch, searchAction));
+    QVERIFY(QTest::qWaitFor([&] {
+        auto *query = item("placeQuery");
+        return query && query->isVisible() && query->width() > 0 && query->height() > 0;
+    }, 5000));
 }
 
 void MapViewTest::cyclesOrientationWithQuickAction()
