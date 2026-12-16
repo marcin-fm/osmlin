@@ -25,6 +25,7 @@
 #include <QtTest>
 
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <QtMath>
 
@@ -42,6 +43,17 @@ struct RoutePlacesFixture
     {
         planner.setSettings(settings);
         places.setPlanner(&planner);
+    }
+
+    void setEquatorialTrack(std::initializer_list<double> longitudes)
+    {
+        for (double longitude : longitudes) {
+            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+            point->position = {0, longitude};
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
     }
 
     QSettings settings;
@@ -294,13 +306,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.001, 0.01, 0.02}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.001, 0.01, 0.02});
     for (const auto &value : QList<QPair<QString, QPointF>>{
              {QStringLiteral("Rest"), {0.005, 0.0001}},
              {QStringLiteral("Far"), {0.005, 0.1}}}) {
@@ -1023,13 +1029,7 @@ void MapViewTest::dismissesEqualWaypointOccurrences()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.01, 0.02}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.01, 0.02});
     for (const auto &description : {QStringLiteral("first"), QStringLiteral("first"), QStringLiteral("other")}) {
         auto point = std::make_shared<Document::WptPt>();
         point->name = QStringLiteral("Rest");
@@ -1116,13 +1116,7 @@ void MapViewTest::distinguishesWaypointRecalculationFromNewRoute()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.005, 0.01}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.005, 0.01});
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Lifecycle waypoint");
     waypoint->position = {0, 0.005};
@@ -1202,13 +1196,7 @@ void MapViewTest::announcesEqualWaypointOccurrences()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.005, 0.01}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.005, 0.01});
     for (int i = 0; i < 2; ++i) {
         auto waypoint = std::make_shared<Document::WptPt>();
         waypoint->name = QStringLiteral("Rest");
@@ -1252,13 +1240,7 @@ void MapViewTest::preservesWaypointDismissalOnUnchangedVisibility()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.01}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.01});
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Rest");
     waypoint->position = {0, 0.005};
@@ -1285,30 +1267,16 @@ void MapViewTest::preservesWaypointDismissalOnUnchangedVisibility()
 
 void MapViewTest::preservesFavoriteDismissalOnUnchangedVisibility()
 {
-    using Document = OsmAnd::GpxDocument;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    ApplicationProfiles profiles(settings);
-    RoutePlaces places(settings, profiles, favorites);
-    RoutePlanner planner;
-    planner.setSettings(settings);
-    places.setPlanner(&planner);
+    RoutePlacesFixture route(directory);
+    auto &places = route.places;
+    auto &planner = route.planner;
     places.setShowFavorites(true);
-    QVERIFY(favorites.add(QStringLiteral("Cafe"), {}, {0.005, -0.0001}));
+    QVERIFY(route.favorites.add(QStringLiteral("Cafe"), {}, {0.005, -0.0001}));
 
-    auto document = std::make_shared<Document>();
-    auto track = std::make_shared<Document::Track>();
-    auto segment = std::make_shared<Document::TrkSegment>();
-    for (double longitude : {0.0, 0.01}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        segment->points.append(point);
-    }
-    track->segments.append(segment);
-    document->tracks.append(track);
-    QVERIFY(planner.followTrack({document}, {}));
+    route.setEquatorialTrack({0.0, 0.01});
+    QVERIFY(planner.followTrack({route.document}, {}));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
@@ -1331,26 +1299,17 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     using Document = OsmAnd::GpxDocument;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    ApplicationProfiles profiles(settings);
-    RoutePlaces places(settings, profiles, favorites);
-    RoutePlanner planner;
-    planner.setSettings(settings);
-    places.setPlanner(&planner);
+    RoutePlacesFixture route(directory);
+    auto &settings = route.settings;
+    auto &favorites = route.favorites;
+    auto &profiles = route.profiles;
+    auto &places = route.places;
+    auto &planner = route.planner;
     places.setShowFavorites(true);
     QVERIFY(favorites.add(QStringLiteral("Cafe"), {}, {0.005, -0.0001}));
 
-    auto document = std::make_shared<Document>();
-    auto track = std::make_shared<Document::Track>();
-    auto segment = std::make_shared<Document::TrkSegment>();
-    for (double longitude : {0.0, 0.01, 0.02}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        segment->points.append(point);
-    }
-    track->segments.append(segment);
-    document->tracks.append(track);
+    route.setEquatorialTrack({0.0, 0.01, 0.02});
+    const auto &document = route.document;
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Rest");
     waypoint->position = {0.001, 0.005};
@@ -1819,13 +1778,7 @@ void MapViewTest::announcesWaypointAfterPassingItsPositionOnSparseEdge()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.02, 0.04}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.02, 0.04});
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Long edge");
     waypoint->position = {0, 0.006};
@@ -1873,13 +1826,7 @@ void MapViewTest::delaysWaypointOutsideScanRange()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
-    for (double longitude : {0.0, 0.001, 0.021, 0.04}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
+    route.setEquatorialTrack({0.0, 0.001, 0.021, 0.04});
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Beyond scan");
     waypoint->position = {0, 0.002};
