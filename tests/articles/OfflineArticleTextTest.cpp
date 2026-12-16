@@ -8,6 +8,52 @@ class OfflineArticleTextTest : public QObject
     Q_OBJECT
 
 private slots:
+    void parsesArticleImageSourcesAndRejectsUnsafeImages()
+    {
+        const auto images = OfflineArticleText::images(QStringLiteral(
+            "<p>Text</p><img src=\"data:image/png;base64,aGVsbG8=\" alt=\"Dock\">"
+            "<img src=\"https://example.test/remote.png\" alt=\"Remote\">"
+            "<img src=\"file:///etc/passwd\" alt=\"Local\">"));
+        QCOMPARE(images.size(), 3);
+        QCOMPARE(images.at(0).toMap().value(QStringLiteral("source")).toString(),
+                 QStringLiteral("data:image/png;base64,aGVsbG8="));
+        QCOMPARE(images.at(0).toMap().value(QStringLiteral("alt")).toString(), QStringLiteral("Dock"));
+        QCOMPARE(images.at(1).toMap().value(QStringLiteral("source")).toString(),
+                 QStringLiteral("https://example.test/remote.png"));
+        QVERIFY(images.at(2).toMap().value(QStringLiteral("source")).toString().isEmpty());
+        const auto unsafeImages = OfflineArticleText::images(QStringLiteral(
+            "<img src=\"data:image/svg+xml;base64,PHN2Zy8+\" alt=\"SVG\">"
+            "<img src=\"data:image/png;base64,***\" alt=\"Invalid\">"));
+        QCOMPARE(unsafeImages.size(), 2);
+        QVERIFY(unsafeImages.at(0).toMap().value(QStringLiteral("source")).toString().isEmpty());
+        QVERIFY(unsafeImages.at(1).toMap().value(QStringLiteral("source")).toString().isEmpty());
+    }
+
+    void parsesArticleLinksAndResolvesStyledRelativeLinks()
+    {
+        const auto links = OfflineArticleText::links(
+            QStringLiteral("<a href=\"https://example.test/visit\">Visit</a>"
+                           "<a href=\"http://example.test/info\">More info</a>"
+                           "<a href=\"geo:56.93,24.16?z=14\">Map</a>"
+                           "<a href=\"geo:100,200\">Invalid map</a>"
+                           "<a href=\"javascript:alert(1)\">unsafe</a>"
+                           "<a href=\"intent://example.test\">privileged</a>"
+                           "<a href=\"https://user:pass@example.test/private\">credentials</a>"));
+        QCOMPARE(links.size(), 3);
+        QCOMPARE(links.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Visit"));
+        QCOMPARE(links.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/visit"));
+        QCOMPARE(links.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/info"));
+        QCOMPARE(links.at(2).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("geo:56.93,24.16?z=14"));
+        const auto styledLinks = OfflineArticleText::links(
+            QStringLiteral("<a href=\"/wiki/Other_Docks\">Other <b>Docks</b></a>"
+                           " and <a href=\"/wiki/Other_Docks\">again</a>"),
+            QStringLiteral("https://en.wikivoyage.org"));
+        QCOMPARE(styledLinks.size(), 2);
+        QCOMPARE(styledLinks.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Other Docks"));
+        QCOMPARE(styledLinks.at(0).toMap().value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://en.wikivoyage.org/wiki/Other_Docks"));
+    }
+
     void trimsPlainTextWithoutInterpretingMarkupLikeText()
     {
         QCOMPARE(OfflineArticleText::plainText(QStringLiteral("  A < 5 & note  ")),
