@@ -46,6 +46,20 @@ void MapViewTest::roundTripsCoordinateFormats()
         const QGeoCoordinate found(point.y(), point.x());
         QVERIFY2(found.distanceTo(QGeoCoordinate(bern.y(), bern.x())) < 25, qPrintable(formatted));
     }
+    // Android SwissGridApproximation values, displayed with grouped metres.
+    const QPointF zurich(8.5417, 47.3769);
+    const auto lv03 = QStringLiteral("683 304.03, 247 925.60");
+    const auto lv95 = QStringLiteral("2 683 304.03, 1 247 925.60");
+    QCOMPARE(CoordinateFormats::format(QStringLiteral("builtin:swiss_grid"), zurich), lv03);
+    QCOMPARE(CoordinateFormats::format(QStringLiteral("builtin:swiss_grid_plus"), zurich), lv95);
+    for (const auto &query : {QStringLiteral("LV03 ") + lv03, QStringLiteral("LV95 ") + lv95}) {
+        const auto point = CoordinateFormats::parseGrid(query);
+        QVERIFY2(point.has_value(), qPrintable(query));
+        const QGeoCoordinate found(point->y(), point->x());
+        QVERIFY2(found.distanceTo(QGeoCoordinate(zurich.y(), zurich.x())) < 25, qPrintable(query));
+    }
+    QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("LV03 ") + lv95));
+    QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("LV95 ") + lv03));
     search.setQuery(fourDecimalMinutes);
     QCOMPARE(search.rowCount(), 1);
     search.setQuery(QStringLiteral("46°xx′ N, 7°26.3178′ E"));
