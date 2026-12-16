@@ -53,6 +53,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp
+    src/map/routing/MapViewLinkedSpeed.cpp
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
     src/map/orientation/MapViewOrientation.cpp
