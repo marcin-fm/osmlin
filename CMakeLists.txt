@@ -974,6 +974,7 @@ if(BUILD_TESTING)
         tests/mapview/transport/PublicTransportTests.cpp
         tests/mapview/map/RasterMapTests.cpp
         tests/mapview/map/RasterTest.h
+        tests/mapview/routing/OnlineRoutingProviderTests.cpp
         tests/mapview/routing/RoutingOptionsTests.cpp
         tests/mapview/routing/RoutingProfileSelectionTests.cpp
         tests/mapview/routing/VoicePreferencesTests.cpp
