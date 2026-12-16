@@ -127,6 +127,11 @@ private slots:
     void speaksNamedRouteTurns();
     void speaksFollowingRightUTurnApproach();
     void selectsRecordedVoiceAndPlaysTurnWithTouch();
+    void throttlesHazardWarningsAfterClockRollback();
+    void filtersCameraAndRailCrossings();
+    void waitsForTunnelEntrance();
+    void handlesTerminalTunnelWarnings();
+    void shortensCrossingWarningRangeNearRoundabouts();
     void speaksRouteWarnings();
     void timesRecordedSpeedWarnings();
     void changesSpeedWarningThresholdDuringGuidance();
