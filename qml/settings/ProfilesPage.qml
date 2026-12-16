@@ -169,9 +169,7 @@ Kirigami.ScrollablePage {
         onTriggered: page.closeRequested()
     }
 
-    QQC.Popup {
-        id: startupSheet
-        objectName: "profileStartupSheet"
+    component ProfileMobileSheet: QQC.Popup {
         parent: QQC.Overlay.overlay
         y: parent.height - height
         width: parent.width
@@ -181,6 +179,11 @@ Kirigami.ScrollablePage {
         padding: 0
         closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
         background: Rectangle { color: Kirigami.Theme.backgroundColor }
+    }
+
+    ProfileMobileSheet {
+        id: startupSheet
+        objectName: "profileStartupSheet"
         contentItem: QQC.ScrollView {
             clip: true
             contentWidth: availableWidth
@@ -230,19 +233,10 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Popup {
+    ProfileMobileSheet {
         id: orientationSheet
         objectName: "profileOrientationSheet"
-        parent: QQC.Overlay.overlay
-        y: parent.height - height
-        width: parent.width
-        height: Math.min(implicitHeight, parent.height)
-        modal: true
-        focus: true
-        padding: 0
-        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
         readonly property color selectionColor: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
-        background: Rectangle { color: Kirigami.Theme.backgroundColor }
         contentItem: QQC.ScrollView {
             clip: true
             contentWidth: availableWidth
@@ -320,25 +314,16 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Popup {
+    ProfileMobileSheet {
         id: distanceSheet
         objectName: "profileDistanceSheet"
-        parent: QQC.Overlay.overlay
         x: 0
-        y: parent.height - height
-        width: parent.width
-        height: Math.min(implicitHeight, parent.height)
-        modal: true
-        focus: true
-        padding: 0
-        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
         property int selectedUnit: page.profiles.distanceUnit
         readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
         readonly property color actionColor: darkSurface ? "#e09a38" : "#965900"
         readonly property color applyTextColor: darkSurface ? "#181818" : "#ffffff"
         readonly property color secondaryButtonColor: darkSurface ? "#303435" : "#e5e5e5"
         readonly property color selectionColor: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
-        background: Rectangle { color: Kirigami.Theme.backgroundColor }
         property CompactUnitRow unitRow: distanceMobile
         readonly property var options: unitRow.options
         onAboutToShow: selectedUnit = unitRow.currentUnit
