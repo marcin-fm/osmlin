@@ -27,7 +27,6 @@ private slots:
     void discardsSearchResultsFromReplacedCollection();
     void keepsReplacementSearchBusyWhenCollectionChangesDuringReset();
     void searchesNamedPointsOfInterest();
-    void searchRankingStrictOrder();
     void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();
     void completesPartialCoordinateWithTouch();

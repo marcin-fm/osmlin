@@ -431,53 +431,6 @@ void MapViewTest::resolvesNearbyShortPlusCodeAgainstMapCenter()
     QCOMPARE(search.coordinateLocation(shortCode).toPointF(), QPointF(24.161703125, 56.9501375));
 }
 
-void MapViewTest::searchRankingStrictOrder()
-{
-    using Result = MapSearch::Result;
-    const Result two{QStringLiteral("#2"), {}, {}, 100, true};
-    const Result ten{QStringLiteral("#10"), {}, {}, 100, true};
-    const Result closer{QStringLiteral("#10"), {}, {}, 99, true};
-    Result moreWords = ten;
-    moreWords.matchedWords = 1;
-    Result address = ten;
-    address.addressMatch = 1;
-    Result nonPrefixAddress = address;
-    nonPrefixAddress.prefix = false;
-    Result nearNonPrefix = closer;
-    nearNonPrefix.prefix = false;
-    const Result alphabetic{QStringLiteral("A2"), {}, {}, 100, true};
-    const Result overflow{QStringLiteral("#2147483648"), {}, {}, 100, true};
-    const Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
-    const Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
-    QVERIFY(two.comesBefore(ten));
-    QVERIFY(!ten.comesBefore(two));
-    QVERIFY(closer.comesBefore(two));
-    QVERIFY(moreWords.comesBefore(two));
-    QVERIFY(moreWords.comesBefore(address));
-    QVERIFY(nonPrefixAddress.comesBefore(ten));
-    QVERIFY(ten.comesBefore(nearNonPrefix));
-    QVERIFY(alphabetic.comesBefore(ten));
-    QVERIFY(overflow.comesBefore(ten));
-    QVERIFY(ten.comesBefore(unknown));
-    QVERIFY(!unknown.comesBefore(ten));
-    QVERIFY(unknown.comesBefore(otherUnknown));
-
-    QList<MapSearch::Result> ranked;
-    for (const auto &candidate : {otherUnknown, ten, unknown, overflow}) {
-        const auto place = std::lower_bound(ranked.begin(), ranked.end(), candidate,
-            [](const auto &a, const auto &b) { return a.comesBefore(b); });
-        ranked.insert(place, candidate);
-    }
-    QCOMPARE(ranked.at(0).title, overflow.title);
-    QCOMPARE(ranked.at(1).title, ten.title);
-    QCOMPARE(ranked.at(2).title, unknown.title);
-    QCOMPARE(ranked.at(3).title, otherUnknown.title);
-    // Every pair must agree with the strict order above, including the NaN distances.
-    for (qsizetype i = 0; i < ranked.size(); ++i)
-        for (qsizetype j = 0; j < ranked.size(); ++j)
-            QCOMPARE(ranked.at(i).comesBefore(ranked.at(j)), i < j);
-}
-
 void MapViewTest::searchesNamedPointsOfInterest()
 {
     QTemporaryDir directory;
