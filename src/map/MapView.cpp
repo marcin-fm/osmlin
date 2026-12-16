@@ -1990,19 +1990,14 @@ void MapView::setRouteLayers(const RouteLayers &layers)
 
 bool MapView::setRouteLayerEnabled(const QString &id, bool enabled)
 {
-    if (enabled) {
-        const auto choices = routeLayerChoices();
-        const auto supported = std::any_of(choices.cbegin(), choices.cend(), [&id](const QVariant &entry) {
-            const auto choice = entry.toMap();
-            return choice.value(QStringLiteral("id")).toString() == id
-                && choice.value(QStringLiteral("supported")).toBool();
-        });
-        if (!supported)
-            return false;
-    }
     auto layers = m_routeLayers;
-    if (!layers.setEnabled(id, enabled))
+    if (enabled) {
+        const auto style = resolvedStyle();
+        if (!style || !layers.setEnabled(id, true, style.get()))
+            return false;
+    } else if (!layers.setEnabled(id, false)) {
         return false;
+    }
     setRouteLayers(layers);
     emit routeLayerSettingsApplied();
     return true;

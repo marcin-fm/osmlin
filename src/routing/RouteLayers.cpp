@@ -102,6 +102,12 @@ QString effectiveOption(const Layer &layer, const QString &id, const QString &pr
     }
     return {};
 }
+
+bool supportsLayer(const QString &id, const QString &option, const OsmAnd::IMapStyle &style)
+{
+    return supportsLayer(style, id)
+        && (id != QLatin1String("hikingRoutesOSMC") || !option.isEmpty());
+}
 }
 
 QVariantList RouteLayers::choices(const OsmAnd::IMapStyle &style)
@@ -110,8 +116,7 @@ QVariantList RouteLayers::choices(const OsmAnd::IMapStyle &style)
     for (const auto &layer : layers()) {
         const auto id = QString::fromLatin1(layer.id);
         const auto option = effectiveOption(layer, id, {}, style);
-        const bool supported = supportsLayer(style, id)
-            && (id != QLatin1String("hikingRoutesOSMC") || !option.isEmpty());
+        const bool supported = supportsLayer(id, option, style);
         QVariantMap choice{
             {QStringLiteral("id"), id},
             {QStringLiteral("name"), translate(layer.label)},
@@ -189,11 +194,14 @@ bool RouteLayers::setClassEnabled(const QString &id, bool enabled)
     return true;
 }
 
-bool RouteLayers::setEnabled(const QString &id, bool enabled)
+bool RouteLayers::setEnabled(const QString &id, bool enabled, const OsmAnd::IMapStyle *style)
 {
     for (const auto &layer : layers()) {
         if (id != QLatin1String(layer.id))
             continue;
+        if (enabled && style
+            && !supportsLayer(id, effectiveOption(layer, id, {}, *style), *style))
+            return false;
         if (!enabled)
             m_enabled.removeAll(id);
         else if (!m_enabled.contains(id)) {
