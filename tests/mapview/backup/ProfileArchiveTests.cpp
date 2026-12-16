@@ -330,6 +330,29 @@ void MapViewTest::preservesConflictingProfileCopiesAfterReopen()
     }
 }
 
+void MapViewTest::restoresRetainedUnitsWithoutOverridingLocalChoices()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("profiles/default"), QStringLiteral("car"));
+    settings.setValue(QStringLiteral("units/car/distance"), UnitFormatter::KilometersMeters);
+    settings.setValue(QStringLiteral("units/car/angle"), UnitFormatter::SignedDegrees);
+    settings.setValue(QStringLiteral("profiles/androidPreferences/car"),
+                      R"({"default_metric_system":"MILES_AND_FEET","default_speed_system":"METERS_PER_SECOND","altitude_metrics":"FEET","angular_measurement":"DEGREES360"})");
+
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.active(), QStringLiteral("car"));
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QCOMPARE(profiles.speedUnit(), UnitFormatter::MetersPerSecond);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+    QCOMPARE(profiles.angleUnit(), UnitFormatter::SignedDegrees);
+    QCOMPARE(settings.value(QStringLiteral("units/car/distance")).toInt(),
+             int(UnitFormatter::KilometersMeters));
+    QCOMPARE(settings.value(QStringLiteral("units/car/angle")).toInt(),
+             int(UnitFormatter::SignedDegrees));
+}
+
 void MapViewTest::rejectsInvalidProfileArchives()
 {
     using namespace MapDownloadFixtures;

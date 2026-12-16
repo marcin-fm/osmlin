@@ -433,6 +433,7 @@ private slots:
     void quickMapActions();
     void importsAndroidProfiles();
     void preservesConflictingProfileCopiesAfterReopen();
+    void restoresRetainedUnitsWithoutOverridingLocalChoices();
     void rejectsInvalidProfileArchives();
     void suggestsActiveProfileExportFilename();
     void opensProfileImportWithTouch();
