@@ -9,7 +9,6 @@
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
-#include "search/MapSearch.h"
 #include "map/MapSession.h"
 
 #include <QQmlApplicationEngine>
@@ -26,12 +25,6 @@ using namespace MapViewTestSupport;
 
 void MapViewTest::persistsQuickActions()
 {
-    MapSearch search;
-    QSignalSpy addressReady(&search, &MapSearch::quickActionAddressReady);
-    search.lookupQuickActionAddress(QPointF(181, 91), 47);
-    QTRY_COMPARE(addressReady.size(), 1);
-    QCOMPARE(addressReady.first().at(0).toInt(), 47);
-    QVERIFY(addressReady.first().at(1).toString().isEmpty());
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);

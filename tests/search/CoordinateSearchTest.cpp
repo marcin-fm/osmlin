@@ -3,6 +3,8 @@
 #include "desktop/GeoLink.h"
 
 #include <QLineF>
+#include <QSignalSpy>
+#include <QPointF>
 #include <QUrl>
 #include <QTest>
 
@@ -25,6 +27,8 @@ private slots:
     void resolvesNearbyShortPlusCodeAgainstMapCenter();
     void parsesNavigationLinks();
     void searchRankingStrictOrder();
+    void completesEmptyQuickActionAddressWithoutCollection_data();
+    void completesEmptyQuickActionAddressWithoutCollection();
 };
 
 void CoordinateSearchTest::searchesCoordinates_data()
@@ -311,6 +315,24 @@ void CoordinateSearchTest::acceptsExcessPlusCodePrecision()
         search.setQuery(code);
         QCOMPARE(search.rowCount(), 0);
     }
+}
+
+void CoordinateSearchTest::completesEmptyQuickActionAddressWithoutCollection_data()
+{
+    QTest::addColumn<QPointF>("point");
+    QTest::newRow("valid-point") << QPointF(-1.089, 50.8123);
+    QTest::newRow("out-of-range") << QPointF(181, 91);
+}
+
+void CoordinateSearchTest::completesEmptyQuickActionAddressWithoutCollection()
+{
+    QFETCH(QPointF, point);
+    MapSearch search;
+    QSignalSpy addressReady(&search, &MapSearch::quickActionAddressReady);
+    search.lookupQuickActionAddress(point, 47);
+    QTRY_COMPARE(addressReady.size(), 1);
+    QCOMPARE(addressReady.first().at(0).toInt(), 47);
+    QVERIFY(addressReady.first().at(1).toString().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(CoordinateSearchTest)
