@@ -4,6 +4,7 @@
 #include <QGeoPositionInfo>
 #include <QtTest>
 #include <cmath>
+#include <QTimeZone>
 
 class RouteProgressContractTest : public QObject
 {
@@ -15,6 +16,8 @@ private slots:
     void measuresDistanceToFollowingTurn();
     void measuresGeometryAtStartAndAgainstDeviationLimit();
     void advancesGeometryAlongRouteAndArrives();
+    void estimatesTunnelTurnGeometry();
+    void estimatesTunnelBoundaryGeometry();
 };
 
 static RouteProvider::Route geometryRoute()
@@ -33,6 +36,14 @@ static QGeoPositionInfo geometryFix(double lon, double lat, double bearing)
     QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
     result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
     result.setAttribute(QGeoPositionInfo::Direction, bearing);
+    return result;
+}
+
+static QGeoPositionInfo tunnelFix()
+{
+    QGeoPositionInfo result({0.0009, 0, 25}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC));
+    result.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+    result.setAttribute(QGeoPositionInfo::Direction, 0);
     return result;
 }
 
@@ -246,6 +257,48 @@ void RouteProgressContractTest::advancesGeometryAlongRouteAndArrives()
     const auto exactDestination = progress.advance(geometryFix(0.003, 0.003, 0), route, 12);
     QVERIFY(exactDestination.arrived);
     QCOMPARE(exactDestination.spokenDistance, 0.0);
+}
+
+void RouteProgressContractTest::estimatesTunnelTurnGeometry()
+{
+    // Android extrapolates the final tunnel segment, not the next road, and
+    // stops once extrapolation reaches 100 metres.
+    RouteProvider::Route turnRoute;
+    turnRoute.points = {{0, 0}, {0, 0.001}, {0.003, 0.001}};
+    turnRoute.alarms = {{RouteProvider::AlarmType::Tunnel, 0, 1}};
+    RouteProgress turnProgress;
+    turnProgress.reset(turnRoute);
+    const auto fix = tunnelFix();
+    const auto turnUpdate = turnProgress.advance(fix, turnRoute, 10);
+    const auto exitEstimate = turnProgress.estimateInTunnel(fix, turnUpdate, turnRoute, 4000);
+    QVERIFY(exitEstimate.isValid());
+    QVERIFY(exitEstimate.coordinate().latitude() > 0.001);
+    QVERIFY(std::abs(exitEstimate.coordinate().longitude()) < 0.00001);
+    QVERIFY(!turnProgress.estimateInTunnel(fix, turnUpdate, turnRoute, 12'000).isValid());
+}
+
+void RouteProgressContractTest::estimatesTunnelBoundaryGeometry()
+{
+    RouteProvider::Route boundaryRoute;
+    boundaryRoute.points = {{0, 0}, {0, 0.002}};
+    boundaryRoute.alarms = {{RouteProvider::AlarmType::Tunnel, 0, 1}};
+    RouteProgress boundaryProgress;
+    boundaryProgress.reset(boundaryRoute);
+    RouteProgress::Update boundaryUpdate;
+    boundaryUpdate.matchedEdge = 0;
+    boundaryUpdate.remaining = 100;
+    const auto fix = tunnelFix();
+    const auto atExit = boundaryProgress.estimateInTunnel(fix, boundaryUpdate, boundaryRoute, 10'000);
+    QVERIFY(atExit.isValid());
+    QVERIFY(atExit.coordinate().distanceTo(QGeoCoordinate(0.002, 0)) < 0.01);
+    const auto beforeCutoff = boundaryProgress.estimateInTunnel(fix, boundaryUpdate, boundaryRoute, 19'999);
+    QVERIFY(beforeCutoff.isValid());
+    QVERIFY(!boundaryProgress.estimateInTunnel(fix, boundaryUpdate, boundaryRoute, 20'000).isValid());
+    QVERIFY(!boundaryProgress.estimateInTunnel(fix, boundaryUpdate, boundaryRoute, 20'001).isValid());
+    boundaryRoute.points.append(boundaryRoute.points.last());
+    boundaryRoute.alarms = {{RouteProvider::AlarmType::Tunnel, 0, 2}};
+    boundaryProgress.reset(boundaryRoute);
+    QVERIFY(!boundaryProgress.estimateInTunnel(fix, boundaryUpdate, boundaryRoute, 11'000).isValid());
 }
 QTEST_GUILESS_MAIN(RouteProgressContractTest)
 #include "RouteProgressContractTest.moc"
