@@ -498,11 +498,13 @@ void MapViewTest::persistsApplicationProfiles()
         QCOMPARE(profiles.active(), QStringLiteral("default"));
         profiles.setActive(QStringLiteral("truck"));
         QCOMPARE(profiles.active(), QStringLiteral("default"));
-        QVERIFY(!profiles.setAvailable(QStringLiteral("missing"), true));
-        QVERIFY(!profiles.setAvailable(QStringLiteral("default"), false));
         QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
         profiles.setStartup(QStringLiteral("bicycle"));
         profiles.setActive(QStringLiteral("truck"));
+        QVERIFY(!profiles.setAvailable(QStringLiteral("missing"), true));
+        QVERIFY(!profiles.setAvailable(QStringLiteral("default"), false));
+        QCOMPARE(profiles.active(), QStringLiteral("truck"));
+        QCOMPARE(profiles.startup(), QStringLiteral("bicycle"));
     }
     {
         ApplicationProfiles profiles(settings);
@@ -512,6 +514,7 @@ void MapViewTest::persistsApplicationProfiles()
         QCOMPARE(settings.value(QStringLiteral("profiles/lastUsed")).toString(), QStringLiteral("truck"));
         QVERIFY(profiles.setAvailable(QStringLiteral("truck"), false));
         QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+        QCOMPARE(profiles.startup(), QStringLiteral("bicycle"));
         QCOMPARE(settings.value(QStringLiteral("profiles/available")).toStringList(), available);
         QCOMPARE(settings.value(QStringLiteral("profiles/lastUsed")).toString(), QStringLiteral("default"));
         QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
@@ -523,8 +526,11 @@ void MapViewTest::persistsApplicationProfiles()
         QCOMPARE(profiles.active(), QStringLiteral("truck"));
         QVERIFY(profiles.setAvailable(QStringLiteral("truck"), false));
         QCOMPARE(profiles.active(), QStringLiteral("default"));
+        QCOMPARE(profiles.startup(), QStringLiteral("bicycle"));
         profiles.setActive(QStringLiteral("bicycle"));
+        QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
         QVERIFY(profiles.setAvailable(QStringLiteral("bicycle"), false));
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
         QCOMPARE(profiles.startup(), QStringLiteral("default"));
     }
     ApplicationProfiles profiles(settings);
