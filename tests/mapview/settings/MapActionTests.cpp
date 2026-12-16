@@ -134,16 +134,13 @@ public:
 
     bool touchTargetReady(QQuickItem *target) const
     {
-        if (!target || !target->isVisible() || !target->isEnabled()
-            || target->width() <= 0 || target->height() <= 0 || target->window() != window)
+        if (target && target->window() != window)
             return false;
-        const auto center = sceneCenter(target);
+        QPointF center;
+        if (!CheckedTouch::centerVisibleThroughClips(target, center))
+            return false;
         if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
             return false;
-        for (auto *parent = target->parentItem(); parent; parent = parent->parentItem()) {
-            if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
-                return false;
-        }
         return true;
     }
 

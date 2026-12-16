@@ -364,14 +364,9 @@ void MapViewTest::switchesMapModeWithTouch()
         QPointer<QQuickItem> control;
         const auto ready = [&] {
             control = sceneItem(window->contentItem(), attribute);
-            if (!control || !control->isVisible() || !control->isEnabled()
-                || control->width() <= 0 || control->height() <= 0)
+            QPointF center;
+            if (!CheckedTouch::centerVisibleThroughClips(control, center))
                 return false;
-            const auto center = sceneCenter(control);
-            for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
-                if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
-                    return false;
-            }
             return window->contentItem()->contains(center);
         };
         QTRY_VERIFY(ready());

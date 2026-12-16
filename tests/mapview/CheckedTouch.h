@@ -8,6 +8,20 @@
 
 namespace CheckedTouch {
 
+inline bool centerVisibleThroughClips(QQuickItem *control, QPointF &center)
+{
+    if (!control || !control->isVisible() || !control->isEnabled() ||
+        control->width() <= 0 || control->height() <= 0)
+        return false;
+
+    center = MapViewTestSupport::sceneCenter(control);
+    for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
+        if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
+            return false;
+    }
+    return true;
+}
+
 inline bool tapControl(QQuickWindow *window, QPointingDevice *touch, QQuickItem *control)
 {
     if (!control || !control->isVisible()) {

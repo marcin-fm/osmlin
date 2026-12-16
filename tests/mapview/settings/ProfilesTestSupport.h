@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "settings/ApplicationProfiles.h"
@@ -49,18 +50,9 @@ inline bool profilePopupVisible(QQuickItem *combo)
 
 inline bool controlInViewport(QQuickWindow *window, QQuickItem *control)
 {
-    if (!control || !control->isVisible() || !control->isEnabled() ||
-        control->width() <= 0 || control->height() <= 0)
-        return false;
-
-    const auto center = sceneCenter(control);
-    if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
-        return false;
-    for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
-        if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
-            return false;
-    }
-    return true;
+    QPointF center;
+    return CheckedTouch::centerVisibleThroughClips(control, center) &&
+           QRectF(QPointF(), QSizeF(window->size())).contains(center);
 }
 
 inline bool choiceReady(QQuickWindow *window, QObject *sheet, const QString &name, QQuickItem *&choice)
