@@ -54,13 +54,26 @@ void MapViewTest::persistsQuickActions()
     QVERIFY(profiles.addQuickAction(QStringLiteral("orientation")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("tilt")));
     QVERIFY(!profiles.addQuickAction(QStringLiteral("tilt")));
+    QSignalSpy quickActionsChanged(&profiles, &ApplicationProfiles::quickActionsChanged);
+    QVERIFY(quickActionsChanged.isValid());
     QVERIFY(profiles.moveQuickAction(QStringLiteral("tilt"), -1));
+    QCOMPARE(quickActionsChanged.size(), 1);
+    quickActionsChanged.clear();
+    const auto actionsBeforeRejectedMoves = profiles.quickActions();
+    const auto storedActionsBeforeRejectedMoves =
+        settings.value(QStringLiteral("quickActions/default/list")).toStringList();
+    QCOMPARE(storedActionsBeforeRejectedMoves, actionsBeforeRejectedMoves);
+    QVERIFY(!profiles.moveQuickAction(QStringLiteral("zoomIn"), 2));
+    QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), 3));
     QVERIFY(!profiles.moveQuickAction(QStringLiteral("zoomIn"), -1));
     QVERIFY(!profiles.moveQuickAction(QStringLiteral("orientation"), 1));
     QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("missing"), 0));
     QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), -1));
-    QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), 3));
     QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), 5));
+    QCOMPARE(quickActionsChanged.size(), 0);
+    QCOMPARE(profiles.quickActions(), actionsBeforeRejectedMoves);
+    QCOMPARE(settings.value(QStringLiteral("quickActions/default/list")).toStringList(),
+             storedActionsBeforeRejectedMoves);
     profiles.setQuickActionsEnabled(true);
     profiles.setActive(QStringLiteral("bicycle"));
     QCOMPARE(profiles.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
