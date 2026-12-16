@@ -597,6 +597,14 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-plugin-feed-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME plugin-feed-mapping COMMAND osmlin-plugin-feed-test)
     set_tests_properties(plugin-feed-mapping PROPERTIES LABELS "unit;feature:plugins;qt-test")
+    add_executable(osmlin-unit-formatter-test
+        tests/settings/UnitFormatterTest.cpp
+        src/settings/UnitFormatter.cpp src/settings/UnitFormatter.h)
+    target_include_directories(osmlin-unit-formatter-test PRIVATE src)
+    target_link_libraries(osmlin-unit-formatter-test PRIVATE
+        Qt6::Core Qt6::Qml Qt6::Test)
+    add_test(NAME unit-formatter COMMAND osmlin-unit-formatter-test)
+    set_tests_properties(unit-formatter PROPERTIES LABELS "unit;feature:settings;qt-test")
     add_executable(osmlin-launch-file-test tests/desktop/LaunchFileTest.cpp src/desktop/LaunchFile.h)
     target_include_directories(osmlin-launch-file-test PRIVATE src)
     target_link_libraries(osmlin-launch-file-test PRIVATE Qt6::Core Qt6::Test)
