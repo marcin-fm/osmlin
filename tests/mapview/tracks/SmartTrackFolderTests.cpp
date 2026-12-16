@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "backup/PlaceBackup.h"
 #include "tracks/TrackList.h"
@@ -354,18 +355,14 @@ void MapViewTest::opensNearestCityGroupWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+    const auto tap = [window, touch, &item](const char *name) -> bool {
+        return CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("smartTrackFolder-Outdoors"));
-    tap("smartTrackFolder-Outdoors");
+    QVERIFY(tap("smartTrackFolder-Outdoors"));
     QTRY_VERIFY(item("organizedTrackGroup-Monaco"));
     saveScreenshot(window, QStringLiteral("phone-smart-track-nearest-city.png"));
-    tap("organizedTrackGroup-Monaco");
+    QVERIFY(tap("organizedTrackGroup-Monaco"));
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     QTRY_VERIFY(item("trackEntry"));
     QCOMPARE(item("trackEntry")->property("fileName").toString(), QStringLiteral("Harbor.gpx"));
@@ -393,9 +390,7 @@ void MapViewTest::positionsCompactSmartFolderSortSheet()
     };
     QTRY_VERIFY(item("smartTrackFolder-Outdoors") && item("smartTrackFolder-Outdoors")->isVisible());
     auto *touch = QTest::createTouchDevice();
-    const auto position = sceneCenter(item("smartTrackFolder-Outdoors"));
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("smartTrackFolder-Outdoors")));
     auto *page = item("tracksPage");
     QVERIFY(page);
     QTRY_COMPARE(page->property("smartFolder").toString(), QStringLiteral("Outdoors"));
@@ -445,15 +440,11 @@ void MapViewTest::organizesSmartFolderWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+    const auto tap = [window, touch, &item](const char *name) -> bool {
+        return CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("smartTrackFolder-Outdoors"));
-    tap("smartTrackFolder-Outdoors");
+    QVERIFY(tap("smartTrackFolder-Outdoors"));
     auto *action = window->findChild<QObject *>(QStringLiteral("organizeTracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("organizeTrackFolderDialog"));
@@ -463,7 +454,7 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QVERIFY(item("trackOrganizationType")->setProperty("currentIndex", 5));
     QTRY_VERIFY(item("trackOrganizationStep")->isVisible());
     QVERIFY(item("trackOrganizationStep")->setProperty("text", QStringLiteral("0")));
-    tap("saveTrackOrganization");
+    QVERIFY(tap("saveTrackOrganization"));
     auto *error = item("trackOrganizationError");
     QTRY_VERIFY(error && error->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(error);
@@ -471,7 +462,7 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), folders->error());
     item("trackOrganizationType")->setProperty("currentIndex", 2);
-    tap("saveTrackOrganization");
+    QVERIFY(tap("saveTrackOrganization"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(folders->organization("Outdoors").value("type").toString(), QStringLiteral("YEAR_OF_CREATION"));
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
@@ -521,7 +512,7 @@ void MapViewTest::organizesSmartFolderWithTouch()
         viewport, QPointF(option->width() / 2, option->height() / 2))));
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-smart-track-sort.png"));
-    tap("trackSortOption11");
+    QVERIFY(tap("trackSortOption11"));
     QTRY_VERIFY(!sortDialog->property("visible").toBool());
     QTRY_COMPARE(item("trackFiles")->property("groups").toList().value(0).toMap()
                      .value("key").toString(), QStringLiteral("2024-01-01"));
@@ -539,21 +530,21 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QCOMPARE(accessibleGroup->text(QAccessible::Name),
              QStringLiteral("Group: %1").arg(item("organizedTrackGroup-2024-01-01")->property("text").toString()));
     QVERIFY(!accessibleGroup->state().checked);
-    tap("selectOrganizedTrackGroup-2024-01-01");
+    QVERIFY(tap("selectOrganizedTrackGroup-2024-01-01"));
     QTRY_VERIFY(accessibleGroup->state().checked);
-    tap("selectOrganizedTrackGroup-2024-01-01");
+    QVERIFY(tap("selectOrganizedTrackGroup-2024-01-01"));
     QTRY_VERIFY(!accessibleGroup->state().checked);
     auto *backAction = window->findChild<QObject *>(QStringLiteral("backFromTracksAction"));
     QVERIFY(backAction && QMetaObject::invokeMethod(backAction, "trigger"));
     QTRY_VERIFY(!groupCheck->isVisible());
     saveScreenshot(window, QStringLiteral("phone-smart-track-groups.png"));
-    tap("organizedTrackGroup-2024-01-01");
+    QVERIFY(tap("organizedTrackGroup-2024-01-01"));
     QTRY_VERIFY(item("tracksPage")->property("organizedGroup").isValid()
                 && !item("tracksPage")->property("organizedGroup").isNull());
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     QTRY_VERIFY(item("trackEntry"));
     QCOMPARE(item("trackEntry")->property("fileName").toString(), QStringLiteral("River.gpx"));
-    tap("showFilteredTracks");
+    QVERIFY(tap("showFilteredTracks"));
     auto *visibility = window->findChild<QObject *>(QStringLiteral("trackVisibilityDialog"));
     QVERIFY(visibility);
     QTRY_VERIFY(visibility->property("opened").toBool());
@@ -566,10 +557,10 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QVERIFY(!scopeTitle.isEmpty());
     QCOMPARE(accessibleFolderTab->text(QAccessible::Name), QStringLiteral("Folder: %1").arg(scopeTitle));
     QCOMPARE(item("visibilityTrackList")->property("count").toInt(), 1);
-    tap("applyTrackVisibility");
+    QVERIFY(tap("applyTrackVisibility"));
     QTRY_VERIFY(!visibility->property("visible").toBool());
     QCOMPARE(tracks.shownFiles(), QStringList{"River.gpx"});
-    tap("closeTrackResults");
+    QVERIFY(tap("closeTrackResults"));
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
 }
 
@@ -913,16 +904,12 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
-        auto *control = item(name);
-        QVERIFY2(control && control->isVisible(), name);
-        const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+    const auto tap = [window, touch, &item](const char *name) -> bool {
+        return CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("filterTracks") && item("filterTracks")->isVisible());
     waitForLayers(window);
-    tap("filterTracks");
+    QVERIFY(tap("filterTracks"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("trackFilterDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -933,9 +920,9 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QCOMPARE(accessibleFolder->role(), QAccessible::CheckBox);
     QCOMPARE(accessibleFolder->text(QAccessible::Name), QStringLiteral("Track folder: All folders"));
     QVERIFY(!accessibleFolder->state().checked);
-    tap("filterFolder-");
+    QVERIFY(tap("filterFolder-"));
     QTRY_VERIFY(accessibleFolder->state().checked);
-    tap("filterFolder-");
+    QVERIFY(tap("filterFolder-"));
     QTRY_VERIFY(!accessibleFolder->state().checked);
     for (const auto &[name, expected] : {
              std::pair{"filter-cities-", "Nearest city: Not specified"},
@@ -974,16 +961,16 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QCOMPARE(activity->role(), QAccessible::CheckBox);
     QCOMPARE(activity->text(QAccessible::Name), QStringLiteral("Activity: No activity"));
     QVERIFY(!activity->state().checked);
-    tap("filterActivity-");
+    QVERIFY(tap("filterActivity-"));
     QTRY_VERIFY(dialog->property("selectedActivities").toStringList().contains(""));
     QTRY_VERIFY(activity->state().checked);
-    tap("filterActivity-");
+    QVERIFY(tap("filterActivity-"));
     QTRY_VERIFY(!dialog->property("selectedActivities").toStringList().contains(""));
     QTRY_VERIFY(!activity->state().checked);
-    tap("filterTrackName");
+    QVERIFY(tap("filterTrackName"));
     QVERIFY(item("filterTrackName")->setProperty("text", QStringLiteral("river")));
     QVERIFY(item("filterTrackMinDistance")->setProperty("text", QStringLiteral("-1")));
-    tap("applyTrackFilters");
+    QVERIFY(tap("applyTrackFilters"));
     QTRY_VERIFY(!dialog->property("error").toString().isEmpty());
     auto *error = item("trackFilterError");
     QTRY_VERIFY(error && error->isVisible());
@@ -993,30 +980,30 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QCOMPARE(accessibleError->text(QAccessible::Name), dialog->property("error").toString());
     QVERIFY(item("filterTrackMinDistance")->setProperty("text", QString()));
     saveScreenshot(window, QStringLiteral("phone-track-filters.png"));
-    tap("applyTrackFilters");
+    QVERIFY(tap("applyTrackFilters"));
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
-    tap("filterTracks");
+    QVERIFY(tap("filterTracks"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QCOMPARE(item("filterTrackName")->property("text").toString(), QStringLiteral("river"));
-    tap("smartTrackFolderName");
+    QVERIFY(tap("smartTrackFolderName"));
     QVERIFY(item("smartTrackFolderName")->setProperty("text", QStringLiteral("River walks")));
-    tap("saveSmartTrackFolder");
+    QVERIFY(tap("saveSmartTrackFolder"));
     QTRY_COMPARE(tracks.smartFolders()->names(), QStringList{"River walks"});
     QTRY_VERIFY(!dialog->property("opened").toBool());
-    tap("closeTrackResults");
+    QVERIFY(tap("closeTrackResults"));
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 2);
     QTRY_VERIFY(item("smartTrackFolder-River walks") && item("smartTrackFolder-River walks")->isVisible());
-    tap("smartTrackFolder-River walks");
+    QVERIFY(tap("smartTrackFolder-River walks"));
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-smart-track-results.png"));
     QTest::qWait(300);
-    tap("filterTracks");
+    QVERIFY(tap("filterTracks"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QCOMPARE(item("filterTrackName")->property("text").toString(), QStringLiteral("river"));
     QVERIFY(item("filterTrackName")->setProperty("text", QStringLiteral("coast")));
-    tap("saveSmartTrackFolder");
+    QVERIFY(tap("saveSmartTrackFolder"));
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QCOMPARE(tracks.smartFolders()->criteria("River walks").value("name").toString(), QStringLiteral("coast"));
     {
@@ -1025,13 +1012,13 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     }
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     saveScreenshot(window, QStringLiteral("phone-smart-track-folder.png"));
-    tap("deleteSmartTrackFolder");
+    QVERIFY(tap("deleteSmartTrackFolder"));
     QTRY_VERIFY(item("confirmDeleteSmartTrackFolder") && item("confirmDeleteSmartTrackFolder")->isVisible());
     const auto store = directory.filePath(QStringLiteral("tracks/smart-folders.json"));
     const auto parkedStore = directory.filePath(QStringLiteral("tracks/smart-folders.json.parked"));
     QVERIFY(QFile::rename(store, parkedStore));
     QVERIFY(QDir().mkdir(store));
-    tap("confirmDeleteSmartTrackFolder");
+    QVERIFY(tap("confirmDeleteSmartTrackFolder"));
     auto *deleteError = item("deleteSmartTrackFolderError");
     QTRY_VERIFY(deleteError && deleteError->isVisible());
     auto *accessibleDeleteError = QAccessible::queryAccessibleInterface(deleteError);
@@ -1042,7 +1029,7 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QCOMPARE(tracks.rowCount(), 2);
     QVERIFY(QDir().rmdir(store));
     QVERIFY(QFile::rename(parkedStore, store));
-    tap("confirmDeleteSmartTrackFolder");
+    QVERIFY(tap("confirmDeleteSmartTrackFolder"));
     QTRY_VERIFY(tracks.smartFolders()->names().isEmpty());
     QCOMPARE(tracks.rowCount(), 2);
 }
