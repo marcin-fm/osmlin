@@ -1,0 +1,888 @@
+#include "MapViewTest.h"
+#include "routing/RouteAnnouncements.h"
+#include "routing/RoutePlanner.h"
+#include "routing/RouteProgress.h"
+#include "routing/RouteProvider.h"
+
+#include <QDateTime>
+#include <QGeoPositionInfo>
+#include <QtTest>
+
+#include <functional>
+#include <limits>
+
+void MapViewTest::timesSpokenManeuvers()
+{
+    using Prompt = RouteAnnouncements;
+    const auto car = QStringLiteral("car");
+    const auto bicycle = QStringLiteral("bicycle");
+    const auto pedestrian = QStringLiteral("pedestrian");
+    RouteAnnouncements voice;
+    QCOMPARE(voice.update(0, 1700, 12.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 1550, 12.5, car, false), Prompt::Continue);
+    QCOMPARE(voice.update(0, 1400, 12.5, car, false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 1350, 12.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 500, 25, car, false), Prompt::Approach);
+    QCOMPARE(voice.update(0, 170, 12.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 50, 2.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 15, 2.5, car, false), Prompt::Now);
+    QCOMPARE(voice.update(0, 8, 2.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(1, 1200, 12.5, car, true), Prompt::None);
+    QCOMPARE(voice.update(1, 210, 12.5, car, true), Prompt::Approach);
+
+    voice.reset();
+    QCOMPARE(voice.update(0, 300, 2.77, bicycle, false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 45, 2.77, bicycle, false), Prompt::Approach);
+    QCOMPARE(voice.update(0, 12, 2.77, bicycle, false), Prompt::Now);
+
+    voice.reset();
+    QCOMPARE(voice.update(0, 113, 1.11, pedestrian, false), Prompt::None);
+    QCOMPARE(voice.update(0, 15, 1.11, pedestrian, false), Prompt::None);
+    QCOMPARE(voice.update(0, 10, 1.11, pedestrian, false), Prompt::Now);
+
+    QVERIFY(Prompt::includesFollowingTurn(Prompt::Now, 187, 25, car));
+    QVERIFY(!Prompt::includesFollowingTurn(Prompt::Now, 188, 25, car));
+    QVERIFY(Prompt::includesFollowingTurn(Prompt::Approach, 374, 25, car));
+    QVERIFY(!Prompt::includesFollowingTurn(Prompt::Approach, 374, 12.5, car));
+    QVERIFY(!Prompt::includesFollowingTurn(Prompt::Prepare, 1, 25, car));
+    voice.reset();
+    QCOMPARE(voice.update(0, 100, 12.5, car, false, 1.5), Prompt::Now);
+    voice.reset();
+    QVERIFY(voice.update(0, 100, 12.5, car, false, 0.5) != Prompt::Now);
+    voice.reset();
+    QCOMPARE(voice.update(0, 10, 1.11, pedestrian, false, 0.5), Prompt::None);
+    QCOMPARE(voice.update(0, 6, 1.11, pedestrian, false, 0.5), Prompt::Now);
+    voice.reset();
+    QCOMPARE(voice.update(0, 10, 0.5, pedestrian, false, 0.5), Prompt::Now);
+
+    voice.reset();
+    QCOMPARE(voice.update(0, 60001, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 60000, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 55000, 200, QStringLiteral("aircraft"), false), Prompt::Continue);
+    QCOMPARE(voice.update(0, 22999, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
+    voice.reset();
+    QCOMPARE(voice.update(0, 50000, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 49000, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    voice.reset();
+    QCOMPARE(voice.update(0, 60100, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 60000, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 58099, 200, QStringLiteral("aircraft"), false), Prompt::Continue);
+    QCOMPARE(voice.update(0, 57000, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    voice.reset();
+    QCOMPARE(voice.update(0, 70000, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 67999, 200, QStringLiteral("aircraft"), false), Prompt::Continue);
+    QCOMPARE(voice.update(0, 60000, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
+}
+
+void MapViewTest::speaksFollowingRightUTurnApproach()
+{
+    RoutePlanner planner;
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+        {{0.003, 0.001}, QStringLiteral("Make a U-turn"), 0, 2, QStringLiteral("TRU")}
+    };
+    RouteProgress::Update progress{};
+    progress.spokenStep = 0;
+    progress.spokenDistance = 250;
+    progress.followingStep = 1;
+    progress.followingDistance = 50;
+    QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+    planner.setAvailableVoiceEngines({provider});
+    planner.setVoiceProvider(provider);
+    QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    planner.announce(progress, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto result = recorded.takeFirst();
+    QVERIFY(result.at(0).toString().contains(QStringLiteral("Then bear right.")));
+    const auto commands = result.at(1).toList();
+    QCOMPARE(commands.size(), 3);
+    QCOMPARE(commands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QCOMPARE(commands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(commands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("bear_right"));
+    QVERIFY(speech.isEmpty());
+
+    planner.setVoiceProvider(QStringLiteral("auto"));
+    planner.m_announcements.reset();
+    planner.announce(progress, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("Then bear right.")));
+}
+
+void MapViewTest::speaksNamedRouteTurns()
+{
+    // Forced repeat bypasses Android's long-prepare end window, even for cars.
+    const double defaultSpeed = RouteProvider::profileSpeed(QStringLiteral("car"));
+    const int longPrepare = int(defaultSpeed * 300);
+    QCOMPARE(RouteAnnouncements::repeat(longPrepare, defaultSpeed, QStringLiteral("car")),
+             RouteAnnouncements::Prepare);
+    QCOMPARE(RouteAnnouncements::repeat(longPrepare + 1, defaultSpeed, QStringLiteral("car")),
+             RouteAnnouncements::Continue);
+    QCOMPARE(RouteAnnouncements::repeat(std::numeric_limits<double>::quiet_NaN(), defaultSpeed,
+                                         QStringLiteral("car")), RouteAnnouncements::None);
+    {
+        RoutePlanner planner;
+        planner.m_route.steps = {
+            {{0.001, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+            {{0.002, 0}, QString(), 0, 2, QStringLiteral("TR")}
+        };
+        planner.m_route.steps[1].streetName = QStringLiteral("Main Street");
+        RouteProgress::Update progress{};
+        progress.spokenStep = 0;
+        progress.spokenDistance = 1;
+        progress.followingStep = 1;
+        progress.followingDistance = 10;
+        QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 1);
+        QSignalSpy speech(&planner, &RoutePlanner::speak);
+        planner.setSpeakStreetNames(true);
+        planner.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("Main Street")));
+        planner.m_announcements.reset();
+        planner.setSpeakStreetNames(false);
+        planner.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(!speech.takeFirst().first().toString().contains(QStringLiteral("Then in")));
+    }
+    {
+        RoutePlanner emptyInstruction;
+        emptyInstruction.m_route.steps = {{{0.001, 0}, QString(), 0, 1, QStringLiteral("TL")}};
+        auto &step = emptyInstruction.m_route.steps[0];
+        auto progress = RouteProgress::Update{};
+        progress.spokenStep = 0;
+        progress.spokenDistance = 1;
+        QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 1.0);
+        QSignalSpy speech(&emptyInstruction, &RoutePlanner::speak);
+        emptyInstruction.setSpeakStreetNames(true);
+        emptyInstruction.setSpeakExitNumbers(false);
+        step.streetName = QStringLiteral("Main Street");
+        emptyInstruction.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("Main Street")));
+        emptyInstruction.m_announcements.reset();
+        emptyInstruction.setSpeakStreetNames(false);
+        emptyInstruction.announce(progress, fix);
+        QVERIFY(speech.isEmpty());
+        emptyInstruction.m_announcements.reset();
+        emptyInstruction.setSpeakExitNumbers(true);
+        step.exitRef = QStringLiteral("24A");
+        emptyInstruction.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24 A")));
+        emptyInstruction.m_announcements.reset();
+        emptyInstruction.setSpeakExitNumbers(false);
+        emptyInstruction.announce(progress, fix);
+        QVERIFY(speech.isEmpty());
+    }
+    {
+        RoutePlanner repeatPlanner;
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        repeatPlanner.setAvailableVoiceEngines({provider});
+        repeatPlanner.setVoiceProvider(provider);
+        repeatPlanner.m_guiding = true;
+        repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        repeatPlanner.m_turnAroundAnnounced = true;
+        QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
+        QSignalSpy speech(&repeatPlanner, &RoutePlanner::speak);
+        QVERIFY(recorded.isValid());
+        QVERIFY(speech.isValid());
+        repeatPlanner.repeatDirection();
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(recorded.first().at(0).toString(), QStringLiteral("Make a U-turn when possible."));
+        QCOMPARE(recorded.first().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("make_ut_wp"));
+        QCOMPARE(recorded.last(), recorded.first());
+        repeatPlanner.m_latestProgress.offRoute = true;
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(speech.size(), 0);
+        repeatPlanner.m_latestProgress.offRoute = false;
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 3);
+        repeatPlanner.setVoiceMuted(true);
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 3);
+        repeatPlanner.setVoiceMuted(false);
+        repeatPlanner.setVoiceProvider(QStringLiteral("disabled"));
+        QVERIFY(!repeatPlanner.voiceMuted());
+        QCOMPARE(repeatPlanner.voiceProvider(), QStringLiteral("disabled"));
+        QVERIFY(repeatPlanner.m_guiding);
+        QVERIFY(repeatPlanner.m_latestFix.isValid());
+        QVERIFY(repeatPlanner.m_turnAroundAnnounced);
+        QCOMPARE(speech.size(), 0);
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 3);
+        QCOMPARE(speech.size(), 0);
+    }
+    {
+        RoutePlanner repeatPlanner;
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        repeatPlanner.setAvailableVoiceEngines({provider});
+        repeatPlanner.setVoiceProvider(provider);
+        repeatPlanner.m_guiding = true;
+        repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        repeatPlanner.m_latestFix.setAttribute(QGeoPositionInfo::GroundSpeed, 35.0);
+        repeatPlanner.m_route.steps = {
+            {QPointF(0.004, 0), QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")}
+        };
+        repeatPlanner.m_latestProgress.spokenStep = 0;
+        repeatPlanner.m_latestProgress.spokenDistance = 400;
+
+        QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
+        QSignalSpy speech(&repeatPlanner, &RoutePlanner::speak);
+        repeatPlanner.m_latestProgress.offRoute = true;
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 0);
+        QCOMPARE(speech.size(), 0);
+        repeatPlanner.m_latestProgress.offRoute = false;
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 1);
+        const auto firstRepeat = recorded.first();
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(recorded.last(), firstRepeat);
+        QVERIFY(speech.isEmpty());
+        recorded.removeLast();
+        auto command = recorded.takeFirst().at(1).toList().first().toMap();
+        QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("prepare_turn"));
+
+        repeatPlanner.announce(repeatPlanner.m_latestProgress, repeatPlanner.m_latestFix);
+        QCOMPARE(recorded.size(), 1);
+        command = recorded.first().at(1).toList().first().toMap();
+        QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    }
+    // VoiceRouter.updateStatus announces a close straight intermediate after
+    // the current turn; a sufficiently distant intermediate must wait.
+    for (const double followingMetres : {50.0, 200.0, 230.0, 435.0}) {
+        RoutePlanner targetPlanner;
+        const bool near = followingMetres <= 224.4;
+        const double stopX = 0.00009 + followingMetres / 111319.49;
+        targetPlanner.m_route.points = {{0, 0}, {0.00009, 0}, {stopX, 0}, {stopX + 0.002, 0}};
+        targetPlanner.m_route.steps = {
+            {targetPlanner.m_route.points.at(1), QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+            {targetPlanner.m_route.points.at(3), QStringLiteral("Turn right"), 0, 3, QStringLiteral("TR")}
+        };
+        targetPlanner.m_route.steps[0].streetName = QStringLiteral("Straße");
+        targetPlanner.m_route.stopIndices = {2};
+        targetPlanner.m_progress.reset(targetPlanner.m_route, {targetPlanner.m_route.points.at(2)});
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        targetPlanner.setAvailableVoiceEngines({provider});
+        targetPlanner.setVoiceProvider(provider);
+        QGeoPositionInfo targetFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        targetFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        const auto targetProgress = targetPlanner.m_progress.advance(targetFix, targetPlanner.m_route, 12);
+        QVERIFY(targetPlanner.m_progress.guidanceDirections().has_value());
+        const auto &guidance = *targetPlanner.m_progress.guidanceDirections();
+        QCOMPARE(targetProgress.guidanceStep, 0);
+        QCOMPARE(targetProgress.guidanceFollowingStep, guidance.stopDirections.first());
+        QCOMPARE(guidance.directions.at(targetProgress.guidanceStep).turn, QStringLiteral("TL"));
+        QCOMPARE(guidance.directions.at(targetProgress.guidanceFollowingStep).turn, QStringLiteral("C"));
+        QVERIFY(targetProgress.guidanceDistance > 0 && targetProgress.guidanceDistance < 12);
+        QVERIFY(qAbs(targetProgress.guidanceFollowingDistance - followingMetres) < 1);
+        QSignalSpy recorded(&targetPlanner, &RoutePlanner::speakCommands);
+        QSignalSpy speech(&targetPlanner, &RoutePlanner::speak);
+        std::function<QString(const QString &)> capturedRenderer;
+        connect(&targetPlanner, &RoutePlanner::speakCommands, &targetPlanner,
+                [&] { capturedRenderer = targetPlanner.maneuverRenderer(); });
+        targetPlanner.announce(targetProgress, targetFix);
+        QVERIFY(capturedRenderer);
+        const auto originalMessage = capturedRenderer(QStringLiteral("en_US"));
+        QVERIFY(!originalMessage.isEmpty());
+        const auto germanMessage = capturedRenderer(QStringLiteral("de_DE"));
+        QVERIFY(originalMessage.contains(QStringLiteral("Strasse")));
+        QVERIFY(germanMessage.contains(QStringLiteral("Straße")));
+        targetPlanner.m_route.steps.clear();
+        QCOMPARE(capturedRenderer(QStringLiteral("en_US")), originalMessage);
+        QCOMPARE(capturedRenderer(QStringLiteral("de_DE")), germanMessage);
+        QVERIFY(!targetPlanner.maneuverRenderer());
+        QVariantList commands;
+        for (const auto &event : recorded)
+            commands.append(event.at(1).toList());
+        QStringList names;
+        for (const auto &command : commands)
+            names.append(command.toMap().value(QStringLiteral("name")).toString());
+        if (near) {
+            QCOMPARE(names, (QStringList{QStringLiteral("turn"), QStringLiteral("then"),
+                                         QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+            const auto args = commands.at(2).toMap().value(QStringLiteral("args")).toList();
+            QVERIFY(!args.isEmpty());
+            QVERIFY(qAbs(args.first().toDouble() - targetProgress.guidanceFollowingDistance) < 0.01);
+        } else {
+            QCOMPARE(names, QStringList{QStringLiteral("turn")});
+        }
+        QVERIFY(speech.isEmpty());
+    }
+    {
+        RoutePlanner associatedPlanner;
+        // A 222 m intermediate is inside the car approach window but beyond
+        // its suppressed approach-end distance.
+        associatedPlanner.m_route.points = {{0, 0}, {0.002, 0}, {0.003, 0}, {0.004, 0}};
+        associatedPlanner.m_route.steps = {
+            {{0.004, 0}, QStringLiteral("Turn left"), 444, 3, QStringLiteral("TL")}
+        };
+        associatedPlanner.m_route.stopIndices = {1};
+        associatedPlanner.m_progress.reset(associatedPlanner.m_route, {{0.002, 0}});
+        QGeoPositionInfo atStart(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        atStart.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        auto associatedProgress = associatedPlanner.m_progress.advance(atStart, associatedPlanner.m_route, 12);
+        QCOMPARE(associatedProgress.immediateStep, 0);
+        QCOMPARE(associatedProgress.spokenStep, 0);
+        QCOMPARE(associatedProgress.guidanceStep, 0);
+        QVERIFY(associatedProgress.guidanceIntermediate);
+        QSignalSpy associatedSpeech(&associatedPlanner, &RoutePlanner::speak);
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
+        QCOMPARE(associatedPlanner.m_route.steps.first().turn, QStringLiteral("TL"));
+
+        // The associated straight intermediate must reach the recorded player
+        // as a distance followed by an intermediate-arrival command.
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        associatedPlanner.setAvailableVoiceEngines({provider});
+        associatedPlanner.setVoiceProvider(provider);
+        QCOMPARE(associatedPlanner.voiceProvider(), provider);
+        QSignalSpy associatedCommands(&associatedPlanner, &RoutePlanner::speakCommands);
+        associatedSpeech.clear();
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 0);
+        QCOMPARE(associatedCommands.size(), 1);
+        const auto recorded = associatedCommands.takeFirst();
+        QVERIFY(recorded.at(0).toString().contains(QStringLiteral("intermediate destination")));
+        const auto commands = recorded.at(1).toList();
+        QCOMPARE(commands.size(), 2);
+        const auto goAhead = commands.at(0).toMap();
+        QCOMPARE(goAhead.value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+        const auto goAheadArgs = goAhead.value(QStringLiteral("args")).toList();
+        QCOMPARE(goAheadArgs.size(), 2);
+        QCOMPARE(goAheadArgs.at(0).toDouble(), associatedProgress.guidanceDistance);
+        QCOMPARE(goAheadArgs.at(1).toMap(), QVariantMap{});
+        const auto arrival = commands.at(1).toMap();
+        QCOMPARE(arrival.value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
+        const auto arrivalArgs = arrival.value(QStringLiteral("args")).toList();
+        QCOMPARE(arrivalArgs.size(), 1);
+        QCOMPARE(arrivalArgs.first().toString(), QString());
+
+        auto prepareProgress = associatedProgress;
+        // The car prepare window is 1125–1437 m at the default speed.
+        prepareProgress.guidanceDistance = 1250;
+        prepareProgress.guidanceFollowingStep = -1;
+        auto closeFollowing = associatedProgress;
+        const auto &directions = associatedPlanner.m_progress.guidanceDirections()->directions;
+        QCOMPARE(directions.last().turn, QStringLiteral("TL"));
+        closeFollowing.guidanceFollowingStep = directions.size() - 1;
+        closeFollowing.guidanceFollowingDistance = 1;
+        const auto commandNames = [&associatedCommands] {
+            QStringList names;
+            for (const auto &command : associatedCommands.takeFirst().at(1).toList())
+                names.append(command.toMap().value(QStringLiteral("name")).toString());
+            return names;
+        };
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(prepareProgress, atStart);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+        associatedPlanner.announce(closeFollowing, atStart);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"), QStringLiteral("bear_left")}));
+        associatedPlanner.announce(closeFollowing, atStart, true);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
+                                             QStringLiteral("bear_left"), QStringLiteral("and_arrive_intermediate")}));
+        QVERIFY(associatedSpeech.isEmpty());
+
+        associatedPlanner.setVoiceProvider(QStringLiteral("auto"));
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(prepareProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.takeFirst().first().toString().contains(QStringLiteral("intermediate destination")));
+        associatedPlanner.announce(associatedProgress, atStart);
+        QVERIFY(associatedSpeech.isEmpty());
+
+        // Arrival prompts remain enabled when turn-by-turn directions are off.
+        associatedPlanner.setTurnByTurnDirections(false);
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.takeFirst().first().toString().contains(QStringLiteral("intermediate destination")));
+        associatedPlanner.announce(associatedProgress, atStart);
+        QVERIFY(associatedSpeech.isEmpty());
+        associatedPlanner.announce(associatedProgress, atStart, true);
+        QCOMPARE(associatedSpeech.size(), 1);
+        associatedSpeech.clear();
+        associatedPlanner.setVoiceProvider(provider);
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+        associatedPlanner.setVoiceMuted(true);
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QVERIFY(associatedCommands.isEmpty());
+        associatedPlanner.setVoiceMuted(false);
+        associatedPlanner.setTurnByTurnDirections(true);
+        associatedPlanner.setVoiceProvider(QStringLiteral("auto"));
+
+        RoutePlanner turnArrival;
+        turnArrival.m_route.steps = {{{0.002, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")}};
+        RouteProgress::Update turnAtStop;
+        turnAtStop.spokenStep = 0;
+        turnAtStop.spokenDistance = 250;
+        turnAtStop.guidanceIntermediate = true;
+        turnArrival.setTurnByTurnDirections(false);
+        QSignalSpy turnSpeech(&turnArrival, &RoutePlanner::speak);
+        turnArrival.announce(turnAtStop, atStart);
+        QCOMPARE(turnSpeech.size(), 1);
+        const auto arrivalText = turnSpeech.takeFirst().first().toString();
+        QVERIFY(arrivalText.contains(QStringLiteral("intermediate destination")));
+        QVERIFY(!arrivalText.contains(QStringLiteral("Turn left")));
+        turnArrival.announce(turnAtStop, atStart);
+        QVERIFY(turnSpeech.isEmpty());
+
+        // A reroute contains only unpassed stops, while the planner retains the
+        // complete stop list. The old stop must not enter the association.
+        associatedPlanner.m_stops = {{-0.01, 0}, {0.002, 0}};
+        associatedPlanner.m_passedStops = 1;
+        associatedPlanner.m_requestedStopOffset = 1;
+        const auto rerouted = associatedPlanner.m_route;
+        associatedPlanner.finishReroute(rerouted);
+        QCOMPARE(associatedPlanner.m_rerouteStopOffset, 1);
+        QVERIFY(associatedPlanner.m_progress.guidanceDirections().has_value());
+        QCOMPARE(associatedPlanner.m_progress.guidanceDirections()->stopDirections.size(), 1);
+        const auto &associated = *associatedPlanner.m_progress.guidanceDirections();
+        QCOMPARE(associated.directions.at(associated.stopDirections.first()).pointIndex, 1);
+        QCOMPARE(associated.directions.at(associated.stopDirections.first()).turn, QStringLiteral("C"));
+
+        // A mismatched route/stop count must not suppress or reindex normal speech.
+        associatedPlanner.m_progress.reset(associatedPlanner.m_route, {{0.002, 0}, {0.003, 0}});
+        QVERIFY(!associatedPlanner.m_progress.guidanceDirections());
+        QGeoPositionInfo afterStop(QGeoCoordinate(0, 0.002), atStart.timestamp());
+        afterStop.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        const auto fallback = associatedPlanner.m_progress.advance(afterStop, associatedPlanner.m_route, 12);
+        QCOMPARE(fallback.guidanceStep, -1);
+        QCOMPARE(fallback.immediateStep, 0);
+        associatedPlanner.m_announcements.reset();
+        associatedSpeech.clear();
+        associatedPlanner.announce(fallback, afterStop);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.first().first().toString().contains(QStringLiteral("Turn left")));
+    }
+    RoutePlanner planner;
+    planner.setProfile(QStringLiteral("pedestrian"));
+    planner.setArrivalDistance(RoutePlanner::ArrivalLate);
+    auto turnProgress = RouteProgress::Update{};
+    turnProgress.spokenStep = 0;
+    turnProgress.spokenDistance = 10;
+    planner.m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL")}};
+    QSignalSpy timingSpeech(&planner, &RoutePlanner::speak);
+    QGeoPositionInfo walkingFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    walkingFix.setAttribute(QGeoPositionInfo::GroundSpeed, 1.11);
+    planner.announce(turnProgress, walkingFix);
+    QVERIFY(timingSpeech.isEmpty());
+    planner.m_deviationRepeatAfter = 60000;
+    turnProgress.spokenDistance = 6;
+    planner.announce(turnProgress, walkingFix);
+    QCOMPARE(timingSpeech.size(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, 0);
+    planner.m_deviationRepeatAfter = 60000;
+    planner.announce(turnProgress, walkingFix);
+    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
+    planner.m_announcements.reset();
+    planner.setVoiceMuted(true);
+    planner.announce(turnProgress, walkingFix);
+    QCOMPARE(planner.m_deviationRepeatAfter, 0);
+    QCOMPARE(timingSpeech.size(), 1);
+    planner.setVoiceMuted(false);
+    planner.m_deviationRepeatAfter = 60000;
+    planner.announce(turnProgress, walkingFix, true);
+    QCOMPARE(planner.m_deviationRepeatAfter, 0);
+    planner.m_deviationRepeatAfter = 60000;
+    turnProgress.spokenDistance = 1000;
+    planner.announce(turnProgress, walkingFix, true);
+    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
+    planner.setProfile(QStringLiteral("car"));
+    planner.m_announcements.reset();
+    planner.m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
+         QStringLiteral("Main Street"), QStringLiteral("A12"), QStringLiteral("24A")}
+    };
+    planner.m_progress.reset(planner.m_route);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    auto progress = planner.m_progress.advance(fix, planner.m_route, 12);
+    QCOMPARE(progress.spokenStep, 0);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto spoken = speech.takeFirst().first().toString();
+    QVERIFY(spoken.contains(QStringLiteral("Turn left")));
+    QVERIFY(spoken.contains(QStringLiteral("A12")));
+    QVERIFY(spoken.contains(QStringLiteral("Main Street")));
+    QVERIFY(spoken.contains(QStringLiteral("24 A")));
+
+    planner.m_announcements.reset();
+    planner.setSpeakStreetNames(false);
+    planner.setSpeakExitNumbers(false);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto withoutStreet = speech.takeFirst().first().toString();
+    QVERIFY(withoutStreet.contains(QStringLiteral("Turn left")));
+    QVERIFY(!withoutStreet.contains(QStringLiteral("Main Street")));
+    QVERIFY(!withoutStreet.contains(QStringLiteral("A12")));
+ QVERIFY(!withoutStreet.contains(QStringLiteral("24 A")));
+ planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+ planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+ QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+ planner.m_announcements.reset();
+ planner.announce(progress, fix);
+ QCOMPARE(recorded.size(), 1);
+ const auto commands = recorded.first().at(1).toList();
+ QCOMPARE(commands.size(), 1);
+ const auto args = commands.first().toMap().value(QStringLiteral("args")).toList();
+ QCOMPARE(args.first().toString(), QStringLiteral("left"));
+ QVERIFY(args.at(1).toDouble() > 0);
+ planner.setSpeakExitNumbers(true);
+ planner.m_route.steps[0].exitRef = QStringLiteral("12");
+ planner.m_announcements.reset();
+ recorded.clear();
+ planner.announce(progress, fix);
+ QCOMPARE(recorded.size(), 1);
+ const auto exitCommand = recorded.first().at(1).toList().first().toMap();
+ QCOMPARE(exitCommand.value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+ const auto exitArgs = exitCommand.value(QStringLiteral("args")).toList();
+ QCOMPARE(exitArgs.at(0).toString(), QStringLiteral("left"));
+ QCOMPARE(exitArgs.at(2).toString(), QStringLiteral("12"));
+ QCOMPARE(exitArgs.at(3).toInt(), 12);
+ auto farProgress = progress;
+ farProgress.spokenDistance = 4000;
+ planner.m_announcements.reset();
+ recorded.clear();
+ planner.announce(farProgress, fix);
+ farProgress.spokenDistance = 3800;
+ planner.announce(farProgress, fix);
+ QCOMPARE(recorded.size(), 1);
+  const auto continueCommands = recorded.takeFirst().at(1).toList();
+ QCOMPARE(continueCommands.size(), 3);
+ QCOMPARE(continueCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+ QCOMPARE(continueCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+  QCOMPARE(continueCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+  planner.setSpeakExitNumbers(false);
+  planner.setSpeakStreetNames(true);
+  planner.m_announcements.reset();
+  farProgress.spokenDistance = 4000;
+  planner.announce(farProgress, fix);
+  farProgress.spokenDistance = 3800;
+  planner.announce(farProgress, fix);
+  QCOMPARE(recorded.size(), 1);
+  const auto namedContinue = recorded.takeFirst();
+  QVERIFY(namedContinue.at(0).toString().contains(QStringLiteral("Main Street")));
+  const auto namedCommand = namedContinue.at(1).toList().first().toMap();
+  QCOMPARE(namedCommand.value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+  const auto namedArgs = namedCommand.value(QStringLiteral("args")).toList();
+  QCOMPARE(namedArgs.size(), 2);
+  QCOMPARE(namedArgs.at(1).typeId(), QMetaType::QVariantMap);
+  QVERIFY(namedArgs.at(1).toMap().isEmpty());
+  planner.setSpeakStreetNames(false);
+  planner.m_announcements.reset();
+  farProgress.spokenDistance = 4000;
+  planner.announce(farProgress, fix);
+  farProgress.spokenDistance = 3800;
+  planner.announce(farProgress, fix);
+  QCOMPARE(recorded.size(), 1);
+  const auto unnamedContinue = recorded.takeFirst();
+  QVERIFY(!unnamedContinue.at(0).toString().contains(QStringLiteral("Main Street")));
+  const auto unnamedCommand = unnamedContinue.at(1).toList().first().toMap();
+  QCOMPARE(unnamedCommand.value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+  const auto unnamedArgs = unnamedCommand.value(QStringLiteral("args")).toList();
+  QCOMPARE(unnamedArgs.size(), 2);
+  QCOMPARE(unnamedArgs.at(1).typeId(), QMetaType::QVariantMap);
+  QVERIFY(unnamedArgs.at(1).toMap().isEmpty());
+  planner.setSpeakExitNumbers(true);
+ planner.m_route.steps[0].exitRef = QStringLiteral("24A");
+ planner.m_announcements.reset();
+ recorded.clear();
+ farProgress.spokenDistance = 4000;
+ planner.announce(farProgress, fix);
+ farProgress.spokenDistance = 3800;
+ planner.announce(farProgress, fix);
+ QVERIFY(recorded.isEmpty());
+ const auto fallback = speech.takeFirst().first().toString();
+ QVERIFY(fallback.contains(QStringLiteral("Continue")));
+ QVERIFY(fallback.contains(QStringLiteral("24 A")));
+ planner.m_announcements.reset();
+ recorded.clear();
+ planner.announce(progress, fix);
+ QVERIFY(recorded.isEmpty());
+ QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24 A")));
+ planner.m_route.steps[0].exitRef = QStringLiteral("12A-3:B4C");
+ planner.m_announcements.reset();
+ planner.announce(progress, fix);
+ QVERIFY(recorded.isEmpty());
+ QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("12 A 3 B4 C")));
+ QCOMPARE(planner.m_route.steps[0].exitRef, QStringLiteral("12A-3:B4C"));
+ planner.setSpeakExitNumbers(false);
+ planner.m_announcements.reset();
+ planner.announce(progress, fix);
+ QCOMPARE(recorded.size(), 1);
+ QVERIFY(!recorded.takeFirst().at(0).toString().contains(QStringLiteral("exit")));
+ planner.setSpeakExitNumbers(true);
+ planner.setVoiceProvider(QStringLiteral("auto"));
+
+    planner.m_announcements.reset();
+    planner.setSpeakStreetNames(true);
+    planner.setVoiceMuted(true);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setVoiceMuted(false);
+    planner.setVoiceProvider(QStringLiteral("disabled"));
+    planner.m_announcements.reset();
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setVoiceProvider(QStringLiteral("auto"));
+    planner.setTurnByTurnDirections(false);
+    planner.m_announcements.reset();
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setKeepInforming(1);
+    planner.m_route.steps[0].exitRef.clear();
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    auto invalidDistance = progress;
+    for (double value : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        invalidDistance.spokenDistance = value;
+        planner.announce(invalidDistance, fix);
+        QCOMPARE(speech.count(), 0);
+    }
+    const auto expiredReminder = planner.m_lastSpokenAt;
+    QVERIFY(expiredReminder.has_value());
+    planner.setVoiceMuted(true);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    QCOMPARE(planner.m_lastSpokenAt, expiredReminder);
+    planner.setVoiceMuted(false);
+    planner.setVoiceProvider(QStringLiteral("disabled"));
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    QCOMPARE(planner.m_lastSpokenAt, expiredReminder);
+    planner.setVoiceProvider(QStringLiteral("auto"));
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto periodicStreet = speech.takeFirst().first().toString();
+    QVERIFY(periodicStreet.startsWith(QStringLiteral("Continue for")));
+    QVERIFY(periodicStreet.contains(QStringLiteral("A12")));
+    QVERIFY(periodicStreet.contains(QStringLiteral("Main Street")));
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setSpeakStreetNames(false);
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(progress, fix);
+    QCOMPARE(speech.size(), 1);
+    const auto periodicWithoutStreet = speech.takeFirst().first().toString();
+    QVERIFY(!periodicWithoutStreet.contains(QStringLiteral("Main Street")));
+    QVERIFY(!periodicWithoutStreet.contains(QStringLiteral("A12")));
+    planner.setSpeakStreetNames(true);
+    const auto originalStep = planner.m_route.steps[0];
+    planner.m_route.steps[0].streetRef.clear();
+    planner.m_route.steps[0].streetName.clear();
+    planner.m_route.roads = {{{1, {}, QStringLiteral("Current Road")}, 0, 1, 0, QStringLiteral("R12")}};
+    auto currentRoadProgress = progress;
+    currentRoadProgress.matchedEdge = 0;
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(currentRoadProgress, fix);
+    QCOMPARE(speech.size(), 1);
+    const auto currentRoad = speech.takeFirst().first().toString();
+    QVERIFY(currentRoad.contains(QStringLiteral("R12")));
+    QVERIFY(currentRoad.contains(QStringLiteral("Current Road")));
+    planner.m_route.roads[0].road.name.clear();
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(currentRoadProgress, fix);
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("on R12")));
+    currentRoadProgress.matchedEdge = 1;
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(currentRoadProgress, fix);
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(!speech.takeFirst().first().toString().contains(QStringLiteral("Current Road")));
+    planner.m_route.steps[0] = originalStep;
+    planner.m_route.roads.clear();
+    planner.setTurnByTurnDirections(true);
+    planner.setSpeakExitNumbers(true);
+    planner.m_route.steps[0].exitRef = QStringLiteral("12");
+    planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    recorded.clear();
+    planner.announce(progress, fix);
+    QCOMPARE(recorded.size(), 1);
+    QVERIFY(recorded.first().at(0).toString().contains(QStringLiteral("Main Street")));
+    const auto periodicCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(periodicCommands.size(), 3);
+    QCOMPARE(periodicCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+    QCOMPARE(periodicCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(periodicCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+    planner.m_route.steps[0].exitRef = QStringLiteral("24A");
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(progress, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24 A")));
+    planner.setKeepInforming(0);
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
+        {{0.003, 0.001}, QStringLiteral("Turn right"), 0, 2, QStringLiteral("TR")}
+    };
+    auto straight = progress;
+    straight.spokenStep = 0;
+    straight.spokenDistance = 10;
+    straight.followingStep = 1;
+    straight.followingDistance = 50;
+    planner.m_announcements.reset();
+    recorded.clear();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto straightCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(straightCommands.size(), 3);
+    QCOMPARE(straightCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+    QCOMPARE(straightCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(straightCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    // Android preserves the first turn-in command when the next turn is a
+    // roundabout, for which there is no "then bear" preparation.
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+        {{0.003, 0.001}, QStringLiteral("Roundabout"), 0, 2, QStringLiteral("RNDB2")}
+    };
+    auto approach = straight;
+    approach.spokenDistance = 250;
+    approach.followingDistance = 50;
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto approachCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(approachCommands.size(), 1);
+    QCOMPARE(approachCommands.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QCOMPARE(approachCommands.first().toMap().value(QStringLiteral("args")).toList().first().toString(),
+             QStringLiteral("left"));
+    QVERIFY(speech.isEmpty());
+
+    // An unsupported first turn still falls back instead of losing it.
+    planner.m_route.steps[0].turn = QStringLiteral("unknown");
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+    speech.clear();
+
+    // At turn-now the following roundabout is a full maneuver, not a bear cue.
+    planner.m_route.steps[0].turn = QStringLiteral("TL");
+    approach.spokenDistance = 10;
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto nowCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(nowCommands.size(), 3);
+    QCOMPARE(nowCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(nowCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+
+    // At turn-now a straight continuation is not another spoken maneuver.
+    planner.m_route.steps[1].turn = QStringLiteral("C");
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto turnBeforeStraight = recorded.takeFirst().at(1).toList();
+    QCOMPARE(turnBeforeStraight.size(), 1);
+    QCOMPARE(turnBeforeStraight.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QVERIFY(speech.isEmpty());
+
+    // VoiceRouter.playMakeTurn uses turn, not takeExit, for a following turn.
+    planner.m_route.steps[1].turn = QStringLiteral("TR");
+    for (bool enabled : {true, false}) {
+        planner.setSpeakExitNumbers(enabled);
+        for (const auto &ref : {QStringLiteral("12"), QStringLiteral("24A")}) {
+            planner.m_route.steps[1].exitRef = ref;
+            planner.m_announcements.reset();
+            planner.announce(approach, fix);
+            QCOMPARE(recorded.size(), 1);
+            const auto sequence = recorded.takeFirst().at(1).toList();
+            QCOMPARE(sequence.size(), 3);
+            QCOMPARE(sequence.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+            QCOMPARE(sequence.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+            const auto next = sequence.at(2).toMap();
+            QCOMPARE(next.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+            QCOMPARE(next.value(QStringLiteral("args")).toList().first().toString(), QStringLiteral("right"));
+            QVERIFY(speech.isEmpty());
+        }
+    }
+
+    planner.m_route.steps[1].exitRef.clear();
+    // VoiceRouter.playMakeTurn appends a following TU, but not a following TRU.
+    for (const auto &turn : {QStringLiteral("TU"), QStringLiteral("TRU")}) {
+        planner.m_route.steps[1].turn = turn;
+        planner.m_announcements.reset();
+        planner.announce(approach, fix);
+        QCOMPARE(recorded.size(), 1);
+        const auto commands = recorded.takeFirst().at(1).toList();
+        QCOMPARE(commands.size(), turn == QLatin1String("TU") ? 3 : 1);
+        QCOMPARE(commands.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+        if (turn == QLatin1String("TU")) {
+            QCOMPARE(commands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+            QCOMPARE(commands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("make_ut"));
+        }
+        QVERIFY(speech.isEmpty());
+    }
+
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
+        {{0.003, 0.001}, QStringLiteral("Turn right"), 0, 2, QStringLiteral("TR")}
+    };
+    planner.m_route.steps[0].turn = QStringLiteral("RNDB3");
+    planner.m_route.steps[0].instruction = QStringLiteral("Take third exit");
+    straight.followingStep = -1;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto roundabout = recorded.takeFirst().at(1).toList().first().toMap();
+    QCOMPARE(roundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(roundabout.value(QStringLiteral("args")).toList().at(1).toDouble(), 0.0);
+    QCOMPARE(roundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 3);
+    // Explicit zero and an unavailable angle both use the upstream zero default.
+    planner.m_route.steps[0].turnAngle = 0.0;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    QCOMPARE(recorded.takeFirst().at(1).toList().first().toMap()
+                 .value(QStringLiteral("args")).toList().at(1).toDouble(), 0.0);
+    planner.m_route.steps[0].turnAngle = -137.5;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    QCOMPARE(recorded.takeFirst().at(1).toList().first().toMap()
+                 .value(QStringLiteral("args")).toList().at(1).toDouble(), -137.5);
+    planner.m_route.steps[0].turn = QStringLiteral("RNLB2");
+    planner.m_route.steps[0].turnAngle = 137.5;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto leftRoundabout = recorded.takeFirst().at(1).toList().first().toMap();
+    QCOMPARE(leftRoundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(leftRoundabout.value(QStringLiteral("args")).toList().at(1).toDouble(), 137.5);
+    QCOMPARE(leftRoundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 2);
+    for (const auto &invalid : {QStringLiteral("RNLB"), QStringLiteral("RNLB0"), QStringLiteral("RNLBx")}) {
+        planner.m_route.steps[0].turn = invalid;
+        planner.m_announcements.reset();
+        planner.announce(straight, fix);
+        QVERIFY(recorded.isEmpty());
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("third exit")));
+    }
+    planner.m_route.steps[0].turn = QStringLiteral("RNDB");
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+}
