@@ -10,7 +10,18 @@
 #include <QVariant>
 #include <QtTest>
 
+class QSettings;
+
 namespace MapViewTestSupport {
+
+inline bool widgetPrecedes(const QStringList &ids, const QString &first, const QString &second)
+{
+    const auto index = ids.indexOf(first);
+    return index >= 0 && index < ids.indexOf(second);
+}
+
+void editAndResetProfileWidgets(QQuickWindow *window, QPointingDevice *touch,
+                                ApplicationProfiles &profiles, QSettings &settings);
 
 inline QQuickWindow *loadPhoneProfilesWindow(QQmlApplicationEngine &engine, ApplicationProfiles &profiles)
 {
