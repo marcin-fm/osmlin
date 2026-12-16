@@ -2066,31 +2066,31 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QVERIFY(page);
     auto *flickable = page->property("flickable").value<QQuickItem *>();
     QVERIFY(flickable);
-    const auto positionOption = [flickable](QQuickItem *control) {
-        auto *content = flickable->property("contentItem").value<QQuickItem *>();
-        const qreal origin = flickable->property("originY").toReal();
-        const qreal overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
-        const qreal target = control->mapToItem(content, QPointF()).y();
-        flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
-        QTest::qWait(250);
+    const auto tapPositionedOption = [window, touch, flickable, &item](const char *name) {
+        const auto ready = [&] {
+            auto *control = item(name);
+            if (control)
+                revealControl(control);
+            QPointF center;
+            return CheckedTouch::centerVisibleThroughClips(control, center)
+                && flickable->contains(flickable->mapFromScene(center))
+                && window->contentItem()->contains(center);
+        };
+        return QTest::qWaitFor(ready, 3000) && CheckedTouch::tapControl(window, touch, item(name));
     };
     QVERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
-    positionOption(item("visibleRouteAlarm-cameras"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("visibleRouteAlarm-cameras")));
+    QVERIFY(tapPositionedOption("visibleRouteAlarm-cameras"));
     QTRY_VERIFY(places.visibleAlarmTypes() & RoutePlaces::Cameras);
     settings.sync();
     QSettings reloadedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles reloadedProfiles(reloadedSettings);
     RoutePlaces reloaded(reloadedSettings, reloadedProfiles, favorites);
     QVERIFY(reloaded.visibleAlarmTypes() & RoutePlaces::Cameras);
-    positionOption(item("visibleRouteAlarm-cameras"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("visibleRouteAlarm-cameras")));
+    QVERIFY(tapPositionedOption("visibleRouteAlarm-cameras"));
     QTRY_VERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
-    positionOption(item("showAlarmsAlongRoute"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("showAlarmsAlongRoute")));
+    QVERIFY(tapPositionedOption("showAlarmsAlongRoute"));
     QTRY_VERIFY(!places.showAlarms());
-    positionOption(item("showFavoritesAlongRoute"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("showFavoritesAlongRoute")));
+    QVERIFY(tapPositionedOption("showFavoritesAlongRoute"));
     QTRY_VERIFY(places.showFavorites());
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
