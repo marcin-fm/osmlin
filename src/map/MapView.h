@@ -19,7 +19,6 @@
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
 #include "transport/TransportStops.h"
-#include "weather/WeatherForecast.h"
 #include "articles/WikiArticle.h"
 
 #include <QQuickFramebufferObject>
@@ -40,6 +39,7 @@ class MapDownloads;
 class MeasureRoute;
 class RasterSourceSelection;
 class OnlineRasterSources;
+class WeatherForecast;
 
 namespace OsmAnd {
 class IMapStyle;
@@ -50,6 +50,7 @@ Q_MOC_INCLUDE("map/OnlineRasterSources.h")
 Q_MOC_INCLUDE("media/MediaNotes.h")
 Q_MOC_INCLUDE("imagery/StreetImageryLayer.h")
 Q_MOC_INCLUDE("routing/MeasureRoute.h")
+Q_MOC_INCLUDE("weather/WeatherForecast.h")
 
 class MapView : public QQuickFramebufferObject
 {
@@ -246,7 +247,7 @@ public:
     void setTracks(Tracks *tracks);
     MapLocation *location() const;
     void setLocation(MapLocation *location);
-    WeatherForecast *weather() const { return m_weather; }
+    WeatherForecast *weather() const;
     void setWeather(WeatherForecast *weather);
     bool simulateNavigation() const;
     void setSimulateNavigation(bool enabled);
@@ -588,8 +589,6 @@ private:
     mutable QString m_attributeGroupsStyle;
     mutable QVariantMap m_attributeGroups;
     QString m_mapStyleError;
-    using RasterLayers = ::RasterLayers;
-
     void setRasterLayers(const RasterLayers &layers);
 
     struct Input {

@@ -17,7 +17,7 @@ bool RasterLayerRenderer::synchronize(const RasterSourceSelection &selection,
                                       const MapView &view, bool rendererExists)
 {
     bool stylePending = false;
-    const auto layers = view.m_rasterLayersEnabled ? view.m_rasterLayers : MapView::RasterLayers{};
+    const auto layers = view.m_rasterLayersEnabled ? view.m_rasterLayers : RasterLayers{};
     if (m_local != selection.localProviders()) {
         stylePending |= m_local[MapView::BaseRaster] != selection.localProviders()[MapView::BaseRaster];
         m_local = selection.localProviders();

@@ -18,6 +18,7 @@
 #include "elevation/ElevationGeoTiff.h"
 #include "elevation/TerrainRenderer.h"
 #include "weather/WeatherRenderer.h"
+#include "weather/WeatherForecast.h"
 #include "MapRenderAttributes.h"
 #include "LocationRadius.h"
 #include "Track3DPolicy.h"
@@ -2224,24 +2225,6 @@ void MapView::setRecorder(TrackRecorder *recorder)
 MapLocation *MapView::location() const
 {
     return m_location;
-}
-
-void MapView::setWeather(WeatherForecast *weather)
-{
-    if (m_weather == weather)
-        return;
-    if (m_weather)
-        disconnect(m_weather, nullptr, this, nullptr);
-    m_weather = weather;
-    if (m_weather) {
-        connect(m_weather, &WeatherForecast::selectionChanged, this, [this] { update(); });
-        connect(m_weather, &QObject::destroyed, this, [this] {
-            update();
-            emit weatherChanged();
-        });
-    }
-    update();
-    emit weatherChanged();
 }
 
 void MapView::setLocation(MapLocation *location)

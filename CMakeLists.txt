@@ -61,6 +61,7 @@ set(osmlin_shared_sources
     src/map/photo-layers/MapPhotoLayers.cpp src/map/photo-layers/MapPhotoLayers.h
     src/map/coordinate-grid/CoordinateGrid.cpp src/map/coordinate-grid/CoordinateGrid.h
     src/map/elevation/TerrainRenderer.cpp src/map/elevation/TerrainRenderer.h
+    src/map/weather/MapViewWeather.cpp
     src/map/weather/WeatherRenderer.cpp src/map/weather/WeatherRenderer.h
     src/map/open/MapOpenScan.cpp src/map/open/MapOpenScan.h src/map/Track3DPolicy.h
     src/map/overlay-icons/OverlayIconProviders.cpp src/map/overlay-icons/OverlayIconProviders.h
