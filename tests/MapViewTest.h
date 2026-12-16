@@ -106,6 +106,7 @@ private slots:
     void delaysWaypointOutsideScanRange();
     void announcesWaypointAfterPassingItsPositionOnSparseEdge();
     void announcesSparseWaypointAtDeviationBoundary();
+    void filtersRouteAlarmsByProfileAndSpokenWarnings();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
     void dismissesEqualWaypointOccurrences();
