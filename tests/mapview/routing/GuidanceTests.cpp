@@ -1094,31 +1094,17 @@ void MapViewTest::speaksNamedRouteTurns()
         QVariantList commands;
         for (const auto &event : recorded)
             commands.append(event.at(1).toList());
-        QVERIFY(!commands.isEmpty());
-        QCOMPARE(commands.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
-        bool arrival = false;
-        bool distance = false;
-        for (const auto &entry : commands) {
-            const auto command = entry.toMap();
-            const auto name = command.value(QStringLiteral("name")).toString();
-            if (name == QLatin1String("and_arrive_intermediate"))
-                arrival = true;
-            if (name == QLatin1String("go_ahead")) {
-                const auto args = command.value(QStringLiteral("args")).toList();
-                if (!args.isEmpty() && qAbs(args.first().toDouble() - targetProgress.guidanceFollowingDistance) < 0.01)
-                    distance = true;
-            }
-        }
-        QCOMPARE(arrival, near);
-        QCOMPARE(distance, near);
+        QStringList names;
+        for (const auto &command : commands)
+            names.append(command.toMap().value(QStringLiteral("name")).toString());
         if (near) {
-            QCOMPARE(commands.size(), 4);
-            QCOMPARE(commands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
-            QCOMPARE(commands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
-            QCOMPARE(commands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
-            QCOMPARE(commands.at(3).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
+            QCOMPARE(names, (QStringList{QStringLiteral("turn"), QStringLiteral("then"),
+                                         QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+            const auto args = commands.at(2).toMap().value(QStringLiteral("args")).toList();
+            QVERIFY(!args.isEmpty());
+            QVERIFY(qAbs(args.first().toDouble() - targetProgress.guidanceFollowingDistance) < 0.01);
         } else {
-            QCOMPARE(commands.size(), 1);
+            QCOMPARE(names, QStringList{QStringLiteral("turn")});
         }
         QVERIFY(speech.isEmpty());
     }
