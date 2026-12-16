@@ -79,54 +79,6 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://attacker@openstreetmap.org/#map=16/56.95/24.1")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=16/91/24")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=bad/56/24")).isValid());
-    const auto zoomFor = [map](const QString &text) {
-        return map->search()->coordinateMapTarget(text).value(QStringLiteral("zoom"), -1).toInt();
-    };
-    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=12.8")), 12);
-    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=0")), 1);
-    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=0.9")), 1);
-    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=12&z=13")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&z=12&zoom=13")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&z=12&z=13")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&from=1,2&z=14")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&zoom=13")), 13);
-    QCOMPARE(zoomFor(QStringLiteral("Place\nhttps://osmand.net/map?pin=56.95,24.1#14/56.95/24.1")), 14);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#14")), 14);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#32")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#14/91/23")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=15/56.95/24.1")), 15);
-    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=bad/56.95/24.1")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=15/91/24.1")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2&route=1,2;3,4#map=15/56.95/24.1")), 0);
-    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/#map=bad/56.95/24.1")), -1);
-    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/0EEQjE")), 10);
-    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/0EEQjE-")), 8);
-    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/0EEQjE--")), 9);
-    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/A")), 1);
-    QCOMPARE(zoomFor(QStringLiteral("56.95,24.1")), 0);
-    const QList<QPair<QString, int>> linkZoomCases{
-        {QStringLiteral("https://openstreetmap.org/#map=12.8/56/24"), 12},
-        {QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24#map=9/91/23"), 0},
-        {QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24&route=1,2;3,4#map=9/55/23"), 0},
-        {QStringLiteral("https://osmand.net/map?pin=56,24&z=14#10/55/23"), 10},
-        // Android takes pin zoom only from the fragment, never from z.
-        {QStringLiteral("https://osmand.net/map?pin=56,24&z=14"), 0},
-        {QStringLiteral("https://osmand.net/map?lat=56&lon=24#10/55/23"), 0},
-        {QStringLiteral("https://osmand.net/map?lat=56&lon=24&from=1,2&z=14"), 0},
-        {QStringLiteral("https://osmand.net/map?lat=56&lon=24&z=12&z=13"), 0},
-        {QStringLiteral("https://osmand.net/map?lat=56&lon=24&z=12&zoom=13"), 0},
-        {QStringLiteral("https://osmand.net/map?pin=56,24#14/91/23"), 0},
-        {QStringLiteral("geo:56,24?z=11&z=bad"), 0},
-        {QStringLiteral("Place\nhttps://osm.org/go/ABCDE\ngeo:1,2?z=12"), 7},
-        {QStringLiteral("Place\ngeo:1,2?z=12\nhttps://openstreetmap.org/#map=9/55/23"), 12}
-    };
-    for (const auto &[link, zoom] : linkZoomCases) {
-        QVERIFY2(map->search()->coordinateLocation(link).isValid(), qPrintable(link));
-        QCOMPARE(zoomFor(link), zoom);
-        map->search()->setQuery(link);
-        QTRY_COMPARE(map->search()->rowCount(), 1);
-        QCOMPARE(map->search()->resultPreferredZoom(0), zoom);
-    }
     const auto coarse = map->search()->coordinateLocation(QStringLiteral("849V0000+"));
     QVERIFY(coarse.isValid());
     QCOMPARE(coarse.toPointF(), QPointF(-122.5, 37.5));

@@ -13,6 +13,9 @@ private slots:
     void searchesCoordinates();
     void shortlinkZoom_data();
     void shortlinkZoom();
+    void directTargetZoom_data();
+    void directTargetZoom();
+    void resultZoom();
     void acceptsExcessPlusCodePrecision();
 };
 
@@ -112,6 +115,79 @@ void CoordinateSearchTest::shortlinkZoom()
     search.setQuery(url);
     QCOMPARE(search.rowCount(), 1);
     QCOMPARE(search.resultPreferredZoom(0), zoom);
+}
+
+void CoordinateSearchTest::directTargetZoom_data()
+{
+    QTest::addColumn<QString>("input");
+    QTest::addColumn<int>("zoom");
+    QTest::newRow("geo-fractional") << QStringLiteral("geo:56.95,24.1?z=12.8") << 12;
+    QTest::newRow("geo-zero-clamped") << QStringLiteral("geo:56.95,24.1?z=0") << 1;
+    QTest::newRow("geo-fractional-zero-clamped") << QStringLiteral("geo:56.95,24.1?z=0.9") << 1;
+    QTest::newRow("geo-duplicate-zoom") << QStringLiteral("geo:56.95,24.1?z=12&z=13") << 0;
+    QTest::newRow("osmand-conflicting-zoom-keys")
+        << QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&z=12&zoom=13") << 0;
+    QTest::newRow("osmand-duplicate-zoom") << QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&z=12&z=13") << 0;
+    QTest::newRow("osmand-route-zoom") << QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&from=1,2&z=14") << 0;
+    QTest::newRow("osmand-zoom-key") << QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&zoom=13") << 13;
+    QTest::newRow("osmand-pin-fragment")
+        << QStringLiteral("Place\nhttps://osmand.net/map?pin=56.95,24.1#14/56.95/24.1") << 14;
+    QTest::newRow("osmand-pin-fragment-zoom-only") << QStringLiteral("https://osmand.net/map?pin=56.95,24.1#14") << 14;
+    QTest::newRow("osmand-pin-fragment-out-of-range") << QStringLiteral("https://osmand.net/map?pin=56.95,24.1#32") << 0;
+    QTest::newRow("osmand-pin-fragment-invalid-coordinate")
+        << QStringLiteral("https://osmand.net/map?pin=56.95,24.1#14/91/23") << 0;
+    QTest::newRow("osm-marker-and-fragment")
+        << QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=15/56.95/24.1") << 15;
+    QTest::newRow("osm-invalid-fragment-zoom")
+        << QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=bad/56.95/24.1") << 0;
+    QTest::newRow("osm-invalid-fragment-coordinate")
+        << QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=15/91/24.1") << 0;
+    QTest::newRow("osm-route-fragment")
+        << QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2&route=1,2;3,4#map=15/56.95/24.1") << 0;
+    QTest::newRow("osm-invalid-fragment-no-target")
+        << QStringLiteral("https://openstreetmap.org/#map=bad/56.95/24.1") << -1;
+    QTest::newRow("osm-shortlink") << QStringLiteral("https://osm.org/go/0EEQjE") << 10;
+    QTest::newRow("osm-shortlink-one-dash") << QStringLiteral("https://osm.org/go/0EEQjE-") << 8;
+    QTest::newRow("osm-shortlink-two-dashes") << QStringLiteral("https://osm.org/go/0EEQjE--") << 9;
+    QTest::newRow("osm-shortlink-coarse") << QStringLiteral("https://osm.org/go/A") << 1;
+    QTest::newRow("plain-coordinate-unspecified") << QStringLiteral("56.95,24.1") << 0;
+}
+
+void CoordinateSearchTest::directTargetZoom()
+{
+    QFETCH(QString, input);
+    QFETCH(int, zoom);
+    MapSearch search;
+    const auto target = search.coordinateMapTarget(input);
+    QCOMPARE(target.value(QStringLiteral("zoom"), -1).toInt(), zoom);
+}
+
+void CoordinateSearchTest::resultZoom()
+{
+    MapSearch search;
+    const QList<QPair<QString, int>> linkZoomCases{
+        {QStringLiteral("https://openstreetmap.org/#map=12.8/56/24"), 12},
+        {QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24#map=9/91/23"), 0},
+        {QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24&route=1,2;3,4#map=9/55/23"), 0},
+        {QStringLiteral("https://osmand.net/map?pin=56,24&z=14#10/55/23"), 10},
+        // Android takes pin zoom only from the fragment, never from z.
+        {QStringLiteral("https://osmand.net/map?pin=56,24&z=14"), 0},
+        {QStringLiteral("https://osmand.net/map?lat=56&lon=24#10/55/23"), 0},
+        {QStringLiteral("https://osmand.net/map?lat=56&lon=24&from=1,2&z=14"), 0},
+        {QStringLiteral("https://osmand.net/map?lat=56&lon=24&z=12&z=13"), 0},
+        {QStringLiteral("https://osmand.net/map?lat=56&lon=24&z=12&zoom=13"), 0},
+        {QStringLiteral("https://osmand.net/map?pin=56,24#14/91/23"), 0},
+        {QStringLiteral("geo:56,24?z=11&z=bad"), 0},
+        {QStringLiteral("Place\nhttps://osm.org/go/ABCDE\ngeo:1,2?z=12"), 7},
+        {QStringLiteral("Place\ngeo:1,2?z=12\nhttps://openstreetmap.org/#map=9/55/23"), 12}
+    };
+    for (const auto &[link, zoom] : linkZoomCases) {
+        QVERIFY2(search.coordinateLocation(link).isValid(), qPrintable(link));
+        QCOMPARE(search.coordinateMapTarget(link).value(QStringLiteral("zoom"), -1).toInt(), zoom);
+        search.setQuery(link);
+        QTRY_COMPARE(search.rowCount(), 1);
+        QCOMPARE(search.resultPreferredZoom(0), zoom);
+    }
 }
 
 void CoordinateSearchTest::acceptsExcessPlusCodePrecision()
