@@ -167,8 +167,10 @@ void MapViewTest::storesOfflineTravelArticles()
         QCOMPARE(resolved.size(), 1);
         QCOMPARE(resolved.takeFirst().at(1).toMap(), article);
         guide.resolveArticleLink(QUrl(QStringLiteral("https://de.wikivoyage.org/wiki/Les_Docks")));
+        QCOMPARE(resolved.size(), 1);
         QCOMPARE(resolved.takeFirst().at(1).toMap(), QVariantMap{});
         guide.resolveArticleLink(QUrl(QStringLiteral("https://example.test/wiki/Les_Docks")));
+        QCOMPARE(resolved.size(), 1);
         QCOMPARE(resolved.takeFirst().at(1).toMap(), QVariantMap{});
         guide.setSaved(article, false);
         QVERIFY(guide.saved().isEmpty());
