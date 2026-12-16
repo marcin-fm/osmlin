@@ -37,6 +37,12 @@ Kirigami.ScrollablePage {
     required property var mapActionOptions
     signal closeRequested
     signal chooseSimulationTrackRequested
+    function updateMapQuickActionChoice(actionId: string, choiceId: string, checked: bool): void {
+        let choices = quickSettings.profiles.mapQuickActionChoices(actionId)
+        if (checked && !choices.includes(choiceId)) choices.push(choiceId)
+        else if (!checked) choices = choices.filter(value => value !== choiceId)
+        quickSettings.profiles.setMapQuickActionChoices(actionId, choices)
+    }
     title: qsTranslate("Main", "Quick actions")
     actions: Kirigami.Action {
         text: qsTranslate("Main", "Back")
@@ -319,12 +325,8 @@ Kirigami.ScrollablePage {
                             quickSettings.profiles.quickActions
                             return quickSettings.profiles.mapQuickActionChoices(mapActionSettings.modelData).includes(modelData.id)
                         }
-                        onToggled: {
-                            let choices = quickSettings.profiles.mapQuickActionChoices(mapActionSettings.modelData)
-                            if (checked && !choices.includes(modelData.id)) choices.push(modelData.id)
-                            else if (!checked) choices = choices.filter(value => value !== modelData.id)
-                            quickSettings.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
-                        }
+                        onToggled: quickSettings.updateMapQuickActionChoice(
+                                       mapActionSettings.modelData, modelData.id, checked)
                     }
                 }
             }
@@ -355,12 +357,7 @@ Kirigami.ScrollablePage {
                         quickSettings.profiles.quickActions
                         return quickSettings.profiles.mapQuickActionChoices("tracks.showhide").includes(fileName)
                     }
-                    onClicked: {
-                        let choices = quickSettings.profiles.mapQuickActionChoices("tracks.showhide")
-                        if (checked && !choices.includes(fileName)) choices.push(fileName)
-                        else if (!checked) choices = choices.filter(value => value !== fileName)
-                        quickSettings.profiles.setMapQuickActionChoices("tracks.showhide", choices)
-                    }
+                    onClicked: quickSettings.updateMapQuickActionChoice("tracks.showhide", fileName, checked)
                 }
             }
             QQC.CheckBox {
@@ -371,12 +368,8 @@ Kirigami.ScrollablePage {
                     quickSettings.profiles.quickActions
                     return quickSettings.profiles.mapQuickActionChoices("tracks.showhide").includes("@current-recording")
                 }
-                onClicked: {
-                    let choices = quickSettings.profiles.mapQuickActionChoices("tracks.showhide")
-                    if (checked && !choices.includes("@current-recording")) choices.push("@current-recording")
-                    else if (!checked) choices = choices.filter(value => value !== "@current-recording")
-                    quickSettings.profiles.setMapQuickActionChoices("tracks.showhide", choices)
-                }
+                onClicked: quickSettings.updateMapQuickActionChoice(
+                               "tracks.showhide", "@current-recording", checked)
             }
         }
         Repeater {
