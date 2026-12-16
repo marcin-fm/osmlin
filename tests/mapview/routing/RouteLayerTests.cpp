@@ -178,6 +178,13 @@ void MapViewTest::configuresRouteLayers()
 
         profiles.setActive(QStringLiteral("pedestrian"));
         QVERIFY(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
+        const auto pedestrianKey = QStringLiteral("map/appearance/pedestrian/routeLayers");
+        QVERIFY(!stored.contains(pedestrianKey));
+        QVERIFY(!map.setRouteLayerEnabled(piste, true));
+        QVERIFY(!stored.contains(pedestrianKey));
+        // Explicitly disabling an already disabled layer must save the profile's choice.
+        QVERIFY(map.setRouteLayerEnabled(cycle, false));
+        QCOMPARE(stored.value(pedestrianKey).toMap(), map.routeLayerSettings());
         QVERIFY(map.setRouteLayerEnabled(cycle, true));
         QVERIFY(map.setRouteLayerOption(cycle, yes));
         QCOMPARE(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList(), QStringList{cycle});
