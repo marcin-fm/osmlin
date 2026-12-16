@@ -649,7 +649,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
         QVERIFY(!control->isEnabled());
     }
     QVERIFY(widgetScroll->setProperty("contentY", origin));
-    for (int swipe = 0; swipe < 15; ++swipe) {
+    QTRY_VERIFY(widgetScroll->property("atYBeginning").toBool()
+                && !widgetScroll->property("atYEnd").toBool());
+    for (int swipe = 0; swipe < 15 && !widgetScroll->property("atYEnd").toBool(); ++swipe) {
         saveScreenshot(window, QStringLiteral("phone-disabled-widget-%1.png").arg(swipe, 2, 10, QLatin1Char('0')));
         const auto before = widgetScroll->property("contentY").toReal();
         const auto start = widgetScroll->mapToScene(QPointF(widgetScroll->width() * 0.7, widgetScroll->height() * 0.8)).toPoint();
@@ -660,9 +662,8 @@ void MapViewTest::opensProfilesAndLauncherActions()
         QTest::qWait(50);
         QTest::touchEvent(window, touch).move(0, end, window);
         QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(500);
-        if (qAbs(widgetScroll->property("contentY").toReal() - before) < 1)
-            break;
+        QTRY_VERIFY(widgetScroll->property("contentY").toReal() > before
+                    && widgetScroll->property("moving") == QVariant(false));
     }
     saveScreenshot(window, QStringLiteral("phone-disabled-widget-bottom.png"));
     QVERIFY(widgetScroll->property("atYEnd").toBool());
