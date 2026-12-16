@@ -422,6 +422,7 @@ private slots:
     void readsTravelGuideWithTouch();
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();
+    void ordersDuplicateWidgetIdsInSavedLayout();
     void persistsKeyboardBindings();
     void persistsQuickActions();
     void selectsDisplayLanguageWithTouch();

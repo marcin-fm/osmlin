@@ -538,6 +538,55 @@ void MapViewTest::persistsApplicationProfiles()
     QCOMPARE(profiles.startup(), QStringLiteral("default"));
 }
 
+void MapViewTest::ordersDuplicateWidgetIdsInSavedLayout()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+
+    const auto widgets = profiles.widgets();
+    const auto landscape = profiles.widgetsForLayout(QStringLiteral("landscape"));
+    const auto invalidLayout = profiles.widgetsForLayout(QStringLiteral("invalid"));
+    const auto indexForId = [&widgets](const QString &id) {
+        for (qsizetype i = 0; i < widgets.size(); ++i) {
+            if (widgets.at(i).toMap().value(QStringLiteral("id")).toString() == id)
+                return i;
+        }
+        return qsizetype(-1);
+    };
+    const auto averageIndex = indexForId(QStringLiteral("average_speed"));
+    const auto maximumIndex = indexForId(QStringLiteral("max_speed"));
+    const auto altitudeIndex = indexForId(QStringLiteral("altitude"));
+    const auto bearingIndex = indexForId(QStringLiteral("trueBearing"));
+    QVERIFY(averageIndex >= 0);
+    QVERIFY(maximumIndex >= 0);
+    QVERIFY(altitudeIndex >= 0);
+    QVERIFY(bearingIndex >= 0);
+    QCOMPARE(maximumIndex, averageIndex + 1);
+    QCOMPARE(altitudeIndex, maximumIndex + 1);
+    QCOMPARE(bearingIndex, altitudeIndex + 1);
+    QVERIFY(widgets.at(averageIndex).toMap().contains(QStringLiteral("placement")));
+    QVERIFY(widgets.at(maximumIndex).toMap().contains(QStringLiteral("placement")));
+    QVERIFY(!widgets.at(altitudeIndex).toMap().contains(QStringLiteral("placement")));
+    QVERIFY(widgets.at(bearingIndex).toMap().contains(QStringLiteral("placement")));
+
+    auto expected = widgets;
+    const auto average = expected.at(averageIndex);
+    const auto maximum = expected.at(maximumIndex);
+    const auto bearing = expected.at(bearingIndex);
+    expected[averageIndex] = bearing;
+    expected[maximumIndex] = average;
+    expected[bearingIndex] = maximum;
+
+    settings.setValue(QStringLiteral("widgets/default/panelOrder/portrait"),
+                      QStringList{QStringLiteral("trueBearing"), QStringLiteral("future_widget"),
+                                  QStringLiteral("trueBearing")});
+    QCOMPARE(profiles.widgetsForLayout(QStringLiteral("portrait")), expected);
+    QCOMPARE(profiles.widgetsForLayout(QStringLiteral("landscape")), landscape);
+    QCOMPARE(profiles.widgetsForLayout(QStringLiteral("invalid")), invalidLayout);
+}
+
 void MapViewTest::scrollsProfileWithPhasedWheel_data()
 {
     QTest::addColumn<int>("width");
