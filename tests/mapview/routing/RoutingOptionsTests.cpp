@@ -374,11 +374,15 @@ void MapViewTest::appliesRoutingOptions()
     QVERIFY(optionsButton);
     QVERIFY(CheckedTouch::tapControl(window, touch, optionsButton));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window, optionId] {
         return sceneItem(window->contentItem(), QStringLiteral("routingSwitch-") + optionId);
     };
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeOptionsPage")));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *optionsList = positionRoutingOption(window, planner, optionId);
     QVERIFY(optionsList);
     QTRY_VERIFY(item() && optionsList->contains(optionsList->mapFromScene(sceneCenter(item()))));
@@ -520,18 +524,29 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     QVERIFY(optionsButton);
     QVERIFY(CheckedTouch::tapControl(window, touch, optionsButton));
     continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     const auto choice = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("routingChoice-driving_style"));
     };
     QTRY_VERIFY(choice() && choice()->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const QString ridingStyle = QStringLiteral("routing/groups/bicycle/driving_style");
     QVERIFY(!settings.contains(ridingStyle));
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("relief_smoothness_factor_hills"));
     QVERIFY(!settings.contains(ridingStyle));
-    revealControl(choice());
+    auto *currentChoice = choice();
+    QVERIFY(currentChoice && currentChoice->isVisible());
+    revealControl(currentChoice);
     QVERIFY(CheckedTouch::tapControl(window, touch, choice()));
-    QTRY_VERIFY(choice()->property("popup").value<QObject *>()->property("visible").toBool());
+    const auto popupVisible = [&choice] {
+        auto *control = choice();
+        auto *popup = control ? control->property("popup").value<QObject *>() : nullptr;
+        return popup && popup->property("visible").toBool();
+    };
+    QTRY_VERIFY(popupVisible());
     QTest::keyClick(window, Qt::Key_End);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(settings.value(ridingStyle).toString(), QStringLiteral("driving_style_speed"));
@@ -546,6 +561,8 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     auto *optionsList = positionRoutingOption(window, planner, QStringLiteral("width"));
     QVERIFY(optionsList);
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(dimension() && dimension()->isVisible() && optionsList->contains(
         dimension()->mapToItem(optionsList, dimension()->boundingRect().center())));
     QVERIFY(CheckedTouch::tapControl(window, touch, dimension()));
