@@ -4,6 +4,7 @@
 #include <QList>
 #include <QPair>
 #include <QString>
+#include <QVariantMap>
 
 #include <optional>
 
@@ -17,6 +18,7 @@ struct GeoLink {
     int zoom = 0;
 
     static std::optional<GeoLink> parse(const QString &uri);
+    QVariantMap toTarget() const;
 };
 
 struct NavigationLink {

@@ -815,12 +815,7 @@ int main(int argc, char **argv)
                     QMetaObject::invokeMethod(window, "reportImportErrors",
                                               Q_ARG(QVariant, QVariant(importErrors.join(u'\n'))));
                 if (link) {
-                    const QVariantMap target{
-                        {QStringLiteral("location"), QPointF(link->position.longitude(), link->position.latitude())},
-                        {QStringLiteral("label"), link->label},
-                        {QStringLiteral("query"), link->query},
-                        {QStringLiteral("zoom"), link->zoom}
-                    };
+                    const QVariantMap target = link->toTarget();
                     QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
                 } else if (!navigationUrl.isEmpty()) {
                     const QVariantMap target{{QStringLiteral("navigationUrl"), navigationUrl}};

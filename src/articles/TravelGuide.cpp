@@ -614,12 +614,8 @@ QVariantMap TravelGuide::linkTarget(const QUrl &url) const
 {
     if (url.scheme() == QLatin1String("geo")) {
         const auto link = GeoLink::parse(url.toString(QUrl::FullyEncoded));
-        if (link) {
-            return {{QStringLiteral("location"), QPointF(link->position.longitude(), link->position.latitude())},
-                    {QStringLiteral("label"), link->label},
-                    {QStringLiteral("query"), link->query},
-                    {QStringLiteral("zoom"), link->zoom}};
-        }
+        if (link)
+            return link->toTarget();
     } else if (isWebLink(url)) {
         const auto title = WikiArticle::linkedTitle(url.toString(QUrl::FullyEncoded));
         if (!title.isEmpty())

@@ -9,6 +9,7 @@ private slots:
     void parsesGeoLinks();
     void parsesAndroidGeoIntentRoundTrips();
     void rejectsMalformedOrInvalidCoordinates();
+    void producesTargets();
 };
 
 void GeoLinkTest::parsesGeoLinks()
@@ -114,6 +115,29 @@ void GeoLinkTest::rejectsMalformedOrInvalidCoordinates()
         QVERIFY(link);
         QCOMPARE(link->zoom, 0);
     }
+}
+
+void GeoLinkTest::producesTargets()
+{
+    const auto point = GeoLink::parse(QStringLiteral("geo:56.92607,24.159547?z=12&m=River+walk"));
+    QVERIFY(point);
+    const QVariantMap expectedPoint{
+        {QStringLiteral("location"), QPointF(24.159547, 56.92607)},
+        {QStringLiteral("label"), QStringLiteral("River walk")},
+        {QStringLiteral("query"), QString()},
+        {QStringLiteral("zoom"), 12}
+    };
+    QCOMPARE(point->toTarget(), expectedPoint);
+
+    const auto address = GeoLink::parse(QStringLiteral("geo:0,0?q=12+A%2BB%20Street%2C+Riga"));
+    QVERIFY(address);
+    const QVariantMap expectedAddress{
+        {QStringLiteral("location"), QPointF(0, 0)},
+        {QStringLiteral("label"), QString()},
+        {QStringLiteral("query"), QStringLiteral("12 A+B Street, Riga")},
+        {QStringLiteral("zoom"), 0}
+    };
+    QCOMPARE(address->toTarget(), expectedAddress);
 }
 
 QTEST_APPLESS_MAIN(GeoLinkTest)

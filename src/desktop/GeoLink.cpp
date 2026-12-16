@@ -1,5 +1,6 @@
 #include "GeoLink.h"
 
+#include <QPointF>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
@@ -128,6 +129,14 @@ std::optional<GeoLink> GeoLink::parse(const QString &uri)
         result.label = queryLabel;
     result.query.clear();
     return result;
+}
+
+QVariantMap GeoLink::toTarget() const
+{
+    return {{QStringLiteral("location"), QPointF(position.longitude(), position.latitude())},
+            {QStringLiteral("label"), label},
+            {QStringLiteral("query"), query},
+            {QStringLiteral("zoom"), zoom}};
 }
 
 bool NavigationLink::matches(const QUrl &url)
