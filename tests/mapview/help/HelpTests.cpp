@@ -27,10 +27,43 @@
 #include <QTemporaryDir>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTouchEvent>
 #include <QUrl>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+namespace {
+class SwipeObserver final : public QObject
+{
+public:
+    explicit SwipeObserver(QQuickWindow *window)
+    {
+        window->installEventFilter(this);
+    }
+
+    bool completed() const { return m_phase == Released; }
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::TouchBegin)
+            m_phase = Pressed;
+        else if (event->type() == QEvent::TouchUpdate && m_phase == Pressed) {
+            const auto &points = static_cast<QTouchEvent *>(event)->points();
+            if (points.size() == 1 && points.first().position() != points.first().pressPosition())
+                m_phase = Moved;
+        } else if (event->type() == QEvent::TouchEnd && m_phase == Moved)
+            m_phase = Released;
+        else if (event->type() == QEvent::TouchCancel)
+            m_phase = Idle;
+        return false;
+    }
+
+private:
+    enum Phase { Idle, Pressed, Moved, Released } m_phase = Idle;
+};
+}
 
 void HelpTest::opensDirectionsOverRenderedMap()
 {
@@ -161,7 +194,11 @@ void HelpTest::drawerInterceptsMapTouch()
     QVERIFY(content);
     QTRY_VERIFY(content->hasActiveFocus());
     saveScreenshot(window, QStringLiteral("drawer-touch-open.png"));
-    swipe();
+    {
+        SwipeObserver observer(window);
+        swipe();
+        QVERIFY(observer.completed());
+    }
     QTest::qWait(300);
     QCOMPARE(map->center(), before);
     QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
@@ -246,7 +283,11 @@ void HelpTest::drawerDismissalDoesNotTapMap()
     QSignalSpy closed(drawer, SIGNAL(closed()));
     QVERIFY(closed.isValid());
     if (dismissal == QStringLiteral("swipe")) {
-        quickSwipe();
+        {
+            SwipeObserver observer(window);
+            quickSwipe();
+            QVERIFY(observer.completed());
+        }
         // A swipe is not required to dismiss the drawer.
         QTest::qWait(500);
         QCOMPARE(map->center(), before);
