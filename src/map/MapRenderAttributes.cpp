@@ -24,7 +24,7 @@ QString groupFor(const Parameter &parameter, const QString &id)
     // Android exposes boolean transport rendering properties as line types.
     // Stops are a separate overlay in osmlin and must not be overridden here.
     if (category == QLatin1String("transport"))
-        return parameter.getDataType() == Type::Boolean && id != QLatin1String("transportStops")
+        return parameter.getDataType() == Type::Boolean && id != MapRenderAttributes::transportStopsOption
             ? QStringLiteral("transport") : QString();
     static const QSet<QString> excludedGroups{
         QStringLiteral("ui_hidden"), QStringLiteral("routes"),
@@ -99,12 +99,25 @@ QVariantMap MapRenderAttributes::merged(const QStringList &options, const QVaria
 void MapRenderAttributes::suppressTransport(QStringList &options, QVariantMap &attributes,
                                             const QVariantList &transportChoices)
 {
-    options.removeAll(QStringLiteral("transportStops"));
+    options.removeAll(transportStopsOption);
     for (const auto &item : transportChoices) {
         const auto id = item.toMap().value(QStringLiteral("id")).toString();
         options.removeAll(id);
         attributes.insert(id, QStringLiteral("false"));
     }
+}
+
+QHash<QString, QString> MapRenderAttributes::baseSettings(const QStringList &options, bool night, int contourZoom)
+{
+    QHash<QString, QString> settings{
+        {QStringLiteral("nightMode"), night ? QStringLiteral("true") : QStringLiteral("false")},
+        {QStringLiteral("contourLines"), contourZoom ? QString::number(contourZoom) : QStringLiteral("disabled")}
+    };
+    for (const auto &option : options) {
+        if (option != transportStopsOption)
+            settings.insert(option, QStringLiteral("true"));
+    }
+    return settings;
 }
 
 QVariantList MapRenderAttributes::choices(const OsmAnd::IMapStyle &style, const QString &group)

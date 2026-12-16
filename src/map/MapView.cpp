@@ -83,7 +83,7 @@ using namespace MarkerArtwork;
 using namespace MapRenderPrimitives;
 
 constexpr int baseTileSize = 256;
-const auto transportStopsOption = QStringLiteral("transportStops");
+using MapRenderAttributes::transportStopsOption;
 constexpr int aisMinimumZoom = 6;
 constexpr int aisProjectionLimit = 4000;
 constexpr int aisMarkerLimit = 1000;
@@ -1086,14 +1086,7 @@ private:
         m_basemapLabels = zoom < MapLabelPreferences::DetailedMapZoom;
         const auto language = QLocale::languageToCode(QLocale().language());
         m_labels.applyTo(*environment, zoom, language);
-        QHash<QString, QString> settings{
-            {QStringLiteral("nightMode"), m_night ? QStringLiteral("true") : QStringLiteral("false")},
-            {QStringLiteral("contourLines"), m_contourZoom ? QString::number(m_contourZoom) : QStringLiteral("disabled")}
-        };
-        for (const auto &attribute : m_renderOptions) {
-            if (attribute != transportStopsOption)
-                settings.insert(attribute, QStringLiteral("true"));
-        }
+        auto settings = MapRenderAttributes::baseSettings(m_renderOptions, m_night, m_contourZoom);
         if (m_style) {
             m_routeLayers.addTo(settings, *m_style);
             MapRenderAttributes::apply(settings, *m_style, m_renderAttributes);

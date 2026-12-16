@@ -37,6 +37,13 @@ void MapViewTest::configuresRenderAttributes()
     const auto no = QStringLiteral("false");
     const auto bus = QStringLiteral("busLines");
     const auto stops = QStringLiteral("transportStops");
+    QCOMPARE(MapRenderAttributes::baseSettings({detail, stops}, false, 12),
+             (QHash<QString, QString>{{QStringLiteral("nightMode"), no},
+                                      {QStringLiteral("contourLines"), QStringLiteral("12")},
+                                      {detail, yes}}));
+    QCOMPARE(MapRenderAttributes::baseSettings({stops}, true, 0),
+             (QHash<QString, QString>{{QStringLiteral("nightMode"), yes},
+                                      {QStringLiteral("contourLines"), QStringLiteral("disabled")}}));
     auto options = MapRenderAttributes::normalizeOptions(
         {bus, detail, QStringLiteral("nightMode"), bus, stops, QStringLiteral("contourLines")});
     QCOMPARE(options, QStringList({bus, detail, stops}));
