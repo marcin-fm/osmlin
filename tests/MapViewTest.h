@@ -128,6 +128,8 @@ private slots:
     void speaksFollowingRightUTurnApproach();
     void selectsRecordedVoiceAndPlaysTurnWithTouch();
     void speaksRouteWarnings();
+    void timesRecordedSpeedWarnings();
+    void changesSpeedWarningThresholdDuringGuidance();
     void managesGpsLossWarningLifecycle();
     void speaksRouteChanges();
     void selectsTrackPass();

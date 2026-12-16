@@ -878,7 +878,8 @@ if(BUILD_TESTING)
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
-        tests/mapview/routing/SpokenManeuverTests.cpp
+        tests/mapview/routing/speech/SpeedWarningTests.cpp
+        tests/mapview/routing/speech/SpokenManeuverTests.cpp
         tests/mapview/routing/TurnLaneTests.cpp
         tests/mapview/routing/RoadSpeedTests.cpp
         tests/mapview/routing/NavigationRecoveryTests.cpp
