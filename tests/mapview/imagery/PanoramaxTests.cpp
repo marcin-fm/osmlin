@@ -160,6 +160,8 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -176,7 +178,12 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     window->grabWindow();
     QTRY_VERIFY(item("showPanoramax"));
     auto *touch = QTest::createTouchDevice();
-    QTRY_VERIFY(item("panoramaxSettings"));
+    const auto settingsReady = [&] {
+        auto *control = item("panoramaxSettings");
+        return control && control->isVisible() && control->isEnabled()
+            && QRect(QPoint(), window->size()).contains(sceneCenter(control));
+    };
+    QTRY_VERIFY(settingsReady());
     const QPoint settingsPoint = sceneCenter(item("panoramaxSettings"));
     QTest::touchEvent(window, touch).press(0, settingsPoint, window);
     QTest::touchEvent(window, touch).release(0, settingsPoint, window);
@@ -281,20 +288,24 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     auto *back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     QVERIFY(layer.cacheBytes() > 0);
     server.malformed = true;
     const auto requestsBeforeClear = server.requests.size();
     QVERIFY(QMetaObject::invokeMethod(configure, "trigger"));
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("mapConfigurationList"));
     list = item("mapConfigurationList");
     QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex",
         Q_ARG(int, index), Q_ARG(int, 2)));
-    QTRY_VERIFY(item("panoramaxSettings"));
-    QTest::qWait(500);
+    QTRY_VERIFY(settingsReady());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-panoramax-cache-settings-target.png"));
-    QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(item("panoramaxSettings"))));
+    QVERIFY(settingsReady());
     touchItem("panoramaxSettings");
     settingsDialog = window->findChild<QObject *>(QStringLiteral("panoramaxSettingsDialog"));
     QVERIFY(settingsDialog);
