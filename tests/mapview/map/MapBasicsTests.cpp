@@ -19,6 +19,25 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+
+void panMapAndVerifyRendered(QQuickWindow *window, MapView *map)
+{
+    const auto start = map->mapToScene(QPointF(map->width() / 2, map->height() / 2)).toPoint();
+    const QPoint end = start + QPoint(110, 20);
+    const auto previous = mapImage(window);
+    QVERIFY(hasMapDetail(previous));
+    const auto previousCenter = map->center();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(window, start + QPoint(40, 4));
+    QTest::mouseMove(window, end);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+    QTRY_VERIFY(map->center() != previousCenter);
+    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {previous})));
+}
+
+}
+
 void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
 {
     QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -43,10 +62,12 @@ void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
     const auto expected = QFileInfo(testMap().toLocalFile()).completeBaseName();
     QTRY_COMPARE(map->mapName(), expected);
     QVERIFY(map->error().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
 
     map->openMaps({badMap});
     QTRY_VERIFY(!map->error().isEmpty());
     QCOMPARE(map->mapName(), expected);
+    panMapAndVerifyRendered(window, map);
 }
 
 void MapViewTest::rendersAndRespondsToInput()
@@ -64,15 +85,9 @@ void MapViewTest::rendersAndRespondsToInput()
     QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
     saveScreenshot(window, QStringLiteral("desktop.png"));
 
-    const auto start = map->mapToScene(QPointF(map->width() / 2, map->height() / 2)).toPoint();
-    const auto previousCenter = map->center();
-    const auto previous = mapImage(window);
-    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
-    QTest::mouseMove(window, start + QPoint(40, 4));
-    QTest::mouseMove(window, start + QPoint(110, 20));
-    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start + QPoint(110, 20));
-    QTRY_VERIFY(map->center() != previousCenter);
-    QTRY_VERIFY(hasMapDetail(changedMapImage(window, {previous})));
+    panMapAndVerifyRendered(window, map);
+    if (QTest::currentTestFailed())
+        return;
 
     window->resize(390, 720);
     QTRY_COMPARE(window->width(), 390);
