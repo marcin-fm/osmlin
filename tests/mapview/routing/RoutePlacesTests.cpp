@@ -13,6 +13,7 @@
 #include "search/MapSearch.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "PositionedOptionTouch.h"
 
 #include <QGeoCoordinate>
 #include <OsmAndCore/Utilities.h>
@@ -2067,16 +2068,8 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     auto *flickable = page->property("flickable").value<QQuickItem *>();
     QVERIFY(flickable);
     const auto tapPositionedOption = [window, touch, flickable, &item](const char *name) {
-        const auto ready = [&] {
-            auto *control = item(name);
-            if (control)
-                revealControl(control);
-            QPointF center;
-            return CheckedTouch::centerVisibleThroughClips(control, center)
-                && flickable->contains(flickable->mapFromScene(center))
-                && window->contentItem()->contains(center);
-        };
-        return QTest::qWaitFor(ready, 3000) && CheckedTouch::tapControl(window, touch, item(name));
+        return RoutingTestSupport::tapPositionedOption(
+            window, touch, flickable, item, [](QQuickItem *control) { revealControl(control); }, name);
     };
     QVERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
     QVERIFY(tapPositionedOption("visibleRouteAlarm-cameras"));

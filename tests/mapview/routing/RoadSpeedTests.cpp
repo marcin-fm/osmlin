@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "PositionedOptionTouch.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
@@ -143,32 +144,32 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QVERIFY(flickable);
     auto *turnOption = item("turnByTurnDirectionsOption");
     QVERIFY(turnOption);
-    const auto positionOption = [flickable](QQuickItem *control) {
+    const auto centerOption = [flickable](QQuickItem *control) {
         auto *content = flickable->property("contentItem").value<QQuickItem *>();
         const qreal origin = flickable->property("originY").toReal();
         const qreal overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
         const qreal target = control->mapToItem(content, QPointF()).y();
         flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
-        QTest::qWait(250);
+    };
+    const auto tapOption = [window, touch, flickable, &item, &centerOption](const char *name) {
+        return RoutingTestSupport::tapPositionedOption(
+            window, touch, flickable, item, centerOption, name);
     };
     auto *exitOption = item("speakExitNumbersOption");
     QVERIFY(exitOption);
-    positionOption(exitOption);
-    QVERIFY(tapControl(window, touch, exitOption));
+    QVERIFY(tapOption("speakExitNumbersOption"));
     QTRY_VERIFY(!planner->speakExitNumbers());
     auto *cameraOption = item("spokenWarning-cameras");
     QVERIFY(cameraOption);
-    positionOption(cameraOption);
-    QVERIFY(tapControl(window, touch, cameraOption));
+    QVERIFY(tapOption("spokenWarning-cameras"));
     QTRY_VERIFY(planner->spokenWarnings() & RoutePlanner::Cameras);
-    positionOption(turnOption);
-    QVERIFY(tapControl(window, touch, turnOption));
+    QVERIFY(tapOption("turnByTurnDirectionsOption"));
     QTRY_VERIFY(!planner->turnByTurnDirections());
     auto *gpsOption = item("spokenGpsStatus");
     QVERIFY(gpsOption);
-    positionOption(gpsOption);
+    centerOption(gpsOption);
     saveScreenshot(window, QStringLiteral("phone-spoken-alerts.png"));
-    QVERIFY(tapControl(window, touch, gpsOption));
+    QVERIFY(tapOption("spokenGpsStatus"));
     QTRY_VERIFY(!planner->speakGpsStatus());
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
     QTRY_VERIFY(!item("routeOptionsPage"));
