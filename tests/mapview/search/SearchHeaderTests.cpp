@@ -211,12 +211,21 @@ void MapViewTest::clearsWideSearchHeaderAfterReopen()
     type("cafe");
     QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
     QVERIFY(tabs->isVisible());
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
     auto *page = query->parentItem();
     while (page && page->metaObject()->indexOfSignal("closeRequested()") < 0)
         page = page->parentItem();
     QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
     QTRY_VERIFY(fixture.item("placeQuery") && fixture.item("placeQuery")->isVisible());
     waitForLayers(window);
     query = fixture.item("placeQuery");
