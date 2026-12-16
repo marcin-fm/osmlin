@@ -10,6 +10,7 @@ private slots:
     void persistsBundledPlugins();
     void skiPluginProfileLifecycle();
     void nauticalPluginProfileLifecycle();
+    void duplicateRoutingProfilesUseFirstRouter();
     void togglesBundledPluginsWithTouch();
     void togglesBundledPluginsOnDesktop();
     void storesAndroidPluginPackages();

@@ -205,6 +205,44 @@ void PluginTest::nauticalPluginProfileLifecycle()
     QVERIFY(available());
 }
 
+void PluginTest::duplicateRoutingProfilesUseFirstRouter()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto id = QStringLiteral("winter_bike");
+    const auto name = QStringLiteral("Winter bike");
+    const auto router = QStringLiteral("bicycle");
+    const QVariantMap enabled{{QStringLiteral("id"), id}, {QStringLiteral("label"), name},
+                              {QStringLiteral("routingProfile"), router}, {QStringLiteral("pluginEnabled"), true}};
+    auto disabled = enabled;
+    disabled.insert(QStringLiteral("label"), QStringLiteral("Disabled"));
+    disabled.insert(QStringLiteral("pluginEnabled"), false);
+    settings.setValue(QStringLiteral("profiles/available"), QStringList{id});
+
+    for (const bool enabledFirst : {true, false}) {
+        settings.setValue(QStringLiteral("profiles/custom"), enabledFirst
+                              ? QVariantList{enabled, disabled} : QVariantList{disabled, enabled});
+        ApplicationProfiles profiles(settings);
+        RoutePlanner planner;
+        planner.setApplicationProfiles(&profiles);
+        MeasureRoute measurement;
+        measurement.setApplicationProfiles(&profiles);
+
+        const auto routes = planner.applicationRoutingProfiles();
+        const auto measures = measurement.routingProfiles();
+        if (!enabledFirst) {
+            QVERIFY(routes.isEmpty());
+            QVERIFY(measures.isEmpty());
+            continue;
+        }
+        QCOMPARE(routes, (QVariantList{QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), name},
+                                                   {QStringLiteral("routingProfile"), router}}}));
+        QCOMPARE(measures, (QVariantList{QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), name},
+                                                     {QStringLiteral("offlineRouter"), true}}}));
+    }
+}
+
 void PluginTest::activatesAndroidPluginProfiles()
 {
     FrenchPluginTokens translator;
