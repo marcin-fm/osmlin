@@ -164,6 +164,8 @@ void MapViewTest::measuresDistanceByTap()
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY(item("mapConfigurationList"));
         auto *list = item("mapConfigurationList");
         const auto initialY = list->property("contentY").toReal();
@@ -177,6 +179,7 @@ void MapViewTest::measuresDistanceByTap()
         const QPoint bottom = list->mapToScene({list->width() * 0.6, list->height() * 0.8}).toPoint();
         const QPoint top = list->mapToScene({list->width() * 0.6, list->height() * 0.3}).toPoint();
         for (int swipe = 0; swipe < 10 && !inViewport(); ++swipe) {
+            const auto previousY = list->property("contentY").toReal();
             auto sequence = QTest::touchEvent(window, touch);
             sequence.press(0, bottom, window).commit();
             for (int step = 1; step <= 12; ++step) {
@@ -184,8 +187,8 @@ void MapViewTest::measuresDistanceByTap()
                 sequence.move(0, bottom + (top - bottom) * step / 12, window).commit();
             }
             sequence.release(0, top, window).commit();
-            QTest::qWait(500);
-            QTRY_VERIFY(!list->property("moving").toBool());
+            QTRY_VERIFY(list->property("contentY").toReal() > previousY
+                        && !list->property("moving").toBool());
         }
         QVERIFY(list->property("contentY").toReal() > initialY);
         QVERIFY(inViewport());
@@ -203,6 +206,8 @@ void MapViewTest::measuresDistanceByTap()
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
 
         // A single tap without a location is a normal map tap.
         tap(first);
