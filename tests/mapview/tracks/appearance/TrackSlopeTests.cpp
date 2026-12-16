@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "tracks/Tracks.h"
 #include "TrackRenderingWindow.h"
@@ -115,30 +116,35 @@ void MapViewTest::selectsSlopeWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
-    const auto tap = [&](const QPoint &position) {
-        QVERIFY(QRect(QPoint(), window->size()).contains(position));
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
+    const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
     waitForLayers(window);
-    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    if (QTest::currentTestFailed())
+        return;
+    auto *entry = item("trackEntry");
+    QVERIFY(entry && entry->isVisible());
+    const auto point = entry->mapToScene(QPointF(40, entry->height() / 2)).toPoint();
+    QVERIFY(QRect(QPoint(), window->size()).contains(point));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
     waitForLayers(window);
-    tap(sceneCenter(item("trackAppearance")));
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(tap("trackAppearance"));
     QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
-    tap(sceneCenter(item("trackColoring")));
+    QVERIFY(tap("trackColoring"));
     QTRY_VERIFY(item("trackColoring-slope") && item("trackColoring-slope")->isVisible());
-    tap(sceneCenter(item("trackColoring-slope")));
+    QVERIFY(tap("trackColoring-slope"));
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("slope"));
     QTRY_VERIFY(item("trackGradientPalette") && item("trackGradientPalette")->isVisible());
-    tap(sceneCenter(item("trackGradientPalette")));
+    QVERIFY(tap("trackGradientPalette"));
     QTRY_VERIFY(item("trackGradientPalette-custom") && item("trackGradientPalette-custom")->isVisible());
-    tap(sceneCenter(item("trackGradientPalette-custom")));
+    QVERIFY(tap("trackGradientPalette-custom"));
     QTRY_COMPARE(item("trackGradientPalette")->property("currentValue").toString(), QStringLiteral("custom"));
     saveScreenshot(window, QStringLiteral("phone-track-color-by-slope.png"));
     QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
-    tap(sceneCenter(item("saveTrackAppearance")));
+    QVERIFY(tap("saveTrackAppearance"));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("slope"));
     QCOMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("custom"));
     // Read a separate copy of the actual file, not Tracks' in-memory state or
@@ -175,23 +181,25 @@ void MapViewTest::selectsSlopeWithTouch()
 
     QVERIFY(item("trackOverviewPage") && QMetaObject::invokeMethod(item("trackOverviewPage"), "closeRequested"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *select = window->findChild<QObject *>(QStringLiteral("selectTracksAction"));
     QVERIFY(select && QMetaObject::invokeMethod(select, "trigger"));
     QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
     window->grabWindow();
-    tap(sceneCenter(item("selectAllTracks")));
+    QVERIFY(tap("selectAllTracks"));
     QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 1);
-    tap(sceneCenter(item("selectedTracksOptions")));
+    QVERIFY(tap("selectedTracksOptions"));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
-    tap(sceneCenter(item("setSelectedTrackAppearance")));
+    QVERIFY(tap("setSelectedTrackAppearance"));
     QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
-    tap(sceneCenter(item("batchTrackColoring")));
+    QVERIFY(tap("batchTrackColoring"));
     QTRY_VERIFY(item("batchTrackColoring-slope") && item("batchTrackColoring-slope")->isVisible());
-    tap(sceneCenter(item("batchTrackColoring-slope")));
+    QVERIFY(tap("batchTrackColoring-slope"));
     QTRY_VERIFY(item("batchTrackPalette") && item("batchTrackPalette")->isVisible());
-    tap(sceneCenter(item("batchTrackPalette")));
+    QVERIFY(tap("batchTrackPalette"));
     QTRY_VERIFY(item("batchTrackPalette-custom") && item("batchTrackPalette-custom")->isVisible());
-    tap(sceneCenter(item("batchTrackPalette-custom")));
+    QVERIFY(tap("batchTrackPalette-custom"));
     QTRY_COMPARE(item("batchTrackPalette")->property("currentValue").toString(), QStringLiteral("custom"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-slope-palette.png"));
     auto *scroll = item("batchTrackAppearanceScroll");
@@ -214,7 +222,7 @@ void MapViewTest::selectsSlopeWithTouch()
     QTRY_VERIFY(item("applyBatchTrackAppearance")
                 && window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-slope-apply.png"));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QVERIFY(tap("applyBatchTrackAppearance"));
     QTRY_COMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("custom"));
     QTRY_VERIFY(!tracks.visibleSegments().isEmpty() && tracks.visibleSegments().first().colors == customColors);
     Tracks batchReopened(trackPath);
