@@ -1,7 +1,10 @@
 #include "plugins/PluginFeedMapping.h"
+#include "plugins/PluginFeedNumber.h"
 
 #include <QJsonDocument>
 #include <QtTest>
+
+#include <limits>
 
 class PluginFeedMappingTest : public QObject
 {
@@ -9,6 +12,7 @@ class PluginFeedMappingTest : public QObject
 private slots:
     void mapsNestedValues();
     void rejectsMalformedFeeds();
+    void parsesPluginFeedNumbers();
 };
 
 void PluginFeedMappingTest::mapsNestedValues()
@@ -48,6 +52,26 @@ void PluginFeedMappingTest::rejectsMalformedFeeds()
     feed.insert(QStringLiteral("mapping"), QJsonObject{{QStringLiteral("nested"), nested}});
     QVERIFY(!PluginFeedMapping::downloadUrl(feed).isEmpty());
     QVERIFY(!PluginFeedMapping::decode(R"({"tracks":[]})", feed));
+}
+
+void PluginFeedMappingTest::parsesPluginFeedNumbers()
+{
+    constexpr auto minimum = std::numeric_limits<qint64>::min();
+    constexpr auto maximum = std::numeric_limits<qint64>::max();
+    const auto document = QJsonDocument::fromJson(
+        R"([123.75,-123.75,1.25e2,9007199254740993,9223372036854775807,-9223372036854775808,1e30,-1e30,)"
+        R"("123","bad",null,true,"  -123.75 ","1.25e2","1e30","-1e30","1e9999","12x","9007199254740993",)"
+        R"("NaN","-Infinity","+Infinity","0x1.8p2","17.9f","1e-9999","nan","0x1",)"
+        R"("9223372036854775807","-9223372036854775808",-9007199254740993,"-0X1.8P+2D"])");
+    QVERIFY(document.isArray());
+    const auto values = document.array();
+    const QList<qint64> expected{
+        123, -123, 125, Q_INT64_C(9007199254740993), maximum, minimum, maximum, minimum,
+        123, 0, 0, 0, -123, 125, maximum, minimum, maximum, 0, Q_INT64_C(9007199254740992),
+        0, minimum, maximum, 6, 17, 0, 0, 0, maximum, minimum, Q_INT64_C(-9007199254740993), -6};
+    QCOMPARE(values.size(), expected.size());
+    for (qsizetype i = 0; i < values.size(); ++i)
+        QCOMPARE(pluginFeedLong(values.at(i)), expected.at(i));
 }
 
 QTEST_APPLESS_MAIN(PluginFeedMappingTest)
