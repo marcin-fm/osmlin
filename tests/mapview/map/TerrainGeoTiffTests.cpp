@@ -404,7 +404,8 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(map->terrainPalette().isEmpty());
     QTRY_VERIFY(!changedMapImage(window, {plain}).isNull());
     QTest::qWait(300);
-    const auto hillshadeImage = mapImage(window);
+    const auto hillshadeImage = changedMapImage(window, {plain, altitudeImage});
+    QVERIFY(hasMapDetail(hillshadeImage));
     saveScreenshot(window, QStringLiteral("phone-terrain-hillshade.png"));
     map->setTerrainMode(MapView::Slope);
     QTRY_VERIFY(!changedMapImage(window, {plain, altitudeImage, hillshadeImage}).isNull());
