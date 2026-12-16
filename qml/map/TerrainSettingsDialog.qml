@@ -88,22 +88,6 @@ QQC.Dialog {
         }
     }
 
-    component MapOptionComboBox: QQC.ComboBox {
-        id: optionCombo
-        required property string optionObjectNamePrefix
-        required property string optionObjectNameRole
-        property bool highlightCurrent: true
-
-        delegate: QQC.ItemDelegate {
-            required property int index
-            required property var modelData
-            objectName: optionCombo.optionObjectNamePrefix + modelData[optionCombo.optionObjectNameRole]
-            width: optionCombo.width
-            text: modelData[optionCombo.textRole]
-            highlighted: optionCombo.highlightCurrent && optionCombo.highlightedIndex === index
-        }
-    }
-
     property FileDialog terrainPickerDialog: FileDialog {
         id: terrainPicker
         title: qsTranslate("ConfigureMapPage", "Choose elevation GeoTIFFs")

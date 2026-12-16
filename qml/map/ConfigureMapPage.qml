@@ -53,21 +53,6 @@ Kirigami.ScrollablePage {
             Accessible.ignored: true
         }
     }
-    component MapOptionComboBox: QQC.ComboBox {
-        id: optionCombo
-        required property string optionObjectNamePrefix
-        required property string optionObjectNameRole
-        property bool highlightCurrent: true
-
-        delegate: QQC.ItemDelegate {
-            required property int index
-            required property var modelData
-            objectName: optionCombo.optionObjectNamePrefix + modelData[optionCombo.optionObjectNameRole]
-            width: optionCombo.width
-            text: modelData[optionCombo.textRole]
-            highlighted: optionCombo.highlightCurrent && optionCombo.highlightedIndex === index
-        }
-    }
     title: qsTr("Configure map")
     actions: Kirigami.Action {
         objectName: "closeConfigureMap"

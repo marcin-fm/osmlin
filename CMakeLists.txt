@@ -310,6 +310,7 @@ set(osmlin_qml_files
     qml/map/MapLanguageDialog.qml
     qml/map/configuration/WikipediaLanguagesDialog.qml
     qml/map/MapModeDialog.qml
+    qml/map/MapOptionComboBox.qml
     qml/map/MapRenderAttributesDialog.qml
     qml/map/TerrainSettingsDialog.qml
     qml/map/PlacePanel.qml
