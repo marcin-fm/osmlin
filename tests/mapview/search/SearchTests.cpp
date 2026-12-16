@@ -155,7 +155,6 @@ void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
 {
     auto *source = new TestPositionSource;
     MapLocation locationSource(source);
-    QQmlApplicationEngine engine;
     SearchMapWindow fixture;
     fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
                         {QStringLiteral("location"), QVariant::fromValue(&locationSource)}});
@@ -171,12 +170,19 @@ void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
     QVERIFY(action);
     const auto center = map->center();
     const QGeoCoordinate geoCenter(center.y(), center.x());
-    const auto checkOrigin = [&](const QPointF &fix, int seconds, bool expectMapCenter) {
+    struct OriginCase { int meters; int seconds; bool expectMapCenter; };
+    for (const auto [meters, seconds, expectMapCenter] : {OriginCase{40, 1, false}, OriginCase{60, 2, true}}) {
+        const auto coordinate = geoCenter.atDistanceAndAzimuth(meters, 0);
+        const auto distance = geoCenter.distanceTo(coordinate);
+        QVERIFY(expectMapCenter ? distance > 50 : distance < 50);
+        const QPointF fix(coordinate.longitude(), coordinate.latitude());
         source->report(fix, seconds, 10, 0);
         QTRY_COMPARE(locationSource.deviceCoordinate(), QGeoCoordinate(fix.y(), fix.x(), 35));
         QVERIFY(!locationSource.following());
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
         waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
         auto *page = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
         QVERIFY(page && page->isVisible());
         QTRY_VERIFY(!map->search()->busy());
@@ -184,13 +190,9 @@ void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
         QCOMPARE(map->search()->resultOrigin(), expectMapCenter ? center : fix);
         QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
         waitForLayers(window);
-    };
-    const auto nearGeo = geoCenter.atDistanceAndAzimuth(40, 0);
-    const auto farGeo = geoCenter.atDistanceAndAzimuth(60, 0);
-    QVERIFY(geoCenter.distanceTo(nearGeo) < 50);
-    QVERIFY(geoCenter.distanceTo(farGeo) > 50);
-    checkOrigin(QPointF(nearGeo.longitude(), nearGeo.latitude()), 1, false);
-    checkOrigin(QPointF(farGeo.longitude(), farGeo.latitude()), 2, true);
+        if (QTest::currentTestFailed())
+            return;
+    }
 }
 
 void MapViewTest::searchesOfflineMapsOnPhone()
@@ -201,18 +203,14 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QVERIFY(file.isLocalFile());
     auto *source = new TestPositionSource;
     MapLocation locationSource(source);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap(), file}},
-                                 {QStringLiteral("location"), QVariant::fromValue(&locationSource)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
+    SearchMapWindow fixture;
+    fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap(), file}},
+                        {QStringLiteral("location"), QVariant::fromValue(&locationSource)}});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
     QVERIFY(window->property("profiles").isNull());
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
     const QList<QUrl> maps{testMap(), file};
     QTRY_COMPARE(map->openedMaps(), maps);
     map->restoreMaps(maps, QPointF(77.18, 28.57), 14);
