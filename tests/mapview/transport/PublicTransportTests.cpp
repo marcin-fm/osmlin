@@ -7,6 +7,7 @@
 #include "settings/ApplicationProfiles.h"
 
 #include <QDir>
+#include <QtMath>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -14,6 +15,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace MapViewTestSupport;
 
@@ -557,9 +559,40 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QVERIFY(map->transitLineVisible());
     saveScreenshot(window, QStringLiteral("phone-public-transport-map.png"));
     QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(78, 78, 255)));
+
+    // Project this local itinerary into logical Web Mercator pixels at the
+    // reported zoom. This checks camera fit, not occlusion by UI overlays.
+    const auto project = [](QPointF point) {
+        return QPointF(point.x() / 360.0,
+                       std::asinh(std::tan(qDegreesToRadians(point.y()))) / (2 * M_PI));
+    };
+    QList<QPointF> geometry;
+    for (const auto &leg : planner->m_route.transit.first().legs) {
+        geometry.append(leg.stopLocations);
+        for (const auto &path : leg.paths)
+            geometry.append(path);
+    }
+    QVERIFY(!geometry.isEmpty());
+    const auto fitsAtReportedZoom = [&] {
+        const auto center = project(map->center());
+        const double worldPixels = 256.0 * std::exp2(map->zoom());
+        const double radius = std::min(map->width(), map->height()) / 2;
+        return std::all_of(geometry.cbegin(), geometry.cend(), [&](QPointF point) {
+            return QLineF(center, project(point)).length() * worldPixels < radius;
+        });
+    };
+
+    // Keep the focused ride, but make a stale camera close enough that it cannot
+    // fit the itinerary even though its center passes the loose check below.
+    map->showLinkedPlace({35.316, 45.744}, 18);
+    QTRY_VERIFY(map->zoom() >= 17.9);
+    QTRY_VERIFY(QLineF(map->center(), QPointF(35.316, 45.744)).length() < 0.00005);
+    QVERIFY(!fitsAtReportedZoom());
+    QVERIFY(map->transitLineVisible());
     map->showTransitRoute();
     QTRY_VERIFY(!map->transitLineVisible());
     QTRY_VERIFY(QLineF(map->center(), QPointF(35.316, 45.744)).length() < 0.008);
+    QTRY_VERIFY(fitsAtReportedZoom());
     QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     QCOMPARE(planner->transitIndex(), 0);
