@@ -39,7 +39,7 @@ QImage changedMapImage(QQuickWindow *window, std::initializer_list<QImage> exclu
     if (image.isNull())
         return {};
     for (const auto &excludedImage : excluded)
-        if (excludedImage.isNull() || image == excludedImage)
+        if (excludedImage.isNull() || image.size() != excludedImage.size() || image == excludedImage)
             return {};
     return image;
 }
