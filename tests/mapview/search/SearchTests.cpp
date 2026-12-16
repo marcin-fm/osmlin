@@ -990,22 +990,22 @@ void MapViewTest::opensNavigationLinkOnPhone()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->stops(), QList<QPointF>({{24.163, 56.925}}));
     QVERIFY(!planner->points().isEmpty());
-    auto *directions = sceneItem(window->contentItem(), QStringLiteral("routeDirections"));
-    QTRY_VERIFY(directions && directions->isVisible());
+    const auto directions = [window] { return sceneItem(window->contentItem(), QStringLiteral("routeDirections")); };
+    QTRY_VERIFY(directions() && directions()->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY_WITH_TIMEOUT(showsRoute(window->grabWindow()), 15000);
     saveScreenshot(window, QStringLiteral("phone-navigation-link.png"));
 
-    auto *touch = QTest::createTouchDevice();
-    const auto position = sceneCenter(directions);
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    auto *button = directions();
+    QVERIFY(button && button->isEnabled());
+    QSignalSpy clicked(button, SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, QTest::createTouchDevice(), button));
+    QTRY_COMPARE(clicked.size(), 1);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
 }
-
-
-
-
 
 void MapViewTest::searchesFavoritesWithTouch()
 {
