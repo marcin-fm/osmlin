@@ -156,16 +156,11 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         }
         auto *button = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
         QVERIFY(button);
-        const auto toggle = [&] {
-            const auto position = sceneCenter(button);
-            QTest::touchEvent(window, touch).press(0, position, window);
-            QTest::touchEvent(window, touch).release(0, position, window);
-        };
         QCOMPARE(map->elevation(), 90);
-        toggle();
+        QVERIFY(CheckedTouch::tapControl(window, touch, button));
         QTRY_COMPARE(map->elevation(), 20);
         QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(changedMapImage(window, {flatMap})), 15000);
-        toggle();
+        QVERIFY(CheckedTouch::tapControl(window, touch, button));
         QTRY_COMPARE(map->elevation(), 90);
         const auto center = sceneCenter(map);
         const auto first = center - QPoint(56, 0);
@@ -189,9 +184,9 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         QCOMPARE(map->preferredTilt(), 90);
         profiles.setActive(QStringLiteral("car"));
         QCOMPARE(map->elevation(), 70);
-        toggle();
+        QVERIFY(CheckedTouch::tapControl(window, touch, button));
         QCOMPARE(map->elevation(), 90);
-        toggle();
+        QVERIFY(CheckedTouch::tapControl(window, touch, button));
         QCOMPARE(map->elevation(), 70);
         QCOMPARE(settings.value(QStringLiteral("map/appearance/car/elevation")).toFloat(), 70);
     }
