@@ -94,7 +94,8 @@ void HelpContentTest::indexCacheAndFailure()
     content.loadIndex();
     QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 5000);
     QCOMPARE(spy.at(0).at(1).toBool(), false);
-    QVERIFY(spy.at(0).at(0).toString().contains(QStringLiteral("Map")));
+    const auto downloaded = spy.at(0).at(0).toString();
+    QVERIFY(downloaded.contains(QStringLiteral("Map")));
     server.close();
     spy.clear();
     content.loadIndex();
@@ -102,6 +103,14 @@ void HelpContentTest::indexCacheAndFailure()
     QCOMPARE(spy.at(0).at(1).toBool(), true);
     QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 2, 5000);
     QVERIFY(!spy.at(1).at(2).toString().isEmpty());
+
+    HelpContent reopened(directory.path(), nullptr, url);
+    QSignalSpy restored(&reopened, &HelpContent::indexReady);
+    reopened.loadIndex();
+    QCOMPARE(restored.size(), 1);
+    QCOMPARE(restored.first().at(0).toString(), downloaded);
+    QVERIFY(restored.first().at(1).toBool());
+    reopened.cancel();
 }
 
 QTEST_MAIN(HelpContentTest)
