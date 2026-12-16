@@ -191,48 +191,30 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     OsmAnd::VectorTile::Tile malformedTile;
     QVERIFY(malformedTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *images = malformedTile.mutable_layers(0);
+    constexpr int sequenceTag = 3;
+    constexpr int timestampTag = 5;
+    constexpr int headingTag = 7;
+    const auto addImageValue = [](OsmAnd::VectorTile::Tile_Layer *layer, int tagIndex) {
+        auto *feature = layer->add_features();
+        feature->CopyFrom(layer->features(0));
+        feature->set_tags(tagIndex, layer->values_size());
+        return layer->add_values();
+    };
     for (const double bad : {1e100, -1.5, std::numeric_limits<double>::infinity()}) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        images->add_values()->set_double_value(bad);
+        addImageValue(images, timestampTag)->set_double_value(bad);
     }
-    auto *oversized = images->add_features();
-    oversized->CopyFrom(images->features(0));
-    oversized->set_tags(5, images->values_size());
-    images->add_values()->set_uint_value(std::numeric_limits<quint64>::max());
+    addImageValue(images, timestampTag)->set_uint_value(std::numeric_limits<quint64>::max());
     for (const bool bad : {false, true}) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        images->add_values()->set_bool_value(bad);
+        addImageValue(images, timestampTag)->set_bool_value(bad);
     }
     for (const auto *bad : {"1721289600000", "not-a-timestamp"}) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        images->add_values()->set_string_value(bad);
+        addImageValue(images, timestampTag)->set_string_value(bad);
     }
-    auto *epoch = images->add_features();
-    epoch->CopyFrom(images->features(0));
-    epoch->set_tags(5, images->values_size());
-    images->add_values()->set_uint_value(0);
-    auto *fraction = images->add_features();
-    fraction->CopyFrom(images->features(0));
-    fraction->set_tags(5, images->values_size());
-    images->add_values()->set_double_value(1721289600000.75);
-    for (int kind = 0; kind < 3; ++kind) {
-        auto *feature = images->add_features();
-        feature->CopyFrom(images->features(0));
-        feature->set_tags(5, images->values_size());
-        auto *value = images->add_values();
-        if (kind == 0)
-            value->set_int_value(12);
-        else if (kind == 1)
-            value->set_sint_value(13);
-        else
-            value->set_float_value(14.5f);
-    }
+    addImageValue(images, timestampTag)->set_uint_value(0);
+    addImageValue(images, timestampTag)->set_double_value(1721289600000.75);
+    addImageValue(images, timestampTag)->set_int_value(12);
+    addImageValue(images, timestampTag)->set_sint_value(13);
+    addImageValue(images, timestampTag)->set_float_value(14.5f);
     const auto checked = Mapillary::decodeTile(QByteArray::fromStdString(malformedTile.SerializeAsString()),
                                                Mapillary::ImageZoom, 8192, 8192);
     QVERIFY(checked);
@@ -246,23 +228,15 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     OsmAnd::VectorTile::Tile headingTile;
     QVERIFY(headingTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *headingImages = headingTile.mutable_layers(0);
-    for (int kind = 0; kind < 9; ++kind) {
-        auto *feature = headingImages->add_features();
-        feature->CopyFrom(headingImages->features(0));
-        feature->set_tags(7, headingImages->values_size());
-        auto *value = headingImages->add_values();
-        switch (kind) {
-        case 0: value->set_string_value("45"); break;
-        case 1: value->set_bool_value(true); break;
-        case 2: value->set_int_value(0); break;
-        case 3: value->set_sint_value(-15); break;
-        case 4: value->set_uint_value(270); break;
-        case 5: value->set_float_value(12.5); break;
-        case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
-        case 7: value->set_string_value("invalid"); break;
-        case 8: value->set_double_value(std::numeric_limits<double>::quiet_NaN()); break;
-        }
-    }
+    addImageValue(headingImages, headingTag)->set_string_value("45");
+    addImageValue(headingImages, headingTag)->set_bool_value(true);
+    addImageValue(headingImages, headingTag)->set_int_value(0);
+    addImageValue(headingImages, headingTag)->set_sint_value(-15);
+    addImageValue(headingImages, headingTag)->set_uint_value(270);
+    addImageValue(headingImages, headingTag)->set_float_value(12.5);
+    addImageValue(headingImages, headingTag)->set_double_value(std::numeric_limits<double>::infinity());
+    addImageValue(headingImages, headingTag)->set_string_value("invalid");
+    addImageValue(headingImages, headingTag)->set_double_value(std::numeric_limits<double>::quiet_NaN());
     auto *withoutHeading = headingImages->add_features();
     withoutHeading->CopyFrom(headingImages->features(0));
     withoutHeading->set_tags(6, withoutHeading->tags(8));
@@ -281,18 +255,10 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     OsmAnd::VectorTile::Tile sequenceTile;
     QVERIFY(sequenceTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *sequenceImages = sequenceTile.mutable_layers(0);
-    for (int kind = 0; kind < 4; ++kind) {
-        auto *feature = sequenceImages->add_features();
-        feature->CopyFrom(sequenceImages->features(0));
-        feature->set_tags(3, sequenceImages->values_size());
-        auto *value = sequenceImages->add_values();
-        switch (kind) {
-        case 0: value->set_uint_value(42); break;
-        case 1: value->set_bool_value(true); break;
-        case 2: value->set_string_value(""); break;
-        case 3: value->set_string_value("another"); break;
-        }
-    }
+    addImageValue(sequenceImages, sequenceTag)->set_uint_value(42);
+    addImageValue(sequenceImages, sequenceTag)->set_bool_value(true);
+    addImageValue(sequenceImages, sequenceTag)->set_string_value("");
+    addImageValue(sequenceImages, sequenceTag)->set_string_value("another");
     auto *withoutSequence = sequenceImages->add_features();
     withoutSequence->CopyFrom(sequenceImages->features(0));
     for (int i = 2; i + 2 < withoutSequence->tags_size(); ++i)
