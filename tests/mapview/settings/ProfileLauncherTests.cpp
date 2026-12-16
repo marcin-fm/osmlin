@@ -740,12 +740,19 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY((resetEntry = findReset(findReset, window->contentItem())));
     const auto resetCenter = sceneCenter(resetEntry);
     QVERIFY(QRect(QPoint(), window->size()).contains(resetCenter));
+    const auto portraitKey = QStringLiteral("widgets/pedestrian/panelOrder/portrait");
+    const auto portraitOrder = settings.value(portraitKey).toStringList();
+    const auto landscapeOrder = settings.value(landscapeKey).toStringList();
+    QVERIFY(!portraitOrder.isEmpty());
+    QVERIFY(!landscapeOrder.isEmpty());
     QTest::touchEvent(window, touch).press(0, resetCenter, window);
     QTest::touchEvent(window, touch).release(0, resetCenter, window);
     QTRY_VERIFY(resetDialog->property("visible").toBool());
     saveScreenshot(window, QStringLiteral("phone-widget-reset-confirmation.png"));
     QVERIFY(tap("cancelWidgetReset"));
     QTRY_VERIFY(!resetDialog->property("visible").toBool());
+    QCOMPARE(settings.value(portraitKey).toStringList(), portraitOrder);
+    QCOMPARE(settings.value(landscapeKey).toStringList(), landscapeOrder);
     QCOMPARE(profiles.widgets(), editedWidgets);
     ApplicationProfiles cancelledReopened(settings);
     cancelledReopened.setActive(QStringLiteral("pedestrian"));
@@ -761,8 +768,12 @@ void MapViewTest::opensProfilesAndLauncherActions()
 
     QVERIFY(QMetaObject::invokeMethod(resetAction, "trigger"));
     QTRY_VERIFY(resetDialog->property("visible").toBool());
+    QCOMPARE(settings.value(portraitKey).toStringList(), portraitOrder);
+    QCOMPARE(settings.value(landscapeKey).toStringList(), landscapeOrder);
     QVERIFY(tap("confirmWidgetReset"));
     QTRY_VERIFY(!resetDialog->property("visible").toBool());
+    QVERIFY(!settings.contains(portraitKey));
+    QVERIFY(!settings.contains(landscapeKey));
     QTRY_VERIFY(!streetNameEnabled(profiles));
     QCOMPARE(profiles.widgets().first().toMap().value(QStringLiteral("id")).toString(),
              QStringLiteral("nextTurn"));
