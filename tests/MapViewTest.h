@@ -15,6 +15,7 @@ private slots:
     void screenWakeProfilesAndRelease();
     // Implemented by feature in tests/mapview/; order is the QtTest run order.
     void opensMapAndKeepsItAfterInvalidInput();
+    void preservesAppearancePreviewAfterRejectedStyle();
     void rendersAndRespondsToInput();
     void tiltsMapWithTouchAndRestoresProfile();
     void restoresMapAndCamera();

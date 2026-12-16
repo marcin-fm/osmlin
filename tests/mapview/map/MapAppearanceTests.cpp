@@ -6,6 +6,8 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "map/MapStyles.h"
+#include "map/appearance/MapAppearance.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/ProjectedCoordinates.h"
 #include "map/MapSession.h"
@@ -30,6 +32,27 @@
 #include <algorithm>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::preservesAppearancePreviewAfterRejectedStyle()
+{
+    const MapStyles styles;
+    MapAppearancePreferences preferences;
+    const MapAppearance committed;
+    const MapAppearance preview{QStringLiteral("topo"), 125, 150};
+
+    QVERIFY(preferences.committed() == committed);
+    QVERIFY(preferences.preview(styles, preview.style, preview.magnifier, preview.textScale));
+    QVERIFY(preferences.committed() == committed);
+    QVERIFY(preferences.effective() == preview);
+
+    QVERIFY(!preferences.preview(styles, QStringLiteral("missing"), 100, 100));
+    QVERIFY(preferences.committed() == committed);
+    QVERIFY(preferences.effective() == preview);
+
+    QVERIFY(preferences.endPreview());
+    QVERIFY(preferences.committed() == committed);
+    QVERIFY(preferences.effective() == committed);
+}
 
 void MapViewTest::previewAppTheme()
 {
