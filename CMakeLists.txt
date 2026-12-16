@@ -55,6 +55,7 @@ set(osmlin_shared_sources
     src/map/MapView.cpp
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
+    src/map/orientation/MapViewOrientation.cpp
     src/map/render-support/MapRenderPrimitives.cpp
     src/map/photo-layers/MapPhotoLayers.cpp src/map/photo-layers/MapPhotoLayers.h
     src/map/coordinate-grid/CoordinateGrid.cpp src/map/coordinate-grid/CoordinateGrid.h
