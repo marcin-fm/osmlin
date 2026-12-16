@@ -72,12 +72,6 @@ Kirigami.ScrollablePage {
         Layout.fillWidth: true
     }
 
-    component AvailableProfileCombo: QQC.ComboBox {
-        model: page.availableProfileOptions
-        textRole: "label"
-        valueRole: "id"
-    }
-
     component StartupChoice: QQC.RadioDelegate {
         id: startupChoice
         Layout.fillWidth: true
@@ -465,6 +459,7 @@ Kirigami.ScrollablePage {
             }
             AvailableProfileCombo {
                 objectName: "activeApplicationProfile"
+                profileOptions: page.availableProfileOptions
                 currentValue: page.profiles.active
                 onActivated: page.profiles.active = currentValue
             }
@@ -511,6 +506,7 @@ Kirigami.ScrollablePage {
             AvailableProfileCombo {
                 id: startupProfile
                 objectName: "startupApplicationProfile"
+                profileOptions: page.availableProfileOptions
                 Accessible.name: qsTr("Default profile")
                 enabled: !page.profiles.rememberLast
                 currentValue: page.profiles.startup
@@ -933,89 +929,11 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    ProfileEditDialog {
         id: editProfile
-        objectName: "editApplicationProfileDialog"
-        property bool renaming: false
-        property string profileId
-        property bool invalidName: false
-        title: renaming ? qsTr("Rename profile") : qsTr("New profile")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min((QQC.Overlay.overlay?.width ?? Kirigami.Units.gridUnit * 22)
-                        - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-
-        function begin(rename) {
-            renaming = rename
-            profileId = page.profiles.active
-            nameField.text = rename ? page.activeProfile.label : ""
-            invalidName = false
-            open()
-        }
-
-        onOpened: {
-            nameField.forceActiveFocus()
-            nameField.selectAll()
-        }
-
-        contentItem: ColumnLayout {
-            spacing: Kirigami.Units.smallSpacing
-            QQC.Label {
-                visible: !editProfile.renaming
-                text: qsTr("Copy settings from")
-            }
-            AvailableProfileCombo {
-                id: source
-                objectName: "newApplicationProfileSource"
-                Layout.fillWidth: true
-                visible: !editProfile.renaming
-                currentValue: editProfile.profileId
-            }
-            QQC.TextField {
-                id: nameField
-                objectName: "applicationProfileName"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Profile name")
-                Accessible.name: placeholderText
-                onAccepted: if (saveName.enabled) saveName.clicked()
-                onTextEdited: editProfile.invalidName = false
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                visible: editProfile.invalidName
-                text: qsTr("Choose a unique profile name.")
-            }
-        }
-
-        footer: QQC.DialogButtonBox {
-            QQC.Button {
-                id: saveName
-                objectName: "saveApplicationProfile"
-                text: qsTr("Save")
-                enabled: nameField.text.trim().length > 0
-                onClicked: {
-                    if (editProfile.renaming) {
-                        if (!page.profiles.renameProfile(editProfile.profileId, nameField.text)) {
-                            editProfile.invalidName = true
-                            return
-                        }
-                    } else {
-                        const profile = page.profiles.createProfile(source.currentValue, nameField.text)
-                        if (!profile) {
-                            editProfile.invalidName = true
-                            return
-                        }
-                        page.profiles.active = profile
-                    }
-                    editProfile.close()
-                }
-            }
-            QQC.Button {
-                text: qsTr("Cancel")
-                onClicked: editProfile.close()
-            }
-        }
+        profiles: page.profiles
+        activeProfile: page.activeProfile
+        profileOptions: page.availableProfileOptions
     }
 
     QQC.Dialog {
