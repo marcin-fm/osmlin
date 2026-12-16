@@ -11,6 +11,8 @@ Kirigami.GlobalDrawer {
     required property var profiles
     required property var routingProfiles
     required property var compactActions
+    required property var desktopActions
+    required property Item menuAnchor
     required property var bundledIconForAction
     signal profilesRequested()
     signal displayLanguageRequested()
@@ -19,10 +21,13 @@ Kirigami.GlobalDrawer {
     property bool openDisplayLanguageAfterClose: false
     readonly property color foreground: Kirigami.Theme.textColor
     readonly property color actionIconColor: drawerHeader.darkTheme ? "#a8a8a8" : "#606060"
-    title: drawer.profiles?.profiles.find(profile => profile.id === drawer.profiles.active)?.label ?? qsTranslate("Main", "App profiles")
-    titleIcon: drawer.profiles?.profiles.find(profile => profile.id === drawer.profiles.active)?.icon ?? ""
+    readonly property var activeProfile: drawer.profiles?.profiles.find(profile => profile.id === drawer.profiles.active)
+    readonly property var availableProfiles: drawer.profiles?.profiles.filter(profile => profile.available) ?? []
+    title: drawer.activeProfile?.label ?? qsTranslate("Main", "App profiles")
+    titleIcon: drawer.activeProfile?.icon ?? ""
     modal: true
     width: Math.min(280, parent ? parent.width * 0.8 : 280)
+    actions: choosingProfile || !isMenu ? [] : [desktopProfileAction].concat(desktopActions)
     onOpened: contentItem.forceActiveFocus()
     onClosed: {
         choosingProfile = false
@@ -40,7 +45,7 @@ Kirigami.GlobalDrawer {
         color: drawer.isMenu ? (darkTheme ? "#1f2c41" : "#deebff")
                                         : (darkTheme ? "#1e1f20" : "#ffffff")
         implicitHeight: drawerHeaderLayout.implicitHeight
-        readonly property var activeProfile: drawer.profiles?.profiles.find(profile => profile.id === drawer.profiles.active)
+        readonly property var activeProfile: drawer.activeProfile
         Rectangle {
             objectName: "drawerHeaderTint"
             anchors.fill: parent
@@ -171,7 +176,7 @@ Kirigami.GlobalDrawer {
     }
     topContent: [
         Repeater {
-            model: drawer.choosingProfile ? drawer.profiles.profiles.filter(profile => profile.available) : []
+            model: drawer.choosingProfile ? drawer.availableProfiles : []
             delegate: QQC.ItemDelegate {
                 id: profileRow
                 required property var modelData
@@ -334,6 +339,34 @@ Kirigami.GlobalDrawer {
             }
         }
     ]
+    readonly property Kirigami.Action desktopProfileAction: Kirigami.Action {
+        objectName: "desktopProfileAction"
+        text: qsTranslate("Main", "Switch profile: %1").arg(drawer.title)
+        enabled: drawer.profiles !== null
+        onTriggered: drawer.desktopProfileMenu.open()
+    }
+
+    readonly property QQC.Menu desktopProfileMenu: QQC.Menu {
+        id: profileMenu
+        objectName: "desktopProfileMenu"
+        parent: drawer.menuAnchor
+        x: 0
+        y: Kirigami.Units.gridUnit * 2
+        Instantiator {
+            model: drawer.availableProfiles
+            delegate: QQC.MenuItem {
+                required property var modelData
+                objectName: "desktopProfile-" + modelData.id
+                text: modelData.label
+                checkable: true
+                checked: drawer.profiles.active === modelData.id
+                onTriggered: drawer.profiles.active = modelData.id
+            }
+            onObjectAdded: (index, object) => profileMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => profileMenu.removeItem(object)
+        }
+    }
+
     handleOpenIcon.name: ""
     handleOpenIcon.source: Qt.resolvedUrl(header.darkTheme ? "drawer-close-dark.svg" : "drawer-close-light.svg")
 }
