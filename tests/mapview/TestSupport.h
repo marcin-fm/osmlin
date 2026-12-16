@@ -32,6 +32,7 @@ enum class PickerWindows { All, Visible };
 QQuickItem *fileNameTextField(PickerWindows scope);
 QPoint sceneCenter(const QQuickItem *item);
 void revealControl(QQuickItem *item);
+QQuickItem *drawerActionItem(QQuickItem *parent, QObject *action);
 void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,
                      QPointingDevice *touch, const QString &screenshot);
 void openPlaceActions(QQuickWindow *window, QPointingDevice *touch);

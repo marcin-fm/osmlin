@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
@@ -1439,14 +1440,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
     QVERIFY(action);
     const auto tap = [window](QPointingDevice *touch, QQuickItem *target) {
-        if (!target || !target->isVisible() || !target->isEnabled())
-            return false;
-        const auto position = sceneCenter(target);
-        if (!QRect(QPoint(), window->size()).contains(position))
-            return false;
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-        return true;
+        return target && target->isEnabled() && CheckedTouch::tapControl(window, touch, target);
     };
     auto *entryTouch = QTest::createTouchDevice();
     auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
@@ -1455,23 +1449,13 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
     QTRY_VERIFY(drawer->property("opened").toBool());
-    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
-    QVERIFY(drawerContent);
-    const auto findAction = [action](auto &&find, QQuickItem *parent) -> QQuickItem * {
-        if (parent->property("tAction").value<QObject *>() == action
-            && parent->property("pressed").isValid() && parent->isVisible())
-            return parent;
-        for (auto *child : parent->childItems()) {
-            if (auto *match = find(find, child))
-                return match;
-        }
-        return nullptr;
+    const auto entry = [drawer, action] {
+        return drawerActionItem(drawer->property("contentItem").value<QQuickItem *>(), action);
     };
-    QTRY_VERIFY(findAction(findAction, drawerContent));
-    auto *entry = findAction(findAction, drawerContent);
-    revealControl(entry);
-    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(entry)));
-    QVERIFY(tap(entryTouch, entry));
+    QTRY_VERIFY(entry());
+    revealControl(entry());
+    QTRY_VERIFY(entry() && QRect(QPoint(), window->size()).contains(sceneCenter(entry())));
+    QVERIFY(tap(entryTouch, entry()));
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTRY_VERIFY(!drawer->property("visible").toBool());
     QTRY_VERIFY(window->property("measuring").toBool());
@@ -1608,11 +1592,13 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *mixedTouch = QTest::createTouchDevice();
     QTRY_VERIFY(item("approximateMeasurement") && item("approximateMeasurement")->isVisible());
     waitForLayers(window);
-    auto *approximate = item("approximateMeasurement");
-    QTRY_VERIFY(approximate->isEnabled());
-    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(approximate)));
+    if (QTest::currentTestFailed())
+        return;
+    const auto approximate = [&item] { return item("approximateMeasurement"); };
+    QTRY_VERIFY(approximate() && approximate()->isEnabled());
+    QTRY_VERIFY(approximate() && QRect(QPoint(), window->size()).contains(sceneCenter(approximate())));
     saveScreenshot(window, QStringLiteral("phone-measurement-partial-before-approximate.png"));
-    QVERIFY(tap(mixedTouch, approximate));
+    QVERIFY(tap(mixedTouch, approximate()));
     auto *mixedDialog = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
     QVERIFY(mixedDialog);
     QTRY_VERIFY(mixedDialog->property("opened").toBool());
@@ -1735,6 +1721,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *warningTouch = QTest::createTouchDevice();
     QTRY_VERIFY(item("measurementRouting") && item("measurementRouting")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap(warningTouch, item("measurementRouting")));
     auto *warning = window->findChild<QObject *>(QStringLiteral("measurementSnapWarning"));
     QVERIFY(warning);
@@ -1931,6 +1919,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *touch = QTest::createTouchDevice();
     QTRY_VERIFY(item("measurementRouting") && item("measurementRouting")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto originalPaths = measurement->paths();
     QVERIFY(measurement->setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::NewPoints));
     QVERIFY(tap(touch, item("approximateMeasurement")));
@@ -2497,6 +2487,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(item("measurementRouteProfile")->setProperty("currentIndex", 1));
     QVERIFY(item("measurementRouteScope")->setProperty("currentIndex", 2));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap(touch, item("applyMeasurementRouting")));
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 8000);
@@ -2508,6 +2500,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("recalculateMeasurementRoute") && item("recalculateMeasurementRoute")->isVisible());
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-measurement-recalculate-action.png"));
     QVERIFY(tap(touch, item("recalculateMeasurementRoute")));
     QTRY_VERIFY(!dialog->property("opened").toBool());

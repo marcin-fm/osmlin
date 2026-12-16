@@ -160,7 +160,7 @@ void revealControl(QQuickItem *item)
     }
 }
 
-static QQuickItem *drawerActionItem(QQuickItem *parent, QObject *action)
+QQuickItem *drawerActionItem(QQuickItem *parent, QObject *action)
 {
     if (!parent)
         return nullptr;
