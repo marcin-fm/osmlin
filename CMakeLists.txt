@@ -882,6 +882,7 @@ if(BUILD_TESTING)
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
+        tests/mapview/places/MapMarkerOrderTests.cpp
         tests/mapview/places/MapMarkerLifetimeTests.cpp
         tests/mapview/places/FavoritePinTests.cpp
         tests/mapview/routing/measurement/MeasureRouteTests.cpp
