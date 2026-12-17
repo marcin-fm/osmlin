@@ -31,7 +31,6 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
-#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -999,12 +998,10 @@ void OfflineMapsTest::validatesRasterCatalogZoomDefaults()
     const auto target = directory.filePath(entry.fileName);
     const auto install = [&](int zoom, const QString &minimum) {
         {
-            const auto remove = qScopeGuard([] { QSqlDatabase::removeDatabase(QStringLiteral("zoom-fixture")); });
-            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("zoom-fixture"));
-            db.setDatabaseName(source);
-            if (!db.open())
+            RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("zoom-fixture"), source);
+            if (!db.database.open())
                 return false;
-            QSqlQuery query(db);
+            QSqlQuery query(db.database);
             if (!query.exec(QStringLiteral("DROP TABLE IF EXISTS info"))
                 || !query.exec(QStringLiteral("DROP TABLE IF EXISTS tiles"))
                 || !query.exec(QStringLiteral("CREATE TABLE info(tilenumbering%1)")
@@ -1049,11 +1046,9 @@ void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
     const auto image = RasterTestSupport::pngTile(QColor(Qt::blue).rgb(), QImage::Format_ARGB32);
     QVERIFY(!image.isEmpty());
     {
-        const auto remove = qScopeGuard([] { QSqlDatabase::removeDatabase(QStringLiteral("touch-raster")); });
-        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("touch-raster"));
-        db.setDatabaseName(source);
-        QVERIFY(db.open());
-        QSqlQuery query(db);
+        RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("touch-raster"), source);
+        QVERIFY(db.database.open());
+        QSqlQuery query(db.database);
         QVERIFY(query.exec(QStringLiteral("CREATE TABLE tiles (x INTEGER, y INTEGER, z INTEGER, image BLOB)")));
         query.prepare(QStringLiteral("INSERT INTO tiles VALUES (0,0,17,?)"));
         query.addBindValue(image);

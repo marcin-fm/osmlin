@@ -39,26 +39,6 @@ using namespace PluginPackageTestSupport;
 
 namespace {
 
-struct ScopedSqliteConnection
-{
-    Q_DISABLE_COPY_MOVE(ScopedSqliteConnection)
-
-    ScopedSqliteConnection(const QString &connectionName, const QString &path)
-        : name(connectionName), database(QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name))
-    {
-        database.setDatabaseName(path);
-    }
-
-    ~ScopedSqliteConnection()
-    {
-        database = {};
-        QSqlDatabase::removeDatabase(name);
-    }
-
-    const QString name;
-    QSqlDatabase database;
-};
-
 void tapRasterSources(QQuickWindow *window, QPointingDevice *touch)
 {
     QPointF center;
@@ -107,7 +87,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     const auto emptyDatabase = directory.filePath(QStringLiteral("empty.sqlitedb"));
     QVERIFY(QFile::copy(database, emptyDatabase));
     {
-        ScopedSqliteConnection db(QStringLiteral("empty-package-raster"), emptyDatabase);
+        RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("empty-package-raster"), emptyDatabase);
         QVERIFY(db.database.open());
         QSqlQuery query(db.database);
         QVERIFY(query.exec(QStringLiteral("DELETE FROM tiles")));
@@ -159,7 +139,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
         const auto corrupt = directory.filePath(QStringLiteral("corrupt-empty-test.sqlitedb"));
         QVERIFY(QFile::copy(database, corrupt));
         {
-            ScopedSqliteConnection db(QStringLiteral("corrupt-empty-test"), corrupt);
+            RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("corrupt-empty-test"), corrupt);
             QVERIFY(db.database.open());
             QSqlQuery query(db.database);
             QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET image=X'00'")));
@@ -193,7 +173,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     const auto bigDatabase = directory.filePath(QStringLiteral("bigplanet.sqlitedb"));
     QVERIFY(QFile::copy(database, bigDatabase));
     {
-        ScopedSqliteConnection db(QStringLiteral("bigplanet-raster-test"), bigDatabase);
+        RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("bigplanet-raster-test"), bigDatabase);
         QVERIFY(db.database.open());
         QSqlQuery query(db.database);
         QVERIFY(query.exec(QStringLiteral("UPDATE info SET tilenumbering='BigPlanet', minzoom=-1, maxzoom=16")));
@@ -237,7 +217,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     const auto asymmetricDatabase = directory.filePath(QStringLiteral("asymmetric.sqlitedb"));
     QVERIFY(QFile::copy(database, asymmetricDatabase));
     {
-        ScopedSqliteConnection db(QStringLiteral("asymmetric-package-raster"), asymmetricDatabase);
+        RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("asymmetric-package-raster"), asymmetricDatabase);
         QVERIFY(db.database.open());
         QSqlQuery query(db.database);
         QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET y=2")));
@@ -274,7 +254,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     const auto updatedDatabase = directory.filePath(QStringLiteral("updated.sqlitedb"));
     QVERIFY(QFile::copy(database, updatedDatabase));
     {
-        ScopedSqliteConnection db(QStringLiteral("updated-raster-test"), updatedDatabase);
+        RasterTestSupport::ScopedSqliteConnection db(QStringLiteral("updated-raster-test"), updatedDatabase);
         QVERIFY(db.database.open());
         QSqlQuery query(db.database);
         QVERIFY(query.prepare(QStringLiteral("UPDATE tiles SET image=?")));

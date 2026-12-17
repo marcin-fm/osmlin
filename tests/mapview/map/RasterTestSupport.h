@@ -11,6 +11,26 @@
 
 namespace RasterTestSupport {
 
+struct ScopedSqliteConnection
+{
+    Q_DISABLE_COPY_MOVE(ScopedSqliteConnection)
+
+    ScopedSqliteConnection(const QString &connectionName, const QString &path)
+        : name(connectionName), database(QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name))
+    {
+        database.setDatabaseName(path);
+    }
+
+    ~ScopedSqliteConnection()
+    {
+        database = {};
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    const QString name;
+    QSqlDatabase database;
+};
+
 inline void servePngTiles(QTcpServer &server, const QByteArray &png, QList<QByteArray> &requests)
 {
     QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, png, &requests] {
