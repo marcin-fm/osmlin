@@ -20,6 +20,15 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
+static void openCoordinateQuery(QQuickWindow *window)
+{
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+}
+
 void MapViewTest::opensCoordinateResultWithTouch()
 {
     const QTemporaryDir directory;
@@ -129,9 +138,7 @@ void MapViewTest::opensCoordinateResultWithTouch()
     const auto decodedAdjacent = CoordinateFormats::parseGrid(adjacentFull);
     QVERIFY(decodedAdjacent);
     QVERIFY(QLineF(*shifted, *decodedAdjacent).length() < 0.000001);
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
 
@@ -143,9 +150,7 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QCOMPARE(accessibleQuery->text(QAccessible::Name),
              QStringLiteral("Find a place or enter coordinates"));
     auto *touch = QTest::createTouchDevice();
-    const auto queryPosition = sceneCenter(query);
-    QTest::touchEvent(window, touch).press(0, queryPosition, window);
-    QTest::touchEvent(window, touch).release(0, queryPosition, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, query));
     QTRY_VERIFY(query->hasActiveFocus());
     for (const auto key : {Qt::Key_5, Qt::Key_6, Qt::Key_Period, Qt::Key_9, Qt::Key_5, Qt::Key_Comma,
                            Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
@@ -193,16 +198,12 @@ void MapViewTest::opensCoordinateResultWithTouch()
             <= panel->mapToScene(QPointF()).y());
     saveScreenshot(window, QStringLiteral("phone-place-hud.png"));
 
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
     query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
     QVERIFY(query);
-    const auto pastePosition = sceneCenter(query);
-    QTest::touchEvent(window, touch).press(0, pastePosition, window);
-    QTest::touchEvent(window, touch).release(0, pastePosition, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, query));
     QTRY_VERIFY(query->hasActiveFocus());
     QGuiApplication::clipboard()->setText(
         QStringLiteral("https://www.openstreetmap.org/search?query=56.975%2C24.105"));
@@ -211,9 +212,7 @@ void MapViewTest::opensCoordinateResultWithTouch()
     const QPointF searchLinkLocation(24.105, 56.975);
     QTRY_VERIFY(row() && row()->isVisible()
                 && row()->property("placeLocation").toPointF() == searchLinkLocation);
-    const auto searchLinkPosition = sceneCenter(row());
-    QTest::touchEvent(window, touch).press(0, searchLinkPosition, window);
-    QTest::touchEvent(window, touch).release(0, searchLinkPosition, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_VERIFY(QLineF(map->center(), searchLinkLocation).length() < 0.00001);
     QTRY_VERIFY(panel->isVisible());
     placeName = sceneItem(panel, QStringLiteral("placeName"));
@@ -227,9 +226,7 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QTRY_VERIFY(zoomPanel->isVisible());
     QTRY_VERIFY(zoomPanel->mapToScene(QPointF()).y() >= 0);
 
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
     query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
@@ -245,17 +242,13 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.96)).length() < 0.00001);
 
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
     map->search()->setQuery(QStringLiteral("https://www.openstreetmap.org/#map=12/56.97/24.1"));
     QTRY_VERIFY(row() && row()->isVisible()
                 && row()->property("placeLocation").toPointF() == QPointF(24.1, 56.97));
-    const auto touchPosition = sceneCenter(row());
-    QTest::touchEvent(window, touch).press(0, touchPosition, window);
-    QTest::touchEvent(window, touch).release(0, touchPosition, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.97)).length() < 0.00001);
     QTRY_COMPARE(map->zoom(), 12.0f);
     QTRY_VERIFY(panel->isVisible());
@@ -266,18 +259,14 @@ void MapViewTest::opensCoordinateResultWithTouch()
 
     const auto plusPoint = CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+R9CFGHJ"));
     QVERIFY(plusPoint);
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
     map->search()->setQuery(QStringLiteral("849VCWC8+R9CFGHJWX"));
     QTRY_VERIFY(row() && row()->isVisible()
                 && QLineF(row()->property("placeLocation").toPointF(), *plusPoint).length() < 0.000001);
     saveScreenshot(window, QStringLiteral("phone-extended-plus-code-search.png"));
-    const auto plusPosition = sceneCenter(row());
-    QTest::touchEvent(window, touch).press(0, plusPosition, window);
-    QTest::touchEvent(window, touch).release(0, plusPosition, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_VERIFY(QLineF(map->center(), *plusPoint).length() < 0.00001);
     QTRY_VERIFY(panel->isVisible());
 
@@ -323,9 +312,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     const auto *const completionName = "completeCoordinateSearch";
     const auto offersCompletion = [&] { return item(completionName) && item(completionName)->isVisible(); };
 
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(item("placeQuery"));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
     // Each edit must dismiss a visible offer, even when it completes a valid pair.
@@ -514,9 +501,7 @@ void MapViewTest::completesSouthernPartialCoordinateWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
-    QTRY_VERIFY(item("placeQuery"));
-    waitForLayers(window);
+    openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
     map->search()->setQuery(QStringLiteral("S 12.5"));
