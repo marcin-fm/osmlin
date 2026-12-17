@@ -540,9 +540,7 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
 
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -662,9 +660,7 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
     QCOMPARE(layer.through(), QDate(2024, 7, 18));
     auto *back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     window->grabWindow();
     const QSignalSpy selected(map, &MapView::mapillaryPictureSelected);

@@ -159,9 +159,7 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
 
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -287,17 +285,13 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     QTRY_VERIFY(layer.showOnMap());
     auto *back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     QVERIFY(layer.cacheBytes() > 0);
     server.malformed = true;
     const auto requestsBeforeClear = server.requests.size();
     QVERIFY(QMetaObject::invokeMethod(configure, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item("mapConfigurationList"));
     list = item("mapConfigurationList");
     QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex",
@@ -341,7 +335,7 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     QTRY_VERIFY(!settingsDialog->property("opened").toBool());
     back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     window->grabWindow();
     const QPoint pin = sceneCenter(map);
     const QSignalSpy selected(map, &MapView::panoramaxPictureSelected);
