@@ -230,6 +230,8 @@ private slots:
     void uploadsCloudProfile();
     void exportsFavoritesFromPhone();
     void roundTripsAndroidPlaceBackup();
+    void importsLegacyNamedTrackManifest();
+    void importsLegacyFavoriteManifest();
     void roundTripsBackupStyles();
     void preservesExistingStyleWhenImportingFavoritesOnly();
     void roundTripsBackupMaps();
