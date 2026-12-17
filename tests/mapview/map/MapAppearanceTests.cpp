@@ -453,8 +453,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
         QVERIFY(tap("showCoordinateGrid"));
         QTRY_VERIFY(item("showCoordinateGrid")->property("checked").toBool());
         auto *gridDialog = window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"));
-        QVERIFY(gridDialog);
-        QVERIFY(QMetaObject::invokeMethod(gridDialog, "reject"));
+        QVERIFY(gridDialog && QMetaObject::invokeMethod(gridDialog, "reject"));
         QTRY_VERIFY(!gridDialog->property("visible").toBool());
         QVERIFY(!map->coordinateGridEnabled());
         QVERIFY(tap("coordinateGrid"));
@@ -527,7 +526,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
         QCOMPARE(map->coordinateGridFormat(), format);
         QVERIFY(map->setCoordinateGrid(true, format, 18, 22, true, day, night));
         QTRY_VERIFY(!showsTrack(window->grabWindow(), day.rgb()));
-        QVERIFY(map->setCoordinateGrid(true, format, 15, 20, true, day, night));
+        QVERIFY(map->setCoordinateGrid(true, format, 15, 20, true, QColor(80, 90, 100), night));
         map->setPalette(MapView::Night);
         QTRY_VERIFY(showsTrack(window->grabWindow(), night.rgb()));
         profiles.setActive(QStringLiteral("bicycle"));
@@ -545,6 +544,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
     QCOMPARE(restored.coordinateGridMinimum(), 15);
     QCOMPARE(restored.coordinateGridMaximum(), 20);
     QVERIFY(restored.coordinateGridCentered());
+    QCOMPARE(restored.coordinateGridDayColor(), QColor(80, 90, 100));
     QCOMPARE(restored.coordinateGridNightColor(), night);
 }
 
