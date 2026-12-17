@@ -2,6 +2,7 @@
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/DrawerSwipe.h"
+#include "mapview/CheckedTouch.h"
 
 #include "settings/ApplicationProfiles.h"
 #include "sensors/AntHeartRateSensor.h"
@@ -636,10 +637,7 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     auto *touch = QTest::createTouchDevice();
     auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
     QTRY_VERIFY(menu && menu->isVisible() && menu->isEnabled());
-    const auto menuPoint = sceneCenter(menu);
-    QVERIFY(QRect(QPoint(), window->size()).contains(menuPoint));
-    QTest::touchEvent(window, touch).press(0, menuPoint, window);
-    QTest::touchEvent(window, touch).release(0, menuPoint, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, menu));
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
     QTRY_VERIFY(drawer->property("opened").toBool());
@@ -655,23 +653,20 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, sensorRow, &swipeFailure),
              qPrintable(swipeFailure));
     QVERIFY(sensorRow->isVisible() && sensorRow->isEnabled());
-    const auto sensorPoint = sceneCenter(sensorRow);
-    QVERIFY(QRect(QPoint(), window->size()).contains(sensorPoint));
-    QTest::touchEvent(window, touch).press(0, sensorPoint, window);
-    QTest::touchEvent(window, touch).release(0, sensorPoint, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, sensorRow));
     QTRY_VERIFY(!drawer->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     const auto tap = [window, touch](const QString &name) {
-        const auto item = [window, &name] { return sceneItem(window->contentItem(), name); };
-        QTRY_VERIFY(item() && item()->isVisible() && item()->isEnabled());
-        window->grabWindow();
-        const auto point = sceneCenter(item());
-        QVERIFY(QRect(QPoint(), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        const auto ready = [&]() -> QQuickItem * {
+            auto *item = sceneItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        if (!QTest::qWaitFor([&] { return ready() != nullptr; }) || window->grabWindow().isNull())
+            return false;
+        return CheckedTouch::tapControl(window, touch, ready());
     };
-    tap(QStringLiteral("saveHeartRateWithTrack"));
+    QVERIFY(tap(QStringLiteral("saveHeartRateWithTrack")));
     QTRY_VERIFY(!sensor.saveWithTrack());
     saveScreenshot(window, QStringLiteral("phone-external-sensors.png"));
     sensor.failConnection(QStringLiteral("Heart-rate sensor disconnected"));
@@ -682,7 +677,7 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QCOMPARE(heartAccessible->role(), QAccessible::AlertMessage);
     QCOMPARE(heartAccessible->text(QAccessible::Name), sensor.error());
     QCOMPARE(sensor.error(), QStringLiteral("Heart-rate sensor disconnected"));
-    tap(QStringLiteral("forgetHeartRateSensor"));
+    QVERIFY(tap(QStringLiteral("forgetHeartRateSensor")));
     QTRY_VERIFY(sensor.savedAddress().isEmpty());
     QTRY_VERIFY(sensor.error().isEmpty());
     QTRY_VERIFY(!heartError->isVisible());
@@ -692,17 +687,18 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     auto *flickable = page->property("flickable").value<QQuickItem *>();
     QVERIFY(flickable);
     const auto reveal = [window, flickable](const QString &name) {
-        auto *button = sceneItem(window->contentItem(), name);
-        QVERIFY(button);
         window->grabWindow();
+        auto *button = sceneItem(window->contentItem(), name);
+        if (!button)
+            return false;
         const qreal origin = flickable->property("originY").toReal();
         const qreal overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
         const qreal target = button->mapToItem(flickable->property("contentItem").value<QQuickItem *>(),
                                                QPointF(0, button->height() / 2)).y();
-        flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
+        return flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
     };
-    reveal(QStringLiteral("listenForAntHeartRate"));
-    tap(QStringLiteral("listenForAntHeartRate"));
+    QVERIFY(reveal(QStringLiteral("listenForAntHeartRate")));
+    QVERIFY(tap(QStringLiteral("listenForAntHeartRate")));
     QTRY_COMPARE(antSensor.error(), QStringLiteral("No ANT+ adapter in the test fixture."));
     const auto verifyError = [window](const QString &name, const QString &message) {
         auto *error = sceneItem(window->contentItem(), name);
@@ -713,10 +709,11 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
         QCOMPARE(accessible->text(QAccessible::Name), message);
     };
     verifyError(QStringLiteral("antHeartRateError"), antSensor.error());
+    if (QTest::currentTestFailed()) return;
     QVERIFY(!antSensor.running());
     QVERIFY(!antSensor.recordingHeartRate());
     saveScreenshot(window, QStringLiteral("phone-ant-heart-rate.png"));
-    reveal(QStringLiteral("forgetRunningSensor"));
+    QVERIFY(reveal(QStringLiteral("forgetRunningSensor")));
     runningSensor.setState(CyclingSensor::Connected);
     runningSensor.updateMeasurement(QByteArray::fromHex("078003b49600d2040000"));
     const auto *runningStatus = sceneItem(window->contentItem(), QStringLiteral("runningSensorStatus"));
@@ -725,20 +722,22 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     saveScreenshot(window, QStringLiteral("phone-running-sensor.png"));
     runningSensor.fail(QStringLiteral("Running sensor disconnected"));
     verifyError(QStringLiteral("runningSensorError"), runningSensor.error());
-    tap(QStringLiteral("forgetRunningSensor"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(tap(QStringLiteral("forgetRunningSensor")));
     QTRY_VERIFY(runningSensor.savedAddress().isEmpty());
     QTRY_VERIFY(runningSensor.error().isEmpty());
     QVERIFY(!settings.contains(runningKey));
     QVERIFY(settings.contains(cyclingKey));
-    reveal(QStringLiteral("forgetCyclingSensor"));
+    QVERIFY(reveal(QStringLiteral("forgetCyclingSensor")));
     cyclingSensor.fail(QStringLiteral("Cycling sensor disconnected"));
     verifyError(QStringLiteral("cyclingSensorError"), cyclingSensor.error());
-    tap(QStringLiteral("forgetCyclingSensor"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(tap(QStringLiteral("forgetCyclingSensor")));
     QTRY_VERIFY(cyclingSensor.savedAddress().isEmpty());
     QTRY_VERIFY(cyclingSensor.error().isEmpty());
     QVERIFY(!settings.contains(cyclingKey));
     saveScreenshot(window, QStringLiteral("phone-cycling-sensor.png"));
-    reveal(QStringLiteral("forgetPowerSensor"));
+    QVERIFY(reveal(QStringLiteral("forgetPowerSensor")));
     powerSensor.setState(CyclingSensor::Connected);
     powerSensor.updateMeasurement(QByteArray::fromHex("0000fa00"));
     const auto *powerStatus = sceneItem(window->contentItem(), QStringLiteral("powerSensorStatus"));
@@ -747,17 +746,18 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     saveScreenshot(window, QStringLiteral("phone-power-sensor.png"));
     powerSensor.fail(QStringLiteral("Power sensor disconnected"));
     verifyError(QStringLiteral("powerSensorError"), powerSensor.error());
-    tap(QStringLiteral("forgetPowerSensor"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(tap(QStringLiteral("forgetPowerSensor")));
     QTRY_VERIFY(powerSensor.savedAddress().isEmpty());
     QVERIFY(!settings.contains(powerKey));
-    reveal(QStringLiteral("forgetTemperatureSensor"));
+    QVERIFY(reveal(QStringLiteral("forgetTemperatureSensor")));
     temperatureSensor.setState(CyclingSensor::Connected);
     temperatureSensor.updateMeasurement(QByteArray::fromHex("006f0100ff"));
     const auto *temperatureStatus = sceneItem(window->contentItem(), QStringLiteral("temperatureSensorStatus"));
     QVERIFY(temperatureStatus);
     QTRY_VERIFY(temperatureStatus->property("text").toString().contains(QStringLiteral("36.7 °C")));
     saveScreenshot(window, QStringLiteral("phone-temperature-sensor.png"));
-    tap(QStringLiteral("forgetTemperatureSensor"));
+    QVERIFY(tap(QStringLiteral("forgetTemperatureSensor")));
     QTRY_VERIFY(temperatureSensor.savedAddress().isEmpty());
     QVERIFY(!temperatureSensor.hasTemperature());
     QVERIFY(!settings.contains(temperatureKey));
