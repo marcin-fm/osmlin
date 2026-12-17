@@ -223,7 +223,7 @@ void AstronomyTest::configuresDesktopSolarWidgetMode()
     QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -237,7 +237,7 @@ void AstronomyTest::configuresDesktopSolarWidgetMode()
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
     };
     click("configureMapWidgets");
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     click("solarWidgetSettings-day_night_mode_sun_position");
     auto *dialog = window->findChild<QObject *>(QStringLiteral("solarWidgetSettingsDialog"));
     QVERIFY(dialog);
@@ -300,9 +300,9 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
     };
     auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     tap(QStringLiteral("configureMapWidgets"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto pageName = QStringLiteral("widgetsPage");
     QTRY_VERIFY(item(pageName));
     tap(QStringLiteral("showWidget-") + id);
@@ -327,9 +327,9 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(item(pageName), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(value().startsWith(QStringLiteral("Sunset · ")) && value().endsWith(QStringLiteral(" h")));
 
     // The device panel follows solar, and must move up and back when that
@@ -363,14 +363,14 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
 
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     tap(QStringLiteral("openMapMode"));
     tap(QStringLiteral("mapMode3"));
     tap(QStringLiteral("applyMapMode"));
     QTRY_COMPARE(map->palette(), MapView::Automatic);
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const QGeoCoordinate center(map->center().y(), map->center().x());
     QCOMPARE(map->nightColors(), !SunriseSunset::isDaytime(center, QDateTime::currentDateTime()).value());
 
