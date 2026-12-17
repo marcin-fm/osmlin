@@ -47,6 +47,18 @@ using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
 using CloudBackupTestSupport::uploadedData;
 using CloudBackupTestSupport::cloudInventory;
 
+static QList<CloudServer::Response> navigationRestartResponses()
+{
+    const CloudServer::Response login{"200 OK", R"({"id":"1","accesstoken":"token"})"};
+    const CloudServer::Response empty{"200 OK", R"({"allFiles":[]})"};
+    const CloudServer::Response uploaded{"200 OK", R"({"status":"ok","updatetime":1234})"};
+    const CloudServer::Response inventory{"200 OK",
+        R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json",)"
+        R"("filesize":100,"updatetimems":1234}]})"};
+    return {
+        login, empty, empty, uploaded, inventory,
+        login, inventory, inventory};
+}
 
 void MapViewTest::revokesCloudConflictConsentOnDisable_data()
 {
@@ -858,13 +870,7 @@ void MapViewTest::syncsCloudNavigationHistoryAfterRestart()
     local.setNavigationHistory(&navigation);
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    const QByteArray empty = R"({"allFiles":[]})";
-    const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":1234}]})";
-    server.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", inventory},
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory}, {"200 OK", inventory}
-    };
+    server.results = navigationRestartResponses();
     {
         CloudBackup cloud(settings, server.endpoint());
         cloud.setLocalBackup(local);
@@ -935,13 +941,7 @@ void MapViewTest::cloudNavigationSyncProcessRestart()
     QVERIFY(directory.isValid());
     CloudServer fixture;
     QVERIFY(fixture.listen(QHostAddress::LocalHost));
-    const QByteArray empty = R"({"allFiles":[]})";
-    const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":1234}]})";
-    fixture.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", inventory},
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory}, {"200 OK", inventory}
-    };
+    fixture.results = navigationRestartResponses();
     for (const auto &step : {QStringLiteral("first"), QStringLiteral("second")}) {
         QProcess child;
         auto environment = QProcessEnvironment::systemEnvironment();
