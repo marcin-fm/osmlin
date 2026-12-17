@@ -298,13 +298,22 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
     }
 }
 
-void verifyInvalidStopRejectedBeforeRequest(QTcpServer &server)
+RouteProvider::Options graphHopperOptions(const QTcpServer &server)
 {
     RouteProvider::Options options;
     options.onlineRouting = true;
     options.onlineProvider = QStringLiteral("graphhopper");
     options.onlineVehicle = QStringLiteral("bike");
     options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
+    return options;
+}
+}
+
+void MapViewTest::rejectsInvalidOnlineRoutingStopBeforeRequest()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto options = graphHopperOptions(server);
     QSignalSpy connections(&server, &QTcpServer::newConnection);
     QVERIFY(connections.isValid());
     auto future = QtConcurrent::run([options] {
@@ -314,11 +323,35 @@ void verifyInvalidStopRejectedBeforeRequest(QTcpServer &server)
     QTRY_VERIFY_WITH_TIMEOUT(future.isFinished() || server.hasPendingConnections(), 3000);
     if (server.hasPendingConnections())
         server.nextPendingConnection()->abort();
+    QTRY_VERIFY_WITH_TIMEOUT(future.isFinished(), 3000);
     QCOMPARE(connections.count(), 0);
     const auto route = future.result();
     QCOMPARE(route.error, QCoreApplication::translate("RouteProvider", "Invalid route coordinate."));
     QVERIFY(route.points.isEmpty());
 }
+
+void MapViewTest::rejectsOnlineRoutingRedirectResponse()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto options = graphHopperOptions(server);
+    auto future = QtConcurrent::run([options] {
+        return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {}, options);
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections() || future.isFinished(), 3000);
+    auto *socket = server.nextPendingConnection();
+    QVERIFY(socket);
+    QTRY_VERIFY_WITH_TIMEOUT(socket->canReadLine() || future.isFinished(), 3000);
+    QVERIFY(socket->canReadLine());
+    const auto requestLine = socket->readLine();
+    QVERIFY(requestLine.startsWith("GET /route?"));
+    socket->write("HTTP/1.1 302 Found\r\nLocation: /redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->disconnectFromHost();
+    QTRY_VERIFY_WITH_TIMEOUT(future.isFinished() || server.hasPendingConnections(), 3000);
+    QVERIFY(!server.hasPendingConnections());
+    const auto route = future.result();
+    QCOMPARE(route.error, QCoreApplication::translate("RouteProvider", "Online routing failed (HTTP %1).").arg(302));
+    QVERIFY(route.points.isEmpty());
 }
 
 void MapViewTest::onlineRoutingEngines()
@@ -426,9 +459,6 @@ void MapViewTest::onlineRoutingEngines()
 
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    verifyInvalidStopRejectedBeforeRequest(server);
-    if (QTest::currentTestFailed())
-        return;
     runOnlineEngine(server, QStringLiteral("graphhopper"),
         R"({"paths":[{"distance":1000,"time":120000,"points":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"instructions":[{"sign":-2,"text":"Turn left","street_name":"Main","distance":100,"interval":[1,2]}]}]})",
         "profile=bike", true);

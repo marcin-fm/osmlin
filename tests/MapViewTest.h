@@ -68,6 +68,8 @@ private slots:
     void onlineRoutingProvider();
     void editsOnlineRoutingControlsWithFocus();
     void onlineRoutingEngines();
+    void rejectsInvalidOnlineRoutingStopBeforeRequest();
+    void rejectsOnlineRoutingRedirectResponse();
     void showsTransitItineraryWithTouch();
     void browsesTransitStopWithTouch();
     void appliesRoutingOptions_data();
