@@ -310,27 +310,48 @@ void PluginTest::opensPluginUpdateWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
+    QTRY_VERIFY(item("pluginsPage"));
+    auto *scroll = item("pluginsPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    const auto scrollToPackageControl = [&](const char *name) {
+        qreal previousHeight = -1;
+        int stableSamples = 0;
+        const bool laidOut = QTest::qWaitFor([&] {
+            const auto *control = item(name);
+            if (!control || !control->isVisible() || !control->isEnabled()) {
+                stableSamples = 0;
+                return false;
+            }
+            const auto height = scroll->property("contentHeight").toReal();
+            stableSamples = height > 0 && qAbs(height - previousHeight) < 0.5 ? stableSamples + 1 : 0;
+            previousHeight = height;
+            return stableSamples >= 2;
+        }, 5000);
+        if (!laidOut || !scrollToBottom(scroll))
+            return false;
+        return QTest::qWaitFor([&] {
+            const auto *control = item(name);
+            return !scroll->property("moving").toBool() && scroll->property("atYEnd").toBool()
+                && control && control->isVisible() && control->isEnabled() && control->boundingRect().isValid()
+                && scroll->mapRectToScene(scroll->boundingRect())
+                    .contains(control->mapRectToScene(control->boundingRect()));
+        }, 5000);
+    };
     QTRY_VERIFY(item("updatePluginPackage") && item("updatePluginPackage")->isVisible()
                 && item("updatePluginPackage")->isEnabled());
-    auto *page = item("pluginsPage");
-    QVERIFY(page);
-    auto *scroll = page->property("flickable").value<QQuickItem *>();
-    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
     window->grabWindow();
-    QVERIFY(scrollToBottom(scroll));
-    QTRY_VERIFY(!scroll->property("moving").toBool());
-    QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(
-        item("updatePluginPackage")->mapRectToScene(item("updatePluginPackage")->boundingRect())));
+    QVERIFY(scrollToPackageControl("updatePluginPackage"));
     auto *updatePicker = window->findChild<QObject *>(QStringLiteral("updatePluginPackagePicker"));
     QVERIFY(updatePicker);
     constexpr int dontUseNativeDialog = 0x00000008;
     QVERIFY(updatePicker->setProperty("options", dontUseNativeDialog));
     QVERIFY(updatePicker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
     saveScreenshot(window, QStringLiteral("phone-stored-plugin-update.png"));
-    auto *updateButton = item("updatePluginPackage");
     auto *touch = QTest::createTouchDevice();
     const auto visibleText = [](const QString &text) {
         return visibleItemWithTextInVisibleWindows(text);
@@ -346,16 +367,14 @@ void PluginTest::opensPluginUpdateWithTouch()
         QTRY_VERIFY(!picker->property("visible").toBool());
         QTRY_VERIFY(!QGuiApplication::modalWindow());
     };
-    QVERIFY(tapControl(touch, updateButton));
+    QVERIFY(tapControl(touch, item("updatePluginPackage")));
     QTRY_VERIFY(updatePicker->property("visible").toBool());
     QTRY_VERIFY(visibleText(QStringLiteral("Cancel")));
     QVERIFY(tapControl(touch, visibleText(QStringLiteral("Cancel"))));
     QTRY_VERIFY(!updatePicker->property("visible").toBool());
     QTRY_VERIFY(!QGuiApplication::modalWindow());
-    QTest::qWait(500);
-    QVERIFY(scrollToBottom(scroll));
-    QTRY_VERIFY(!scroll->property("moving").toBool());
     QCOMPARE(packages.packages().size(), 1);
+    QVERIFY(scrollToPackageControl("updatePluginPackage"));
     QVERIFY(tapControl(touch, item("updatePluginPackage")));
     QTRY_VERIFY(updatePicker->property("visible").toBool());
     selectFile(updatePicker, QStringLiteral("broken.osf"));
@@ -363,8 +382,7 @@ void PluginTest::opensPluginUpdateWithTouch()
         return;
     QVERIFY(!packages.error().isEmpty());
     QTest::qWait(500);
-    QVERIFY(scrollToBottom(scroll));
-    QTRY_VERIFY(!scroll->property("moving").toBool());
+    QVERIFY(scrollToPackageControl("updatePluginPackage"));
     QVERIFY(tapControl(touch, item("updatePluginPackage")));
     QTRY_VERIFY(updatePicker->property("visible").toBool());
     selectFile(updatePicker, QStringLiteral("example.osf"));
@@ -372,20 +390,21 @@ void PluginTest::opensPluginUpdateWithTouch()
         return;
     QVERIFY2(packages.error().isEmpty(), qPrintable(packages.error()));
     saveScreenshot(window, QStringLiteral("phone-plugin-update-applied.png"));
-    QTest::qWait(500);
-    QVERIFY(scrollToBottom(scroll));
-    QTRY_VERIFY(!scroll->property("moving").toBool());
-    QTRY_VERIFY(item("stylePlugin-example.styles"));
+    QVERIFY(scrollToPackageControl("stylePlugin-example.styles"));
     QVERIFY(tapControl(touch, item("stylePlugin-example.styles")));
     QTRY_VERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
-    QVERIFY(!item("updatePluginPackage")->isEnabled());
-    QVERIFY(!item("removePluginPackage")->isEnabled());
+    QTRY_VERIFY(item("updatePluginPackage") && !item("updatePluginPackage")->isEnabled());
+    QTRY_VERIFY(item("removePluginPackage") && !item("removePluginPackage")->isEnabled());
+    QVERIFY(scrollToPackageControl("stylePlugin-example.styles"));
     QVERIFY(tapControl(touch, item("stylePlugin-example.styles")));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    QVERIFY(scrollToPackageControl("stylePlugin-example.styles"));
     QVERIFY(tapControl(touch, item("stylePlugin-example.styles")));
     QTRY_VERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
+    QVERIFY(scrollToPackageControl("stylePlugin-example.styles"));
     QVERIFY(tapControl(touch, item("stylePlugin-example.styles")));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    QVERIFY(scrollToPackageControl("removePluginPackage"));
     QVERIFY(tapControl(touch, item("removePluginPackage")));
     auto *removeDialog = window->findChild<QObject *>(QStringLiteral("removePluginPackageDialog"));
     QVERIFY(removeDialog);
@@ -395,21 +414,18 @@ void PluginTest::opensPluginUpdateWithTouch()
     QVERIFY(tapControl(touch, visibleText(QStringLiteral("OK"))));
     QTRY_VERIFY(packages.packages().isEmpty());
     QVERIFY(map->isExternalMapStyle(QStringLiteral("local")));
-    QVERIFY(scrollToBottom(scroll));
-    QTRY_VERIFY(!scroll->property("moving").toBool());
     auto *importPicker = window->findChild<QObject *>(QStringLiteral("importPluginPackagePicker"));
     QVERIFY(importPicker);
     QVERIFY(importPicker->setProperty("options", dontUseNativeDialog));
     QVERIFY(importPicker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
+    QVERIFY(scrollToPackageControl("importPluginPackage"));
     QVERIFY(tapControl(touch, item("importPluginPackage")));
     QTRY_VERIFY(importPicker->property("visible").toBool());
     selectFile(importPicker, QStringLiteral("example.osf"));
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(packages.packages().size(), 1);
-    QTest::qWait(500);
-    QVERIFY(scrollToBottom(scroll));
-    QTRY_VERIFY(!scroll->property("moving").toBool());
+    QVERIFY(scrollToPackageControl("stylePlugin-example.styles"));
     QVERIFY(tapControl(touch, item("stylePlugin-example.styles")));
     QTRY_VERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
     QVERIFY(map->isExternalMapStyle(QStringLiteral("local")));
