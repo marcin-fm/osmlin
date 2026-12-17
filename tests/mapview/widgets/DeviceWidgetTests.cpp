@@ -8,6 +8,7 @@
 #include "map/MapView.h"
 #include "MapViewTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 
 #include <QAccessible>
@@ -35,15 +36,11 @@ void MapViewTest::showsIntermediateWidgetsWithTouch()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::AlwaysMaximizedExposed);
     QVERIFY(window);
-    window->showMaximized();
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
@@ -176,15 +173,11 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings, &profiles);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}},
+                                  MainWindowReady::AlwaysMaximizedExposed);
     QVERIFY(window);
-    window->showMaximized();
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);

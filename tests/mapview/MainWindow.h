@@ -13,6 +13,7 @@ enum class MainWindowReady {
     Active,
     Exposed,
     ActiveMaximized,
+    AlwaysMaximizedExposed,
 };
 
 inline QQuickWindow *loadMainWindow(QQmlApplicationEngine &engine, const QVariantMap &properties,
@@ -30,14 +31,17 @@ inline QQuickWindow *loadMainWindow(QQmlApplicationEngine &engine, const QVarian
         qWarning() << "Main window load root object is not a QQuickWindow";
         return nullptr;
     }
-    if (ready == MainWindowReady::ActiveMaximized
-        && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+    const bool exposed = ready == MainWindowReady::Exposed
+        || ready == MainWindowReady::AlwaysMaximizedExposed;
+    if (ready == MainWindowReady::AlwaysMaximizedExposed
+        || (ready == MainWindowReady::ActiveMaximized
+            && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED")))
         window->showMaximized();
-    const bool readyForInput = ready == MainWindowReady::Exposed
+    const bool readyForInput = exposed
         ? QTest::qWaitForWindowExposed(window) : QTest::qWaitForWindowActive(window);
     if (!readyForInput) {
         qWarning() << "Main window did not become"
-                   << (ready == MainWindowReady::Exposed ? "exposed" : "active");
+                   << (exposed ? "exposed" : "active");
         return nullptr;
     }
     return window;

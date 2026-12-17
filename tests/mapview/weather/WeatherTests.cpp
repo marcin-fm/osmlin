@@ -2,6 +2,7 @@
 
 #include "WeatherTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/weather/WeatherTestSupport.h"
 #include "map/MapView.h"
@@ -996,15 +997,11 @@ void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     downloads.setSettings(settings);
     WeatherForecast weather(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("weather"), QVariant::fromValue(&weather)},
-                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("weather"), QVariant::fromValue(&weather)},
+                                           {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}},
+                                  MainWindowReady::AlwaysMaximizedExposed);
     QVERIFY(window);
-    window->showMaximized();
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
     waitForLayers(window);

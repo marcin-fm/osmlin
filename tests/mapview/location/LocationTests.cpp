@@ -2,6 +2,7 @@
 
 #include "LocationTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocationRadius.h"
@@ -180,13 +181,9 @@ void LocationTest::rejectsStaleInitialDeviceFix()
 void LocationTest::showsWideDesktopCompass()
 {
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 700}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 700}},
+                                  MainWindowReady::AlwaysMaximizedExposed);
     QVERIFY(window);
-    window->showMaximized();
-    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, QPointF(24.159547, 56.92607), 16);
