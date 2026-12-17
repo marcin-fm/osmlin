@@ -389,7 +389,15 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     profiles.setActive(QStringLiteral("car"));
     profiles.setActive(QStringLiteral("default"));
     QCOMPARE(map->terrainPalette(), QString());
-    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
+    {
+        MapView reconstructed;
+        MapSession reconstructedSession(reconstructed, settings, &profiles);
+        QCOMPARE(reconstructed.requestedTerrainPalette(), QStringLiteral("test_magenta"));
+        QCOMPARE(reconstructed.terrainPalette(), QString());
+        QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
+        reconstructed.refreshTerrainPalettes();
+        QCOMPARE(reconstructed.terrainPalette(), QStringLiteral("test_magenta"));
+    }
     map->refreshTerrainPalettes();
     QCOMPARE(paletteListChanged.size(), 2);
     QCOMPARE(map->terrainPalettes().size(), 2);
