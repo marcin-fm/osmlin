@@ -124,10 +124,12 @@ void LocationTest::followsLocationWithTouch()
     QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(pixelDifference(restingWithoutRadius, mapImage(window)), 100), 10000);
     saveScreenshot(window, QStringLiteral("phone-location-circle-resting.png"));
     map->setLocationRadiusVisibility(0);
-    QTRY_VERIFY_WITH_TIMEOUT(hasFewerThan(pixelDifference(restingWithoutRadius, mapImage(window)), 100), 10000);
-    QTest::qWait(500);
-    const QImage radiusOff = mapImage(window).convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!radiusOff.isNull());
+    QImage radiusOff;
+    const auto captureRadiusOffFrame = [&] {
+        radiusOff = mapImage(window).convertToFormat(QImage::Format_RGB32);
+        return hasFewerThan(pixelDifference(restingWithoutRadius, radiusOff), 100);
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(captureRadiusOffFrame(), 10000);
     saveScreenshot(window, QStringLiteral("phone-stationary-radius-off.png"));
     const auto ringDifference = [&radiusOff, &pixelDifference](const QImage &frame) {
         return pixelDifference(radiusOff, frame, true);
