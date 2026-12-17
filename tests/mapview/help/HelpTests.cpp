@@ -284,7 +284,16 @@ void HelpTest::drawerDismissalDoesNotTapMap()
     const auto endpointBefore = map->rulerEnd();
     QSignalSpy closed(drawer, SIGNAL(closed()));
     QVERIFY(closed.isValid());
+    bool centerMoved = false;
+    bool rulerMoved = false;
+    QObject swipeObserver;
     if (dismissal == QStringLiteral("swipe")) {
+        connect(map, &MapView::viewportChanged, &swipeObserver, [&] {
+            centerMoved |= map->center() != before;
+        });
+        connect(map, &MapView::rulerChanged, &swipeObserver, [&] {
+            rulerMoved |= map->rulerEnd() != endpointBefore || map->rulerDistance() != rulerBefore;
+        });
         {
             SwipeObserver observer(window);
             quickSwipe();
@@ -314,6 +323,10 @@ void HelpTest::drawerDismissalDoesNotTapMap()
     QCOMPARE(map->center(), before);
     QCOMPARE(map->rulerDistance(), rulerBefore);
     QCOMPARE(map->rulerEnd(), endpointBefore);
+    if (dismissal == QStringLiteral("swipe")) {
+        QVERIFY(!centerMoved);
+        QVERIFY(!rulerMoved);
+    }
 
     const QPoint readinessPoint(300, 390);
     tap(readinessPoint);
