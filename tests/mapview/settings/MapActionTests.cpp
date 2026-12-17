@@ -646,10 +646,12 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     QVERIFY(ui.map->setMapAppearance(QStringLiteral("default"), ui.map->mapMagnifier(), ui.map->mapTextScale()));
     ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
+    QSignalSpy chooserVisibilityChanged(chooser, SIGNAL(visibleChanged()));
+    QVERIFY(chooserVisibilityChanged.isValid());
     const QStringList unavailableStyles{"removed-custom-style", "nautical"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
     QVERIFY(runStyleAction());
-    QTest::qWait(300);
+    QCOMPARE(chooserVisibilityChanged.count(), 0);
     QVERIFY(!chooser->property("visible").toBool());
     QCOMPARE(ui.map->mapStyle(), QStringLiteral("default"));
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), unavailableStyles);
@@ -657,6 +659,7 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
     QVERIFY(runStyleAction());
+    QTRY_VERIFY(chooserVisibilityChanged.count() > 0);
     QTRY_VERIFY(chooser->property("opened").toBool());
     QVERIFY(!ui.item("mapQuickActionChoose-removed-custom-style"));
     QVERIFY(!ui.item("mapQuickActionChoose-nautical"));
