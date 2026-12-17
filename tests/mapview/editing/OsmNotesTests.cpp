@@ -92,19 +92,19 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("showNearbyOsmNotes"));
     QTRY_VERIFY(notes.nearbyEnabled());
     auto *page = item("osmNotesPage");
     QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_COMPARE(notes.pins().size(), 1);
     QTRY_VERIFY(!notes.loading());
     window->grabWindow();
     tapAt(sceneCenter(map));
     QTRY_VERIFY(item("osmNotesPage") && item("osmNotesPage")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QCOMPARE(item("osmNotesPage")->property("noteId").toString(), QStringLiteral("41"));
     saveScreenshot(window, QStringLiteral("phone-osm-note.png"));
     QVERIFY(tap("osmNoteMessage"));
@@ -113,7 +113,7 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     QTRY_COMPARE(notes.details(QStringLiteral("41")).value(QStringLiteral("action")).toString(), QStringLiteral("MODIFY"));
     QVERIFY(QMetaObject::invokeMethod(item("osmNotesPage"), "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     if (QTest::currentTestFailed()) return;
 
     const auto position = sceneCenter(map) + QPoint(40, 35);
@@ -202,7 +202,7 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     QTRY_VERIFY_WITH_TIMEOUT(draftFrameIs(true), 10000);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *draftsPage = qobject_cast<QQuickItem *>(layers->property("currentItem").value<QObject *>());
     QVERIFY(draftsPage);
     QCOMPARE(draftsPage->objectName(), QStringLiteral("osmNotesPage"));
@@ -437,7 +437,7 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     revealControl(drawerEntry);
     QVERIFY(tap("compactDrawerAction-osmBulkUploadAction"));
     QTRY_VERIFY(!drawer->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item("osmBulkUploadPage"));
     auto *scroll = item("osmBulkUploadPage")->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll);
@@ -462,7 +462,7 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     QVERIFY(tap("osmBulkNote-2"));
     QVERIFY(tap("osmBulkUploadStart"));
     QTRY_VERIFY(item("acceptOsmBulkUpload") && item("acceptOsmBulkUpload")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(server.posts.isEmpty());
     saveScreenshot(window, QStringLiteral("phone-osm-bulk-confirmation.png"));
     QVERIFY(notes.saveDraft(QStringLiteral("-2"), {0, 0}, QStringLiteral("CREATE"), QStringLiteral("Revised entrance")));
@@ -473,12 +473,12 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     QVERIFY(bulk.results().first().toMap().value(QStringLiteral("error")).toString()
                 .contains(QStringLiteral("changed after selection")));
 
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     scrollToEnd();
     QVERIFY(tap("osmBulkNote-2"));
     QVERIFY(tap("osmBulkUploadStart"));
     QTRY_VERIFY(item("acceptOsmBulkUpload") && item("acceptOsmBulkUpload")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("acceptOsmBulkUpload"));
     QTRY_COMPARE(server.posts.size(), 1);
     QTRY_VERIFY(!bulk.running());
@@ -651,13 +651,13 @@ void OsmEditingTest::publishesOsmNotesWithTouch()
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("osmNotesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap(signedIn ? "osmNoteDraft41" : "osmNoteDraft-2"));
     const auto *publish = signedIn ? "publishSignedInOsmNote" : "publishOsmNote";
     QTRY_VERIFY(item(publish) && item(publish)->isVisible());
     QVERIFY(tap(publish));
     QTRY_VERIFY(item("acceptPublishOsmNote") && item("acceptPublishOsmNote")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(server.posts.isEmpty());
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, signedIn ? QStringLiteral("phone-publish-osm-note-with-account.png")
@@ -676,7 +676,7 @@ void OsmEditingTest::publishesOsmNotesWithTouch()
     server.postStatus = "200 OK";
     QVERIFY(tap(publish));
     QTRY_VERIFY(item("acceptPublishOsmNote") && item("acceptPublishOsmNote")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("acceptPublishOsmNote"));
     QTRY_COMPARE(server.posts.size(), 2);
     QCOMPARE(server.postAuthorizations.first(), signedIn ? QByteArray("Bearer test-access") : QByteArray());
@@ -688,7 +688,7 @@ void OsmEditingTest::publishesOsmNotesWithTouch()
     QCOMPARE(accessibleStatus->role(), QAccessible::StaticText);
     QCOMPARE(accessibleStatus->text(QAccessible::Name), QStringLiteral("Published to OpenStreetMap."));
     QTRY_VERIFY(item("osmNotePublicationStatus")->height() >= 20);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     if (!signedIn)
         saveScreenshot(window, QStringLiteral("phone-published-osm-note.png"));
 }
