@@ -204,9 +204,7 @@ void MapViewTest::describesDesktopMapModesWithTouch()
     map->setPalette(MapView::Day);
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
 
     auto *touch = QTest::createTouchDevice();
     const auto tap = MapComboTouch::makeTap(window, touch);
@@ -260,9 +258,7 @@ void MapViewTest::switchesMapModeWithTouch()
 
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
         const auto tap = MapComboTouch::makeTap(window, touch);
         auto *modeDialog = window->findChild<QObject *>(QStringLiteral("mapModeDialog"));
@@ -385,7 +381,7 @@ void MapViewTest::switchesMapModeWithTouch()
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close);
         QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(hasNightMapColors(mapImage(window)));
         QCOMPARE(map->zoom(), 16);
         QVERIFY(QLineF(map->center(), location).length() < 0.00001);
@@ -432,9 +428,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
 
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(item("mapConfigurationList"));
         auto *list = item("mapConfigurationList");
         const auto entries = list->property("model").toList();
@@ -514,9 +508,7 @@ void MapViewTest::showsCoordinateGridWithTouch()
 
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(showsTrack(window->grabWindow(), day.rgb()));
         saveScreenshot(window, QStringLiteral("phone-coordinate-grid.png"));
 
@@ -584,9 +576,7 @@ void MapViewTest::switchesMapAppearanceWithTouch()
 
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     auto *touch = QTest::createTouchDevice();
     const auto tap = MapComboTouch::makeTap(window, touch);
     QVERIFY(tap(QStringLiteral("mapAppearance")));
@@ -654,9 +644,7 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QCOMPARE(map->mapTextScale(), 150);
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(hasMapDetail(changedMapImage(window, {original})));
     QTest::qWait(300);
     saveScreenshot(window, QStringLiteral("phone-topo-map.png"));
