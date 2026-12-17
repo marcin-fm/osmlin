@@ -1017,7 +1017,23 @@ void MapMarkerTest::managesMapMarkersWithTouch()
     const auto fixture = testMap();
     map->restoreMaps({fixture}, {24.159547, 56.92607}, 16);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
-    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    const auto pinStateMatches = [window](bool visible) {
+        const auto image = mapImage(window);
+        if (!hasMapDetail(image)) return false;
+        const auto color = MapMarkers::color(0);
+        int pixels = 0;
+        for (int y = 0; y < image.height(); y += 2) {
+            for (int x = 0; x < image.width(); x += 2) {
+                const auto pixel = image.pixelColor(x, y);
+                if (std::abs(pixel.red() - color.red()) < 5
+                    && std::abs(pixel.green() - color.green()) < 5
+                    && std::abs(pixel.blue() - color.blue()) < 5 && ++pixels == 8)
+                    return visible;
+            }
+        }
+        return !visible;
+    };
+    QTRY_VERIFY(pinStateMatches(false));
 
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
@@ -1051,24 +1067,8 @@ void MapMarkerTest::managesMapMarkersWithTouch()
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QCOMPARE(markers.activeMarkers().constFirst().location, selected);
     QTRY_VERIFY(panel() && !panel()->isVisible());
-    const auto pinIsVisible = [window] {
-        const auto image = mapImage(window);
-        const auto color = MapMarkers::color(0);
-        int pixels = 0;
-        for (int y = 0; y < image.height(); y += 2) {
-            for (int x = 0; x < image.width(); x += 2) {
-                const auto pixel = image.pixelColor(x, y);
-                if (std::abs(pixel.red() - color.red()) < 5
-                    && std::abs(pixel.green() - color.green()) < 5
-                    && std::abs(pixel.blue() - color.blue()) < 5 && ++pixels == 8)
-                    return true;
-            }
-        }
-        return false;
-    };
-    QTest::qWait(250);
+    QTRY_VERIFY(pinStateMatches(true));
     saveScreenshot(window, QStringLiteral("phone-map-markers-pin.png"));
-    QTRY_VERIFY(pinIsVisible());
 
     QVERIFY(openMarkers());
     QTRY_VERIFY(item("mapMarkerEntry"));
