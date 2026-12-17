@@ -254,8 +254,9 @@ void MapViewTest::switchesMapModeWithTouch()
         const QPointF location(24.159547, 56.92607);
         map->restoreMaps({fixture}, location, 16);
         QTRY_COMPARE(map->zoom(), 16);
-        QTRY_VERIFY(hasMapDetail(mapImage(window)));
-        QVERIFY(!hasNightMapColors(mapImage(window)));
+        QImage dayFrame;
+        QTRY_VERIFY(hasMapDetail(dayFrame = mapImage(window)));
+        QVERIFY(!hasNightMapColors(dayFrame));
 
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
