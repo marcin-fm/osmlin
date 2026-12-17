@@ -361,16 +361,15 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
 
 void WeatherTest::weatherWifiOnlyDefersUpdates()
 {
-    const QTemporaryDir directory;
-    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
-    const auto client = std::make_shared<FixtureForecastClient>(WeatherTestSupport::forecastTileArchive());
+    WeatherTestSupport::WeatherForecastFixture fixture;
+    QVERIFY2(fixture.client, qPrintable(fixture.error));
+    QSettings settings(fixture.settingsPath, QSettings::IniFormat);
     bool wifi = true;
-    const auto cache = directory.filePath(QStringLiteral("forecast"));
     const auto region = QStringLiteral("latvia");
     const QVariantList bounds{QRectF(24, 56.8, .4, .3)};
     QString path;
     {
-        WeatherForecast forecast(settings, cache, client, nullptr, nullptr, [&] { return wifi; });
+        WeatherForecast forecast(settings, fixture.cachePath, fixture.client, nullptr, nullptr, [&] { return wifi; });
         QVERIFY(forecast.downloadRegion(region, bounds, false));
         QTRY_VERIFY(!forecast.busy());
         path = settings.value(QStringLiteral("weather/file")).toString();
@@ -379,12 +378,12 @@ void WeatherTest::weatherWifiOnlyDefersUpdates()
     }
     markWeatherRegionsStale(settings, {region});
     wifi = false;
-    client->clearUrls();
+    fixture.client->clearUrls();
     {
-        WeatherForecast forecast(settings, cache, client, nullptr, nullptr, [&] { return wifi; });
+        WeatherForecast forecast(settings, fixture.cachePath, fixture.client, nullptr, nullptr, [&] { return wifi; });
         QTRY_VERIFY(!forecast.busy());
         QTest::qWait(100);
-        QCOMPARE(client->urlCount(), 0);
+        QCOMPARE(fixture.client->urlCount(), 0);
         QVERIFY(!forecast.downloadRegion(region, bounds, false));
         QVERIFY(!forecast.error().isEmpty());
         QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), path);
@@ -392,7 +391,7 @@ void WeatherTest::weatherWifiOnlyDefersUpdates()
         wifi = true;
         // Changing the interval requests a scheduling pass immediately.
         forecast.setUpdateInterval(WeatherForecast::TwiceDaily);
-        QTRY_VERIFY_WITH_TIMEOUT(client->urlCount() != 0, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.client->urlCount() != 0, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(!forecast.busy(), 30000);
         QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
         QVERIFY(settings.value(QStringLiteral("weather/file")).toString() != path);
