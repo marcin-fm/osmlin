@@ -8,6 +8,7 @@
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -180,4 +181,49 @@ void MapViewTest::rejectsMixedBackupMapRestores()
     QFile afterMap(existingMap);
     QVERIFY(afterMap.open(QIODevice::ReadOnly));
     QCOMPARE(afterMap.readAll(), existingBytes);
+}
+
+void MapViewTest::recoversInterruptedBackupResources()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath("maps");
+    const auto styles = directory.filePath("styles");
+    QVERIFY(QDir().mkpath(maps));
+    QVERIFY(QDir().mkpath(styles));
+    const QByteArray content("installed map");
+    const auto digest = QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+    const auto journal = directory.filePath("restore.json");
+    const auto record = QJsonDocument(QJsonObject{{"version", 1}, {"resources", QJsonArray{
+        QJsonObject{{"kind", "style"}, {"name", "custom.render.xml"}, {"sha256", digest}},
+        QJsonObject{{"kind", "map"}, {"name", "test.obf"}, {"sha256", digest}}}}}).toJson();
+    QVERIFY(writeFile(journal, record));
+    QVERIFY(writeFile(maps + "/test.obf", content));
+    QVERIFY(PlaceBackup::recoverResources(journal, maps, styles));
+    QVERIFY(!QFileInfo::exists(maps + "/test.obf"));
+    QVERIFY(!QFileInfo::exists(journal));
+
+    // The first entry must survive a digest mismatch in the second.
+    QFile style(styles + "/custom.render.xml");
+    QFile map(maps + "/test.obf");
+    const QByteArray changed("changed externally");
+    QVERIFY(writeFile(journal, record));
+    QVERIFY(writeFile(style.fileName(), content));
+    QVERIFY(writeFile(map.fileName(), changed));
+    QVERIFY(!PlaceBackup::recoverResources(journal, maps, styles));
+    QVERIFY(style.open(QIODevice::ReadOnly));
+    QCOMPARE(style.readAll(), content);
+    QVERIFY(map.open(QIODevice::ReadOnly));
+    QCOMPARE(map.readAll(), changed);
+    QFile retainedJournal(journal);
+    QVERIFY(retainedJournal.open(QIODevice::ReadOnly));
+    QCOMPARE(retainedJournal.readAll(), record);
+
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setMetadataFile(directory.filePath("metadata.json"));
+    QVERIFY(writeFile(directory.filePath("metadata.json.restore"), record));
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(directory.filePath("anything.osf")), false, true, false));
+    QVERIFY(backup.error().contains("recovery"));
 }

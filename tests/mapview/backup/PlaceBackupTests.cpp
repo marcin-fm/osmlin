@@ -15,7 +15,6 @@
 
 #include <QByteArray>
 #include <QBuffer>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -601,39 +600,6 @@ void MapViewTest::preservesBackupMetadata()
         if (object.value("file").toString() == "/tracks/test.gpx")
             QVERIFY(!object.contains("future"));
     }
-}
-
-void MapViewTest::recoversInterruptedBackupResources()
-{
-    using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    const auto maps = directory.filePath("maps");
-    const auto styles = directory.filePath("styles");
-    QVERIFY(QDir().mkpath(maps));
-    QVERIFY(QDir().mkpath(styles));
-    const QByteArray content("installed map");
-    const auto digest = QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
-    const auto journal = directory.filePath("restore.json");
-    const auto record = QJsonDocument(QJsonObject{{"version", 1}, {"resources", QJsonArray{
-        QJsonObject{{"kind", "map"}, {"name", "test.obf"}, {"sha256", digest}},
-        QJsonObject{{"kind", "style"}, {"name", "absent.render.xml"}, {"sha256", digest}}}}}).toJson();
-    QVERIFY(writeFile(journal, record));
-    QVERIFY(writeFile(maps + "/test.obf", content));
-    QVERIFY(PlaceBackup::recoverResources(journal, maps, styles));
-    QVERIFY(!QFileInfo::exists(maps + "/test.obf"));
-    QVERIFY(!QFileInfo::exists(journal));
-    QVERIFY(writeFile(journal, record));
-    QVERIFY(writeFile(maps + "/test.obf", "changed externally"));
-    QVERIFY(!PlaceBackup::recoverResources(journal, maps, styles));
-    QVERIFY(QFileInfo::exists(maps + "/test.obf"));
-    QVERIFY(QFileInfo::exists(journal));
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup backup(favorites, tracks);
-    backup.setMetadataFile(directory.filePath("metadata.json"));
-    QVERIFY(writeFile(directory.filePath("metadata.json.restore"), record));
-    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(directory.filePath("anything.osf")), false, true, false));
-    QVERIFY(backup.error().contains("recovery"));
 }
 
 void MapViewTest::rejectsCollidingCloudFavoriteNames()
