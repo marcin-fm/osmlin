@@ -117,9 +117,11 @@ void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     QVERIFY(CheckedTouch::tapControl(window, touch, button()));
     QTRY_VERIFY(downloads.activity().isEmpty());
     QTRY_VERIFY(!downloads.error().isEmpty());
-    auto *error = window->findChild<QObject *>(QStringLiteral("offlineMapsError"));
+    auto *error = window->findChild<QQuickItem *>(QStringLiteral("offlineMapsError"));
     QVERIFY(error);
-    QTRY_VERIFY(error->property("visible").toBool());
+    QPointF errorCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(error, errorCenter) &&
+                window->contentItem()->contains(errorCenter));
     QTRY_COMPARE(error->property("text").toString(), downloads.error());
     const auto currentError = error->property("text").toString();
     QVERIFY(!currentError.isEmpty());
@@ -127,7 +129,9 @@ void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     QVERIFY(accessibleError);
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), currentError);
-    QTest::qWait(500);
+    QSignalSpy swaps(window, &QQuickWindow::frameSwapped);
+    window->update();
+    QVERIFY(swaps.wait());
     saveScreenshot(window, QStringLiteral("phone-weather-update-failure.png"));
     QFile retained(installed);
     QVERIFY(retained.open(QIODevice::ReadOnly));
