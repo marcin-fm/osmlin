@@ -57,7 +57,7 @@ set(osmlin_shared_sources
     src/settings/UnitFormatter.h
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
-    src/map/MapView.cpp
+    src/map/MapView.cpp src/map/gestures/MapViewGestures.cpp
     src/map/ruler/MapViewRuler.cpp
     src/map/routing/MapViewLinkedSpeed.cpp
     src/map/wikipedia/MapViewWikipedia.cpp
