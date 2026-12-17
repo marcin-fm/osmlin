@@ -949,7 +949,7 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
     auto *action = window->findChild<QObject *>(QStringLiteral("markersAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *groupsAction = window->findChild<QObject *>(QStringLiteral("waypointMarkerGroupsAction"));
     QVERIFY(groupsAction);
     QVERIFY(QMetaObject::invokeMethod(groupsAction, "trigger"));
