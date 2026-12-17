@@ -4,6 +4,7 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/weather/FixtureForecastClient.h"
 #include "mapview/weather/WeatherTestSupport.h"
 #include "map/MapView.h"
 #include "weather/WeatherForecast.h"
@@ -25,7 +26,6 @@
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QThread>
 #include <QtTest>
 
 #include <OsmAndCore/IQueryController.h>
@@ -35,8 +35,6 @@
 #include <OsmAndCore/Map/WeatherTileResourceProvider.h>
 #include <OsmAndCore/Map/WeatherTileResourcesManager.h>
 #include <OsmAndCore/Utilities.h>
-#include <OsmAndCore/WebClient.h>
-#include <atomic>
 #include <future>
 
 using namespace MapViewTestSupport;
@@ -59,39 +57,6 @@ QByteArray forecastTileArchive()
     const auto tiff = query.value(0).toByteArray();
     return tiff.isEmpty() ? QByteArray{} : MapDownloadFixtures::archiveBytes("forecast.tiff", tiff, false);
 }
-
-class FixtureForecastClient final : public OsmAnd::WebClient
-{
-public:
-    explicit FixtureForecastClient(QByteArray payload) : m_payload(std::move(payload)) {}
-
-    long long downloadFile(const QString &url, const QString &filename, long long,
-                           OsmAnd::IWebClient::DataRequest &request) const override
-    {
-        urls.append(QUrl(url));
-        if (waitForCancel) {
-            waiting.store(true);
-            int attempt = 0;
-            for (; attempt < 400 && !request.queryController->isAborted(); ++attempt)
-                QThread::msleep(5);
-            cancellationObserved.store(attempt < 400);
-            return -1;
-        }
-        if (urls.size() <= skip || urls.size() > frames || !MapDownloadFixtures::writeFile(filename, m_payload))
-            return -1;
-        return QDateTime::currentMSecsSinceEpoch();
-    }
-
-    mutable QList<QUrl> urls;
-    int frames = 2;
-    int skip = 0;
-    bool waitForCancel = false;
-    mutable std::atomic_bool waiting{false};
-    mutable std::atomic_bool cancellationObserved{false};
-
-private:
-    const QByteArray m_payload;
-};
 
 struct WeatherForecastFixture
 {
@@ -261,29 +226,31 @@ void WeatherTest::downloadsWeatherForecast()
         QCOMPARE(forecast.title(), QStringLiteral("GFS forecast"));
         QCOMPARE(forecast.times().size(), 2);
         QVERIFY(forecast.downloadSummary().contains(QStringLiteral("73")));
-        QCOMPARE(fixture.client->urls.size(), 73);
-        for (const auto &url : fixture.client->urls) {
+        const auto urls = fixture.client->urlsSnapshot();
+        QCOMPARE(urls.size(), 73);
+        for (const auto &url : urls) {
             QCOMPARE(url.scheme(), QStringLiteral("https"));
             QCOMPARE(url.host(), QStringLiteral("osmand.net"));
             QVERIFY(url.path().startsWith(QStringLiteral("/weather/gfs/tiff/")));
             QVERIFY(url.path().endsWith(QStringLiteral("/4_9_11.tiff.gz")));
         }
-        QCOMPARE(fixture.client->urls.at(0).path().section(u'/', 4, 4),
+        QCOMPARE(urls.at(0).path().section(u'/', 4, 4),
                  OsmAnd::Utilities::getDateTimeString(forecast.times().constFirst().toDateTime().toMSecsSinceEpoch()));
         path = settings.value(QStringLiteral("weather/file")).toString();
         QVERIFY(QFileInfo::exists(path));
         forecast.setSelectedTime(0);
         selected = forecast.times().at(forecast.selectedTime()).toDateTime();
 
-        fixture.client->urls.clear();
+        fixture.client->clearUrls();
         fixture.client->frames = 0;
         QVERIFY(forecast.downloadAt(riga, true));
         QTRY_VERIFY(!forecast.busy());
         QVERIFY(!forecast.error().isEmpty());
-        QVERIFY(fixture.client->urls.size() >= 55 && fixture.client->urls.size() <= 57);
-        QVERIFY(fixture.client->urls.constFirst().path().startsWith(QStringLiteral("/weather/ecmwf/tiff/")));
-        const QSet<QUrl> unique(fixture.client->urls.cbegin(), fixture.client->urls.cend());
-        QCOMPARE(unique.size(), fixture.client->urls.size());
+        const auto ecmwfUrls = fixture.client->urlsSnapshot();
+        QVERIFY(ecmwfUrls.size() >= 55 && ecmwfUrls.size() <= 57);
+        QVERIFY(ecmwfUrls.constFirst().path().startsWith(QStringLiteral("/weather/ecmwf/tiff/")));
+        const QSet<QUrl> unique(ecmwfUrls.cbegin(), ecmwfUrls.cend());
+        QCOMPARE(unique.size(), ecmwfUrls.size());
         QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), path);
         QCOMPARE(forecast.times().at(forecast.selectedTime()).toDateTime(), selected);
 
@@ -320,12 +287,12 @@ void WeatherTest::refreshesRegionalWeatherForecast()
         QTRY_VERIFY(!forecast.busy());
         QCOMPARE(forecast.downloadedRegion(), region);
         forecast.setUpdateInterval(WeatherForecast::Daily);
-        QCOMPARE(fixture.client->urls.size(), 73);
+        QCOMPARE(fixture.client->urlCount(), 73);
         path = settings.value(QStringLiteral("weather/file")).toString();
         QVERIFY(QFileInfo::exists(path));
     }
 
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
     markWeatherRegionsStale(settings, {region});
     {
         WeatherForecast restored(settings, fixture.cachePath, fixture.client);
@@ -334,7 +301,7 @@ void WeatherTest::refreshesRegionalWeatherForecast()
         QTRY_VERIFY(!restored.busy());
         QCOMPARE(restored.updateInterval(), WeatherForecast::Daily);
         QCOMPARE(restored.downloadedRegion(), region);
-        QCOMPARE(fixture.client->urls.size(), 73);
+        QCOMPARE(fixture.client->urlCount(), 73);
         QVERIFY(restored.error().isEmpty());
         const auto refreshed = settings.value(QStringLiteral("weather/file")).toString();
         QVERIFY(refreshed != path && QFileInfo::exists(refreshed));
@@ -365,7 +332,7 @@ void WeatherTest::preservesWeatherOnIncompleteRefresh()
     QVERIFY(previousTimes.constFirst().toDateTime() < now);
     QVERIFY(previousTimes.constLast().toDateTime() > now);
 
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
     fixture.client->skip = 2;
     fixture.client->frames = 5;
     QVERIFY(forecast.downloadRegion(QStringLiteral("latvia"), bounds, false));
@@ -459,11 +426,12 @@ void WeatherTest::weatherRealRegionManifest()
     QTRY_VERIFY_WITH_TIMEOUT(!forecast.busy(), 30000);
     QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
     QCOMPARE(forecast.times().size(), 2);
-    const QSet<QUrl> unique(fixture.client->urls.cbegin(), fixture.client->urls.cend());
-    QCOMPARE(unique.size(), fixture.client->urls.size());
-    QCOMPARE(fixture.client->urls.size(), 73 * expectedTiles.size());
+    const auto urls = fixture.client->urlsSnapshot();
+    const QSet<QUrl> unique(urls.cbegin(), urls.cend());
+    QCOMPARE(unique.size(), urls.size());
+    QCOMPARE(urls.size(), 73 * expectedTiles.size());
     QSet<QString> actualTiles;
-    for (const auto &url : fixture.client->urls)
+    for (const auto &url : urls)
         actualTiles.insert(url.fileName());
     QCOMPARE(actualTiles, expectedTiles);
     const auto manifest = settings.value(installedRegionsKey).toMap().value(id).toMap();
@@ -506,7 +474,7 @@ void WeatherTest::weatherRefreshRecoveryAcrossRestart()
             {0, bounds, false},        // Every frame fails.
         };
         for (const auto &[frames, refreshBounds, ecmwf] : failures) {
-            fixture.client->urls.clear();
+            fixture.client->clearUrls();
             fixture.client->frames = frames;
             QVERIFY(forecast.downloadRegion(region, refreshBounds, ecmwf));
             QTRY_VERIFY(!forecast.busy());
@@ -528,7 +496,7 @@ void WeatherTest::weatherRefreshRecoveryAcrossRestart()
         QCOMPARE(installedRegion(), original);
         QVERIFY(QFileInfo(path).isFile());
     }
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
     {
         QSettings settings(fixture.settingsPath, QSettings::IniFormat);
         WeatherForecast restored(settings, fixture.cachePath, fixture.client, nullptr, nullptr, [] { return false; });
@@ -538,7 +506,7 @@ void WeatherTest::weatherRefreshRecoveryAcrossRestart()
         QCOMPARE(restored.updateInterval(), WeatherForecast::Daily);
         QVERIFY(restored.wifiOnly());
         QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), path);
-        QVERIFY(fixture.client->urls.isEmpty());
+        QCOMPARE(fixture.client->urlCount(), 0);
         QCOMPARE(QDir(fixture.cachePath).entryList(QDir::Files), QStringList{QFileInfo(path).fileName()});
     }
 }
@@ -561,7 +529,7 @@ void WeatherTest::retainsDownloadedWeatherRegions()
         QCOMPARE(forecast.downloadedRegion(), latvia);
         latviaPath = settings.value(QStringLiteral("weather/file")).toString();
 
-        fixture.client->urls.clear();
+        fixture.client->clearUrls();
         QVERIFY(forecast.downloadRegion(estonia, estoniaBounds, false, QStringLiteral("Estonia")));
         QTRY_VERIFY(!forecast.busy());
         QCOMPARE(forecast.downloadedRegion(), estonia);
@@ -572,7 +540,7 @@ void WeatherTest::retainsDownloadedWeatherRegions()
         QCOMPARE(forecast.installedRegions().size(), 2);
         // A refresh with data only for the first of two distant tiles must not
         // replace the previous complete region with a geographically partial one.
-        fixture.client->urls.clear();
+        fixture.client->clearUrls();
         fixture.client->frames = 1;
         QVERIFY(forecast.downloadRegion(estonia, {QRectF(24.6, 59.3, .3, .2),
                                                    QRectF(-100, 40, .1, .1)}, false));
@@ -588,7 +556,7 @@ void WeatherTest::retainsDownloadedWeatherRegions()
             QVERIFY(metadata.value(QStringLiteral("lastRefresh")).toDateTime().isValid());
         }
 
-        fixture.client->urls.clear();
+        fixture.client->clearUrls();
         fixture.client->waitForCancel = true;
         QVERIFY(forecast.downloadRegion(latvia, latviaBounds, false));
         QTRY_VERIFY(fixture.client->waiting.load());
@@ -606,7 +574,7 @@ void WeatherTest::retainsDownloadedWeatherRegions()
         QVERIFY(!forecast.wifiOnly());
     }
 
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
     WeatherForecast restored(settings, fixture.cachePath, fixture.client);
     QTRY_VERIFY(!restored.busy());
     QCOMPARE(restored.downloadedRegion(), estonia);
@@ -621,7 +589,7 @@ void WeatherTest::retainsDownloadedWeatherRegions()
     QCOMPARE(restored.downloadedRegion(), latvia);
     QCOMPARE(restored.updateInterval(), WeatherForecast::Daily);
     QVERIFY(restored.wifiOnly());
-    QVERIFY(fixture.client->urls.isEmpty());
+    QCOMPARE(fixture.client->urlCount(), 0);
     restored.clear();
     QCOMPARE(restored.installedRegions().size(), 1);
     QVERIFY(!QFileInfo::exists(latviaPath));
@@ -629,7 +597,7 @@ void WeatherTest::retainsDownloadedWeatherRegions()
     QVERIFY(restored.openRegion(estonia));
     QTRY_VERIFY(!restored.busy());
     QCOMPARE(restored.downloadedRegion(), estonia);
-    QVERIFY(fixture.client->urls.isEmpty());
+    QCOMPARE(fixture.client->urlCount(), 0);
 }
 
 void WeatherTest::refreshesInactiveWeatherRegion()
@@ -648,21 +616,21 @@ void WeatherTest::refreshesInactiveWeatherRegion()
         QTRY_VERIFY(!forecast.busy());
         latviaPath = settings.value(fileKey).toString();
         forecast.setUpdateInterval(WeatherForecast::Daily);
-        fixture.client->urls.clear();
+        fixture.client->clearUrls();
         QVERIFY(forecast.downloadRegion(estonia, {QRectF(24.6, 59.3, .3, .2)}, false));
         QTRY_VERIFY(!forecast.busy());
         estoniaPath = settings.value(fileKey).toString();
     }
 
     const auto stale = markWeatherRegionsStale(settings, {latvia}).value(latvia).toMap();
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
 
     WeatherForecast restored(settings, fixture.cachePath, fixture.client);
     QTRY_VERIFY(!restored.busy());
     QCOMPARE(restored.downloadedRegion(), estonia);
     QCOMPARE(restored.updateInterval(), WeatherForecast::Manual);
     QCOMPARE(settings.value(fileKey).toString(), estoniaPath);
-    QCOMPARE(fixture.client->urls.size(), 73);
+    QCOMPARE(fixture.client->urlCount(), 73);
     const auto refreshed = settings.value(installedRegionsKey).toMap().value(latvia).toMap();
     const auto refreshedPath = refreshed.value(QStringLiteral("path")).toString();
     QVERIFY(refreshedPath != latviaPath && QFileInfo::exists(refreshedPath));
@@ -684,7 +652,7 @@ void WeatherTest::refreshesInactiveWeatherRegion()
     QVERIFY(restored.openRegion(latvia));
     QTRY_VERIFY(!restored.busy());
     QCOMPARE(restored.updateInterval(), WeatherForecast::Daily);
-    QCOMPARE(fixture.client->urls.size(), 73);
+    QCOMPARE(fixture.client->urlCount(), 73);
 }
 
 void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
@@ -696,7 +664,7 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
     {
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
         for (const auto &region : regions) {
-            fixture.client->urls.clear();
+            fixture.client->clearUrls();
             QVERIFY(forecast.downloadRegion(region, {QRectF(24, 56.8, .4, .3)}, false));
             QTRY_VERIFY(!forecast.busy());
             forecast.setUpdateInterval(WeatherForecast::Daily);
@@ -708,22 +676,22 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
     // scheduled region queue from running at startup.
     settings.setValue(QStringLiteral("weather/currentRegion"), QStringLiteral("missing"));
     settings.setValue(QStringLiteral("weather/file"), fixture.directory.filePath(QStringLiteral("missing.tifsqlite")));
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
     fixture.client->frames = 0;
     {
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client->urls.size(), 146, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.client->urlCount(), 146, 30000);
         QTRY_VERIFY(!forecast.busy());
         QCOMPARE(settings.value(installedRegionsKey).toMap(), installed);
         for (const auto &region : regions)
             QVERIFY(QFileInfo::exists(installed.value(region).toMap().value(QStringLiteral("path")).toString()));
     }
 
-    fixture.client->urls.clear();
+    fixture.client->clearUrls();
     fixture.client->frames = 200;
     {
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client->urls.size(), 146, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.client->urlCount(), 146, 30000);
         QTRY_VERIFY(!forecast.busy());
         const auto refreshed = settings.value(installedRegionsKey).toMap();
         for (const auto &region : regions) {
@@ -757,12 +725,12 @@ void WeatherTest::weatherWifiOnlyDefersUpdates()
     }
     markWeatherRegionsStale(settings, {region});
     wifi = false;
-    client->urls.clear();
+    client->clearUrls();
     {
         WeatherForecast forecast(settings, cache, client, nullptr, nullptr, [&] { return wifi; });
         QTRY_VERIFY(!forecast.busy());
         QTest::qWait(100);
-        QVERIFY(client->urls.isEmpty());
+        QCOMPARE(client->urlCount(), 0);
         QVERIFY(!forecast.downloadRegion(region, bounds, false));
         QVERIFY(!forecast.error().isEmpty());
         QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), path);
@@ -770,7 +738,7 @@ void WeatherTest::weatherWifiOnlyDefersUpdates()
         wifi = true;
         // Changing the interval requests a scheduling pass immediately.
         forecast.setUpdateInterval(WeatherForecast::TwiceDaily);
-        QTRY_VERIFY_WITH_TIMEOUT(!client->urls.isEmpty(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(client->urlCount() != 0, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(!forecast.busy(), 30000);
         QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
         QVERIFY(settings.value(QStringLiteral("weather/file")).toString() != path);
@@ -865,11 +833,12 @@ void WeatherTest::downloadsWeatherWithTouch()
     QTRY_COMPARE(forecast.times().size(), 2);
     QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
     QTRY_VERIFY(!error->property("visible").toBool());
-    QCOMPARE(client->urls.size(), 146);
-    const QSet<QUrl> unique(client->urls.cbegin(), client->urls.cend());
-    QCOMPARE(unique.size(), client->urls.size());
+    const auto urls = client->urlsSnapshot();
+    QCOMPARE(urls.size(), 146);
+    const QSet<QUrl> unique(urls.cbegin(), urls.cend());
+    QCOMPARE(unique.size(), urls.size());
     QSet<QString> tiles;
-    for (const auto &url : client->urls)
+    for (const auto &url : urls)
         tiles.insert(url.fileName());
     QCOMPARE(tiles, (QSet<QString>{QStringLiteral("4_9_11.tiff.gz"), QStringLiteral("4_10_11.tiff.gz")}));
     QCOMPARE(forecast.downloadedRegion(), QStringLiteral("country"));
