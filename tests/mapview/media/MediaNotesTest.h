@@ -12,6 +12,7 @@ private slots:
     void reportsMissingMediaWithSelection();
     void formatsMediaDurations();
     void restoresMediaGridColumns();
+    void restoresMediaGridView();
     void sortsMediaByCachedDuration();
     void migratesMediaLibrary();
     void selectsMediaStorageWithTouch();

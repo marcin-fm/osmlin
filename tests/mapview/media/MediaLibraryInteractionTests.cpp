@@ -509,11 +509,17 @@ void MediaNotesTest::selectsMediaWithLongPress()
     QCOMPARE(text("mediaNote-1"), QStringLiteral("☑ ") + secondTitle);
     QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
     QTRY_VERIFY(selection() && !selection()->isVisible());
+    auto *page = item("mediaNotesPage");
+    QVERIFY(page);
+    const auto selectedIds = [page] { return page->property("selectedIds").value<QJSValue>().toVariant().toList(); };
+    QCOMPARE(selectedIds(), QVariantList{});
     QVERIFY(tapMediaItem(window, touch, "mediaNotesGridView"));
     QTRY_VERIFY(notes.gridView());
     QVERIFY(holdItem("mediaNote-1"));
     QTRY_VERIFY(selection() && selection()->isVisible() && selection()->isEnabled());
-    QVERIFY(text("mediaNote-1").contains(QStringLiteral("☑")));
+    QCOMPARE(selectedIds().size(), 1);
+    QCOMPARE(text("mediaNote-0"), QStringLiteral("☐ ") + firstTitle);
+    QCOMPARE(text("mediaNote-1"), QStringLiteral("☑ ") + secondTitle);
     QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
     QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
     QTRY_VERIFY(selection() && !selection()->isVisible());

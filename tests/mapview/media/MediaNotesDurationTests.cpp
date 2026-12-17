@@ -4,6 +4,7 @@
 #include "media/MediaNotes.h"
 
 #include <QDir>
+#include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -58,6 +59,45 @@ void MediaNotesTest::restoresMediaGridColumns()
         reopenedGrid.setPortraitGridColumns(2);
         QCOMPARE(reopenedGrid.landscapeGridColumns(), 8);
     }
+}
+
+void MediaNotesTest::restoresMediaGridView()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto gridPath = directory.filePath(QStringLiteral("grid.ini"));
+    const auto listPath = directory.filePath(QStringLiteral("list.ini"));
+    const auto library = directory.filePath(QStringLiteral("avnotes"));
+
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        MediaNotes notes(library, settings, profiles);
+        QVERIFY(!notes.gridView());
+        notes.setGridView(true);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+
+    // Read each saved file under a fresh path to bypass QSettings' shared cache.
+    QVERIFY(QFile::copy(settingsPath, gridPath));
+    {
+        QSettings settings(gridPath, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        MediaNotes notes(library, settings, profiles);
+        QVERIFY(notes.gridView());
+        notes.setGridView(false);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+
+    QVERIFY(QFile::copy(gridPath, listPath));
+    QSettings settings(listPath, QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(library, settings, profiles);
+    QVERIFY(!notes.gridView());
+    QCOMPARE(settings.status(), QSettings::NoError);
 }
 
 void MediaNotesTest::sortsMediaByCachedDuration()
