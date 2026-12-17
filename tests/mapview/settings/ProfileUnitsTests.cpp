@@ -104,9 +104,12 @@ void MapViewTest::changesUnitsOnDesktop()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     QTRY_VERIFY(item("profileDistanceUnit") && item("profileDistanceUnit")->isVisible());
-    QVERIFY(!item("profileDistanceUnitMobile")->isVisible());
-    waitForLayers(window);
-    auto *scroll = qobject_cast<QQuickItem *>(item("profilesPage")->property("flickable").value<QObject *>());
+    auto *mobile = item("profileDistanceUnitMobile");
+    QVERIFY(mobile && !mobile->isVisible());
+    QVERIFY(layersReady(window));
+    auto *page = item("profilesPage");
+    QVERIFY(page);
+    auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
     QVERIFY(scroll);
     auto *remember = item("rememberApplicationProfile");
     auto *startup = item("startupApplicationProfile");
@@ -236,7 +239,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     QTRY_VERIFY(item("profileAngleUnitMobile") && item("profileAngleUnitMobile")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *button = item(altitude ? "profileAltitudeUnitMobile"
                              : speed ? "profileSpeedUnitMobile"
                              : angle ? "profileAngleUnitMobile" : "profileDistanceUnitMobile");
@@ -421,8 +424,7 @@ void MapViewTest::changesUnitsWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     QTRY_VERIFY(item("profileDistanceUnitMobile") && item("profileDistanceUnitMobile")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed()) return;
+    QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     auto *touch = QTest::createTouchDevice();
     saveScreenshot(window, QStringLiteral("phone-profile-settings-initial.png"));
