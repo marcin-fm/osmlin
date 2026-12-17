@@ -69,7 +69,7 @@ set(osmlin_shared_sources
     src/map/elevation/TerrainRenderer.cpp src/map/elevation/TerrainRenderer.h
     src/map/weather/MapViewWeather.cpp
     src/map/weather/WeatherRenderer.cpp src/map/weather/WeatherRenderer.h
-    src/map/open/MapOpenScan.cpp src/map/open/MapOpenScan.h src/map/Track3DPolicy.h
+    src/map/open/MapOpenScan.cpp src/map/open/MapOpenScan.h src/map/open/MapViewOpening.cpp src/map/Track3DPolicy.h
     src/map/overlay-icons/OverlayIconProviders.cpp src/map/overlay-icons/OverlayIconProviders.h
     src/map/marker-artwork/MarkerArtwork.cpp src/map/marker-artwork/MarkerArtwork.h
     src/map/TerrainPaletteFiles.cpp src/map/TerrainPaletteFiles.h
