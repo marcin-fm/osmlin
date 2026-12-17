@@ -4,6 +4,7 @@
 #include "map/MapView.h"
 #include "LocationTest.h"
 #include "location/SatelliteStatus.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 
@@ -57,19 +58,20 @@ void LocationTest::showsSatelliteStatusWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     const auto tap = [&, touch = QTest::createTouchDevice()](const char *name) {
-        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
-        QVERIFY(!window->grabWindow().isNull());
+        const auto ready = [&] {
+            auto *control = item(name);
+            return control && control->isVisible() && control->isEnabled();
+        };
+        if (!QTest::qWaitFor(ready) || window->grabWindow().isNull() || !ready())
+            return false;
         revealControl(item(name));
-        const auto point = sceneCenter(item(name));
-        QVERIFY(window->contentItem()->contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return ready() && CheckedTouch::tapControl(window, touch, item(name));
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-    tap("configureMapWidgets");
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
+    QVERIFY(tap("configureMapWidgets"));
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item("widgetsPage"));
     auto *scroll = qobject_cast<QQuickItem *>(
         item("widgetsPage")->property("flickable").value<QObject *>());
@@ -84,12 +86,12 @@ void LocationTest::showsSatelliteStatusWithTouch()
     const auto targetY = toggle->mapToItem(content, QPointF(0, toggle->height() / 2)).y();
     QVERIFY(scroll->setProperty("contentY", qBound(origin, targetY - scroll->height() / 2, origin + overflow)));
     QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(toggle))));
-    tap("showWidget-gps_info");
-    QTRY_VERIFY(item("showWidget-gps_info")->property("checked").toBool());
+    QVERIFY(tap("showWidget-gps_info"));
+    QTRY_VERIFY(item("showWidget-gps_info") && item("showWidget-gps_info")->property("checked").toBool());
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(source->running);
     QCOMPARE(status.used(), -1);
     QCOMPARE(status.inView(), -1);
