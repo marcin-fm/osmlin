@@ -92,6 +92,37 @@ void MapDownloadsTest::checksDueLiveMapsAfterRestart()
     }
 }
 
+void MapDownloadsTest::normalizesMalformedLivePreferencesPerRegion()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    const auto controlKey = QStringLiteral("liveUpdates/france_europe/");
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("liveUpdates/enabled"), false);
+    settings.setValue(key + u"frequency", 99);
+    settings.setValue(key + u"timeOfDay", -1);
+    settings.setValue(key + u"wifiOnly", true);
+    settings.setValue(key + u"next", QDateTime::currentDateTime().addDays(1));
+    settings.setValue(controlKey + u"frequency", int(LiveUpdateSchedule::Weekly));
+    settings.setValue(controlKey + u"timeOfDay", int(LiveUpdateSchedule::Morning));
+    settings.setValue(controlKey + u"wifiOnly", false);
+
+    MapDownloads downloads(directory.path(), {}, {}, {});
+    downloads.setSettings(settings);
+
+    const auto malformed = downloads.liveUpdatePreferences(fileName);
+    QCOMPARE(malformed.value(QStringLiteral("frequency")).toInt(), int(LiveUpdateSchedule::Off));
+    QCOMPARE(malformed.value(QStringLiteral("timeOfDay")).toInt(), int(LiveUpdateSchedule::Night));
+    QVERIFY(malformed.value(QStringLiteral("wifiOnly")).toBool());
+    QVERIFY(!malformed.value(QStringLiteral("nextCheck")).toDateTime().isValid());
+
+    const auto control = downloads.liveUpdatePreferences(QStringLiteral("France_europe.obf"));
+    QCOMPARE(control.value(QStringLiteral("frequency")).toInt(), int(LiveUpdateSchedule::Weekly));
+    QCOMPARE(control.value(QStringLiteral("timeOfDay")).toInt(), int(LiveUpdateSchedule::Morning));
+    QVERIFY(!control.value(QStringLiteral("wifiOnly")).toBool());
+}
+
 void MapDownloadsTest::weeklyInitialScheduleSurvivesRestart()
 {
     const QTemporaryDir directory;

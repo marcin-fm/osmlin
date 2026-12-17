@@ -82,6 +82,7 @@ private slots:
     void installsLiveUpdateAndTracksBaseMap();
     void stopsLiveSeriesIfAnyPatchFails();
     void checksDueLiveMapsAfterRestart();
+    void normalizesMalformedLivePreferencesPerRegion();
     void weeklyInitialScheduleSurvivesRestart();
     void manualWeeklyCheckPreservesPendingAlarm();
     void elapsedWeeklyRetryRunsAfterRestart();
