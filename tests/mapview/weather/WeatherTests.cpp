@@ -396,7 +396,7 @@ void WeatherTest::downloadsWeatherWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("weatherForecastDialog"));
     QVERIFY(action && dialog && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -407,25 +407,25 @@ void WeatherTest::downloadsWeatherWithTouch()
     QVERIFY(sourceSheet);
     QVERIFY(tap("openWeatherSource"));
     QTRY_VERIFY(sourceSheet->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("selectWeatherSource-ECMWF"));
     QTRY_VERIFY(!sourceSheet->property("visible").toBool());
     QVERIFY(forecast.ecmwfSelected());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("openWeatherSource"));
     QTRY_VERIFY(sourceSheet->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("cancelWeatherSource"));
     QTRY_VERIFY(!sourceSheet->property("visible").toBool());
     QVERIFY(forecast.ecmwfSelected());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("openWeatherSource"));
     QTRY_VERIFY(sourceSheet->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("selectWeatherSource-GFS"));
     QTRY_VERIFY(!sourceSheet->property("visible").toBool());
     QVERIFY(!forecast.ecmwfSelected());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(!forecast.openForecast(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.tifsqlite"))), false));
     auto *error = window->findChild<QObject *>(QStringLiteral("weatherForecastError"));
     QVERIFY(error);
@@ -454,9 +454,9 @@ void WeatherTest::downloadsWeatherWithTouch()
     auto *interval = sceneItem(window->contentItem(), QStringLiteral("weatherUpdateInterval"));
     QTRY_VERIFY(interval && interval->isVisible() && interval->isEnabled());
     window->grabWindow();
-    const auto intervalPosition = sceneCenter(interval);
-    QTest::touchEvent(window, touch).press(0, intervalPosition, window);
-    QTest::touchEvent(window, touch).release(0, intervalPosition, window);
+    QVERIFY(tap("weatherUpdateInterval"));
+    interval = sceneItem(window->contentItem(), QStringLiteral("weatherUpdateInterval"));
+    QVERIFY(interval);
     auto *intervalPopup = interval->property("popup").value<QObject *>();
     QVERIFY(intervalPopup);
     QTRY_VERIFY(intervalPopup->property("visible").toBool());
@@ -468,16 +468,14 @@ void WeatherTest::downloadsWeatherWithTouch()
     QTRY_VERIFY(wifiOnly && wifiOnly->isVisible() && wifiOnly->isEnabled()
                 && wifiOnly->width() > 0 && wifiOnly->height() > 0);
     window->grabWindow();
-    const auto wifiPosition = sceneCenter(wifiOnly);
-    QTest::touchEvent(window, touch).press(0, wifiPosition, window);
-    QTest::touchEvent(window, touch).release(0, wifiPosition, window);
+    QVERIFY(tap("weatherWifiOnly"));
     QTRY_VERIFY(forecast.wifiOnly());
     auto *summary = sceneItem(window->contentItem(), QStringLiteral("weatherDownloadSummary"));
     QVERIFY(summary && summary->isVisible());
     saveScreenshot(window, QStringLiteral("phone-downloaded-weather.png"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY_WITH_TIMEOUT(WeatherTestSupport::changedMapPixel(window, plain).isValid(), 12000);
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));

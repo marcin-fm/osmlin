@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "WeatherTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/weather/WeatherTestSupport.h"
@@ -107,15 +108,13 @@ void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     QVERIFY(window);
     QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(downloads.activity().isEmpty());
     downloads.setCatalogType(int(MapCatalog::Type::Weather));
     auto *touch = QTest::createTouchDevice();
     const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("updateMapButton")); };
-    QTRY_VERIFY(button() && button()->isVisible());
-    const auto position = sceneCenter(button());
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
     QTRY_VERIFY(downloads.activity().isEmpty());
     QTRY_VERIFY(!downloads.error().isEmpty());
     auto *error = window->findChild<QObject *>(QStringLiteral("offlineMapsError"));
@@ -134,10 +133,9 @@ void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     QVERIFY(retained.open(QIODevice::ReadOnly));
     QCOMPARE(retained.readAll(), data);
     const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
-    QTRY_VERIFY(row() && row()->isVisible());
-    const auto rowPosition = sceneCenter(row());
-    QTest::touchEvent(window, touch).press(0, rowPosition, window);
-    QTest::touchEvent(window, touch).release(0, rowPosition, window);
+    QTRY_VERIFY(row() && row()->isVisible() && row()->isEnabled());
+    QVERIFY(weather.times().isEmpty());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
     QTRY_VERIFY(!weather.busy());
     QTRY_COMPARE(weather.times().size(), 2);
     QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));

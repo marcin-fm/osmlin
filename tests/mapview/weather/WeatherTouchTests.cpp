@@ -45,16 +45,14 @@ void WeatherTest::showsOfflineWeatherWithTouch()
             return false;
         if (!QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); }))
             return false;
-        waitForLayers(window);
-        return !QTest::currentTestFailed();
+        return layersReady(window);
     };
     const auto closeDialog = [&] {
         if (!QMetaObject::invokeMethod(dialog, "close"))
             return false;
         if (!QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); }))
             return false;
-        waitForLayers(window);
-        return !QTest::currentTestFailed();
+        return layersReady(window);
     };
     QColor plain;
     QTRY_VERIFY((plain = WeatherTestSupport::changedMapPixel(window)).isValid());
@@ -66,7 +64,7 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     QVERIFY(loaded.toBool());
     QTRY_VERIFY(!weather.busy());
     QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *stale = sceneItem(window->contentItem(), QStringLiteral("staleWeatherForecast"));
     QVERIFY(stale && stale->isVisible());
     saveScreenshot(window, QStringLiteral("phone-weather-controls.png"));
