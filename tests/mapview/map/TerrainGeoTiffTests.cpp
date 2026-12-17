@@ -61,6 +61,26 @@ bool showsTerrainRamp(const QImage &image, Qt::GlobalColor expected)
     return matches > samples / 2;
 }
 
+bool waitForStableTerrainRamp(QQuickWindow *window, QImage &stableFrame,
+                              std::initializer_list<QImage> excluded, Qt::GlobalColor expected)
+{
+    QElapsedTimer timer;
+    timer.start();
+    int consecutiveMatches = 0;
+    while (timer.elapsed() < 12000) {
+        const auto frame = changedMapImage(window, excluded);
+        if (showsTerrainRamp(frame, expected)) {
+            stableFrame = frame;
+            if (++consecutiveMatches == 3)
+                return true;
+        } else {
+            consecutiveMatches = 0;
+        }
+        QTest::qWait(100);
+    }
+    return false;
+}
+
 }
 
 void MapViewTest::readsGeoTiffElevation()
@@ -319,19 +339,15 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
                          QByteArray("0 230 20 20\n1000 20 230 20\nnv 0 0 0 0\n")));
     map->refreshTerrainPalettes();
     QTRY_VERIFY(!changedMapImage(window, {altitudeImage, plain}).isNull());
-    QTest::qWait(400);
     QImage firstSourceImage;
-    QTRY_VERIFY(showsTerrainRamp(firstSourceImage = changedMapImage(window, {altitudeImage, plain}),
-                                 Qt::red));
+    QVERIFY(waitForStableTerrainRamp(window, firstSourceImage, {altitudeImage, plain}, Qt::red));
     const QUrl secondElevation = QUrl::fromLocalFile(secondPath);
     QImage expectedSecondImage;
     for (int i = 0; i < 3; ++i) {
         QVERIFY(map->setTerrainFiles({secondElevation}));
         QTRY_VERIFY(!changedMapImage(window, {firstSourceImage, plain}).isNull());
-        QTest::qWait(400);
         QImage secondSourceImage;
-        QTRY_VERIFY(showsTerrainRamp(secondSourceImage = changedMapImage(window, {firstSourceImage, plain}),
-                                     Qt::green));
+        QVERIFY(waitForStableTerrainRamp(window, secondSourceImage, {firstSourceImage, plain}, Qt::green));
         if (i == 0) {
             expectedSecondImage = secondSourceImage;
             saveScreenshot(window, QStringLiteral("phone-terrain-second-source.png"));
