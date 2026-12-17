@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -32,7 +33,11 @@ void MapDownloadsTest::managesRasterCatalog()
     QVERIFY(buffer.open(QIODevice::WriteOnly));
     QVERIFY(tile.save(&buffer, "PNG"));
     {
-        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("raster-fixture"));
+        const auto rasterConnectionName = QStringLiteral("raster-fixture");
+        const auto rasterConnectionGuard = qScopeGuard([rasterConnectionName] {
+            QSqlDatabase::removeDatabase(rasterConnectionName);
+        });
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), rasterConnectionName);
         db.setDatabaseName(source);
         QVERIFY(db.open());
         QSqlQuery query(db);
@@ -41,7 +46,6 @@ void MapDownloadsTest::managesRasterCatalog()
         query.addBindValue(image);
         QVERIFY(query.exec());
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("raster-fixture"));
     QFile file(source);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto bytes = file.readAll();
@@ -120,7 +124,11 @@ void MapDownloadsTest::managesStarCatalog()
     QVERIFY(directory.isValid());
     const auto source = directory.filePath(QStringLiteral("source.sqlite"));
     {
-        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("star-fixture"));
+        const auto starConnectionName = QStringLiteral("star-fixture");
+        const auto starConnectionGuard = qScopeGuard([starConnectionName] {
+            QSqlDatabase::removeDatabase(starConnectionName);
+        });
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), starConnectionName);
         db.setDatabaseName(source);
         QVERIFY(db.open());
         QSqlQuery query(db);
@@ -128,7 +136,6 @@ void MapDownloadsTest::managesStarCatalog()
         QVERIFY(query.exec(QStringLiteral("INSERT INTO Objects VALUES ('Sirius', 6.75, -16.7, -1.4, 'star')")));
         db.close();
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("star-fixture"));
     QFile file(source);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto bytes = file.readAll();
