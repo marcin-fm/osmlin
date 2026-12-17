@@ -931,6 +931,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTest.h
         tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/media/MediaLibraryInteractionTests.cpp
         tests/mapview/media/MediaNotesLifecycleTests.cpp
         tests/mapview/media/MediaNotesDurationTests.cpp
         tests/mapview/media/MediaMapTests.cpp
