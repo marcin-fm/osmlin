@@ -130,7 +130,7 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
 
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *touch = QTest::createTouchDevice();
     const auto tap = MapComboTouch::makeTap(window, touch);
     QVERIFY(tap(QStringLiteral("mapAppearance")));
@@ -160,7 +160,7 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QTRY_VERIFY2(map->isExternalMapStyle(QStringLiteral("rose-map")), qPrintable(map->mapStyleError()));
     QTRY_VERIFY(!picker->property("visible").toBool());
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *choice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
     QVERIFY(choice);
     QTRY_COMPARE(choice->property("currentText").toString(), QStringLiteral("Rose map"));
@@ -174,7 +174,7 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto hasRose = [window] {
         const auto image = mapImage(window);
         for (int y = 0; y < image.height(); y += 4) {
@@ -189,7 +189,7 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     saveScreenshot(window, QStringLiteral("phone-external-map-style.png"));
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     auto *page = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
     QVERIFY(page);
