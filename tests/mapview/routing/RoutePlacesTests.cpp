@@ -34,6 +34,33 @@ using namespace MapViewTestSupport;
 
 namespace {
 
+void appendEquatorialTrack(const std::shared_ptr<OsmAnd::GpxDocument::Track> &track,
+                           const std::shared_ptr<OsmAnd::GpxDocument::TrkSegment> &segment,
+                           std::initializer_list<double> longitudes)
+{
+    for (double longitude : longitudes) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+}
+
+void verifyDismissalSurvivesUnchangedVisibility(RoutePlaces &places, void (RoutePlaces::*setVisibility)(bool),
+                                                const QString &title)
+{
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+    QSignalSpy options(&places, &RoutePlaces::optionsChanged);
+    (places.*setVisibility)(true);
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(options.size(), 0);
+    (places.*setVisibility)(false);
+    (places.*setVisibility)(true);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), title);
+}
+
 struct RoutePlacesFixture
 {
     explicit RoutePlacesFixture(QTemporaryDir &directory, const QString &profile = {})
@@ -50,12 +77,7 @@ struct RoutePlacesFixture
 
     void setEquatorialTrack(std::initializer_list<double> longitudes)
     {
-        for (double longitude : longitudes) {
-            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-            point->position = {0, longitude};
-            segment->points.append(point);
-        }
-        track->segments.append(segment);
+        appendEquatorialTrack(track, segment, longitudes);
         document->tracks.append(track);
     }
 
@@ -283,106 +305,6 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QCOMPARE(route.places.places().size(), 1);
     QCOMPARE(route.places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
     QVERIFY(route.places.places().first().toMap().value(QStringLiteral("waypoint")).toBool());
-    {
-        QSettings radiusSettings(directory.filePath(QStringLiteral("radius.ini")), QSettings::IniFormat);
-        ApplicationProfiles radiusProfiles(radiusSettings);
-        Favorites radiusFavorites(directory.filePath(QStringLiteral("radius-favorites.gpx")));
-        QVERIFY(radiusFavorites.add(QStringLiteral("Boundary favorite"), {}, {0.005, 0.0006}));
-        RoutePlaces radiusPlaces(radiusSettings, radiusProfiles, radiusFavorites);
-        QSignalSpy radiusOptions(&radiusPlaces, &RoutePlaces::optionsChanged);
-        radiusPlaces.setRadius(42);
-        QCOMPARE(radiusPlaces.radius(), 500);
-        QCOMPARE(radiusOptions.size(), 0);
-        radiusPlaces.setRadius(50);
-        QCOMPARE(radiusOptions.size(), 1);
-        QVERIFY(radiusPlaces.places().isEmpty());
-        radiusPlaces.setRadius(500);
-        QCOMPARE(radiusOptions.size(), 2);
-        RoutePlanner radiusPlanner;
-        radiusPlanner.setSettings(radiusSettings);
-        radiusPlaces.setPlanner(&radiusPlanner);
-        auto radiusDocument = std::make_shared<Document>();
-        radiusDocument->tracks.append(route.track);
-        auto point = std::make_shared<Document::WptPt>();
-        point->name = QStringLiteral("Boundary waypoint");
-        point->position = {0.0006, 0.005};
-        radiusDocument->points.append(point);
-        QVERIFY(radiusPlanner.followTrack({radiusDocument}, {}));
-        QTRY_COMPARE(radiusPlanner.state(), RoutePlanner::Ready);
-        radiusPlaces.setShowFavorites(true);
-        QCOMPARE(radiusPlaces.places().size(), 2);
-        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
-                 QStringLiteral("Boundary waypoint"));
-        // Force different recalculation inputs to expose an accidental
-        // favorites rebuild when the waypoint category is toggled.
-        radiusPlaces.m_radius = 50;
-        radiusPlaces.setAnnounceWaypoints(false);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
-                 QStringLiteral("Boundary favorite"));
-        radiusPlaces.setAnnounceWaypoints(true);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        radiusPlaces.setShowWaypoints(false);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
-                 QStringLiteral("Boundary favorite"));
-        radiusPlaces.setShowWaypoints(true);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        radiusPlaces.m_radius = 500;
-        radiusPlaces.setShowWaypoints(false);
-        radiusPlaces.setShowWaypoints(true);
-        QCOMPARE(radiusPlaces.places().size(), 2);
-        radiusPlaces.setRadius(50);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
-                 QStringLiteral("Boundary waypoint"));
-        // A favorites mutation must not implicitly recalculate waypoints.
-        QVERIFY(radiusFavorites.add(QStringLiteral("Near favorite"), {}, {0.005, 0.0001}));
-        QCOMPARE(radiusPlaces.places().size(), 2);
-        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
-                 QStringLiteral("Near favorite"));
-        const auto afterFavoriteAdded = radiusPlaces.places();
-        QVERIFY(std::any_of(afterFavoriteAdded.cbegin(), afterFavoriteAdded.cend(),
-                            [](const QVariant &row) {
-            return row.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Boundary waypoint");
-        }));
-        // Toggling favorites also recalculates only that category.
-        radiusPlaces.setShowFavorites(false);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
-                 QStringLiteral("Boundary waypoint"));
-        radiusPlaces.setShowFavorites(true);
-        QCOMPARE(radiusPlaces.places().size(), 2);
-        // A waypoint recalculation subsequently uses the shared non-POI radius.
-        radiusPlaces.setShowWaypoints(false);
-        radiusPlaces.setShowWaypoints(true);
-        QCOMPARE(radiusPlaces.places().size(), 1);
-        radiusPlaces.setRadius(100);
-        QCOMPARE(radiusPlaces.places().size(), 2);
-        radiusPlaces.setShowWaypoints(false);
-        radiusPlaces.setShowWaypoints(true);
-        QCOMPARE(radiusPlaces.places().size(), 3);
-        radiusPlaces.setRadius(42);
-        QCOMPARE(radiusPlaces.radius(), 100);
-        RoutePlaces restoredRadius(radiusSettings, radiusProfiles, radiusFavorites);
-        QCOMPARE(restoredRadius.radius(), 500);
-        // Legacy profile values remain untouched but do not override the
-        // Android helper's per-instance defaults.
-        const auto radiusKey = restoredRadius.profileKey() + QStringLiteral("radius");
-        radiusSettings.setValue(radiusKey, 42);
-        RoutePlaces invalidRadius(radiusSettings, radiusProfiles, radiusFavorites);
-        QCOMPARE(invalidRadius.radius(), 500);
-        QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
-        invalidRadius.setRadius(200);
-        RoutePlaces repairedRadius(radiusSettings, radiusProfiles, radiusFavorites);
-        QCOMPARE(repairedRadius.radius(), 500);
-        QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
-        invalidRadius.setPoiRadius(2000);
-        radiusProfiles.setActive(QStringLiteral("pedestrian"));
-        QCOMPARE(invalidRadius.radius(), 200);
-        QCOMPARE(invalidRadius.poiRadius(), 2000);
-        QCOMPARE(repairedRadius.poiRadius(), 100);
-    }
     route.places.dismiss(0);
     QVERIFY(route.places.places().isEmpty());
     QSignalSpy announcementOptions(&route.places, &RoutePlaces::optionsChanged);
@@ -737,12 +659,7 @@ void MapViewTest::clearsWaypointStateWhenPlannerDestroyed()
     auto document = std::make_shared<Document>();
     auto track = std::make_shared<Document::Track>();
     auto segment = std::make_shared<Document::TrkSegment>();
-    for (double longitude : {0.0, 0.005, 0.01}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        segment->points.append(point);
-    }
-    track->segments.append(segment);
+    appendEquatorialTrack(track, segment, {0.0, 0.005, 0.01});
     document->tracks.append(track);
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Lifecycle");
@@ -955,12 +872,7 @@ void MapViewTest::reopeningWaypointPlacesRestoresDismissedOccurrences()
     auto document = std::make_shared<Document>();
     auto track = std::make_shared<Document::Track>();
     auto segment = std::make_shared<Document::TrkSegment>();
-    for (double longitude : {0.0, 0.01, 0.02}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {0, longitude};
-        segment->points.append(point);
-    }
-    track->segments.append(segment);
+    appendEquatorialTrack(track, segment, {0.0, 0.01, 0.02});
     document->tracks.append(track);
     for (const auto &description : {QStringLiteral("first"), QStringLiteral("first"), QStringLiteral("other")}) {
         auto point = std::make_shared<Document::WptPt>();
@@ -1197,6 +1109,111 @@ void MapViewTest::announcesEqualWaypointOccurrences()
     QVERIFY(!said(QStringLiteral("Rest")));
 }
 
+void MapViewTest::preservesRoutePlaceRadiusAndCategoryUpdates()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings radiusSettings(directory.filePath(QStringLiteral("radius.ini")), QSettings::IniFormat);
+    ApplicationProfiles radiusProfiles(radiusSettings);
+    Favorites radiusFavorites(directory.filePath(QStringLiteral("radius-favorites.gpx")));
+    QVERIFY(radiusFavorites.add(QStringLiteral("Boundary favorite"), {}, {0.005, 0.0006}));
+    RoutePlaces radiusPlaces(radiusSettings, radiusProfiles, radiusFavorites);
+    QSignalSpy radiusOptions(&radiusPlaces, &RoutePlaces::optionsChanged);
+    radiusPlaces.setRadius(42);
+    QCOMPARE(radiusPlaces.radius(), 500);
+    QCOMPARE(radiusOptions.size(), 0);
+    radiusPlaces.setRadius(50);
+    QCOMPARE(radiusOptions.size(), 1);
+    QVERIFY(radiusPlaces.places().isEmpty());
+    radiusPlaces.setRadius(500);
+    QCOMPARE(radiusOptions.size(), 2);
+
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+    appendEquatorialTrack(track, segment, {0.0, 0.001, 0.01, 0.02});
+    RoutePlanner radiusPlanner;
+    radiusPlanner.setSettings(radiusSettings);
+    radiusPlaces.setPlanner(&radiusPlanner);
+    auto radiusDocument = std::make_shared<OsmAnd::GpxDocument>();
+    radiusDocument->tracks.append(track);
+    auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    point->name = QStringLiteral("Boundary waypoint");
+    point->position = {0.0006, 0.005};
+    radiusDocument->points.append(point);
+    QVERIFY(radiusPlanner.followTrack({radiusDocument}, {}));
+    QTRY_COMPARE(radiusPlanner.state(), RoutePlanner::Ready);
+    radiusPlaces.setShowFavorites(true);
+    const auto firstTitle = [&] {
+        return radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString();
+    };
+    QCOMPARE(radiusPlaces.places().size(), 2);
+    QCOMPARE(firstTitle(), QStringLiteral("Boundary waypoint"));
+    // Force different recalculation inputs to expose an accidental
+    // favorites rebuild when the waypoint category is toggled.
+    radiusPlaces.m_radius = 50;
+    radiusPlaces.setAnnounceWaypoints(false);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    QCOMPARE(firstTitle(), QStringLiteral("Boundary favorite"));
+    radiusPlaces.setAnnounceWaypoints(true);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    radiusPlaces.setShowWaypoints(false);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    QCOMPARE(firstTitle(), QStringLiteral("Boundary favorite"));
+    radiusPlaces.setShowWaypoints(true);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    radiusPlaces.m_radius = 500;
+    radiusPlaces.setShowWaypoints(false);
+    radiusPlaces.setShowWaypoints(true);
+    QCOMPARE(radiusPlaces.places().size(), 2);
+    radiusPlaces.setRadius(50);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    QCOMPARE(firstTitle(), QStringLiteral("Boundary waypoint"));
+    // A favorites mutation must not implicitly recalculate waypoints.
+    QVERIFY(radiusFavorites.add(QStringLiteral("Near favorite"), {}, {0.005, 0.0001}));
+    QCOMPARE(radiusPlaces.places().size(), 2);
+    QCOMPARE(firstTitle(), QStringLiteral("Near favorite"));
+    const auto afterFavoriteAdded = radiusPlaces.places();
+    QVERIFY(std::any_of(afterFavoriteAdded.cbegin(), afterFavoriteAdded.cend(),
+                        [](const QVariant &row) {
+        return row.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Boundary waypoint");
+    }));
+    // Toggling favorites also recalculates only that category.
+    radiusPlaces.setShowFavorites(false);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    QCOMPARE(firstTitle(), QStringLiteral("Boundary waypoint"));
+    radiusPlaces.setShowFavorites(true);
+    QCOMPARE(radiusPlaces.places().size(), 2);
+    // A waypoint recalculation subsequently uses the shared non-POI radius.
+    radiusPlaces.setShowWaypoints(false);
+    radiusPlaces.setShowWaypoints(true);
+    QCOMPARE(radiusPlaces.places().size(), 1);
+    radiusPlaces.setRadius(100);
+    QCOMPARE(radiusPlaces.places().size(), 2);
+    radiusPlaces.setShowWaypoints(false);
+    radiusPlaces.setShowWaypoints(true);
+    QCOMPARE(radiusPlaces.places().size(), 3);
+    radiusPlaces.setRadius(42);
+    QCOMPARE(radiusPlaces.radius(), 100);
+    RoutePlaces restoredRadius(radiusSettings, radiusProfiles, radiusFavorites);
+    QCOMPARE(restoredRadius.radius(), 500);
+    // Legacy profile values remain untouched but do not override the
+    // Android helper's per-instance defaults.
+    const auto radiusKey = restoredRadius.profileKey() + QStringLiteral("radius");
+    radiusSettings.setValue(radiusKey, 42);
+    RoutePlaces invalidRadius(radiusSettings, radiusProfiles, radiusFavorites);
+    QCOMPARE(invalidRadius.radius(), 500);
+    QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
+    invalidRadius.setRadius(200);
+    RoutePlaces repairedRadius(radiusSettings, radiusProfiles, radiusFavorites);
+    QCOMPARE(repairedRadius.radius(), 500);
+    QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
+    invalidRadius.setPoiRadius(2000);
+    radiusProfiles.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(invalidRadius.radius(), 200);
+    QCOMPARE(invalidRadius.poiRadius(), 2000);
+    QCOMPARE(repairedRadius.poiRadius(), 100);
+}
+
 void MapViewTest::preservesWaypointDismissalOnUnchangedVisibility()
 {
     using Document = OsmAnd::GpxDocument;
@@ -1215,17 +1232,7 @@ void MapViewTest::preservesWaypointDismissalOnUnchangedVisibility()
     QCOMPARE(route.places.places().size(), 1);
     QCOMPARE(route.places.places().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Rest"));
-    route.places.dismiss(0);
-    QVERIFY(route.places.places().isEmpty());
-    QSignalSpy options(&route.places, &RoutePlaces::optionsChanged);
-    route.places.setShowWaypoints(true);
-    QVERIFY(route.places.places().isEmpty());
-    QCOMPARE(options.size(), 0);
-    route.places.setShowWaypoints(false);
-    route.places.setShowWaypoints(true);
-    QCOMPARE(route.places.places().size(), 1);
-    QCOMPARE(route.places.places().first().toMap().value(QStringLiteral("title")).toString(),
-             QStringLiteral("Rest"));
+    verifyDismissalSurvivesUnchangedVisibility(route.places, &RoutePlaces::setShowWaypoints, QStringLiteral("Rest"));
 }
 
 void MapViewTest::preservesFavoriteDismissalOnUnchangedVisibility()
@@ -1244,17 +1251,7 @@ void MapViewTest::preservesFavoriteDismissalOnUnchangedVisibility()
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Cafe"));
-    places.dismiss(0);
-    QVERIFY(places.places().isEmpty());
-    QSignalSpy options(&places, &RoutePlaces::optionsChanged);
-    places.setShowFavorites(true);
-    QVERIFY(places.places().isEmpty());
-    QCOMPARE(options.size(), 0);
-    places.setShowFavorites(false);
-    places.setShowFavorites(true);
-    QCOMPARE(places.places().size(), 1);
-    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
-             QStringLiteral("Cafe"));
+    verifyDismissalSurvivesUnchangedVisibility(places, &RoutePlaces::setShowFavorites, QStringLiteral("Cafe"));
 }
 
 void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
