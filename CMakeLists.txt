@@ -1141,6 +1141,7 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         tests/offline-maps/ElevationCatalogTests.cpp
+        tests/offline-maps/ArchivePreservationTests.cpp
         tests/offline-maps/MapDownloadsSqlCatalogTests.cpp
         tests/offline-maps/LocalResourceOrderTests.cpp
         tests/offline-maps/MapDownloadsTest.h tests/offline-maps/MapDownloadsTestFixtures.h

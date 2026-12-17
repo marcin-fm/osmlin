@@ -1570,45 +1570,6 @@ void MapDownloadsTest::installsAndListsMap()
     QCOMPARE(offline.data(offline.index(0), role).toUrl(), QUrl::fromLocalFile(path));
 }
 
-void MapDownloadsTest::preservesExistingMapOnInvalidArchive()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto path = directory.filePath(fileName);
-    const auto zipPath = directory.filePath(archiveName);
-    QVERIFY(writeFile(path, mapBytes));
-    QVERIFY(writeFile(zipPath, archiveBytes("Monaco_europe_2.obf", "incomplete", false)));
-    const auto entry = MapCatalog::readIndex(catalog()).entries.first();
-    QVERIFY(!MapCatalog::installArchive(zipPath, entry, directory.path()).isEmpty());
-    QVERIFY(writeFile(zipPath, archiveBytes("../Monaco_europe_2.obf", mapBytes, false)));
-    QVERIFY(!MapCatalog::installArchive(zipPath, entry, directory.path()).isEmpty());
-    QVERIFY(writeFile(zipPath, archiveBytes("Monaco_europe_2.obf", QByteArray(mapBytes.size(), 'x'), false)));
-    QVERIFY(!MapCatalog::installArchive(zipPath, entry, directory.path()).isEmpty());
-    QFile map(path);
-    QVERIFY(map.open(QIODevice::ReadOnly));
-    QCOMPARE(map.readAll(), mapBytes);
-}
-
-void MapDownloadsTest::preservesExistingMapWhenInstallationCancelled()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto path = directory.filePath(fileName);
-    const auto zipPath = directory.filePath(archiveName);
-    const auto oldMap = mapWithDate(mapTimestamp - 60000);
-    QVERIFY(writeFile(path, oldMap));
-    QVERIFY(writeFile(zipPath, archiveBytes("Monaco_europe_2.obf", mapBytes, false)));
-    const auto entry = MapCatalog::readIndex(catalog()).entries.first();
-    auto control = std::make_shared<MapCatalog::InstallControl>();
-    QVERIFY(control->cancel());
-    QVERIFY(!MapCatalog::installArchive(zipPath, entry, directory.path(), control).isEmpty());
-    QFile map(path);
-    QVERIFY(map.open(QIODevice::ReadOnly));
-    QCOMPARE(map.readAll(), oldMap);
-    QCOMPARE(QDir(directory.path()).entryList(QStringList{QStringLiteral(".extract-*")},
-                                              QDir::Files | QDir::Hidden).size(), 0);
-}
-
 void MapDownloadsTest::corruptUpdateLeavesInstalledMapUntouched()
 {
     QTemporaryDir directory;
