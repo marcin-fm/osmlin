@@ -123,6 +123,8 @@ set(osmlin_shared_sources
     src/plugins/BundledPlugins.h
     src/backup/OsfArchive.cpp
     src/backup/OsfArchive.h
+    src/plugins/PluginPackageDecoder.cpp
+    src/plugins/PluginPackageInternal.h
     src/plugins/PluginPackages.cpp
     src/plugins/PluginFeedMapping.cpp
     src/plugins/PluginPackages.h
