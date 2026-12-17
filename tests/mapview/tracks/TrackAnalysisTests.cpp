@@ -245,12 +245,12 @@ void MapViewTest::selectsTrackIntervalWithTouch()
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
     tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
     QTRY_VERIFY(item("trackSplit") && item("trackSplit")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(item("splitTrackSegment-0") && item("splitTrackSegment-0")->isVisible());
     tap(sceneCenter(item("splitTrackSegment-0")));
@@ -481,7 +481,7 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackShown")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto *toggle = sceneItem(window->contentItem(), QStringLiteral("trackShown"));
     const auto position = sceneCenter(toggle);
     auto *touch = QTest::createTouchDevice();
@@ -496,7 +496,7 @@ void MapViewTest::showsImportedTrack()
     QTest::touchEvent(window, touch).press(0, entryPosition, window);
     QTest::touchEvent(window, touch).release(0, entryPosition, window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *join = sceneItem(window->contentItem(), QStringLiteral("joinTrackSegments"));
     QVERIFY(join && join->isVisible());
     QVERIFY(!join->property("checked").toBool());
@@ -532,7 +532,7 @@ void MapViewTest::showsImportedTrack()
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackEntry")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto tap = [&](const QPoint &point) {
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
@@ -540,7 +540,7 @@ void MapViewTest::showsImportedTrack()
     entry = sceneItem(window->contentItem(), QStringLiteral("trackEntry"));
     tap(entry->mapToScene(QPointF(40, entry->height() / 2)).toPoint());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     auto *appearance = sceneItem(window->contentItem(), QStringLiteral("trackAppearance"));
     QVERIFY(appearance && appearance->isVisible());
@@ -599,7 +599,7 @@ void MapViewTest::showsImportedTrack()
     QCOMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->points(), expectedPath);
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-follow-track.png"));
 
     auto *startMode = sceneItem(window->contentItem(), QStringLiteral("trackStartMode"));
@@ -722,11 +722,11 @@ void MapViewTest::showsImportedTrack()
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackEntry")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     entry = sceneItem(window->contentItem(), QStringLiteral("trackEntry"));
     tap(entry->mapToScene(QPointF(40, entry->height() / 2)).toPoint());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     QVERIFY(tracks.renameTrack(0, QStringLiteral("../escape")).isEmpty());
     QFile occupied(QDir(path).filePath(QStringLiteral("Kept.gpx")));

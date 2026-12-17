@@ -99,11 +99,11 @@ void MapViewTest::clearsLiveRouteChartSelection()
     QTRY_VERIFY(item("routeDirections") && item("routeDirections")->isVisible());
     QVERIFY(QMetaObject::invokeMethod(item("routeDirections"), "clicked"));
     QTRY_VERIFY(item("routeDirectionsPage"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *elevation = window->findChild<QObject *>(QStringLiteral("routeElevationAction"));
     QVERIFY(elevation && QMetaObject::invokeMethod(elevation, "trigger"));
     QTRY_VERIFY(item("routeElevationPage"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *page = item("routeElevationPage");
     auto *plot = item("trackChartPlot");
     QVERIFY(plot && plot->isVisible());
@@ -166,16 +166,16 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
     tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
     QTRY_VERIFY(item("openTrackAnalysis") && item("openTrackAnalysis")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(item("openTrackAnalysis")));
     QTRY_VERIFY(item("trackChartPlot") && item("trackChartPlot")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     auto *plot = item("trackChartPlot");
     QFile trailingFile(directory.filePath(QStringLiteral("trailing.gpx")));
@@ -227,7 +227,7 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(gapFile.fileName())));
     QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("filled-gap.gpx")))));
     QTRY_COMPARE(analysisPage->property("sectionCount").toInt(), 2);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto filledSectionsWithoutBridge = [&] {
         const QImage frame = window->grabWindow();
         if (frame.isNull())
@@ -435,15 +435,15 @@ void MapViewTest::selectsCombinedSlopeOnlyWithTouch()
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
     QCOMPARE(item("trackEntry")->property("fileName").toString(), QStringLiteral("missing.gpx"));
     tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
     QTRY_VERIFY(item("openTrackAnalysis") && item("openTrackAnalysis")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     tap(sceneCenter(item("openTrackAnalysis")));
     QTRY_VERIFY(item("trackChartPlot") && item("trackChartPlot")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *page = item("trackAnalysisPage");
     QCOMPARE(page->property("trackRow").toInt(), row);
     auto *plot = item("trackChartPlot");
