@@ -384,8 +384,7 @@ void MapViewTest::readsTravelGuideWithTouch()
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
     const auto currentPageAfterTransition = [&]() -> QObject * {
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
+        if (!layersReady(window))
             return nullptr;
         return layers->property("currentItem").value<QObject *>();
     };
@@ -687,24 +686,21 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     const auto item = articleItemLookup(window);
     auto *touch = QTest::createTouchDevice();
     QTRY_VERIFY(item("travelQuery"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     auto *query = item("travelQuery");
     QVERIFY(query && query->setProperty("text", QStringLiteral("Docks")));
     QTRY_VERIFY(!guide.busy() && item("travelResult0") && item("travelResult0")->isVisible());
     QCOMPARE(guide.results().constFirst().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Docks"));
     QVERIFY(CheckedTouch::tapControl(window, touch, item("travelResult0")));
     QTRY_VERIFY(item("showTravelArticleTrack") && item("showTravelArticleTrack")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(CheckedTouch::tapControl(window, touch, item("showTravelArticleTrack")));
     QTRY_COMPARE(tracks.rowCount(), 1);
     QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
     QCOMPARE(tracks.waypoints(0).size(), 1);
     QVERIFY(tracks.bounds(0).isValid());
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("tracks/") + tracks.fileName(0))));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-travel-track.png"));
 
     const auto article = guide.results().constFirst().toMap();
@@ -718,12 +714,10 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     QVERIFY(CheckedTouch::tapControl(window, touch, item("showTrackOnMap")));
     QTRY_VERIFY(tracks.isShown(0));
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(CheckedTouch::tapControl(window, touch, item("returnToTravelArticle")));
     QTRY_VERIFY(item("showTravelArticleTrack") && item("showTravelArticleTrack")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     auto missing = article;
     missing.insert(QStringLiteral("id"), QStringLiteral("missing-route"));
     missing.insert(QStringLiteral("route_id"), QStringLiteral("missing-route"));

@@ -112,17 +112,17 @@ void MapViewTest::readsOfflineArticleWithTouch()
             && CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("placeQuery"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     map->search()->setCategory(QStringLiteral("osmwiki"));
     map->search()->setQuery(QStringLiteral("Monte Carlo"));
     QTRY_VERIFY(!map->search()->busy() && item("searchResult"));
     QVERIFY(map->search()->hasWikipedia(0));
     QVERIFY(tap("searchResult"));
     QTRY_VERIFY(item("readWikipedia") && item("readWikipedia")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("readWikipedia"));
     QTRY_VERIFY(item("wikiArticlePage"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto visibleBody = [&item] {
         auto *plain = item("wikiArticleBody");
         return plain && plain->isVisible() ? plain : item("wikiArticleSectionBody");
@@ -201,7 +201,7 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
     QCOMPARE(item("returnToTravelArticle")->property("text").toString(),
              QStringLiteral("Return to Wikipedia article"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QVERIFY(tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
@@ -338,7 +338,7 @@ void MapViewTest::showsWikipediaLayerWithTouch()
 
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
