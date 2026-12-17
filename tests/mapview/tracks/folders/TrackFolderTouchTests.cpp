@@ -101,10 +101,11 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QVERIFY(tap("saveTrackFolder"));
     auto *folderError = item("trackFolderError");
     QTRY_VERIFY(folderError && folderError->isVisible());
+    QTRY_VERIFY(!tracks.error().isEmpty());
     auto *accessibleFolderError = QAccessible::queryAccessibleInterface(folderError);
     QVERIFY(accessibleFolderError);
     QCOMPARE(accessibleFolderError->role(), QAccessible::AlertMessage);
-    QVERIFY(!accessibleFolderError->text(QAccessible::Name).isEmpty());
+    QCOMPARE(accessibleFolderError->text(QAccessible::Name), tracks.error());
     item("trackFolderName")->setProperty("text", QStringLiteral("Spring"));
     auto *nameDialog = window->findChild<QObject *>(QStringLiteral("trackFolderNameDialog"));
     QVERIFY(nameDialog);
@@ -116,6 +117,11 @@ void MapViewTest::managesTrackFoldersWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-folders.png"));
     QVERIFY2(chooseFolderAction("renameTrackFolderAction"), "renameTrackFolderAction");
     QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    auto *reopenedFolderError = item("trackFolderError");
+    QVERIFY(reopenedFolderError);
+    QVERIFY(!reopenedFolderError->isVisible());
+    QVERIFY(reopenedFolderError->property("text").toString().isEmpty());
+    QVERIFY(tracks.error().isEmpty());
     item("trackFolderName")->setProperty("text", QStringLiteral("Journeys"));
     QVERIFY(tap("saveTrackFolder"));
     QTRY_COMPARE(nameDialogClosed.size(), 2);
