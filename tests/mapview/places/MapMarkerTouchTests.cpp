@@ -1,0 +1,231 @@
+#include <OsmAndCore/QtExtensions.h>
+#include "MapMarkerTest.h"
+
+#include "location/MapLocation.h"
+#include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
+#include "map/MapView.h"
+#include "places/MapMarkers.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "mapview/CheckedTouch.h"
+
+#include <QAccessible>
+#include <QColor>
+#include <QImage>
+#include <QLineF>
+#include <QPoint>
+#include <QRect>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <QUrl>
+#include <QVariant>
+#include <cmath>
+
+using namespace MapViewTestSupport;
+
+void MapMarkerTest::managesMapMarkersWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto fixture = testMap();
+    map->restoreMaps({fixture}, {24.159547, 56.92607}, 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    const auto matchingPinPixels = [](const QImage &image, const QRect &area) {
+        if (image.isNull())
+            return -1;
+        const auto color = MapMarkers::color(0);
+        const QRect clippedArea = area.intersected(image.rect());
+        if (clippedArea.isEmpty())
+            return -1;
+        int pixels = 0;
+        for (int y = clippedArea.top(); y <= clippedArea.bottom(); y += 2) {
+            for (int x = clippedArea.left(); x <= clippedArea.right(); x += 2) {
+                const auto pixel = image.pixelColor(x, y);
+                if (std::abs(pixel.red() - color.red()) < 5
+                    && std::abs(pixel.green() - color.green()) < 5
+                    && std::abs(pixel.blue() - color.blue()) < 5)
+                    ++pixels;
+            }
+        }
+        return pixels;
+    };
+    const auto mapCrop = [](const QImage &frame) {
+        return frame.copy(frame.width() / 4, frame.height() / 4,
+                          frame.width() / 2, frame.height() / 2);
+    };
+    const auto pinArea = [](const QPoint &anchor, qreal scale) {
+        // Core's Bottom alignment offsets the icon center down by half its
+        // height, so the 32x40 artwork starts at the selected point.
+        const int halfWidth = qCeil(16 * scale) + 2;
+        const int height = qCeil(40 * scale) + 2;
+        const QPoint pixelAnchor = anchor * scale;
+        return QRect(pixelAnchor.x() - halfWidth, pixelAnchor.y() - 2,
+                     2 * halfWidth + 1, height + 3);
+    };
+    const auto frameMatchesWindow = [window](const QImage &frame) {
+        const qreal scale = frame.devicePixelRatio();
+        return !frame.isNull() && scale > 0
+            && qAbs(frame.width() - qRound(window->width() * scale)) <= 1
+            && qAbs(frame.height() - qRound(window->height() * scale)) <= 1;
+    };
+    bool baselineReady = false;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const auto frame = window->grabWindow();
+        const auto crop = mapCrop(frame);
+        if (frameMatchesWindow(frame) && hasMapDetail(crop)
+            && matchingPinPixels(crop, crop.rect()) < 8) {
+            baselineReady = true;
+            break;
+        }
+        QTest::qWait(100);
+    }
+    QVERIFY(baselineReady);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    const auto tap = [window, touch, &item](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
+    const auto openMarkers = [window] {
+        auto *action = window->findChild<QObject *>(QStringLiteral("markersAction"));
+        if (!action || !QMetaObject::invokeMethod(action, "trigger"))
+            return false;
+        waitForLayers(window);
+        return !QTest::currentTestFailed();
+    };
+    QVERIFY(openMarkers());
+    const auto emptyState = [window] { return sceneItem(window->contentItem(), QStringLiteral("markersEmptyState")); };
+    QTRY_VERIFY(emptyState() && emptyState()->isVisible());
+    QTRY_VERIFY(item("markersEmptyImage") && item("markersEmptyImage")->property("status").toInt() == 1);
+    saveScreenshot(window, QStringLiteral("phone-map-markers-empty.png"));
+    auto *markersPage = sceneItem(window->contentItem(), QStringLiteral("markersPage"));
+    QVERIFY(markersPage && QMetaObject::invokeMethod(markersPage, "closeRequested"));
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+    const auto position = sceneCenter(map) + QPoint(40, 35);
+    const auto cameraCenter = map->center();
+    const auto cameraZoom = map->zoom();
+    const auto cameraAzimuth = map->azimuth();
+    const auto cameraElevation = map->elevation();
+    const auto cameraStable = [map, cameraCenter, cameraZoom, cameraAzimuth, cameraElevation] {
+        return QLineF(map->center(), cameraCenter).length() < 0.000001
+            && qAbs(map->zoom() - cameraZoom) < 0.001
+            && qAbs(map->azimuth() - cameraAzimuth) < 0.001
+            && qAbs(map->elevation() - cameraElevation) < 0.001;
+    };
+    const auto panel = [window] { return sceneItem(window->contentItem(), QStringLiteral("placePanel")); };
+    QVERIFY(panel());
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(panel() && panel()->isVisible());
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QVERIFY(panel());
+    const auto selected = panel()->property("location").toPointF();
+    QVERIFY(tap("markPlace"));
+    QTRY_COMPARE(markers.activeMarkers().size(), 1);
+    QCOMPARE(markers.activeMarkers().constFirst().location, selected);
+    QTRY_VERIFY(panel() && !panel()->isVisible());
+    int stablePinFrames = 0;
+    for (int attempt = 0; attempt < 100 && stablePinFrames < 3; ++attempt) {
+        const auto frame = window->grabWindow();
+        const auto crop = mapCrop(frame);
+        const auto area = pinArea(position, frame.devicePixelRatio());
+        if (frameMatchesWindow(frame) && frame.rect().contains(area)
+            && hasMapDetail(crop) && cameraStable()
+            && matchingPinPixels(frame, area) >= 8) {
+            ++stablePinFrames;
+        } else {
+            stablePinFrames = 0;
+        }
+        if (stablePinFrames < 3)
+            QTest::qWait(100);
+    }
+    QVERIFY(stablePinFrames >= 3);
+    QVERIFY(cameraStable());
+    saveScreenshot(window, QStringLiteral("phone-map-markers-pin.png"));
+
+    QVERIFY(openMarkers());
+    QTRY_VERIFY(item("mapMarkerEntry"));
+    const auto markerName = item("mapMarkerEntry")->property("text").toString();
+    QVERIFY(!markerName.isEmpty());
+    const auto accessibleMarkerName = markerName + QStringLiteral(" (1)");
+    const auto flag = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapMarkerFlag")); };
+    QTRY_VERIFY(flag() && flag()->isVisible() && flag()->property("valid").toBool());
+    QTRY_VERIFY(flag() && flag()->width() > 0 && flag()->height() > 0);
+    QCOMPARE(flag()->property("color").value<QColor>(), MapMarkers::color(0));
+    const auto passButton = [window] { return sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed")); };
+    const auto passCircle = [window] { return sceneItem(window->contentItem(), QStringLiteral("markerPassedCircle")); };
+    const auto passIcon = [window] { return sceneItem(window->contentItem(), QStringLiteral("markerPassedIcon")); };
+    const auto passReady = [&] {
+        return passButton() && passCircle() && passCircle()->isVisible()
+            && passIcon() && passIcon()->property("valid").toBool();
+    };
+    QTRY_VERIFY(passReady());
+    QCOMPARE(passCircle()->width(), passCircle()->height());
+    QVERIFY(passCircle()->width() < passButton()->width());
+    auto *accessiblePass = QAccessible::queryAccessibleInterface(passButton());
+    QVERIFY(accessiblePass);
+    QCOMPARE(accessiblePass->role(), QAccessible::Button);
+    QCOMPARE(accessiblePass->text(QAccessible::Name), QStringLiteral("Mark %1 as passed").arg(accessibleMarkerName));
+    auto *actions = sceneItem(window->contentItem(), QStringLiteral("markerActions"));
+    auto *accessibleActions = actions ? QAccessible::queryAccessibleInterface(actions) : nullptr;
+    QVERIFY(accessibleActions);
+    QCOMPARE(accessibleActions->role(), QAccessible::Button);
+    QCOMPARE(accessibleActions->text(QAccessible::Name), QStringLiteral("Actions for marker %1").arg(accessibleMarkerName));
+    QVERIFY(emptyState() && !emptyState()->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-map-markers.png"));
+    const auto tapCircleMargin = [window, touch](QQuickItem *button) {
+        if (!button || !button->isVisible())
+            return false;
+        const auto point = button->mapToScene(QPointF(button->width() * 0.1, button->height() * 0.5)).toPoint();
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
+    };
+    QVERIFY(tapCircleMargin(passButton()));
+    QTRY_VERIFY(markers.activeMarkers().isEmpty());
+    QTRY_VERIFY(flag() && flag()->isVisible() && flag()->property("valid").toBool()
+                && flag()->property("color").value<QColor>() != MapMarkers::color(0));
+    QTRY_VERIFY(passReady());
+    accessiblePass = QAccessible::queryAccessibleInterface(passButton());
+    QVERIFY(accessiblePass);
+    QCOMPARE(accessiblePass->text(QAccessible::Name), QStringLiteral("Restore marker %1").arg(accessibleMarkerName));
+    saveScreenshot(window, QStringLiteral("phone-map-markers-history.png"));
+    QVERIFY(tapCircleMargin(passButton()));
+    QTRY_COMPARE(markers.activeMarkers().size(), 1);
+    QTRY_VERIFY(flag() && flag()->property("color").value<QColor>() == MapMarkers::color(0));
+    QVERIFY(tap("mapMarkerEntry"));
+    QTRY_VERIFY(QLineF(map->center(), selected).length() < 0.00001);
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(panel() && panel()->isVisible());
+    for (int i = 0; i < 24; ++i)
+        QVERIFY(markers.add(QStringLiteral("Marker %1").arg(i), {24.0 + i * 0.001, 56.9}));
+    QVERIFY(openMarkers());
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    QVERIFY(list && list->height() > 0);
+    QTRY_VERIFY(!list->property("atYEnd").toBool() && !list->property("moving").toBool());
+    const QPoint start = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.8)).toPoint();
+    const QPoint end = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.3)).toPoint();
+    for (int swipe = 0; swipe < 8 && !list->property("atYEnd").toBool(); ++swipe) {
+        const auto previousY = list->property("contentY").toDouble();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int i = 1; i <= 10; ++i) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * i / 10, window);
+            QTest::qWait(25);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(list->property("contentY").toDouble() > previousY && !list->property("moving").toBool());
+    }
+    QTRY_VERIFY(list->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-map-markers-scrolled.png"));
+}
