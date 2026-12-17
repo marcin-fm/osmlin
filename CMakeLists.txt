@@ -597,16 +597,19 @@ target_compile_definitions(osmlin PRIVATE
 
 include(CTest)
 if(BUILD_TESTING)
+    function(add_qt_unit_test target test feature)
+        add_executable(${target} ${ARGN})
+        target_include_directories(${target} PRIVATE src)
+        target_link_libraries(${target} PRIVATE Qt6::Core Qt6::Test)
+        add_test(NAME ${test} COMMAND ${target})
+        set_tests_properties(${test} PROPERTIES LABELS "unit;feature:${feature};qt-test")
+    endfunction()
     add_executable(osmlin-geomagnetic-test
         tests/map/AndroidGeomagneticFieldTest.cpp src/map/AndroidGeomagneticField.cpp)
     add_test(NAME geomagnetic-model COMMAND osmlin-geomagnetic-test)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    add_executable(osmlin-plugin-feed-test tests/plugins/PluginFeedMappingTest.cpp
-        src/plugins/PluginFeedMapping.cpp)
-    target_include_directories(osmlin-plugin-feed-test PRIVATE src)
-    target_link_libraries(osmlin-plugin-feed-test PRIVATE Qt6::Core Qt6::Test)
-    add_test(NAME plugin-feed-mapping COMMAND osmlin-plugin-feed-test)
-    set_tests_properties(plugin-feed-mapping PROPERTIES LABELS "unit;feature:plugins;qt-test")
+    add_qt_unit_test(osmlin-plugin-feed-test plugin-feed-mapping plugins
+        tests/plugins/PluginFeedMappingTest.cpp src/plugins/PluginFeedMapping.cpp)
     add_executable(osmlin-unit-formatter-test
         tests/settings/UnitFormatterTest.cpp
         src/settings/UnitFormatter.cpp src/settings/UnitFormatter.h)
@@ -664,12 +667,8 @@ if(BUILD_TESTING)
     add_test(NAME weather-contours COMMAND osmlin-weather-contours-test)
     set_tests_properties(weather-contours PROPERTIES LABELS "unit;feature:weather;qt-test")
 
-    add_executable(osmlin-terrain-palette-test tests/map/TerrainPaletteFilesTest.cpp
-        src/map/TerrainPaletteFiles.cpp)
-    target_include_directories(osmlin-terrain-palette-test PRIVATE src)
-    target_link_libraries(osmlin-terrain-palette-test PRIVATE Qt6::Core Qt6::Test)
-    add_test(NAME terrain-palette-files COMMAND osmlin-terrain-palette-test)
-    set_tests_properties(terrain-palette-files PROPERTIES LABELS "unit;feature:map;qt-test")
+    add_qt_unit_test(osmlin-terrain-palette-test terrain-palette-files map
+        tests/map/TerrainPaletteFilesTest.cpp src/map/TerrainPaletteFiles.cpp)
 
     add_executable(osmlin-imagery-tile-test
         tests/imagery/StreetImageryTileTest.cpp
@@ -741,12 +740,8 @@ if(BUILD_TESTING)
     add_test(NAME track-smart-filters COMMAND osmlin-track-smart-filters-test)
     set_tests_properties(track-smart-filters PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
-    add_executable(osmlin-two-finger-gesture-policy-test tests/map/TwoFingerGesturePolicyTest.cpp
-        src/map/gestures/TwoFingerGesturePolicy.h)
-    target_include_directories(osmlin-two-finger-gesture-policy-test PRIVATE src)
-    target_link_libraries(osmlin-two-finger-gesture-policy-test PRIVATE Qt6::Core Qt6::Test)
-    add_test(NAME two-finger-gesture-policy COMMAND osmlin-two-finger-gesture-policy-test)
-    set_tests_properties(two-finger-gesture-policy PROPERTIES LABELS "unit;feature:map;qt-test")
+    add_qt_unit_test(osmlin-two-finger-gesture-policy-test two-finger-gesture-policy map
+        tests/map/TwoFingerGesturePolicyTest.cpp src/map/gestures/TwoFingerGesturePolicy.h)
 
     add_executable(osmlin-viewport-bounds-test tests/map/ViewportBoundsTest.cpp src/map/viewport/ViewportBounds.h)
     target_include_directories(osmlin-viewport-bounds-test PRIVATE src)
@@ -1119,13 +1114,9 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-backup-export-gui tracks)
     add_map_gui_suite(offline-maps-gui offline-maps)
 
-    add_executable(osmlin-track-intervals-test
+    add_qt_unit_test(osmlin-track-intervals-test track-intervals tracks
         tests/tracks/TrackIntervalsTest.cpp src/tracks/analysis/TrackIntervals.cpp
         src/tracks/analysis/TrackChart.cpp)
-    target_include_directories(osmlin-track-intervals-test PRIVATE src)
-    target_link_libraries(osmlin-track-intervals-test PRIVATE Qt6::Core Qt6::Test)
-    add_test(NAME track-intervals COMMAND osmlin-track-intervals-test)
-    set_tests_properties(track-intervals PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-track-palette-files-test
         tests/tracks/TrackPaletteFilesTest.cpp
