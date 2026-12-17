@@ -231,6 +231,7 @@ private slots:
     void exportsFavoritesFromPhone();
     void roundTripsAndroidPlaceBackup();
     void roundTripsBackupStyles();
+    void preservesExistingStyleWhenImportingFavoritesOnly();
     void roundTripsBackupMaps();
     void rejectsMixedBackupMapRestores_data();
     void rejectsMixedBackupMapRestores();

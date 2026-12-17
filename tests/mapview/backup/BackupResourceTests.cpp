@@ -4,6 +4,7 @@
 #include "backup/OsfArchive.h"
 #include "backup/PlaceBackup.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "PlaceBackupFixtures.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
 
@@ -56,6 +57,49 @@ void MapViewTest::roundTripsBackupStyles()
     QVERIFY2(target.importSelected(QUrl::fromLocalFile(dependencies), false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/parent.render.xml"));
     QVERIFY(QFileInfo::exists(targetDir + "/child.render.xml"));
+}
+
+void MapViewTest::preservesExistingStyleWhenImportingFavoritesOnly()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    const auto targetStyleDirectory = directory.filePath("target/rendering");
+    QVERIFY(QDir().mkpath(targetStyleDirectory));
+    const auto stylePath = targetStyleDirectory + "/custom.render.xml";
+    const QByteArray existingStyle = QByteArrayLiteral(
+        "<renderingStyle name=\"custom\" depends=\"default\"/>");
+    const QByteArray incomingStyle = QByteArrayLiteral(
+        "<renderingStyle name=\"custom\" depends=\"default\">\n</renderingStyle>");
+    QVERIFY(writeFile(stylePath, existingStyle));
+
+    const auto archivePath = directory.filePath("favorites-and-style.osf");
+    QVERIFY(writeFile(archivePath, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"}]})"},
+        {"favorites.gpx", PlaceBackupFixtures::androidFavoriteGpx},
+        {"rendering/custom.render.xml", incomingStyle}
+    })));
+
+    Favorites targetFavorites(directory.filePath("target/favorites.gpx"));
+    Tracks targetTracks(directory.filePath("target/tracks"));
+    PlaceBackup target(targetFavorites, targetTracks);
+    target.setStyleDirectory(targetStyleDirectory);
+
+    QVERIFY2(target.importSelected(QUrl::fromLocalFile(archivePath), true, false, false, false, false, false),
+             qPrintable(target.error()));
+
+    Favorites reopenedFavorites(directory.filePath("target/favorites.gpx"));
+    QCOMPARE(reopenedFavorites.rowCount(), 1);
+    const auto importedFavorite = reopenedFavorites.favoriteDetails(0);
+    QCOMPARE(importedFavorite.value(QStringLiteral("name")).toString(), QStringLiteral("Bridge"));
+    QCOMPARE(importedFavorite.value(QStringLiteral("group")).toString(), QStringLiteral("Walks"));
+    QCOMPARE(importedFavorite.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.93));
+
+    QFile reopenedStyle(stylePath);
+    QVERIFY(reopenedStyle.open(QIODevice::ReadOnly));
+    QCOMPARE(reopenedStyle.readAll(), existingStyle);
+    QVERIFY(existingStyle != incomingStyle);
 }
 
 void MapViewTest::roundTripsBackupMaps()
