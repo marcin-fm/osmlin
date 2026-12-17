@@ -2,9 +2,14 @@
 
 #include "MapViewTest.h"
 #include "map/MapView.h"
+#include "mapview/TestSupport.h"
+#include "routing/RouteGeometry.h"
 #include "routing/MeasureRoute.h"
 #include "routing/RouteProvider.h"
 
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QtTest>
@@ -137,4 +142,120 @@ void MapViewTest::discardsCancelledApproximation()
         QCOMPARE(control->calls.load(), 3);
         QCOMPARE(route.points(), original);
     }
+}
+
+void MapViewTest::coalescesApproximationDialogRequests()
+{
+    QSemaphore started;
+    QSemaphore release;
+    std::atomic<int> calls{0};
+    std::atomic<int> firstDistance{-1};
+    std::atomic<int> secondDistance{-1};
+    MeasureRoute route([&](const QList<QUrl> &, const QList<QPointF> &points, const QString &,
+                           double distance, const RouteProvider::Options &,
+                           const std::shared_ptr<RouteProvider::ApproximationProgress> &) {
+        const int call = ++calls;
+        if (call == 1 || call == 4) {
+            if (call == 1)
+                firstDistance.store(int(distance));
+            started.release();
+            release.acquire();
+        } else if (call == 2) {
+            secondDistance.store(int(distance));
+        }
+        RouteProvider::Route result;
+        if (distance == 65)
+            result.error = QStringLiteral("synthetic failure");
+        else {
+            result.points = points;
+            if (distance == 60)
+                result.points.insert(1, {24.005, 57.005});
+            result.geometry = std::make_shared<RouteProvider::RouteGeometry>();
+        }
+        return result;
+    }, nullptr);
+    const auto releaseWorker = qScopeGuard([&] { release.release(); });
+    QVERIFY(route.append({24, 57}));
+    QVERIFY(route.append({24.01, 57.01}));
+    const auto original = route.points();
+    const auto originalPaths = route.paths();
+
+    QQmlEngine engine;
+    QQmlEngine::setObjectOwnership(&route, QQmlEngine::CppOwnership);
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls as Controls
+        import Osmlin
+        Controls.ApplicationWindow {
+            width: 390; height: 720; visible: true
+            required property MeasureRoute testEditor
+            MeasureRoutePanel {
+                anchors.fill: parent
+                editor: testEditor
+                canSave: false
+                canNavigate: false
+                suggestedName: ""
+            }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.createWithInitialProperties(
+        {{QStringLiteral("testEditor"), QVariant::fromValue(&route)}}));
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *panel = window->findChild<QObject *>(QStringLiteral("measureRoutePanel"));
+    QVERIFY(panel && QMetaObject::invokeMethod(panel, "openApproximation"));
+    QTRY_COMPARE(started.available(), 1);
+    started.acquire();
+    QCOMPARE(firstDistance.load(), 50);
+    const auto item = [window](const char *name) {
+        return MapViewTestSupport::sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("approximationDistance") && item("approximationDistance")->isVisible());
+    auto *slider = item("approximationDistance");
+    auto *apply = item("applyApproximation");
+    QVERIFY(apply && !apply->isEnabled());
+    slider->forceActiveFocus();
+    QTRY_VERIFY(slider->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Plus);
+    QTRY_COMPARE(slider->property("value").toInt(), 55);
+    QTest::keyClick(window, Qt::Key_Plus);
+    QTRY_COMPARE(slider->property("value").toInt(), 60);
+    QVERIFY(!apply->isEnabled());
+    release.release();
+    QTRY_VERIFY(!route.approximating() && route.approximationPreview());
+    QCOMPARE(calls.load(), 2);
+    QCOMPARE(secondDistance.load(), 60);
+    QVERIFY(apply->isEnabled());
+    QCOMPARE(route.points(), original);
+    QCOMPARE(route.paths(), (QVariantList{
+        QVariant::fromValue(QVariantList{
+            QPointF(24, 57), QPointF(24.005, 57.005), QPointF(24.01, 57.01)
+        })
+    }));
+
+    QTest::keyClick(window, Qt::Key_Plus);
+    QTRY_COMPARE(slider->property("value").toInt(), 65);
+    QTRY_COMPARE(route.approximationError(), QStringLiteral("synthetic failure"));
+    QVERIFY(!apply->isEnabled());
+    QVERIFY(!route.approximationPreview());
+    QCOMPARE(route.points(), original);
+    QCOMPARE(route.paths(), originalPaths);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("approximationDistance") || !item("approximationDistance")->isVisible());
+
+    QVERIFY(QMetaObject::invokeMethod(panel, "openApproximation"));
+    QTRY_COMPARE(started.available(), 1);
+    QCOMPARE(calls.load(), 4);
+    QTRY_VERIFY(item("approximationDistance") && item("approximationDistance")->isVisible());
+    QVERIFY(item("applyApproximation") && !item("applyApproximation")->isEnabled());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("approximationDistance") || !item("approximationDistance")->isVisible());
+    release.release();
+    QTRY_VERIFY(!route.approximating());
+    QCOMPARE(calls.load(), 4);
+    QVERIFY(!route.approximationPreview());
+    QCOMPARE(route.points(), original);
 }
