@@ -56,9 +56,7 @@ void MapViewTest::editsTransportExclusionsWithTouch()
     const auto openExclusions = [&] {
         QVERIFY(tap("routeOptions"));
         QTRY_VERIFY(item("routeSheetAvoidTransportTypes") && item("routeSheetAvoidTransportTypes")->isVisible());
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         saveScreenshot(window, QStringLiteral("phone-transit-settings.png"));
         QVERIFY(tap("routeSheetAvoidTransportTypes"));
         auto *dialog = window->findChild<QObject *>(QStringLiteral("avoidTransportTypesDialog"));
@@ -74,7 +72,7 @@ void MapViewTest::editsTransportExclusionsWithTouch()
         QTRY_VERIFY(!list->property("moving").toBool());
         QTRY_VERIFY(item("avoid_bus") && list->contains(list->mapFromScene(sceneCenter(item("avoid_bus")))));
         QVERIFY(!map->isEnabled());
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
     };
     const auto excludeBuses = [&] {
         auto *row = item("avoid_bus");
@@ -173,7 +171,7 @@ void MapViewTest::browsesTransitStopWithTouch()
     QSignalSpy selected(map, &MapView::transitStopSelected);
     tap(sceneCenter(map));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     QCOMPARE(selected.size(), 0);
     auto *list = item(QStringLiteral("mapConfigurationList"));
@@ -224,13 +222,13 @@ void MapViewTest::browsesTransitStopWithTouch()
     QTRY_VERIFY(!master()->property("checked").toBool());
     QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTest::qWait(1000);
     tap(sceneCenter(map));
     QTest::qWait(500);
     QCOMPARE(selected.size(), 0);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     list = item(QStringLiteral("mapConfigurationList"));
     QVERIFY(list);
     QTRY_VERIFY(master() && master()->isVisible());
@@ -245,7 +243,7 @@ void MapViewTest::browsesTransitStopWithTouch()
     QTRY_VERIFY(master()->property("checked").toBool());
     QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     QSignalSpy loaded(map, &MapView::transitStopLoaded);
     QTRY_VERIFY_WITH_TIMEOUT(([&] {
@@ -268,7 +266,7 @@ void MapViewTest::browsesTransitStopWithTouch()
     QVERIFY(std::any_of(stops.cbegin(), stops.cend(), [](const QVariant &entry) {
         return entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("S-Bahnhof Strehlen");
     }));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *page = item(QStringLiteral("transportStopPage"));
     QVERIFY(page);
     QTRY_VERIFY(!page->property("loading").toBool());
@@ -488,8 +486,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
         if (!tap(QStringLiteral("routeDirections"))
             || !QTest::qWaitFor([&] { return item(QStringLiteral("routeDirectionsPage")); }))
             return false;
-        waitForLayers(window);
-        return !QTest::currentTestFailed();
+        return layersReady(window);
     };
     QVERIFY(tap(QStringLiteral("routeProfile")));
     auto *selector = item(QStringLiteral("routeProfile"));
@@ -644,7 +641,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
     planner->setTransitIndex(1);
     QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("transferTime")).toDouble(), 180.0);
     QVERIFY(planner->transitLegs().at(2).toMap().value(QStringLiteral("description")).toString().contains(QStringLiteral("Change:")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionTitle-1")));
     QVERIFY(tap(QStringLiteral("routeDirectionTitle-1")));
     QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
