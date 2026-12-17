@@ -66,6 +66,11 @@ void tapRasterSources(QQuickWindow *window, QPointingDevice *touch)
 
 void PluginTest::managesPackagedSqliteRasterSources()
 {
+    const auto writeRasterPackage = [](const QString &path, const QByteArray &manifest,
+                                       const QByteArray &payload) {
+        return writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+            {"tiles/Offline tiles.sqlitedb", payload}}));
+    };
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto database = directory.filePath(QStringLiteral("standalone.sqlitedb"));
@@ -92,8 +97,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     QFile emptyInput(emptyDatabase);
     QVERIFY(emptyInput.open(QIODevice::ReadOnly));
     const auto emptyPackage = directory.filePath(QStringLiteral("empty.osf"));
-    QVERIFY(writeBytes(emptyPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"tiles/Offline tiles.sqlitedb", emptyInput.readAll()}})));
+    QVERIFY(writeRasterPackage(emptyPackage, manifest, emptyInput.readAll()));
     const auto emptyStorage = directory.filePath(QStringLiteral("empty-package"));
     QSettings emptySettings(directory.filePath(QStringLiteral("empty-package.ini")), QSettings::IniFormat);
     QUrl emptyIdentity;
@@ -162,13 +166,11 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QCOMPARE(map.mapSource(), MapView::LocalRaster);
     }
     const auto package = directory.filePath(QStringLiteral("tiles.osf"));
-    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"tiles/Offline tiles.sqlitedb", bytes}})));
+    QVERIFY(writeRasterPackage(package, manifest, bytes));
     auto stringSqlManifest = manifest;
     stringSqlManifest.replace("\"sql\":true", "\"sql\":\"TrUe\"");
     const auto stringSqlPackage = directory.filePath(QStringLiteral("string-sql.osf"));
-    QVERIFY(writeBytes(stringSqlPackage, MapDownloadFixtures::archiveBytes({{"items.json", stringSqlManifest},
-        {"tiles/Offline tiles.sqlitedb", bytes}})));
+    QVERIFY(writeRasterPackage(stringSqlPackage, stringSqlManifest, bytes));
     // Android stores BigPlanet zoom as 17 - logical zoom, with x and y unchanged.
     QTcpServer tileServer;
     QVERIFY(tileServer.listen(QHostAddress::LocalHost));
@@ -190,8 +192,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     QFile bigInput(bigDatabase);
     QVERIFY(bigInput.open(QIODevice::ReadOnly));
     const auto bigPackage = directory.filePath(QStringLiteral("bigplanet.osf"));
-    QVERIFY(writeBytes(bigPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"tiles/Offline tiles.sqlitedb", bigInput.readAll()}})));
+    QVERIFY(writeRasterPackage(bigPackage, manifest, bigInput.readAll()));
     for (const auto &candidate : {package, bigPackage, stringSqlPackage}) {
         MapView map;
         const auto suffix = QFileInfo(candidate).baseName();
@@ -232,8 +233,7 @@ void PluginTest::managesPackagedSqliteRasterSources()
     QFile asymmetricInput(asymmetricDatabase);
     QVERIFY(asymmetricInput.open(QIODevice::ReadOnly));
     const auto asymmetricPackage = directory.filePath(QStringLiteral("asymmetric.osf"));
-    QVERIFY(writeBytes(asymmetricPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"tiles/Offline tiles.sqlitedb", asymmetricInput.readAll()}})));
+    QVERIFY(writeRasterPackage(asymmetricPackage, manifest, asymmetricInput.readAll()));
     {
         MapView map;
         QSettings isolatedSettings(directory.filePath(QStringLiteral("asymmetric.ini")), QSettings::IniFormat);
@@ -274,14 +274,11 @@ void PluginTest::managesPackagedSqliteRasterSources()
     QFile updatedInput(updatedDatabase);
     QVERIFY(updatedInput.open(QIODevice::ReadOnly));
     const auto updatedPackage = directory.filePath(QStringLiteral("updated.osf"));
-    QVERIFY(writeBytes(updatedPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"tiles/Offline tiles.sqlitedb", updatedInput.readAll()}})));
+    QVERIFY(writeRasterPackage(updatedPackage, manifest, updatedInput.readAll()));
     const auto badPackage = directory.filePath(QStringLiteral("bad.osf"));
-    QVERIFY(writeBytes(badPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"tiles/Offline tiles.sqlitedb", QByteArrayLiteral("not sqlite")}})));
+    QVERIFY(writeRasterPackage(badPackage, manifest, QByteArrayLiteral("not sqlite")));
     const auto badStringSqlPackage = directory.filePath(QStringLiteral("bad-string-sql.osf"));
-    QVERIFY(writeBytes(badStringSqlPackage, MapDownloadFixtures::archiveBytes({{"items.json", stringSqlManifest},
-        {"tiles/Offline tiles.sqlitedb", QByteArrayLiteral("not sqlite")}})));
+    QVERIFY(writeRasterPackage(badStringSqlPackage, stringSqlManifest, QByteArrayLiteral("not sqlite")));
     const auto missingPackage = directory.filePath(QStringLiteral("missing.osf"));
     QVERIFY(writeBytes(missingPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
     const auto multiManifest = QByteArrayLiteral(
