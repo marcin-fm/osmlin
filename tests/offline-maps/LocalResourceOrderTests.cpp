@@ -58,6 +58,20 @@ void MapDownloadsTest::sortsLocalResourcesBySize()
     settings.setValue(QStringLiteral("downloads/localSort"), 999);
     invalid.setSettings(settings);
     QCOMPARE(invalid.localSort(), MapDownloads::Name);
+
+    // C changes position, but the case-insensitive tie keeps A before B in both directions.
+    settings.setValue(QStringLiteral("downloads/installedSource/A.obf"),
+                      QVariantMap{{QStringLiteral("name"), QStringLiteral("Alpha")}});
+    settings.setValue(QStringLiteral("downloads/installedSource/B.obf"),
+                      QVariantMap{{QStringLiteral("name"), QStringLiteral("alpha")}});
+    downloads.setLocalSort(MapDownloads::Name);
+    const int titleRole = downloads.roleNames().key("mapTitle", -1);
+    QVERIFY(titleRole >= 0);
+    QCOMPARE(downloads.data(downloads.index(0), titleRole).toString(), QStringLiteral("Alpha"));
+    QCOMPARE(downloads.data(downloads.index(1), titleRole).toString(), QStringLiteral("alpha"));
+    QCOMPARE(names().mid(0, 3), (QStringList{"A.obf", "B.obf", "C.obf"}));
+    downloads.setLocalSort(MapDownloads::NameDescending);
+    QCOMPARE(names().mid(0, 3), (QStringList{"C.obf", "A.obf", "B.obf"}));
 }
 
 void MapDownloadsTest::groupsInstalledResources()
