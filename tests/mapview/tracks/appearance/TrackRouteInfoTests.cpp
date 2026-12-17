@@ -78,8 +78,11 @@ void MapViewTest::rendersImportedRouteInfo()
         return;
     auto *window = rendering.window;
     auto *map = rendering.map;
-    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    const auto showsBoth = [window](QRgb left, QRgb right) {
+        const auto image = mapImage(window);
+        return showsTrack(image, left) && showsTrack(image, right);
+    };
+    QTRY_VERIFY(showsBoth(first->color, second->color));
     saveScreenshot(window, QStringLiteral("track-route-info.png"));
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"visualization", "fixed_height"},
         {"fixedHeight", 500.0}, {"linePosition", "bottom"}, {"wallColor", "altitude"}}));
@@ -121,12 +124,10 @@ void MapViewTest::rendersImportedRouteInfo()
     const auto customId = map->importMapStyle(QUrl::fromLocalFile(customPath));
     QVERIFY(!customId.isEmpty());
     QVERIFY(map->setMapAppearance(customId, 100, 100));
-    QTRY_VERIFY(showsTrack(mapImage(window), 0xff1122dd));
-    QTRY_VERIFY(showsTrack(mapImage(window), 0xffdd2211));
+    QTRY_VERIFY(showsBoth(0xff1122dd, 0xffdd2211));
     saveScreenshot(window, QStringLiteral("track-route-custom-style.png"));
     QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
-    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    QTRY_VERIFY(showsBoth(first->color, second->color));
     const auto rasterStylePath = directory.filePath("raster-route.render.xml");
     QVERIFY(MapDownloadFixtures::writeFile(rasterStylePath, R"(<renderingStyle name="Raster route" depends="default">
       <renderingProperty attr="routeTestOption" type="boolean" category="details"/>
@@ -148,8 +149,7 @@ void MapViewTest::rendersImportedRouteInfo()
     map->setMapSource(MapView::OfflineVector);
     QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
     map->setTracks(&legacy);
-    QTRY_VERIFY(showsTrack(mapImage(window), legacyFirst->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), legacySecond->color));
+    QTRY_VERIFY(showsBoth(legacyFirst->color, legacySecond->color));
     saveScreenshot(window, QStringLiteral("track-route-missing-start.png"));
     QByteArray duplicate = gpx;
     duplicate.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
@@ -160,8 +160,7 @@ void MapViewTest::rendersImportedRouteInfo()
     Tracks duplicates(directory.filePath("duplicates"));
     duplicates.setShown(duplicates.rowForFile("duplicate.gpx"), true);
     map->setTracks(&duplicates);
-    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    QTRY_VERIFY(showsBoth(first->color, second->color));
     saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
     // Build separate segment metadata rather than sharing a route table.
     const QByteArray joined = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk>
@@ -189,8 +188,7 @@ void MapViewTest::rendersImportedRouteInfo()
     map->setTracks(&joinedTracks);
     QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
     QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", "routeInfo_surface"}}));
-    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    QTRY_VERIFY(showsBoth(first->color, second->color));
     saveScreenshot(window, QStringLiteral("track-route-joined.png"));
     Tracks joinedReopened(directory.filePath("joined"));
     QCOMPARE(joinedReopened.visibleSegments().first().routeInfo.size(), 2);
@@ -216,8 +214,7 @@ void MapViewTest::rendersImportedRouteInfo()
     extendedTracks.setShown(extendedTracks.rowForFile("extended.gpx"), true);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 15);
     map->setTracks(&extendedTracks);
-    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    QTRY_VERIFY(showsBoth(first->color, second->color));
     saveScreenshot(window, QStringLiteral("track-route-extended-ends.png"));
     QByteArray gap = gpx;
     gap.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
@@ -229,9 +226,12 @@ void MapViewTest::rendersImportedRouteInfo()
     gapTracks.setShown(gapTracks.rowForFile("gap.gpx"), true);
     QVERIFY(gapTracks.setBatchAppearance({"gap.gpx"}, {{"color", "#d00d0d"}}));
     map->setTracks(&gapTracks);
-    QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
-    QTRY_VERIFY(!showsTrack(mapImage(window), first->color));
-    QTRY_VERIFY(!showsTrack(mapImage(window), second->color));
+    const auto showsGapFallback = [&] {
+        const auto image = mapImage(window);
+        return showsTrack(image, 0xffd00d0d) && !showsTrack(image, first->color)
+            && !showsTrack(image, second->color);
+    };
+    QTRY_VERIFY(showsGapFallback());
     saveScreenshot(window, QStringLiteral("track-route-internal-gap.png"));
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
     map->setTracks(&tracks);
@@ -242,8 +242,7 @@ void MapViewTest::rendersImportedRouteInfo()
     const auto secondSmooth = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness",
                                                               segments.first().routeInfo[1].tags, false);
     QVERIFY(secondSmooth && secondSmooth->color && secondSmooth->color != smooth->color);
-    QTRY_VERIFY(showsTrack(mapImage(window), smooth->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), secondSmooth->color));
+    QTRY_VERIFY(showsBoth(smooth->color, secondSmooth->color));
     saveScreenshot(window, QStringLiteral("track-route-smoothness.png"));
     QByteArray unknown = gpx;
     unknown.replace("v=\"bad\"", "v=\"not_known\"");
@@ -253,8 +252,7 @@ void MapViewTest::rendersImportedRouteInfo()
     QVERIFY(unknownTracks.setBatchAppearance({"unknown.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
     unknownTracks.setShown(unknownTracks.rowForFile("unknown.gpx"), true);
     map->setTracks(&unknownTracks);
-    QTRY_VERIFY(showsTrack(mapImage(window), smooth->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), 0xffc8c8c8));
+    QTRY_VERIFY(showsBoth(smooth->color, 0xffc8c8c8));
     saveScreenshot(window, QStringLiteral("track-route-unknown-smoothness.png"));
     map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_roadClass"}}));
@@ -264,8 +262,7 @@ void MapViewTest::rendersImportedRouteInfo()
     const auto secondRoad = RouteInfoClassifier::classify(style, style, "routeInfo_roadClass",
                                                             segments.first().routeInfo[1].tags, false);
     QVERIFY(secondRoad && secondRoad->color && secondRoad->color != road->color);
-    QTRY_VERIFY(showsTrack(mapImage(window), road->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), secondRoad->color));
+    QTRY_VERIFY(showsBoth(road->color, secondRoad->color));
     saveScreenshot(window, QStringLiteral("track-route-road-type.png"));
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_tracktype"}}));
     const auto firm = RouteInfoClassifier::classify(style, style, "routeInfo_tracktype",
@@ -273,8 +270,7 @@ void MapViewTest::rendersImportedRouteInfo()
     const auto soft = RouteInfoClassifier::classify(style, style, "routeInfo_tracktype",
                                                      segments.first().routeInfo[1].tags, false);
     QVERIFY(firm && soft && firm->color && soft->color && firm->color != soft->color);
-    QTRY_VERIFY(showsTrack(mapImage(window), firm->color));
-    QTRY_VERIFY(showsTrack(mapImage(window), soft->color));
+    QTRY_VERIFY(showsBoth(firm->color, soft->color));
     saveScreenshot(window, QStringLiteral("track-route-firmness.png"));
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_winter_ice_road"}}));
     const auto winter = RouteInfoClassifier::classify(style, style, "routeInfo_winter_ice_road",

@@ -413,9 +413,10 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     auto *window = rendering.window;
     auto *map = rendering.map;
     saveScreenshot(window, QStringLiteral("track-palette-before-initial.png"));
-    QTRY_VERIFY(showsTrack(mapImage(window), 0xffff00ff));
+    QImage initialPalette;
+    QTRY_VERIFY(showsTrack(initialPalette = mapImage(window), 0xffff00ff));
     saveScreenshot(window, QStringLiteral("track-palette-before.png"));
-    QVERIFY(!showsTrack(mapImage(window), 0xff0000ff));
+    QVERIFY(!showsTrack(initialPalette, 0xff0000ff));
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
