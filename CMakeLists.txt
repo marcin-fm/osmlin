@@ -922,6 +922,7 @@ if(BUILD_TESTING)
         tests/mapview/places/MapMarkerLifetimeTests.cpp
         tests/mapview/places/FavoritePinTests.cpp
         tests/mapview/routing/measurement/MeasureRouteTests.cpp
+        tests/mapview/routing/measurement/MeasurementSaveTests.cpp
         tests/mapview/routing/measurement/MeasurementSegmentTests.cpp
         tests/mapview/routing/measurement/MeasurementCancellationTests.cpp
         tests/mapview/routing/measurement/MeasurementEditTouchTests.cpp
