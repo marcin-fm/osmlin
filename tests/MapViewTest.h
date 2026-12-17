@@ -243,6 +243,8 @@ private slots:
     void preservesNamedTargetAfterEmptyLookup();
     void rejectsMixedRoadsAndHistoryRestore();
     void roundTripsProfilesInPlaceBackup();
+    void rejectsInvalidProfileImportRows_data();
+    void rejectsInvalidProfileImportRows();
     void roundTripsAndroidSmartFolderBackup();
     void rejectsInvalidSmartFolderBackup();
     void organizesSmartFolderTracks();
