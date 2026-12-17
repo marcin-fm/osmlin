@@ -118,9 +118,15 @@ void PluginTest::identifiesPluginPackageActions()
     QVERIFY(scroll);
     saveScreenshot(window, QStringLiteral("phone-package-accessibility-top.png"));
     auto *touch = QTest::createTouchDevice();
-    const qreal initialY = scroll->property("contentY").toReal();
+    const auto contentY = [scroll] { return scroll->property("contentY").toReal(); };
+    const auto atBottom = [&] {
+        const qreal bottom = scroll->property("originY").toReal() + scroll->property("contentHeight").toReal()
+            + scroll->property("bottomMargin").toReal() - scroll->height();
+        return contentY() >= bottom - 2;
+    };
+    const qreal initialY = contentY();
     for (int swipe = 0; swipe < 12; ++swipe) {
-        const qreal before = scroll->property("contentY").toReal();
+        const qreal before = contentY();
         const auto start = scroll->mapToScene(QPointF(scroll->width() * 0.8, scroll->height() * 0.8)).toPoint();
         const auto end = scroll->mapToScene(QPointF(scroll->width() * 0.8, scroll->height() * 0.2)).toPoint();
         auto sequence = QTest::touchEvent(window, touch);
@@ -130,15 +136,12 @@ void PluginTest::identifiesPluginPackageActions()
             sequence.move(0, start + (end - start) * step / 12, window).commit();
         }
         sequence.release(0, end, window).commit();
-        QTest::qWait(500);
-        if (qAbs(scroll->property("contentY").toReal() - before) < 1)
+        QTRY_VERIFY(!scroll->property("moving").toBool() && (contentY() > before || atBottom()));
+        if (atBottom())
             break;
     }
-    QTRY_VERIFY(!scroll->property("moving").toBool());
-    QVERIFY(scroll->property("contentY").toReal() > initialY);
-    const qreal bottom = scroll->property("originY").toReal() + scroll->property("contentHeight").toReal()
-        + scroll->property("bottomMargin").toReal() - scroll->height();
-    QVERIFY(scroll->property("contentY").toReal() >= bottom - 2);
+    QVERIFY(contentY() > initialY);
+    QVERIFY(atBottom());
     saveScreenshot(window, QStringLiteral("phone-package-accessibility-bottom.png"));
 
     const auto findNamed = [&](const QString &objectName, const QString &name) {
