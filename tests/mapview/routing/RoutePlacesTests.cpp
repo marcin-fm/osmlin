@@ -81,6 +81,18 @@ struct RoutePlacesFixture
         document->tracks.append(track);
     }
 
+    void addRestAndFarWaypoints()
+    {
+        for (const auto &value : QList<QPair<QString, QPointF>>{
+                 {QStringLiteral("Rest"), {0.005, 0.0001}},
+                 {QStringLiteral("Far"), {0.005, 0.1}}}) {
+            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+            point->name = value.first;
+            point->position = {value.second.y(), value.second.x()};
+            document->points.append(point);
+        }
+    }
+
     bool setCafeAndRestRoute()
     {
         places.setShowFavorites(true);
@@ -300,19 +312,11 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
 
 void MapViewTest::showsFollowedTrackWaypoints()
 {
-    using Document = OsmAnd::GpxDocument;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     RoutePlacesFixture route(directory);
     route.setEquatorialTrack({0.0, 0.001, 0.01, 0.02});
-    for (const auto &value : QList<QPair<QString, QPointF>>{
-             {QStringLiteral("Rest"), {0.005, 0.0001}},
-             {QStringLiteral("Far"), {0.005, 0.1}}}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->name = value.first;
-        point->position = {value.second.y(), value.second.x()};
-        route.document->points.append(point);
-    }
+    route.addRestAndFarWaypoints();
     QVERIFY(route.planner.followTrack({route.document}, {}));
     QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
     QCOMPARE(route.places.places().size(), 1);
@@ -622,37 +626,32 @@ void MapViewTest::showsFollowedTrackWaypoints()
 
     route.planner.clear();
     QVERIFY(restored.places().isEmpty());
+}
 
-    // The eligibility scenarios below exercise the original sparse first edge.
-    route.segment->points.removeAt(1);
-
-    // Exercise eligibility through measured progress rather than comparing
-    // indexes alone.  Android keeps a first-edge point until currentRoute
-    // advances past its routeIndex.
-    for (const int scenario : {0, 1, 2}) {
-        QTemporaryDir fixtureDirectory;
-        QVERIFY(fixtureDirectory.isValid());
-        QSettings fixtureSettings(fixtureDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        Favorites fixtureFavorites(fixtureDirectory.filePath(QStringLiteral("favorites.gpx")));
-        ApplicationProfiles fixtureProfiles(fixtureSettings);
-        RoutePlaces fixturePlaces(fixtureSettings, fixtureProfiles, fixtureFavorites);
-        RoutePlanner fixturePlanner;
-        fixturePlanner.setSettings(fixtureSettings);
-        fixturePlaces.setPlanner(&fixturePlanner);
-        QVERIFY(fixturePlanner.followTrack({route.document}, {}));
-        QTRY_COMPARE(fixturePlanner.state(), RoutePlanner::Ready);
-        fixturePlanner.startGuidance();
-        QSignalSpy fixtureSpeech(&fixturePlanner, &RoutePlanner::speak);
-        QGeoPositionInfo position({0, scenario == 1 ? 0.011 : scenario == 2 ? 0.001 : 0.0},
-                                  QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
-        position.setAttribute(QGeoPositionInfo::GroundSpeed, scenario == 2 ? 10 : 30);
-        fixturePlanner.updatePosition(position);
-        const bool announced = std::any_of(fixtureSpeech.cbegin(), fixtureSpeech.cend(), [](const auto &row) {
+void MapViewTest::handlesSparseFirstEdgeWaypointEligibility()
+{
+    const struct { double longitude; double speed; bool expected; } inputs[] = {
+        {0.0, 30, true},     // Before the waypoint on the sparse first edge.
+        {0.011, 30, false},  // Past the first edge, not just the waypoint.
+        {0.001, 10, false},  // Android measures to the current node (~1 km).
+    };
+    for (const auto &input : inputs) {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        RoutePlacesFixture route(directory);
+        route.setEquatorialTrack({0.0, 0.01, 0.02});
+        route.addRestAndFarWaypoints();
+        QVERIFY(route.planner.followTrack({route.document}, {}));
+        QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
+        route.planner.startGuidance();
+        QSignalSpy speech(&route.planner, &RoutePlanner::speak);
+        QGeoPositionInfo position({0, input.longitude}, QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
+        position.setAttribute(QGeoPositionInfo::GroundSpeed, input.speed);
+        route.planner.updatePosition(position);
+        const bool announced = std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
             return row.first().toString().contains(QStringLiteral("Approaching Rest"));
         });
-        // In the third case the projected waypoint is within the long
-        // threshold but Android measures to the current node (about 1 km).
-        QCOMPARE(announced, scenario == 0);
+        QCOMPARE(announced, input.expected);
     }
 }
 

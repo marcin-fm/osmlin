@@ -183,6 +183,8 @@ An unknown, non-QtTest, missing, or invalid suite fails. Unlike `list`,
 discovers `map-view` and suites with the matching CTest feature label only
 (plus unlabeled suites for an empty feature name); `map-view` ownership is
 still validated in full.
+For `map-view`, `tests/MapViewTest.h` declares the QtTest run order across
+feature implementations in `tests/mapview/`.
 For `suite map-view`, the launcher still validates GUI feature ownership and
 groups cases by feature. It is not a substitute for the full gate.
 `--build-first` still builds the default targets; omit it for a targeted build.

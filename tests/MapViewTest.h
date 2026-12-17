@@ -12,7 +12,6 @@ private slots:
     void missingBreezeScheme();
     void nativePaletteFallback();
     void screenWakeProfilesAndRelease();
-    // Implemented by feature in tests/mapview/; order is the QtTest run order.
     void opensMapAndKeepsItAfterInvalidInput();
     void preservesAppearancePreviewAfterRejectedStyle();
     void rendersAndRespondsToInput();
@@ -106,6 +105,7 @@ private slots:
     void announcesWaypointAtWgs84Threshold();
     void roundsWaypointAnnouncementEdgesBeforeSumming();
     void showsFollowedTrackWaypoints();
+    void handlesSparseFirstEdgeWaypointEligibility();
     void preservesRoutePlaceRadiusAndCategoryUpdates();
     void preservesWaypointDismissalOnUnchangedVisibility();
     void preservesFavoriteDismissalOnUnchangedVisibility();
