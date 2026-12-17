@@ -115,8 +115,7 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     };
     QVERIFY(triggerProfilesAction(window));
     QTRY_VERIFY(item("coordinateFormatsAction"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QCOMPARE(item("coordinateFormatsAction")->property("text").toString(),
              profiles.coordinateFormatTitle(profiles.coordinateFormatIds().first()));
     profiles.setAvailable(QStringLiteral("car"), true);
@@ -129,8 +128,7 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
                  profiles.coordinateFormatTitle(CoordinateFormats::defaults().first()));
     QVERIFY(revealAndTap(window, touch, item("coordinateFormatsAction")));
     QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
     QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm4")
                 && sceneCenter(item("raiseFormat-builtin:dms")).y()
@@ -149,14 +147,12 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QVERIFY(revealAndTap(window, touch, item("applyCoordinateFormats")));
     QTRY_COMPARE(profiles.coordinateFormatIds().last(), QStringLiteral("builtin:utm"));
     QCOMPARE(profiles.coordinateFormatIds().first(), QStringLiteral("builtin:dms"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QTRY_COMPARE(item("coordinateFormatsAction")->property("text").toString(),
                  profiles.coordinateFormatTitle(QStringLiteral("builtin:dms")));
     QVERIFY(revealAndTap(window, touch, item("coordinateFormatsAction")));
     QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:ddd")));
     auto *back = window->findChild<QObject *>(QStringLiteral("backFromCoordinateFormats"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
@@ -168,13 +164,11 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QVERIFY(revealAndTap(window, touch, item("discardCoordinateFormats")));
     QTRY_VERIFY(!item("coordinateFormatsPage") || !item("coordinateFormatsPage")->isVisible());
     QCOMPARE(profiles.coordinateFormatIds().first(), QStringLiteral("builtin:dms"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QTRY_COMPARE(item("coordinateFormatsAction")->property("text").toString(),
                  profiles.coordinateFormatTitle(QStringLiteral("builtin:dms")));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     const QPointF location(7.43863, 46.95108);
     QVariantMap link{{QStringLiteral("location"), location}, {QStringLiteral("label"), QStringLiteral("Bern")},
                      {QStringLiteral("zoom"), 12}, {QStringLiteral("query"), QString()}};
@@ -218,8 +212,7 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_COMPARE(placePanel->height(), availableHeight);
     QVERIFY(revealAndTap(window, touch, item("togglePlaceCoordinates")));
     QTRY_VERIFY(item("copyShortPlaceCoordinates")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-rows.png"));
     QVERIFY(revealAndTap(window, touch, item("copyShortPlaceCoordinates")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("46.95108 7.43863"));
@@ -246,13 +239,11 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
             QTest::touchEvent(window, touch).move(0, scrollStart - QPoint(0, step * scrollDistance / 4), window);
         }
         QTest::touchEvent(window, touch).release(0, scrollStart - QPoint(0, scrollDistance), window);
-        waitForLayers(window);
-        QVERIFY(!QTest::currentTestFailed());
+        QVERIFY(layersReady(window));
     }
     QTRY_VERIFY(details->property("atYEnd").toBool());
     QTRY_VERIFY(!details->property("moving").toBool());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     const auto viewportTop = details->mapToScene({0, 0}).y();
     QTRY_VERIFY(shortcuts->mapToScene({0, shortcuts->height()}).y() <= viewportTop);
     const auto actionIsPinned = [details, viewportTop](const QQuickItem *action) {
@@ -333,12 +324,10 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     };
     QVERIFY(triggerProfilesAction(window));
     QTRY_VERIFY(item("coordinateFormatsAction"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(revealAndTap(window, touch, item("coordinateFormatsAction")));
     QTRY_VERIFY(item("addProjectedFormat") && item("addProjectedFormat")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(revealAndTap(window, touch, item("addProjectedFormat")));
     QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
     QVERIFY(item("projectedFormatQuery")->setProperty("text", QStringLiteral("3857")));
@@ -348,11 +337,9 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     QTRY_VERIFY(item("removeFormat-epsg:3857") && item("removeFormat-epsg:3857")->isVisible());
     QVERIFY(revealAndTap(window, touch, item("applyCoordinateFormats")));
     QTRY_COMPARE(profiles.coordinateFormatIds().last(), QStringLiteral("epsg:3857"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
 
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -363,17 +350,18 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     window->resize(1200, 720);
     QTRY_VERIFY(window->width() >= 1200 && window->height() >= 720);
     QTRY_VERIFY(drawer->property("isMenu").toBool());
-    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
-    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("mainMapPage"))->property("title").toString(), QString());
+    QTRY_VERIFY(item("compactMapActions") && !item("compactMapActions")->isVisible());
+    const auto *page = item("mainMapPage");
+    QVERIFY(page);
+    QCOMPARE(page->property("title").toString(), QString());
     saveScreenshot(window, QStringLiteral("desktop-loaded-map-chrome.png"));
     window->resize(390, 720);
     QTRY_VERIFY(!drawer->property("isMenu").toBool());
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+    QTRY_VERIFY(item("compactMapActions") && item("compactMapActions")->isVisible());
     auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
     QVERIFY(searchAction && QMetaObject::invokeMethod(searchAction, "trigger"));
     QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(layersReady(window));
     QVERIFY(revealAndTap(window, touch, item("advancedCoordinateSearch")));
     QTRY_VERIFY(item("chooseProjectedSearchFormat") && item("chooseProjectedSearchFormat")->isVisible());
     auto *accessibleFirst = QAccessible::queryAccessibleInterface(item("coordinateSearchFirst"));
