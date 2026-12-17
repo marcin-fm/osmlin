@@ -350,7 +350,7 @@ void MapViewTest::opensNearestCityGroupWithTouch()
     map->restoreMaps(maps, {7.419, 43.738}, 16);
     QTRY_COMPARE(map->openedMaps(), maps);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -384,7 +384,7 @@ void MapViewTest::positionsCompactSmartFolderSortSheet()
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(tracksAction && QMetaObject::invokeMethod(tracksAction, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -435,7 +435,7 @@ void MapViewTest::organizesSmartFolderWithTouch()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -908,7 +908,7 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
         return CheckedTouch::tapControl(window, touch, item(name));
     };
     QTRY_VERIFY(item("filterTracks") && item("filterTracks")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap("filterTracks"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("trackFilterDialog"));
     QVERIFY(dialog);
@@ -996,7 +996,7 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QTRY_VERIFY(item("smartTrackFolder-River walks") && item("smartTrackFolder-River walks")->isVisible());
     QVERIFY(tap("smartTrackFolder-River walks"));
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-smart-track-results.png"));
     QTest::qWait(300);
     QVERIFY(tap("filterTracks"));
