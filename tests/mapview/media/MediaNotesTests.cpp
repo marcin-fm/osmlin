@@ -20,7 +20,6 @@
 #include <QPointingDevice>
 #include <QPointer>
 #include <QQmlApplicationEngine>
-#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStorageInfo>
@@ -1152,9 +1151,10 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/C.png"))));
+    const QPointer<QQuickItem> error = item("mediaNotesError");
+    const auto missingMessage = QStringLiteral("no longer available");
     QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
-    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
-    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QTRY_VERIFY(error && error->isVisible() && error->property("text").toString().contains(missingMessage));
     QVERIFY(!item("mediaPhotoError") || !item("mediaPhotoError")->isVisible());
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     QTest::qWait(500);
@@ -1165,6 +1165,7 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
     QTRY_VERIFY(!item("mediaPhotoError")->isVisible());
     QTRY_COMPARE(item("mediaNotePhotoPreview")->property("status").toInt(), 1);
+    QTRY_VERIFY(error && !error->isVisible() && error->property("text").toString().isEmpty());
     auto *nameDetail = item("mediaNoteName");
     QVERIFY(nameDetail && nameDetail->isVisible());
     QCOMPARE(nameDetail->property("detailValue").toString(), QStringLiteral("A"));
@@ -1197,8 +1198,7 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-copy-resolution.png"));
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
     QVERIFY(tapMediaItem(window, touch, "saveMediaNoteCopy"));
-    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
-    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QTRY_VERIFY(error && error->isVisible() && error->property("text").toString().contains(missingMessage));
     auto *picker = window->findChild<QObject *>(QStringLiteral("saveMediaNotePicker"));
     QVERIFY(picker);
     QVERIFY(!picker->property("visible").toBool());
