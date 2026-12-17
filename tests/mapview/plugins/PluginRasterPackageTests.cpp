@@ -383,8 +383,9 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badMultiPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badStylePackage)));
         QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
-        QVERIFY(map->setLocalRasterSource(MapView::BaseRaster, url));
-        map->setMapSource(MapView::LocalRaster);
+        QCOMPARE(map->localRasterSource(MapView::BaseRaster), url);
+        QCOMPARE(map->localRasterSource(MapView::OverlayRaster), url);
+        QCOMPARE(map->mapSource(), MapView::LocalRaster);
         QTRY_VERIFY(showsTrack(mapImage(window), qRgb(0, 255, 255)));
         QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
         QVERIFY2(plugins.updatePackage(key, QUrl::fromLocalFile(updatedPackage)), qPrintable(plugins.error()));
