@@ -147,22 +147,13 @@ void MapViewTest::onlineRoutingProvider()
     if (QTest::currentTestFailed())
         return;
     QVERIFY(CheckedTouch::tapControl(window, touch, alternative()));
-    QTRY_VERIFY(alternative()->property("popup").value<QObject *>()->property("visible").toBool());
-    auto *popup = alternative()->property("popup").value<QObject *>();
-    auto *content = popup->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    QQuickItem *choice = nullptr;
-    const auto findChoice = [&](auto &&self, QQuickItem *item) -> void {
-        if (item->property("index").isValid() && item->property("index").toInt() == 1
-            && item->isVisible() && item->width() > 0 && item->height() > 0)
-            choice = item;
-        for (auto *child : item->childItems())
-            self(self, child);
-    };
-    QTRY_VERIFY(([&] { findChoice(findChoice, content); return choice != nullptr; })());
+    QTRY_VERIFY(visibleComboBoxPopupChoice(alternative(), 1));
+    auto *choice = visibleComboBoxPopupChoice(alternative(), 1);
+    QVERIFY(choice);
     QVERIFY(CheckedTouch::tapControl(window, touch, choice));
     QTRY_COMPARE(uiPlanner->routeAlternativeIndex(), 1);
-    QCOMPARE(uiPlanner->points().size(), 3);
+    const QList<QPointF> expectedPoints{{1, 2}, {2, 3}, {3, 4}};
+    QCOMPARE(uiPlanner->points(), expectedPoints);
     saveScreenshot(window, QStringLiteral("phone-online-route-alternatives.png"));
     uiPlanner->startGuidance();
     uiPlanner->pauseGuidance();

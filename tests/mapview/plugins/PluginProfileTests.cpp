@@ -506,19 +506,9 @@ void PluginTest::activatesAndroidPluginProfiles()
             pluginIndex = i;
     QVERIFY(pluginIndex >= 0);
     tap(selector);
-    auto *popup = selector->property("popup").value<QObject *>();
-    QTRY_VERIFY(popup && popup->property("visible").toBool());
-    auto *contentItem = popup->property("contentItem").value<QQuickItem *>();
-    QVERIFY(contentItem);
-    QQuickItem *pluginChoice = nullptr;
-    const auto findChoice = [&](auto &&self, QQuickItem *entry) -> void {
-        if (entry->property("index").isValid() && entry->property("index").toInt() == pluginIndex
-            && entry->isVisible() && entry->width() > 0 && entry->height() > 0)
-            pluginChoice = entry;
-        for (auto *child : entry->childItems())
-            self(self, child);
-    };
-    QTRY_VERIFY(([&] { findChoice(findChoice, contentItem); return pluginChoice != nullptr; })());
+    QTRY_VERIFY(visibleComboBoxPopupChoice(selector, pluginIndex));
+    auto *pluginChoice = visibleComboBoxPopupChoice(selector, pluginIndex);
+    QVERIFY(pluginChoice);
     tap(pluginChoice);
     QTRY_COMPARE(selector->property("currentValue").toString(), profileId);
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);

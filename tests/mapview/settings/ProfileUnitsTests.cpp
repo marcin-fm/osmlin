@@ -1,5 +1,6 @@
 #include "MapViewTest.h"
 #include "ProfilesTestSupport.h"
+#include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
 #include "settings/ApplicationProfiles.h"
 
@@ -156,17 +157,9 @@ void MapViewTest::changesUnitsOnDesktop()
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
     QTRY_VERIFY(popup->property("visible").toBool());
-    auto *content = popup->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    QQuickItem *choice = nullptr;
-    const auto findChoice = [&](auto &&self, QQuickItem *parent) -> void {
-        if (parent->property("index").isValid() && parent->property("index").toInt() == 0
-            && parent->isVisible() && parent->width() > 0 && parent->height() > 0)
-            choice = parent;
-        for (auto *child : parent->childItems())
-            self(self, child);
-    };
-    QTRY_VERIFY(([&] { findChoice(findChoice, content); return choice != nullptr; })());
+    QTRY_VERIFY(visibleComboBoxPopupChoice(combo, 0));
+    auto *choice = visibleComboBoxPopupChoice(combo, 0);
+    QVERIFY(choice);
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(choice));
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QTRY_COMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));

@@ -26,6 +26,7 @@ bool showsTrack(const QImage &image, QRgb color);
 void saveScreenshot(QQuickWindow *window, const QString &name);
 QUrl testMap();
 QQuickItem *sceneItem(QQuickItem *item, const QString &name);
+QQuickItem *visibleComboBoxPopupChoice(QQuickItem *combo, int index);
 QQuickItem *visibleItemWithText(QQuickWindow *window, const QString &text);
 QQuickItem *visibleItemWithTextInVisibleWindows(const QString &text);
 enum class PickerWindows { All, Visible };

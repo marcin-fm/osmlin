@@ -111,6 +111,28 @@ QQuickItem *visibleItemWithText(QQuickItem *item, const QString &text)
 }
 }
 
+QQuickItem *visibleComboBoxPopupChoice(QQuickItem *combo, int index)
+{
+    if (!combo)
+        return nullptr;
+    auto *popup = combo->property("popup").value<QObject *>();
+    auto *content = popup && popup->property("visible").toBool()
+        ? popup->property("contentItem").value<QQuickItem *>() : nullptr;
+    if (!content)
+        return nullptr;
+    QQuickItem *choice = nullptr;
+    const auto find = [&](auto &&self, QQuickItem *item) -> void {
+        const auto candidate = item->property("index");
+        if (candidate.isValid() && candidate.toInt() == index
+            && item->isVisible() && item->width() > 0 && item->height() > 0)
+            choice = item;
+        for (auto *child : item->childItems())
+            self(self, child);
+    };
+    find(find, content);
+    return choice;
+}
+
 QQuickItem *visibleItemWithText(QQuickWindow *window, const QString &text)
 {
     return window ? visibleItemWithText(window->contentItem(), text) : nullptr;
