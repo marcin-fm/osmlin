@@ -4,6 +4,7 @@
 #include "MapCatalog.h"
 
 #include <QAbstractListModel>
+#include <QDir>
 #include <QFutureWatcher>
 #include <QNetworkAccessManager>
 #include <QPoint>
@@ -221,10 +222,12 @@ private:
     void selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type);
     void checkInstalledMaps();
     void refreshLiveMaps();
+    static QStringList localFiles(const QDir &directory);
     qint64 liveDataTimestamp(const QString &baseMap, const QString &region) const;
     static bool validLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
     QString applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
     void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation, bool gpxChanged);
+    QString liveSettingsKey(const QString &baseMap) const;
     LiveUpdateSchedule::Preferences livePreferences(const QString &key) const;
     LiveUpdateSchedule::Check readLiveSchedule(const QString &key) const;
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
