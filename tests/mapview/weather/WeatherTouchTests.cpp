@@ -18,6 +18,26 @@
 
 using namespace MapViewTestSupport;
 
+static QColor stableCenterPixel(QQuickWindow *window)
+{
+    QSignalSpy swaps(window, &QQuickWindow::frameSwapped);
+    QDeadlineTimer deadline(5000);
+    QColor previous;
+    int matches = 0;
+    while (!deadline.hasExpired()) {
+        window->update();
+        if (!swaps.wait(int(deadline.remainingTime())))
+            break;
+        const auto pixel = WeatherTestSupport::changedMapPixel(window);
+        if (pixel != previous)
+            matches = 0;
+        previous = pixel;
+        if (pixel.isValid() && ++matches == 3)
+            return pixel;
+    }
+    return {};
+}
+
 void WeatherTest::showsOfflineWeatherWithTouch()
 {
     QTemporaryDir directory;
@@ -33,9 +53,10 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 7);
-    QTRY_VERIFY(map->mapAvailable());
-    QTest::qWait(400);
+    const QPointF riga(24.159547, 56.92607);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, riga, 7);
+    QTRY_VERIFY(map->mapAvailable() && QLineF(map->center(), riga).length() < 0.00005);
+    QCOMPARE(weather.band(), WeatherForecast::Off);
 
     const auto open = window->findChild<QObject *>(QStringLiteral("weatherAction"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("weatherForecastDialog"));
@@ -54,8 +75,8 @@ void WeatherTest::showsOfflineWeatherWithTouch()
             return false;
         return layersReady(window);
     };
-    QColor plain;
-    QTRY_VERIFY((plain = WeatherTestSupport::changedMapPixel(window)).isValid());
+    const auto plain = stableCenterPixel(window);
+    QVERIFY(plain.isValid());
     QVERIFY(openDialog());
     QVariant loaded;
     const QUrl source = QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
