@@ -380,6 +380,7 @@ private slots:
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
     void projectsNativeCoordinateGrids();
+    void invalidProfileGridClearsPreviousSelection_data();
     void invalidProfileGridClearsPreviousSelection();
     void projectedGridSearchRefillsExcludedResults();
     void coordinateGridChangesOnlyOnAcceptedMutation();

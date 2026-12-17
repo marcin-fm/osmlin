@@ -72,8 +72,23 @@ void MapViewTest::projectedGridSearchRefillsExcludedResults()
     }
 }
 
+void MapViewTest::invalidProfileGridClearsPreviousSelection_data()
+{
+    QTest::addColumn<QString>("format");
+    QTest::addColumn<QColor>("day");
+    QTest::addColumn<QColor>("night");
+
+    QTest::newRow("invalid-format") << QStringLiteral("epsg:0") << QColor(Qt::red) << QColor(Qt::green);
+    QTest::newRow("invalid-day-color") << QStringLiteral("builtin:ddd") << QColor{} << QColor(Qt::green);
+    QTest::newRow("invalid-night-color") << QStringLiteral("builtin:ddd") << QColor(Qt::red) << QColor{};
+}
+
 void MapViewTest::invalidProfileGridClearsPreviousSelection()
 {
+    QFETCH(QString, format);
+    QFETCH(QColor, day);
+    QFETCH(QColor, night);
+
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("grid.ini")), QSettings::IniFormat);
@@ -84,7 +99,12 @@ void MapViewTest::invalidProfileGridClearsPreviousSelection()
     QVERIFY(map.coordinateGridEnabled());
 
     settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/enabled"), true);
-    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/format"), QStringLiteral("epsg:0"));
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/format"), format);
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/minZoom"), 5);
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/maxZoom"), 15);
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/centered"), true);
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/dayColor"), day);
+    settings.setValue(QStringLiteral("map/coordinateGrid/bicycle/nightColor"), night);
     profiles.setActive(QStringLiteral("bicycle"));
     QVERIFY(!map.coordinateGridEnabled());
     QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:ddd"));
