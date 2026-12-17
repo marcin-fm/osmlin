@@ -40,6 +40,8 @@
 #include <future>
 
 using namespace MapViewTestSupport;
+using WeatherTestSupport::installedRegionsKey;
+using WeatherTestSupport::markWeatherRegionsStale;
 
 namespace {
 QByteArray forecastTileArchive()
@@ -147,19 +149,6 @@ public:
     const quint16 port;
     mutable int connections = 0;
 };
-
-QVariantMap markWeatherRegionsStale(QSettings &settings, const QStringList &regions)
-{
-    auto installed = settings.value(QStringLiteral("weatherRegions/installed")).toMap();
-    for (const auto &region : regions) {
-        auto entry = installed.value(region).toMap();
-        entry.insert(QStringLiteral("lastRefresh"),
-                     QDateTime::currentDateTimeUtc().addDays(-2).toMSecsSinceEpoch());
-        installed.insert(region, entry);
-    }
-    settings.setValue(QStringLiteral("weatherRegions/installed"), installed);
-    return installed;
-}
 
 }
 
@@ -477,7 +466,7 @@ void WeatherTest::weatherRealRegionManifest()
     for (const auto &url : fixture.client->urls)
         actualTiles.insert(url.fileName());
     QCOMPARE(actualTiles, expectedTiles);
-    const auto manifest = settings.value(QStringLiteral("weatherRegions/installed")).toMap().value(id).toMap();
+    const auto manifest = settings.value(installedRegionsKey).toMap().value(id).toMap();
     QCOMPARE(manifest.value(QStringLiteral("bounds")).toList(), bounds);
     QVERIFY(QFileInfo::exists(manifest.value(QStringLiteral("path")).toString()));
 }
@@ -643,7 +632,6 @@ void WeatherTest::refreshesInactiveWeatherRegion()
     QSettings settings(fixture.settingsPath, QSettings::IniFormat);
     const auto latvia = QStringLiteral("latvia");
     const auto estonia = QStringLiteral("estonia");
-    const auto installedKey = QStringLiteral("weatherRegions/installed");
     const auto fileKey = QStringLiteral("weather/file");
     QString latviaPath;
     QString estoniaPath;
@@ -659,7 +647,7 @@ void WeatherTest::refreshesInactiveWeatherRegion()
         estoniaPath = settings.value(fileKey).toString();
     }
 
-    markWeatherRegionsStale(settings, {latvia});
+    const auto stale = markWeatherRegionsStale(settings, {latvia}).value(latvia).toMap();
     fixture.client->urls.clear();
 
     WeatherForecast restored(settings, fixture.cachePath, fixture.client);
@@ -668,19 +656,24 @@ void WeatherTest::refreshesInactiveWeatherRegion()
     QCOMPARE(restored.updateInterval(), WeatherForecast::Manual);
     QCOMPARE(settings.value(fileKey).toString(), estoniaPath);
     QCOMPARE(fixture.client->urls.size(), 73);
-    const auto refreshed = settings.value(installedKey).toMap().value(latvia).toMap();
+    const auto refreshed = settings.value(installedRegionsKey).toMap().value(latvia).toMap();
     const auto refreshedPath = refreshed.value(QStringLiteral("path")).toString();
     QVERIFY(refreshedPath != latviaPath && QFileInfo::exists(refreshedPath));
     QVERIFY(!QFileInfo::exists(latviaPath));
     QVERIFY(QFileInfo::exists(estoniaPath));
+    const auto lastRefresh = QStringLiteral("lastRefresh");
+    const auto updated = refreshed.value(lastRefresh).toLongLong();
+    QVERIFY(updated > stale.value(lastRefresh).toLongLong());
+    int matches = 0;
     for (const auto &item : restored.installedRegions()) {
         const auto metadata = item.toMap();
-        if (metadata.value(QStringLiteral("id")).toString() == latvia) {
-            QCOMPARE(metadata.value(QStringLiteral("lastRefresh")).toDateTime().toMSecsSinceEpoch(),
-                     refreshed.value(QStringLiteral("lastRefresh")).toLongLong());
-            QCOMPARE(metadata.value(QStringLiteral("size")).toLongLong(), QFileInfo(refreshedPath).size());
-        }
+        if (metadata.value(QStringLiteral("id")).toString() != latvia)
+            continue;
+        ++matches;
+        QCOMPARE(metadata.value(lastRefresh).toDateTime().toMSecsSinceEpoch(), updated);
+        QCOMPARE(metadata.value(QStringLiteral("size")).toLongLong(), QFileInfo(refreshedPath).size());
     }
+    QCOMPARE(matches, 1);
     QVERIFY(restored.openRegion(latvia));
     QTRY_VERIFY(!restored.busy());
     QCOMPARE(restored.updateInterval(), WeatherForecast::Daily);
@@ -692,7 +685,6 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
     WeatherForecastFixture fixture;
     QVERIFY2(fixture.client, qPrintable(fixture.error));
     QSettings settings(fixture.settingsPath, QSettings::IniFormat);
-    const auto key = QStringLiteral("weatherRegions/installed");
     const QStringList regions{QStringLiteral("estonia"), QStringLiteral("latvia")};
     {
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
@@ -715,7 +707,7 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
         QTRY_COMPARE_WITH_TIMEOUT(fixture.client->urls.size(), 146, 30000);
         QTRY_VERIFY(!forecast.busy());
-        QCOMPARE(settings.value(key).toMap(), installed);
+        QCOMPARE(settings.value(installedRegionsKey).toMap(), installed);
         for (const auto &region : regions)
             QVERIFY(QFileInfo::exists(installed.value(region).toMap().value(QStringLiteral("path")).toString()));
     }
@@ -726,7 +718,7 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
         QTRY_COMPARE_WITH_TIMEOUT(fixture.client->urls.size(), 146, 30000);
         QTRY_VERIFY(!forecast.busy());
-        const auto refreshed = settings.value(key).toMap();
+        const auto refreshed = settings.value(installedRegionsKey).toMap();
         for (const auto &region : regions) {
             const auto oldEntry = installed.value(region).toMap();
             const auto newEntry = refreshed.value(region).toMap();
