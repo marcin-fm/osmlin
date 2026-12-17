@@ -253,11 +253,18 @@ void tapPlaceAction(QQuickWindow *window, QPointingDevice *touch, const char *na
 
 void waitForLayers(QQuickWindow *window)
 {
+    QVERIFY(window);
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
     QTRY_VERIFY(!layers->property("busy").toBool());
+}
+
+bool layersReady(QQuickWindow *window)
+{
+    waitForLayers(window);
+    return !QTest::currentTestFailed();
 }
 
 void continueToRouteOptions(QQuickWindow *window, QPointingDevice *touch, const QString &sheetAction)

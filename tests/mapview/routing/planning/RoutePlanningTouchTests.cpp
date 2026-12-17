@@ -30,12 +30,6 @@
 
 using namespace MapViewTestSupport;
 
-static bool routeLayersReady(QQuickWindow *window)
-{
-    waitForLayers(window);
-    return !QTest::currentTestFailed();
-}
-
 void MapViewTest::replacesRouteEndpointsWithTouch()
 {
     QTemporaryDir directory;
@@ -86,7 +80,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     const auto choosePoint = [window, &item, &tap](const QString &button, const QString &coordinates) {
         QVERIFY(tap(button));
         QVERIFY(tap(QStringLiteral("routePointSearch")));
-        QVERIFY(routeLayersReady(window));
+        QVERIFY(layersReady(window));
         QVERIFY(tap(QStringLiteral("placeQuery")));
         const auto *query = item(QStringLiteral("placeQuery"));
         if (!query || !query->hasActiveFocus())
@@ -104,7 +98,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
                     && item(QStringLiteral("searchResult"))->property("placeDetail").toString() == QStringLiteral("Coordinates"));
         QVERIFY(tap(QStringLiteral("searchResult")));
         QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
-        QVERIFY(routeLayersReady(window));
+        QVERIFY(layersReady(window));
     };
 
     const auto from = QStringLiteral("planRouteFrom");
@@ -141,13 +135,13 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     const auto matchingBefore = history.backupEntries();
     QVERIFY(tap(QStringLiteral("replaceRouteStart")));
     QVERIFY(tap(QStringLiteral("routePointSearch")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     map->search()->setQuery(QStringLiteral("Matching route point"));
     QTRY_VERIFY(item(QStringLiteral("matchingSearchHistoryEntry")));
     saveScreenshot(window, QStringLiteral("phone-route-matching-history.png"));
     QVERIFY(tap(QStringLiteral("matchingSearchHistoryEntry")));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.90, 24.13));
     QCOMPARE(history.backupEntries(), matchingBefore);
     choosePoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
@@ -160,7 +154,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QVERIFY(tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage")));
     QVERIFY(tap(QStringLiteral("routePointSearch")));
     QTRY_VERIFY(item(QStringLiteral("placeQuery")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     map->search()->setQuery(QString());
     QTRY_VERIFY(item(QStringLiteral("searchHistoryTab")) && item(QStringLiteral("searchHistoryTab"))->isVisible());
     QVERIFY(tap(QStringLiteral("searchHistoryTab")));
@@ -169,7 +163,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     saveScreenshot(window, QStringLiteral("phone-route-history-selection.png"));
     QVERIFY(tap(QStringLiteral("searchHistoryEntry")));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     auto expectedStops = intermediateStops;
     expectedStops.append(namedStop);
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.91, 24.14));
@@ -293,7 +287,7 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(stops));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-route-stops.png"));
     auto *earlier = sceneItem(window->contentItem(), QStringLiteral("moveRouteStopUp1"));
     QVERIFY(earlier);
@@ -322,7 +316,7 @@ void MapViewTest::plansRouteWithTouch()
     QCOMPARE(planner->points(), routeBeforeEdit);
     tap(sceneCenter(stops));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     auto *stopsPage = sceneItem(window->contentItem(), QStringLiteral("routeStopsPage"));
     auto *addStop = sceneItem(stopsPage, QStringLiteral("addRouteStop"));
     QVERIFY(addStop && addStop->isVisible());
@@ -332,7 +326,7 @@ void MapViewTest::plansRouteWithTouch()
                 && searchPoint->isVisible());
     tap(sceneCenter(searchPoint));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
     QVERIFY(query && query->isVisible());
     tap(sceneCenter(query));
@@ -346,7 +340,7 @@ void MapViewTest::plansRouteWithTouch()
                 && result()->property("placeDetail").toString() == QStringLiteral("Coordinates"));
     tap(sceneCenter(result()));
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     const QPointF addedStop(24.166, 56.925);
     QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{initialStops.first(), initialStops.last(), addedStop}));
     QCOMPARE(history.count(), 0);
@@ -462,7 +456,7 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(directions);
     tap(sceneCenter(directions));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-directions.png"));
 
     const auto firstStep = planner->steps().first().toMap();
@@ -481,7 +475,7 @@ void MapViewTest::plansRouteWithTouch()
     };
     QTRY_VERIFY(firstDirection() && firstDirection()->isVisible());
     tap(sceneCenter(firstDirection()));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), firstLocation).length() < 0.00001);
     QVERIFY(qAbs(map->zoom() - 10) < 0.1);
@@ -491,19 +485,19 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(directions));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     map->showLinkedPlace(end, 17);
     QTRY_VERIFY(qAbs(map->zoom() - 17) < 0.1);
     QTRY_VERIFY(firstDirection() && firstDirection()->isVisible());
     tap(sceneCenter(firstDirection()));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
     QTRY_VERIFY(QLineF(map->center(), firstLocation).length() < 0.00001);
     QVERIFY(qAbs(map->zoom() - 17) < 0.1);
     QTRY_VERIFY(directions->isVisible());
     tap(sceneCenter(directions));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     auto *exportAction = window->findChild<QObject *>(QStringLiteral("exportDirectionsAction"));
     auto *exportPicker = window->findChild<QObject *>(QStringLiteral("directionsExport"));
     QVERIFY(exportAction && exportPicker);
@@ -583,11 +577,11 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(tracksAction);
     QVERIFY(QMetaObject::invokeMethod(tracksAction, "trigger"));
     QTRY_VERIFY(item(QStringLiteral("trackEntry")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     auto *entry = item(QStringLiteral("trackEntry"));
     tap(entry->mapToScene(QPointF(40, entry->height() / 2)).toPoint());
     QTRY_VERIFY(item(QStringLiteral("trackOverviewPage")));
-    QVERIFY(routeLayersReady(window));
+    QVERIFY(layersReady(window));
     auto *duration = item(QStringLiteral("trackDuration"));
     QVERIFY(duration && duration->isVisible());
     QVERIFY(tracks.overview(0).value(QStringLiteral("duration")).toDouble() > 0);

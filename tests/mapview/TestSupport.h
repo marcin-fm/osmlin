@@ -39,6 +39,7 @@ void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,
 void openPlaceActions(QQuickWindow *window, QPointingDevice *touch);
 void tapPlaceAction(QQuickWindow *window, QPointingDevice *touch, const char *name);
 void waitForLayers(QQuickWindow *window);
+bool layersReady(QQuickWindow *window);
 void continueToRouteOptions(QQuickWindow *window, QPointingDevice *touch,
                             const QString &sheetAction = QStringLiteral("routeSheetNavigationSettings"));
 

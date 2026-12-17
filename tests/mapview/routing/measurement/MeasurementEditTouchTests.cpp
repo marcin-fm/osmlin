@@ -58,9 +58,7 @@ void MapViewTest::preventsMeasurementEditDialogMapDrag()
         QTest::touchEvent(window, touch).release(0, end, window);
     };
     QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(tapMeasurementControl(window, touch, "measurementEditPoints"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("measurementOptions"));
     QVERIFY(dialog);
@@ -98,9 +96,7 @@ void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(tapMeasurementControl(window, touch, "measurementEditPoints"));
     QTRY_VERIFY(item("measurementReorderPoints") && item("measurementReorderPoints")->isVisible());
     QVERIFY(tapMeasurementControl(window, touch, "measurementReorderPoints"));
@@ -267,9 +263,7 @@ void MapViewTest::splitsMeasurementWithTouch()
     };
     auto *touch = QTest::createTouchDevice();
     QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(tapMeasurementControl(window, touch, "measurementEditPoints"));
     QTRY_VERIFY(item("measurementSegmentOptions") && item("measurementSegmentOptions")->isVisible());
     auto *options = window->findChild<QObject *>(QStringLiteral("measurementOptions"));
@@ -291,9 +285,7 @@ void MapViewTest::splitsMeasurementWithTouch()
         QTRY_VERIFY(!item("cancelMeasurementInput")->isVisible());
         QCOMPARE(measurement->points(), original);
         QTRY_VERIFY(item("measurementEditPoints")->isVisible());
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         // Leaving insertion mode changes the Flow layout. Render it before
         // locating Options and verify that the touch activates that button.
         QVERIFY(!window->grabWindow().isNull());
@@ -308,9 +300,7 @@ void MapViewTest::splitsMeasurementWithTouch()
     QTRY_VERIFY(item("cancelMeasurementInput") && item("cancelMeasurementInput")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-measurement-input-cancel.png"));
     QVERIFY(tapMeasurementControl(window, touch, "cancelMeasurementInput"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
     QTRY_COMPARE(measurement->points().at(1), original.at(2));
     QVERIFY(tapMeasurementControl(window, touch, "redoMeasureRoute"));
@@ -393,9 +383,7 @@ void MapViewTest::splitsMeasurementWithTouch()
     QVERIFY(modeProfile->setProperty("currentIndex", 0));
     QVERIFY(modeScope->setProperty("currentIndex", 2));
     QCOMPARE(modeScope->property("currentText").toString(), QStringLiteral("Before selected point"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(tapMeasurementControl(window, touch, "applyMeasurementRouting"));
     QTRY_VERIFY(!routingDialog->property("visible").toBool());
     QVERIFY(measurement->routingProfile().isEmpty());
@@ -459,9 +447,7 @@ void MapViewTest::splitsMeasurementWithTouch()
         const QPointF firstTap(100, before ? 210 : 295);
         const QPointF secondTap(250, before ? 230 : 320);
         measurement->setSelectedIndex(2);
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         // Undo changes the panel's Flow layout. Render the restored controls
         // before taking their coordinates for the next real touch.
         QVERIFY(!window->grabWindow().isNull());
@@ -475,9 +461,7 @@ void MapViewTest::splitsMeasurementWithTouch()
         QTRY_VERIFY(!options->property("visible").toBool());
         QTRY_VERIFY(item("finishMeasurementInsertion") && item("finishMeasurementInsertion")->isVisible());
         QVERIFY(!item("undoMeasureRoute") || !item("undoMeasureRoute")->isVisible());
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
 
         const auto pickCount = picked.size();
         pickPoint(firstTap);
@@ -503,9 +487,7 @@ void MapViewTest::splitsMeasurementWithTouch()
         QCOMPARE(measurement->points(), expected);
         const auto completedInsertion = expected;
         QTRY_VERIFY(item("undoMeasureRoute")->isVisible());
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
         expected.removeAt(first + 1);
         QTRY_COMPARE(measurement->points(), expected);
