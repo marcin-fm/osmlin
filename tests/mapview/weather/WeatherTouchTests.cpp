@@ -121,6 +121,21 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     QTRY_VERIFY_WITH_TIMEOUT(WeatherTestSupport::changedMapPixel(window, plain, first).isValid(), 12000);
 
     QVERIFY(openDialog());
+    auto *opacity = sceneItem(window->contentItem(), QStringLiteral("weatherOpacity"));
+    QVERIFY(opacity && opacity->isVisible());
+    const float initialOpacity = weather.opacity();
+    QVERIFY(initialOpacity <= 0.99f);
+    QVERIFY(qAbs(opacity->property("value").toFloat() - initialOpacity) < 0.001f);
+    revealControl(opacity);
+    opacity->forceActiveFocus();
+    QTRY_VERIFY(opacity->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Right);
+    QTRY_VERIFY(qAbs(opacity->property("value").toFloat() - (initialOpacity + 0.01f)) < 0.001f);
+    QTRY_VERIFY(qAbs(weather.opacity() - (initialOpacity + 0.01f)) < 0.001f);
+    weather.setOpacity(initialOpacity);
+    QTRY_VERIFY(qAbs(weather.opacity() - initialOpacity) < 0.001f);
+    QTRY_VERIFY(qAbs(opacity->property("value").toFloat() - initialOpacity) < 0.001f);
+
     QVERIFY(tap("weatherBand"));
     auto *band = sceneItem(window->contentItem(), QStringLiteral("weatherBand"));
     QVERIFY(band);
