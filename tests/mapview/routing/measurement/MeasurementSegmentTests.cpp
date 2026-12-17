@@ -34,6 +34,9 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(route.points().at(2), original.at(1));
     QCOMPARE(route.selectedIndex(), 2);
     auto reordered = route.toGpx();
+    QVERIFY(reordered);
+    QCOMPARE(reordered->tracks.size(), 1);
+    QVERIFY(reordered->tracks.first());
     MeasureRoute reopened;
     QVERIFY(reopened.load(*reordered));
     QCOMPARE(reopened.points(), route.points());
@@ -106,6 +109,9 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(route.paths().first().toList(), (QVariantList{original.at(0), original.at(1), original.at(3), original.at(2)}));
     QCOMPARE(route.paths().last().toList(), original.sliced(4));
     auto movedBoundary = route.toGpx();
+    QVERIFY(movedBoundary);
+    QCOMPARE(movedBoundary->tracks.size(), 1);
+    QVERIFY(movedBoundary->tracks.first());
     MeasureRoute boundaryReload;
     QVERIFY(boundaryReload.load(*movedBoundary));
     QCOMPARE(boundaryReload.paths(), route.paths());
@@ -144,7 +150,11 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.reorderPoint(4, 5));
     QVERIFY(route.undo());
     QVERIFY(route.distanceMeters() < fullDistance);
-    QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 2);
+    const auto splitDocument = route.toGpx();
+    QVERIFY(splitDocument);
+    QCOMPARE(splitDocument->tracks.size(), 1);
+    QVERIFY(splitDocument->tracks.first());
+    QCOMPARE(splitDocument->tracks.first()->segments.size(), 2);
     const auto splitPaths = route.paths();
     route.setSelectedIndex(2);
     QVERIFY(!route.setRoutingProfile("car", MeasureRoute::AfterPoint));
@@ -168,7 +178,11 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.redo());
     QCOMPARE(route.paths().size(), 1);
     MeasureRoute joinedReload;
-    QVERIFY(joinedReload.load(*route.toGpx()));
+    const auto joinedDocument = route.toGpx();
+    QVERIFY(joinedDocument);
+    QCOMPARE(joinedDocument->tracks.size(), 1);
+    QVERIFY(joinedDocument->tracks.first());
+    QVERIFY(joinedReload.load(*joinedDocument));
     QCOMPARE(joinedReload.paths(), route.paths());
     QVERIFY(route.undo());
     QVERIFY(route.editPoint(1, MeasureRoute::TrimBefore));
@@ -188,7 +202,11 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.undo());
     QVERIFY(route.startingSegment());
     QVERIFY(route.redo());
-    QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 3);
+    const auto threeSegmentDocument = route.toGpx();
+    QVERIFY(threeSegmentDocument);
+    QCOMPARE(threeSegmentDocument->tracks.size(), 1);
+    QVERIFY(threeSegmentDocument->tracks.first());
+    QCOMPARE(threeSegmentDocument->tracks.first()->segments.size(), 3);
 
     // Reversing two gaps must move the trailing one-point segment to the front.
     const auto threePaths = route.paths();
@@ -358,6 +376,8 @@ void MapViewTest::reversesMeasurementSegmentsWithUnavailableRouter()
     QVERIFY(qAbs(segmented.distanceMeters() - originalDistance) < 0.001);
     const auto reversedDocument = segmented.toGpx();
     QVERIFY(reversedDocument);
+    QCOMPARE(reversedDocument->tracks.size(), 1);
+    QVERIFY(reversedDocument->tracks.first());
     QCOMPARE(reversedDocument->tracks.first()->segments.size(), 2);
     MeasureRoute reopenedReversed;
     QVERIFY(reopenedReversed.load(*reversedDocument));
