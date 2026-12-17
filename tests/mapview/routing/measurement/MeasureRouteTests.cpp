@@ -1185,40 +1185,33 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(measurement->points(), recordedPoints);
     QCOMPARE(measurement->paths(), recordedPaths);
     QVERIFY(measurement->undo());
-    QVERIFY(tap(warningTouch, item("measurementRouting")));
-    QTRY_VERIFY(warning->property("opened").toBool());
-    QVERIFY(tap(warningTouch, item("measurementAttachRoads")));
-    auto *warningApproximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
-    QVERIFY(warningApproximation);
-    QTRY_VERIFY(warningApproximation->property("opened").toBool());
-    auto *approximationProfile = item("approximationProfile");
-    QVERIFY(approximationProfile);
-    QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("car"));
-    QCOMPARE(mixedDistance->property("value").toInt(), 50);
-    const auto warningSlider = mixedDistance->mapToScene(
-        QPointF(mixedDistance->width() * 0.95, mixedDistance->height() / 2)).toPoint();
-    QTest::touchEvent(window, warningTouch).press(0, warningSlider, window);
-    QTest::touchEvent(window, warningTouch).release(0, warningSlider, window);
-    QTRY_VERIFY(mixedDistance->property("value").toDouble() > 50);
-    QVERIFY(tap(warningTouch, item("cancelApproximation")));
-    QTRY_VERIFY(!warningApproximation->property("visible").toBool());
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
-    QVERIFY(!measurement->approximationPreview());
-    QCOMPARE(measurement->points(), recordedPoints);
-    QCOMPARE(measurement->paths(), recordedPaths);
-    QVERIFY(measurement->approximationWarningNeeded());
-    QVERIFY(tap(warningTouch, item("measurementRouting")));
-    QTRY_VERIFY(warning->property("opened").toBool());
-    QVERIFY(tap(warningTouch, item("measurementAttachRoads")));
-    QTRY_VERIFY(warningApproximation->property("opened").toBool());
-    QCOMPARE(mixedDistance->property("value").toInt(), 50);
-    QVERIFY(tap(warningTouch, item("cancelApproximation")));
-    QTRY_VERIFY(!warningApproximation->property("visible").toBool());
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
-    QVERIFY(!measurement->approximationPreview());
-    QCOMPARE(measurement->points(), recordedPoints);
-    QCOMPARE(measurement->paths(), recordedPaths);
-    QVERIFY(measurement->approximationWarningNeeded());
+    for (int handoff = 0; handoff < 2; ++handoff) {
+        QVERIFY(tap(warningTouch, item("measurementRouting")));
+        QTRY_VERIFY(warning->property("opened").toBool());
+        QVERIFY(tap(warningTouch, item("measurementAttachRoads")));
+        auto *warningApproximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
+        QVERIFY(warningApproximation);
+        QTRY_VERIFY(warningApproximation->property("opened").toBool());
+        QTRY_VERIFY(!warning->property("visible").toBool());
+        auto *approximationProfile = item("approximationProfile");
+        QVERIFY(approximationProfile);
+        QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("car"));
+        QCOMPARE(mixedDistance->property("value").toInt(), 50);
+        if (handoff == 0) {
+            const auto warningSlider = mixedDistance->mapToScene(
+                QPointF(mixedDistance->width() * 0.95, mixedDistance->height() / 2)).toPoint();
+            QTest::touchEvent(window, warningTouch).press(0, warningSlider, window);
+            QTest::touchEvent(window, warningTouch).release(0, warningSlider, window);
+            QTRY_VERIFY(mixedDistance->property("value").toDouble() > 50);
+        }
+        QVERIFY(tap(warningTouch, item("cancelApproximation")));
+        QTRY_VERIFY(!warningApproximation->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+        QVERIFY(!measurement->approximationPreview());
+        QCOMPARE(measurement->points(), recordedPoints);
+        QCOMPARE(measurement->paths(), recordedPaths);
+        QVERIFY(measurement->approximationWarningNeeded());
+    }
     QCOMPARE(recordedSegment->points.size(), 3);
 
     OsmAnd::GpxDocument untimed;
@@ -1364,7 +1357,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *approximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
     QVERIFY(approximation);
     QTRY_VERIFY(approximation->property("opened").toBool());
-    approximationProfile = item("approximationProfile");
+    auto *approximationProfile = item("approximationProfile");
     QVERIFY(approximationProfile);
     QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("bicycle"));
     auto *distance = item("approximationDistance");
