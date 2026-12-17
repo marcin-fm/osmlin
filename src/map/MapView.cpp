@@ -38,7 +38,6 @@
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
-#include <QPainter>
 #include <QPointer>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
@@ -819,39 +818,11 @@ private:
         m_renderer->addSymbolsProvider(m_favoritePins);
     }
 
-    OsmAnd::SingleSkImage transitStopIcon(quint32 color, bool endpoint) const
-    {
-        const int size = endpoint ? 14 : 9;
-        QImage image(qRound(size * m_scale), qRound(size * m_scale), QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.scale(m_scale, m_scale);
-        auto routeColor = QColor::fromRgba(color);
-        routeColor.setAlpha(255);
-        painter.setPen(QPen(m_night ? Qt::black : Qt::white, 2));
-        painter.setBrush(routeColor);
-        painter.drawEllipse(QRectF(1, 1, size - 2, size - 2));
-        if (endpoint) {
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(qGray(routeColor.rgb()) < 128 ? Qt::white : Qt::black);
-            painter.drawEllipse(QPointF(size / 2.0, size / 2.0), 2, 2);
-        }
-        painter.end();
-        return symbolImage(image);
-    }
-
     void updateRoute(int zoom)
     {
         m_routeZoom = zoom;
-        if (m_routeLines) {
-            m_renderer->removeSymbolsProvider(m_routeLines);
-            m_routeLines.reset();
-        }
-        if (m_transitStops) {
-            m_renderer->removeSymbolsProvider(m_transitStops);
-            m_transitStops.reset();
-        }
+        removeSymbolsProvider(*m_renderer, m_routeLines);
+        removeSymbolsProvider(*m_renderer, m_transitStops);
         if (m_route.size() < 2 && m_transitLegs.isEmpty())
             return;
 
@@ -870,8 +841,8 @@ private:
                 addLine(m_scale, m_routeLines, path, color, 0, width, order++, leg.walking());
             if (leg.stopLocations.isEmpty())
                 continue;
-            const auto endpoint = transitStopIcon(color, true);
-            const auto intermediate = transitStopIcon(color, false);
+            const auto endpoint = transitStopIcon(m_scale, m_night, color, true);
+            const auto intermediate = transitStopIcon(m_scale, m_night, color, false);
             for (qsizetype i = 0; i < leg.stopLocations.size(); ++i) {
                 const auto &point = leg.stopLocations.at(i);
                 const bool terminal = i == 0 || i + 1 == leg.stopLocations.size();

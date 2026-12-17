@@ -30,6 +30,25 @@ OsmAnd::SingleSkImage symbolImage(const QImage &image)
     return OsmAnd::SingleSkImage(OsmAnd::SkiaUtilities::createImageFromData(buffer.data()));
 }
 
+OsmAnd::SingleSkImage transitStopIcon(qreal scale, bool night, quint32 color, bool endpoint)
+{
+    const int size = endpoint ? 14 : 9;
+    QImage image(qRound(size * scale), qRound(size * scale), QImage::Format_ARGB32_Premultiplied);
+    paintMarker(image, scale, [&](QPainter &painter) {
+        auto routeColor = QColor::fromRgba(color);
+        routeColor.setAlpha(255);
+        painter.setPen(QPen(night ? Qt::black : Qt::white, 2));
+        painter.setBrush(routeColor);
+        painter.drawEllipse(QRectF(1, 1, size - 2, size - 2));
+        if (endpoint) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(qGray(routeColor.rgb()) < 128 ? Qt::white : Qt::black);
+            painter.drawEllipse(QPointF(size / 2.0, size / 2.0), 2, 2);
+        }
+    });
+    return symbolImage(image);
+}
+
 OsmAnd::SingleSkImage placePin(qreal scale, const QColor &color)
 {
     QImage image(qRound(32 * scale), qRound(40 * scale), QImage::Format_ARGB32_Premultiplied);
