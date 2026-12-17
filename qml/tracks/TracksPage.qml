@@ -51,6 +51,13 @@ Kirigami.ScrollablePage {
     signal trackChosen(int row, string name)
     signal closeRequested()
 
+    component TrackErrorMessage: Kirigami.InlineMessage {
+        type: Kirigami.MessageType.Error
+        visible: text.length > 0
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
+
     function updateOrganization() {
         organization = smartFolder ? smartFolders?.organization(smartFolder) ?? {} : {}
     }
@@ -253,13 +260,9 @@ Kirigami.ScrollablePage {
         }
     ]
 
-    header: Kirigami.InlineMessage {
+    header: TrackErrorMessage {
         objectName: "tracksError"
-        visible: text.length > 0
         text: page.selectionError || page.tracks.error
-        type: Kirigami.MessageType.Error
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: text
     }
 
     TrackFilterDialog {
@@ -333,14 +336,10 @@ Kirigami.ScrollablePage {
                 Accessible.name: placeholderText
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
-            Kirigami.InlineMessage {
+            TrackErrorMessage {
                 objectName: "trackOrganizationError"
                 Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
                 text: page.smartFolders?.error ?? ""
-                visible: text.length > 0
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
             }
             QQC.Button {
                 objectName: "saveTrackOrganization"
@@ -378,14 +377,10 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
                 text: qsTr("The tracks in this folder will stay in your library.")
             }
-            Kirigami.InlineMessage {
+            TrackErrorMessage {
                 objectName: "deleteSmartTrackFolderError"
                 Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
                 text: page.smartFolders?.error ?? ""
-                visible: text.length > 0
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
             }
             QQC.Button {
                 Layout.alignment: Qt.AlignRight
@@ -445,14 +440,10 @@ Kirigami.ScrollablePage {
                 Accessible.name: placeholderText
                 onAccepted: saveFolder.clicked()
             }
-            Kirigami.InlineMessage {
+            TrackErrorMessage {
                 objectName: "trackFolderError"
                 Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
                 text: page.tracks.error
-                visible: text.length > 0
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
             }
             QQC.Button {
                 id: saveFolder
@@ -628,14 +619,10 @@ Kirigami.ScrollablePage {
                 text: qsTr("%1 already exists in the destination. Replace it or keep both files?")
                     .arg(page.basename(folderPicker.conflictingFile))
             }
-            Kirigami.InlineMessage {
+            TrackErrorMessage {
                 objectName: "trackFolderMoveError"
                 Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
                 text: folderPicker.moveError
-                visible: text.length > 0
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmTrackFolderMove"
@@ -682,14 +669,10 @@ Kirigami.ScrollablePage {
                 text: qsTr("Delete %1 and its contents, including %n saved track(s)?", "",
                            page.tracks?.countInFolder(page.folder) ?? 0).arg(page.basename(page.folder))
             }
-            Kirigami.InlineMessage {
+            TrackErrorMessage {
                 objectName: "deleteTrackFolderError"
                 Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
                 text: page.tracks.error
-                visible: text.length > 0
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmTrackFolderDelete"
