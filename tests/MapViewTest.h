@@ -115,6 +115,7 @@ private slots:
     void filtersRouteAlarmsByProfileAndSpokenWarnings();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
+    void replacesRoutePlacesPlannerObserverSafely();
     void dismissesEqualWaypointOccurrences();
     void distinguishesWaypointRecalculationFromNewRoute();
     void reopeningWaypointPlacesRestoresDismissedOccurrences();
