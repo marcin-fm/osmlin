@@ -316,7 +316,10 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QVERIFY(multiTracks.setGpsFilterSettings(file, filter));
     QTRY_VERIFY(!multiTracks.m_filterRunning);
     QTRY_COMPARE(multiTracks.visibleSegments().size(), 1);
-    QCOMPARE(multiTracks.visibleSegments().first().routeInfo.size(), 1);
+    const auto multiRendered = multiTracks.visibleSegments().first();
+    QVERIFY(multiRendered.start);
+    QVERIFY(multiRendered.finish);
+    QCOMPARE(multiRendered.routeInfo.size(), 1);
 
     const QTemporaryDir joinedDirectory;
     QVERIFY(joinedDirectory.isValid());
