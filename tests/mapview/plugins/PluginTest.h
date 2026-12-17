@@ -15,6 +15,7 @@ private slots:
     void togglesBundledPluginsWithTouch();
     void togglesBundledPluginsOnDesktop();
     void storesAndroidPluginPackages();
+    void preservesForwardPluginResourceOwners();
     void activatesAndroidPluginStyles();
     void activatesAndroidPluginRasterSources();
     void convertsPluginRasterExpiryValues();

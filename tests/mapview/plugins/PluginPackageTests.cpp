@@ -93,6 +93,51 @@ void PluginTest::storesAndroidPluginPackages()
     QVERIFY(PluginPackages(storage).packages().isEmpty());
 }
 
+void PluginTest::preservesForwardPluginResourceOwners()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto manifest = QByteArrayLiteral(
+        R"({"version":3,"items":[)"
+        R"({"type":"PROFILE","pluginId":"unknown.owner"},)"
+        R"({"type":"PROFILE","pluginId":"example.beta","appMode":{"stringKey":"winter_bike"}},)"
+        R"({"type":"DOWNLOADS","pluginId":"example.alpha","items":[{"path":"maps"}]},)"
+        R"({"type":"QUICK_ACTIONS","pluginId":"example.zeta","items":[]},)"
+        R"({"type":"PLUGIN","pluginId":"example.zeta"},)"
+        R"({"type":"PLUGIN","pluginId":"example.alpha"},)"
+        R"({"type":"PLUGIN","pluginId":"example.beta"}]})");
+    const auto archive = MapDownloadFixtures::archiveBytes({{"items.json", manifest}});
+    QVERIFY(!archive.isEmpty());
+    const auto file = directory.filePath(QStringLiteral("owners.osf"));
+    QVERIFY(writeBytes(file, archive));
+
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    QVERIFY2(packages.importPackage(QUrl::fromLocalFile(file)), qPrintable(packages.error()));
+    const auto imported = packages.packages();
+    QCOMPARE(imported.size(), 1);
+    const auto package = imported.first().toMap();
+    const auto styles = package.value(QStringLiteral("stylePlugins")).toList();
+    QCOMPARE(styles.size(), 3);
+
+    const auto zeta = styles.at(0).toMap();
+    QCOMPARE(zeta.value(QStringLiteral("id")).toString(), QStringLiteral("example.zeta"));
+    QVERIFY(zeta.value(QStringLiteral("hasQuickActions")).toBool());
+    QVERIFY(!zeta.value(QStringLiteral("hasDownloads")).toBool());
+    QVERIFY(!zeta.value(QStringLiteral("hasProfiles")).toBool());
+
+    const auto alpha = styles.at(1).toMap();
+    QCOMPARE(alpha.value(QStringLiteral("id")).toString(), QStringLiteral("example.alpha"));
+    QVERIFY(!alpha.value(QStringLiteral("hasQuickActions")).toBool());
+    QVERIFY(alpha.value(QStringLiteral("hasDownloads")).toBool());
+    QVERIFY(!alpha.value(QStringLiteral("hasProfiles")).toBool());
+
+    const auto beta = styles.at(2).toMap();
+    QCOMPARE(beta.value(QStringLiteral("id")).toString(), QStringLiteral("example.beta"));
+    QVERIFY(beta.value(QStringLiteral("hasProfiles")).toBool());
+    QVERIFY(!beta.value(QStringLiteral("hasQuickActions")).toBool());
+    QVERIFY(!beta.value(QStringLiteral("hasDownloads")).toBool());
+}
+
 void PluginTest::activatesAndroidPluginStyles()
 {
     const QTemporaryDir directory;
