@@ -24,6 +24,9 @@ private slots:
     void parsesSlopeNaNStop();
     void rejectsNaNForSpeedAndElevation();
     void rejectsFixedSlopeStopsOutsideRange();
+    void rejectsMalformedStopSets_data();
+    void rejectsMalformedStopSets();
+    void sortsInteriorStopsWithoutAddingEndpoints();
     void batchAppearanceValidation();
     void appearanceValidationPreservesDistinctRules();
 };
@@ -179,6 +182,39 @@ void TrackPaletteFilesTest::rejectsFixedSlopeStopsOutsideRange()
 
     QVERIFY(put(temp.path(), "route_slope_grade.txt", "-5,1,2,3\n5.0001,4,5,6\n"));
     QVERIFY(TrackPaletteFiles::load(temp.path(), "slope", "grade").stops.isEmpty());
+}
+
+void TrackPaletteFilesTest::rejectsMalformedStopSets_data()
+{
+    QTest::addColumn<QByteArray>("contents");
+    QTest::newRow("one-stop") << QByteArray("0.25,1,2,3\n");
+    QTest::newRow("non-adjacent-duplicate")
+        << QByteArray("0.25,1,2,3\n0.75,4,5,6\n0.25,7,8,9\n");
+    QTest::newRow("infinite-stop")
+        << QByteArray("0.25,1,2,3\ninf,4,5,6\n0.75,7,8,9\n");
+}
+
+void TrackPaletteFilesTest::rejectsMalformedStopSets()
+{
+    QFETCH(QByteArray, contents);
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    QVERIFY(put(temp.path(), "route_elevation_grade.txt", contents));
+
+    QVERIFY(TrackPaletteFiles::load(temp.path(), "elevation", "grade").stops.isEmpty());
+}
+
+void TrackPaletteFilesTest::sortsInteriorStopsWithoutAddingEndpoints()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    QVERIFY(put(temp.path(), "route_elevation_grade.txt",
+                "0.75,4,5,6\n0.25,1,2,3\n"));
+
+    const auto palette = TrackPaletteFiles::load(temp.path(), "elevation", "grade");
+    QCOMPARE(palette.stops,
+             (TrackPaletteFiles::Stops{{0.25, QColor(1, 2, 3)},
+                                       {0.75, QColor(4, 5, 6)}}));
 }
 
 QTEST_APPLESS_MAIN(TrackPaletteFilesTest)
