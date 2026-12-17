@@ -334,6 +334,15 @@ void MapCatalogReaderTest::selectsLiveSeries()
     QCOMPARE(index.entries.first().archiveName, QStringLiteral("Monaco_europe_24_02_00.obf.gz"));
     QCOMPARE(index.entries.last().archiveName, QStringLiteral("Monaco_europe_24_02_04.obf.gz"));
     QVERIFY(series(item("24_01_01", 100)).entries.isEmpty());
+
+    index = series(item("24_01_01", 101));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 1);
+    QCOMPARE(index.entries.first().timestamp, qint64(101));
+
+    index = series(item("24_01_01", 101) + "<update");
+    QVERIFY(!index.error.isEmpty());
+    QVERIFY(index.entries.isEmpty());
 }
 
 QTEST_APPLESS_MAIN(MapCatalogReaderTest)
