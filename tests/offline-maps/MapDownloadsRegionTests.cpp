@@ -424,6 +424,11 @@ void MapDownloadsTest::navigatesCatalogRegions()
     QCOMPARE(downloads.browsePath(), pathToFrance);
     QCOMPARE(regionsChanged.size(), 1);
     QCOMPARE(modelReset.size(), 1);
+    // Brittany exists, but it belongs under France rather than directly under Europe.
+    QVERIFY(!downloads.restoreBrowsePath({QStringLiteral("europe"), QStringLiteral("brittany")}));
+    QCOMPARE(downloads.browsePath(), pathToFrance);
+    QCOMPARE(regionsChanged.size(), 1);
+    QCOMPARE(modelReset.size(), 1);
 
     const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
     {
