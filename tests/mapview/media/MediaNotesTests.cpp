@@ -13,7 +13,6 @@
 
 #include <QAudioDevice>
 #include <QClipboard>
-#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QMediaDevices>
@@ -35,30 +34,6 @@ using namespace MapViewTestSupport;
 using namespace MediaTestSupport;
 
 namespace {
-bool writeFixture(const QString &path, const QByteArray &contents)
-{
-    QFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.flush();
-}
-
-bool writeWaveFixture(const QString &path, quint32 milliseconds)
-{
-    QFile wave(path);
-    if (!wave.open(QIODevice::WriteOnly))
-        return false;
-    const quint32 dataSize = 16 * milliseconds;
-    QDataStream out(&wave);
-    out.setByteOrder(QDataStream::LittleEndian);
-    out.writeRawData("RIFF", 4);
-    out << quint32(36 + dataSize);
-    out.writeRawData("WAVEfmt ", 8);
-    out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
-        << quint32(16000) << quint16(2) << quint16(16);
-    out.writeRawData("data", 4);
-    out << dataSize;
-    return out.status() == QDataStream::Ok && wave.flush() && wave.resize(44 + dataSize);
-}
-
 void longPress(QQuickWindow *window, QPointingDevice *touch, const QPoint &point)
 {
     QTest::touchEvent(window, touch).press(0, point, window);
@@ -98,31 +73,6 @@ void MediaNotesTest::managesMediaNotes()
     const auto library = directory.filePath(QStringLiteral("avnotes"));
     ApplicationProfiles profiles(settings);
     MediaNotes notes(library, settings, profiles);
-    QCOMPARE(notes.formatDuration(QVariant()), QString());
-    QCOMPARE(notes.formatDuration(QVariant(QString())), QString());
-    QCOMPARE(notes.formatDuration(QStringLiteral("not a duration")), QString());
-    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(0)), QStringLiteral("00:00"));
-    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(-1000)), QStringLiteral("00:00"));
-    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(3599999)), QStringLiteral("59:59"));
-    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(3600000)), QStringLiteral("1:00:00"));
-    QCOMPARE(notes.portraitGridColumns(), 0);
-    QCOMPARE(notes.landscapeGridColumns(), 0);
-    notes.setPortraitGridColumns(5);
-    notes.setLandscapeGridColumns(8);
-    notes.setPortraitGridColumns(1);
-    notes.setLandscapeGridColumns(9);
-    QCOMPARE(notes.portraitGridColumns(), 5);
-    QCOMPARE(notes.landscapeGridColumns(), 8);
-    settings.sync();
-    {
-        QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        ApplicationProfiles reopenedProfiles(reopenedSettings);
-        MediaNotes reopenedGrid(library, reopenedSettings, reopenedProfiles);
-        QCOMPARE(reopenedGrid.portraitGridColumns(), 5);
-        QCOMPARE(reopenedGrid.landscapeGridColumns(), 8);
-        reopenedGrid.setPortraitGridColumns(2);
-        QCOMPARE(reopenedGrid.landscapeGridColumns(), 8);
-    }
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     notes.setFavorites(&favorites);
     QSignalSpy updates(&notes, &MediaNotes::notesChanged);
@@ -434,53 +384,6 @@ void MediaNotesTest::managesMediaNotes()
     notes.endSelection(&selection);
     QVERIFY(!notes.removeNote(expired, &selection));
     QVERIFY(favorites.hasMediaLink(expiredHref));
-
-    const auto importWave = [&](const QString &name, quint32 milliseconds) {
-        const auto path = directory.filePath(name);
-        return writeWaveFixture(path, milliseconds) && notes.importFile(QUrl::fromLocalFile(path));
-    };
-    const auto shortName = QStringLiteral("Short.wav");
-    const auto longName = QStringLiteral("Long.wav");
-    const auto zeroName = QStringLiteral("Zero.wav");
-    const auto unknownName = QStringLiteral("A-unknown.wav");
-    QVERIFY(importWave(shortName, 200));
-    QVERIFY(importWave(longName, 600));
-    QVERIFY(importWave(zeroName, 0));
-    const auto unknownPath = directory.filePath(unknownName);
-    QVERIFY(writeFixture(unknownPath, "not audio"));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(unknownPath)));
-    notes.setSortMode(MediaNotes::ShortestFirst);
-    QTRY_COMPARE(notes.details(longName).value(QStringLiteral("duration")).toLongLong(), 600);
-    QTRY_COMPARE(notes.details(shortName).value(QStringLiteral("duration")).toLongLong(), 200);
-    QTRY_VERIFY(notes.details(zeroName).value(QStringLiteral("durationKnown")).toBool());
-    QCOMPARE(notes.details(zeroName).value(QStringLiteral("duration")).toLongLong(), 0);
-    const auto unknownDurationCached = [&notes, &unknownName] {
-        const auto unknown = std::find_if(notes.m_notes.cbegin(), notes.m_notes.cend(),
-                                          [&unknownName](const auto &note) { return note.id == unknownName; });
-        return unknown != notes.m_notes.cend() && unknown->duration.has_value() && !unknown->durationKnown;
-    };
-    QTRY_VERIFY(unknownDurationCached());
-    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), zeroName);
-    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
-    QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), longName);
-    QCOMPARE(notes.notes().at(3).toMap().value(QStringLiteral("id")).toString(), unknownName);
-    notes.setSortMode(MediaNotes::LongestFirst);
-    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), longName);
-    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
-    QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), zeroName);
-    QCOMPARE(notes.notes().at(3).toMap().value(QStringLiteral("id")).toString(), unknownName);
-
-    // A library rebuild preserves cached durations, distinguishing known zero from unknown.
-    const auto photoName = QStringLiteral("A-refresh.jpg");
-    QVERIFY(writeFixture(QDir(library).filePath(photoName), "photo"));
-    notes.refresh();
-    QVERIFY(!notes.details(photoName).isEmpty());
-    QVERIFY(unknownDurationCached());
-    QVERIFY(notes.details(zeroName).value(QStringLiteral("durationKnown")).toBool());
-    QCOMPARE(notes.details(zeroName).value(QStringLiteral("duration")).toLongLong(), 0);
-    QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), zeroName);
-    notes.setSortMode(MediaNotes::ShortestFirst);
-    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), zeroName);
 }
 
 void MediaNotesTest::migratesMediaLibrary()

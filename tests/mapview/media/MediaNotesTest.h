@@ -8,6 +8,9 @@ class MediaNotesTest : public QObject
 
 private slots:
     void managesMediaNotes();
+    void formatsMediaDurations();
+    void restoresMediaGridColumns();
+    void sortsMediaByCachedDuration();
     void migratesMediaLibrary();
     void selectsMediaStorageWithTouch();
     void recordsAudioNoteWithTouch();
