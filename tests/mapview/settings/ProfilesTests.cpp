@@ -620,7 +620,7 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
         return sceneItem(window->contentItem(), width == 390 ? QStringLiteral("profileDistanceUnitMobile") : QStringLiteral("profileDistanceUnit"));
     };
     QTRY_VERIFY(row() && row()->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
     const QPoint pos(window->width() / 2, window->height() * 3 / 4);
     ulong timestamp = 1000;
@@ -631,7 +631,9 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
         event.setTimestamp(timestamp += 16);
         QCoreApplication::sendEvent(window, &event);
     };
-    QPointer<QQuickItem> scroll = row()->parentItem();
+    const auto *distanceRow = row();
+    QVERIFY(distanceRow && distanceRow->isVisible());
+    QPointer<QQuickItem> scroll = distanceRow->parentItem();
     while (scroll && !scroll->property("contentY").isValid())
         scroll = scroll->parentItem();
     QVERIFY(scroll);
