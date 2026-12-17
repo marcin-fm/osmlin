@@ -51,6 +51,12 @@ void MapViewTest::rejectsBrokenPlaceBackup_data()
         {"tracks/Trips.osf/River.gpx", waypointGroupGpx}, {"tracks/Trips.osf/River.gpx", waypointGroupGpx},
         {"general_settings.json", "{}"}
     }) << PlaceBackup::tr("Could not read the backup's files.");
+    QTest::newRow("duplicate normalized track reference") << archiveBytes({
+        {"items.json", R"({"version":3,"items":[
+            {"type":"GPX","file":"tracks/River.gpx"},
+            {"type":"GPX","file":"/tracks/River.gpx"}]})"},
+        {"tracks/River.gpx", waypointGroupGpx}
+    }) << PlaceBackup::tr("The backup contains an invalid or repeated entry.");
     QTest::newRow("traversal") << archiveBytes({
         {"items.json", R"({"items":[{"type":"GPX","file":"/tracks/../../River.gpx"}]})"},
         {"tracks/../../River.gpx", waypointGroupGpx}
