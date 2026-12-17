@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "ProfileArchiveGuiTest.h"
 #include "mapview/TestSupport.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -123,7 +123,7 @@ void exerciseCancelProfileImportChoice(QObject *choice, QQuickWindow *window)
 }
 }
 
-void MapViewTest::importsAndroidProfiles()
+void ProfileArchiveGuiTest::importsAndroidProfiles()
 {
     const QTemporaryDir directory;
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
@@ -286,7 +286,7 @@ void MapViewTest::importsAndroidProfiles()
     QCOMPARE(reloaded.startup(), QStringLiteral("default"));
 }
 
-void MapViewTest::preservesUnknownImportedProfileIconOnColorEdit()
+void ProfileArchiveGuiTest::preservesUnknownImportedProfileIconOnColorEdit()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -326,7 +326,7 @@ void MapViewTest::preservesUnknownImportedProfileIconOnColorEdit()
              static_cast<qint32>(tint.rgba()));
 }
 
-void MapViewTest::preservesConflictingProfileCopiesAfterReopen()
+void ProfileArchiveGuiTest::preservesConflictingProfileCopiesAfterReopen()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -370,7 +370,7 @@ void MapViewTest::preservesConflictingProfileCopiesAfterReopen()
     }
 }
 
-void MapViewTest::restoresRetainedUnitsWithoutOverridingLocalChoices()
+void ProfileArchiveGuiTest::restoresRetainedUnitsWithoutOverridingLocalChoices()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -393,7 +393,7 @@ void MapViewTest::restoresRetainedUnitsWithoutOverridingLocalChoices()
              int(UnitFormatter::SignedDegrees));
 }
 
-void MapViewTest::rejectsInvalidProfileArchives()
+void ProfileArchiveGuiTest::rejectsInvalidProfileArchives()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -481,7 +481,7 @@ void MapViewTest::rejectsInvalidProfileArchives()
     QCOMPARE(reopened.distanceUnit(), UnitFormatter::MilesYards);
 }
 
-void MapViewTest::suggestsActiveProfileExportFilename()
+void ProfileArchiveGuiTest::suggestsActiveProfileExportFilename()
 {
     using namespace MapViewTestSupport;
     const QTemporaryDir directory;
@@ -517,7 +517,7 @@ void MapViewTest::suggestsActiveProfileExportFilename()
     QCOMPARE(exported->first().name, QStringLiteral("Weekday rides"));
 }
 
-void MapViewTest::opensProfileImportWithTouch()
+void ProfileArchiveGuiTest::opensProfileImportWithTouch()
 {
     using namespace MapViewTestSupport;
     const QTemporaryDir directory;
@@ -561,14 +561,14 @@ void MapViewTest::opensProfileImportWithTouch()
     saveScreenshot(window, QStringLiteral("phone-imported-profiles.png"));
 }
 
-void MapViewTest::resolvesMixedProfileImportChoice_data()
+void ProfileArchiveGuiTest::resolvesMixedProfileImportChoice_data()
 {
     QTest::addColumn<bool>("skip");
     QTest::newRow("cancel") << false;
     QTest::newRow("skip") << true;
 }
 
-void MapViewTest::resolvesMixedProfileImportChoice()
+void ProfileArchiveGuiTest::resolvesMixedProfileImportChoice()
 {
     using namespace MapViewTestSupport;
     QFETCH(bool, skip);
@@ -630,7 +630,7 @@ void MapViewTest::resolvesMixedProfileImportChoice()
     QCOMPARE(settings.contains(QStringLiteral("profiles/androidPreferences/winter_bike")), skip);
 }
 
-void MapViewTest::managesCustomApplicationProfiles()
+void ProfileArchiveGuiTest::managesCustomApplicationProfiles()
 {
     const QTemporaryDir directory;
     const auto path = directory.filePath(QStringLiteral("settings.ini"));
@@ -693,7 +693,7 @@ void MapViewTest::managesCustomApplicationProfiles()
     QVERIFY(!restored.removeProfile(id));
 }
 
-void MapViewTest::editsApplicationProfilesWithTouch()
+void ProfileArchiveGuiTest::editsApplicationProfilesWithTouch()
 {
     using namespace MapViewTestSupport;
     const QTemporaryDir directory;

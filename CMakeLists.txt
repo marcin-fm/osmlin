@@ -882,6 +882,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudTouch.cpp
         tests/mapview/backup/CloudSidecarTests.cpp
         tests/mapview/backup/CloudServer.h
+        tests/mapview/backup/ProfileArchiveGuiTest.h
         tests/mapview/places/FavoritesTests.cpp
         tests/mapview/places/FavoriteAppearanceTest.h
         tests/mapview/places/FavoriteAppearanceTests.cpp
@@ -1092,6 +1093,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(favorite-appearance-gui places)
+    add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(map-marker-gui places)
     add_map_gui_suite(raster-gui map)
     add_map_gui_suite(media-gui media)

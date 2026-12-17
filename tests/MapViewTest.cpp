@@ -6,6 +6,7 @@
 #include "mapview/location/LocationTest.h"
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
+#include "mapview/backup/ProfileArchiveGuiTest.h"
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/places/FavoriteAppearanceTest.h"
 #include "mapview/places/MapMarkerTest.h"
@@ -83,6 +84,9 @@ int main(int argc, char **argv)
         {"editing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OsmEditingTest>(); }},
         {"favorite-appearance-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<FavoriteAppearanceTest>();
+         }},
+        {"profile-archive-gui", []() -> std::unique_ptr<QObject> {
+             return std::make_unique<ProfileArchiveGuiTest>();
          }},
         {"map-marker-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapMarkerTest>(); }},
         {"weather-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<WeatherTest>(); }},

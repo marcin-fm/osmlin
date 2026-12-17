@@ -462,17 +462,6 @@ private slots:
     void mapModeQuickActionWithTouch();
     void overlayQuickActionsWithTouch();
     void quickMapActions();
-    void importsAndroidProfiles();
-    void preservesUnknownImportedProfileIconOnColorEdit();
-    void preservesConflictingProfileCopiesAfterReopen();
-    void restoresRetainedUnitsWithoutOverridingLocalChoices();
-    void rejectsInvalidProfileArchives();
-    void suggestsActiveProfileExportFilename();
-    void opensProfileImportWithTouch();
-    void resolvesMixedProfileImportChoice_data();
-    void resolvesMixedProfileImportChoice();
-    void managesCustomApplicationProfiles();
-    void editsApplicationProfilesWithTouch();
     void cyclesOrientationWithQuickAction();
     void changesCompactUnitsWithKeyboard_data();
     void changesCompactUnitsWithKeyboard();
