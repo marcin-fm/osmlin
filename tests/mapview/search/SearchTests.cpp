@@ -995,17 +995,16 @@ void MapViewTest::searchesFavoritesWithTouch()
     QVERIFY(item("placePanel")->property("saved").toBool());
     QCOMPARE(item("placePanel")->property("placeAddress").toString(), QStringLiteral("12 River Road"));
     QVERIFY(item("favoritePlace") && !item("favoritePlace")->isEnabled());
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(item("sharePlace"));
     revealControl(item("sharePlace"));
     QVERIFY(!window->grabWindow().isNull());
     QVERIFY(tap("sharePlace"));
     auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
     QTRY_VERIFY(shareDialog && shareDialog->property("opened").toBool());
-    QGuiApplication::clipboard()->clear();
-    QTRY_VERIFY(QGuiApplication::clipboard()->text().isEmpty());
+    const auto beforeCopy = QStringLiteral("before favorite address copy");
+    QGuiApplication::clipboard()->setText(beforeCopy);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), beforeCopy);
     QVERIFY(tap("copyPlaceAddress"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("12 River Road"));
     QTRY_VERIFY(!shareDialog->property("visible").toBool());
