@@ -47,13 +47,9 @@ void MapViewTest::radiusRulerTouchAndState()
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QVERIFY(tap(QStringLiteral("configureMapWidgets")));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     auto *page = item(QStringLiteral("widgetsPage"));
     QVERIFY(page);
     auto *scroll = page->property("flickable").value<QObject *>();
@@ -66,15 +62,11 @@ void MapViewTest::radiusRulerTouchAndState()
     QTRY_VERIFY(item(QStringLiteral("showWidget-radius_ruler"))
                 && item(QStringLiteral("showWidget-radius_ruler"))->property("checked").toBool());
     QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     auto *profilesPage = item(QStringLiteral("profilesPage"));
     QVERIFY(profilesPage);
     QVERIFY(QMetaObject::invokeMethod(profilesPage, "closeRequested"));
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(item(QStringLiteral("radiusRulerLayer")) && item(QStringLiteral("radiusRulerLayer"))->isVisible());
     auto *layer = item(QStringLiteral("radiusRulerLayer"));
     QVERIFY(layer->property("spacing").toDouble() > 0);
@@ -170,9 +162,7 @@ void MapViewTest::measuresDistanceByTap()
 
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(item("mapConfigurationList"));
         auto *list = item("mapConfigurationList");
         const auto initialY = list->property("contentY").toReal();
@@ -212,9 +202,7 @@ void MapViewTest::measuresDistanceByTap()
         QTRY_VERIFY(!dialog->property("visible").toBool());
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(layersReady(window));
 
         // A single tap without a location is a normal map tap.
         tap(first);

@@ -203,7 +203,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
 
         auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         const auto item = [window](const char *name) {
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
@@ -221,7 +221,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         map->setOverlayOpacity(999);
         QCOMPARE(map->overlayOpacity(), 255);
         QVERIFY(closeConfigureMap());
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(showsTrack(mapImage(window), color));
 
         map->setRasterLayersEnabled(false);
@@ -237,18 +237,18 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QTRY_VERIFY(showsTrack(mapImage(window), color));
 
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(item("rasterUnderlay") && item("rasterUnderlay")->isVisible());
         window->grabWindow();
         QVERIFY(CheckedTouch::tapControl(window, touch, item("rasterOverlay")));
         QTRY_VERIFY(!map->rasterOverlay());
         QVERIFY(closeConfigureMap());
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(mapHasDetailWithoutTrack());
 
         action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(item("rasterUnderlay") && item("rasterUnderlay")->isVisible());
         QVERIFY(CheckedTouch::tapControl(window, touch, item("rasterUnderlay")));
         QTRY_VERIFY(map->rasterUnderlay());
@@ -258,11 +258,11 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         map->setVectorOpacity(-1);
         QCOMPARE(map->vectorOpacity(), 0);
         QVERIFY(closeConfigureMap());
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(showsTrack(mapImage(window), color));
 
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(item("mapSource1") && item("mapSource1")->isVisible());
         window->grabWindow();
         QVERIFY(CheckedTouch::tapControl(window, touch, item("mapSource1")));
@@ -270,7 +270,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QVERIFY(item("rasterOverlay")->isEnabled());
         QVERIFY(item("rasterUnderlay")->isEnabled());
         QVERIFY(closeConfigureMap());
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(showsTrack(mapImage(window), color));
         QCOMPARE(map->openedMaps(), QList<QUrl>{fixture});
         QCOMPARE(map->zoom(), zoom);
@@ -573,7 +573,7 @@ void RasterTest::showsLocalRasterWithTouch()
         MapSession session(*map, settings);
         auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
         const auto item = [window](const char *name) {
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -610,7 +610,7 @@ void RasterTest::showsLocalRasterWithTouch()
         QTRY_COMPARE(map->localBaseTitle(), QStringLiteral("Offline tiles"));
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
         QCOMPARE(map->openedMaps().size(), 0);
         QCOMPARE(map->zoom(), 12);
@@ -863,7 +863,7 @@ void RasterTest::rendersOnlineRasterWithTouch()
         MapSession session(*map, settings, nullptr, &catalog);
         auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
         const auto tap = [&](const QString &name) {
             auto *item = sceneItem(window->contentItem(), name);
@@ -888,7 +888,7 @@ void RasterTest::rendersOnlineRasterWithTouch()
         QTRY_VERIFY(!visible(sourceRow));
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
         QVERIFY(std::any_of(requests.cbegin(), requests.cend(), [](const QByteArray &request) {
             const auto lower = request.toLower();
@@ -898,7 +898,7 @@ void RasterTest::rendersOnlineRasterWithTouch()
         saveScreenshot(window, QStringLiteral("phone-online-raster.png"));
         QVERIFY(!map->rasterUnderlay());
         QVERIFY(QMetaObject::invokeMethod(configure, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         auto *dialog = window->findChild<QObject *>(QStringLiteral("onlineSourcesDialog"));
         QVERIFY(dialog);
         QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::UnderlayRaster))));
