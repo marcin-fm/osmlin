@@ -2,6 +2,8 @@
 
 #include "MapViewTest.h"
 #include "PlaceBackupFixtures.h"
+#include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
@@ -1639,12 +1641,9 @@ void MapViewTest::importsExternalBackupWithTouch()
     QVERIFY(QFile::rename(original, path));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
     QVERIFY(dialog);
     const auto openBackup = [window](const QString &filePath) {
@@ -1666,15 +1665,12 @@ void MapViewTest::importsExternalBackupWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tapImport = [window, touch] {
         auto *button = sceneItem(window->contentItem(), QStringLiteral("importPlaceBackup"));
-        QVERIFY(button && button->isVisible() && button->isEnabled());
-        const auto point = sceneCenter(button);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return button && button->isEnabled() && CheckedTouch::tapControl(window, touch, button);
     };
     QVERIFY(openBackup(directory.filePath(QStringLiteral("missing.osf"))));
     QTRY_VERIFY(dialog->property("opened").toBool());
     window->grabWindow();
-    tapImport();
+    QVERIFY(tapImport());
     QTRY_VERIFY(!backup.error().isEmpty());
     QCOMPARE(favorites.rowCount(), 0);
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
@@ -1683,7 +1679,7 @@ void MapViewTest::importsExternalBackupWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-external-backup.png"));
-    tapImport();
+    QVERIFY(tapImport());
     QTRY_COMPARE(favorites.rowCount(), 1);
     QVERIFY(backup.error().isEmpty());
     QVERIFY(dialog->property("externalName").toString().isEmpty());
@@ -1706,12 +1702,9 @@ void MapViewTest::opensPlaceBackupWithTouch()
         QCOMPARE(favorites.rowCount(), 1);
     }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
     auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
     auto *action = window->findChild<QObject *>(QStringLiteral("placeBackupAction"));
     QVERIFY(dialog && action && action->property("visible").toBool());
@@ -1734,10 +1727,7 @@ void MapViewTest::opensPlaceBackupWithTouch()
         if (!item || !item->isVisible())
             return false;
         revealControl(item);
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-        return true;
+        return CheckedTouch::tapControl(window, touch, item);
     };
     auto *placesGroup = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroup"));
     auto *placesSelection = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroupSelection"));
@@ -1793,9 +1783,7 @@ void MapViewTest::opensPlaceBackupWithTouch()
     QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
     auto *button = sceneItem(window->contentItem(), name);
     QVERIFY(button && button->isVisible() && button->isEnabled());
-    const auto point = sceneCenter(button);
-    QTest::touchEvent(window, touch).press(0, point, window);
-    QTest::touchEvent(window, touch).release(0, point, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
     QTRY_VERIFY(picker->property("visible").toBool());
 
     if (import) {
