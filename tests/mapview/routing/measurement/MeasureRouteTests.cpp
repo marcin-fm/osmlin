@@ -294,41 +294,47 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!route.hasRoutedLegs());
     QVERIFY(route.redo());
     QVERIFY(route.hasRoutedLegs());
+}
+
+void MapViewTest::preservesMeasurementProfilesWhenReversing()
+{
+    const QPointF a(24, 57);
+    const QPointF b(25, 57);
+    const QPointF middle(24.5, 57);
 
     {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    const auto customCar = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
-    QVERIFY(!customCar.isEmpty());
-    MeasureRoute reversed;
-    reversed.setApplicationProfiles(&profiles);
-    QVERIFY(reversed.setRoutingProfile(customCar, MeasureRoute::NewPoints));
-    QVERIFY(reversed.append(a));
-    QVERIFY(reversed.append(middle));
-    QVERIFY(reversed.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::NewPoints));
-    QVERIFY(reversed.reverse());
-    QCOMPARE(reversed.routingProfile(), customCar);
-    QVERIFY(reversed.undo());
-    QCOMPARE(reversed.routingProfile(), QStringLiteral("bicycle"));
-    QVERIFY(reversed.redo());
-    QCOMPARE(reversed.routingProfile(), customCar);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        const auto customCar = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
+        QVERIFY(!customCar.isEmpty());
+        MeasureRoute reversed;
+        reversed.setApplicationProfiles(&profiles);
+        QVERIFY(reversed.setRoutingProfile(customCar, MeasureRoute::NewPoints));
+        QVERIFY(reversed.append(a));
+        QVERIFY(reversed.append(middle));
+        QVERIFY(reversed.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::NewPoints));
+        QVERIFY(reversed.reverse());
+        QCOMPARE(reversed.routingProfile(), customCar);
+        QVERIFY(reversed.undo());
+        QCOMPARE(reversed.routingProfile(), QStringLiteral("bicycle"));
+        QVERIFY(reversed.redo());
+        QCOMPARE(reversed.routingProfile(), customCar);
 
-    MeasureRoute reversedGap;
-    for (int i = 0; i < 6; ++i)
-        QVERIFY(reversedGap.append({24 + i * .01, 57}));
-    QVERIFY(reversedGap.editPoint(2, MeasureRoute::SplitAfter));
-    QVERIFY(reversedGap.removePoint(2));
-    QVERIFY(reversedGap.removePoint(1));
-    QVERIFY(reversedGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
-    QVERIFY(reversedGap.reverse());
-    QCOMPARE(reversedGap.routingProfile(), QString());
-    QVERIFY(reversedGap.append(b));
-    QCOMPARE(reversedGap.paths().size(), 3);
-    QVERIFY(!reversedGap.hasRoutedLegs());
+        MeasureRoute reversedGap;
+        for (int i = 0; i < 6; ++i)
+            QVERIFY(reversedGap.append({24 + i * .01, 57}));
+        QVERIFY(reversedGap.editPoint(2, MeasureRoute::SplitAfter));
+        QVERIFY(reversedGap.removePoint(2));
+        QVERIFY(reversedGap.removePoint(1));
+        QVERIFY(reversedGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+        QVERIFY(reversedGap.reverse());
+        QCOMPARE(reversedGap.routingProfile(), QString());
+        QVERIFY(reversedGap.append(b));
+        QCOMPARE(reversedGap.paths().size(), 3);
+        QVERIFY(!reversedGap.hasRoutedLegs());
     }
-
     // Appending after reversal uses the original first point's profile.
     for (const auto &firstProfile : {QString(), QStringLiteral("car")}) {
         const auto otherProfile = firstProfile.isEmpty() ? QStringLiteral("car") : QString();
@@ -374,109 +380,10 @@ void MapViewTest::editsMeasuredRoute()
     QCOMPARE(reversedUnknown.routingProfile(), QStringLiteral("missing_custom_profile"));
     QVERIFY(reversedUnknown.redo());
     QCOMPARE(reversedUnknown.routingProfile(), QString());
+}
 
-    // ADD_BEFORE copies the following point's outgoing profile, not the
-    // incoming leg's profile. Clearing the original incoming leg must not
-    // remove the new outgoing leg.
-    MeasureRoute before;
-    QVERIFY(before.append(a));
-    QVERIFY(before.append(middle));
-    QVERIFY(before.append(b));
-    before.setSelectedIndex(1);
-    QVERIFY(before.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
-    const auto beforeFailure = before.points();
-    QVERIFY(!before.addBefore(1, {200, 57}));
-    QCOMPARE(before.points(), beforeFailure);
-    QVERIFY(before.addBefore(1, {24.25, 57}));
-    before.setSelectedIndex(2);
-    QVERIFY(before.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
-    QVERIFY(before.hasRoutedLegs());
-    before.setSelectedIndex(1);
-    QVERIFY(before.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
-    QVERIFY(!before.hasRoutedLegs());
-    QVERIFY(before.undo());
-    QVERIFY(before.hasRoutedLegs());
-    QVERIFY(before.undo());
-    QVERIFY(before.hasRoutedLegs());
-    QVERIFY(before.undo());
-    QCOMPARE(before.points().size(), 3);
-    QVERIFY(before.redo());
-    QCOMPARE(before.points().size(), 4);
-    QVERIFY(before.hasRoutedLegs());
-
-    MeasureRoute straightFollowing;
-    QVERIFY(straightFollowing.append(a));
-    QVERIFY(straightFollowing.append(middle));
-    QVERIFY(straightFollowing.append(b));
-    straightFollowing.setSelectedIndex(1);
-    QVERIFY(straightFollowing.setRoutingProfile(QStringLiteral("car"), MeasureRoute::IncomingLeg));
-    QVERIFY(straightFollowing.addBefore(1, {24.25, 57}));
-    straightFollowing.setSelectedIndex(1);
-    QVERIFY(straightFollowing.setRoutingProfile({}, MeasureRoute::IncomingLeg));
-    QVERIFY(!straightFollowing.hasRoutedLegs());
-    QVERIFY(straightFollowing.undo());
-    QVERIFY(straightFollowing.hasRoutedLegs());
-
-    // At either endpoint an existing straight following point still wins over
-    // the active new-points mode; Android only falls back when no point exists.
-    for (const int selected : {0, 2}) {
-        MeasureRoute endpoint;
-        QVERIFY(endpoint.append(a));
-        QVERIFY(endpoint.append(middle));
-        QVERIFY(endpoint.append(b));
-        QVERIFY(endpoint.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
-        QVERIFY(endpoint.addBefore(selected, {24.25, 57}));
-        QVERIFY(!endpoint.hasRoutedLegs());
-        QVERIFY(endpoint.undo());
-        QCOMPARE(endpoint.points().size(), 3);
-        QVERIFY(endpoint.redo());
-        QVERIFY(!endpoint.hasRoutedLegs());
-    }
-
-    MeasureRoute firstRouted;
-    QVERIFY(firstRouted.append(a));
-    QVERIFY(firstRouted.append(middle));
-    firstRouted.setSelectedIndex(0);
-    QVERIFY(firstRouted.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
-    QVERIFY(firstRouted.addBefore(0, {24.25, 57}));
-    firstRouted.setSelectedIndex(1);
-    QVERIFY(firstRouted.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
-    QVERIFY(firstRouted.hasRoutedLegs());
-    firstRouted.setSelectedIndex(0);
-    QVERIFY(firstRouted.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
-    QVERIFY(!firstRouted.hasRoutedLegs());
-
-    // Explicit route import retains the final control point's profile. A new
-    // point before it must use that profile even when the incoming leg is flat.
-    QTemporaryDir importedDirectory;
-    QVERIFY(importedDirectory.isValid());
-    const auto importedPath = importedDirectory.filePath(QStringLiteral("final-profile.gpx"));
-    QFile importedFile(importedPath);
-    QVERIFY(importedFile.open(QIODevice::WriteOnly));
-    const QByteArray importedGpx = R"(<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
-<rte><rtept lat="57" lon="24"/><rtept lat="57" lon="24.5"><extensions><osmand:profile>car</osmand:profile></extensions></rtept></rte>
-</gpx>)";
-    QCOMPARE(importedFile.write(importedGpx), qint64(importedGpx.size()));
-    importedFile.close();
-    const auto importedDocument = OsmAnd::GpxDocument::loadFrom(importedPath);
-    QVERIFY(importedDocument);
-    MeasureRoute importedFinal;
-    QVERIFY(importedFinal.load(*importedDocument, -1, 0));
-    QCOMPARE(importedFinal.points().size(), 2);
-    QVERIFY(!importedFinal.hasRoutedLegs());
-    QVERIFY(importedFinal.addBefore(1, {24.25, 57}));
-    QVERIFY(importedFinal.hasRoutedLegs());
-    importedFinal.setSelectedIndex(1);
-    QVERIFY(importedFinal.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
-    QVERIFY(!importedFinal.hasRoutedLegs());
-    QVERIFY(importedFinal.undo());
-    QVERIFY(importedFinal.hasRoutedLegs());
-    QVERIFY(importedFinal.undo());
-    QCOMPARE(importedFinal.points().size(), 2);
-    QVERIFY(importedFinal.redo());
-    QVERIFY(importedFinal.hasRoutedLegs());
-
+void MapViewTest::persistsMeasuredRouteProfileAfterReopen()
+{
     // Exercise actual routed geometry and the native GPX writer/parser; merely
     // inspecting an in-memory document does not establish profile persistence.
     MeasureRoute persisted;
@@ -509,40 +416,6 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!restored.hasRoutedLegs());
     QVERIFY(restored.undo());
     QVERIFY(restored.hasRoutedLegs());
-    // Add after inherits the final point's profile; ordinary append uses the
-    // editing mode, which can differ from the final point's profile.
-    MeasureRoute afterLast;
-    QVERIFY(afterLast.append(a));
-    QVERIFY(afterLast.append(middle));
-    QVERIFY(afterLast.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
-    QVERIFY(afterLast.addAfter(1, b));
-    QVERIFY(!afterLast.hasRoutedLegs());
-    QCOMPARE(afterLast.routingProfile(), QStringLiteral("car"));
-    QVERIFY(afterLast.undo());
-    QCOMPARE(afterLast.points().size(), 2);
-    QVERIFY(afterLast.redo());
-    QVERIFY(!afterLast.hasRoutedLegs());
-    QVERIFY(afterLast.undo());
-    QVERIFY(afterLast.append(b));
-    QVERIFY(afterLast.hasRoutedLegs());
-
-    // A terminal gap starts a separate segment in the editing mode.
-    MeasureRoute terminalGap;
-    QVERIFY(terminalGap.append(a));
-    QVERIFY(terminalGap.append(middle));
-    QVERIFY(terminalGap.editPoint(1, MeasureRoute::NewSegment));
-    QVERIFY(terminalGap.append(b));
-    QVERIFY(terminalGap.removePoint(2));
-    QVERIFY(terminalGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
-    QVERIFY(terminalGap.addAfter(1, b));
-    QCOMPARE(terminalGap.paths().size(), 2);
-    QVERIFY(!terminalGap.hasRoutedLegs());
-    QVERIFY(terminalGap.undo());
-    QVERIFY(terminalGap.redo());
-    QVERIFY(terminalGap.setRoutingProfile({}, MeasureRoute::NewPoints));
-    QVERIFY(terminalGap.addAfter(2, {26, 57}));
-    QCOMPARE(terminalGap.paths().size(), 2);
-    QVERIFY(terminalGap.hasRoutedLegs());
 }
 
 void MapViewTest::recalculatesMixedMeasurementSegments()

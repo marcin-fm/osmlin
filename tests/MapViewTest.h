@@ -403,6 +403,12 @@ private slots:
     void showsDepthContoursWithTouch();
     void showsRouteLayersWithTouch();
     void editsMeasuredRoute();
+    void preservesMeasurementProfilesWhenReversing();
+    void inheritsMeasurementProfilesOnAddBefore();
+    void inheritsMeasurementProfilesFromImportedRoute();
+    void inheritsMeasurementProfileOnAddAfter();
+    void persistsMeasuredRouteProfileAfterReopen();
+    void keepsTerminalMeasurementGapAfterInsertion();
     void invalidatesApproximationOnMapReplacement();
     void importsRouteOnlyProfiles();
     void normalizesPlainTrackExtensionsOnSave();
