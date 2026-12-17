@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "backup/PlaceBackup.h"
@@ -338,12 +339,11 @@ void MapViewTest::opensNearestCityGroupWithTouch()
     QVERIFY(tracks.smartFolders()->setOrganization("Outdoors", "NEAREST_CITY", 0));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+        MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const QList maps{QUrl::fromLocalFile(path)};
@@ -376,12 +376,11 @@ void MapViewTest::positionsCompactSmartFolderSortSheet()
     QVERIFY(tracks.smartFolders()->save({}, "Outdoors", {}));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+        MainWindowReady::Exposed);
+    QVERIFY(window);
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(tracksAction && QMetaObject::invokeMethod(tracksAction, "trigger"));
     QVERIFY(layersReady(window));
@@ -428,12 +427,11 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QVERIFY(folders->save({}, "Outdoors", {}));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 1200}, {QStringLiteral("height"), 900},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 1200}, {QStringLiteral("height"), 900},
+                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+        MainWindowReady::Exposed);
+    QVERIFY(window);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
     QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
