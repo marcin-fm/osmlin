@@ -147,6 +147,20 @@ public:
     const quint16 port;
     mutable int connections = 0;
 };
+
+QVariantMap markWeatherRegionsStale(QSettings &settings, const QStringList &regions)
+{
+    auto installed = settings.value(QStringLiteral("weatherRegions/installed")).toMap();
+    for (const auto &region : regions) {
+        auto entry = installed.value(region).toMap();
+        entry.insert(QStringLiteral("lastRefresh"),
+                     QDateTime::currentDateTimeUtc().addDays(-2).toMSecsSinceEpoch());
+        installed.insert(region, entry);
+    }
+    settings.setValue(QStringLiteral("weatherRegions/installed"), installed);
+    return installed;
+}
+
 }
 
 void WeatherTest::importedWeatherContourNetworkBoundary()
@@ -323,11 +337,7 @@ void WeatherTest::refreshesRegionalWeatherForecast()
     }
 
     fixture.client->urls.clear();
-    auto installed = settings.value(QStringLiteral("weatherRegions/installed")).toMap();
-    auto entry = installed.value(region).toMap();
-    entry.insert(QStringLiteral("lastRefresh"), QDateTime::currentDateTimeUtc().addDays(-2).toMSecsSinceEpoch());
-    installed.insert(region, entry);
-    settings.setValue(QStringLiteral("weatherRegions/installed"), installed);
+    markWeatherRegionsStale(settings, {region});
     {
         WeatherForecast restored(settings, fixture.cachePath, fixture.client);
         // The restored forecast briefly becomes idle before the queued refresh starts.
@@ -649,11 +659,7 @@ void WeatherTest::refreshesInactiveWeatherRegion()
         estoniaPath = settings.value(fileKey).toString();
     }
 
-    auto installed = settings.value(installedKey).toMap();
-    auto entry = installed.value(latvia).toMap();
-    entry.insert(QStringLiteral("lastRefresh"), QDateTime::currentDateTimeUtc().addDays(-2).toMSecsSinceEpoch());
-    installed.insert(latvia, entry);
-    settings.setValue(installedKey, installed);
+    markWeatherRegionsStale(settings, {latvia});
     fixture.client->urls.clear();
 
     WeatherForecast restored(settings, fixture.cachePath, fixture.client);
@@ -698,13 +704,7 @@ void WeatherTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
         }
     }
 
-    auto installed = settings.value(key).toMap();
-    for (const auto &region : regions) {
-        auto entry = installed.value(region).toMap();
-        entry.insert(QStringLiteral("lastRefresh"), QDateTime::currentDateTimeUtc().addDays(-2).toMSecsSinceEpoch());
-        installed.insert(region, entry);
-    }
-    settings.setValue(key, installed);
+    const auto installed = markWeatherRegionsStale(settings, regions);
     // A selected file that disappeared must not prevent the independent
     // scheduled region queue from running at startup.
     settings.setValue(QStringLiteral("weather/currentRegion"), QStringLiteral("missing"));
@@ -745,7 +745,6 @@ void WeatherTest::weatherWifiOnlyDefersUpdates()
     const auto client = std::make_shared<FixtureForecastClient>(forecastTileArchive());
     bool wifi = true;
     const auto cache = directory.filePath(QStringLiteral("forecast"));
-    const auto key = QStringLiteral("weatherRegions/installed");
     const auto region = QStringLiteral("latvia");
     const QVariantList bounds{QRectF(24, 56.8, .4, .3)};
     QString path;
@@ -757,11 +756,7 @@ void WeatherTest::weatherWifiOnlyDefersUpdates()
         forecast.setWifiOnly(true);
         forecast.setUpdateInterval(WeatherForecast::Daily);
     }
-    auto installed = settings.value(key).toMap();
-    auto entry = installed.value(region).toMap();
-    entry.insert(QStringLiteral("lastRefresh"), QDateTime::currentDateTimeUtc().addDays(-2).toMSecsSinceEpoch());
-    installed.insert(region, entry);
-    settings.setValue(key, installed);
+    markWeatherRegionsStale(settings, {region});
     wifi = false;
     client->urls.clear();
     {
