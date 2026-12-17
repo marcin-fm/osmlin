@@ -19,6 +19,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -562,6 +563,23 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
         return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto selectionActionsReady = [&] {
+        auto *flow = item("mediaSelectionActions");
+        auto *select = item("selectMediaNotes");
+        auto *selectAll = item("selectAllMediaNotes");
+        if (!flow || !select || !selectAll)
+            return false;
+        const QRectF bounds(0, 0, flow->width(), flow->height());
+        const auto buttonRect = [flow](QQuickItem *button) {
+            if (button->parentItem() != flow || !button->isVisible() || !button->isEnabled())
+                return QRectF();
+            return button->mapRectToItem(flow, QRectF(0, 0, button->width(), button->height()));
+        };
+        const auto first = buttonRect(select);
+        const auto second = buttonRect(selectAll);
+        return first.isValid() && second.isValid() && bounds.contains(first)
+            && bounds.contains(second) && !first.intersects(second);
+    };
     QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Trip"), QPointF(1, 2)));
     QVERIFY(notes.attachToFavorite(QStringLiteral("A.jpg"), 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
@@ -582,8 +600,7 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     QTRY_COMPARE(item("mediaNoteAttachment-0")->property("text").toString(), QStringLiteral("Bridge"));
     QTRY_VERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
     QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
-    QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
-    QTest::qWait(100); // Let selection controls complete their layout before touching them.
+    QTRY_VERIFY(selectionActionsReady());
     QSignalSpy selectAllClicked(item("selectAllMediaNotes"), SIGNAL(clicked()));
     QVERIFY(tapMediaItem(window, touch, "selectAllMediaNotes"));
     QTRY_COMPARE(selectAllClicked.size(), 1);
@@ -627,8 +644,7 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     QVERIFY(QFile::rename(favoritesPath, savedFavorites));
     QVERIFY(QDir().mkdir(favoritesPath));
     QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
-    QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
-    QTest::qWait(100); // Allow the newly visible selection actions to finish layout.
+    QTRY_VERIFY(selectionActionsReady());
     auto *page = item("mediaNotesPage");
     QVERIFY(page);
     QCOMPARE(page->property("selectedIds").toList().size(), 0);
