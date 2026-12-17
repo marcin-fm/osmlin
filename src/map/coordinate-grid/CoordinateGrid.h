@@ -38,6 +38,8 @@ bool normalize(CoordinateGrid &grid);
 bool configure(const QString &format, OsmAnd::GridConfiguration &grid);
 }
 
+OsmAnd::GridConfiguration configureGrid(const CoordinateGrid &grid, const QColor &color);
+
 class CoordinateGridRenderer
 {
 public:

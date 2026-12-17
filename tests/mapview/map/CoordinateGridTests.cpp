@@ -17,6 +17,47 @@
 
 #include <algorithm>
 
+void MapViewTest::configuresCoordinateGridRendererState()
+{
+    MapViewPrivate::CoordinateGrid grid;
+    const QColor color(80, 90, 100);
+    const auto disabled = MapViewPrivate::configureGrid(grid, color);
+    QVERIFY(!disabled.primaryGrid);
+    QVERIFY(!disabled.secondaryGrid);
+
+    grid.enabled = true;
+    grid.format = QStringLiteral("builtin:utm");
+    grid.minZoom = 0;
+    grid.maxZoom = 1;
+    const auto minimumConfiguration = MapViewPrivate::configureGrid(grid, color);
+    const auto minimum = minimumConfiguration.gridParameters[1].minZoom;
+    QVERIFY(minimum > grid.maxZoom);
+    QCOMPARE(minimumConfiguration.primaryGrid, true);
+    QCOMPARE(minimumConfiguration.secondaryGrid, true);
+    QCOMPARE(minimumConfiguration.primaryMinZoomLevel, minimum);
+    QCOMPARE(minimumConfiguration.secondaryMinZoomLevel, minimum);
+    QCOMPARE(minimumConfiguration.primaryMaxZoomLevel, minimum);
+    QCOMPARE(minimumConfiguration.secondaryMaxZoomLevel, minimum);
+    QCOMPARE(minimumConfiguration.primaryColor, OsmAnd::FColorARGB(color.rgba()));
+    QCOMPARE(minimumConfiguration.secondaryColor, OsmAnd::FColorARGB(color.rgba()));
+
+    grid.minZoom = minimum + 2;
+    grid.maxZoom = minimum + 5;
+    const auto dayColor = QColor(110, 120, 130);
+    const auto day = MapViewPrivate::configureGrid(grid, dayColor);
+    QCOMPARE(day.primaryMinZoomLevel, minimum + 2);
+    QCOMPARE(day.secondaryMinZoomLevel, minimum + 2);
+    QCOMPARE(day.primaryMaxZoomLevel, minimum + 5);
+    QCOMPARE(day.secondaryMaxZoomLevel, minimum + 5);
+    QCOMPARE(day.primaryColor, OsmAnd::FColorARGB(dayColor.rgba()));
+    QCOMPARE(day.secondaryColor, OsmAnd::FColorARGB(dayColor.rgba()));
+
+    grid.format = QStringLiteral("epsg:0");
+    const auto invalid = MapViewPrivate::configureGrid(grid, dayColor);
+    QVERIFY(!invalid.primaryGrid);
+    QVERIFY(!invalid.secondaryGrid);
+}
+
 void MapViewTest::projectedGridSearchRefillsExcludedResults()
 {
     for (const auto &query : {QStringLiteral("326"), QStringLiteral("WGS 84 / UTM zone")}) {

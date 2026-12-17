@@ -97,6 +97,25 @@ bool configure(const QString &format, OsmAnd::GridConfiguration &grid)
 
 }
 
+OsmAnd::GridConfiguration configureGrid(const CoordinateGrid &grid, const QColor &color)
+{
+    OsmAnd::GridConfiguration configuration;
+    configuration.primaryGrid = configuration.secondaryGrid = false;
+    if (!grid.enabled)
+        return configuration;
+    if (!CoordinateGridFormats::configure(grid.format, configuration))
+        return configuration;
+
+    const auto supportedMinimum = configuration.gridParameters[1].minZoom;
+    configuration.primaryMinZoomLevel = configuration.secondaryMinZoomLevel =
+        std::max(supportedMinimum, OsmAnd::ZoomLevel(grid.minZoom));
+    configuration.primaryMaxZoomLevel = configuration.secondaryMaxZoomLevel =
+        std::max(supportedMinimum, OsmAnd::ZoomLevel(grid.maxZoom));
+    configuration.primaryColor = configuration.secondaryColor = OsmAnd::FColorARGB(color.rgba());
+    configuration.primaryGrid = configuration.secondaryGrid = true;
+    return configuration;
+}
+
 void CoordinateGridRenderer::clear(OsmAnd::IMapRenderer &renderer)
 {
     if (!m_gridMarks)
@@ -109,25 +128,17 @@ void CoordinateGridRenderer::update(OsmAnd::IMapRenderer &renderer,
                                     const CoordinateGrid &grid, bool night, float scale)
 {
     clear(renderer);
-    OsmAnd::GridConfiguration configuration;
-    if (!grid.enabled || !CoordinateGridFormats::configure(grid.format, configuration)) {
-        renderer.setGridConfiguration(configuration);
-        return;
-    }
-
-    const auto supportedMinimum = configuration.gridParameters[1].minZoom;
-    configuration.primaryMinZoomLevel = configuration.secondaryMinZoomLevel =
-        std::max(supportedMinimum, OsmAnd::ZoomLevel(grid.minZoom));
-    configuration.primaryMaxZoomLevel = configuration.secondaryMaxZoomLevel =
-        std::max(supportedMinimum, OsmAnd::ZoomLevel(grid.maxZoom));
-    const auto color = (night ? grid.nightColor : grid.dayColor).rgba();
-    configuration.primaryColor = configuration.secondaryColor = OsmAnd::FColorARGB(color);
-    configuration.primaryGrid = configuration.secondaryGrid = true;
+    const auto color = night ? grid.nightColor : grid.dayColor;
+    const auto configuration = configureGrid(grid, color);
     renderer.setGridConfiguration(configuration);
+    if (!configuration.primaryGrid || !configuration.secondaryGrid)
+        return;
 
-    const int brightness = qGray(color);
+    const auto colorValue = color.rgba();
+
+    const int brightness = qGray(colorValue);
     OsmAnd::TextRasterizer::Style style;
-    style.setColor(OsmAnd::ColorARGB(color))
+    style.setColor(OsmAnd::ColorARGB(colorValue))
         .setHaloColor(OsmAnd::ColorARGB(brightness < 128 ? 0xffffffffu : 0xff000000u))
         .setHaloRadius(qRound(3 * scale)).setSize(16 * scale).setBold(true);
     m_gridMarks = std::make_shared<OsmAnd::GridMarksProvider>();
