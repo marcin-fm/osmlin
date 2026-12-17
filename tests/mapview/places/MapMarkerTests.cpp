@@ -166,20 +166,17 @@ void MapMarkerTest::savesMarkerTrackWithTouch()
                                   MainWindowReady::Exposed);
     QVERIFY(window);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("saveMarkersAsTrackAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("saveMarkersAsTrackDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     auto *name = sceneItem(window->contentItem(), QStringLiteral("markerTrackName"));
-    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveMarkerTrack"));
-    QVERIFY(name && save);
-    const auto point = sceneCenter(save);
+    QVERIFY(name);
     auto *touch = QTest::createTouchDevice();
     QVERIFY(name->setProperty("text", QStringLiteral("../Escape")));
-    QTest::touchEvent(window, touch).press(0, point, window);
-    QTest::touchEvent(window, touch).release(0, point, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("saveMarkerTrack"))));
     auto *error = sceneItem(window->contentItem(), QStringLiteral("markerTrackExportError"));
     QTRY_VERIFY(error && error->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(error);
@@ -189,13 +186,11 @@ void MapMarkerTest::savesMarkerTrackWithTouch()
     QCOMPARE(tracks.rowCount(), 0);
     QVERIFY(name->setProperty("text", QStringLiteral("Day hike")));
     saveScreenshot(window, QStringLiteral("phone-save-markers-as-track.png"));
-    const auto correctedPoint = sceneCenter(save);
-    QTest::touchEvent(window, touch).press(0, correctedPoint, window);
-    QTest::touchEvent(window, touch).release(0, correctedPoint, window);
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("saveMarkerTrack"))));
     QTRY_COMPARE(tracks.rowCount(), 1);
     QCOMPARE(tracks.name(0), QStringLiteral("Day hike"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-saved-marker-track.png"));
 }
 void MapMarkerTest::plansMarkerRouteWithTouch()
