@@ -210,7 +210,8 @@ void MapViewTest::onlineRoutingProvider()
 namespace {
 void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArray &body,
                      const QByteArray &expected, bool success, bool credential = true,
-                     const QString &expectedTurn = QStringLiteral("TL"))
+                     const QString &expectedTurn = QStringLiteral("TL"),
+                     const QString &expectedError = {})
 {
     RouteProvider::Options options;
     options.onlineRouting = true;
@@ -283,7 +284,10 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
                  (QJsonArray{QJsonArray{1, 2}, QJsonArray{2, 3}, QJsonArray{3, 4}}));
     }
     if (!success) {
-        QVERIFY(!route.error.isEmpty());
+        if (provider == QLatin1String("gpx"))
+            QVERIFY(!route.error.isEmpty());
+        else
+            QCOMPARE(route.error, expectedError);
         return;
     }
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
@@ -291,7 +295,8 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
     if (provider == QLatin1String("gpx"))
         QCOMPARE(route.duration, 120.0);
     if (provider != QLatin1String("gpx")) {
-        QCOMPARE(route.stopIndices.size(), 1);
+        QCOMPARE(route.points, (QList<QPointF>{{1, 2}, {2, 3}, {3, 4}}));
+        QCOMPARE(route.stopIndices, (QList<qsizetype>{1}));
         QCOMPARE(route.steps.size(), 1);
         QCOMPARE(route.steps.first().turn, expectedTurn);
         QCOMPARE(route.duration, 120.0);
@@ -352,6 +357,55 @@ void MapViewTest::rejectsOnlineRoutingRedirectResponse()
     const auto route = future.result();
     QCOMPARE(route.error, QCoreApplication::translate("RouteProvider", "Online routing failed (HTTP %1).").arg(302));
     QVERIFY(route.points.isEmpty());
+}
+
+void MapViewTest::onlineRoutingResponses_data()
+{
+    QTest::addColumn<QString>("provider");
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<QString>("turn");
+    QTest::addColumn<QString>("error");
+    QTest::addColumn<bool>("credential");
+
+    const auto graphhopper = QStringLiteral("graphhopper");
+    const auto ors = QStringLiteral("ors");
+    const auto orsBody = [](const QByteArray &step) {
+        return QByteArray(R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[)")
+            + step + R"(]}]}}]})";
+    };
+    QTest::newRow("graphhopper-left") << graphhopper
+        << QByteArray(R"({"paths":[{"distance":1000,"time":120000,"points":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"instructions":[{"sign":-2,"text":"Turn left","street_name":"Main","distance":100,"interval":[1,2]}]}]})")
+        << QStringLiteral("TL") << QString() << true;
+    QTest::newRow("ors-left") << ors
+        << orsBody(R"({"type":0,"instruction":"Turn left","name":"Main","distance":100,"way_points":[1,2]})")
+        << QStringLiteral("TL") << QString() << true;
+    QTest::newRow("ors-roundabout-exit") << ors
+        << orsBody(R"({"type":7,"exit_number":3,"instruction":"Take third exit","distance":100,"way_points":[1,2]})")
+        << QStringLiteral("RNDB3") << QString() << true;
+    QTest::newRow("ors-roundabout") << ors
+        << orsBody(R"({"type":7,"instruction":"Roundabout","distance":100,"way_points":[1,2]})")
+        << QStringLiteral("RNDB") << QString() << true;
+    QTest::newRow("graphhopper-bad-key") << graphhopper << QByteArray(R"({"message":"bad key"})")
+        << QString() << QStringLiteral("bad key") << true;
+    QTest::newRow("ors-invalid-json") << ors << QByteArray("not json") << QString()
+        << QCoreApplication::translate("RouteProvider", "Invalid online routing response.") << true;
+    QTest::newRow("ors-key-required") << ors << QByteArray(R"({"error":{"message":"API key required"}})")
+        << QString() << QStringLiteral("API key required") << false;
+}
+
+void MapViewTest::onlineRoutingResponses()
+{
+    QFETCH(QString, provider);
+    QFETCH(QByteArray, body);
+    QFETCH(QString, turn);
+    QFETCH(QString, error);
+    QFETCH(bool, credential);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray expected = provider == QLatin1String("ors")
+        ? "POST /route/foot-hiking/geojson" : "profile=bike";
+    runOnlineEngine(server, provider, body, expected, error.isEmpty(), credential, turn, error);
 }
 
 void MapViewTest::onlineRoutingEngines()
@@ -459,25 +513,9 @@ void MapViewTest::onlineRoutingEngines()
 
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    runOnlineEngine(server, QStringLiteral("graphhopper"),
-        R"({"paths":[{"distance":1000,"time":120000,"points":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"instructions":[{"sign":-2,"text":"Turn left","street_name":"Main","distance":100,"interval":[1,2]}]}]})",
-        "profile=bike", true);
-    runOnlineEngine(server, QStringLiteral("ors"),
-        R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":0,"instruction":"Turn left","name":"Main","distance":100,"way_points":[1,2]}]}]}}]})",
-        "POST /route/foot-hiking/geojson", true);
-    runOnlineEngine(server, QStringLiteral("ors"),
-        R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":7,"exit_number":3,"instruction":"Take third exit","distance":100,"way_points":[1,2]}]}]}}]})",
-        "POST /route/foot-hiking/geojson", true, true, QStringLiteral("RNDB3"));
-    runOnlineEngine(server, QStringLiteral("ors"),
-        R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":7,"instruction":"Roundabout","distance":100,"way_points":[1,2]}]}]}}]})",
-        "POST /route/foot-hiking/geojson", true, true, QStringLiteral("RNDB"));
     runOnlineEngine(server, QStringLiteral("gpx"),
         R"(<?xml version="1.0"?><gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="2" lon="1"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="3" lon="2"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="4" lon="3"><time>2026-01-01T00:02:00Z</time></trkpt></trkseg></trk></gpx>)",
         "point=2.000000,1.000000", true);
-    runOnlineEngine(server, QStringLiteral("graphhopper"), R"({"message":"bad key"})", "profile=bike", false);
-    runOnlineEngine(server, QStringLiteral("ors"), "not json", "POST /route/foot-hiking/geojson", false);
-    runOnlineEngine(server, QStringLiteral("ors"), R"({"error":{"message":"API key required"}})",
-        "POST /route/foot-hiking/geojson", false, false);
     runOnlineEngine(server, QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
 
     // The GPX provider can match a downloaded trace against the installed roads.
