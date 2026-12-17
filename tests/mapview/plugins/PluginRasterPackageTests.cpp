@@ -36,6 +36,27 @@
 using namespace MapViewTestSupport;
 using namespace PluginPackageTestSupport;
 
+namespace {
+
+bool tapRasterSources(QQuickWindow *window, QPointingDevice *touch)
+{
+    const auto tap = [window, touch](const QString &name) {
+        const auto control = [&] { return sceneItem(window->contentItem(), name); };
+        QPointF center;
+        return QTest::qWaitFor([&] { return CheckedTouch::centerVisibleThroughClips(control(), center); }, 5000)
+            && CheckedTouch::tapControl(window, touch, control());
+    };
+    if (!tap(QStringLiteral("localRasterSource")))
+        return false;
+
+    return QTest::qWaitFor([window] {
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
+        return dialog && dialog->property("opened").toBool();
+    }, 5000) && tap(QStringLiteral("downloadedRasterSource"));
+}
+
+} // namespace
+
 void PluginTest::managesPackagedSqliteRasterSources()
 {
     QTemporaryDir directory;
@@ -94,21 +115,14 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00005);
         auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-        waitForLayers(window);
-        const auto item = [window](const char *name) {
-            return sceneItem(window->contentItem(), QString::fromLatin1(name));
-        };
+        QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
-        QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
-        QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
-        QTRY_VERIFY(item("downloadedRasterSource") && item("downloadedRasterSource")->isVisible());
-        QTest::qWait(500);
-        QVERIFY(CheckedTouch::tapControl(window, touch, item("downloadedRasterSource")));
+        QVERIFY(tapRasterSources(window, touch));
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), emptyIdentity);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(map->mapAvailable());
         QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00005);
         QCOMPARE(map->zoom(), 12);
@@ -334,22 +348,14 @@ void PluginTest::managesPackagedSqliteRasterSources()
         const auto url = map->pluginRasterSources().first().toMap().value(QStringLiteral("url")).toUrl();
         auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-        waitForLayers(window);
-        const auto item = [window](const char *name) {
-            return sceneItem(window->contentItem(), QString::fromLatin1(name));
-        };
+        QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
-        QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
-        QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
-        QTRY_VERIFY(item("downloadedRasterSource") && item("downloadedRasterSource")->isVisible());
-        // Let the modal dialog finish its opening transition before deriving the touch point.
-        QTest::qWait(500);
-        QVERIFY(CheckedTouch::tapControl(window, touch, item("downloadedRasterSource")));
+        QVERIFY(tapRasterSources(window, touch));
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), url);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
         QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), qRgb(0, 255, 255)));
         saveScreenshot(window, QStringLiteral("phone-plugin-sqlite-raster.png"));
         QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, url));
