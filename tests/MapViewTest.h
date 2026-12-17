@@ -156,6 +156,9 @@ private slots:
     void rejectsStaleRouteStopsWithTouch();
     void replacesRouteEndpointsWithTouch();
     void sortsRouteStopsByDistance();
+    void editsRouteStopDraft();
+    void findsOptimalRouteStopOrder();
+    void editsRouteStopsAndQuickActions();
     void editsLiveRouteTargetsWithExpectedStops();
     void storesAndImportsFavorites();
     void storesAndroidParkingPosition();

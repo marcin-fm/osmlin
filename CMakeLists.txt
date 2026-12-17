@@ -997,6 +997,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/OnlineRoutingControlsTests.cpp
         tests/mapview/routing/planning/RouteStopsPageTests.cpp
         tests/mapview/routing/planning/RoutePlanningTouchTests.cpp
+        tests/mapview/routing/planning/RouteStopEditingTests.cpp
         tests/mapview/routing/RoutingTests.cpp
         tests/mapview/routing/planning/LiveRouteTargetTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
