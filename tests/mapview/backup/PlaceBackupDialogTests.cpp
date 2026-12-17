@@ -9,6 +9,7 @@
 #include "tracks/Tracks.h"
 
 #include <QAccessible>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QQmlApplicationEngine>
@@ -119,8 +120,17 @@ void MapViewTest::opensPlaceBackupWithTouch()
     backup.setMapDirectory(directory.filePath(QStringLiteral("maps")));
     QVERIFY(favorites.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
     const auto target = directory.filePath(QStringLiteral("walk.osf"));
+    const auto stylePath = directory.filePath(QStringLiteral("rendering/picker.render.xml"));
+    const auto styleBytes = QByteArrayLiteral("<renderingStyle name=\"picker\" depends=\"default\"/>");
     if (import) {
-        QVERIFY2(backup.exportArchive(QUrl::fromLocalFile(target)), qPrintable(backup.error()));
+        QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("rendering"))));
+        QFile style(stylePath);
+        QVERIFY(style.open(QIODevice::WriteOnly));
+        QCOMPARE(style.write(styleBytes), qint64(styleBytes.size()));
+        style.close();
+        QVERIFY2(backup.exportSelected(QUrl::fromLocalFile(target), true, false, false,
+                                      false, false, true), qPrintable(backup.error()));
+        QVERIFY(QFile::remove(stylePath));
         QCOMPARE(favorites.rowCount(), 1);
     }
     QQmlApplicationEngine engine;
@@ -230,6 +240,7 @@ void MapViewTest::opensPlaceBackupWithTouch()
         QTRY_VERIFY(open->isEnabled());
         QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
         QTRY_VERIFY2(favorites.rowCount() == 2, qPrintable(backup.error()));
+        QVERIFY(!QFileInfo::exists(stylePath));
     } else {
         QTRY_VERIFY(fileNameTextField(PickerWindows::Visible));
         auto *field = fileNameTextField(PickerWindows::Visible);
@@ -263,4 +274,11 @@ void MapViewTest::opensPlaceBackupWithTouch()
     auto *result = sceneItem(window->contentItem(), QStringLiteral("placeBackupResult"));
     QTRY_VERIFY(result && result->isVisible());
     QCOMPARE(result->property("text").toString(), backup.result());
+    if (import) {
+        QVERIFY2(backup.importSelected(QUrl::fromLocalFile(target), false, false, false,
+                                       false, false, true), qPrintable(backup.error()));
+        QFile restoredStyle(stylePath);
+        QVERIFY(restoredStyle.open(QIODevice::ReadOnly));
+        QCOMPARE(restoredStyle.readAll(), styleBytes);
+    }
 }
