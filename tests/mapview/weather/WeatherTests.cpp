@@ -812,3 +812,34 @@ void WeatherTest::weatherOpacityIsProfileScoped()
     weather.setBand(WeatherForecast::Precipitation);
     QCOMPARE(weather.opacity(), .42f);
 }
+
+void WeatherTest::weatherOpacityPersistsAcrossReconstruction()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto settingsPath = directory.filePath(QStringLiteral("weather-opacity.ini"));
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    WeatherForecast weather(settings, QString(), {}, nullptr, &profiles);
+
+    weather.setBand(WeatherForecast::Clouds);
+    weather.setOpacity(.31f);
+    profiles.setActive(QStringLiteral("bicycle"));
+    weather.setBand(WeatherForecast::Clouds);
+    weather.setOpacity(.83f);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+
+    const auto reopenedPath = directory.filePath(QStringLiteral("weather-opacity-reopened.ini"));
+    QVERIFY(QFile::copy(settingsPath, reopenedPath));
+    QSettings reopenedSettings(reopenedPath, QSettings::IniFormat);
+    ApplicationProfiles reopenedProfiles(reopenedSettings);
+    WeatherForecast reopened(reopenedSettings, QString(), {}, nullptr, &reopenedProfiles);
+
+    QCOMPARE(reopenedProfiles.active(), QStringLiteral("default"));
+    QCOMPARE(reopened.band(), WeatherForecast::Clouds);
+    QCOMPARE(reopened.opacity(), .31f);
+    reopenedProfiles.setActive(QStringLiteral("bicycle"));
+    QCOMPARE(reopened.band(), WeatherForecast::Clouds);
+    QCOMPARE(reopened.opacity(), .83f);
+}

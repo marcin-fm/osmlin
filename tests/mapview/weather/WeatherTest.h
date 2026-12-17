@@ -18,6 +18,7 @@ private slots:
     void playsOfflineWeatherForecast();
     void importedWeatherContourNetworkBoundary();
     void weatherOpacityIsProfileScoped();
+    void weatherOpacityPersistsAcrossReconstruction();
     void downloadsWeatherForecast();
     void refreshesRegionalWeatherForecast();
     void preservesWeatherOnIncompleteRefresh();
