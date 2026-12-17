@@ -87,10 +87,24 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
         return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return mediaItem(window, name); };
+    QPointer<QMediaPlayer> player(window->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer")));
+    QVERIFY(player);
+    auto *page = item("mediaNotesPage");
+    QVERIFY(page);
+    const auto audioSource = QUrl::fromLocalFile(
+        directory.filePath(QStringLiteral("avnotes/A.wav")));
+    const auto tapAudioRow = [&] {
+        QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
+        QTRY_VERIFY(page->property("noteId").toString() == QStringLiteral("A.wav")
+            && player && player->source() == audioSource
+            && player->playbackState() == QMediaPlayer::PlayingState
+            && item("openMediaNote") && item("openMediaNote")->isVisible()
+            && item("openMediaNote")->property("text").toString() == QStringLiteral("Pause"));
+    };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
-    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
-    QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
-    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    tapAudioRow();
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-media-audio-autoplay.png"));
     QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
     const auto copyDuration = [&](const QString &expected) {
@@ -107,8 +121,6 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     copyDuration(QStringLiteral("00:30"));
     if (QTest::currentTestFailed())
         return;
-    auto *player = window->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer"));
-    QVERIFY(player);
     auto *duration = item("mediaNoteDuration");
     const auto stalePoint = sceneCenter(duration);
     QVERIFY(player->setProperty("durationNoteId", QStringLiteral("another-note")));
@@ -145,6 +157,7 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
     QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
+    QVERIFY(player);
     QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
     QTRY_COMPARE(player->source(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("avnotes/C.wav"))));
     QTRY_COMPARE(player->mediaStatus(), QMediaPlayer::InvalidMedia);
@@ -174,8 +187,10 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTest::qWait(1000);
     saveScreenshot(window, QStringLiteral("phone-media-audio-error.png"));
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
-    QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
-    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    QVERIFY(player);
+    tapAudioRow();
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
