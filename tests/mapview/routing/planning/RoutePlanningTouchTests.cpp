@@ -14,6 +14,7 @@
 #include "search/SearchHistory.h"
 #include "search/MapSearch.h"
 #include "mapview/location/TestPositionSource.h"
+#include "fixtures/MapDownloadFixtures.h"
 #include "tracks/Tracks.h"
 
 #include <QQmlApplicationEngine>
@@ -29,6 +30,88 @@
 #include <utility>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::clearsOrdinaryRoutePixels()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto stylePath = directory.filePath(QStringLiteral("route-clear.render.xml"));
+    QVERIFY(MapDownloadFixtures::writeFile(stylePath, R"(<renderingStyle name="Route clear" depends="default">
+      <renderingAttribute name="route"><case color="#ef12d7"/></renderingAttribute>
+    </renderingStyle>)"));
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF center(24.164603, 56.924599);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    map->restoreMaps({fixture}, center, 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001);
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    const auto style = map->importMapStyle(QUrl::fromLocalFile(stylePath));
+    QVERIFY(!style.isEmpty());
+    QVERIFY(map->setMapAppearance(style, 100, 100));
+
+    auto *planner = map->routePlanner();
+    planner->setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(planner->beginThrough({QPointF(24.159547, 56.92607), QPointF(24.169659, 56.923128)}));
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QVERIFY(planner->points().size() >= 2);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("routePanel"));
+    QVERIFY(panel);
+    // Keep the same unobstructed map area on both sides of clear.
+    panel->setVisible(false);
+    QVERIFY(!panel->isVisible());
+    map->showLinkedPlace(center, 16);
+    QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001 && qAbs(map->zoom() - 16) < 0.1);
+    const auto cameraCenter = map->center();
+    const auto zoom = map->zoom();
+    const auto azimuth = map->azimuth();
+    const auto elevation = map->elevation();
+    const auto cameraStable = [&] {
+        return QLineF(map->center(), cameraCenter).length() < 0.000001
+            && qAbs(map->zoom() - zoom) < 0.001 && qAbs(map->azimuth() - azimuth) < 0.001
+            && qAbs(map->elevation() - elevation) < 0.001 && !panel->isVisible();
+    };
+    QSignalSpy viewportChanges(map, &MapView::viewportChanged);
+    QSignalSpy elevationChanges(map, &MapView::elevationChanged);
+    const auto color = qRgb(0xef, 0x12, 0xd7);
+    const auto hasRouteColor = [color](const QImage &image) {
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const auto pixel = image.pixel(x, y);
+                if (qAbs(qRed(pixel) - qRed(color)) < 10 && qAbs(qGreen(pixel) - qGreen(color)) < 10
+                    && qAbs(qBlue(pixel) - qBlue(color)) < 10)
+                    return true;
+            }
+        return false;
+    };
+    QImage before;
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        before = mapImage(window);
+        return cameraStable() && hasMapDetail(before) && showsTrack(before, color);
+    })(), 15000);
+
+    planner->clear();
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(planner->points().isEmpty());
+    int clearCaptures = 0;
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        const auto image = mapImage(window);
+        if (!cameraStable() || !hasMapDetail(image) || hasRouteColor(image))
+            clearCaptures = 0;
+        else
+            ++clearCaptures;
+        return clearCaptures >= 3;
+    })(), 15000);
+    QVERIFY(cameraStable());
+    QVERIFY(viewportChanges.isEmpty());
+    QVERIFY(elevationChanges.isEmpty());
+}
 
 void MapViewTest::replacesRouteEndpointsWithTouch()
 {

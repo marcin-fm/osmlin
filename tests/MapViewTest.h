@@ -155,6 +155,7 @@ private slots:
     void recalculatesAnOfflineRoute();
     void recalculatesWrongDirectionIndependently();
     void plansRouteWithTouch();
+    void clearsOrdinaryRoutePixels();
     void rejectsStaleRouteStopsWithTouch();
     void replacesRouteEndpointsWithTouch();
     void sortsRouteStopsByDistance();
