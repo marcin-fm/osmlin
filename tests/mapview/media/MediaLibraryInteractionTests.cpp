@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJSValue>
 #include <QLineF>
 #include <QMediaPlayer>
 #include <QPointingDevice>
@@ -654,4 +655,53 @@ void MediaNotesTest::reportsPartialMediaDeletionWithTouch()
     QVERIFY(tapMediaItem(window, touch, "confirmDeleteMediaSelection"));
     QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("C.jpg"))));
     QVERIFY(!Favorites(favoritesPath).hasMediaLink(QUrl(QStringLiteral("osmand://media/C.jpg"))));
+}
+
+void MediaNotesTest::deletesOnlyLongPressedPhotoWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const auto library = directory.filePath(QStringLiteral("avnotes"));
+    MediaNotes notes(library, settings, profiles);
+    BundledPlugins plugins(settings);
+    for (const auto &name : {QStringLiteral("A.jpg"), QStringLiteral("B.jpg")}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(writeFixture(source, "photo"));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+    }
+
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    const auto libraryFile = [&library](const QString &name) {
+        return QDir(library).filePath(name);
+    };
+    QTRY_VERIFY(item("mediaNote-1") && item("mediaNote-1")->isVisible());
+
+    longPress(window, touch, sceneCenter(item("mediaNote-1")));
+    auto *page = item("mediaNotesPage");
+    QVERIFY(page);
+    QTRY_COMPARE(page->property("selectedIds").value<QJSValue>().toVariant().toList(),
+                 QVariantList{QStringLiteral("B.jpg")});
+    QVERIFY(item("mediaNote-0"));
+    QVERIFY(item("mediaNote-1"));
+    QCOMPARE(item("mediaNote-0")->property("text").toString(), QStringLiteral("☐ A"));
+    QCOMPARE(item("mediaNote-1")->property("text").toString(), QStringLiteral("☑ B"));
+
+    QVERIFY(QFileInfo::exists(libraryFile(QStringLiteral("B.jpg"))));
+    QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
+    QVERIFY(tapMediaItem(window, touch, "deleteMediaSelection"));
+    QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
+    QVERIFY(tapMediaItem(window, touch, "confirmDeleteMediaSelection"));
+    QTRY_VERIFY(!QFileInfo::exists(libraryFile(QStringLiteral("B.jpg"))));
+    QVERIFY(QFileInfo::exists(libraryFile(QStringLiteral("A.jpg"))));
+    QTRY_COMPARE(notes.notes().size(), 1);
+    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(),
+             QStringLiteral("A.jpg"));
 }

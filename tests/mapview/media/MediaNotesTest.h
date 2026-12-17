@@ -33,6 +33,7 @@ private slots:
     void reportsPhotoLibraryFailuresWithTouch();
     void selectsMediaWithLongPress();
     void reportsPartialMediaDeletionWithTouch();
+    void deletesOnlyLongPressedPhotoWithTouch();
     void showsMediaLibraryRowOnMapWithTouch();
     void opensMediaNotePinWithTouch();
 };
