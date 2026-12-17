@@ -2,6 +2,7 @@
 #include <OsmAndCore/Data/Amenity.h>
 #include <OsmAndCore/GpxDocument.h>
 
+#include "mapview/CheckedTouch.h"
 #include "mapview/plugins/PluginTest.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"
 #include "mapview/TestSupport.h"
@@ -474,9 +475,7 @@ void PluginTest::activatesAndroidPluginProfiles()
     waitForLayers(window);
     QTRY_VERIFY(map->mapAvailable());
     const auto tap = [window, touch](QQuickItem *target) {
-        const auto position = sceneCenter(target);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+        return CheckedTouch::tapControl(window, touch, target);
     };
     auto *measureAction = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
     QVERIFY(measureAction && QMetaObject::invokeMethod(measureAction, "trigger"));
@@ -488,7 +487,7 @@ void PluginTest::activatesAndroidPluginProfiles()
     const auto originalMeasurementPoints = measurement->points();
     auto *approximate = sceneItem(window->contentItem(), QStringLiteral("approximateMeasurement"));
     QTRY_VERIFY(approximate && approximate->isVisible() && approximate->isEnabled());
-    tap(approximate);
+    QVERIFY(tap(approximate));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
     auto *selector = sceneItem(window->contentItem(), QStringLiteral("approximationProfile"));
@@ -505,11 +504,15 @@ void PluginTest::activatesAndroidPluginProfiles()
         if (rows.at(i).toMap().value(QStringLiteral("id")).toString() == profileId)
             pluginIndex = i;
     QVERIFY(pluginIndex >= 0);
-    tap(selector);
-    QTRY_VERIFY(visibleComboBoxPopupChoice(selector, pluginIndex));
-    auto *pluginChoice = visibleComboBoxPopupChoice(selector, pluginIndex);
-    QVERIFY(pluginChoice);
-    tap(pluginChoice);
+    QVERIFY(tap(selector));
+    const auto readyChoice = [window, selector, pluginIndex] {
+        auto *choice = visibleComboBoxPopupChoice(selector, pluginIndex);
+        QPointF center;
+        return CheckedTouch::centerVisibleThroughClips(choice, center)
+            && window->contentItem()->contains(center) ? choice : nullptr;
+    };
+    QTRY_VERIFY(readyChoice());
+    QVERIFY(tap(readyChoice()));
     QTRY_COMPARE(selector->property("currentValue").toString(), profileId);
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
@@ -517,14 +520,14 @@ void PluginTest::activatesAndroidPluginProfiles()
     saveScreenshot(window, QStringLiteral("phone-measurement-plugin-profile.png"));
     auto *cancel = sceneItem(window->contentItem(), QStringLiteral("cancelApproximation"));
     QVERIFY(cancel && cancel->isVisible());
-    tap(cancel);
+    QVERIFY(tap(cancel));
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QCOMPARE(measurement->points(), originalMeasurementPoints);
     QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
     waitForLayers(window);
     auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
     QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
-    tap(quickActions);
+    QVERIFY(tap(quickActions));
     auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
     QVERIFY(menu);
     QTRY_VERIFY(menu->property("opened").toBool());
@@ -535,17 +538,17 @@ void PluginTest::activatesAndroidPluginProfiles()
     };
     QTRY_VERIFY(packageAction() && packageAction()->isVisible());
     map->search()->setCategory({});
-    tap(packageAction());
+    QVERIFY(tap(packageAction()));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
     auto *currentPage = layers->property("currentItem").value<QObject *>();
     QVERIFY(currentPage);
     QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
-    tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories"))));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
     map->search()->setCategory({});
-    tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
+    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId)));
     QTRY_COMPARE(map->search()->category(), filterId);
 
         profiles.setActive(profileId);
