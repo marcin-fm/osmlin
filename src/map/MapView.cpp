@@ -28,7 +28,7 @@
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "tracks/rendering/TrackRenderer.h"
-#include "routing/rendering/RouteLineStyle.h"
+#include "routing/rendering/RouteRenderer.h"
 
 #include <QCoreApplication>
 #include <QClipboard>
@@ -238,13 +238,12 @@ public:
             m_radiusMoving = moving;
             m_fixPending = true;
         }
-        if (m_routeRevision != view->m_routeRevision) {
-            m_routeRevision = view->m_routeRevision;
-            m_route = view->m_routePlanner.points();
+        if (m_routeRenderer.revision() != view->m_routeRevision) {
+            const auto route = view->m_routePlanner.points();
             const auto *itinerary = view->m_routePlanner.transitItinerary();
-            m_transitLegs = view->m_transitLine ? QList<RouteProvider::TransitLeg>{*view->m_transitLine}
-                : itinerary ? itinerary->legs : QList<RouteProvider::TransitLeg>();
-            m_routePending = true;
+            m_routeRenderer.synchronize(view->m_routeRevision, route,
+                view->m_transitLine ? QList<RouteProvider::TransitLeg>{*view->m_transitLine}
+                    : itinerary ? itinerary->legs : QList<RouteProvider::TransitLeg>());
         }
         if (m_favoriteLocations != view->m_favoriteLocations) {
             m_favoriteLocations = view->m_favoriteLocations;
@@ -360,10 +359,7 @@ public:
                 updatePoiOverlay();
             if (std::exchange(m_stopOverlayPending, false))
                 updateStopOverlay();
-            const auto routeZoom = qRound(m_renderer->getZoom());
-            if (std::exchange(m_routePending, false)
-                || (routeZoom != m_routeZoom && (!m_route.isEmpty() || !m_transitLegs.isEmpty())))
-                updateRoute(routeZoom);
+            m_routeRenderer.update(*m_renderer, qRound(m_renderer->getZoom()), m_scale, m_style, m_night);
             if (std::exchange(m_favoritesPending, false))
                 updateFavorites();
             if (std::exchange(m_measurementPending, false))
@@ -818,49 +814,6 @@ private:
         m_renderer->addSymbolsProvider(m_favoritePins);
     }
 
-    void updateRoute(int zoom)
-    {
-        m_routeZoom = zoom;
-        removeSymbolsProvider(*m_renderer, m_routeLines);
-        removeSymbolsProvider(*m_renderer, m_transitStops);
-        if (m_route.size() < 2 && m_transitLegs.isEmpty())
-            return;
-
-        m_routeLines = std::make_shared<OsmAnd::VectorLinesCollection>();
-        if (m_route.size() >= 2) {
-            const auto color = RouteLineStyle::routeColor(m_style, m_night, zoom);
-            addLine(m_scale, m_routeLines, m_route, color, 0, 6, -100000);
-        }
-        if (!m_transitLegs.isEmpty())
-            m_transitStops = std::make_shared<OsmAnd::MapMarkersCollection>();
-        int order = -100000;
-        int markerId = 0;
-        for (const auto &leg : std::as_const(m_transitLegs)) {
-            const auto [color, width] = RouteLineStyle::transit(m_style, m_night, zoom, leg);
-            for (const auto &path : leg.paths)
-                addLine(m_scale, m_routeLines, path, color, 0, width, order++, leg.walking());
-            if (leg.stopLocations.isEmpty())
-                continue;
-            const auto endpoint = transitStopIcon(m_scale, m_night, color, true);
-            const auto intermediate = transitStopIcon(m_scale, m_night, color, false);
-            for (qsizetype i = 0; i < leg.stopLocations.size(); ++i) {
-                const auto &point = leg.stopLocations.at(i);
-                const bool terminal = i == 0 || i + 1 == leg.stopLocations.size();
-                OsmAnd::MapMarkerBuilder()
-                    .setMarkerId(markerId++)
-                    .setPosition(OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()}))
-                    .setBaseOrder(terminal ? -102000 : -101500)
-                    .setPinIcon(terminal ? endpoint : intermediate)
-                    .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                    .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                    .buildAndAddToCollection(m_transitStops);
-            }
-        }
-        m_renderer->addSymbolsProvider(m_routeLines);
-        if (m_transitStops)
-            m_renderer->addSymbolsProvider(m_transitStops, true);
-    }
-
     void publishCameraDistances()
     {
         const auto size = framebufferObject()->size();
@@ -1034,7 +987,7 @@ private:
         m_terrainRenderer.invalidate();
         m_weatherRenderer.invalidate();
         m_trackRenderer.invalidate();
-        m_routePending |= !m_route.isEmpty() || !m_transitLegs.isEmpty();
+        m_routeRenderer.invalidate();
         const float magnifier = m_appearance.magnifier / 100.0f;
         m_renderer->setVisualZoomShift(magnifier - 1.0f);
         const auto environment = std::make_shared<OsmAnd::MapPresentationEnvironment>(
@@ -1442,13 +1395,7 @@ private:
     LocationRadius::BearingState m_radiusBearing;
     QGeoPositionInfo m_fix;
     bool m_fixPending = false;
-    std::shared_ptr<OsmAnd::VectorLinesCollection> m_routeLines;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_transitStops;
-    QList<QPointF> m_route;
-    QList<RouteProvider::TransitLeg> m_transitLegs;
-    quint64 m_routeRevision = 0;
-    bool m_routePending = false;
-    int m_routeZoom = 0;
+    RouteRenderer m_routeRenderer;
     std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> m_favoriteLocations;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_favoritePins;
     bool m_favoritesPending = false;

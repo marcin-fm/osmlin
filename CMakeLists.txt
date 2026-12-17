@@ -202,6 +202,8 @@ set(osmlin_shared_sources
     src/routing/online/OnlineRouteDecoder.h
     src/routing/rendering/RouteLineStyle.cpp
     src/routing/rendering/RouteLineStyle.h
+    src/routing/rendering/RouteRenderer.cpp
+    src/routing/rendering/RouteRenderer.h
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
