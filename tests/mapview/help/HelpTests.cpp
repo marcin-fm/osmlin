@@ -361,7 +361,7 @@ void HelpTest::dismissesDrawerOverSearchWithTouch()
     QVERIFY(search && search->isVisible());
     tap(sceneCenter(search));
     QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *query = item("placeQuery");
     tap(sceneCenter(query));
     QTRY_VERIFY(query->hasActiveFocus());
@@ -450,8 +450,7 @@ void HelpTest::browsesHelpWithTouch()
             searchPage = searchPage->parentItem();
         if (!searchPage || !QMetaObject::invokeMethod(searchPage, "closeRequested"))
             return false;
-        waitForLayers(window);
-        return !QTest::currentTestFailed();
+        return layersReady(window);
     };
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QPoint &point) {
@@ -587,7 +586,7 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("searchAddress")->mapToScene(QPointF()).x() < window->width());
     QTRY_VERIFY(item("searchAddress")->mapToScene(QPointF()).y() > 0);
     QTRY_VERIFY(drawer->property("handleVisible").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     // With a page open Kirigami shows the toolbar button, not the floating drawer handle.
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
@@ -708,7 +707,7 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(!drawer->property("opened").toBool());
 
     QTRY_VERIFY(item("helpTopic0") && item("helpTopic0")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     tap(sceneCenter(item("helpTopic0")));
     QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Map display"));
     auto *query = item("helpSearch");
