@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -262,6 +263,7 @@ void PluginTest::downloadsPluginFeedStarMap()
     PluginFeedFixture fixture(directory);
     const auto source = directory.filePath(QStringLiteral("source.stardb"));
     {
+        const auto remove = qScopeGuard([] { QSqlDatabase::removeDatabase(QStringLiteral("plugin-star-fixture")); });
         auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("plugin-star-fixture"));
         db.setDatabaseName(source);
         QVERIFY(db.open());
@@ -269,7 +271,6 @@ void PluginTest::downloadsPluginFeedStarMap()
         QVERIFY(query.exec(QStringLiteral("CREATE TABLE Objects (name TEXT, ra REAL, dec REAL, mag REAL, type TEXT)")));
         QVERIFY(query.exec(QStringLiteral("INSERT INTO Objects VALUES ('Sirius', 6.75, -16.7, -1.4, 'star')")));
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("plugin-star-fixture"));
     QFile input(source);
     QVERIFY(input.open(QIODevice::ReadOnly));
     const auto good = input.readAll();

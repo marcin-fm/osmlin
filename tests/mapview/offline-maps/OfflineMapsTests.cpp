@@ -999,6 +999,7 @@ void OfflineMapsTest::validatesRasterCatalogZoomDefaults()
     const auto target = directory.filePath(entry.fileName);
     const auto install = [&](int zoom, const QString &minimum) {
         {
+            const auto remove = qScopeGuard([] { QSqlDatabase::removeDatabase(QStringLiteral("zoom-fixture")); });
             auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("zoom-fixture"));
             db.setDatabaseName(source);
             if (!db.open())
@@ -1018,7 +1019,6 @@ void OfflineMapsTest::validatesRasterCatalogZoomDefaults()
             if (!query.exec())
                 return false;
         }
-        QSqlDatabase::removeDatabase(QStringLiteral("zoom-fixture"));
         return true;
     };
     QVERIFY(install(1, {}));
@@ -1049,6 +1049,7 @@ void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
     const auto image = RasterTestSupport::pngTile(QColor(Qt::blue).rgb(), QImage::Format_ARGB32);
     QVERIFY(!image.isEmpty());
     {
+        const auto remove = qScopeGuard([] { QSqlDatabase::removeDatabase(QStringLiteral("touch-raster")); });
         auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("touch-raster"));
         db.setDatabaseName(source);
         QVERIFY(db.open());
@@ -1058,7 +1059,6 @@ void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
         query.addBindValue(image);
         QVERIFY(query.exec());
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("touch-raster"));
     QFile valid(source);
     QVERIFY(valid.open(QIODevice::ReadOnly));
     const auto bytes = valid.readAll();
