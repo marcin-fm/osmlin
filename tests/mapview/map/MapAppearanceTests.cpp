@@ -573,7 +573,8 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{base});
     QTRY_VERIFY(hasMapDetail(mapImage(window)));
     QTest::qWait(400);
-    const auto original = mapImage(window);
+    QImage original;
+    QTRY_VERIFY(hasMapDetail(original = mapImage(window)));
     const auto center = map->center();
     const auto zoom = map->zoom();
     QVERIFY(!map->setMapAppearance(QStringLiteral("missing"), 100, 100));
@@ -659,7 +660,8 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QTRY_VERIFY(hasMapDetail(changedMapImage(window, {original})));
     QTest::qWait(300);
     saveScreenshot(window, QStringLiteral("phone-topo-map.png"));
-    const auto topo = mapImage(window);
+    QImage topo;
+    QTRY_VERIFY(hasMapDetail(topo = changedMapImage(window, {original})));
     QCOMPARE(map->center(), center);
     QCOMPARE(map->zoom(), zoom);
     settings.setValue(QStringLiteral("map/appearance/bicycle/palette"), int(MapView::Day));
