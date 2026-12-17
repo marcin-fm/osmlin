@@ -21,49 +21,6 @@ static bool appendEquallySpacedPoints(MeasureRoute &route, int count)
 
 void MapViewTest::editsMeasurementSegments()
 {
-    // A pending new segment is a terminal gap even before its first point.
-    MeasureRoute pendingMode;
-    QVERIFY(appendEquallySpacedPoints(pendingMode, 4));
-    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
-    QVERIFY(pendingMode.editPoint(3, MeasureRoute::NewSegment));
-    const auto pendingPoints = pendingMode.points();
-    QVERIFY(pendingMode.removePoint(3));
-    QVERIFY(pendingMode.startingSegment());
-    QCOMPARE(pendingMode.points(), pendingPoints.first(3));
-    QVERIFY(pendingMode.undo());
-    QVERIFY(pendingMode.startingSegment());
-    QCOMPARE(pendingMode.points(), pendingPoints);
-    pendingMode.setSelectedIndex(1);
-    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::BeforePoint));
-    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
-    QVERIFY(pendingMode.undo());
-    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("car"));
-    QVERIFY(pendingMode.redo());
-    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
-    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("pedestrian"), MeasureRoute::EntireRoute));
-    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("pedestrian"));
-    QVERIFY(pendingMode.undo());
-    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
-    QVERIFY(pendingMode.append({24.05, 57}));
-    QVERIFY(pendingMode.append({24.06, 57}));
-    QCOMPARE(pendingMode.paths().size(), 2);
-    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
-
-    MeasureRoute terminalMode;
-    QVERIFY(appendEquallySpacedPoints(terminalMode, 4));
-    QVERIFY(terminalMode.editPoint(3, MeasureRoute::NewSegment));
-    QVERIFY(terminalMode.append({24.05, 57}));
-    QVERIFY(terminalMode.removePoint(4));
-    terminalMode.setSelectedIndex(1);
-    QVERIFY(terminalMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::BeforePoint));
-    QCOMPARE(terminalMode.routingProfile(), QStringLiteral("car"));
-    QVERIFY(terminalMode.undo());
-    QVERIFY(terminalMode.routingProfile().isEmpty());
-    QVERIFY(terminalMode.redo());
-    QVERIFY(terminalMode.append({24.08, 57}));
-    QCOMPARE(terminalMode.paths().size(), 2);
-    QCOMPARE(terminalMode.routingProfile(), QStringLiteral("car"));
-
     MeasureRoute route;
     QVERIFY(appendEquallySpacedPoints(route, 6));
     const auto original = route.points();
@@ -118,50 +75,6 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(insertedReloaded.load(*insertedSaved));
     QCOMPARE(insertedReloaded.paths(), route.paths());
     QVERIFY(route.undo());
-    MeasureRoute profileGap;
-    QVERIFY(appendEquallySpacedPoints(profileGap, 6));
-    profileGap.setSelectedIndex(2);
-    QVERIFY(profileGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::IncomingLeg));
-    QVERIFY(profileGap.editPoint(2, MeasureRoute::SplitAfter));
-    QVERIFY(profileGap.addAfter(2, insertedBoundary));
-    profileGap.setSelectedIndex(2);
-    QVERIFY(profileGap.setRoutingProfile({}, MeasureRoute::IncomingLeg));
-    QVERIFY(profileGap.hasRoutedLegs()); // New outgoing leg inherits the previous incoming profile.
-    QVERIFY(profileGap.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
-    QVERIFY(!profileGap.hasRoutedLegs());
-    QVERIFY(profileGap.undo());
-    QVERIFY(profileGap.hasRoutedLegs());
-    MeasureRoute addBeforeGap;
-    QVERIFY(appendEquallySpacedPoints(addBeforeGap, 6));
-    addBeforeGap.setSelectedIndex(2);
-    QVERIFY(addBeforeGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::IncomingLeg));
-    QVERIFY(addBeforeGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
-    QVERIFY(addBeforeGap.editPoint(2, MeasureRoute::SplitAfter));
-    const auto gapPaths = addBeforeGap.paths();
-    QVERIFY(addBeforeGap.addBefore(2, {24.015, 57}));
-    addBeforeGap.setSelectedIndex(2);
-    QVERIFY(addBeforeGap.setRoutingProfile({}, MeasureRoute::IncomingLeg));
-    QVERIFY(!addBeforeGap.hasRoutedLegs());
-    QVERIFY(addBeforeGap.undo());
-    QVERIFY(addBeforeGap.undo());
-    QCOMPARE(addBeforeGap.paths(), gapPaths);
-
-    // Create a terminal gap in memory by reversing a one-point first segment.
-    // Android removes a final gap at export, so do not assert disk persistence.
-    MeasureRoute addBeforeTerminalGap;
-    QVERIFY(appendEquallySpacedPoints(addBeforeTerminalGap, 4));
-    addBeforeTerminalGap.setSelectedIndex(1);
-    QVERIFY(addBeforeTerminalGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
-    QVERIFY(addBeforeTerminalGap.editPoint(2, MeasureRoute::SplitBefore));
-    QVERIFY(addBeforeTerminalGap.removePoint(0));
-    QVERIFY(addBeforeTerminalGap.reverse());
-    const auto terminalPaths = addBeforeTerminalGap.paths();
-    QVERIFY(addBeforeTerminalGap.addBefore(2, {24.015, 57}));
-    QVERIFY(!addBeforeTerminalGap.hasRoutedLegs());
-    QVERIFY(addBeforeTerminalGap.undo());
-    QCOMPARE(addBeforeTerminalGap.paths(), terminalPaths);
-    QVERIFY(addBeforeTerminalGap.redo());
-    QVERIFY(!addBeforeTerminalGap.hasRoutedLegs());
     QVERIFY(route.removePoint(2));
     QCOMPARE(route.paths().first().toList(), original.sliced(0, 2));
     QCOMPARE(route.paths().last().toList(), original.sliced(3));
@@ -230,40 +143,6 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.undo());
     QVERIFY(route.reorderPoint(4, 5));
     QVERIFY(route.undo());
-    MeasureRoute terminalGap;
-    QVERIFY(appendEquallySpacedPoints(terminalGap, 7));
-    QVERIFY(terminalGap.editPoint(3, MeasureRoute::SplitAfter));
-    QVERIFY(terminalGap.removePoint(6));
-    QVERIFY(terminalGap.removePoint(5));
-    QVERIFY(terminalGap.reorderPoint(3, 4));
-    QCOMPARE(terminalGap.paths().size(), 1);
-    QVERIFY(terminalGap.undo());
-    QCOMPARE(terminalGap.paths().size(), 2);
-    QVERIFY(terminalGap.redo());
-    QVERIFY(terminalGap.append({25, 57}));
-    QCOMPARE(terminalGap.paths().size(), 2);
-    QVERIFY(terminalGap.undo());
-    QVERIFY(terminalGap.reverse());
-    QVERIFY(terminalGap.reverse());
-    auto terminalSaved = terminalGap.toGpx();
-    QVERIFY(terminalSaved);
-    MeasureRoute terminalReloaded;
-    QVERIFY(terminalReloaded.load(*terminalSaved));
-    QVERIFY(terminalReloaded.append({25, 57}));
-    QCOMPARE(terminalReloaded.paths().size(), 1);
-    QVERIFY(terminalGap.append({25, 57}));
-    QCOMPARE(terminalGap.paths().size(), 1);
-    MeasureRoute pendingReverse;
-    QVERIFY(appendEquallySpacedPoints(pendingReverse, 4));
-    QVERIFY(pendingReverse.editPoint(3, MeasureRoute::NewSegment));
-    QVERIFY(pendingReverse.reverse());
-    QVERIFY(!pendingReverse.startingSegment());
-    QVERIFY(pendingReverse.undo());
-    QVERIFY(pendingReverse.startingSegment());
-    QVERIFY(pendingReverse.redo());
-    QVERIFY(!pendingReverse.startingSegment());
-    QVERIFY(pendingReverse.append({25, 57}));
-    QCOMPARE(pendingReverse.paths().size(), 1);
     QVERIFY(route.distanceMeters() < fullDistance);
     QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 2);
     const auto splitPaths = route.paths();
@@ -326,17 +205,156 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.redo());
     QCOMPARE(route.paths(), reversedPaths);
     QCOMPARE(route.selectedIndex(), 4);
+}
 
+void MapViewTest::editsTerminalAndPendingMeasurementProfileModes()
+{
+    // A pending new segment is a terminal gap even before its first point.
+    MeasureRoute pendingMode;
+    QVERIFY(appendEquallySpacedPoints(pendingMode, 4));
+    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
+    QVERIFY(pendingMode.editPoint(3, MeasureRoute::NewSegment));
+    const auto pendingPoints = pendingMode.points();
+    QVERIFY(pendingMode.removePoint(3));
+    QVERIFY(pendingMode.startingSegment());
+    QCOMPARE(pendingMode.points(), pendingPoints.first(3));
+    QVERIFY(pendingMode.undo());
+    QVERIFY(pendingMode.startingSegment());
+    QCOMPARE(pendingMode.points(), pendingPoints);
+    pendingMode.setSelectedIndex(1);
+    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::BeforePoint));
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(pendingMode.undo());
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("car"));
+    QVERIFY(pendingMode.redo());
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("pedestrian"), MeasureRoute::EntireRoute));
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("pedestrian"));
+    QVERIFY(pendingMode.undo());
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(pendingMode.append({24.05, 57}));
+    QVERIFY(pendingMode.append({24.06, 57}));
+    QCOMPARE(pendingMode.paths().size(), 2);
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+
+    MeasureRoute terminalMode;
+    QVERIFY(appendEquallySpacedPoints(terminalMode, 4));
+    QVERIFY(terminalMode.editPoint(3, MeasureRoute::NewSegment));
+    QVERIFY(terminalMode.append({24.05, 57}));
+    QVERIFY(terminalMode.removePoint(4));
+    terminalMode.setSelectedIndex(1);
+    QVERIFY(terminalMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::BeforePoint));
+    QCOMPARE(terminalMode.routingProfile(), QStringLiteral("car"));
+    QVERIFY(terminalMode.undo());
+    QVERIFY(terminalMode.routingProfile().isEmpty());
+    QVERIFY(terminalMode.redo());
+    QVERIFY(terminalMode.append({24.08, 57}));
+    QCOMPARE(terminalMode.paths().size(), 2);
+    QCOMPARE(terminalMode.routingProfile(), QStringLiteral("car"));
+
+}
+
+void MapViewTest::inheritsMeasurementProfileOnGapInsertion()
+{
+    const QPointF insertedBoundary(24.025, 57);
+    MeasureRoute profileGap;
+    QVERIFY(appendEquallySpacedPoints(profileGap, 6));
+    profileGap.setSelectedIndex(2);
+    QVERIFY(profileGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::IncomingLeg));
+    QVERIFY(profileGap.editPoint(2, MeasureRoute::SplitAfter));
+    QVERIFY(profileGap.addAfter(2, insertedBoundary));
+    profileGap.setSelectedIndex(2);
+    QVERIFY(profileGap.setRoutingProfile({}, MeasureRoute::IncomingLeg));
+    QVERIFY(profileGap.hasRoutedLegs()); // New outgoing leg inherits the previous incoming profile.
+    QVERIFY(profileGap.setRoutingProfile({}, MeasureRoute::OutgoingLeg));
+    QVERIFY(!profileGap.hasRoutedLegs());
+    QVERIFY(profileGap.undo());
+    QVERIFY(profileGap.hasRoutedLegs());
+    MeasureRoute addBeforeGap;
+    QVERIFY(appendEquallySpacedPoints(addBeforeGap, 6));
+    addBeforeGap.setSelectedIndex(2);
+    QVERIFY(addBeforeGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::IncomingLeg));
+    QVERIFY(addBeforeGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
+    QVERIFY(addBeforeGap.editPoint(2, MeasureRoute::SplitAfter));
+    const auto gapPaths = addBeforeGap.paths();
+    QVERIFY(addBeforeGap.addBefore(2, {24.015, 57}));
+    addBeforeGap.setSelectedIndex(2);
+    QVERIFY(addBeforeGap.setRoutingProfile({}, MeasureRoute::IncomingLeg));
+    QVERIFY(!addBeforeGap.hasRoutedLegs());
+    QVERIFY(addBeforeGap.undo());
+    QVERIFY(addBeforeGap.undo());
+    QCOMPARE(addBeforeGap.paths(), gapPaths);
+
+}
+
+void MapViewTest::reordersAndReversesTerminalMeasurementGaps()
+{
+    // Create a terminal gap in memory by reversing a one-point first segment.
+    // Android removes a final gap at export, so do not assert disk persistence.
+    MeasureRoute addBeforeTerminalGap;
+    QVERIFY(appendEquallySpacedPoints(addBeforeTerminalGap, 4));
+    addBeforeTerminalGap.setSelectedIndex(1);
+    QVERIFY(addBeforeTerminalGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
+    QVERIFY(addBeforeTerminalGap.editPoint(2, MeasureRoute::SplitBefore));
+    QVERIFY(addBeforeTerminalGap.removePoint(0));
+    QVERIFY(addBeforeTerminalGap.reverse());
+    const auto terminalPaths = addBeforeTerminalGap.paths();
+    QVERIFY(addBeforeTerminalGap.addBefore(2, {24.015, 57}));
+    QVERIFY(!addBeforeTerminalGap.hasRoutedLegs());
+    QVERIFY(addBeforeTerminalGap.undo());
+    QCOMPARE(addBeforeTerminalGap.paths(), terminalPaths);
+    QVERIFY(addBeforeTerminalGap.redo());
+    QVERIFY(!addBeforeTerminalGap.hasRoutedLegs());
+
+    MeasureRoute terminalGap;
+    QVERIFY(appendEquallySpacedPoints(terminalGap, 7));
+    QVERIFY(terminalGap.editPoint(3, MeasureRoute::SplitAfter));
+    QVERIFY(terminalGap.removePoint(6));
+    QVERIFY(terminalGap.removePoint(5));
+    QVERIFY(terminalGap.reorderPoint(3, 4));
+    QCOMPARE(terminalGap.paths().size(), 1);
+    QVERIFY(terminalGap.undo());
+    QCOMPARE(terminalGap.paths().size(), 2);
+    QVERIFY(terminalGap.redo());
+    QVERIFY(terminalGap.append({25, 57}));
+    QCOMPARE(terminalGap.paths().size(), 2);
+    QVERIFY(terminalGap.undo());
+    QVERIFY(terminalGap.reverse());
+    QVERIFY(terminalGap.reverse());
+    auto terminalSaved = terminalGap.toGpx();
+    QVERIFY(terminalSaved);
+    MeasureRoute terminalReloaded;
+    QVERIFY(terminalReloaded.load(*terminalSaved));
+    QVERIFY(terminalReloaded.append({25, 57}));
+    QCOMPARE(terminalReloaded.paths().size(), 1);
+    QVERIFY(terminalGap.append({25, 57}));
+    QCOMPARE(terminalGap.paths().size(), 1);
+    MeasureRoute pendingReverse;
+    QVERIFY(appendEquallySpacedPoints(pendingReverse, 4));
+    QVERIFY(pendingReverse.editPoint(3, MeasureRoute::NewSegment));
+    QVERIFY(pendingReverse.reverse());
+    QVERIFY(!pendingReverse.startingSegment());
+    QVERIFY(pendingReverse.undo());
+    QVERIFY(pendingReverse.startingSegment());
+    QVERIFY(pendingReverse.redo());
+    QVERIFY(!pendingReverse.startingSegment());
+    QVERIFY(pendingReverse.append({25, 57}));
+    QCOMPARE(pendingReverse.paths().size(), 1);
+}
+
+void MapViewTest::reversesMeasurementSegmentsWithUnavailableRouter()
+{
     // Reversal must relocate segment boundaries without joining the gaps.
     MeasureRoute segmented;
     QVERIFY(appendEquallySpacedPoints(segmented, 6));
     QVERIFY(segmented.editPoint(2, MeasureRoute::SplitAfter));
+    const auto segmentedOriginal = segmented.points();
     const auto originalPaths = segmented.paths();
     const auto originalDistance = segmented.distanceMeters();
     QVERIFY(segmented.reverse());
     QCOMPARE(segmented.paths().size(), 2);
-    QCOMPARE(segmented.paths().first().toList(), QVariantList({original.at(5), original.at(4), original.at(3)}));
-    QCOMPARE(segmented.paths().last().toList(), QVariantList({original.at(2), original.at(1), original.at(0)}));
+    QCOMPARE(segmented.paths().first().toList(), QVariantList({segmentedOriginal.at(5), segmentedOriginal.at(4), segmentedOriginal.at(3)}));
+    QCOMPARE(segmented.paths().last().toList(), QVariantList({segmentedOriginal.at(2), segmentedOriginal.at(1), segmentedOriginal.at(0)}));
     QVERIFY(qAbs(segmented.distanceMeters() - originalDistance) < 0.001);
     const auto reversedDocument = segmented.toGpx();
     QVERIFY(reversedDocument);

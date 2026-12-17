@@ -410,6 +410,10 @@ private slots:
     void coalescesApproximationDialogRequests();
     void appliesMeasurementProfileScopeAndUndoRedo();
     void editsMeasurementSegments();
+    void editsTerminalAndPendingMeasurementProfileModes();
+    void inheritsMeasurementProfileOnGapInsertion();
+    void reordersAndReversesTerminalMeasurementGaps();
+    void reversesMeasurementSegmentsWithUnavailableRouter();
     void removesSingletonMiddleMeasurementSegment();
     void updatesMixedTimeMeasurementWarningOnRemoval();
     void restrictsMeasurementScopesRegardlessOfTimestamps();
