@@ -3,6 +3,8 @@
 #include <QSignalSpy>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -15,6 +17,7 @@ private slots:
     void safeReader();
     void indexCacheAndFailure();
     void cachedArticle();
+    void cachedArticleSurvivesRejectedProxyRefresh();
     void sectionsAndMedia();
 };
 
@@ -70,6 +73,60 @@ void HelpContentTest::cachedArticle()
     content.loadArticle(QUrl(QStringLiteral("file:///etc/passwd")));
     QCOMPARE(spy.size(), 2);
     QVERIFY(!spy.at(1).at(3).toString().isEmpty());
+}
+
+void HelpContentTest::cachedArticleSurvivesRejectedProxyRefresh()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString key = QStringLiteral("https://osmand.net/docs/user/map/");
+    const QString name = QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex());
+    const QByteArray cachedBytes = "<article><h1>Cached map</h1><p>Offline text</p></article>";
+    QFile file(directory.filePath(name));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(cachedBytes), qint64(cachedBytes.size()));
+    file.close();
+
+    QTcpServer proxy;
+    QVERIFY(proxy.listen(QHostAddress::LocalHost));
+    QByteArray connectRequest;
+    bool rejected = false;
+    connect(&proxy, &QTcpServer::newConnection, &proxy, [&] {
+        auto *socket = proxy.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            connectRequest += socket->readAll();
+            const auto headerEnd = connectRequest.indexOf("\r\n\r\n");
+            if (headerEnd < 0 || rejected)
+                return;
+            rejected = true;
+            socket->write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            socket->disconnectFromHost();
+        });
+    });
+
+    HelpContent content(directory.path());
+    auto *network = content.findChild<QNetworkAccessManager *>();
+    QVERIFY(network);
+    network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"),
+                                    proxy.serverPort()));
+    QSignalSpy spy(&content, &HelpContent::articleReady);
+
+    content.loadArticle(QUrl(QStringLiteral("https://osmand.net/docs/user/map")));
+    QCOMPARE(spy.size(), 1);
+    QVERIFY(spy.at(0).at(1).toString().contains(QStringLiteral("Offline text")));
+    QVERIFY(spy.at(0).at(2).toBool());
+
+    QTRY_VERIFY_WITH_TIMEOUT(rejected, 5000);
+    QVERIFY(connectRequest.startsWith("CONNECT osmand.net:443 HTTP/1.1\r\n"));
+    QVERIFY(connectRequest.endsWith("\r\n\r\n"));
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 2, 5000);
+    QVERIFY(spy.at(1).at(1).toString().isEmpty());
+    QVERIFY(!spy.at(1).at(2).toBool());
+    QVERIFY(!spy.at(1).at(3).toString().isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), cachedBytes);
+    file.close();
+    content.cancel();
 }
 
 void HelpContentTest::indexCacheAndFailure()
