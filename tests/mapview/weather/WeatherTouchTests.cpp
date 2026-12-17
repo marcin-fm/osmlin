@@ -18,7 +18,7 @@
 
 using namespace MapViewTestSupport;
 
-static QColor stableCenterPixel(QQuickWindow *window)
+static QColor stableCenterPixel(QQuickWindow *window, const QColor &excluded = {})
 {
     QSignalSpy swaps(window, &QQuickWindow::frameSwapped);
     QDeadlineTimer deadline(5000);
@@ -28,7 +28,7 @@ static QColor stableCenterPixel(QQuickWindow *window)
         window->update();
         if (!swaps.wait(int(deadline.remainingTime())))
             break;
-        const auto pixel = WeatherTestSupport::changedMapPixel(window);
+        const auto pixel = WeatherTestSupport::changedMapPixel(window, excluded);
         if (pixel != previous)
             matches = 0;
         previous = pixel;
@@ -91,9 +91,8 @@ void WeatherTest::showsOfflineWeatherWithTouch()
     saveScreenshot(window, QStringLiteral("phone-weather-controls.png"));
     QVERIFY(closeDialog());
     QTRY_VERIFY_WITH_TIMEOUT(WeatherTestSupport::changedMapPixel(window, plain).isValid(), 12000);
-    QTest::qWait(300);
-    QColor first;
-    QTRY_VERIFY((first = WeatherTestSupport::changedMapPixel(window, plain)).isValid());
+    const auto first = stableCenterPixel(window, plain);
+    QVERIFY(first.isValid());
     saveScreenshot(window, QStringLiteral("phone-weather-temperature.png"));
 
     QVERIFY(openDialog());
