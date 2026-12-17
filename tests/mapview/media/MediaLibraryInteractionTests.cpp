@@ -273,11 +273,14 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QTRY_VERIFY(chromeVisible());
     const QPoint offCenter = center + QPoint(0, 60);
     const QPointF tappedImagePoint = photo->mapFromScene(offCenter);
-    for (int i = 0; i < 2; ++i) {
-        QTest::touchEvent(window, touch).press(0, offCenter, window);
-        QTest::touchEvent(window, touch).release(0, offCenter, window);
-        QTest::qWait(80);
-    }
+    const auto doubleTap = [window, touch](const QPoint &point) {
+        for (int i = 0; i < 2; ++i) {
+            QTest::touchEvent(window, touch).press(0, point, window);
+            QTest::touchEvent(window, touch).release(0, point, window);
+            QTest::qWait(80);
+        }
+    };
+    doubleTap(offCenter);
     QVERIFY(photo->property("scale").toReal() > 1.0);
     QVERIFY(photo->property("scale").toReal() < 3.0);
     QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
@@ -288,19 +291,11 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QVERIFY2(QLineF(focusedPoint, center).length() < 3.0, "Tapped image point should be centered when not clamped");
     saveScreenshot(window, QStringLiteral("phone-media-photo-double-tap.png"));
     QTest::qWait(400);
-    for (int i = 0; i < 2; ++i) {
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
-        QTest::qWait(80);
-    }
+    doubleTap(center);
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
     QTest::qWait(400);
-    for (int i = 0; i < 2; ++i) {
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
-        QTest::qWait(80);
-    }
+    doubleTap(center);
     QVERIFY(photo->property("scale").toReal() > 1.0);
     QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
@@ -308,15 +303,8 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QCOMPARE(photo->property("scale").toReal(), 1.0);
     auto *animation = window->findChild<QObject *>(QStringLiteral("mediaPhotoZoomAnimation"));
     QVERIFY(animation);
-    const auto doubleTap = [&]() {
-        for (int i = 0; i < 2; ++i) {
-            QTest::touchEvent(window, touch).press(0, center, window);
-            QTest::touchEvent(window, touch).release(0, center, window);
-            QTest::qWait(80);
-        }
-    };
     QTest::qWait(400);
-    doubleTap();
+    doubleTap(center);
     QVERIFY(animation->property("running").toBool());
     QTest::touchEvent(window, touch).press(0, center, window);
     QTest::touchEvent(window, touch).move(0, center + QPoint(0, 40), window);
@@ -329,7 +317,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QVERIFY(tapMediaItem(window, touch, "nextMediaNote"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTest::qWait(400);
-    doubleTap();
+    doubleTap(center);
     QVERIFY(animation->property("running").toBool());
     QTest::touchEvent(window, touch).press(0, center - QPoint(30, 0)).press(1, center + QPoint(30, 0));
     QTest::touchEvent(window, touch).move(0, center - QPoint(55, 0)).move(1, center + QPoint(55, 0));
@@ -342,7 +330,7 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTest::qWait(400);
-    doubleTap();
+    doubleTap(center);
     QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
     saveScreenshot(window, QStringLiteral("phone-media-before-dismiss-zoom.png"));
     QQuickItem *allNotes = nullptr;
@@ -478,16 +466,12 @@ void MediaNotesTest::selectsMediaWithLongPress()
     };
     const auto selection = [&] { return item("deleteMediaSelection"); };
     auto *touch = QTest::createTouchDevice();
-    const auto gesture = [&](const char *name, bool hold) {
+    const auto holdItem = [&](const char *name) {
         auto *control = item(name);
         if (!control || !control->isVisible())
             return false;
         revealControl(control);
-        const auto point = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        if (hold)
-            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        longPress(window, touch, sceneCenter(control));
         return true;
     };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
@@ -508,7 +492,7 @@ void MediaNotesTest::selectsMediaWithLongPress()
     const auto firstTitle = text("mediaNote-0");
     const auto secondTitle = text("mediaNote-1");
     QVERIFY(!firstTitle.isNull() && !secondTitle.isNull() && firstTitle != secondTitle);
-    QVERIFY(gesture("mediaNote-0", true));
+    QVERIFY(holdItem("mediaNote-0"));
     QTRY_VERIFY(selection() && selection()->isVisible());
     QVERIFY(selection()->isEnabled());
     QVERIFY(text("mediaNote-0").contains(QStringLiteral("☑")));
@@ -516,23 +500,23 @@ void MediaNotesTest::selectsMediaWithLongPress()
     QCOMPARE(text("mediaNote-1"), QStringLiteral("☐ ") + secondTitle);
     QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-media-long-press.png"));
-    QVERIFY(gesture("mediaNote-0", true));
+    QVERIFY(holdItem("mediaNote-0"));
     QTRY_VERIFY(selection() && !selection()->isEnabled());
-    QVERIFY(gesture("mediaNote-1", false));
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-1"));
     QTRY_VERIFY(selection() && selection()->isEnabled());
     QCOMPARE(text("mediaNote-0"), QStringLiteral("☐ ") + firstTitle);
     QCOMPARE(text("mediaNote-1"), QStringLiteral("☑ ") + secondTitle);
-    QVERIFY(gesture("selectMediaNotes", false));
+    QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
     QTRY_VERIFY(selection() && !selection()->isVisible());
-    QVERIFY(gesture("mediaNotesGridView", false));
+    QVERIFY(tapMediaItem(window, touch, "mediaNotesGridView"));
     QTRY_VERIFY(notes.gridView());
-    QVERIFY(gesture("mediaNote-1", true));
+    QVERIFY(holdItem("mediaNote-1"));
     QTRY_VERIFY(selection() && selection()->isVisible() && selection()->isEnabled());
     QVERIFY(text("mediaNote-1").contains(QStringLiteral("☑")));
     QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
-    QVERIFY(gesture("selectMediaNotes", false));
+    QVERIFY(tapMediaItem(window, touch, "selectMediaNotes"));
     QTRY_VERIFY(selection() && !selection()->isVisible());
-    QVERIFY(gesture("mediaNotesGridView", false));
+    QVERIFY(tapMediaItem(window, touch, "mediaNotesGridView"));
     QTRY_VERIFY(!notes.gridView());
     const auto video = QFINDTESTDATA("../../fixtures/media-details.webm");
     QVERIFY(!video.isEmpty());
