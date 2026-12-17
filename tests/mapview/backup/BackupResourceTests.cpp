@@ -20,7 +20,6 @@ using namespace MapDownloadFixtures;
 
 void MapViewTest::roundTripsBackupStyles()
 {
-    using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto sourceDir = directory.filePath("source/rendering");
@@ -61,7 +60,6 @@ void MapViewTest::roundTripsBackupStyles()
 
 void MapViewTest::preservesExistingStyleWhenImportingFavoritesOnly()
 {
-    using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
 
@@ -104,7 +102,6 @@ void MapViewTest::preservesExistingStyleWhenImportingFavoritesOnly()
 
 void MapViewTest::roundTripsBackupMaps()
 {
-    using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto sourceDir = directory.filePath("source/maps");
@@ -145,7 +142,6 @@ void MapViewTest::rejectsMixedBackupMapRestores_data()
 
 void MapViewTest::rejectsMixedBackupMapRestores()
 {
-    using namespace MapDownloadFixtures;
     QFETCH(bool, validMap);
     QFETCH(QString, mapName);
     QFETCH(QString, expectedError);
@@ -156,15 +152,12 @@ void MapViewTest::rejectsMixedBackupMapRestores()
     QVERIFY(mapFile.open(QIODevice::ReadOnly));
     const auto existingBytes = mapFile.readAll();
     QVERIFY(!existingBytes.isEmpty());
-    const QByteArray favoriteGpx = QByteArrayLiteral(
-        "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
-        "<name>Bridge</name><type>Walks</type></wpt></gpx>");
     const auto archive = directory.filePath("mixed.osf");
     QVERIFY(writeFile(archive, archiveBytes({
         {"items.json", QByteArrayLiteral(R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"obf_map","file":"/)")
              + mapName.toUtf8() + QByteArrayLiteral(R"("}]})")},
         {mapName.toUtf8(), validMap ? existingBytes : QByteArrayLiteral("not a map")},
-        {"favorites.gpx", favoriteGpx}
+        {"favorites.gpx", PlaceBackupFixtures::androidFavoriteGpx}
     })));
 
     Favorites targetFavorites(directory.filePath("target/favorites.gpx"));

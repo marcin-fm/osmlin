@@ -1,7 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
-#include "PlaceBackupFixtures.h"
 #include "backup/PlaceBackup.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
@@ -19,7 +18,6 @@
 #include <QUrl>
 
 using namespace MapViewTestSupport;
-using namespace PlaceBackupFixtures;
 
 void MapViewTest::opensPlaceBackupWithTouch_data()
 {
