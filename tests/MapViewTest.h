@@ -232,6 +232,8 @@ private slots:
     void roundTripsAndroidPlaceBackup();
     void roundTripsBackupStyles();
     void roundTripsBackupMaps();
+    void rejectsMixedBackupMapRestores_data();
+    void rejectsMixedBackupMapRestores();
     void preservesBackupMetadata();
     void roundTripsAvoidedRoadsBackup();
     void avoidsRestoreDuringRoadLookupCompletion();

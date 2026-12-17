@@ -82,38 +82,65 @@ void MapViewTest::roundTripsBackupMaps()
     QVERIFY2(target.importSelected(archive, false, false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/Region.obf"));
     QVERIFY(!target.importSelected(archive, false, false, false, false, false, false, true));
-    const auto mixed = directory.filePath("mixed.osf");
-    QFile mapFile(sourceDir + "/Region.obf");
+}
+
+void MapViewTest::rejectsMixedBackupMapRestores_data()
+{
+    QTest::addColumn<bool>("validMap");
+    QTest::addColumn<QString>("mapName");
+    QTest::addColumn<QString>("expectedError");
+    QTest::newRow("mixed favorites and map")
+        << true
+        << QStringLiteral("New.obf")
+        << PlaceBackup::tr("Restore map resources separately from other categories to protect existing data.");
+    QTest::newRow("invalid map")
+        << false
+        << QStringLiteral("Bad.obf")
+        << PlaceBackup::tr("Invalid offline map: %1").arg(QStringLiteral("Bad.obf"));
+}
+
+void MapViewTest::rejectsMixedBackupMapRestores()
+{
+    using namespace MapDownloadFixtures;
+    QFETCH(bool, validMap);
+    QFETCH(QString, mapName);
+    QFETCH(QString, expectedError);
+
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile mapFile(QStringLiteral(OSMLIN_TEST_MAP));
     QVERIFY(mapFile.open(QIODevice::ReadOnly));
+    const auto existingBytes = mapFile.readAll();
+    QVERIFY(!existingBytes.isEmpty());
     const QByteArray favoriteGpx = QByteArrayLiteral(
         "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
         "<name>Bridge</name><type>Walks</type></wpt></gpx>");
-    QVERIFY(writeFile(mixed, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"obf_map","file":"/New.obf"}]})"},
-        {"New.obf", mapFile.readAll()},
+    const auto archive = directory.filePath("mixed.osf");
+    QVERIFY(writeFile(archive, archiveBytes({
+        {"items.json", QByteArrayLiteral(R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"obf_map","file":"/)")
+             + mapName.toUtf8() + QByteArrayLiteral(R"("}]})")},
+        {mapName.toUtf8(), validMap ? existingBytes : QByteArrayLiteral("not a map")},
         {"favorites.gpx", favoriteGpx}
     })));
-    QVERIFY(targetFavorites.add("Existing", "Kept", {24.15, 56.93}));
+
+    Favorites targetFavorites(directory.filePath("target/favorites.gpx"));
+    Tracks targetTracks(directory.filePath("target/tracks"));
+    PlaceBackup target(targetFavorites, targetTracks);
+    const auto targetDir = directory.filePath("target/maps");
+    target.setMapDirectory(targetDir);
+    QVERIFY(QDir().mkpath(targetDir));
     const auto existingMap = targetDir + "/Region.obf";
-    QFile beforeMap(existingMap);
-    QVERIFY(beforeMap.open(QIODevice::ReadOnly));
-    const auto existingBytes = beforeMap.readAll();
-    beforeMap.close();
-    QVERIFY(!target.importSelected(QUrl::fromLocalFile(mixed), true, false, false, false, false, false, true));
-    QVERIFY(target.error().contains("separately"));
-    QVERIFY(!QFileInfo::exists(targetDir + "/New.obf"));
+    QVERIFY(writeFile(existingMap, existingBytes));
+    QVERIFY(targetFavorites.add("Existing", "Kept", {24.15, 56.93}));
+    const auto favoriteBefore = targetFavorites.favoriteDetails(0);
+    QVERIFY(!favoriteBefore.isEmpty());
+
+    QVERIFY(!target.importSelected(QUrl::fromLocalFile(archive), true, false, false, false, false, false, true));
+    QCOMPARE(target.error(), expectedError);
+    QVERIFY(!QFileInfo::exists(targetDir + "/" + mapName));
     QCOMPARE(targetFavorites.rowCount(), 1);
+    QCOMPARE(targetFavorites.favoriteDetails(0), favoriteBefore);
     QFile afterMap(existingMap);
     QVERIFY(afterMap.open(QIODevice::ReadOnly));
     QCOMPARE(afterMap.readAll(), existingBytes);
-    const auto bad = directory.filePath("bad.osf");
-    QVERIFY(writeFile(bad, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"obf_map","file":"/Bad.obf"}]})"},
-        {"Bad.obf", "not a map"},
-        {"favorites.gpx", favoriteGpx}
-    })));
-    QVERIFY(!target.importSelected(QUrl::fromLocalFile(bad), true, false, false, false, false, false, true));
-    QCOMPARE(target.error(), PlaceBackup::tr("Invalid offline map: %1").arg(QStringLiteral("Bad.obf")));
-    QVERIFY(!QFileInfo::exists(targetDir + "/Bad.obf"));
-    QCOMPARE(targetFavorites.rowCount(), 1);
 }
