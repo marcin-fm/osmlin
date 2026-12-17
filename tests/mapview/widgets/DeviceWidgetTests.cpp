@@ -7,6 +7,7 @@
 #include "map/MapSession.h"
 #include "map/MapView.h"
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 
 #include <QAccessible>
@@ -193,18 +194,21 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
 
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const QString &name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), qPrintable(name));
-        const auto position = sceneCenter(item(name));
-        QVERIFY2(window->contentItem()->contains(position), qPrintable(name));
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+    const auto tap = [&](const QString &name, QQuickItem *viewport = nullptr) {
+        const auto ready = [&] {
+            auto *control = item(name);
+            return control && control->isVisible() && control->isEnabled()
+                && (!viewport || viewport->contains(viewport->mapFromScene(sceneCenter(control))));
+        };
+        return QTest::qWaitFor(ready, 5000) && CheckedTouch::tapControl(window, touch, item(name));
     };
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
-    tap(QStringLiteral("configureMapWidgets"));
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(tap(QStringLiteral("configureMapWidgets")));
     waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(item(QStringLiteral("widgetsPage")));
     const auto fpsSetting = [&] { return item(QStringLiteral("showWidget-fps")); };
     QTRY_VERIFY(fpsSetting() && !fpsSetting()->isEnabled());
@@ -215,24 +219,27 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
         item(QStringLiteral("widgetsPage"))->property("flickable").value<QObject *>());
     QVERIFY(scroll);
     const auto tapWidget = [&](const QString &name) {
-        QTRY_VERIFY(item(name));
+        if (!QTest::qWaitFor([&] { return item(name) != nullptr; }, 5000))
+            return false;
         window->grabWindow();
         auto *content = scroll->property("contentItem").value<QQuickItem *>();
-        QVERIFY(content);
+        auto *control = item(name);
+        if (!content || !control)
+            return false;
         const auto origin = scroll->property("originY").toReal();
         const auto overflow = qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
-        const auto y = item(name)->mapToItem(content, QPointF(0, item(name)->height() / 2)).y();
-        QVERIFY(scroll->setProperty("contentY", qBound(origin, y - scroll->height() / 2, origin + overflow)));
-        QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(item(name)))));
-        tap(name);
+        const auto y = control->mapToItem(content, QPointF(0, control->height() / 2)).y();
+        if (!scroll->setProperty("contentY", qBound(origin, y - scroll->height() / 2, origin + overflow)))
+            return false;
+        return tap(name, scroll);
     };
     for (const auto &id : {QStringLiteral("plain_time"), QStringLiteral("battery"),
                            QStringLiteral("average_speed"), QStringLiteral("max_speed")}) {
         const auto name = QStringLiteral("showWidget-") + id;
-        tapWidget(name);
+        QVERIFY2(tapWidget(name), qPrintable(name));
         QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
     }
-    tapWidget(QStringLiteral("widgetAverageSpeedSettings-average_speed"));
+    QVERIFY(tapWidget(QStringLiteral("widgetAverageSpeedSettings-average_speed")));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -288,7 +295,7 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     engine.retranslate();
     saveScreenshot(window, QStringLiteral("phone-average-speed-settings.png"));
     QTRY_VERIFY(item(QStringLiteral("averageSpeedSkipStops")));
-    tap(QStringLiteral("averageSpeedSkipStops"));
+    QVERIFY(tap(QStringLiteral("averageSpeedSkipStops")));
     QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
     auto averageWidget = [&profiles] {
         for (const auto &value : profiles.widgets())
@@ -298,7 +305,7 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     };
     QCOMPARE(averageWidget().value(QStringLiteral("interval")).toInt(), interval);
     QVERIFY(!averageWidget().value(QStringLiteral("skipStops")).toBool());
-    tapWidget(QStringLiteral("widgetPlacement-average_speed"));
+    QVERIFY(tapWidget(QStringLiteral("widgetPlacement-average_speed")));
     auto *placementDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
     QVERIFY(placementDialog);
     QTRY_VERIFY(placementDialog->property("opened").toBool());
@@ -312,13 +319,15 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
              QStringLiteral("dev_camera_tilt"), QStringLiteral("dev_camera_distance"),
              QStringLiteral("dev_target_distance"), QStringLiteral("memory")}) {
         const auto name = QStringLiteral("showWidget-") + id;
-        tapWidget(name);
+        QVERIFY2(tapWidget(name), qPrintable(name));
         QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
     }
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("widgetsPage")), "closeRequested"));
     waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
     waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time"))
                 && item(QStringLiteral("mapWidget-plain_time"))->isVisible());
     QTRY_VERIFY(item(QStringLiteral("mapWidget-average_speed"))
@@ -355,7 +364,7 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
         return item(QStringLiteral("mapWidget-dev_zoom_level"))->property("text").toString();
     };
     QCOMPARE(zoomLabel(), QStringLiteral("Zoom level · %1").arg(QLocale().toString(map->zoom(), 'f', 2)));
-    tap(QStringLiteral("mapWidget-dev_zoom_level"));
+    QVERIFY(tap(QStringLiteral("mapWidget-dev_zoom_level")));
     QTRY_VERIFY(zoomLabel().startsWith(QStringLiteral("Map scale · 1 : ")));
     ApplicationProfiles reopened(settings);
     bool maximumSpeedEnabled = false;
@@ -407,7 +416,7 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     };
     QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Resident:"))
                 && memoryLabel().endsWith(QStringLiteral("MiB")));
-    tap(memoryName);
+    QVERIFY(tap(memoryName));
     QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Virtual:")));
     // widgetsChanged rebuilds the panel's Repeater; let its ColumnLayout
     // position the replacement delegate before targeting the next touch.
@@ -426,7 +435,7 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
         memoryBounds = next;
         return stable;
     }()));
-    tap(memoryName);
+    QVERIFY(tap(memoryName));
     QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Peak resident:")));
     QVERIFY(map->measureFrameRate());
     saveScreenshot(window, QStringLiteral("phone-device-widgets.png"));
