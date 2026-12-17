@@ -300,7 +300,8 @@ void WeatherTest::weatherRegionBounds()
         {QStringLiteral("inside"), QStringLiteral("parent"), {}, {}, {polygon(21, 51, 22, 52)}},
         {QStringLiteral("outside"), QStringLiteral("parent"), {}, {}, {polygon(30, 60, 31, 61)}},
         {QStringLiteral("grandchild"), QStringLiteral("inside"), {}, {}, {polygon(-100, 40, -99, 41)}},
-        {QStringLiteral("unrelated"), {}, {}, {}, {polygon(-110, 40, -109, 41)}}
+        {QStringLiteral("unrelated"), {}, {}, {}, {polygon(-110, 40, -109, 41)}},
+        {QStringLiteral("tied"), {}, {}, {}, {polygon(21, 51, 22, 52)}}
     });
     const auto region = maps.weatherRegionAt(QPointF(24, 54));
     QCOMPARE(region.value(QStringLiteral("id")).toString(), QStringLiteral("parent"));
@@ -309,6 +310,16 @@ void WeatherTest::weatherRegionBounds()
     QVERIFY(bounds.at(0).toRectF().contains(QPointF(24, 54)));
     QVERIFY(bounds.at(1).toRectF().contains(QPointF(30.5, 60.5)));
     QVERIFY(bounds.at(2).toRectF().contains(QPointF(-99.5, 40.5)));
+
+    // Prefer the smallest containing polygon, keeping catalog order on ties.
+    const auto nested = maps.weatherRegionAt(QPointF(21.5, 51.5));
+    QCOMPARE(nested.value(QStringLiteral("id")).toString(), QStringLiteral("inside"));
+    const auto nestedBounds = nested.value(QStringLiteral("bounds")).toList();
+    QCOMPARE(nestedBounds.size(), 2);
+    QVERIFY(nestedBounds.first().toRectF().contains(QPointF(21.5, 51.5)));
+    QVERIFY(nestedBounds.last().toRectF().contains(QPointF(-99.5, 40.5)));
+    QVERIFY(maps.weatherRegionAt(QPointF(384, 54)).isEmpty());
+    QVERIFY(maps.weatherRegionAt(QPointF(qQNaN(), 54)).isEmpty());
 }
 
 void WeatherTest::weatherRealRegionManifest()
