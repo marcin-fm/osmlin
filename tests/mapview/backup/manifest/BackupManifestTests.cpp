@@ -1,5 +1,5 @@
 #include "MapViewTest.h"
-#include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "mapview/backup/PlaceBackupFixtures.h"
 #include "backup/PlaceBackup.h"
 #include "fixtures/MapDownloadFixtures.h"

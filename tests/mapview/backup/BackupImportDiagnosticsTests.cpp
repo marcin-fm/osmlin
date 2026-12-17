@@ -4,7 +4,7 @@
 #include "PlaceBackupFixtures.h"
 #include "backup/PlaceBackup.h"
 #include "fixtures/MapDownloadFixtures.h"
-#include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "places/Favorites.h"
 #include "settings/ApplicationProfiles.h"
 #include "tracks/Tracks.h"

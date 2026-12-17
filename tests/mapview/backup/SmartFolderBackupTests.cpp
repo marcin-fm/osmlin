@@ -3,7 +3,7 @@
 #include "MapViewTest.h"
 #include "backup/PlaceBackup.h"
 #include "fixtures/MapDownloadFixtures.h"
-#include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
 

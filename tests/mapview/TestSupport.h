@@ -1,5 +1,6 @@
 #pragma once
 
+#include "fixtures/WaypointGroup.h"
 #include "location/TestPositionSource.h"
 
 #include <QByteArray>
@@ -15,8 +16,6 @@ class QPointingDevice;
 class QQuickWindow;
 
 namespace MapViewTestSupport {
-
-extern const QByteArray waypointGroupGpx;
 
 QImage mapImage(QQuickWindow *window);
 bool hasMapDetail(const QImage &image);

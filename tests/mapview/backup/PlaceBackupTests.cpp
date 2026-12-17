@@ -2,7 +2,7 @@
 
 #include "MapViewTest.h"
 #include "PlaceBackupFixtures.h"
-#include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
@@ -30,7 +30,7 @@
 #include <memory>
 #include <thread>
 
-using namespace MapViewTestSupport;
+using MapViewTestSupport::waypointGroupGpx;
 using namespace PlaceBackupFixtures;
 
 void MapViewTest::preservesNamedTargetAfterEmptyLookup()
