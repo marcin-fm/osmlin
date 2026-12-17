@@ -1053,7 +1053,9 @@ if(BUILD_TESTING)
         tests/mapview/location/SatelliteStatusTests.cpp
         tests/mapview/weather/WeatherTest.h
         tests/mapview/weather/WeatherTestSupport.h
+        tests/mapview/weather/WeatherForecastFixture.h
         tests/mapview/weather/WeatherTests.cpp
+        tests/mapview/weather/WeatherRegionalTests.cpp
         tests/mapview/weather/WeatherCatalogTests.cpp
         tests/mapview/weather/WeatherLifetimeTests.cpp
         tests/mapview/weather/WeatherTouchTests.cpp
