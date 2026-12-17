@@ -107,7 +107,7 @@ void PluginTest::togglesBundledPluginsWithTouch()
     tapDrawerAction(window, drawer, pluginsAction, drawerTouch,
                     QStringLiteral("phone-drawer-plugins-icon.png"));
     if (QTest::currentTestFailed()) return;
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     const auto weatherActions = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("pluginActions-osmand.weather"));
@@ -196,7 +196,7 @@ void PluginTest::togglesBundledPluginsWithTouch()
     QVERIFY(scrollPosition > 0);
     saveScreenshot(window, QStringLiteral("phone-plugins-before-details.png"));
     tap(entryDetails);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"));
     QTRY_VERIFY(details && details->isVisible());
     auto *detailsToggle = sceneItem(details, QStringLiteral("pluginDetailsToggle"));
@@ -231,16 +231,16 @@ void PluginTest::togglesBundledPluginsWithTouch()
     QQuickItem *backButton = nullptr;
     QTRY_VERIFY((backButton = findAction(findAction, window->contentItem())));
     tap(backButton);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(page->isVisible());
     QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
     QTRY_VERIFY(entryDetails->hasActiveFocus());
     saveScreenshot(window, QStringLiteral("phone-plugins-returned.png"));
     QTest::keyClick(window, Qt::Key_Space);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY((details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"))) && details->isVisible());
     QTest::keyClick(window, Qt::Key_Back);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(page->isVisible());
     QTRY_VERIFY(entryDetails->hasActiveFocus());
     QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
@@ -276,7 +276,7 @@ void PluginTest::togglesBundledPluginsOnDesktop()
     QQuickItem *entry = nullptr;
     QTRY_VERIFY((entry = desktopDrawerAction(window, action)));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
     QTRY_VERIFY(page && page->isVisible());
     QVERIFY(!page->property("compactLayout").toBool());
@@ -359,7 +359,7 @@ void PluginTest::keepsFirstPluginVoiceForSameName()
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     downloads.setCatalogType(int(MapCatalog::Type::Voice));
     downloads.setFilter(QStringLiteral("Test voice"));
     const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton")); };
@@ -642,7 +642,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         const auto beforeRetry = requests.size();
         auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         const auto retry = [window] { return sceneItem(window->contentItem(), QStringLiteral("retryPluginFeeds")); };
         QTRY_VERIFY(retry() && retry()->isVisible());
         auto *feedError = sceneItem(window->contentItem(), QStringLiteral("pluginFeedError"));
@@ -661,7 +661,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         QTRY_VERIFY(!feedError->isVisible());
         auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
         QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         const auto dynamicFile = QStringLiteral("plugin-%1-Outer_harbor_2.obf")
             .arg(QString::fromLatin1(QCryptographicHash::hash(
                 QByteArrayLiteral("plugin:example.harbor/harbor/Outer_harbor_2.obf.zip"),
@@ -715,7 +715,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     QCOMPARE(restoredLinks.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/"));
     auto *open = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
     auto *touch = QTest::createTouchDevice();
     const auto tapRow = [&](int id) {

@@ -398,7 +398,7 @@ void PluginTest::activatesAndroidPluginProfiles()
 
         auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        waitForLayers(window);
+        QVERIFY(layersReady(window));
         const auto button = [window] {
             return sceneItem(window->contentItem(), QStringLiteral("stylePlugin-example.winter"));
         };
@@ -472,7 +472,7 @@ void PluginTest::activatesAndroidPluginProfiles()
         QVERIFY(pageStack);
         auto *layers = pageStack->property("layers").value<QObject *>();
     QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QTRY_VERIFY(map->mapAvailable());
     const auto tap = [window, touch](QQuickItem *target) {
         return CheckedTouch::tapControl(window, touch, target);
@@ -524,7 +524,7 @@ void PluginTest::activatesAndroidPluginProfiles()
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QCOMPARE(measurement->points(), originalMeasurementPoints);
     QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
     QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
     QVERIFY(tap(quickActions));
@@ -540,7 +540,7 @@ void PluginTest::activatesAndroidPluginProfiles()
     map->search()->setCategory({});
     QVERIFY(tap(packageAction()));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *currentPage = layers->property("currentItem").value<QObject *>();
     QVERIFY(currentPage);
     QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
