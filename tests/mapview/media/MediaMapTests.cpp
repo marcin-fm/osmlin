@@ -302,7 +302,7 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(action->property("visible").toBool());
     notes.setSortMode(MediaNotes::Nearest);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     const auto item = [window](const char *name) { return mediaItem(window, name); };
     auto *touch = QTest::createTouchDevice();
@@ -379,7 +379,7 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QVERIFY(reveal("mediaNoteLocation"));
     QVERIFY(!window->grabWindow().isNull());
     QVERIFY(tap("mediaNoteLocation"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     map->clearSelectedPlace();
     QCOMPARE(notes.pins().size(), 1);
     QCOMPARE(notes.pins().first().id, fileName);
@@ -432,7 +432,7 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QCOMPARE(selection.first().at(0).toString(), fileName);
     QTRY_VERIFY(item("saveMediaNoteCopy") && item("saveMediaNoteCopy")->isVisible());
 
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const QPointF favoriteLocation(24.162, 56.925);
     QVERIFY(favorites.add(QStringLiteral("River crossing"), QStringLiteral("Trip"), favoriteLocation));
     QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
@@ -554,7 +554,7 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QVERIFY(notes.importFile(QUrl::fromLocalFile(wideVideoFixture)));
     notes.setSortMode(MediaNotes::SizeAscending);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *videoPage = item("mediaNotesPage");
     QTRY_VERIFY(videoPage && videoPage->isVisible());
     QVERIFY(videoPage->setProperty("noteId", QStringLiteral("media-details.webm")));
