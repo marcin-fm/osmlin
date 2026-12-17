@@ -8,6 +8,7 @@
 #include "fixtures/MapDownloadFixtures.h"
 #include "offline-maps/MapDownloads.h"
 
+#include <QAccessible>
 #include <QDir>
 #include <QFile>
 #include <QQmlApplicationEngine>
@@ -119,7 +120,14 @@ void WeatherTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
     QTRY_VERIFY(!downloads.error().isEmpty());
     auto *error = window->findChild<QObject *>(QStringLiteral("offlineMapsError"));
     QVERIFY(error);
+    QTRY_VERIFY(error->property("visible").toBool());
     QTRY_COMPARE(error->property("text").toString(), downloads.error());
+    const auto currentError = error->property("text").toString();
+    QVERIFY(!currentError.isEmpty());
+    const auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), currentError);
     QTest::qWait(500);
     saveScreenshot(window, QStringLiteral("phone-weather-update-failure.png"));
     QFile retained(installed);
