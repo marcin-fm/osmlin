@@ -387,13 +387,20 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QVERIFY(QLineF(pinLocation, QPointF(24.159547, 56.92607)).length() < 0.001);
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), pinLocation).length() < 0.0001, 10000);
     // Allow symbol updates between fresh captures; detail and pin must be in the same frame.
-    const auto waitForPin = [window](bool visible, int consecutive) {
+    const auto waitForPin = [window, map](bool visible, int consecutive) {
         const QDeadlineTimer deadline(10000);
         int matching = 0;
         while (!deadline.hasExpired()) {
             QTest::qWait(100);
             const auto frame = mapImage(window);
-            if (hasMapDetail(frame) && showsMediaPin(frame) == visible) {
+            // mapImage keeps the window center. Look near the tap target when
+            // visible, but reject a lingering pin anywhere in the crop when hidden.
+            const auto center = frame.rect().center()
+                + (sceneCenter(map) - window->contentItem()->boundingRect().center().toPoint()) * frame.devicePixelRatio();
+            const int radius = qCeil(24 * frame.devicePixelRatio());
+            const QRect target(center - QPoint(radius, radius), center + QPoint(radius, radius));
+            if (hasMapDetail(frame) && frame.rect().contains(target)
+                && showsMediaPin(visible ? frame.copy(target) : frame) == visible) {
                 if (++matching >= consecutive)
                     return true;
             } else {
