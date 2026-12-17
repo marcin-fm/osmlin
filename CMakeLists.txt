@@ -60,6 +60,7 @@ set(osmlin_shared_sources
     src/map/MapView.cpp src/map/gestures/MapViewGestures.cpp
     src/map/ruler/MapViewRuler.cpp
     src/map/routing/MapViewLinkedSpeed.cpp
+    src/map/routing/MapViewRouteLayers.cpp
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
     src/map/orientation/MapViewOrientation.cpp
