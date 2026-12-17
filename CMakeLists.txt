@@ -960,6 +960,7 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/backup/BackupResourceTests.cpp
+        tests/mapview/backup/SmartFolderBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
         tests/mapview/plugins/PluginPackageUiTests.cpp
         tests/mapview/plugins/PluginProfileTests.cpp
