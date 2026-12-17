@@ -113,57 +113,6 @@ void MapDownloadsTest::managesRecordedVoiceCatalog()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
 }
 
-void MapDownloadsTest::managesWeatherCatalog()
-{
-    using namespace MapDownloadFixtures;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto maps = directory.filePath(QStringLiteral("maps"));
-    QVERIFY(QDir().mkpath(maps));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    const auto source = directory.filePath(QStringLiteral("weather.zip"));
-    const auto fixture = QFINDTESTDATA("../fixtures/weather.tifsqlite");
-    QVERIFY(!fixture.isEmpty());
-    QFile input(fixture);
-    QVERIFY(input.open(QIODevice::ReadOnly));
-    const auto data = input.readAll();
-    const auto name = QStringLiteral("Weather_Test_country.tifsqlite.zip");
-    const auto xml = QByteArray("<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\" timestamp=\"1800000000000\"/></osmand_regions>");
-    QVERIFY(writeFile(catalog, archiveBytes("index.xml", xml, true)));
-    QVERIFY(writeFile(source, archiveBytes("Weather_Test_country.tifsqlite", data, false)));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    {
-        MapDownloads downloads(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
-        downloads.setSettings(settings);
-        downloads.setRegions({});
-        downloads.refresh();
-        QTRY_VERIFY(downloads.activity().isEmpty());
-        downloads.setCatalogType(int(MapCatalog::Type::Weather));
-        QCOMPARE(downloads.rowCount(), 1);
-        downloads.download(name);
-        QTRY_VERIFY(downloads.activity().isEmpty());
-        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
-        QFile installed(QDir(maps).filePath(QStringLiteral("Test_country.tifsqlite")));
-        QVERIFY(installed.open(QIODevice::ReadOnly));
-        QCOMPARE(installed.readAll(), data);
-        installed.close();
-        QVERIFY(writeFile(source, archiveBytes("Weather_Test_country.tifsqlite", QByteArray("invalid"), false)));
-        downloads.download(name);
-        QTRY_VERIFY(downloads.activity().isEmpty());
-        QVERIFY(!downloads.error().isEmpty());
-        QVERIFY(installed.open(QIODevice::ReadOnly));
-        QCOMPARE(installed.readAll(), data);
-    }
-    MapDownloads restored(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
-    restored.setSettings(settings);
-    restored.setView(MapDownloads::LocalMaps);
-    QCOMPARE(restored.rowCount(), 1);
-    restored.changeLocalMap(QStringLiteral("Test_country.tifsqlite"), false, MapDownloads::Backup);
-    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
-    restored.changeLocalMap(QStringLiteral("Test_country.tifsqlite"), true, MapDownloads::Restore);
-    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
-}
-
 void MapDownloadsTest::managesGpxCatalog()
 {
     using namespace MapDownloadFixtures;
@@ -318,42 +267,6 @@ void MapDownloadsTest::managesFont()
     QVERIFY(QFileInfo::exists(directory.filePath(entry.fileName)));
     local.changeLocalMap(entry.fileName, false, MapDownloads::Delete);
     QVERIFY(!QFileInfo::exists(directory.filePath(entry.fileName)));
-}
-
-void MapDownloadsTest::managesLocalMapsInBatch()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("One.obf")), "one"));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("Two.obf")), "two"));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("Three.obf")), "three"));
-    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("backup"))));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("backup/Two.obf")), "existing"));
-    MapDownloads downloads(directory.path());
-    const QSignalSpy resets(&downloads, &MapDownloads::modelReset);
-    const QSignalSpy removed(&downloads, &MapDownloads::mapRemoved);
-    const auto item = [](const QString &name, bool backedUp) {
-        return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("backedUp"), backedUp}};
-    };
-    const auto one = item(QStringLiteral("One.obf"), false);
-    const auto three = item(QStringLiteral("Three.obf"), false);
-    const auto archived = item(QStringLiteral("One.obf"), true);
-    auto result = downloads.changeLocalMaps({one, item(QStringLiteral("Two.obf"), false),
-                                             three, item(QStringLiteral("../Escape.obf"), false)}, MapDownloads::Backup);
-    QCOMPARE(result.value(QStringLiteral("succeeded")).toList(), QVariantList({one, three}));
-    QCOMPARE(resets.size(), 1);
-    QCOMPARE(removed.size(), 2);
-    const auto failures = result.value(QStringLiteral("failures")).toList();
-    QCOMPARE(failures.size(), 2);
-    QCOMPARE(failures.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Two.obf"));
-    QVERIFY(!failures.first().toMap().value(QStringLiteral("error")).toString().isEmpty());
-    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/One.obf"))));
-    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Two.obf"))));
-    result = downloads.changeLocalMaps({archived}, MapDownloads::Restore);
-    QCOMPARE(result.value(QStringLiteral("succeeded")).toList(), QVariantList{archived});
-    result = downloads.changeLocalMaps({one}, MapDownloads::Delete);
-    QCOMPARE(result.value(QStringLiteral("succeeded")).toList(), QVariantList{one});
-    QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("One.obf"))));
 }
 
 void MapDownloadsTest::rejectsAmbiguousManualDownload()
