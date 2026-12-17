@@ -83,6 +83,7 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     QVERIFY(!approximate->isVisible());
     const auto defaultUrl = QStringLiteral("https://graphhopper.com/api/1/route");
     QCOMPARE(planner->onlineRoutingUrl(), defaultUrl);
+    QCOMPARE(url->property("text").toString(), defaultUrl);
     // Newly visible rows still have their implicit size until ColumnLayout runs.
     QTRY_COMPARE(url->width(), provider->width());
     QTRY_VERIFY(url->y() > provider->y());
@@ -109,6 +110,8 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(planner->routingProvider(), QStringLiteral("gpx"));
     QTRY_VERIFY(url->isVisible() && approximate->isVisible() && timestamps->isVisible() && fallback->isVisible());
+    QVERIFY(planner->onlineRoutingUrl() != QString::fromLatin1(edited));
+    QTRY_COMPARE(url->property("text").toString(), planner->onlineRoutingUrl());
     QVERIFY(!vehicle->isVisible());
     QVERIFY(!key->isVisible());
     QVERIFY(!approximationProfile->isVisible());
@@ -124,6 +127,8 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(planner->routingProvider(), QStringLiteral("graphhopper"));
     QCOMPARE(planner->onlineRoutingUrl(), QString::fromLatin1(edited));
+    QTRY_VERIFY(url->isVisible());
+    QTRY_COMPARE(url->property("text").toString(), QString::fromLatin1(edited));
     QTRY_VERIFY(!approximate->isVisible() && !approximationProfile->isVisible());
     QCOMPARE(planner->state(), RoutePlanner::PickStart);
     QCOMPARE(stateChanges.size(), 0);
