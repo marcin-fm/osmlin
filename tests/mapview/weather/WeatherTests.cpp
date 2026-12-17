@@ -492,6 +492,10 @@ void WeatherTest::weatherRefreshRecoveryAcrossRestart()
         forecast.setWifiOnly(true);
         forecast.setUpdateInterval(WeatherForecast::Daily);
         settings.sync();
+        const auto installedRegion = [&] { return settings.value(installedRegionsKey).toMap().value(region).toMap(); };
+        const auto original = installedRegion();
+        QCOMPARE(original.value(QStringLiteral("path")).toString(), path);
+        QVERIFY(QFileInfo(path).isFile());
         const struct Refresh {
             int frames;
             QVariantList coverage;
@@ -508,6 +512,8 @@ void WeatherTest::weatherRefreshRecoveryAcrossRestart()
             QTRY_VERIFY(!forecast.busy());
             QVERIFY(!forecast.error().isEmpty());
             QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), path);
+            QCOMPARE(installedRegion(), original);
+            QVERIFY(QFileInfo(path).isFile());
             QCOMPARE(forecast.times(), times);
         }
         fixture.client->waitForCancel = true;
@@ -519,7 +525,8 @@ void WeatherTest::weatherRefreshRecoveryAcrossRestart()
         QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
         QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), path);
         QCOMPARE(forecast.times(), times);
-        QVERIFY(QFileInfo::exists(path));
+        QCOMPARE(installedRegion(), original);
+        QVERIFY(QFileInfo(path).isFile());
     }
     fixture.client->urls.clear();
     {
