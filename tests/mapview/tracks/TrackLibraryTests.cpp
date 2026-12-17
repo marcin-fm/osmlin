@@ -194,10 +194,10 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
         return true;
     };
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap(item("trackEntry")));
     QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(tap(item("trackAppearance")));
     QTRY_VERIFY(item("trackAppearanceScroll") && item("trackAppearanceScroll")->isVisible());
     auto *scroll = item("trackAppearanceScroll");
