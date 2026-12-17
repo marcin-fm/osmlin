@@ -799,6 +799,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         auto *download = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
         QVERIFY(download && download->isVisible() && download->isEnabled());
         for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
+            const auto before = scroll->property("contentY").toReal();
             const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
             const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
             QTest::touchEvent(window, touch).press(0, start, window);
@@ -807,7 +808,8 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
                 QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
             }
             QTest::touchEvent(window, touch).release(0, end, window);
-            QTest::qWait(300);
+            QTRY_VERIFY(!scroll->property("moving").toBool()
+                        && (scroll->property("contentY").toReal() > before || scroll->property("atYEnd").toBool()));
         }
         QTRY_VERIFY(scroll->property("atYEnd").toBool());
         QTRY_VERIFY(!scroll->property("moving").toBool());
