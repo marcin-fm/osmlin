@@ -25,6 +25,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTcpServer>
@@ -38,21 +39,27 @@ using namespace PluginPackageTestSupport;
 
 namespace {
 
-bool tapRasterSources(QQuickWindow *window, QPointingDevice *touch)
+void tapRasterSources(QQuickWindow *window, QPointingDevice *touch)
 {
-    const auto tap = [window, touch](const QString &name) {
-        const auto control = [&] { return sceneItem(window->contentItem(), name); };
-        QPointF center;
-        return QTest::qWaitFor([&] { return CheckedTouch::centerVisibleThroughClips(control(), center); }, 5000)
-            && CheckedTouch::tapControl(window, touch, control());
-    };
-    if (!tap(QStringLiteral("localRasterSource")))
-        return false;
+    QPointF center;
+    auto *root = window->contentItem();
+    const auto picker = [root] { return sceneItem(root, QStringLiteral("localRasterSource")); };
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(picker(), center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, picker()));
+    QObject *dialog = nullptr;
+    QTRY_VERIFY((dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog")))
+                && dialog->property("opened").toBool());
 
-    return QTest::qWaitFor([window] {
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
-        return dialog && dialog->property("opened").toBool();
-    }, 5000) && tap(QStringLiteral("downloadedRasterSource"));
+    QQuickItem *source = nullptr;
+    QTRY_VERIFY((source = sceneItem(root, QStringLiteral("downloadedRasterSource")))
+                && CheckedTouch::centerVisibleThroughClips(source, center)
+                && source->parentItem() && source->width() == source->parentItem()->width());
+    QSignalSpy clicked(source, SIGNAL(clicked()));
+    QSignalSpy accepted(dialog, SIGNAL(accepted()));
+    QVERIFY(clicked.isValid() && accepted.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, source));
+    QTRY_COMPARE(clicked.size(), 1);
+    QTRY_COMPARE(accepted.size(), 1);
 }
 
 } // namespace
@@ -117,7 +124,8 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
         QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
-        QVERIFY(tapRasterSources(window, touch));
+        tapRasterSources(window, touch);
+        if (QTest::currentTestFailed()) return;
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), emptyIdentity);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
@@ -350,7 +358,8 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
         QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
-        QVERIFY(tapRasterSources(window, touch));
+        tapRasterSources(window, touch);
+        if (QTest::currentTestFailed()) return;
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), url);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
         auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
