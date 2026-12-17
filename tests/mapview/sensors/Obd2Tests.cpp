@@ -7,6 +7,7 @@
 #include "sensors/Obd2Adapter.h"
 #include "sensors/Obd2GattTransport.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "mapview/DrawerSwipe.h"
 
 #include <QBuffer>
@@ -135,15 +136,12 @@ void MapViewTest::pollsObd2AdapterVoltage()
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.odb"), true));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 540},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 540},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                           {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
+    QVERIFY(window);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -549,14 +547,11 @@ void MapViewTest::configuresObd2WithTouch()
     Obd2Adapter adapter(settings);
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
+    QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);

@@ -1,5 +1,6 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/MainWindow.h"
 #include "mapview/DrawerSwipe.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -611,18 +612,15 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     });
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                  {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antSensor)},
-                                 {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
-                                  {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
-                                   {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
-                                   {QStringLiteral("temperatureSensor"), QVariant::fromValue(&temperatureSensor)},
-                                 {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antSensor)},
+                                           {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
+                                           {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
+                                           {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
+                                           {QStringLiteral("temperatureSensor"), QVariant::fromValue(&temperatureSensor)},
+                                           {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}});
+    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("heartRateSensorAction"));
     QVERIFY(action);
     QVERIFY(!action->property("visible").toBool());
