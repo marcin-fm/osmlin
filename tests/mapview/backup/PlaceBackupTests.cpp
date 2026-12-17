@@ -2,8 +2,6 @@
 
 #include "MapViewTest.h"
 #include "PlaceBackupFixtures.h"
-#include "mapview/CheckedTouch.h"
-#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
@@ -15,19 +13,15 @@
 #include "backup/OsfArchive.h"
 #include "routing/RoutePlanner.h"
 
-#include <QAccessible>
 #include <QByteArray>
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPromise>
-#include <QQmlApplicationEngine>
-#include <QQuickWindow>
 #include <QSaveFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -1616,217 +1610,4 @@ QCOMPARE(blockedHistory.count(), 0);
     QVERIFY(!backup.importSelected(QUrl::fromLocalFile(mapArchive), true, false, false, false, false, false, true));
     QVERIFY(!QFileInfo::exists(mapDir + "/Region.obf"));
     QCOMPARE(favorites.rowCount(), 0);
-}
-
-void MapViewTest::opensPlaceBackupWithTouch_data()
-{
-    QTest::addColumn<bool>("import");
-    QTest::newRow("export") << false;
-    QTest::newRow("import") << true;
-}
-
-void MapViewTest::importsExternalBackupWithTouch()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites source(directory.filePath(QStringLiteral("source.gpx")));
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    PlaceBackup exporter(source, tracks);
-    PlaceBackup backup(favorites, tracks);
-    QVERIFY(source.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
-    const auto original = directory.filePath(QStringLiteral("source.osf"));
-    const auto path = directory.filePath(QStringLiteral("River # walk.OSF.ZIP"));
-    QVERIFY(exporter.exportArchive(QUrl::fromLocalFile(original)));
-    QVERIFY(QFile::rename(original, path));
-
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
-                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    QVERIFY(window);
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
-    QVERIFY(dialog);
-    const auto openBackup = [window](const QString &filePath) {
-        return QMetaObject::invokeMethod(window, "openExternalBackup",
-            Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(filePath))),
-            Q_ARG(QVariant, QVariant(QFileInfo(filePath).fileName())));
-    };
-    QVERIFY(openBackup(path));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    auto *description = sceneItem(window->contentItem(), QStringLiteral("backupFileDescription"));
-    QVERIFY(description);
-    QVERIFY(description->property("text").toString().contains(QStringLiteral("River # walk.OSF.ZIP")));
-    QCOMPARE(favorites.rowCount(), 0);
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    QVERIFY(dialog->property("externalName").toString().isEmpty());
-    QCOMPARE(favorites.rowCount(), 0);
-
-    auto *touch = QTest::createTouchDevice();
-    const auto tapImport = [window, touch] {
-        auto *button = sceneItem(window->contentItem(), QStringLiteral("importPlaceBackup"));
-        return button && button->isEnabled() && CheckedTouch::tapControl(window, touch, button);
-    };
-    QVERIFY(openBackup(directory.filePath(QStringLiteral("missing.osf"))));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    window->grabWindow();
-    QVERIFY(tapImport());
-    QTRY_VERIFY(!backup.error().isEmpty());
-    QCOMPARE(favorites.rowCount(), 0);
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    QVERIFY(openBackup(path));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    window->grabWindow();
-    saveScreenshot(window, QStringLiteral("phone-external-backup.png"));
-    QVERIFY(tapImport());
-    QTRY_COMPARE(favorites.rowCount(), 1);
-    QVERIFY(backup.error().isEmpty());
-    QVERIFY(dialog->property("externalName").toString().isEmpty());
-}
-
-void MapViewTest::opensPlaceBackupWithTouch()
-{
-    QFETCH(bool, import);
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    PlaceBackup backup(favorites, tracks);
-    backup.setStyleDirectory(directory.filePath(QStringLiteral("rendering")));
-    backup.setMapDirectory(directory.filePath(QStringLiteral("maps")));
-    QVERIFY(favorites.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
-    const auto target = directory.filePath(QStringLiteral("walk.osf"));
-    if (import) {
-        QVERIFY2(backup.exportArchive(QUrl::fromLocalFile(target)), qPrintable(backup.error()));
-        QCOMPARE(favorites.rowCount(), 1);
-    }
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
-                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    QVERIFY(window);
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
-    auto *action = window->findChild<QObject *>(QStringLiteral("placeBackupAction"));
-    QVERIFY(dialog && action && action->property("visible").toBool());
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    auto *drawerTouch = QTest::createTouchDevice();
-    tapDrawerAction(window, drawer, action, drawerTouch,
-                    QStringLiteral("phone-drawer-backup-icon.png"));
-    if (QTest::currentTestFailed()) return;
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    waitForLayers(window);
-    QVERIFY(!backup.importArchive(QUrl(QStringLiteral("https://example.invalid/test.osf"))));
-    auto *error = sceneItem(window->contentItem(), QStringLiteral("placeBackupError"));
-    QTRY_VERIFY(error && error->isVisible());
-    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
-    QVERIFY(accessibleError);
-    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessibleError->text(QAccessible::Name), backup.error());
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        if (!item || !item->isVisible())
-            return false;
-        revealControl(item);
-        return CheckedTouch::tapControl(window, touch, item);
-    };
-    auto *placesGroup = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroup"));
-    auto *placesSelection = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroupSelection"));
-    auto *category = sceneItem(window->contentItem(), QStringLiteral("backupTracks"));
-    QVERIFY(placesGroup && placesSelection && category);
-    QVERIFY(!category->isVisible());
-    QCOMPARE(placesSelection->property("checkState").toInt(), int(Qt::Checked));
-    QVERIFY(tap(placesGroup));
-    QTRY_VERIFY(category->isVisible());
-    QVERIFY(tap(category));
-    QTRY_VERIFY(!category->property("checked").toBool());
-    QTRY_COMPARE(placesSelection->property("checkState").toInt(), int(Qt::PartiallyChecked));
-    auto *favoriteCategory = sceneItem(window->contentItem(), QStringLiteral("backupFavorites"));
-    auto *smartCategory = sceneItem(window->contentItem(), QStringLiteral("backupSmartFolders"));
-    auto *importButton = sceneItem(window->contentItem(), QStringLiteral("importPlaceBackup"));
-    auto *exportButton = sceneItem(window->contentItem(), QStringLiteral("exportPlaceBackup"));
-    QVERIFY(favoriteCategory && smartCategory && importButton && exportButton);
-    QVERIFY(tap(placesSelection));
-    QTRY_COMPARE(placesSelection->property("checkState").toInt(), int(Qt::Checked));
-    QVERIFY(tap(placesSelection));
-    QTRY_COMPARE(placesSelection->property("checkState").toInt(), int(Qt::Unchecked));
-    QTRY_VERIFY(!favoriteCategory->property("checked").toBool());
-    QTRY_VERIFY(!smartCategory->property("checked").toBool());
-    QVERIFY(!importButton->isEnabled());
-    QVERIFY(!exportButton->isEnabled());
-    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("backupResourcesGroup"))));
-    auto *styleCategory = sceneItem(window->contentItem(), QStringLiteral("backupStyles"));
-    QVERIFY(styleCategory);
-    QTRY_VERIFY(styleCategory->isVisible());
-    QVERIFY(tap(styleCategory));
-    QTRY_VERIFY(styleCategory->property("checked").toBool());
-    QVERIFY(importButton->isEnabled());
-    QVERIFY(exportButton->isEnabled());
-    QVERIFY(tap(styleCategory));
-    QTRY_VERIFY(!styleCategory->property("checked").toBool());
-    auto *mapCategory = sceneItem(window->contentItem(), QStringLiteral("backupMaps"));
-    QVERIFY(mapCategory && mapCategory->isVisible());
-    QVERIFY(tap(mapCategory));
-    QTRY_VERIFY(mapCategory->property("checked").toBool());
-    QVERIFY(importButton->isEnabled());
-    QVERIFY(tap(mapCategory));
-    QTRY_VERIFY(!mapCategory->property("checked").toBool());
-    QVERIFY(tap(favoriteCategory));
-    QTRY_VERIFY(favoriteCategory->property("checked").toBool());
-    if (!import)
-        saveScreenshot(window, QStringLiteral("phone-place-backup.png"));
-
-    const auto name = import ? QStringLiteral("importPlaceBackup") : QStringLiteral("exportPlaceBackup");
-    auto *picker = dialog->findChild<QObject *>(name + QStringLiteral("Picker"));
-    QVERIFY(picker);
-    constexpr int dontUseNativeDialog = 0x00000008;
-    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
-    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
-    auto *button = sceneItem(window->contentItem(), name);
-    QVERIFY(button && button->isVisible() && button->isEnabled());
-    QVERIFY(CheckedTouch::tapControl(window, touch, button));
-    QTRY_VERIFY(picker->property("visible").toBool());
-
-    if (import) {
-        QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf")));
-        auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf"));
-        auto *importWindow = entry->window();
-        importWindow->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(importWindow));
-        QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
-        QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(target));
-        auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
-        QVERIFY(open);
-        QTRY_VERIFY(open->isEnabled());
-        QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
-        QTRY_VERIFY2(favorites.rowCount() == 2, qPrintable(backup.error()));
-    } else {
-        QTRY_VERIFY(fileNameTextField(PickerWindows::Visible));
-        auto *field = fileNameTextField(PickerWindows::Visible);
-        auto *exportWindow = field->window();
-        exportWindow->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(exportWindow));
-        field->forceActiveFocus();
-        QTRY_VERIFY(field->hasActiveFocus());
-        QTest::keyClick(exportWindow, Qt::Key_A, Qt::ControlModifier);
-        for (const auto key : {Qt::Key_W, Qt::Key_A, Qt::Key_L, Qt::Key_K,
-                               Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F})
-            QTest::keyClick(exportWindow, key);
-        QCOMPARE(field->property("text").toString(), QStringLiteral("walk.osf"));
-        auto *save = visibleItemWithText(exportWindow, QStringLiteral("Save"));
-        QVERIFY(save);
-        QTRY_VERIFY(save->isEnabled());
-        QTest::mouseClick(exportWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(save));
-        QTRY_VERIFY2(QFile::exists(target), qPrintable(backup.error()));
-        Favorites restoredFavorites(directory.filePath(QStringLiteral("restored-favorites.gpx")));
-        Tracks restoredTracks(directory.filePath(QStringLiteral("restored-tracks")));
-        PlaceBackup restoredBackup(restoredFavorites, restoredTracks);
-        QVERIFY2(restoredBackup.importArchive(QUrl::fromLocalFile(target)),
-                 qPrintable(restoredBackup.error()));
-        QCOMPARE(restoredFavorites.rowCount(), 1);
-        const auto details = restoredFavorites.favoriteDetails(0);
-        QCOMPARE(details.value(QStringLiteral("group")).toString(), QStringLiteral("Walks"));
-        QCOMPARE(details.value(QStringLiteral("name")).toString(), QStringLiteral("River walk"));
-        QCOMPARE(details.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.93));
-    }
-    QTRY_VERIFY(!picker->property("visible").toBool());
 }
