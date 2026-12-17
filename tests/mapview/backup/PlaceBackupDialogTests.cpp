@@ -75,17 +75,38 @@ void MapViewTest::importsExternalBackupWithTouch()
     window->grabWindow();
     QVERIFY(tapImport());
     QTRY_VERIFY(!backup.error().isEmpty());
+    auto *failedMessage = sceneItem(window->contentItem(), QStringLiteral("placeBackupError"));
+    QVERIFY(failedMessage && failedMessage->isVisible());
+    QCOMPARE(failedMessage->property("text").toString(), backup.error());
     QCOMPARE(favorites.rowCount(), 0);
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(openBackup(path));
     QTRY_VERIFY(dialog->property("opened").toBool());
     window->grabWindow();
+    QCOMPARE(dialog->property("externalName").toString(), QFileInfo(path).fileName());
+    auto *message = sceneItem(window->contentItem(), QStringLiteral("placeBackupError"));
+    QVERIFY(message);
+    const auto text = message->property("text").toString();
+    const bool visible = message->isVisible();
+    QVERIFY2(text.isEmpty() && !visible,
+             qPrintable(QStringLiteral("Reopened backup: visible=%1, text='%2'").arg(visible).arg(text)));
     saveScreenshot(window, QStringLiteral("phone-external-backup.png"));
     QVERIFY(tapImport());
     QTRY_COMPARE(favorites.rowCount(), 1);
     QVERIFY(backup.error().isEmpty());
     QVERIFY(dialog->property("externalName").toString().isEmpty());
+    auto *result = sceneItem(window->contentItem(), QStringLiteral("placeBackupResult"));
+    QVERIFY(result && result->isVisible());
+    QCOMPARE(result->property("text").toString(), backup.result());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(openBackup(path));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    result = sceneItem(window->contentItem(), QStringLiteral("placeBackupResult"));
+    QVERIFY(result && !result->isVisible());
+    QVERIFY(result->property("text").toString().isEmpty());
+    QVERIFY(!backup.result().isEmpty());
 }
 
 void MapViewTest::opensPlaceBackupWithTouch()
@@ -118,8 +139,15 @@ void MapViewTest::opensPlaceBackupWithTouch()
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(dialog->property("opened").toBool());
     waitForLayers(window);
-    QVERIFY(!backup.importArchive(QUrl(QStringLiteral("https://example.invalid/test.osf"))));
+    const QUrl invalid(QStringLiteral("https://example.invalid/test.osf"));
+    QVERIFY(!backup.importArchive(invalid));
     auto *error = sceneItem(window->contentItem(), QStringLiteral("placeBackupError"));
+    QVERIFY(error && !error->isVisible());
+    QVariant imported;
+    QVERIFY(QMetaObject::invokeMethod(dialog, "importFile", Q_RETURN_ARG(QVariant, imported),
+                                      Q_ARG(QVariant, QVariant(invalid))));
+    QVERIFY(!imported.toBool());
+    QVERIFY(!backup.error().isEmpty());
     QTRY_VERIFY(error && error->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(error);
     QVERIFY(accessibleError);
@@ -188,6 +216,8 @@ void MapViewTest::opensPlaceBackupWithTouch()
     QVERIFY(button && button->isVisible() && button->isEnabled());
     QVERIFY(CheckedTouch::tapControl(window, touch, button));
     QTRY_VERIFY(picker->property("visible").toBool());
+    QVERIFY(!error->isVisible());
+    QVERIFY(error->property("text").toString().isEmpty());
 
     if (import) {
         QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf")));
@@ -232,4 +262,7 @@ void MapViewTest::opensPlaceBackupWithTouch()
         QCOMPARE(details.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.93));
     }
     QTRY_VERIFY(!picker->property("visible").toBool());
+    auto *result = sceneItem(window->contentItem(), QStringLiteral("placeBackupResult"));
+    QTRY_VERIFY(result && result->isVisible());
+    QCOMPARE(result->property("text").toString(), backup.result());
 }

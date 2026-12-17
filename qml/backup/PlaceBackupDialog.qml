@@ -26,8 +26,31 @@ Kirigami.Dialog {
     property url externalFile
     property string externalName
     readonly property bool importingExternal: externalName.length > 0
+    // Cloud operations share the backend. Only display this dialog's own result.
+    property string errorText
+    property string resultText
+
+    function clearFeedback() {
+        errorText = ""
+        resultText = ""
+    }
+
+    function importFile(file) {
+        const imported = backup.importSelected(file, favorites.checked, tracks.checked,
+                                               smartFolders.checked, profile.checked, history.checked,
+                                               styles.checked, maps.checked, roads.checked, navigationHistory.checked)
+        errorText = backup.error
+        resultText = backup.result
+        return imported
+    }
+
+    onExternalFileChanged: {
+        if (externalFile.toString().length > 0)
+            clearFeedback()
+    }
 
     onAboutToShow: {
+        clearFeedback()
         settingsGroup.expanded = !compact
         placesGroup.expanded = !compact
         resourcesGroup.expanded = !compact
@@ -62,8 +85,7 @@ Kirigami.Dialog {
         objectName: "importPlaceBackupPicker"
         title: qsTr("Import OsmAnd backup")
         nameFilters: [qsTr("OsmAnd backup (*.osf *.osf.zip)")]
-        onAccepted: dialog.backup.importSelected(selectedFile, favorites.checked, tracks.checked,
-                                                smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked, navigationHistory.checked)
+        onAccepted: dialog.importFile(selectedFile)
     }
 
     FileDialog {
@@ -73,8 +95,13 @@ Kirigami.Dialog {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "osf"
         nameFilters: [qsTr("OsmAnd backup (*.osf)")]
-        onAccepted: dialog.backup.exportSelected(selectedFile, favorites.checked, tracks.checked,
-                                                 smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked, navigationHistory.checked)
+        onAccepted: {
+            dialog.backup.exportSelected(selectedFile, favorites.checked, tracks.checked,
+                                         smartFolders.checked, profile.checked, history.checked,
+                                         styles.checked, maps.checked, roads.checked, navigationHistory.checked)
+            dialog.errorText = dialog.backup.error
+            dialog.resultText = dialog.backup.result
+        }
     }
 
     component BackupCategory: QQC.CheckDelegate {
@@ -283,16 +310,17 @@ Kirigami.Dialog {
             Layout.fillWidth: true
             type: Kirigami.MessageType.Error
             visible: text.length > 0
-            text: dialog.backup?.error ?? ""
+            text: dialog.errorText
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
 
         Kirigami.InlineMessage {
+            objectName: "placeBackupResult"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Positive
             visible: text.length > 0
-            text: dialog.backup?.result ?? ""
+            text: dialog.resultText
         }
     }
 
@@ -307,11 +335,9 @@ Kirigami.Dialog {
                 enabled: dialog.hasSelection
                 onClicked: {
                     if (!dialog.importingExternal) {
+                        dialog.clearFeedback()
                         importPicker.open()
-                    } else if (dialog.backup.importSelected(dialog.externalFile, favorites.checked, tracks.checked,
-                                                            smartFolders.checked, profile.checked, history.checked,
-                                                            styles.checked, maps.checked, roads.checked,
-                                                            navigationHistory.checked)) {
+                    } else if (dialog.importFile(dialog.externalFile)) {
                         dialog.externalFile = ""
                         dialog.externalName = ""
                     }
@@ -324,7 +350,10 @@ Kirigami.Dialog {
                 text: qsTr("Export backup…")
                 highlighted: true
                 enabled: dialog.hasSelection
-                onClicked: exportPicker.open()
+                onClicked: {
+                    dialog.clearFeedback()
+                    exportPicker.open()
+                }
             }
         }
     }
