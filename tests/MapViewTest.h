@@ -450,6 +450,7 @@ private slots:
     void exitsMeasuredRouteWithTouch();
     void offlineArticleLookupRejectsNullCollection();
     void cachesArticleImagesWithPolicy();
+    void retriesArticleImageAfterHttpError();
     void readsOfflineArticleWithTouch();
     void showsWikipediaLayerWithTouch();
     void normalizesWikipediaLanguagesAndSuppressesNoopChanges();

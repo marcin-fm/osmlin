@@ -9,7 +9,8 @@
 class ArticleImageServer : public QTcpServer
 {
 public:
-    explicit ArticleImageServer(QByteArray png) : m_png(std::move(png))
+    explicit ArticleImageServer(QByteArray png, bool failFirstRequest = false)
+        : m_png(std::move(png)), m_failFirstRequest(failFirstRequest)
     {
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (auto *socket = nextPendingConnection()) {
@@ -19,7 +20,11 @@ public:
                     if (!header.contains("\r\n\r\n"))
                         return;
                     ++m_requests;
-                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "
+                    const bool firstFailure = m_failFirstRequest && m_requests == 1;
+                    socket->write(firstFailure
+                                      ? "HTTP/1.1 503 Service Unavailable\r\n"
+                                      : "HTTP/1.1 200 OK\r\n");
+                    socket->write("Content-Type: image/png\r\nContent-Length: "
                                   + QByteArray::number(m_png.size()) + "\r\nConnection: close\r\n\r\n" + m_png);
                     socket->disconnectFromHost();
                 });
@@ -33,5 +38,6 @@ public:
 
 private:
     QByteArray m_png;
+    bool m_failFirstRequest = false;
     int m_requests = 0;
 };

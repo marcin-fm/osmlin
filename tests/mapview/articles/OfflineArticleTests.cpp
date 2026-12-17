@@ -29,6 +29,21 @@
 
 using namespace MapViewTestSupport;
 
+namespace
+{
+const QByteArray articleImagePng = QByteArray::fromBase64(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=");
+
+bool hasImageReply(const TravelGuide &guide, const QString &source)
+{
+    for (const auto *reply : guide.findChildren<QNetworkReply *>()) {
+        if (reply->url() == QUrl(source))
+            return true;
+    }
+    return false;
+}
+}
+
 void MapViewTest::cachesArticleImagesWithPolicy()
 {
     QTemporaryDir directory;
@@ -38,33 +53,26 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     guide.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
     bool wifi = false;
     guide.setImageWifiProvider([&wifi] { return wifi; });
-    ArticleImageServer server(QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII="));
+    ArticleImageServer server(articleImagePng);
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const auto origin = server.origin();
     const auto url = server.imageUrl();
     // get() creates the reply before returning, even before the server sees traffic.
-    const auto hasReply = [&guide](const QString &source) {
-        for (const auto *reply : guide.findChildren<QNetworkReply *>()) {
-            if (reply->url() == QUrl(source))
-                return true;
-        }
-        return false;
-    };
     QCOMPARE(guide.imageDownloadPolicy(), 2);
     wifi = true;
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
     QVERIFY(guide.cachedArticleImage(QStringLiteral("data:image/svg+xml;base64,PHN2Zy8+")).isEmpty());
-    QVERIFY(!hasReply(url));
+    QVERIFY(!hasImageReply(guide, url));
     QCOMPARE(server.requestCount(), 0);
     guide.setImageFixtureOrigin(origin);
     wifi = false;
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
-    QVERIFY(!hasReply(url));
+    QVERIFY(!hasImageReply(guide, url));
     QCOMPARE(server.requestCount(), 0);
     wifi = true;
     QSignalSpy finished(&guide, &TravelGuide::articleImageChanged);
     QVERIFY(guide.cachedArticleImage(url).isEmpty());
-    QVERIFY(hasReply(url));
+    QVERIFY(hasImageReply(guide, url));
     QTRY_COMPARE(finished.size(), 1);
     QCOMPARE(server.requestCount(), 1);
     QVERIFY(guide.cachedArticleImage(url).isLocalFile());
@@ -73,7 +81,7 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     QVERIFY(guide.cachedArticleImage(url).isLocalFile());
     const auto uncached = url + QStringLiteral("?new");
     QVERIFY(guide.cachedArticleImage(uncached).isEmpty());
-    QVERIFY(!hasReply(uncached));
+    QVERIFY(!hasImageReply(guide, uncached));
     QCOMPARE(server.requestCount(), 1);
     TravelGuide reopened(settings);
     reopened.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
@@ -81,6 +89,41 @@ void MapViewTest::cachesArticleImagesWithPolicy()
     QCOMPARE(reopened.imageDownloadPolicy(), 0);
     QVERIFY(reopened.cachedArticleImage(url).isLocalFile());
     QVERIFY(reopened.cachedArticleImage(QStringLiteral("file:///etc/passwd")).isEmpty());
+}
+
+void MapViewTest::retriesArticleImageAfterHttpError()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    TravelGuide guide(settings);
+    guide.setImageCacheDirectory(directory.filePath(QStringLiteral("cache")));
+    ArticleImageServer server(articleImagePng, true);
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto url = server.imageUrl();
+    guide.setImageFixtureOrigin(server.origin());
+    guide.setImageDownloadPolicy(1);
+    QSignalSpy finished(&guide, &TravelGuide::articleImageChanged);
+
+    QVERIFY(guide.cachedArticleImage(url).isEmpty());
+    QVERIFY(hasImageReply(guide, url));
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(finished.constFirst().constFirst().toString(), url);
+    QCOMPARE(server.requestCount(), 1);
+    QTRY_VERIFY(!hasImageReply(guide, url));
+    QVERIFY(guide.cachedArticleImage(url).isEmpty());
+    QVERIFY(!hasImageReply(guide, url));
+    QCOMPARE(server.requestCount(), 1);
+
+    guide.setImageDownloadPolicy(0);
+    guide.setImageDownloadPolicy(1);
+    QVERIFY(guide.cachedArticleImage(url).isEmpty());
+    QVERIFY(hasImageReply(guide, url));
+    QTRY_COMPARE(finished.size(), 2);
+    QCOMPARE(finished.constLast().constFirst().toString(), url);
+    QCOMPARE(server.requestCount(), 2);
+    QTRY_VERIFY(!hasImageReply(guide, url));
+    QVERIFY(guide.cachedArticleImage(url).isLocalFile());
 }
 
 static auto articleItemLookup(QQuickWindow *window)
