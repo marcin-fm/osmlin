@@ -548,9 +548,14 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QTRY_VERIFY(!locationDialog->property("visible").toBool());
     QTRY_VERIFY(location.following());
 
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    info.setAutomatic(true);
+    QVERIFY(info.automatic());
     QVERIFY(plugins.setEnabled(id, false));
     QTRY_VERIFY(!action->property("visible").toBool());
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!info.enabled());
     QVERIFY(!info.automatic());
 }
