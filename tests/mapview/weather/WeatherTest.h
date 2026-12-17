@@ -20,6 +20,7 @@ private slots:
     void weatherOpacityIsProfileScoped();
     void weatherOpacityPersistsAcrossReconstruction();
     void downloadsWeatherForecast();
+    void retriesWeatherForecastAfterCancellation();
     void refreshesRegionalWeatherForecast();
     void preservesWeatherOnIncompleteRefresh();
     void weatherFramesRequireCompleteCoverage();

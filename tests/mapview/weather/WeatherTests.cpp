@@ -231,6 +231,41 @@ void WeatherTest::downloadsWeatherForecast()
     QVERIFY(!QFileInfo::exists(path));
 }
 
+void WeatherTest::retriesWeatherForecastAfterCancellation()
+{
+    WeatherTestSupport::WeatherForecastFixture fixture;
+    QVERIFY2(fixture.client, qPrintable(fixture.error));
+    QSettings settings(fixture.settingsPath, QSettings::IniFormat);
+    const QPointF riga(24.159547, 56.92607);
+    WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
+
+    fixture.client->waitForCancel = true;
+    QVERIFY(forecast.downloadAt(riga, false));
+    QTRY_VERIFY(fixture.client->waiting.load());
+    forecast.cancelDownload();
+    QTRY_VERIFY(fixture.client->cancellationObserved.load());
+    QTRY_VERIFY(!forecast.busy());
+    QVERIFY(forecast.error().isEmpty());
+    QVERIFY(forecast.times().isEmpty());
+
+    fixture.client->clearUrls();
+    fixture.client->waitForCancel = false;
+    fixture.client->waiting.store(false);
+    fixture.client->cancellationObserved.store(false);
+    QVERIFY(forecast.downloadAt(riga, false));
+    QTRY_VERIFY(!forecast.busy());
+    QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
+    QCOMPARE(forecast.times().size(), 2);
+    const auto times = forecast.times();
+    QCOMPARE(times.first().toDateTime().secsTo(times.last().toDateTime()), 3600);
+    const auto retryUrls = fixture.client->urlsSnapshot();
+    QCOMPARE(retryUrls.size(), 73);
+    QCOMPARE(retryUrls.constFirst().host(), QStringLiteral("osmand.net"));
+    QVERIFY(retryUrls.constFirst().path().startsWith(QStringLiteral("/weather/gfs/tiff/")));
+    QCOMPARE(retryUrls.first().path().section(u'/', 4, 4),
+             OsmAnd::Utilities::getDateTimeString(times.first().toDateTime().toMSecsSinceEpoch()));
+}
+
 void WeatherTest::weatherFramesRequireCompleteCoverage()
 {
     WeatherTestSupport::WeatherForecastFixture fixture;
