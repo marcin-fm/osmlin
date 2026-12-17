@@ -30,6 +30,8 @@ private slots:
     void resourceDownloadQuery();
     void parsesFontCatalogEntries();
     void parsesGeoTiffCatalogEntries();
+    void parsesRasterAndStarCatalogNames_data();
+    void parsesRasterAndStarCatalogNames();
     void fileType_data();
     void fileType();
     void selectsLiveSeries();
@@ -216,6 +218,51 @@ void MapCatalogReaderTest::parsesGeoTiffCatalogEntries()
     QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
                  .queryItemValue(QStringLiteral("heightmap")),
              QStringLiteral("yes"));
+}
+
+void MapCatalogReaderTest::parsesRasterAndStarCatalogNames_data()
+{
+    QTest::addColumn<QString>("type");
+    QTest::addColumn<QString>("remoteName");
+    QTest::addColumn<QString>("localName");
+    QTest::addColumn<int>("catalogType");
+
+    QTest::newRow("hillshade with prefix")
+        << QStringLiteral("hillshade") << QStringLiteral("Hillshade_Alps_North.sqlitedb")
+        << QStringLiteral("Hillshade Alps North.sqlitedb") << int(MapCatalog::Type::Hillshade);
+    QTest::newRow("hillshade without prefix")
+        << QStringLiteral("hillshade") << QStringLiteral("Alps_North.sqlitedb")
+        << QStringLiteral("Hillshade Alps North.sqlitedb") << int(MapCatalog::Type::Hillshade);
+    QTest::newRow("slope with prefix")
+        << QStringLiteral("slope") << QStringLiteral("Slope_Alps_North.sqlitedb")
+        << QStringLiteral("Slope Alps North.sqlitedb") << int(MapCatalog::Type::Slope);
+    QTest::newRow("slope without prefix")
+        << QStringLiteral("slope") << QStringLiteral("Alps_North.sqlitedb")
+        << QStringLiteral("Slope Alps North.sqlitedb") << int(MapCatalog::Type::Slope);
+    QTest::newRow("standard SQL type fallback")
+        << QStringLiteral("map") << QStringLiteral("Custom_Raster.sqlitedb")
+        << QStringLiteral("Custom_Raster.sqlitedb") << int(MapCatalog::Type::Sqlite);
+    QTest::newRow("compressed star map")
+        << QStringLiteral("starmap") << QStringLiteral("Deep_Sky.stardb.gz")
+        << QStringLiteral("Deep_Sky.stardb") << int(MapCatalog::Type::StarMap);
+}
+
+void MapCatalogReaderTest::parsesRasterAndStarCatalogNames()
+{
+    QFETCH(QString, type);
+    QFETCH(QString, remoteName);
+    QFETCH(QString, localName);
+    QFETCH(int, catalogType);
+
+    const auto xml = QStringLiteral("<osmand_regions><region type=\"%1\" name=\"%2\"/></osmand_regions>")
+                         .arg(type, remoteName).toUtf8();
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 1);
+    const auto &entry = index.entries.first();
+    QCOMPARE(entry.archiveName, remoteName);
+    QCOMPARE(entry.fileName, localName);
+    QCOMPARE(int(entry.type), catalogType);
 }
 
 void MapCatalogReaderTest::fileType_data()
