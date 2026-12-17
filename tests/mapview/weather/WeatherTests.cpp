@@ -541,6 +541,8 @@ void WeatherTest::managesOfflineWeatherForecast()
         QVERIFY(weather.availableUnits(WeatherForecast::Off).isEmpty());
         QVERIFY(!weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("mph")));
         QVERIFY(weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("°F")));
+        QVERIFY(!weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("mph")));
+        QCOMPARE(weather.unitChoice(WeatherForecast::Temperature), QStringLiteral("°F"));
         QCOMPARE(weather.layer().resources->getBandSettings().value(WeatherForecast::Temperature)->unit, QStringLiteral("°F"));
         QCOMPARE(weather.layer().resources->getConvertedBandValue(WeatherForecast::Temperature, 0), 32.0);
         QVERIFY(weather.setUnitChoice(WeatherForecast::Wind, QStringLiteral("kn")));
