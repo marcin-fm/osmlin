@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "PlaceBackupFixtures.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
@@ -36,6 +37,7 @@
 #include <thread>
 
 using namespace MapViewTestSupport;
+using namespace PlaceBackupFixtures;
 
 void MapViewTest::preservesNamedTargetAfterEmptyLookup()
 {
@@ -269,18 +271,6 @@ void MapViewTest::defersNavigationHistoryAddress()
     QCOMPARE(afterInvalid.backupEntries(), importedBeforeInvalid);
     QVERIFY(!blocked.importBackup(QJsonArray{importedEntry}));
     QCOMPARE(blocked.count(), 0);
-}
-
-namespace {
-const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
-    {"type":"FAVOURITES","file":"favorites-Walks.gpx"},
-    {"type":"GPX","file":"/tracks/Trips.osf/River.gpx","subtype":"gpx","color":"#80665544","width":"12"},
-    {"type":"GLOBAL","file":"general_settings.json"}
-]})");
-
-const auto androidFavoriteGpx = QByteArrayLiteral(
-    "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
-    "<name>Bridge</name><type>Walks</type></wpt></gpx>");
 }
 
 void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
@@ -1545,107 +1535,6 @@ void MapViewTest::roundTripsProfilesInPlaceBackup()
     QCOMPARE(roundTrip->first().preferences.value("future").toObject()
                  .value("nested").toArray(), (QJsonArray{1, true}));
     QCOMPARE(restoredFavorites.rowCount(), 1);
-}
-
-void MapViewTest::rejectsBrokenPlaceBackup_data()
-{
-    using namespace MapDownloadFixtures;
-    QTest::addColumn<QByteArray>("bytes");
-    QTest::newRow("non-zip") << QByteArray("invalid");
-    QTest::newRow("duplicate manifest") << archiveBytes({
-        {"items.json", androidBackupManifest}, {"items.json", androidBackupManifest},
-        {"favorites-Walks.gpx", androidFavoriteGpx}, {"tracks/Trips.osf/River.gpx", waypointGroupGpx},
-        {"general_settings.json", "{}"}
-    });
-    auto truncated = archiveBytes({
-        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx},
-        {"tracks/Trips.osf/River.gpx", waypointGroupGpx}, {"general_settings.json", "{}"}
-    });
-    truncated.truncate(truncated.lastIndexOf(QByteArrayLiteral("PK\x05\x06")));
-    QTest::newRow("interrupted archive") << truncated;
-    QTest::newRow("missing track") << archiveBytes({
-        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx}
-    });
-    QTest::newRow("missing selected global settings") << archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"},
-            {"type":"GPX","file":"/tracks/River.gpx","subtype":"gpx"}]})"},
-        {"tracks/River.gpx", waypointGroupGpx}
-    });
-    QTest::newRow("duplicate track") << archiveBytes({
-        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx},
-        {"tracks/Trips.osf/River.gpx", waypointGroupGpx}, {"tracks/Trips.osf/River.gpx", waypointGroupGpx}
-    });
-    QTest::newRow("traversal") << archiveBytes({
-        {"items.json", R"({"items":[{"type":"GPX","file":"/tracks/../../River.gpx"}]})"},
-        {"tracks/../../River.gpx", waypointGroupGpx}
-    });
-    QTest::newRow("invalid favorites") << archiveBytes({
-        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", "<gpx><wpt><name>Broken"},
-        {"tracks/Trips.osf/River.gpx", waypointGroupGpx}
-    });
-    QTest::newRow("invalid GPX structure") << archiveBytes({
-        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx},
-        {"tracks/Trips.osf/River.gpx", "<gpx><wpt><wpt/></wpt></gpx>"}
-    });
-}
-
-void MapViewTest::rejectsBrokenPlaceBackup()
-{
-    QFETCH(QByteArray, bytes);
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    PlaceBackup backup(favorites, tracks);
-    QVERIFY(favorites.add(QStringLiteral("Keep me"), {}, {24.15, 56.93}));
-    const auto archive = directory.filePath(QStringLiteral("broken.osf"));
-    QVERIFY(MapDownloadFixtures::writeFile(archive, bytes));
-    QVERIFY(!backup.importArchive(QUrl::fromLocalFile(archive)));
-    QVERIFY(!backup.error().isEmpty());
-    QCOMPARE(favorites.rowCount(), 1);
-    QCOMPARE(tracks.rowCount(), 0);
-}
-
-void MapViewTest::reportsUnsupportedBackupContents()
-{
-    using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto path = directory.filePath("partial.osf");
-    QVERIFY(writeFile(path, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"GPX","file":"/tracks/a.gpx","subtype":"gpx","splitType":"distance"},{"type":"GLOBAL","file":"general_settings.json"},{"type":"ACTIVE_MARKERS","file":"missing.json"}]})"},
-        {"favorites.gpx", androidFavoriteGpx}, {"tracks/a.gpx", waypointGroupGpx},
-        {"general_settings.json", R"({"future_setting":123})"}
-    })));
-    Favorites favorites(directory.filePath("favorites-local.gpx"));
-    Tracks tracks(directory.filePath("tracks-local"));
-    PlaceBackup backup(favorites, tracks);
-    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(path), true, true, true), qPrintable(backup.error()));
-    QCOMPARE(favorites.rowCount(), 1);
-    QCOMPARE(tracks.rowCount(), 1);
-    QVERIFY(backup.result().contains("ACTIVE_MARKERS"));
-    QVERIFY(backup.result().contains("splitType"));
-    QVERIFY(backup.result().contains("future_setting"));
-
-    const auto pluginArchive = directory.filePath("plugin-profile.osf");
-    QVERIFY(writeFile(pluginArchive, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"PROFILE","pluginId":"ski","file":"missing-profile.json"}]})"},
-        {"favorites.gpx", androidFavoriteGpx}
-    })));
-    QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    Favorites selectedFavorites(directory.filePath("selected.gpx"));
-    Tracks selectedTracks(directory.filePath("selected-tracks"));
-    PlaceBackup selected(selectedFavorites, selectedTracks, &profiles);
-    QVERIFY2(selected.importSelected(QUrl::fromLocalFile(pluginArchive), true, false, false, true), qPrintable(selected.error()));
-    QCOMPARE(selectedFavorites.rowCount(), 1);
-    QVERIFY2(selected.result().contains("plugin", Qt::CaseInsensitive), qPrintable(selected.result()));
-    Favorites unselectedFavorites(directory.filePath("unselected.gpx"));
-    Tracks unselectedTracks(directory.filePath("unselected-tracks"));
-    PlaceBackup unselected(unselectedFavorites, unselectedTracks, &profiles);
-    QVERIFY2(unselected.importSelected(QUrl::fromLocalFile(pluginArchive), true, false, false, false), qPrintable(unselected.error()));
-    QCOMPARE(unselectedFavorites.rowCount(), 1);
-    QVERIFY(!unselected.result().contains("plugin", Qt::CaseInsensitive));
 }
 
 void MapViewTest::rollsBackPlaceBackupWhenFavoritesCannotBeSaved()
