@@ -9,6 +9,7 @@
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/DrawerSwipe.h"
+#include "mapview/CheckedTouch.h"
 
 #include <QBuffer>
 #include <QAccessible>
@@ -149,15 +150,11 @@ void MapViewTest::pollsObd2AdapterVoltage()
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](QQuickItem *control) {
-        QVERIFY(control && control->isVisible() && control->isEnabled());
-        const auto point = sceneCenter(control);
-        QVERIFY(QRect(QPoint(), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+    const auto tap = [window, touch](QQuickItem *control) {
+        return control && control->isEnabled() && CheckedTouch::tapControl(window, touch, control);
     };
     QTRY_VERIFY(item("compactMapMenu") && item("compactMapMenu")->isVisible());
-    tap(item("compactMapMenu"));
+    QVERIFY(tap(item("compactMapMenu")));
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
     QTRY_VERIFY(drawer->property("opened").toBool());
@@ -172,8 +169,8 @@ void MapViewTest::pollsObd2AdapterVoltage()
     QString swipeFailure;
     QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, vehicleMetrics, &swipeFailure),
              qPrintable(swipeFailure));
-    tap(vehicleMetrics);
-    waitForLayers(window);
+    QVERIFY(tap(vehicleMetrics));
+    QVERIFY(layersReady(window));
     auto *page = item("obd2AdapterPage");
     QVERIFY(page);
     auto *voltage = item("obd2Metric-adapterBatteryVoltage");
@@ -560,12 +557,14 @@ void MapViewTest::configuresObd2WithTouch()
 
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
     const auto tap = [&, touch = QTest::createTouchDevice()](const QString &name) {
-        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), qPrintable(name));
+        const auto readyControl = [&]() -> QQuickItem * {
+            auto *control = item(name);
+            return control && control->isVisible() && control->isEnabled() ? control : nullptr;
+        };
+        if (!QTest::qWaitFor([&] { return readyControl() != nullptr; }, 5000))
+            return false;
         window->grabWindow();
-        const auto point = sceneCenter(item(name));
-        QVERIFY2(QRect(QPoint(), window->size()).contains(point), qPrintable(name));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
+        return CheckedTouch::tapControl(window, touch, readyControl());
     };
 
     auto *action = window->findChild<QObject *>(QStringLiteral("obd2AdapterAction"));
@@ -593,7 +592,7 @@ void MapViewTest::configuresObd2WithTouch()
     QTest::touchEvent(window, touch).press(0, rowPoint, window);
     QTest::touchEvent(window, touch).release(0, rowPoint, window);
     QTRY_VERIFY(!drawer->property("opened").toBool());
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     auto *page = item(QStringLiteral("obd2AdapterPage"));
     QVERIFY(page);
     auto *forget = item(QStringLiteral("forgetObd2Adapter"));
@@ -611,20 +610,20 @@ void MapViewTest::configuresObd2WithTouch()
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), adapter.error());
     QCOMPARE(adapter.error(), QStringLiteral("Adapter connection lost"));
-    tap(QStringLiteral("forgetObd2Adapter"));
+    QVERIFY(tap(QStringLiteral("forgetObd2Adapter")));
     QTRY_VERIFY(adapter.savedAddress().isEmpty());
     QTRY_VERIFY(adapter.error().isEmpty());
     QTRY_VERIFY(!error->isVisible());
     QTRY_VERIFY(!forget->isVisible());
     QVERIFY(!settings.contains(adapterKey));
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("obd2AdapterPage")), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
 
     auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
-    waitForLayers(window);
-    tap(QStringLiteral("configureMapWidgets"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
+    QVERIFY(tap(QStringLiteral("configureMapWidgets")));
+    QVERIFY(layersReady(window));
     const auto widgetsPage = QStringLiteral("widgetsPage");
     QTRY_VERIFY(item(widgetsPage));
     auto *scroll = item(widgetsPage)->property("flickable").value<QObject *>();
@@ -634,12 +633,12 @@ void MapViewTest::configuresObd2WithTouch()
     if (overflow > 0)
         QVERIFY(scroll->setProperty("contentY", scroll->property("originY").toReal() + overflow));
     const auto checkbox = QStringLiteral("showWidget-") + widgetId;
-    tap(checkbox);
+    QVERIFY(tap(checkbox));
     QTRY_VERIFY(item(checkbox) && item(checkbox)->property("checked").toBool());
     QVERIFY(QMetaObject::invokeMethod(item(widgetsPage), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
-    waitForLayers(window);
+    QVERIFY(layersReady(window));
     const auto widget = QStringLiteral("mapWidget-") + widgetId;
     QTRY_VERIFY(item(widget) && item(widget)->isVisible());
     QCOMPARE(item(widget)->property("text").toString(), QStringLiteral("—"));
