@@ -62,6 +62,7 @@ set(osmlin_shared_sources
     src/map/routing/MapViewLinkedSpeed.cpp
     src/map/routing/MapViewRouteLayers.cpp
     src/map/routing/MapViewMeasurement.cpp
+    src/map/transit/MapViewTransit.cpp
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
     src/map/orientation/MapViewOrientation.cpp
