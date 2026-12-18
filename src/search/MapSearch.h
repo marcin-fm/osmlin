@@ -215,6 +215,7 @@ private:
 
     void setFilterError(const QString &error);
     void resetSearchRadius();
+    bool saveSetting(const QString &key, const QVariant &value, const QString &error);
     bool saveCustomFilters();
     bool saveRecentCategories(const QStringList &categories);
     void clearQuery();

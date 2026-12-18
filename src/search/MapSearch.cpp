@@ -1404,18 +1404,8 @@ bool MapSearch::saveRecentCategories(const QStringList &categories)
     setFilterError({});
     if (m_settings) {
         const auto key = QStringLiteral("search/recentPoiFilters");
-        const auto previous = m_settings->value(key);
-        const bool existed = m_settings->contains(key);
-        m_settings->setValue(key, categories);
-        m_settings->sync();
-        if (m_settings->status() != QSettings::NoError) {
-            if (existed)
-                m_settings->setValue(key, previous);
-            else
-                m_settings->remove(key);
-            setFilterError(tr("Could not save recent POI filters."));
+        if (!saveSetting(key, categories, tr("Could not save recent POI filters.")))
             return false;
-        }
     }
     m_recentCategories = categories;
     emit categoriesChanged();
@@ -1652,9 +1642,14 @@ bool MapSearch::saveCustomFilters()
     for (auto entry = m_customFilters.cbegin(); entry != m_customFilters.cend(); ++entry)
         saved.insert(entry.key(), customFilter(entry.key()));
     const auto key = QStringLiteral("search/poiFilters");
+    return saveSetting(key, saved, tr("Could not save POI filters."));
+}
+
+bool MapSearch::saveSetting(const QString &key, const QVariant &value, const QString &error)
+{
     const auto previous = m_settings->value(key);
     const bool existed = m_settings->contains(key);
-    m_settings->setValue(key, saved);
+    m_settings->setValue(key, value);
     m_settings->sync();
     if (m_settings->status() == QSettings::NoError)
         return true;
@@ -1662,7 +1657,7 @@ bool MapSearch::saveCustomFilters()
         m_settings->setValue(key, previous);
     else
         m_settings->remove(key);
-    setFilterError(tr("Could not save POI filters."));
+    setFilterError(error);
     return false;
 }
 
