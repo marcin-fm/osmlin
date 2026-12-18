@@ -1704,6 +1704,7 @@ void MapDownloads::updateAll()
         return;
     }
     m_updateQueue = std::move(queue);
+    m_updateQueueRevision = revision;
     startDownload(m_updateQueue.takeFirst(), false, revision);
 }
 
@@ -1757,14 +1758,13 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     const auto max = std::numeric_limits<qint64>::max();
     const auto required = compressed > max - expanded ? max : compressed + expanded;
     const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
+    m_installing = entry;
     if (catalogRevision && catalogRevision != m_catalogRevision) {
         m_updateQueue.clear();
-        m_installing = entry;
         finishDownload(tr("The catalog changed. Select the map again."));
         return false;
     }
     if (available >= 0 && required > available) {
-        m_installing = entry;
         const auto existing = std::max<qint64>(0, QFileInfo(localPath(entry)).size());
         const double mb = 1024.0 * 1024.0;
         finishDownload(tr("Not enough space!\n%1 MB is needed temporarily, %2 MB permanently.\n"
@@ -1776,11 +1776,9 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     }
     m_archive = std::make_unique<QTemporaryFile>(QDir(directory).filePath(QStringLiteral(".map-XXXXXX")));
     if (!m_archive->open()) {
-        m_installing = entry;
         finishDownload(m_archive->errorString());
         return false;
     }
-    m_installing = entry;
     m_downloadError.clear();
     m_error.clear();
     m_progress = -1;
@@ -1868,9 +1866,10 @@ void MapDownloads::finishDownload(QString error)
     }
     m_archive.reset();
     if (!m_updateQueue.isEmpty()) {
-        startDownload(m_updateQueue.takeFirst());
+        startDownload(m_updateQueue.takeFirst(), false, m_updateQueueRevision);
         return;
     }
+    m_updateQueueRevision = 0;
     finish({}, true);
 }
 

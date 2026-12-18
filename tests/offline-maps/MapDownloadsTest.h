@@ -89,6 +89,7 @@ private slots:
     void updateAllPreflightsAggregateSpace();
     void updateAllWarnsWhenSpaceIsLow();
     void updateAllRejectsChangedDeferredBatch();
+    void updateAllStopsAfterPluginCatalogChangesDuringTransfer();
     void cancelUpdateLeavesInstalledMapUntouched();
     void managesLocalMapsAndRejectsConflicts();
     void retainsLocalConflictAcrossRestart();

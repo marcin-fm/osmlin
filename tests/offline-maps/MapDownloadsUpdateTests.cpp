@@ -424,6 +424,78 @@ void MapDownloadsTest::updateAllRejectsChangedDeferredBatch()
     }
 }
 
+void MapDownloadsTest::updateAllStopsAfterPluginCatalogChangesDuringTransfer()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(maps));
+    const auto firstName = QStringLiteral("first.obf");
+    const auto secondName = QStringLiteral("second.obf");
+    QVERIFY(writeFile(QDir(maps).filePath(firstName), mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(QDir(maps).filePath(secondName), mapWithDate(mapTimestamp - 60000)));
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QList<QByteArray> requests;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            requests.append(socket->readLine().trimmed());
+            socket->readAll();
+            const auto body = archiveBytes("first.obf", mapBytes, false);
+            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                          + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+
+    const auto firstUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/first").arg(server.serverPort()));
+    const auto oldSecondUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/old-second").arg(server.serverPort()));
+    const auto replacementSecondUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/replacement-second").arg(server.serverPort()));
+    const auto pluginCatalog = [&](const QUrl &secondUrl) {
+        MapDownloads::PluginCatalog catalog;
+        const auto add = [&](const QString &fileName, const QString &title, const QUrl &url) {
+            MapCatalog::Entry entry;
+            entry.title = title;
+            entry.archiveName = fileName;
+            entry.fileName = fileName;
+            entry.timestamp = mapTimestamp;
+            entry.type = MapCatalog::Type::Standard;
+            entry.regionId = QStringLiteral("plugin:owner/") + fileName;
+            entry.sourceUrl = url;
+            entry.sourceName = QStringLiteral("owner");
+            catalog.entries.append(entry);
+        };
+        add(firstName, QStringLiteral("First"), firstUrl);
+        add(secondName, QStringLiteral("Second"), secondUrl);
+        return catalog;
+    };
+
+    MapDownloads downloads(maps);
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+    downloads.setPluginCatalog(QStringLiteral("owner"), pluginCatalog(oldSecondUrl));
+    QCOMPARE(downloads.updateCount(), 2);
+    QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+    connect(&downloads, &MapDownloads::mapInstalled, &downloads, [&](const QUrl &file) {
+        if (file == QUrl::fromLocalFile(QDir(maps).filePath(firstName)))
+            downloads.setPluginCatalog(QStringLiteral("owner"), pluginCatalog(replacementSecondUrl));
+    });
+
+    downloads.updateAll();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QCOMPARE(installed.size(), 1);
+    QCOMPARE(installed.constFirst().constFirst().toUrl(), QUrl::fromLocalFile(QDir(maps).filePath(firstName)));
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.constFirst(), QByteArrayLiteral("GET /first HTTP/1.1"));
+    QVERIFY2(downloads.error().contains(QStringLiteral("changed")), qPrintable(downloads.error()));
+    QCOMPARE(MapCatalog::installedTimestamp(QDir(maps).filePath(firstName)), mapTimestamp);
+    QCOMPARE(MapCatalog::installedTimestamp(QDir(maps).filePath(secondName)), mapTimestamp - 60000);
+}
+
 void MapDownloadsTest::updateAllWarnsWhenSpaceIsLow()
 {
     QTemporaryDir directory;

@@ -299,6 +299,7 @@ private:
     bool m_catalogFromNetwork = false;
     int m_drawerUpdateCount = 0;
     QList<MapCatalog::Entry> m_updateQueue;
+    quint64 m_updateQueueRevision = 0;
     QHash<QUrl, qint64> m_liveMaps;
     QSet<QString> m_updates;
     MapCatalog::Entry m_installing;
