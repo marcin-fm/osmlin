@@ -1,7 +1,47 @@
 #include "MapDownloads.h"
 
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
 #include <QSettings>
 #include <QUrl>
+
+#include <algorithm>
+#include <utility>
+
+void MapDownloads::rebuildCatalog()
+{
+    ++m_catalogRevision;
+    m_regions = m_officialRegions;
+    m_entries = m_officialEntries;
+    QSet<QString> voices;
+    for (const auto &entry : std::as_const(m_entries))
+        if (entry.type == MapCatalog::Type::Voice)
+            voices.insert(entry.fileName);
+    auto owners = m_pluginCatalogs.keys();
+    std::sort(owners.begin(), owners.end());
+    for (const auto &owner : std::as_const(owners)) {
+        const auto &catalog = m_pluginCatalogs[owner];
+        m_regions.append(catalog.regions);
+        for (const auto &entry : catalog.entries) {
+            if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
+                continue;
+            if (entry.type == MapCatalog::Type::Voice) {
+                const bool active = QFileInfo::exists(localPath(entry));
+                const bool backup = QFileInfo::exists(QDir(m_directory).filePath(
+                    QStringLiteral("backup/") + entry.fileName));
+                const auto savedOwner = m_settings
+                    ? m_settings->value(installedSourceKey(entry.fileName)).toMap()
+                          .value(QStringLiteral("regionId")).toString()
+                    : QString();
+                if ((active || backup) && (savedOwner.isEmpty() || savedOwner != entry.regionId))
+                    continue;
+                voices.insert(entry.fileName);
+            }
+            m_entries.append(entry);
+        }
+    }
+}
 
 QString MapDownloads::installedSourceKey(const QString &fileName)
 {

@@ -100,6 +100,8 @@ private slots:
     void sortsLocalResourcesBySize();
     void localRowsUseFirstMatchingCatalogEntry();
     void preservesInstalledPluginSource();
+    void preservesBackedUpVoiceOwner_data();
+    void preservesBackedUpVoiceOwner();
     void rejectsAmbiguousManualDownload();
     void installsLiveUpdateAndTracksBaseMap();
     void stopsLiveSeriesIfAnyPatchFails();

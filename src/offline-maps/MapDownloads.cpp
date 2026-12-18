@@ -406,39 +406,6 @@ void MapDownloads::setRegions(const QList<Region> &regions)
     emit regionChanged();
 }
 
-void MapDownloads::rebuildCatalog()
-{
-    ++m_catalogRevision;
-    m_regions = m_officialRegions;
-    m_entries = m_officialEntries;
-    QSet<QString> voices;
-    for (const auto &entry : std::as_const(m_entries))
-        if (entry.type == MapCatalog::Type::Voice)
-            voices.insert(entry.fileName);
-    auto owners = m_pluginCatalogs.keys();
-    std::sort(owners.begin(), owners.end());
-    for (const auto &owner : std::as_const(owners)) {
-        const auto &catalog = m_pluginCatalogs[owner];
-        m_regions.append(catalog.regions);
-        for (const auto &entry : catalog.entries) {
-            // Voice packages keep their plain file name, so the first owner keeps it and an
-            // installed file is never offered for replacement by a different owner.
-            if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
-                continue;
-            if (entry.type == MapCatalog::Type::Voice && QFileInfo::exists(localPath(entry))) {
-                const auto key = installedSourceKey(entry.fileName);
-                const auto owner = m_settings ? m_settings->value(key).toMap().value(QStringLiteral("regionId")).toString()
-                                              : QString();
-                if (owner != entry.regionId)
-                    continue;
-            }
-            if (entry.type == MapCatalog::Type::Voice)
-                voices.insert(entry.fileName);
-            m_entries.append(entry);
-        }
-    }
-}
-
 void MapDownloads::enterRegion(const QString &id)
 {
     if (m_view != AllMaps || !m_filter.simplified().isEmpty())
@@ -1178,6 +1145,8 @@ QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, Lo
     }
     if (!(operation == Delete ? file.remove() : file.rename(destination)))
         return file.errorString();
+    if (operation == Delete && !m_pluginCatalogs.isEmpty() && MapCatalog::fileType(name) == MapCatalog::Type::Voice)
+        rebuildCatalog();
     return {};
 }
 
@@ -1299,6 +1268,8 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    if (!m_pluginCatalogs.isEmpty())
+        rebuildCatalog();
     bool validSort = false;
     const auto savedSort = settings.value(QStringLiteral("downloads/localSort"), int(Name)).toInt(&validSort);
     const auto localSort = validSort && (savedSort == int(LargestFirst) || savedSort == int(NameDescending))
@@ -1311,7 +1282,10 @@ void MapDownloads::setSettings(QSettings &settings)
             && (QFileInfo::exists(localPath(entry))
                 || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
             rememberInstalledSource(entry);
-    updateRows();
+    if (m_pluginCatalogs.isEmpty())
+        updateRows();
+    else
+        checkInstalledMaps();
     if (localSortChangedOnLoad)
         emit localSortChanged();
     m_liveTimer.start(0);
