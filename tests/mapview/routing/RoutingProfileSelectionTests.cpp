@@ -6,6 +6,29 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+void MapViewTest::reloadsNavigationProfilePreferences()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("car"));
+    planner.setShowArrivalTime(false);
+    planner.setArrivalDistance(RoutePlanner::ArrivalEarly);
+    QVERIFY(!planner.showArrivalTime());
+    QCOMPARE(planner.arrivalDistance(), RoutePlanner::ArrivalEarly);
+
+    settings.remove(QStringLiteral("navigation/showArrivalTime/car"));
+    settings.remove(QStringLiteral("navigation/arrivalDistance/car"));
+    settings.setValue(QStringLiteral("navigation/showArrivalTime/bicycle"), false);
+    planner.setSettings(settings);
+    QVERIFY(planner.showArrivalTime());
+    QCOMPARE(planner.arrivalDistance(), RoutePlanner::ArrivalNormal);
+    planner.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(!planner.showArrivalTime());
+}
+
 void MapViewTest::clearsUnavailableRoutingProfileSelection()
 {
     const QTemporaryDir directory;
