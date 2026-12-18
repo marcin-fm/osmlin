@@ -6,6 +6,57 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+void MapDownloadsTest::localRowsUseFirstMatchingCatalogEntry()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("maps/backup")));
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("tracks")));
+    for (const auto &path : {QStringLiteral("maps/A.obf"), QStringLiteral("maps/backup/A.obf"),
+                             QStringLiteral("tracks/T.gpx"), QStringLiteral("maps/backup/T.gpx")})
+        QVERIFY(writeFile(directory.filePath(path), "fixture"));
+
+    MapCatalog::Entry map;
+    map.fileName = QStringLiteral("A.obf");
+    map.title = QStringLiteral("First map");
+    map.type = MapCatalog::Type::Standard;
+    auto laterMap = map;
+    laterMap.title = QStringLiteral("Later map");
+    MapCatalog::Entry notTrack = map;
+    notTrack.fileName = QStringLiteral("T.gpx");
+    notTrack.title = QStringLiteral("Not a track");
+    auto track = notTrack;
+    track.type = MapCatalog::Type::Gpx;
+    track.title = QStringLiteral("First track");
+    auto laterTrack = track;
+    laterTrack.title = QStringLiteral("Later track");
+
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    downloads.setSettings(settings);
+    downloads.setPluginCatalog(QStringLiteral("test"), {{}, {map, laterMap, notTrack, track, laterTrack}});
+    settings.setValue(QStringLiteral("downloads/installedSource/A.obf"),
+                      QVariantMap{{QStringLiteral("source"), QStringLiteral("Saved source")}});
+    downloads.setView(MapDownloads::LocalMaps);
+    const int nameRole = downloads.roleNames().key("fileName", -1);
+    const int titleRole = downloads.roleNames().key("mapTitle", -1);
+    const int sourceRole = downloads.roleNames().key("sourceName", -1);
+    QVERIFY(nameRole >= 0 && titleRole >= 0 && sourceRole >= 0);
+    QCOMPARE(downloads.rowCount(), 4);
+    for (int i = 0; i < downloads.rowCount(); ++i) {
+        const auto row = downloads.index(i);
+        const auto name = downloads.data(row, nameRole).toString();
+        if (name == QLatin1String("A.obf")) {
+            QCOMPARE(downloads.data(row, titleRole).toString(), QStringLiteral("First map"));
+            QCOMPARE(downloads.data(row, sourceRole).toString(), QStringLiteral("Saved source"));
+        } else {
+            QCOMPARE(name, QStringLiteral("T.gpx"));
+            QCOMPARE(downloads.data(row, titleRole).toString(), QStringLiteral("First track"));
+        }
+    }
+}
+
 void MapDownloadsTest::sortsLocalResourcesBySize()
 {
     QTemporaryDir directory;

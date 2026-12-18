@@ -90,6 +90,7 @@ private slots:
     void managesLocalMapsInBatch();
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
+    void localRowsUseFirstMatchingCatalogEntry();
     void preservesInstalledPluginSource();
     void rejectsAmbiguousManualDownload();
     void installsLiveUpdateAndTracksBaseMap();

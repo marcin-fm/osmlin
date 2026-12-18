@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -878,61 +879,6 @@ QString MapDownloads::localPath(const MapCatalog::Entry &entry) const
     return directory.filePath(entry.incremental ? liveFolder + u'/' + entry.fileName : entry.fileName);
 }
 
-void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
-{
-    if (!m_settings || entry.fileName.isEmpty())
-        return;
-    const auto key = QStringLiteral("downloads/installedSource/")
-        + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
-    QVariantMap metadata = m_settings->value(key).toMap();
-    const auto retain = [&metadata](const QString &key, const QVariant &value) {
-        if (!value.toString().isEmpty())
-            metadata.insert(key, value);
-    };
-    retain(QStringLiteral("name"), entry.title);
-    retain(QStringLiteral("source"), entry.sourceName);
-    retain(QStringLiteral("firstSubName"), entry.firstSubName);
-    retain(QStringLiteral("secondSubName"), entry.secondSubName);
-    retain(QStringLiteral("regionId"), entry.regionId);
-    retain(QStringLiteral("sourceUrl"), entry.sourceUrl);
-    retain(QStringLiteral("description"), entry.description);
-    retain(QStringLiteral("downloadActionLabel"), entry.downloadActionLabel);
-    if (entry.type == MapCatalog::Type::Gpx) {
-        retain(QStringLiteral("catalogId"), entry.catalogId());
-    }
-    if (entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
-        || entry.type == MapCatalog::Type::Sqlite || entry.type == MapCatalog::Type::DepthContour)
-        metadata.insert(QStringLiteral("resourceType"), int(entry.type));
-    m_settings->setValue(key, metadata);
-    m_settings->sync();
-}
-
-void MapDownloads::restoreInstalledSource(MapCatalog::Entry &entry) const
-{
-    if (!m_settings || entry.fileName.isEmpty())
-        return;
-    const auto key = QStringLiteral("downloads/installedSource/")
-        + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
-    const auto metadata = m_settings->value(key).toMap();
-    const auto type = metadata.value(QStringLiteral("resourceType"), int(entry.type)).toInt();
-    if (entry.type == MapCatalog::Type::Sqlite
-        && (type == int(MapCatalog::Type::Hillshade) || type == int(MapCatalog::Type::Slope)
-            || type == int(MapCatalog::Type::Sqlite)))
-        entry.type = MapCatalog::Type(type);
-    if (entry.type == MapCatalog::Type::Standard && type == int(MapCatalog::Type::DepthContour))
-        entry.type = MapCatalog::Type::DepthContour;
-    const auto title = metadata.value(QStringLiteral("name")).toString();
-    if (!title.isEmpty())
-        entry.title = title;
-    entry.sourceName = metadata.value(QStringLiteral("source")).toString();
-    entry.firstSubName = metadata.value(QStringLiteral("firstSubName")).toString();
-    entry.secondSubName = metadata.value(QStringLiteral("secondSubName")).toString();
-    entry.regionId = metadata.value(QStringLiteral("regionId")).toString();
-    entry.sourceUrl = metadata.value(QStringLiteral("sourceUrl")).toUrl();
-    entry.description = metadata.value(QStringLiteral("description")).toString();
-    entry.downloadActionLabel = metadata.value(QStringLiteral("downloadActionLabel")).toString();
-}
-
 void MapDownloads::updateRows()
 {
     beginResetModel();
@@ -1002,6 +948,16 @@ void MapDownloads::updateRows()
                 m_rows.append({entry});
         }
     }
+    // Local resources use the first entry of any type; tracks use the first GPX entry.
+    QHash<QString, const MapCatalog::Entry *> firstLocal, firstGpx;
+    if (m_view == LocalMaps) {
+        for (const auto &entry : std::as_const(m_entries)) {
+            if (!firstLocal.contains(entry.fileName))
+                firstLocal.insert(entry.fileName, &entry);
+            if (entry.type == MapCatalog::Type::Gpx && !firstGpx.contains(entry.fileName))
+                firstGpx.insert(entry.fileName, &entry);
+        }
+    }
     const auto appendLocal = [&](const QDir &directory, bool backedUp) {
         if (browsingRegions && !m_regionPath.isEmpty())
             return;
@@ -1014,17 +970,14 @@ void MapDownloads::updateRows()
             if (m_view == AllMaps && entry.type != m_catalogType)
                 continue;
             if (m_view == LocalMaps) {
-                for (const auto &candidate : m_entries) {
-                    if (candidate.fileName == name) {
-                        auto current = candidate;
-                        if (current.sourceName.isEmpty()) current.sourceName = entry.sourceName;
-                        if (current.firstSubName.isEmpty()) current.firstSubName = entry.firstSubName;
-                        if (current.secondSubName.isEmpty()) current.secondSubName = entry.secondSubName;
-                        if (current.description.isEmpty()) current.description = entry.description;
-                        if (current.sourceUrl.isEmpty()) current.sourceUrl = entry.sourceUrl;
-                        entry = std::move(current);
-                        break;
-                    }
+                if (const auto *candidate = firstLocal.value(name, nullptr)) {
+                    auto current = *candidate;
+                    if (current.sourceName.isEmpty()) current.sourceName = entry.sourceName;
+                    if (current.firstSubName.isEmpty()) current.firstSubName = entry.firstSubName;
+                    if (current.secondSubName.isEmpty()) current.secondSubName = entry.secondSubName;
+                    if (current.description.isEmpty()) current.description = entry.description;
+                    if (current.sourceUrl.isEmpty()) current.sourceUrl = entry.sourceUrl;
+                    entry = std::move(current);
                 }
             }
             if (entry.title.contains(filter, Qt::CaseInsensitive))
@@ -1044,11 +997,8 @@ void MapDownloads::updateRows()
                     continue;
                 auto entry = MapCatalog::Entry{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, MapCatalog::Type::Gpx};
                 restoreInstalledSource(entry);
-                for (const auto &candidate : m_entries)
-                    if (candidate.type == MapCatalog::Type::Gpx && candidate.fileName == name) {
-                        entry = candidate;
-                        break;
-                    }
+                if (const auto *candidate = firstGpx.value(name, nullptr))
+                    entry = *candidate;
                 if (entry.title.contains(filter, Qt::CaseInsensitive))
                     m_rows.append({entry, backedUp});
             }
