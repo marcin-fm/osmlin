@@ -216,6 +216,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/announcements/VoicePreferences.cpp
+    src/routing/announcements/VoicePreferences.h
     src/routing/presentation/RouteDuration.cpp
     src/routing/presentation/RouteDuration.h
     src/routing/transit/RoutePlannerTransitView.cpp

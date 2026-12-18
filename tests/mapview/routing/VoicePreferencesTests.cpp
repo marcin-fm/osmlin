@@ -41,6 +41,23 @@ void MapViewTest::spokenStreetNames()
     QVERIFY(restored.speakStreetNames());
 }
 
+void MapViewTest::explicitSpokenRouteEventsOverrideLegacyEventBits()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/spokenWarnings/car"),
+                      int(RoutePlanner::Cameras | RoutePlanner::RouteDeviation));
+    settings.setValue(QStringLiteral("navigation/spokenRouteEvents/car"),
+                      int(RoutePlanner::RouteRecalculation));
+
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("car"));
+
+    QCOMPARE(planner.spokenWarnings(), int(RoutePlanner::Cameras | RoutePlanner::RouteRecalculation));
+}
+
 void MapViewTest::persistsVoiceProviderPreferences()
 {
     QTemporaryDir voiceDir;

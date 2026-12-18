@@ -4,6 +4,7 @@
 #include "RoutePlanner.h"
 #include "desktop/GeoLink.h"
 #include "RouteProjection.h"
+#include "announcements/VoicePreferences.h"
 #include "presentation/RouteDuration.h"
 
 #include "tracks/Tracks.h"
@@ -27,8 +28,6 @@
 #include <utility>
 
 namespace {
-constexpr int routeEventWarnings = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
-constexpr int defaultSpokenWarnings = RoutePlanner::TrafficWarnings | routeEventWarnings;
 constexpr double arrivalDistanceFactors[] = {1.5, 1.0, 0.5, 0.25};
 
 void notifyRoutingProfileSettingsChanged(RoutePlanner &planner)
@@ -893,20 +892,6 @@ void RoutePlanner::setKeepInforming(int minutes)
     emit keepInformingChanged();
 }
 
-int RoutePlanner::spokenWarnings() const
-{
-    const int fallback = m_spokenWarnings.value(m_profile, defaultSpokenWarnings
-        | (m_profile == QStringLiteral("car") ? Pedestrians : 0));
-    if (autoFollowProfile() == m_profile)
-        return fallback;
-    const int saved = m_spokenWarnings.value(autoFollowProfile(), fallback);
-    const int road = (!m_settings || m_settings->contains(QStringLiteral("navigation/spokenWarnings/") + autoFollowProfile()))
-        ? saved : fallback;
-    const int events = (!m_settings || m_settings->contains(QStringLiteral("navigation/spokenRouteEvents/") + autoFollowProfile()))
-        ? saved : fallback;
-    return (road & ~routeEventWarnings) | (events & routeEventWarnings);
-}
-
 double RoutePlanner::speedLimitTolerance() const
 {
     return m_speedLimitTolerances.value(autoFollowProfile(), m_speedLimitTolerances.value(m_profile, 5.0));
@@ -934,41 +919,6 @@ void RoutePlanner::setSpeedLimitTolerance(double value)
     if (m_settings)
         m_settings->setValue(QStringLiteral("navigation/speedLimitTolerance/") + autoFollowProfile(), value);
     emit speedLimitToleranceChanged();
-}
-
-void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
-{
-    switch (warning) {
-    case TrafficWarnings:
-    case Cameras:
-    case Pedestrians:
-    case Tunnels:
-    case SpeedLimit:
-    case RouteRecalculation:
-    case RouteDeviation:
-        break;
-    default:
-        return;
-    }
-
-    const int current = spokenWarnings();
-    const int next = enabled ? current | warning : current & ~warning;
-    if (next == current)
-        return;
-    m_spokenWarnings.insert(autoFollowProfile(), next);
-    if (m_settings) {
-        if (warning & routeEventWarnings)
-            m_settings->setValue(QStringLiteral("navigation/spokenRouteEvents/") + autoFollowProfile(),
-                                 next & routeEventWarnings);
-        else
-            m_settings->setValue(QStringLiteral("navigation/spokenWarnings/") + autoFollowProfile(),
-                                 next & ~routeEventWarnings);
-    }
-    if (warning == RouteDeviation)
-        m_deviationRepeatAfter = 0;
-    if (warning == SpeedLimit)
-        m_announcements.resetSpeedWarning();
-    emit spokenWarningsChanged();
 }
 
 bool RoutePlanner::alwaysShowSpeedLimit() const
@@ -1218,17 +1168,7 @@ void RoutePlanner::setSettings(QSettings &settings)
             m_speedLimitTolerances.insert(profile, value);
     }
     settings.endGroup();
-    settings.beginGroup(QStringLiteral("navigation/spokenWarnings"));
-    for (const auto &profile : settings.childKeys())
-        m_spokenWarnings.insert(profile, settings.value(profile).toInt() | routeEventWarnings);
-    settings.endGroup();
-    settings.beginGroup(QStringLiteral("navigation/spokenRouteEvents"));
-    for (const auto &profile : settings.childKeys()) {
-        const int roadWarnings = m_spokenWarnings.value(profile, defaultSpokenWarnings
-            | (profile == QStringLiteral("car") ? Pedestrians : 0)) & ~routeEventWarnings;
-        m_spokenWarnings.insert(profile, roadWarnings | (settings.value(profile).toInt() & routeEventWarnings));
-    }
-    settings.endGroup();
+    VoicePreferences::loadSpokenWarnings(settings, m_spokenWarnings);
     readNavigationFlags(QStringLiteral("showArrivalTime"), m_showArrivalTime);
     m_showIntermediateArrivalTime.clear();
     readNavigationFlags(QStringLiteral("showIntermediateArrivalTime"), m_showIntermediateArrivalTime);
