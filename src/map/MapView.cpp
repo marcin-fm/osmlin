@@ -14,6 +14,7 @@
 #include "raster/RasterSourceSelection.h"
 #include "raster/RasterLayerRenderer.h"
 #include "overlay-icons/OverlayIconProviders.h"
+#include "poi/NativeSymbolMatcher.h"
 #include "marker-artwork/MarkerArtwork.h"
 #include "elevation/ElevationGeoTiff.h"
 #include "elevation/TerrainRenderer.h"
@@ -664,54 +665,10 @@ private:
         if (!m_poiSymbols && !m_stopOverlay)
             return;
 
-        // POIMapLayer uses a touch radius that increases with zoom.
-        const auto zoom = m_renderer->getZoom();
-        const int radius = qRound((zoom <= 15 ? 10 : zoom <= 16 ? 14 : zoom <= 17 ? 16 : 18) * m_scale);
-        const OsmAnd::AreaI area(point.y - radius, point.x - radius, point.y + radius, point.x + radius);
-        std::shared_ptr<const OsmAnd::Amenity> closest;
-        std::shared_ptr<const OsmAnd::TransportStop> closestStop;
-        auto nearestDistance = double(radius) * radius;
-        for (const auto &hit : m_renderer->getSymbolsIn(area)) {
-            const auto symbols = hit.mapSymbol->group.lock();
-            const auto stop = std::dynamic_pointer_cast<const OsmAnd::TransportStopSymbolsProvider::TransportStopSymbolsGroup>(symbols);
-            if (stop && m_stopOverlay) {
-                if (stop->transportStop->isMissingStop() || stop->transportStop->isDeleted())
-                    continue;
-                OsmAnd::PointI pixel;
-                if (!m_renderer->obtainScreenPointFromPosition(
-                        OsmAnd::Utilities::convertLatLonTo31(stop->transportStop->location), pixel))
-                    continue;
-                const auto delta = pixel - point;
-                const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
-                if (distance <= nearestDistance) {
-                    nearestDistance = distance;
-                    closestStop = stop->transportStop;
-                    closest.reset();
-                }
-                continue;
-            }
-            const auto group = std::dynamic_pointer_cast<const OsmAnd::AmenitySymbolsProvider::AmenitySymbolsGroup>(symbols);
-            if (!group)
-                continue;
-            const auto &poi = group->amenity;
-            const auto categories = poi->getDecodedCategories();
-            if (std::none_of(categories.cbegin(), categories.cend(), [this](const auto &category) {
-                    return m_poiCategories.contains(category.category);
-                }) && std::none_of(m_poiQueries.cbegin(), m_poiQueries.cend(),
-                    [&poi](const auto &query) { return query.matches(*poi); }))
-                continue;
-
-            OsmAnd::PointI pixel;
-            if (!m_renderer->obtainScreenPointFromPosition(poi->position31, pixel))
-                continue;
-            const auto delta = pixel - point;
-            const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
-            if (distance < nearestDistance || (!closestStop && distance == nearestDistance)) {
-                nearestDistance = distance;
-                closest = poi;
-                closestStop.reset();
-            }
-        }
+        const auto winner = NativeSymbolMatcher::nearest(*m_renderer, point, m_scale, bool(m_stopOverlay),
+                                                        m_poiCategories, m_poiQueries);
+        const auto &closest = winner.amenity;
+        const auto &closestStop = winner.stop;
         if (closestStop) {
             const auto location = closestStop->location;
             const auto name = closestStop->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
