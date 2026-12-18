@@ -966,6 +966,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/OfflineMapsTest.h
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
+        tests/mapview/offline-maps/ActiveDownloadCancellationTests.cpp
         tests/mapview/offline-maps/DownloadedRegionTests.cpp
         tests/mapview/offline-maps/StorageMigrationTests.cpp
         tests/mapview/offline-maps/MapRestoreTests.cpp
