@@ -31,6 +31,21 @@ constexpr int routeEventWarnings = RoutePlanner::RouteRecalculation | RoutePlann
 constexpr int defaultSpokenWarnings = RoutePlanner::TrafficWarnings | routeEventWarnings;
 constexpr double arrivalDistanceFactors[] = {1.5, 1.0, 0.5, 0.25};
 
+void notifyRoutingProfileSettingsChanged(RoutePlanner &planner)
+{
+    emit planner.autoFollowDelayChanged();
+    emit planner.routingOptionsChanged();
+    emit planner.avoidedRoadsChanged();
+    emit planner.voiceMutedChanged();
+    emit planner.voiceProviderChanged();
+    emit planner.voiceProvidersChanged();
+    emit planner.speakStreetNamesChanged();
+    emit planner.speakExitNumbersChanged();
+    emit planner.turnByTurnDirectionsChanged();
+    emit planner.keepInformingChanged();
+    emit planner.speakGpsStatusChanged();
+}
+
 // Android prepares ordinary track endpoints from non-empty segments, before
 // joining or trimming the calculated route. Do not guess for special GPX
 // formats, route-point selections, or selections whose raw indexes differ.
@@ -442,17 +457,7 @@ void RoutePlanner::setProfile(const QString &profile)
     m_profile = profile;
     emit profileChanged();
     emit autoZoomScaleChanged();
-    emit autoFollowDelayChanged();
-    emit routingOptionsChanged();
-    emit avoidedRoadsChanged();
-    emit voiceMutedChanged();
-    emit voiceProviderChanged();
-    emit voiceProvidersChanged();
-    emit speakStreetNamesChanged();
-    emit speakExitNumbersChanged();
-    emit turnByTurnDirectionsChanged();
-    emit keepInformingChanged();
-    emit speakGpsStatusChanged();
+    notifyRoutingProfileSettingsChanged(*this);
     m_announcements.resetSpeedWarning();
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
@@ -1258,17 +1263,7 @@ void RoutePlanner::setSettings(QSettings &settings)
             m_autoFollowDelays.insert(profile, seconds);
     }
     settings.endGroup();
-    emit autoFollowDelayChanged();
-    emit routingOptionsChanged();
-    emit avoidedRoadsChanged();
-    emit voiceMutedChanged();
-    emit voiceProviderChanged();
-    emit voiceProvidersChanged();
-    emit speakStreetNamesChanged();
-    emit speakExitNumbersChanged();
-    emit turnByTurnDirectionsChanged();
-    emit keepInformingChanged();
-    emit speakGpsStatusChanged();
+    notifyRoutingProfileSettingsChanged(*this);
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
     emit showArrivalTimeChanged();
