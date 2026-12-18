@@ -452,34 +452,10 @@ Kirigami.ScrollablePage {
         }
     }
 
-    component CatalogTab: QQC.TabButton {
-        id: tab
-        width: implicitWidth
-        implicitWidth: Math.max(66, compactLabel.implicitWidth + 26)
+    component CatalogTab: CompactTabButton {
+        labelPadding: 26
+        minimumLabelWidth: 66
         implicitHeight: 50
-
-        contentItem: QQC.Label {
-            id: compactLabel
-            text: tab.text
-            font.capitalization: Font.AllUppercase
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
-            color: tab.checked ? Kirigami.Theme.textColor : Qt.alpha(Kirigami.Theme.textColor, 0.65)
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-
-        background: Rectangle {
-            color: tab.down || tab.visualFocus ? Qt.alpha(Kirigami.Theme.textColor, 0.1) : "transparent"
-
-            Rectangle {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: 2
-                visible: tab.checked
-                color: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? "#398dff" : "#1267cd"
-            }
-        }
     }
 
     QQC.Dialog {
