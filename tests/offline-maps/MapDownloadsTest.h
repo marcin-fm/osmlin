@@ -63,11 +63,14 @@ private slots:
     void rejectsReplacedPluginDuringConfirmation();
     void rejectsReaddedPluginDuringConfirmation();
     void meteredDeclineResumesOneShotCheck();
-    void retainsMultipleFailedDownloadsAcrossRestart();
     void migratesLegacyDownloadRecovery();
-    void specializedResourcePreflightAndRetry();
+    void retainsMultipleFailedDownloadsAcrossRestart();
+    void reportsRecoveryDiscardSettingsFailure();
+    void retriesRecoveryAfterSettingsDirectoryReturns();
+    void successfulRecoveryInstallStaysSuccessfulWhenCleanupSyncFails();
     void failedPartialDownloadAndCancellation();
     void retriesNetworkFailureAfterRestart();
+    void specializedResourcePreflightAndRetry();
     void downloadsWithUnknownCatalogSizes();
     void identifiesAvailableUpdates_data();
     void identifiesAvailableUpdates();

@@ -1694,8 +1694,7 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
         auto ids = recoverableDownloads();
         if (!ids.contains(archiveName))
             ids.append(archiveName);
-        saveRecoverableDownloads(ids);
-        if (m_settings->status() != QSettings::NoError) {
+        if (!saveRecoverableDownloads(ids)) {
             m_duplicateApprovedId.clear();
             m_error = tr("Could not save download recovery state.");
             emit stateChanged();
@@ -1950,15 +1949,7 @@ void MapDownloads::finish(QString error, bool transfer)
         m_liveOneShotFailed = true;
         qWarning().noquote() << tr("Scheduled live update failed: %1").arg(m_error);
     }
-    if (m_recoverableActive) {
-        m_recoverableActive = false;
-        if (m_settings && (m_cancelled || m_error.isEmpty())) {
-            auto ids = recoverableDownloads();
-            ids.removeAll(m_activeRecoveryId);
-            saveRecoverableDownloads(ids);
-        }
-        m_activeRecoveryId.clear();
-    }
+    const bool recoverySaved = finishDownloadRecovery();
     m_activity.clear();
     m_progress = -1;
     const auto check = std::exchange(m_liveCheck, {});
@@ -1972,6 +1963,8 @@ void MapDownloads::finish(QString error, bool transfer)
         const auto next = LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(check), successful);
         writeLiveSchedule(check, next);
     }
+    if (!recoverySaved)
+        qWarning().noquote() << tr("Could not save download recovery state.");
     if (transfer && !m_cancelled && !m_liveOneShot)
         emit transferFinished(m_error);
     emit stateChanged();

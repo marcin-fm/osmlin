@@ -247,7 +247,8 @@ private:
     void finish(QString error = {}, bool transfer = false);
     void consumeDownload();
     QStringList recoverableDownloads() const;
-    void saveRecoverableDownloads(const QStringList &ids);
+    bool saveRecoverableDownloads(const QStringList &ids);
+    bool finishDownloadRecovery();
     QString localPath(const MapCatalog::Entry &entry) const;
     void rememberInstalledSource(const MapCatalog::Entry &entry);
     void restoreInstalledSource(MapCatalog::Entry &entry) const;

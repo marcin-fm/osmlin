@@ -1160,6 +1160,7 @@ if(BUILD_TESTING)
     set_tests_properties(map-catalog-reader PROPERTIES LABELS "unit;feature:offline-maps;qt-test")
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
+        tests/offline-maps/DownloadRecoveryTests.cpp
         tests/offline-maps/LocalFileRoundTripTests.cpp
         tests/offline-maps/MapDownloadsCatalogTests.cpp
         tests/offline-maps/ElevationCatalogTests.cpp
