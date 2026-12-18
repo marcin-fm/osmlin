@@ -651,13 +651,13 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     QTRY_VERIFY(group() && group()->isVisible() && group()->width() > 0 && group()->height() > 0);
     saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *item) {
-        QVERIFY(!window->grabWindow().isNull());
-        const auto center = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
+    const auto tap = [window, touch](const auto &find) {
+        if (window->grabWindow().isNull())
+            return false;
+        auto *control = find();
+        return control && control->isEnabled() && CheckedTouch::tapControl(window, touch, control);
     };
-    tap(group());
+    QVERIFY(tap(group));
     auto *error = sceneItem(window->contentItem(), QStringLiteral("favoriteMarkerGroupsError"));
     QTRY_VERIFY(error && error->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(error);
@@ -665,17 +665,16 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), markers.error());
     QVERIFY(markers.activeMarkers().isEmpty());
-    QVERIFY(!group()->property("checked").toBool());
+    QVERIFY(group() && !group()->property("checked").toBool());
     QVERIFY(blocker.remove());
     QVERIFY(QDir().mkpath(markerFolder));
-    tap(group());
+    QVERIFY(tap(group));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
-    auto *pass = sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed"));
-    QVERIFY(pass && pass->isVisible());
-    tap(pass);
+    const auto pass = [window] { return sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed")); };
+    QVERIFY(tap(pass));
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
     QVERIFY(favorites.markerPoints(QStringLiteral("Walks")).first().passed);
     auto *undo = window->findChild<QObject *>(QStringLiteral("undoMoveAllMarkersAction"));
@@ -705,21 +704,22 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     };
     QTRY_VERIFY(moveAll() || moreButton());
     if (!moveAll())
-        tap(moreButton());
+        QVERIFY(tap(moreButton));
     QTRY_VERIFY(moveAll());
     saveScreenshot(window, QStringLiteral("phone-marker-bulk-menu.png"));
-    tap(moveAll());
+    QVERIFY(tap(moveAll));
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
     const auto undoButton = [&] {
         return findVisible(window->contentItem(), [](QQuickItem *item) {
+            auto *action = item->property("action").value<QObject *>();
             return item->property("text").toString() == QStringLiteral("Undo")
-                && item->property("action").isValid();
+                && action && action->objectName() == QStringLiteral("undoMoveAllMarkersAction");
         }, findVisible);
     };
     QTRY_VERIFY(undoButton());
     QTest::qWait(600);
     saveScreenshot(window, QStringLiteral("phone-marker-bulk-history.png"));
-    tap(undoButton());
+    QVERIFY(tap(undoButton));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QVERIFY(!favorites.markerPoints(QStringLiteral("Walks")).first().passed);
 }
