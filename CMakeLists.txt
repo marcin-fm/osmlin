@@ -174,6 +174,8 @@ set(osmlin_shared_sources
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp
+    src/search/PlusCodeLocality.cpp
+    src/search/PlusCodeLocality.h
     src/search/MapSearch.h
     src/search/CoordinateQueryParser.cpp
     src/search/CoordinateQueryParser.h
