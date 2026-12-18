@@ -957,34 +957,13 @@ void RoutePlanner::setSettings(QSettings &settings)
     RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/showArrivalTime"), m_showArrivalTime);
     RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/showIntermediateArrivalTime"), m_showIntermediateArrivalTime);
     RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/snapToRoad"), m_snapToRoad);
-    m_arrivalDistances.clear();
-    settings.beginGroup(QStringLiteral("navigation/arrivalDistance"));
-    for (const auto &profile : settings.childKeys()) {
-        bool valid = false;
-        const int choice = settings.value(profile).toInt(&valid);
-        if (valid && choice >= ArrivalEarly && choice <= ArrivalVeryLate)
-            m_arrivalDistances.insert(profile, static_cast<ArrivalDistance>(choice));
-    }
-    settings.endGroup();
+    RouteSettings::readProfileIntegers(settings, QStringLiteral("navigation/arrivalDistance"), m_arrivalDistances,
+                                       [](int value) { return value >= ArrivalEarly && value <= ArrivalVeryLate; });
     RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/alwaysShowSpeedLimit"), m_alwaysShowSpeedLimit);
-    m_autoZoomScales.clear();
-    settings.beginGroup(QStringLiteral("navigation/autoZoom"));
-    for (const auto &profile : settings.childKeys()) {
-        bool valid = false;
-        const int scale = settings.value(profile).toInt(&valid);
-        if (valid && scale >= ZoomOff && scale <= ZoomFarthest)
-            m_autoZoomScales.insert(profile, static_cast<AutoZoomScale>(scale));
-    }
-    settings.endGroup();
-    m_autoFollowDelays.clear();
-    settings.beginGroup(QStringLiteral("navigation/autoFollow"));
-    for (const auto &profile : settings.childKeys()) {
-        bool valid = false;
-        const int seconds = settings.value(profile).toInt(&valid);
-        if (valid && validAutoFollowDelay(seconds))
-            m_autoFollowDelays.insert(profile, seconds);
-    }
-    settings.endGroup();
+    RouteSettings::readProfileIntegers(settings, QStringLiteral("navigation/autoZoom"), m_autoZoomScales,
+                                       [](int value) { return value >= ZoomOff && value <= ZoomFarthest; });
+    RouteSettings::readProfileIntegers(settings, QStringLiteral("navigation/autoFollow"), m_autoFollowDelays,
+                                       validAutoFollowDelay);
     notifyRoutingProfileSettingsChanged(*this);
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
