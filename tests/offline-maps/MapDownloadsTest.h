@@ -43,6 +43,11 @@ private slots:
     void duplicateMapKeepBoth_data();
     void duplicateMapKeepBoth();
     void retryReportsPendingMeteredConfirmation();
+    void retryKeepsOriginalPluginVoiceOwner();
+    void retryRejectsChangedPluginSourceAfterRestart();
+    void retryRejectsChangedPluginSourceDuringMeteredPrompt();
+    void retryRejectsLegacyPluginVoice();
+    void retryRejectsLegacyPluginNamespace();
     void retryReportsSynchronousMeteredConfirmation();
     void retryRejectsUnrelatedPendingMeteredConfirmation();
     void retryRejectsExistingSameIdConfirmation_data();

@@ -247,7 +247,10 @@ private:
     void finish(QString error = {}, bool transfer = false);
     void consumeDownload();
     QStringList recoverableDownloads() const;
-    bool saveRecoverableDownloads(const QStringList &ids);
+    bool saveRecoverableDownloads(const QStringList &ids, const QVariantMap &owners);
+    bool validateRecoveryOwner(const MapCatalog::Entry &entry);
+    bool beginDownloadRecovery(const MapCatalog::Entry &entry);
+    static void assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog);
     bool finishDownloadRecovery();
     QString localPath(const MapCatalog::Entry &entry) const;
     void rememberInstalledSource(const MapCatalog::Entry &entry);

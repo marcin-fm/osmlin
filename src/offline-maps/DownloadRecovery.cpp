@@ -1,8 +1,42 @@
 #include "MapDownloads.h"
 
+#include <QCryptographicHash>
+#include <QRegularExpression>
 #include <QSettings>
-#include <algorithm>
 #include <utility>
+
+namespace {
+const auto ownersKey = QStringLiteral("downloads/recoverableCatalogOwners");
+
+QString recoveryOwner(const MapCatalog::Entry &entry, const QUrl &endpoint)
+{
+    if (entry.catalogOwner.isEmpty())
+        return QStringLiteral("official");
+
+    // Length-prefix each component so neither separators nor credentials can
+    // make distinct identities collide in the serialized input.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    const auto add = [&hash](const QByteArray &value) {
+        hash.addData(QByteArray::number(value.size()) + ':' + value);
+    };
+    add("osmlin-plugin-recovery-v1");
+    add(entry.catalogOwner.toUtf8());
+    add(MapCatalog::downloadUrl(endpoint, entry).toEncoded(QUrl::FullyEncoded));
+    add(entry.archiveName.toUtf8());
+    add(QByteArray::number(static_cast<int>(entry.type)));
+    add(entry.subfolder.toUtf8());
+    add(QByteArray::number(entry.timestamp));
+    add(QByteArray::number(entry.downloadSize));
+    add(QByteArray::number(entry.installedSize));
+    return QStringLiteral("plugin-v1:") + QString::fromLatin1(hash.result().toHex());
+}
+}
+
+void MapDownloads::assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog)
+{
+    for (auto &entry : catalog.entries)
+        entry.catalogOwner = owner;
+}
 
 QString MapDownloads::recoverableDownload() const
 {
@@ -22,18 +56,20 @@ QStringList MapDownloads::recoverableDownloads() const
     return ids;
 }
 
-bool MapDownloads::saveRecoverableDownloads(const QStringList &ids)
+bool MapDownloads::saveRecoverableDownloads(const QStringList &ids, const QVariantMap &owners)
 {
     const auto idsKey = QStringLiteral("downloads/recoverableCatalogIds");
     const auto legacyKey = QStringLiteral("downloads/recoverableCatalogId");
-    const auto save = [&ids](QSettings &settings) {
+    const auto save = [&ids, &owners](QSettings &settings) {
         settings.setValue(QStringLiteral("downloads/recoverableCatalogIds"), ids);
+        settings.setValue(ownersKey, owners);
         settings.remove(QStringLiteral("downloads/recoverableCatalogId"));
         settings.sync();
         return settings.status() == QSettings::NoError;
     };
     const auto restore = [this, &idsKey, &legacyKey](bool hadIds, const QVariant &oldIds,
-                                                     bool hadLegacy, const QVariant &oldLegacy) {
+                                                     bool hadLegacy, const QVariant &oldLegacy,
+                                                     bool hadOwners, const QVariant &oldOwners) {
         if (hadIds)
             m_settings->setValue(idsKey, oldIds);
         else
@@ -42,27 +78,81 @@ bool MapDownloads::saveRecoverableDownloads(const QStringList &ids)
             m_settings->setValue(legacyKey, oldLegacy);
         else
             m_settings->remove(legacyKey);
+        if (hadOwners)
+            m_settings->setValue(ownersKey, oldOwners);
+        else
+            m_settings->remove(ownersKey);
     };
     const bool hadIds = m_settings->contains(idsKey);
     const auto oldIds = m_settings->value(idsKey);
     const bool hadLegacy = m_settings->contains(legacyKey);
     const auto oldLegacy = m_settings->value(legacyKey);
+    const bool hadOwners = m_settings->contains(ownersKey);
+    const auto oldOwners = m_settings->value(ownersKey);
     if (m_settings->status() != QSettings::AccessError) {
         if (save(*m_settings))
             return true;
-        restore(hadIds, oldIds, hadLegacy, oldLegacy);
+        restore(hadIds, oldIds, hadLegacy, oldLegacy, hadOwners, oldOwners);
         return false;
     }
 
     // QSettings retains its first error even after the directory becomes writable again.
     QSettings retry(m_settings->fileName(), m_settings->format());
     if (!save(retry)) {
-        restore(hadIds, oldIds, hadLegacy, oldLegacy);
+        restore(hadIds, oldIds, hadLegacy, oldLegacy, hadOwners, oldOwners);
         return false;
     }
     // Keep this instance's cache in step with the successful retry; its status remains sticky.
     m_settings->setValue(idsKey, ids);
+    m_settings->setValue(ownersKey, owners);
     m_settings->remove(legacyKey);
+    return true;
+}
+
+bool MapDownloads::validateRecoveryOwner(const MapCatalog::Entry &entry)
+{
+    const auto id = entry.catalogId();
+    if (!m_settings || !recoverableDownloads().contains(id))
+        return true;
+
+    const auto owners = m_settings->value(ownersKey).toMap();
+    const auto [current, ambiguous] = MapCatalog::findEntry(m_entries, id);
+    // Plugin non-voice IDs can also be syntactically valid official filenames.
+    static const QRegularExpression pluginId(QStringLiteral(R"(\Aplugin-[0-9a-f]{24}-)"));
+    const bool legacyOfficial = !owners.contains(id) && current && !current->deprecated && !ambiguous
+        && current->catalogOwner.isEmpty() && current->sourceUrl.isEmpty()
+        && current->type != MapCatalog::Type::Voice && !pluginId.match(id).hasMatch();
+    if (legacyOfficial || (owners.contains(id) && !owners.value(id).toString().isEmpty()
+                           && owners.value(id).toString() == recoveryOwner(entry, m_endpoint)))
+        return true;
+
+    m_duplicateApprovedId.clear();
+    m_error = tr("The original download source is unavailable. Discard this recovery entry and select the item again.");
+    emit stateChanged();
+    return false;
+}
+
+bool MapDownloads::beginDownloadRecovery(const MapCatalog::Entry &entry)
+{
+    if (!m_settings)
+        return true;
+    if (!validateRecoveryOwner(entry))
+        return false;
+    const auto id = entry.catalogId();
+    auto ids = recoverableDownloads();
+    auto owners = m_settings->value(ownersKey).toMap();
+    const auto owner = recoveryOwner(entry, m_endpoint);
+    if (!ids.contains(id))
+        ids.append(id);
+    owners.insert(id, owner);
+    if (!saveRecoverableDownloads(ids, owners)) {
+        m_duplicateApprovedId.clear();
+        m_error = tr("Could not save download recovery state.");
+        emit stateChanged();
+        return false;
+    }
+    m_recoverableActive = true;
+    m_activeRecoveryId = id;
     return true;
 }
 
@@ -76,7 +166,9 @@ bool MapDownloads::finishDownloadRecovery()
         return true;
     auto ids = recoverableDownloads();
     ids.removeAll(id);
-    return saveRecoverableDownloads(ids);
+    auto owners = m_settings->value(ownersKey).toMap();
+    owners.remove(id);
+    return saveRecoverableDownloads(ids, owners);
 }
 
 bool MapDownloads::retryRecoverableDownload()
@@ -84,13 +176,14 @@ bool MapDownloads::retryRecoverableDownload()
     const auto id = recoverableDownload();
     if (id.isEmpty() || !m_activity.isEmpty())
         return false;
-    if (std::none_of(m_entries.cbegin(), m_entries.cend(), [&id](const auto &entry) {
-            return entry.catalogId() == id && !entry.deprecated;
-        })) {
+    const auto [entry, ambiguous] = MapCatalog::findEntry(m_entries, id);
+    if (!entry || entry->deprecated || ambiguous) {
         m_error = tr("This map is unavailable in the current catalog. Refresh the catalog and try again.");
         emit stateChanged();
         return false;
     }
+    if (!validateRecoveryOwner(*entry))
+        return false;
     return downloadInternal(id);
 }
 
@@ -99,9 +192,12 @@ void MapDownloads::discardRecoverableDownload()
     if (!m_settings || m_recoverableActive)
         return;
     auto ids = recoverableDownloads();
-    if (!ids.isEmpty())
+    auto owners = m_settings->value(ownersKey).toMap();
+    if (!ids.isEmpty()) {
+        owners.remove(ids.constFirst());
         ids.removeFirst();
-    if (!saveRecoverableDownloads(ids)) {
+    }
+    if (!saveRecoverableDownloads(ids, owners)) {
         if (m_error.isEmpty())
             m_error = tr("Could not save download recovery state.");
     } else if (m_error == tr("Could not save download recovery state.")) {

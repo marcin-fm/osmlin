@@ -409,6 +409,7 @@ void MapDownloads::setRegions(const QList<Region> &regions)
 void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
 {
     ++m_catalogRevision;
+    assignPluginCatalogOwner(owner, catalog);
     if (catalog.entries.isEmpty()) {
         const auto prefix = QStringLiteral("plugin:") + owner + u'/';
         m_updateQueue.erase(std::remove_if(m_updateQueue.begin(), m_updateQueue.end(),
@@ -1640,19 +1641,8 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
         emit lowSpaceDownloadConfirmationRequested();
         return true;
     }
-    if (m_settings) {
-        auto ids = recoverableDownloads();
-        if (!ids.contains(archiveName))
-            ids.append(archiveName);
-        if (!saveRecoverableDownloads(ids)) {
-            m_duplicateApprovedId.clear();
-            m_error = tr("Could not save download recovery state.");
-            emit stateChanged();
-            return false;
-        }
-        m_recoverableActive = true;
-        m_activeRecoveryId = archiveName;
-    }
+    if (!beginDownloadRecovery(selectedEntry))
+        return false;
     const bool keepBoth = std::exchange(m_duplicateApprovedId, {}) == archiveName;
     return startDownload(selectedEntry, keepBoth, revision);
 }

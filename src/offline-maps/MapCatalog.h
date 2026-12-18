@@ -43,6 +43,7 @@ struct Entry {
     bool deprecated = false;
     QString downloadActionLabel;
     QVariantList descriptionLinks;
+    QString catalogOwner;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
 };
