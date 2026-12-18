@@ -307,10 +307,7 @@ public:
     void resetGpsObservation();
     void endTunnelEstimate() { m_tunnelEstimated = false; }
     bool tunnelEstimateActive() const { return m_tunnelEstimated; }
-    bool hasNewerGpsObservation() const {
-        return m_gpsObservedTime.isValid() && m_gpsScheduledTime.isValid()
-            && m_gpsObservedTime > m_gpsScheduledTime;
-    }
+    bool hasNewerGpsObservation() const;
     void setSimulatedNavigation(bool simulated);
     QGeoPositionInfo estimateTunnelPosition(qint64 elapsedMs) const;
     void beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix);
@@ -413,6 +410,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    void loadRoutingOptions(QSettings &settings);
     void loadVoicePreferences(QSettings &settings);
     void reconcileApplicationRoutingProfile(const QString &preferred = {});
     std::function<QString(const QString &)> m_maneuverRenderer;
