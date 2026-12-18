@@ -969,6 +969,7 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmPoiConfirmationTests.cpp
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
+        tests/mapview/backup/roads/AvoidedRoadsBackupTests.cpp
         tests/mapview/backup/manifest/BackupManifestTests.cpp
         tests/mapview/backup/PlaceBackupInvalidProfileTests.cpp
         tests/mapview/backup/PlaceBackupDialogTests.cpp
