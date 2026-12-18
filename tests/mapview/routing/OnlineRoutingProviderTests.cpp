@@ -419,6 +419,47 @@ void MapViewTest::onlineRoutingEngines()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    {
+        QSettings sharedSettings(directory.filePath(QStringLiteral("shared-engines.ini")), QSettings::IniFormat);
+        RoutePlanner shared;
+        shared.setSettings(sharedSettings);
+        shared.setProfile(QStringLiteral("car"));
+        shared.setRoutingProvider(QStringLiteral("graphhopper"));
+        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1111/car-default"));
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/car-default"));
+        shared.addOnlineRoutingInstance();
+        const auto retainedInstance = shared.onlineRoutingInstance();
+        QVERIFY(!retainedInstance.isEmpty());
+        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:2222/retained"));
+        shared.addOnlineRoutingInstance();
+        const auto removedInstance = shared.onlineRoutingInstance();
+        QVERIFY(!removedInstance.isEmpty());
+        QVERIFY(removedInstance != retainedInstance);
+        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:3333/shared"));
+        shared.setProfile(QStringLiteral("bicycle"));
+        shared.setRoutingProvider(QStringLiteral("graphhopper"));
+        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
+        shared.setOnlineRoutingInstance(removedInstance);
+        QCOMPARE(shared.onlineRoutingInstance(), removedInstance);
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:3333/shared"));
+        shared.setProfile(QStringLiteral("car"));
+        QCOMPARE(shared.onlineRoutingInstance(), removedInstance);
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:3333/shared"));
+        QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance, removedInstance}));
+
+        shared.removeOnlineRoutingInstance();
+        QCOMPARE(shared.onlineRoutingInstance(), QString());
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/car-default"));
+        QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance}));
+        shared.setProfile(QStringLiteral("bicycle"));
+        QCOMPARE(shared.onlineRoutingInstance(), QString());
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
+        QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance}));
+        shared.setOnlineRoutingInstance(retainedInstance);
+        QCOMPARE(shared.onlineRoutingInstance(), retainedInstance);
+        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/retained"));
+    }
     QSettings settings(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
     RoutePlanner planner;
     planner.setSettings(settings);
