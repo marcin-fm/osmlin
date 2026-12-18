@@ -3,12 +3,17 @@
 #include <QSettings>
 #include <QUrl>
 
+QString MapDownloads::installedSourceKey(const QString &fileName)
+{
+    return QStringLiteral("downloads/installedSource/")
+        + QString::fromLatin1(QUrl::toPercentEncoding(fileName));
+}
+
 void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
 {
     if (!m_settings || entry.fileName.isEmpty())
         return;
-    const auto key = QStringLiteral("downloads/installedSource/")
-        + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+    const auto key = installedSourceKey(entry.fileName);
     QVariantMap metadata = m_settings->value(key).toMap();
     const auto retain = [&metadata](const QString &key, const QVariant &value) {
         if (!value.toString().isEmpty())
@@ -36,8 +41,7 @@ void MapDownloads::restoreInstalledSource(MapCatalog::Entry &entry) const
 {
     if (!m_settings || entry.fileName.isEmpty())
         return;
-    const auto key = QStringLiteral("downloads/installedSource/")
-        + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+    const auto key = installedSourceKey(entry.fileName);
     const auto metadata = m_settings->value(key).toMap();
     const auto type = metadata.value(QStringLiteral("resourceType"), int(entry.type)).toInt();
     if (entry.type == MapCatalog::Type::Sqlite

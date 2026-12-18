@@ -253,6 +253,7 @@ private:
     static void assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog);
     bool finishDownloadRecovery();
     QString localPath(const MapCatalog::Entry &entry) const;
+    static QString installedSourceKey(const QString &fileName);
     void rememberInstalledSource(const MapCatalog::Entry &entry);
     void restoreInstalledSource(MapCatalog::Entry &entry) const;
 

@@ -455,8 +455,7 @@ void MapDownloads::rebuildCatalog()
             if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
                 continue;
             if (entry.type == MapCatalog::Type::Voice && QFileInfo::exists(localPath(entry))) {
-                const auto key = QStringLiteral("downloads/installedSource/")
-                    + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+                const auto key = installedSourceKey(entry.fileName);
                 const auto owner = m_settings ? m_settings->value(key).toMap().value(QStringLiteral("regionId")).toString()
                                               : QString();
                 if (owner != entry.regionId)
