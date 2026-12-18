@@ -292,6 +292,11 @@ QPointF coordinate(int x, int y)
     return {location.longitude, location.latitude};
 }
 
+auto point31(const QPointF &point)
+{
+    return OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()});
+}
+
 // Mirrors RouteCalculationResult.toString, without appending the core's lane debug encoding.
 QString instruction(TurnType &turn)
 {
@@ -411,7 +416,7 @@ std::shared_ptr<RouteSegmentPoint> findNearbySegment(const QPointF &point, const
     const auto context = planner.buildRoutingContext(builder->build(
         definition && QLatin1String(definition->variant) != QLatin1String("default")
             ? std::string(definition->variant) : router, 10, parameters));
-    const auto tap = OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()});
+    const auto tap = point31(point);
     return findRouteSegment(tap.x, tap.y, context.get());
 }
 
@@ -890,15 +895,12 @@ double RouteProvider::Route::maximumSpeedAt(qsizetype edge) const
 
 std::optional<RouteProvider::Road> RouteProvider::roadOnRoute(const Route &route, const QPointF &point, double radius)
 {
-    const auto toMapPoint = [](const QPointF &location) {
-        return OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
-    };
-    const auto tap = toMapPoint(point);
+    const auto tap = point31(point);
     std::optional<Road> selected;
     for (const auto &span : route.roads) {
         for (auto i = span.first; i < span.last; ++i) {
-            const auto start = toMapPoint(route.points.at(i));
-            const auto end = toMapPoint(route.points.at(i + 1));
+            const auto start = point31(route.points.at(i));
+            const auto end = point31(route.points.at(i + 1));
             const auto [x, y] = getProjectionPoint(tap.x, tap.y, start.x, start.y, end.x, end.y);
             const auto distance = OsmAnd::Utilities::measuredDist31(tap.x, tap.y, x, y);
             if (distance <= radius) {
@@ -918,7 +920,7 @@ std::optional<RouteProvider::Road> RouteProvider::nearbyRoad(const QList<QUrl> &
     const RoutingFiles files(maps);
     if (files.isEmpty())
         return std::nullopt;
-    const auto tap = OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()});
+    const auto tap = point31(point);
     const auto segment = findNearbySegment(point, profile);
     // GeocodingUtilities drops roads more than 400 m from the selected point.
     if (!segment || !segment->road
@@ -930,13 +932,11 @@ std::optional<RouteProvider::Road> RouteProvider::nearbyRoad(const QList<QUrl> &
 
 double RouteProvider::RoadSpeed::distanceTo(const QPointF &point) const
 {
-    const auto position = OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()});
+    const auto position = point31(point);
     auto distance = std::numeric_limits<double>::infinity();
     for (qsizetype i = 1; i < points.size(); ++i) {
-        const auto first = points.at(i - 1);
-        const auto last = points.at(i);
-        const auto start = OsmAnd::Utilities::convertLatLonTo31({first.y(), first.x()});
-        const auto end = OsmAnd::Utilities::convertLatLonTo31({last.y(), last.x()});
+        const auto start = point31(points.at(i - 1));
+        const auto end = point31(points.at(i));
         const auto [x, y] = getProjectionPoint(position.x, position.y, start.x, start.y, end.x, end.y);
         distance = std::min(distance, OsmAnd::Utilities::measuredDist31(position.x, position.y, x, y));
     }
@@ -989,8 +989,8 @@ PedestrianConnector routePedestrianConnector(RoutingConfigurationBuilder &profil
     context->publicTransport = true;
     context->startTransportStop = startIsStop;
     context->targetTransportStop = endIsStop;
-    const auto from = OsmAnd::Utilities::convertLatLonTo31({start.y(), start.x()});
-    const auto to = OsmAnd::Utilities::convertLatLonTo31({end.y(), end.x()});
+    const auto from = point31(start);
+    const auto to = point31(end);
     std::vector<int> viaX, viaY;
     const auto segments = planner.searchRoute(context, from.x, from.y, to.x, to.y, viaX, viaY);
 
@@ -1084,8 +1084,8 @@ RouteProvider::Route calculateTransit(const QList<QUrl> &maps, const QPointF &st
     context->startLat = start.y();
     context->endLon = end.x();
     context->endLat = end.y();
-    const auto origin = OsmAnd::Utilities::convertLatLonTo31({start.y(), start.x()});
-    const auto destination = OsmAnd::Utilities::convertLatLonTo31({end.y(), end.x()});
+    const auto origin = point31(start);
+    const auto destination = point31(end);
     context->startX = origin.x;
     context->startY = origin.y;
     context->targetX = destination.x;
@@ -1199,7 +1199,7 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
         return fail("The selected routing profile is unavailable.");
 
     for (const auto &road : options.avoidedRoads) {
-        const auto point = OsmAnd::Utilities::convertLatLonTo31({road.location.y(), road.location.x()});
+        const auto point = point31(road.location);
         builder->addImpassableRoad(road.id, point.x, point.y);
     }
 
@@ -1231,10 +1231,10 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
     std::optional<qsizetype> tunnel;
     QSet<RouteProvider::AlarmType> pointAlarms;
     qsizetype lastAlarmPoint = -1;
-    auto from = OsmAnd::Utilities::convertLatLonTo31({start.y(), start.x()});
+    auto from = point31(start);
     for (qsizetype leg = 0; leg < targets.size(); ++leg) {
         const auto target = targets.at(leg);
-        const auto to = OsmAnd::Utilities::convertLatLonTo31({target.y(), target.x()});
+        const auto to = point31(target);
         if (from != to || route.points.isEmpty()) {
             const auto context = planner.buildRoutingContext(builder->build(routerKey, memoryLimitMb, parameters));
             if (progress)
@@ -1524,7 +1524,7 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
     if (router == builder->routers.end())
         return fail("The selected routing profile is unavailable.");
     for (const auto &road : options.avoidedRoads) {
-        const auto point = OsmAnd::Utilities::convertLatLonTo31({road.location.y(), road.location.x()});
+        const auto point = point31(road.location);
         builder->addImpassableRoad(road.id, point.x, point.y);
     }
     auto parameters = routingParameters(*router->second, plugin ? "default" : definition->variant, options);
@@ -1783,6 +1783,15 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         return wholeTrack ? qsizetype(0)
             : TrackStartPointFinder::find(points, approach.position, approach.previousDistanceToFinish, waypoints);
     };
+    const auto lookAheadForRouteConnection = [](const QList<QPointF> &points, qsizetype skip) {
+        const auto nearest = geoCoordinate(points.at(skip));
+        for (auto next = skip + 1; next < points.size(); ++next) {
+            if (nearest.distanceTo(geoCoordinate(points.at(next))) >= 300) {
+                return next;
+            }
+        }
+        return skip;
+    };
 
     const auto &document = *selection.document;
     auto segments = std::move(extracted.segments);
@@ -1802,13 +1811,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
             return noPath();
         auto skip = startIndex(recalculated.points);
         if (routeConnections && skip > 0) {
-            const auto nearest = geoCoordinate(recalculated.points.at(skip));
-            for (auto next = skip + 1; next < recalculated.points.size(); ++next) {
-                if (nearest.distanceTo(geoCoordinate(recalculated.points.at(next))) >= 300) {
-                    skip = next;
-                    break;
-                }
-            }
+            skip = lookAheadForRouteConnection(recalculated.points, skip);
         }
         if (skip == recalculated.points.size() - 1 && start == recalculated.points.last())
             --skip;
@@ -1955,13 +1958,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     auto skip = startIndex(trackPoints);
     // GpxRouteHelper gives the offline router room to join an attached OsmAnd route.
     if (hasSavedRoute && routeConnections && skip > 0) {
-        const auto nearest = geoCoordinate(trackPoints.at(skip));
-        for (auto next = skip + 1; next < trackPoints.size(); ++next) {
-            if (nearest.distanceTo(geoCoordinate(trackPoints.at(next))) >= 300) {
-                skip = next;
-                break;
-            }
-        }
+        skip = lookAheadForRouteConnection(trackPoints, skip);
     }
     if (skip == trackPoints.size() - 1 && start == trackPoints.last())
         --skip;
