@@ -119,6 +119,7 @@ int main(int argc, char **argv)
             argv[i] = argv[i + 2];
         argc -= 2;
     }
+    const bool listingTags = argc == 2 && QByteArray(argv[1]) == "-datatags";
     MapView::configureGraphics();
     QGuiApplication app(argc, argv);
     const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
@@ -180,6 +181,12 @@ int main(int argc, char **argv)
     qmlRegisterType<TrackList>("Osmlin", 1, 0, "TrackList");
     qmlRegisterUncreatableType<TravelGuide>("Osmlin", 1, 0, "TravelGuide", "Provided by the application");
     qmlRegisterUncreatableType<WeatherForecast>("Osmlin", 1, 0, "WeatherForecast", "Provided by the application");
+    // The launcher enumerates every GUI suite. Keep data providers independent of native map setup.
+    if (listingTags) {
+        auto test = suites.value(suite)();
+        return QTest::qExec(test.get(), argc, argv);
+    }
+
     const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
         QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
     MapView::configureTerrainProjections();
