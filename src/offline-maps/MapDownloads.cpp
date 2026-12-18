@@ -560,13 +560,10 @@ QStringList MapDownloads::catalogTypes() const
 
 QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
 {
-    const auto item = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &entry) {
-        return !archiveName.isEmpty() && entry.catalogId() == archiveName;
-    });
-    if (item == m_entries.cend()
-        || std::any_of(std::next(item), m_entries.cend(), [&archiveName](const auto &entry) {
-            return entry.catalogId() == archiveName;
-        }))
+    if (archiveName.isEmpty())
+        return {};
+    const auto [item, ambiguous] = MapCatalog::findEntry(m_entries, archiveName);
+    if (!item || ambiguous)
         return {};
     const auto path = localPath(*item);
     return {{QStringLiteral("title"), item->title},
@@ -1652,17 +1649,13 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
 {
     if (!m_activity.isEmpty() || downloadConfirmationPending() || m_pendingMeteredDownload)
         return false;
-    const auto entry = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &candidate) {
-        return candidate.catalogId() == archiveName;
-    });
-    if (entry == m_entries.cend() || entry->deprecated) {
+    const auto [entry, ambiguous] = MapCatalog::findEntry(m_entries, archiveName);
+    if (!entry || entry->deprecated) {
         if (m_duplicateApprovedId == archiveName)
             m_duplicateApprovedId.clear();
         return false;
     }
-    if (std::any_of(std::next(entry), m_entries.cend(), [&archiveName](const auto &candidate) {
-            return candidate.catalogId() == archiveName;
-        })) {
+    if (ambiguous) {
         if (m_duplicateApprovedId == archiveName)
             m_duplicateApprovedId.clear();
         m_error = tr("This download matches multiple catalog items. Refresh the catalog and select it again.");

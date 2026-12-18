@@ -104,6 +104,20 @@ bool MapCatalog::InstallControl::isCancelled()
     return cancelled;
 }
 
+std::pair<const MapCatalog::Entry *, bool> MapCatalog::findEntry(
+    const QList<MapCatalog::Entry> &entries, const QString &catalogId)
+{
+    const MapCatalog::Entry *first = nullptr;
+    for (const auto &entry : entries) {
+        if (entry.catalogId() != catalogId)
+            continue;
+        if (first)
+            return {first, true};
+        first = &entry;
+    }
+    return {first, false};
+}
+
 bool MapCatalog::validElevationFile(const QString &path)
 {
     static std::once_flag registered;

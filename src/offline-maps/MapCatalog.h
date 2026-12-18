@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <functional>
+#include <utility>
 
 namespace MapCatalog {
 
@@ -50,6 +51,9 @@ struct Index {
     QList<Entry> entries;
     QString error;
 };
+
+std::pair<const Entry *, bool> findEntry(const QList<Entry> &entries,
+                                         const QString &catalogId);
 
 Index readIndex(const QByteArray &gzip);
 Index readLiveIndex(const QByteArray &xml, const QString &region, qint64 since);
