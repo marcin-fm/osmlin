@@ -849,21 +849,14 @@ void ApplicationProfiles::cycleRecordingSpeedMode(const QString &id)
 
 void ApplicationProfiles::resetWidgets()
 {
-    m_settings.remove(widgetKey(QStringLiteral("order")));
-    m_settings.remove(widgetKey(QStringLiteral("panelOrder")));
-    m_settings.remove(widgetKey(QStringLiteral("hidden")));
-    m_settings.remove(widgetKey(QStringLiteral("enabled")));
-    m_settings.remove(widgetKey(QStringLiteral("placement")));
-    m_settings.remove(widgetKey(QStringLiteral("format")));
-    m_settings.remove(widgetKey(QStringLiteral("solar")));
-    m_settings.remove(widgetKey(QStringLiteral("markers")));
-    m_settings.remove(widgetKey(QStringLiteral("averageSpeed")));
-    m_settings.remove(widgetKey(QStringLiteral("memoryMode")));
-    m_settings.remove(widgetKey(QStringLiteral("zoomMapScale")));
-    m_settings.remove(widgetKey(QStringLiteral("recordingSlopeDownhill")));
-    m_settings.remove(widgetKey(QStringLiteral("recordingMovingTimeMode")));
-    m_settings.remove(widgetKey(QStringLiteral("recordingSpeedMode")));
-    m_settings.remove(widgetKey(QStringLiteral("radiusRulerMode")));
+    for (const auto &key : {
+             QStringLiteral("order"), QStringLiteral("panelOrder"), QStringLiteral("hidden"),
+             QStringLiteral("enabled"), QStringLiteral("placement"), QStringLiteral("format"),
+             QStringLiteral("solar"), QStringLiteral("markers"), QStringLiteral("averageSpeed"),
+             QStringLiteral("memoryMode"), QStringLiteral("zoomMapScale"),
+             QStringLiteral("recordingSlopeDownhill"), QStringLiteral("recordingMovingTimeMode"),
+             QStringLiteral("recordingSpeedMode"), QStringLiteral("radiusRulerMode")})
+        m_settings.remove(widgetKey(key));
     emit widgetsChanged();
 }
 
