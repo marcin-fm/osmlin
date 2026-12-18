@@ -29,6 +29,11 @@
 #include <utility>
 
 namespace {
+QGeoCoordinate geoCoordinate(const QPointF &point)
+{
+    return {point.y(), point.x()};
+}
+
 void setNavigationFlag(const QString &profile, const QString &group, QSettings *settings,
                        QHash<QString, bool> &flags, bool value)
 {
@@ -104,10 +109,6 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
     const auto location = fix.coordinate();
     qsizetype bestEdge = 0;
     double bestDistance = std::numeric_limits<double>::infinity();
-    const auto coordinate = [&route](qsizetype index) {
-        const auto point = route.points.at(index);
-        return QGeoCoordinate(point.y(), point.x());
-    };
     const auto end = std::min<qsizetype>(15, route.points.size() - 1);
     for (qsizetype edge = 0; edge < end; ++edge) {
         const auto projection = RouteProjection::ontoSegment(location, route.points.at(edge),
@@ -122,10 +123,10 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
     const auto projection = RouteProjection::ontoSegment(location, route.points.at(bestEdge),
                                                          route.points.at(bestEdge + 1)).coordinate;
     auto from = projection;
-    auto ahead = coordinate(bestEdge + 1);
+    auto ahead = geoCoordinate(route.points.at(bestEdge + 1));
     double remaining = 100;
     for (auto index = bestEdge + 1; index < route.points.size(); ++index) {
-        ahead = coordinate(index);
+        ahead = geoCoordinate(route.points.at(index));
         const double length = from.distanceTo(ahead);
         if (length >= remaining) {
             ahead = from.atDistanceAndAzimuth(remaining, from.azimuthTo(ahead));
@@ -139,7 +140,7 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
         return location.distanceTo(point) > 1
             && std::abs(std::remainder(bearing - location.azimuthTo(point), 360.0)) > 90;
     };
-    return against(coordinate(bestEdge + 1)) && against(ahead);
+    return against(geoCoordinate(route.points.at(bestEdge + 1))) && against(ahead);
 }
 
 }
@@ -601,7 +602,7 @@ QSet<qsizetype> RoutePlanner::duplicateAlarmIndexes() const
             || alarm.last >= m_route.points.size())
             continue;
         const auto point = m_route.points.at(alarm.first);
-        const QGeoCoordinate location(point.y(), point.x());
+        const auto location = geoCoordinate(point);
         if (!location.isValid())
             continue;
         auto &previous = camera ? previousCamera : previousRailway;
@@ -630,7 +631,7 @@ QList<double> RoutePlanner::simulationSpeeds() const
         if (time > 0) {
             const auto first = m_route.points.at(edge);
             const auto second = m_route.points.at(edge + 1);
-            speed = QGeoCoordinate(first.y(), first.x()).distanceTo({second.y(), second.x()}) / time;
+            speed = geoCoordinate(first).distanceTo(geoCoordinate(second)) / time;
         }
         const double limit = m_route.maximumSpeedAt(edge);
         if (limit > 0 && limit < 40.0)
@@ -1002,13 +1003,13 @@ QGeoCoordinate RoutePlanner::nextTarget() const
     const auto nextStop = m_guiding || m_guidancePaused ? m_passedStops : 0;
     if (nextStop < m_stops.size()) {
         const auto &point = m_stops.at(nextStop);
-        return {point.y(), point.x()};
+        return geoCoordinate(point);
     }
     if (m_destinationSet)
-        return {m_end.y(), m_end.x()};
+        return geoCoordinate(m_end);
     if (followingTrack() && !m_route.points.isEmpty()) {
         const auto &point = m_route.points.constLast();
-        return {point.y(), point.x()};
+        return geoCoordinate(point);
     }
     return {};
 }
@@ -1018,25 +1019,25 @@ QGeoCoordinate RoutePlanner::bearingTarget() const
     const auto nextStop = m_guiding || m_guidancePaused ? m_passedStops : 0;
     if (nextStop < m_stops.size()) {
         const auto &point = m_stops.at(nextStop);
-        return {point.y(), point.x()};
+        return geoCoordinate(point);
     }
-    return m_destinationSet ? QGeoCoordinate(m_end.y(), m_end.x()) : QGeoCoordinate();
+    return m_destinationSet ? geoCoordinate(m_end) : QGeoCoordinate();
 }
 
 QGeoCoordinate RoutePlanner::routeStart() const
 {
     if (!m_destinationSet || m_state == Idle || m_state == PickStart || followingTrack())
         return {};
-    return {m_start.y(), m_start.x()};
+    return geoCoordinate(m_start);
 }
 
 QGeoCoordinate RoutePlanner::accessibilityDestination() const
 {
     if (m_destinationSet)
-        return {m_end.y(), m_end.x()};
+        return geoCoordinate(m_end);
     if (followingTrack() && !m_route.points.isEmpty()) {
         const auto &point = m_route.points.constLast();
-        return {point.y(), point.x()};
+        return geoCoordinate(point);
     }
     return {};
 }
@@ -1195,10 +1196,7 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     const auto file = saved.value(QStringLiteral("track")).toString();
     const auto destination = saved.value(QStringLiteral("destination"));
     const auto validPoint = [](const QVariant &value) {
-        if (!value.canConvert<QPointF>())
-            return false;
-        const auto point = value.toPointF();
-        return QGeoCoordinate(point.y(), point.x()).isValid();
+        return value.canConvert<QPointF>() && geoCoordinate(value.toPointF()).isValid();
     };
     bool valid = RouteProvider::supportsProfile(profile) && profile != RouteProvider::transitProfile;
     if (!file.isEmpty()) {
@@ -1956,7 +1954,7 @@ void RoutePlanner::setMaps(const QList<QUrl> &maps)
 
 void RoutePlanner::choosePoint(const QPointF &point)
 {
-    if (!QGeoCoordinate(point.y(), point.x()).isValid())
+    if (!geoCoordinate(point).isValid())
         return;
     if (m_state == PickStart) {
         m_waitingForLinkedRouteFix = false;
@@ -1988,7 +1986,7 @@ void RoutePlanner::beginFrom(const QPointF &point)
 
 void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, const QString &name, bool address)
 {
-    if (!QGeoCoordinate(point.y(), point.x()).isValid())
+    if (!geoCoordinate(point).isValid())
         return;
     begin();
     m_end = point;
@@ -2005,7 +2003,7 @@ bool RoutePlanner::beginThrough(const QList<QPointF> &points)
 {
     QList<QPointF> waypoints;
     for (const auto &point : points) {
-        if (!QGeoCoordinate(point.y(), point.x()).isValid())
+        if (!geoCoordinate(point).isValid())
             return false;
         if (waypoints.isEmpty() || waypoints.constLast() != point)
             waypoints.append(point);
@@ -2038,7 +2036,7 @@ void RoutePlanner::changeDestination()
 
 bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
 {
-    if (!QGeoCoordinate(point.y(), point.x()).isValid() || action < 0 || action > 3
+    if (!geoCoordinate(point).isValid() || action < 0 || action > 3
         || m_arrivalPending)
         return false;
     if (followingTrack() && !m_destinationSet) {
@@ -2071,7 +2069,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         if (action == 0) {
             m_start = point;
             if (followingTrack()) {
-                m_trackStart = QGeoPositionInfo(QGeoCoordinate(point.y(), point.x()), QDateTime::currentDateTimeUtc());
+                m_trackStart = QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc());
                 m_trackRemaining = -1;
             }
         } else {
@@ -2100,7 +2098,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         } else {
             m_start = point;
             if (followingTrack())
-                m_trackStart = QGeoPositionInfo(QGeoCoordinate(point.y(), point.x()), QDateTime::currentDateTimeUtc());
+                m_trackStart = QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc());
             if (m_destinationSet)
                 calculate();
             else
@@ -2205,7 +2203,7 @@ bool RoutePlanner::applyStopEdit()
 bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name, bool address)
 {
     if (!m_stopEdit.active() || !m_stopEdit.destinationSet() || m_guiding || m_guidancePaused
-        || followingTrack() || publicTransport() || !QGeoCoordinate(point.y(), point.x()).isValid())
+        || followingTrack() || publicTransport() || !geoCoordinate(point).isValid())
         return false;
     m_stopEdit.replaceEndpoint(point, start, name, address);
     emit draftEndpointsChanged();
@@ -2214,13 +2212,13 @@ bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const 
 
 QGeoCoordinate RoutePlanner::draftStart() const
 {
-    return m_stopEdit.start() ? QGeoCoordinate(m_stopEdit.start()->y(), m_stopEdit.start()->x()) : QGeoCoordinate{};
+    return m_stopEdit.start() ? geoCoordinate(*m_stopEdit.start()) : QGeoCoordinate{};
 }
 
 QGeoCoordinate RoutePlanner::draftDestination() const
 {
     return m_stopEdit.active() && m_stopEdit.destinationSet()
-        ? QGeoCoordinate(m_stopEdit.end().y(), m_stopEdit.end().x()) : QGeoCoordinate{};
+        ? geoCoordinate(m_stopEdit.end()) : QGeoCoordinate{};
 }
 
 void RoutePlanner::clear()
