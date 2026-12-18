@@ -29,14 +29,6 @@
 #include <utility>
 
 namespace {
-constexpr int keepInformingIntervals[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
-
-bool isKeepInformingInterval(int minutes)
-{
-    return std::find(std::begin(keepInformingIntervals), std::end(keepInformingIntervals), minutes)
-        != std::end(keepInformingIntervals);
-}
-
 void setNavigationFlag(const QString &profile, const QString &group, QSettings *settings,
                        QHash<QString, bool> &flags, bool value)
 {
