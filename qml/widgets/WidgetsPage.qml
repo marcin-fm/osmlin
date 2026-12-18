@@ -70,6 +70,11 @@ Kirigami.ScrollablePage {
         {id: "day_night_mode_sunset", title: qsTr("Sunset")}
     ]
 
+    readonly property var orderedWidgetsForLayout: {
+        const revision = page.profiles.widgets
+        return page.profiles.widgetsForLayout(layoutChoice.currentValue)
+    }
+
     title: qsTr("Configure widgets")
     actions: [
         Kirigami.Action {
@@ -185,11 +190,8 @@ Kirigami.ScrollablePage {
                 required property int index
                 Layout.fillWidth: true
                 visible: panelOrderToggle.checked && (!page.compactLayout || index === panelTabs.currentIndex)
-                readonly property var orderedWidgets: {
-                    const revision = page.profiles.widgets
-                    return page.profiles.widgetsForLayout(layoutChoice.currentValue)
-                        .filter(widget => widget.placement === modelData.id)
-                }
+                readonly property var orderedWidgets: page.orderedWidgetsForLayout
+                    .filter(widget => widget.placement === modelData.id)
                 Kirigami.Heading { text: panelSection.modelData.title; level: 3 }
                 QQC.Label {
                     visible: page.compactLayout && panelSection.orderedWidgets.length === 0
