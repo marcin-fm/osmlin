@@ -545,6 +545,23 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     waitForLayers(window);
     if (QTest::currentTestFailed())
         return;
+    const auto bicycleParameters = RouteProvider::availableParameters(QStringLiteral("bicycle"));
+    const auto firstEnabledStyle = std::find_if(bicycleParameters.cbegin(), bicycleParameters.cend(),
+        [](const RouteProvider::Parameter &parameter) {
+            return parameter.group == QLatin1String("driving_style") && parameter.enabledByDefault;
+        });
+    QVERIFY(firstEnabledStyle != bicycleParameters.cend());
+    const auto options = planner->routingOptions();
+    const auto currentStyle = std::find_if(options.cbegin(), options.cend(), [](const QVariant &option) {
+        return option.toMap().value(QStringLiteral("id")) == QLatin1String("driving_style");
+    });
+    QVERIFY(currentStyle != options.cend());
+    const auto styleChoices = currentStyle->toMap().value(QStringLiteral("choices")).toList();
+    bool hasIndex = false;
+    const int currentIndex = currentStyle->toMap().value(QStringLiteral("current")).toInt(&hasIndex);
+    QVERIFY(hasIndex);
+    QVERIFY(currentIndex >= 0 && currentIndex < styleChoices.size());
+    QCOMPARE(styleChoices.at(currentIndex).toMap().value(QStringLiteral("id")).toString(), firstEnabledStyle->id);
     const QString ridingStyle = QStringLiteral("routing/groups/bicycle/driving_style");
     QVERIFY(!settings.contains(ridingStyle));
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("relief_smoothness_factor_hills"));
