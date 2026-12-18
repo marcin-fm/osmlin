@@ -16,6 +16,15 @@ ColumnLayout {
 
     spacing: 0
 
+    component StringOptionDelegate: QQC.ItemDelegate {
+        required property int index
+        required property string modelData
+        required property string namePrefix
+        objectName: namePrefix + index
+        width: ListView.view.width
+        text: modelData
+    }
+
     RowLayout {
         id: voiceSettings
         Layout.fillWidth: true
@@ -176,12 +185,8 @@ ColumnLayout {
                     qsTranslate("Main", "30 seconds"), qsTranslate("Main", "45 seconds"), qsTranslate("Main", "60 seconds"), qsTranslate("Main", "90 seconds")]
             currentIndex: delays.indexOf(guidancePreferences.planner.autoFollowDelay)
             Accessible.name: qsTranslate("Main", "Auto-follow")
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property string modelData
-                objectName: "autoFollowDelay-" + index
-                width: ListView.view.width
-                text: modelData
+            delegate: StringOptionDelegate {
+                namePrefix: "autoFollowDelay-"
             }
             onActivated: index => guidancePreferences.planner.autoFollowDelay = delays[index]
         }
@@ -202,12 +207,8 @@ ColumnLayout {
             model: [qsTranslate("Main", "Early"), qsTranslate("Main", "Normal"), qsTranslate("Main", "Late"), qsTranslate("Main", "Very late")]
             currentIndex: guidancePreferences.planner.arrivalDistance
             Accessible.name: qsTranslate("Main", "Arrival announcement")
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property string modelData
-                objectName: "arrivalDistance-" + index
-                width: ListView.view.width
-                text: modelData
+            delegate: StringOptionDelegate {
+                namePrefix: "arrivalDistance-"
             }
             onActivated: index => guidancePreferences.planner.arrivalDistance = index
         }
@@ -229,12 +230,8 @@ ColumnLayout {
             model: [qsTranslate("Main", "Off"), qsTranslate("Main", "Close"), qsTranslate("Main", "Far"), qsTranslate("Main", "Farthest")]
             currentIndex: guidancePreferences.planner.autoZoomScale
             Accessible.name: qsTranslate("Main", "Auto zoom")
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property string modelData
-                objectName: "autoZoomScale-" + index
-                width: ListView.view.width
-                text: modelData
+            delegate: StringOptionDelegate {
+                namePrefix: "autoZoomScale-"
             }
             onActivated: index => guidancePreferences.planner.autoZoomScale = index
         }
