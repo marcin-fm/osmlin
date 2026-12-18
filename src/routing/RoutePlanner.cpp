@@ -1001,26 +1001,16 @@ const RouteProgress::Update *RoutePlanner::progressForFix(const QGeoPositionInfo
 QGeoCoordinate RoutePlanner::nextTarget() const
 {
     const auto nextStop = m_guiding || m_guidancePaused ? m_passedStops : 0;
-    if (nextStop < m_stops.size()) {
-        const auto &point = m_stops.at(nextStop);
-        return geoCoordinate(point);
-    }
-    if (m_destinationSet)
-        return geoCoordinate(m_end);
-    if (followingTrack() && !m_route.points.isEmpty()) {
-        const auto &point = m_route.points.constLast();
-        return geoCoordinate(point);
-    }
-    return {};
+    if (nextStop < m_stops.size())
+        return geoCoordinate(m_stops.at(nextStop));
+    return accessibilityDestination();
 }
 
 QGeoCoordinate RoutePlanner::bearingTarget() const
 {
     const auto nextStop = m_guiding || m_guidancePaused ? m_passedStops : 0;
-    if (nextStop < m_stops.size()) {
-        const auto &point = m_stops.at(nextStop);
-        return geoCoordinate(point);
-    }
+    if (nextStop < m_stops.size())
+        return geoCoordinate(m_stops.at(nextStop));
     return m_destinationSet ? geoCoordinate(m_end) : QGeoCoordinate();
 }
 
@@ -1049,8 +1039,7 @@ QGeoCoordinate RoutePlanner::accessibilityDirectionTarget() const
     const auto step = m_latestProgress.immediateStep;
     if (step < 0 || step >= m_route.steps.size())
         return {};
-    const auto &point = m_route.steps.at(step).location;
-    return {point.y(), point.x()};
+    return geoCoordinate(m_route.steps.at(step).location);
 }
 
 bool RoutePlanner::followingTrack() const
