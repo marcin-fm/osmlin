@@ -12,6 +12,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -343,7 +344,20 @@ void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
     QVERIFY(fixture.item("clearPlaceQuery") && fixture.item("clearPlaceQuery")->isVisible());
     auto *historyTab = fixture.item("searchHistoryTab");
     QVERIFY(historyTab && historyTab->isVisible());
+    QTRY_VERIFY(historyTab->isEnabled());
+    const auto tabBounds = [&] {
+        return historyTab->mapRectToItem(tabs, historyTab->boundingRect());
+    };
+    const auto sceneBounds = [&] {
+        return historyTab->mapRectToScene(historyTab->boundingRect());
+    };
+    QTRY_VERIFY(tabBounds().width() > 0 && tabBounds().height() > 0
+                && QRectF(0, 0, tabs->width(), tabs->height()).contains(tabBounds()));
+    QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(sceneBounds()));
+    QSignalSpy clicked(historyTab, SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
     QVERIFY(fixture.tap(historyTab));
+    QTRY_COMPARE(clicked.size(), 1);
     QTRY_COMPARE(tabs->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(query->property("text").toString().isEmpty());
     QTRY_VERIFY(fixture.item("searchHistoryFilter") && fixture.item("searchHistoryFilter")->isVisible());
