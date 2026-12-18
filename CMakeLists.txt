@@ -210,6 +210,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
     src/routing/RoutePlanner.h
+    src/routing/options/RouteOptions.cpp
     src/routing/stop-edit/StopEditTransaction.cpp
     src/routing/stop-edit/RouteStopEditing.cpp
     src/routing/stop-edit/StopEditTransaction.h
