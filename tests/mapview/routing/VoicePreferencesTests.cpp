@@ -5,6 +5,7 @@
 #include "routing/RoutePlanner.h"
 
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -30,6 +31,7 @@ void MapViewTest::spokenStreetNames()
     planner.setSpeakStreetNames(false);
     planner.setSpeakExitNumbers(false);
     planner.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(planner.speakExitNumbers());
     QVERIFY(planner.speakStreetNames());
     RoutePlanner restored;
     restored.setSettings(settings);
@@ -47,15 +49,35 @@ void MapViewTest::persistsVoiceProviderPreferences()
     RoutePlanner voicePlanner;
     voicePlanner.setSettings(voiceSettings);
     voicePlanner.setAvailableVoiceEngines({QStringLiteral("mock"), QStringLiteral("recorded:en_0.voice.zip")});
+    QSignalSpy voiceMutedSpy(&voicePlanner, &RoutePlanner::voiceMutedChanged);
+    QSignalSpy voiceProviderSpy(&voicePlanner, &RoutePlanner::voiceProviderChanged);
+    QSignalSpy voiceProvidersSpy(&voicePlanner, &RoutePlanner::voiceProvidersChanged);
     QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("auto"));
     voicePlanner.setVoiceMuted(true);
+    QCOMPARE(voiceMutedSpy.count(), 1);
+    voicePlanner.setVoiceMuted(true);
+    QCOMPARE(voiceMutedSpy.count(), 1);
     voicePlanner.setVoiceProvider(QStringLiteral("disabled"));
+    QCOMPARE(voiceProviderSpy.count(), 1);
+    QCOMPARE(voiceProvidersSpy.count(), 1);
+    voicePlanner.setVoiceProvider(QStringLiteral("disabled"));
+    QCOMPARE(voiceProviderSpy.count(), 1);
+    QCOMPARE(voiceProvidersSpy.count(), 1);
     QVERIFY(voicePlanner.voiceMuted());
     voicePlanner.setProfile(QStringLiteral("bicycle"));
+    voiceProviderSpy.clear();
+    voiceProvidersSpy.clear();
     QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("auto"));
     voicePlanner.setVoiceProvider(QStringLiteral("mock"));
+    QCOMPARE(voiceProviderSpy.count(), 1);
+    QCOMPARE(voiceProvidersSpy.count(), 1);
+    voicePlanner.setVoiceProvider(QStringLiteral("mock"));
+    QCOMPARE(voiceProviderSpy.count(), 1);
+    QCOMPARE(voiceProvidersSpy.count(), 1);
     voicePlanner.setVoiceProvider(QStringLiteral("unknown"));
     QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("mock"));
+    QCOMPARE(voiceProviderSpy.count(), 1);
+    QCOMPARE(voiceProvidersSpy.count(), 1);
     RoutePlanner voiceRestored;
     voiceRestored.setSettings(voiceSettings);
     QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("disabled"));
@@ -65,6 +87,11 @@ void MapViewTest::persistsVoiceProviderPreferences()
     QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
              QStringLiteral("mock"));
     voicePlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    QCOMPARE(voiceProviderSpy.count(), 2);
+    QCOMPARE(voiceProvidersSpy.count(), 2);
+    voicePlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    QCOMPARE(voiceProviderSpy.count(), 2);
+    QCOMPARE(voiceProvidersSpy.count(), 2);
     RoutePlanner recordedRestored;
     recordedRestored.setSettings(voiceSettings);
     recordedRestored.setProfile(QStringLiteral("bicycle"));
