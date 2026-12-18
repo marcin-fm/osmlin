@@ -20,9 +20,13 @@ void WeatherTest::refreshesRegionalWeatherForecast()
     QSettings settings(fixture.settingsPath, QSettings::IniFormat);
     const auto region = QStringLiteral("latvia");
     const QVariantList bounds{QRectF(QPointF(24, 56.8), QPointF(24.4, 57.1))};
+    fixture.client->frames = 73;
+    auto now = QDateTime(QDate(2030, 1, 15), QTime(12, 30), QTimeZone::UTC).toMSecsSinceEpoch();
+    const auto clock = [&now] { return now; };
     QString path;
+    QVariantList previousTimes;
     {
-        WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
+        WeatherForecast forecast(settings, fixture.cachePath, fixture.client, nullptr, nullptr, {}, clock);
         QCOMPARE(forecast.updateInterval(), WeatherForecast::Manual);
         QVERIFY(forecast.downloadRegion(region, bounds, false));
         QTRY_VERIFY(!forecast.busy());
@@ -31,12 +35,21 @@ void WeatherTest::refreshesRegionalWeatherForecast()
         QCOMPARE(fixture.client->urlCount(), 73);
         path = settings.value(QStringLiteral("weather/file")).toString();
         QVERIFY(QFileInfo::exists(path));
+        previousTimes = forecast.times();
+        QCOMPARE(previousTimes.size(), 73);
+        QVERIFY(previousTimes.constFirst().toDateTime().toMSecsSinceEpoch() < now);
+        QVERIFY(previousTimes.constLast().toDateTime().toMSecsSinceEpoch() > now);
+        settings.sync();
     }
 
     fixture.client->clearUrls();
     markWeatherRegionsStale(settings, {region});
+    now += 24 * 60 * 60 * 1000;
+    fixture.client->skip = 72;
+    fixture.client->frames = 73;
     {
-        WeatherForecast restored(settings, fixture.cachePath, fixture.client);
+        WeatherForecast restored(settings, fixture.cachePath, fixture.client,
+                                 nullptr, nullptr, {}, clock);
         // The restored forecast briefly becomes idle before the queued refresh starts.
         QTRY_VERIFY_WITH_TIMEOUT(settings.value(QStringLiteral("weather/file")).toString() != path, 30000);
         QTRY_VERIFY(!restored.busy());
@@ -47,6 +60,13 @@ void WeatherTest::refreshesRegionalWeatherForecast()
         const auto refreshed = settings.value(QStringLiteral("weather/file")).toString();
         QVERIFY(refreshed != path && QFileInfo::exists(refreshed));
         QVERIFY(!QFileInfo::exists(path));
+        QVariantList expectedTimes;
+        for (const auto &time : previousTimes) {
+            if (time.toDateTime().toMSecsSinceEpoch() > now)
+                expectedTimes.append(time);
+        }
+        expectedTimes.append(previousTimes.constLast().toDateTime().addDays(1));
+        QCOMPARE(restored.times(), expectedTimes);
         restored.setWifiOnly(true);
         restored.clear();
         QVERIFY(restored.downloadedRegion().isEmpty());
