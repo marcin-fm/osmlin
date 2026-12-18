@@ -29,6 +29,21 @@
 
 namespace {
 constexpr double arrivalDistanceFactors[] = {1.5, 1.0, 0.5, 0.25};
+constexpr int keepInformingIntervals[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
+
+bool isKeepInformingInterval(int minutes)
+{
+    return std::find(std::begin(keepInformingIntervals), std::end(keepInformingIntervals), minutes)
+        != std::end(keepInformingIntervals);
+}
+
+void setNavigationFlag(const QString &profile, const QString &group, QSettings *settings,
+                       QHash<QString, bool> &flags, bool value)
+{
+    flags.insert(profile, value);
+    if (settings)
+        settings->setValue(QStringLiteral("navigation/") + group + QLatin1Char('/') + profile, value);
+}
 
 void notifyRoutingProfileSettingsChanged(RoutePlanner &planner)
 {
@@ -507,9 +522,7 @@ void RoutePlanner::setSnapToRoad(bool enabled)
 {
     if (enabled == snapToRoad())
         return;
-    m_snapToRoad.insert(m_profile, enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/snapToRoad/") + m_profile, enabled);
+    setNavigationFlag(m_profile, QStringLiteral("snapToRoad"), m_settings, m_snapToRoad, enabled);
     emit snapToRoadChanged();
 }
 
@@ -745,9 +758,7 @@ void RoutePlanner::setShowArrivalTime(bool show)
 {
     if (show == showArrivalTime())
         return;
-    m_showArrivalTime.insert(m_profile, show);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/showArrivalTime/") + m_profile, show);
+    setNavigationFlag(m_profile, QStringLiteral("showArrivalTime"), m_settings, m_showArrivalTime, show);
     emit showArrivalTimeChanged();
 }
 
@@ -760,9 +771,8 @@ void RoutePlanner::setShowIntermediateArrivalTime(bool show)
 {
     if (show == showIntermediateArrivalTime())
         return;
-    m_showIntermediateArrivalTime.insert(m_profile, show);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/showIntermediateArrivalTime/") + m_profile, show);
+    setNavigationFlag(m_profile, QStringLiteral("showIntermediateArrivalTime"), m_settings,
+                      m_showIntermediateArrivalTime, show);
     emit showIntermediateArrivalTimeChanged();
 }
 
@@ -824,9 +834,8 @@ void RoutePlanner::setSpeakStreetNames(bool enabled)
 {
     if (enabled == speakStreetNames())
         return;
-    m_speakStreetNames.insert(autoFollowProfile(), enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/speakStreetNames/") + autoFollowProfile(), enabled);
+    setNavigationFlag(autoFollowProfile(), QStringLiteral("speakStreetNames"), m_settings,
+                      m_speakStreetNames, enabled);
     emit speakStreetNamesChanged();
 }
 
@@ -839,9 +848,8 @@ void RoutePlanner::setSpeakExitNumbers(bool enabled)
 {
     if (enabled == speakExitNumbers())
         return;
-    m_speakExitNumbers.insert(autoFollowProfile(), enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/speakExitNumbers/") + autoFollowProfile(), enabled);
+    setNavigationFlag(autoFollowProfile(), QStringLiteral("speakExitNumbers"), m_settings,
+                      m_speakExitNumbers, enabled);
     emit speakExitNumbersChanged();
 }
 
@@ -859,9 +867,8 @@ void RoutePlanner::setSpeakGpsStatus(bool enabled)
 {
     if (enabled == speakGpsStatus())
         return;
-    m_speakGpsStatus.insert(autoFollowProfile(), enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/speakGpsStatus/") + autoFollowProfile(), enabled);
+    setNavigationFlag(autoFollowProfile(), QStringLiteral("speakGpsStatus"), m_settings,
+                      m_speakGpsStatus, enabled);
     emit speakGpsStatusChanged();
 }
 
@@ -869,9 +876,8 @@ void RoutePlanner::setTurnByTurnDirections(bool enabled)
 {
     if (enabled == turnByTurnDirections())
         return;
-    m_turnByTurnDirections.insert(autoFollowProfile(), enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/turnByTurnDirections/") + autoFollowProfile(), enabled);
+    setNavigationFlag(autoFollowProfile(), QStringLiteral("turnByTurnDirections"), m_settings,
+                      m_turnByTurnDirections, enabled);
     emit turnByTurnDirectionsChanged();
 }
 
@@ -882,9 +888,7 @@ int RoutePlanner::keepInforming() const
 
 void RoutePlanner::setKeepInforming(int minutes)
 {
-    static constexpr int values[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
-    if (std::find(std::begin(values), std::end(values), minutes) == std::end(values)
-        || minutes == keepInforming())
+    if (!isKeepInformingInterval(minutes) || minutes == keepInforming())
         return;
     m_keepInforming.insert(autoFollowProfile(), minutes);
     if (m_settings)
@@ -930,9 +934,8 @@ void RoutePlanner::setAlwaysShowSpeedLimit(bool always)
 {
     if (always == alwaysShowSpeedLimit())
         return;
-    m_alwaysShowSpeedLimit.insert(autoFollowProfile(), always);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/alwaysShowSpeedLimit/") + autoFollowProfile(), always);
+    setNavigationFlag(autoFollowProfile(), QStringLiteral("alwaysShowSpeedLimit"), m_settings,
+                      m_alwaysShowSpeedLimit, always);
     emit alwaysShowSpeedLimitChanged();
 }
 
@@ -1037,9 +1040,7 @@ void RoutePlanner::setVoiceMuted(bool muted)
     if (muted == voiceMuted())
         return;
     m_announcements.clearPendingSpeedWarning();
-    m_voiceMuted.insert(autoFollowProfile(), muted);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/voiceMute/") + autoFollowProfile(), muted);
+    setNavigationFlag(autoFollowProfile(), QStringLiteral("voiceMute"), m_settings, m_voiceMuted, muted);
     if (muted)
         emit stopSpeaking();
     emit voiceMutedChanged();
@@ -1148,8 +1149,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     settings.beginGroup(QStringLiteral("navigation/keepInforming"));
     for (const auto &profile : settings.childKeys()) {
         const int minutes = settings.value(profile).toInt();
-        static constexpr int values[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
-        if (std::find(std::begin(values), std::end(values), minutes) != std::end(values))
+        if (isKeepInformingInterval(minutes))
             m_keepInforming.insert(profile, minutes);
     }
     settings.endGroup();
