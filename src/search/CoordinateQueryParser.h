@@ -11,4 +11,5 @@ struct CoordinateTarget {
 };
 
 std::optional<CoordinateTarget> parseWithCenter(const QString &text, const QPointF &center);
+QString incompleteLatitude(const QString &text);
 }
