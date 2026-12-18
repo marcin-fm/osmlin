@@ -1422,7 +1422,7 @@ void RoutePlanner::stopGuidance()
     }
     clearNavigation();
     if ((m_guiding || m_guidancePaused) && m_passedStops > 0) {
-        m_stops = m_stops.sliced(std::min(m_passedStops, m_stops.size()));
+        m_stops = stops();
         m_passedStops = 0;
         m_rerouteStopOffset = 0;
         emit stopsChanged();
@@ -2049,7 +2049,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     if (m_guiding || m_guidancePaused) {
         if (!m_destinationSet || !m_latestFix.isValid() || m_calculationInFlight)
             return false;
-        const auto remaining = m_stops.sliced(std::min(m_passedStops, m_stops.size()));
+        const auto remaining = stops();
         if (action > 1 && (point == m_end || remaining.contains(point)))
             return false;
         m_stops = remaining;
@@ -2147,7 +2147,7 @@ bool RoutePlanner::quickActionRemoveNext()
     m_stops.removeAt(index);
     emit stopsChanged();
     if (m_guiding || m_guidancePaused) {
-        m_stops = m_stops.sliced(std::min(m_passedStops, m_stops.size()));
+        m_stops = stops();
         m_passedStops = 0;
         m_rerouteStopOffset = 0;
         m_start = {m_latestFix.coordinate().longitude(), m_latestFix.coordinate().latitude()};
