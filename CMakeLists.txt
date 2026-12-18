@@ -223,6 +223,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/options/SettingsProfileFlags.h
     src/routing/links/RoutePlannerLinks.cpp
     src/routing/announcements/RoutePlannerAnnouncements.cpp
     src/routing/announcements/VoicePreferences.cpp

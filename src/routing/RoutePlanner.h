@@ -15,8 +15,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
-#include <QVariantList>
-#include <QVariantMap>
+#include <QVariant>
 #include <QtQmlIntegration>
 
 #include <optional>
@@ -414,6 +413,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    void loadVoicePreferences(QSettings &settings);
     void reconcileApplicationRoutingProfile(const QString &preferred = {});
     std::function<QString(const QString &)> m_maneuverRenderer;
     struct AvoidedRoadsPlan {
