@@ -39,7 +39,7 @@ QQC.Dialog {
         scopeCriteria = criteria
         scopeOrganization = organization ?? {}
         scopeGroup = group ?? ""
-        original = tracks.shownFiles
+        original = tracks.shownFiles.slice()
         draft = original.slice()
         originalRecording = recorder?.shown ?? false
         draftRecording = originalRecording

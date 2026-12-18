@@ -480,7 +480,7 @@ Kirigami.ApplicationWindow {
             const hide = existing.every(file => shown.includes(file))
             const next = hide ? shown.filter(file => !existing.includes(file))
                               : shown.concat(existing.filter(file => !shown.includes(file)))
-            const previousTracks = root.tracks.shownFiles
+            const previousTracks = root.tracks.shownFiles.slice()
             if (!root.tracks.setShownFiles(next.filter(file => file !== "@current-recording")))
                 root.showPassiveNotification(root.tracks.error)
             else if (root.recorder && existing.includes("@current-recording")) {

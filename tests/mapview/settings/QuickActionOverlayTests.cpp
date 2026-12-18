@@ -216,6 +216,52 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_VERIFY(!recorder.shown());
     QVERIFY(run("tracks.showhide", QStringLiteral("Show selected tracks")));
     QTRY_VERIFY(recorder.shown());
+    profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "@current-recording"});
+    QSettings blocked(directory.path(), QSettings::IniFormat);
+    TrackRecorder refusingRecorder(tracks, location, directory.filePath("refusing.sqlite"), &blocked);
+    QVERIFY(refusingRecorder.shown());
+    const auto previousShown = tracks.shownFiles();
+    QVERIFY(tracks.setShownFiles({"a.gpx", "b.gpx"}));
+    {
+        struct RecorderPropertyGuard
+        {
+            QObject *window;
+            TrackRecorder *original;
+            ~RecorderPropertyGuard()
+            {
+                if (original)
+                    window->setProperty("recorder", QVariant::fromValue(original));
+            }
+            bool restore()
+            {
+                const bool restored = window->setProperty("recorder", QVariant::fromValue(original));
+                if (restored)
+                    original = nullptr;
+                return restored;
+            }
+        };
+        QStringList visibilityTransitions;
+        QObject visibilityObserver;
+        connect(&tracks, &Tracks::visibilityChanged, &visibilityObserver, [&] {
+            visibilityTransitions.append(tracks.shownFiles().join(','));
+        });
+        const auto recorderProperty = window->metaObject()->indexOfProperty("recorder");
+        QVERIFY(recorderProperty >= 0);
+        QVERIFY(window->metaObject()->property(recorderProperty).isWritable());
+        QCOMPARE(window->property("recorder").value<TrackRecorder *>(), &recorder);
+        RecorderPropertyGuard recorderGuard{window, &recorder};
+        QVERIFY(window->setProperty("recorder", QVariant::fromValue(&refusingRecorder)));
+        const bool mixedToggleRan = run("tracks.showhide", QStringLiteral("Hide selected tracks"));
+        QVERIFY(recorderGuard.restore());
+        disconnect(&tracks, nullptr, &visibilityObserver, nullptr);
+        QVERIFY(mixedToggleRan);
+        QVERIFY(!refusingRecorder.error().isEmpty());
+        QVERIFY(refusingRecorder.shown());
+        QCOMPARE(visibilityTransitions, (QStringList{"b.gpx", "a.gpx,b.gpx"}));
+        QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx"}));
+    }
+    QVERIFY(tracks.setShownFiles(previousShown));
+    QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
     profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "c.gpx", "missing.gpx"});
     QVERIFY(run("gpx.showhide"));
     QTRY_VERIFY(tracks.shownFiles().isEmpty());
