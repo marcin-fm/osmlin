@@ -14,8 +14,8 @@ QQC.Dialog {
     modal: true
     anchors.centerIn: QQC.Overlay.overlay
     margins: Kirigami.Units.largeSpacing
-    width: Math.min(QQC.Overlay.overlay.width - 2 * margins, Kirigami.Units.gridUnit * 22)
-    height: Math.min(QQC.Overlay.overlay.height - 2 * margins, Kirigami.Units.gridUnit * 26)
+    width: Math.min((QQC.Overlay.overlay?.width ?? 400) - 2 * margins, Kirigami.Units.gridUnit * 22)
+    height: Math.min((QQC.Overlay.overlay?.height ?? 600) - 2 * margins, Kirigami.Units.gridUnit * 26)
     standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
     Component.onCompleted: {
         standardButton(QQC.Dialog.Ok).objectName = "applyWikipediaLanguages"
