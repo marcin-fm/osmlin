@@ -79,6 +79,8 @@ private:
     };
 
     static void sort(QList<Entry> &entries, qint64 now);
+    bool recordNavigationLocation(const QString &title, const QString &description,
+                                  const QPointF &location);
     bool planBackup(const QJsonArray &items, QList<Entry> &entries) const;
     static QByteArray serialize(const QList<Entry> &entries);
     bool save(QList<Entry> entries);
