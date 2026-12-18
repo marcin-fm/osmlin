@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RouteProximity.h"
+#include "routing/RouteProximity.h"
 
 #include <QFutureWatcher>
 #include <QObject>

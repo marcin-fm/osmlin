@@ -5,7 +5,7 @@
 #include "map/MapView.h"
 #include "MapViewTest.h"
 #include "routing/RouteAlarm.h"
-#include "routing/RoutePlaces.h"
+#include "routing/places/RoutePlaces.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProjection.h"
 #include "routing/RouteProximity.h"

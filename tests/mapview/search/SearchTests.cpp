@@ -16,7 +16,7 @@
 #include "search/NavigationHistoryRecorder.h"
 #include "map/MapSession.h"
 #include "routing/RoutePoiCorridor.h"
-#include "routing/RoutePlaces.h"
+#include "routing/places/RoutePlaces.h"
 #include "settings/ApplicationProfiles.h"
 #include "settings/UnitFormatter.h"
 #include "editing/OsmPoiEdits.h"

@@ -1,7 +1,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
 #include "routing/RouteAlarm.h"
-#include "routing/RoutePlaces.h"
+#include "routing/places/RoutePlaces.h"
 #include "routing/RoutePlanner.h"
 #include "MapViewTest.h"
 

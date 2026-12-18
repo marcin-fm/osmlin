@@ -1,12 +1,12 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "RoutePlaces.h"
+#include "routing/places/RoutePlaces.h"
 
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
 #include "search/MapSearch.h"
-#include "RoutePlanner.h"
-#include "RouteProjection.h"
+#include "routing/RoutePlanner.h"
+#include "routing/RouteProjection.h"
 
 #include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/IFavoriteLocationsCollection.h>

@@ -27,7 +27,7 @@
 #include "desktop/TouchpadScroll.h"
 #include "settings/ApplicationProfiles.h"
 #include "widgets/AverageSpeed.h"
-#include "routing/RoutePlaces.h"
+#include "routing/places/RoutePlaces.h"
 #include "plugins/BundledPlugins.h"
 #include "imagery/StreetImageryLayer.h"
 #include "plugins/PluginPackages.h"

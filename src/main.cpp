@@ -7,7 +7,7 @@
 #include "widgets/DeviceBattery.h"
 #include "location/SatelliteStatus.h"
 #include "places/Favorites.h"
-#include "routing/RoutePlaces.h"
+#include "routing/places/RoutePlaces.h"
 #include "desktop/GeoLink.h"
 #include "desktop/LaunchFile.h"
 #include "location/MapLocation.h"

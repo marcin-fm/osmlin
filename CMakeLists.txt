@@ -222,8 +222,8 @@ set(osmlin_shared_sources
     src/routing/stop-edit/StopEditTransaction.h
     src/routing/ordering/RouteStopOrder.cpp
     src/routing/ordering/RouteStopOrder.h
-    src/routing/RoutePlaces.cpp
-    src/routing/RoutePlaces.h
+    src/routing/places/RoutePlaces.cpp
+    src/routing/places/RoutePlaces.h
     src/routing/RoutePoiCorridor.cpp
     src/routing/RoutePoiCorridor.h
     src/routing/RouteProjection.h
