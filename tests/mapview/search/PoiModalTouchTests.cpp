@@ -4,6 +4,7 @@
 #include "SearchTestSupport.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "map/poi/NativeSymbolMatcher.h"
 #include "search/MapSearch.h"
 #include "map/MapSession.h"
 #include "editing/OsmPoiEdits.h"
@@ -20,6 +21,10 @@
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/Data/Amenity.h>
+#include <OsmAndCore/Map/IMapRenderer.h>
+#include <OsmAndCore/Utilities.h>
+#include <QScopeGuard>
+#include <mutex>
 
 using namespace MapViewTestSupport;
 
@@ -165,8 +170,66 @@ void MapViewTest::selectsMapPoiWithTouch()
     QVERIFY(layersReady(window));
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QVERIFY(panel);
+    const auto query = map->search()->poiQuery(filterId);
+    QVERIFY(query.has_value());
+    const auto tapPoint = sceneCenter(map);
+    const auto localPoint = map->mapFromScene(tapPoint);
+    const auto mapSize = map->size();
+    const auto zoom = map->zoom();
+    const auto azimuth = map->azimuth();
+    struct Observation {
+        std::mutex mutex;
+        unsigned frame = 0;
+        unsigned swapped = 0;
+        bool matched = false;
+    };
+    const auto observation = std::make_shared<Observation>();
+    map->m_renderObserver = [observation, localPoint, location, zoom, azimuth, query = *query]
+                           (OsmAnd::IMapRenderer *renderer, qreal scale) {
+        bool matched = false;
+        if (renderer && renderer->getZoom() == zoom && renderer->getAzimuth() == azimuth) {
+            const auto target = OsmAnd::Utilities::convert31ToLatLon(renderer->getFutureState().target31);
+            if (QLineF(QPointF(target.longitude, target.latitude), location).length() < 0.00001) {
+                const OsmAnd::PointI point(qRound(localPoint.x() * scale), qRound(localPoint.y() * scale));
+                const auto winner = NativeSymbolMatcher::nearest(*renderer, point, scale, true, {}, {query});
+                if (winner.amenity) {
+                    const auto position = OsmAnd::Utilities::convert31ToLatLon(winner.amenity->position31);
+                    matched = QLineF(QPointF(position.longitude, position.latitude), location).length() < 0.00001
+                        && winner.amenity->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false)
+                               .contains(QStringLiteral("Biergarten"), Qt::CaseInsensitive);
+                }
+            }
+        }
+        const std::lock_guard lock(observation->mutex);
+        observation->matched = matched;
+        ++observation->frame;
+    };
+    const auto swapConnection = QObject::connect(window, &QQuickWindow::frameSwapped, window, [observation] {
+        const std::lock_guard lock(observation->mutex);
+        observation->swapped = observation->frame;
+    }, Qt::DirectConnection);
+    const auto cleanup = qScopeGuard([map, swapConnection] {
+        map->m_renderObserver = {};
+        QObject::disconnect(swapConnection);
+    });
+    const auto ready = [&] {
+        bool observed;
+        {
+            const std::lock_guard lock(observation->mutex);
+            observed = observation->frame && observation->swapped == observation->frame && observation->matched;
+        }
+        const bool current = observed && map->size() == mapSize && sceneCenter(map) == tapPoint
+            && map->poiFilters() == QStringList{filterId} && map->poiCategories().isEmpty()
+            && map->zoom() == zoom && map->azimuth() == azimuth
+            && QLineF(map->center(), location).length() < 0.00001
+            && layers->property("depth").toInt() == 1;
+        if (!current)
+            map->update();
+        return current;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(ready(), 5000);
     QSignalSpy poiSelected(map, &MapView::poiSelected);
-    tap(sceneCenter(map));
+    tap(tapPoint);
     QTRY_VERIFY_WITH_TIMEOUT(!poiSelected.isEmpty(), 5000);
     QTRY_VERIFY(panel->isVisible());
     auto *placeName = sceneItem(panel, QStringLiteral("placeName"));

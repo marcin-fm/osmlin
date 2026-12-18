@@ -2,6 +2,7 @@
 
 #include "MapView.h"
 #include "articles/WikiArticle.h"
+#include "poi/PoiOverlayFilter.h"
 #include "downloaded-regions/DownloadedRegionRenderer.h"
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryRenderer.h"
@@ -114,6 +115,7 @@ public:
     void synchronize(QQuickFramebufferObject *item) override
     {
         auto *view = static_cast<MapView *>(item);
+        m_renderObserver = view->m_renderObserver;
         m_renderedFrames = view->m_renderedFrames;
         m_measureCameraDistances = view->m_measureCameraDistances;
         if (m_cameraDistanceRevision != view->m_cameraDistanceRevision) {
@@ -299,8 +301,11 @@ public:
     void render() override
     {
         const auto size = framebufferObject()->size();
-        if (m_logicalSize.isEmpty())
+        if (m_logicalSize.isEmpty()) {
+            if (m_renderObserver)
+                m_renderObserver(nullptr, 0);
             return;
+        }
         auto *gl = QOpenGLContext::currentContext()->functions();
         gl->glDisable(GL_SCISSOR_TEST);
         gl->glDepthMask(GL_TRUE);
@@ -331,6 +336,7 @@ public:
         }
         m_rasterRenderer.updateIfPending(m_renderer.get());
         bool available = m_renderer && (m_rasterRenderer.hasRasterLayer() || m_mapObjects);
+        bool rendered = false;
         if (available) {
             m_terrainRenderer.updateIfPending(*m_renderer);
             m_weatherRenderer.updateIfPending(*m_renderer, m_style, m_scale,
@@ -394,7 +400,8 @@ public:
             m_downloadedRegions.updateIfPending(*m_renderer);
             m_renderer->update();
             if (m_renderer->prepareFrame()) {
-                if (m_renderer->renderFrame() && m_renderedFrames)
+                rendered = m_renderer->renderFrame();
+                if (rendered && m_renderedFrames)
                     m_renderedFrames->fetch_add(1, std::memory_order_relaxed);
                 publishViewport();
                 if (m_measureCameraDistances)
@@ -405,14 +412,17 @@ public:
             gl->glClearColor(0.90f, 0.92f, 0.91f, 1.0f);
             gl->glClear(GL_COLOR_BUFFER_BIT);
         }
+        if (m_renderObserver)
+            m_renderObserver(rendered ? m_renderer.get() : nullptr, m_scale);
         m_inputs.clear();
         QQuickOpenGLUtils::resetOpenGLState();
     }
 
 private:
+    MapView::RenderObserver m_renderObserver;
     void publishRuler()
     {
-        MapView::RulerDisplay display;
+        MapViewPrivate::RulerDisplay display;
         if (m_rulerPoints && (m_rulerFromTwoFingers || m_fix.coordinate().isValid())) {
             auto [start, end] = *m_rulerPoints;
             if (!m_rulerFromTwoFingers) {
@@ -502,24 +512,7 @@ private:
                 categories.insert(it.key(), {});
         }
         const auto icons = std::make_shared<PoiIcons>(m_scale, m_showPoiLabels);
-        const auto wikipedia = QStringLiteral("osmwiki");
-        OsmAnd::ObfPoiSectionReader::VisitorFunction filter;
-        {
-            filter = [selected = m_poiCategories, languages = m_wikipediaLanguages,
-                      queries = m_poiQueries, wikipedia](const auto &amenity) {
-                for (const auto &category : amenity->getDecodedCategories()) {
-                    if (category.category != wikipedia && selected.contains(category.category))
-                        return true;
-                }
-                if (selected.contains(wikipedia) && WikiArticle::matchesOverlayLanguages(*amenity, languages))
-                    return true;
-                for (const auto &query : queries) {
-                    if (query.matches(*amenity))
-                        return true;
-                }
-                return false;
-            };
-        }
+        const auto filter = PoiOverlayFilter::make(m_poiCategories, m_wikipediaLanguages, m_poiQueries);
         m_poiSymbols = std::make_shared<OsmAnd::AmenitySymbolsProvider>(
             m_collection, m_scale, qRound(baseTileSize * m_scale), &categories, filter, icons, -10000);
         m_renderer->addSymbolsProvider(m_poiSymbols);
@@ -1308,7 +1301,7 @@ private:
     bool m_basemapLabels = false;
     MapViewPrivate::CoordinateGrid m_grid;
     std::optional<std::pair<OsmAnd::PointI, OsmAnd::PointI>> m_rulerPoints;
-    MapView::RulerDisplay m_reportedRuler;
+    MapViewPrivate::RulerDisplay m_reportedRuler;
     bool m_rulerFromTwoFingers = false;
     uint m_rulerRevision = 0;
     MapViewPrivate::CoordinateGridRenderer m_coordinateGridRenderer;

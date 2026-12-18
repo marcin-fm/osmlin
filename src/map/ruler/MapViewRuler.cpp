@@ -1,6 +1,6 @@
 #include "map/MapView.h"
 
-bool MapView::RulerDisplay::operator==(const RulerDisplay &other) const
+bool MapViewPrivate::RulerDisplay::operator==(const RulerDisplay &other) const
 {
     return start == other.start && end == other.end && meters == other.meters && night == other.night;
 }
@@ -69,7 +69,7 @@ void MapView::clearRuler()
     update();
 }
 
-void MapView::reportRuler(const RulerDisplay &display)
+void MapView::reportRuler(const MapViewPrivate::RulerDisplay &display)
 {
     if (m_rulerDisplay == display)
         return;

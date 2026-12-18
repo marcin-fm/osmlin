@@ -6,6 +6,7 @@
 #include "appearance/MapAppearance.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
+#include "ruler/RulerDisplay.h"
 #include "raster/RasterLayers.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
@@ -31,6 +32,7 @@
 #include <QtQmlIntegration>
 
 #include <atomic>
+#include <functional>
 #include <limits>
 
 class MapDownloads;
@@ -40,6 +42,7 @@ class OnlineRasterSources;
 class WeatherForecast;
 
 namespace OsmAnd {
+class IMapRenderer;
 class IMapStyle;
 class SimpleQueryController;
 }
@@ -555,6 +558,9 @@ protected:
 private:
     void updateCompassHeading(double heading);
     friend class MapViewRenderer;
+    friend class MapViewTest;
+    // Installed on the GUI thread; render-thread callbacks can outlive removal and receive nullptr on failure.
+    using RenderObserver = std::function<void(OsmAnd::IMapRenderer *, qreal)>;
     friend class RasterSourceSelection;
     friend class RasterLayerRenderer;
     void startTunnelEstimate();
@@ -566,14 +572,7 @@ private:
     RouteLayers m_routeLayers;
     bool m_transliterationConfigured = false;
     MapViewPrivate::CoordinateGrid m_grid;
-    struct RulerDisplay {
-        QPointF start;
-        QPointF end;
-        double meters = 0;
-        bool night = false;
-        bool operator==(const RulerDisplay &other) const;
-    };
-    RulerDisplay m_rulerDisplay;
+    MapViewPrivate::RulerDisplay m_rulerDisplay;
     bool m_distanceByTap = false;
     bool m_distanceByTapLarge = false;
     bool m_rulerRequested = false;
@@ -611,7 +610,7 @@ private:
     void reportCameraDistances(double cameraDistance, double targetDistance);
     void reportMapAvailability(bool available);
     void startRulerInput(const Input &input);
-    void reportRuler(const RulerDisplay &display);
+    void reportRuler(const MapViewPrivate::RulerDisplay &display);
     void applyOrientation(Orientation orientation, std::optional<float> restoredAzimuth);
     void rotateTo(float azimuth);
     void elevateTo(float elevation, const std::optional<QPointF> &anchor = {});
@@ -636,6 +635,7 @@ private:
     QStringList m_files;
     QList<QUrl> m_openedMaps;
     QList<Input> m_inputs;
+    RenderObserver m_renderObserver;
     QList<QList<QPointF>> m_measurementPaths;
     QList<QPointF> m_measurementPoints;
     int m_measurementSelection = -1;

@@ -74,6 +74,8 @@ set(osmlin_shared_sources
     src/map/open/MapOpenScan.cpp src/map/open/MapOpenScan.h src/map/open/MapViewOpening.cpp src/map/Track3DPolicy.h
     src/map/overlay-icons/OverlayIconProviders.cpp src/map/overlay-icons/OverlayIconProviders.h
     src/map/poi/NativeSymbolMatcher.cpp src/map/poi/NativeSymbolMatcher.h
+    src/map/poi/PoiOverlayFilter.cpp src/map/poi/PoiOverlayFilter.h
+    src/map/ruler/RulerDisplay.h
     src/map/marker-artwork/MarkerArtwork.cpp src/map/marker-artwork/MarkerArtwork.h
     src/map/TerrainPaletteFiles.cpp src/map/TerrainPaletteFiles.h
     src/map/AndroidGeomagneticField.cpp
