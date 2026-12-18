@@ -4,6 +4,7 @@
 #include "RoutePlanner.h"
 #include "desktop/GeoLink.h"
 #include "RouteProjection.h"
+#include "presentation/RouteDuration.h"
 
 #include "tracks/Tracks.h"
 
@@ -127,14 +128,6 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
             && std::abs(std::remainder(bearing - location.azimuthTo(point), 360.0)) > 90;
     };
     return against(coordinate(bestEdge + 1)) && against(ahead);
-}
-
-QString formatDuration(double seconds)
-{
-    const QLocale locale;
-    const int minutes = qMax(1, qRound(seconds / 60));
-    return minutes < 60 ? RoutePlanner::tr("%n min", nullptr, minutes)
-        : RoutePlanner::tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60));
 }
 
 }
@@ -478,7 +471,8 @@ QVariantList RoutePlanner::routeAlternatives() const
     QVariantList choices;
     for (const auto &route : m_routeChoices)
         choices.append(QVariantMap{{QStringLiteral("label"), tr("%1 km · %2").arg(
-            QLocale().toString(route.distance / 1000, 'f', 1), formatDuration(route.duration))}});
+            QLocale().toString(route.distance / 1000, 'f', 1),
+            RoutePresentation::formatDuration(route.duration))}});
     return choices;
 }
 
@@ -580,10 +574,12 @@ QString RoutePlanner::summary() const
 {
     if (const auto *itinerary = transitItinerary())
         return tr("%1 · %2 walking · %n transfer(s)", nullptr, itinerary->transfers)
-            .arg(formatDuration(itinerary->duration), formatDistance(itinerary->walkingDistance));
+            .arg(RoutePresentation::formatDuration(itinerary->duration),
+                 formatDistance(itinerary->walkingDistance));
     if (m_route.points.isEmpty())
         return {};
-    return tr("%1 · %2").arg(formatDistance(m_route.distance), formatDuration(m_route.duration));
+    return tr("%1 · %2").arg(formatDistance(m_route.distance),
+                              RoutePresentation::formatDuration(m_route.duration));
 }
 
 QString RoutePlanner::error() const
@@ -610,7 +606,7 @@ QVariantList RoutePlanner::steps() const
         for (auto edge = first; edge < last; ++edge)
             duration += m_route.edgeTimes.at(edge);
         const auto description = duration < 60
-            ? tr("%n sec", nullptr, qRound(duration)) : formatDuration(duration);
+            ? tr("%n sec", nullptr, qRound(duration)) : RoutePresentation::formatDuration(duration);
         steps.append(QVariantMap{
             {QStringLiteral("location"), step.location},
             {QStringLiteral("instruction"), step.instruction},
@@ -622,114 +618,6 @@ QVariantList RoutePlanner::steps() const
         });
     }
     return steps;
-}
-
-bool RoutePlanner::publicTransport() const
-{
-    return m_profile == RouteProvider::transitProfile;
-}
-
-QVariantList RoutePlanner::transitChoices() const
-{
-    QVariantList choices;
-    for (const auto &itinerary : m_route.transit) {
-        QStringList lines;
-        QStringList intervals;
-        for (const auto &leg : itinerary.legs) {
-            if (!leg.walking()) {
-                lines.append(leg.line.isEmpty() ? tr("Transit") : leg.line);
-                if (!leg.interval.trimmed().isEmpty())
-                    intervals.append(leg.line.isEmpty() ? leg.interval : tr("%1: %2").arg(leg.line, leg.interval));
-            }
-        }
-        auto title = tr("%1 · %2 · %3 walking · %n transfer(s)", nullptr, itinerary.transfers)
-                         .arg(lines.join(QStringLiteral(" → ")), formatDuration(itinerary.duration),
-                              formatDistance(itinerary.walkingDistance));
-        if (!intervals.isEmpty())
-            title += tr(" · Interval: %1").arg(intervals.join(QStringLiteral(", ")));
-        choices.append(QVariantMap{
-            {QStringLiteral("title"), title},
-            {QStringLiteral("intervals"), intervals.join(QStringLiteral(", "))},
-            {QStringLiteral("transfers"), itinerary.transfers},
-            {QStringLiteral("duration"), itinerary.duration},
-            {QStringLiteral("walkingDistance"), itinerary.walkingDistance}
-        });
-    }
-    return choices;
-}
-
-QVariantList RoutePlanner::transitLegs() const
-{
-    QVariantList legs;
-    const auto *itinerary = transitItinerary();
-    if (!itinerary)
-        return legs;
-    for (const auto &leg : itinerary->legs) {
-        QString title;
-        QString description;
-        QVariantList stops;
-        for (qsizetype i = 0; i < leg.stopLocations.size(); ++i) {
-            stops.append(QVariantMap{
-                {QStringLiteral("name"), i < leg.stopNames.size() ? leg.stopNames.at(i) : QString()},
-                {QStringLiteral("location"), leg.stopLocations.at(i)}
-            });
-        }
-        if (leg.walking()) {
-            title = leg.to.isEmpty() ? tr("Walk to destination") : tr("Walk to %1").arg(leg.to);
-            description = leg.estimated
-                ? tr("%1 · %2 · estimated").arg(formatDistance(leg.distance), formatDuration(leg.duration))
-                : tr("%1 · %2").arg(formatDistance(leg.distance), formatDuration(leg.duration));
-        } else {
-            QString vehicle = tr("Transit");
-            if (leg.type == QLatin1String("bus") || leg.type == QLatin1String("trolleybus"))
-                vehicle = tr("Bus");
-            else if (leg.type == QLatin1String("tram"))
-                vehicle = tr("Tram");
-            else if (leg.type == QLatin1String("train") || leg.type == QLatin1String("light_rail"))
-                vehicle = tr("Train");
-            else if (leg.type == QLatin1String("subway"))
-                vehicle = tr("Subway");
-            else if (leg.type == QLatin1String("ferry"))
-                vehicle = tr("Ferry");
-            title = leg.line.isEmpty() ? vehicle : tr("%1 %2").arg(vehicle, leg.line);
-            description = tr("%1 → %2 · %n stop(s)", nullptr, leg.stops).arg(leg.from, leg.to);
-            if (leg.transferTime > 0)
-                description += tr(" · Change: %1 estimated").arg(formatDuration(leg.transferTime));
-            if (!leg.interval.trimmed().isEmpty())
-                description += tr(" · Interval: %1").arg(leg.interval);
-            description += tr(" · Departure times unavailable");
-            if (leg.estimated)
-                description += tr(" · Route geometry unavailable; map line is approximate");
-            description += tr(" · %1").arg(formatDuration(leg.duration));
-        }
-        legs.append(QVariantMap{
-            {QStringLiteral("title"), title}, {QStringLiteral("description"), description},
-            {QStringLiteral("location"), leg.start}, {QStringLiteral("walking"), leg.walking()},
-            {QStringLiteral("interval"), leg.interval}, {QStringLiteral("transferTime"), leg.transferTime},
-            {QStringLiteral("estimated"), leg.estimated},
-            {QStringLiteral("stops"), stops}
-        });
-    }
-    return legs;
-}
-
-int RoutePlanner::transitIndex() const
-{
-    return m_transitIndex;
-}
-
-void RoutePlanner::setTransitIndex(int index)
-{
-    if (index < 0 || index >= m_route.transit.size() || index == m_transitIndex)
-        return;
-    m_transitIndex = index;
-    emit routeChanged();
-}
-
-const RouteProvider::TransitItinerary *RoutePlanner::transitItinerary() const
-{
-    return m_state == Ready && publicTransport() && m_transitIndex >= 0
-        && m_transitIndex < m_route.transit.size() ? &m_route.transit.at(m_transitIndex) : nullptr;
 }
 
 const QList<QPointF> &RoutePlanner::points() const
@@ -2729,7 +2617,7 @@ void RoutePlanner::announceRoute(bool recalculated)
         return;
 
     const auto distance = formatDistance(m_route.distance);
-    const auto duration = formatDuration(m_route.duration);
+    const auto duration = RoutePresentation::formatDuration(m_route.duration);
     announceCommand(recalculated ? tr("Route recalculated. %1, %2.").arg(distance, duration)
                                   : tr("Route calculated. %1, %2.").arg(distance, duration),
                     recalculated ? QStringLiteral("route_recalc") : QStringLiteral("route_new_calc"),
