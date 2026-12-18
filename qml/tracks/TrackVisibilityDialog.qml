@@ -51,6 +51,35 @@ QQC.Dialog {
         open()
     }
 
+    function toggleQuickAction(files: var, ask: bool): var {
+        const existing = files.filter(file => file === "@current-recording"
+            ? recorder !== null : tracks.rowForFile(file) >= 0)
+        if (ask || !existing.length) {
+            start("", {}, {}, "")
+            return null
+        }
+
+        const shown = tracks.shownFiles.concat(recorder?.shown ? ["@current-recording"] : [])
+        const hide = existing.every(file => shown.includes(file))
+        const next = hide ? shown.filter(file => !existing.includes(file))
+            : shown.concat(existing.filter(file => !shown.includes(file)))
+        const previousTracks = tracks.shownFiles.slice()
+        if (!tracks.setShownFiles(next.filter(file => file !== "@current-recording")))
+            return tracks.error
+
+        if (recorder && existing.includes("@current-recording")) {
+            recorder.shown = next.includes("@current-recording")
+            if (recorder.shown !== next.includes("@current-recording")) {
+                const error = recorder.error
+                if (!tracks.setShownFiles(previousTracks))
+                    return qsTranslate("Main", "%1 Track visibility could not be restored: %2")
+                        .arg(error).arg(tracks.error)
+                return error
+            }
+        }
+        return null
+    }
+
     title: qsTr("Tracks on map")
     modal: true
 

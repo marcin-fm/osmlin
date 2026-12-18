@@ -470,30 +470,10 @@ Kirigami.ApplicationWindow {
         case "tracks.showhide": {
             if (!root.tracks) break
             const choices = root.profiles?.mapQuickActionChoices(id) ?? []
-            const existing = choices.filter(file => file === "@current-recording"
-                ? root.recorder !== null : root.tracks.rowForFile(file) >= 0)
-            if (root.profiles?.savedQuickActionOptions(id).ask || !existing.length) {
-                quickTrackVisibility.start("", {}, {}, "")
-                break
-            }
-            const shown = root.tracks.shownFiles.concat(root.recorder?.shown ? ["@current-recording"] : [])
-            const hide = existing.every(file => shown.includes(file))
-            const next = hide ? shown.filter(file => !existing.includes(file))
-                              : shown.concat(existing.filter(file => !shown.includes(file)))
-            const previousTracks = root.tracks.shownFiles.slice()
-            if (!root.tracks.setShownFiles(next.filter(file => file !== "@current-recording")))
-                root.showPassiveNotification(root.tracks.error)
-            else if (root.recorder && existing.includes("@current-recording")) {
-                root.recorder.shown = next.includes("@current-recording")
-                if (root.recorder.shown !== next.includes("@current-recording")) {
-                    const error = root.recorder.error
-                    if (!root.tracks.setShownFiles(previousTracks))
-                        root.showPassiveNotification(qsTr("%1 Track visibility could not be restored: %2")
-                                                     .arg(error).arg(root.tracks.error))
-                    else
-                        root.showPassiveNotification(error)
-                }
-            }
+            const error = quickTrackVisibility.toggleQuickAction(
+                choices, root.profiles?.savedQuickActionOptions(id)?.ask ?? false)
+            if (error !== null)
+                root.showPassiveNotification(error)
             break
         }
         case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
