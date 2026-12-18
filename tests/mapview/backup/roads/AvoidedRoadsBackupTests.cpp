@@ -102,6 +102,17 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     RoutePlanner planner;
     planner.setSettings(settings);
     const auto input = QJsonDocument::fromJson(roads).object().value("items").toArray();
+    auto duplicate = input.at(1).toObject();
+    duplicate.insert("roadId", input.first().toObject().value("roadId"));
+    duplicate.insert("appModeKey", QStringLiteral("car"));
+    QStringList duplicateSkipped;
+    QString duplicateError;
+    QVERIFY(!planner.restoreAvoidedRoads(QJsonArray{input.first(), duplicate}, duplicateSkipped, duplicateError));
+    QVERIFY(!duplicateError.isEmpty());
+    QVERIFY(duplicateSkipped.isEmpty());
+    QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
+
     bool foreignThread = false;
     bool rejectedRestore = false;
     bool reportedError = false;
