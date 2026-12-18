@@ -922,36 +922,31 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QTRY_VERIFY(accessibleFolder->state().checked);
     QVERIFY(tap("filterFolder-"));
     QTRY_VERIFY(!accessibleFolder->state().checked);
-    for (const auto &[name, expected] : {
-             std::pair{"filter-cities-", "Nearest city: Not specified"},
-             std::pair{"filter-colors-", "Color: Not specified"},
-             std::pair{"filter-widths-", "Width: Not specified"}}) {
+    struct FilterControl { const char *name; const char *label; QAccessible::Role role; };
+    const FilterControl controls[] = {
+        {"filter-cities-", "Nearest city: Not specified", QAccessible::CheckBox},
+        {"filter-colors-", "Color: Not specified", QAccessible::CheckBox},
+        {"filter-widths-", "Width: Not specified", QAccessible::CheckBox},
+        {"filterTrackFromDate", "From date (YYYY-MM-DD)", QAccessible::EditableText},
+        {"filterTrackToDate", "To date (YYYY-MM-DD)", QAccessible::EditableText},
+        {"filterTrackMinDistance", "Minimum distance (km)", QAccessible::EditableText},
+        {"filterTrackMaxDistance", "Maximum distance (km)", QAccessible::EditableText},
+        {"filterTrackMinDuration", "Minimum duration (min)", QAccessible::EditableText},
+        {"filterTrackMaxDuration", "Maximum duration (min)", QAccessible::EditableText},
+        {"filterTrackMinAltitude", "Lower bound for maximum altitude (m)", QAccessible::EditableText},
+        {"filterTrackMaxAltitude", "Upper bound for maximum altitude (m)", QAccessible::EditableText},
+        {"filterMinimumMovingTime", "Minimum Time in motion (min)", QAccessible::EditableText},
+        {"filterMaximumMovingTime", "Maximum Time in motion (min)", QAccessible::EditableText},
+        {"filterMinimumHeartRate", "Minimum Average heart rate (bpm)", QAccessible::EditableText},
+        {"filterMaximumHeartRate", "Maximum Average heart rate (bpm)", QAccessible::EditableText},
+    };
+    for (const auto &[name, expected, role] : controls) {
         auto *control = item(name);
         QVERIFY2(control, name);
         auto *accessible = QAccessible::queryAccessibleInterface(control);
         QVERIFY(accessible);
         QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
-        QCOMPARE(accessible->role(), QAccessible::CheckBox);
-    }
-    for (const auto &[name, expected] : {
-             std::pair{"filterTrackFromDate", "From date (YYYY-MM-DD)"},
-             std::pair{"filterTrackToDate", "To date (YYYY-MM-DD)"},
-             std::pair{"filterTrackMinDistance", "Minimum distance (km)"},
-             std::pair{"filterTrackMaxDistance", "Maximum distance (km)"},
-             std::pair{"filterTrackMinDuration", "Minimum duration (min)"},
-             std::pair{"filterTrackMaxDuration", "Maximum duration (min)"},
-             std::pair{"filterTrackMinAltitude", "Lower bound for maximum altitude (m)"},
-             std::pair{"filterTrackMaxAltitude", "Upper bound for maximum altitude (m)"},
-             std::pair{"filterMinimumMovingTime", "Minimum Time in motion (min)"},
-             std::pair{"filterMaximumMovingTime", "Maximum Time in motion (min)"},
-             std::pair{"filterMinimumHeartRate", "Minimum Average heart rate (bpm)"},
-             std::pair{"filterMaximumHeartRate", "Maximum Average heart rate (bpm)"}}) {
-        auto *control = item(name);
-        QVERIFY2(control, name);
-        auto *accessible = QAccessible::queryAccessibleInterface(control);
-        QVERIFY(accessible);
-        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
-        QCOMPARE(accessible->role(), QAccessible::EditableText);
+        QCOMPARE(accessible->role(), role);
     }
     QTRY_VERIFY(item("filterActivity-") && item("filterActivity-")->isVisible());
     auto *activity = QAccessible::queryAccessibleInterface(item("filterActivity-"));
@@ -989,7 +984,11 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(tap("saveSmartTrackFolder"));
     QTRY_COMPARE(tracks.smartFolders()->names(), QStringList{"River walks"});
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QSignalSpy backClicked(item("closeTrackResults"), SIGNAL(clicked()));
+    QVERIFY(backClicked.isValid());
     QVERIFY(tap("closeTrackResults"));
+    QCOMPARE(backClicked.count(), 1);
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 2);
     QTRY_VERIFY(item("smartTrackFolder-River walks") && item("smartTrackFolder-River walks")->isVisible());
     QVERIFY(tap("smartTrackFolder-River walks"));
