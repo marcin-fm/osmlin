@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 #include <OsmAndCore/GpxDocument.h>
 
-#include "MapViewTest.h"
+#include "TrackChartTest.h"
 #include "tracks/Tracks.h"
 
 #include <QDateTime>
@@ -34,7 +34,7 @@ bool importGpx(Tracks &tracks, const QTemporaryDir &directory, const QString &na
 
 } // namespace
 
-void MapViewTest::routeElevationChartAndMissingData()
+void TrackChartTest::routeElevationChartAndMissingData()
 {
     QVERIFY(Tracks::routeChart(nullptr).isEmpty());
     OsmAnd::GpxDocument document;
@@ -75,7 +75,7 @@ void MapViewTest::routeElevationChartAndMissingData()
              startTime.toMSecsSinceEpoch());
 }
 
-void MapViewTest::analyzesTrackSections()
+void TrackChartTest::analyzesTrackSections()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -130,7 +130,7 @@ void MapViewTest::analyzesTrackSections()
     QVERIFY(!slope.at(0).toList().isEmpty());
 }
 
-void MapViewTest::analyzesTrackElevationGaps()
+void TrackChartTest::analyzesTrackElevationGaps()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -199,7 +199,7 @@ void MapViewTest::analyzesTrackElevationGaps()
     QVERIFY(trailingElevation.value(QStringLiteral("distance")).toDouble() > lastSlopeDistance);
 }
 
-void MapViewTest::analyzesTrackJoinedClockCorrection()
+void TrackChartTest::analyzesTrackJoinedClockCorrection()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -241,7 +241,7 @@ void MapViewTest::analyzesTrackJoinedClockCorrection()
     checkTrailingCorrection(true);
 }
 
-void MapViewTest::analyzesTrackMissingClocks()
+void TrackChartTest::analyzesTrackMissingClocks()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -320,7 +320,7 @@ void MapViewTest::analyzesTrackMissingClocks()
                  - clockSegment.value(QStringLiteral("startTimestamp")).toLongLong(), 60000);
 }
 
-void MapViewTest::analyzesTrackBoundaryClocks()
+void TrackChartTest::analyzesTrackBoundaryClocks()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -375,7 +375,7 @@ void MapViewTest::analyzesTrackBoundaryClocks()
     checkBoundary(true);
 }
 
-void MapViewTest::analyzesTrackGeneralSlopes()
+void TrackChartTest::analyzesTrackGeneralSlopes()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -462,7 +462,7 @@ void MapViewTest::analyzesTrackGeneralSlopes()
     }
 }
 
-void MapViewTest::analyzesTrackClockCorrection()
+void TrackChartTest::analyzesTrackClockCorrection()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -493,7 +493,7 @@ void MapViewTest::analyzesTrackClockCorrection()
     }
 }
 
-void MapViewTest::analyzesTrackSparseCharts()
+void TrackChartTest::analyzesTrackSparseCharts()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -526,7 +526,7 @@ void MapViewTest::analyzesTrackSparseCharts()
     QVERIFY(tracks.chart(waypointRow).value(QStringLiteral("elevation")).toList().isEmpty());
 }
 
-void MapViewTest::preservesTimedSlopeEndpointAcrossMalformedTail_data()
+void TrackChartTest::preservesTimedSlopeEndpointAcrossMalformedTail_data()
 {
     QTest::addColumn<QByteArray>("tail");
     QTest::newRow("trailing-empty-track-segment") << QByteArray("<trkseg/>");
@@ -534,7 +534,7 @@ void MapViewTest::preservesTimedSlopeEndpointAcrossMalformedTail_data()
         << QByteArray(R"(<trkseg><trkpt lat="91" lon="0.003"><ele>40</ele><time>2026-12-01T01:03:00Z</time></trkpt></trkseg>)");
 }
 
-void MapViewTest::preservesTimedSlopeEndpointAcrossMalformedTail()
+void TrackChartTest::preservesTimedSlopeEndpointAcrossMalformedTail()
 {
     QFETCH(QByteArray, tail);
     QTemporaryDir directory;

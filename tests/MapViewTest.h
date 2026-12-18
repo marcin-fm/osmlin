@@ -1,4 +1,5 @@
 #pragma once
+
 #include <QObject>
 class MapViewTest : public QObject
 {
@@ -338,23 +339,12 @@ private slots:
     void refreshesDownloadedTrack();
     void stagesTrackVisibilityWithTouch();
     void showsImportedTrack();
-    void analyzesTrackSections();
-    void analyzesTrackElevationGaps();
-    void analyzesTrackJoinedClockCorrection();
-    void analyzesTrackMissingClocks();
-    void analyzesTrackBoundaryClocks();
-    void analyzesTrackGeneralSlopes();
-    void analyzesTrackClockCorrection();
-    void analyzesTrackSparseCharts();
-    void preservesTimedSlopeEndpointAcrossMalformedTail_data();
-    void preservesTimedSlopeEndpointAcrossMalformedTail();
     void joinsSinglePointTrackSegments();
     void splitsTrackIntervals();
     void splitsTrackByElevation();
     void selectsTrackIntervalWithTouch();
     void selectsTrackChartPointWithTouch();
     void selectsCombinedSlopeOnlyWithTouch();
-    void routeElevationChartAndMissingData();
     void clearsLiveRouteChartSelection();
     void snapToRoadProjection();
     void recordsTrackWithTouch();

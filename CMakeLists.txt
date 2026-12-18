@@ -900,6 +900,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/NavigationRecoveryTests.cpp
         tests/mapview/routing/GpsWarningTests.cpp
         tests/mapview/routing/TrackTargetTest.h
+        tests/mapview/tracks/TrackChartTest.h
         tests/mapview/routing/TrackTargetTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
         tests/mapview/help/HelpTests.cpp
@@ -1107,6 +1108,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(editing-gui editing)
     add_map_gui_suite(weather-gui weather)
     add_map_gui_suite(track-target-gui routing)
+    add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(favorite-appearance-gui places)

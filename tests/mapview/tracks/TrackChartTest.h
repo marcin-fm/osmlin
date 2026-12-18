@@ -1,0 +1,21 @@
+#pragma once
+
+#include <QObject>
+
+class TrackChartTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void routeElevationChartAndMissingData();
+    void analyzesTrackSections();
+    void analyzesTrackElevationGaps();
+    void analyzesTrackJoinedClockCorrection();
+    void analyzesTrackMissingClocks();
+    void analyzesTrackBoundaryClocks();
+    void analyzesTrackGeneralSlopes();
+    void analyzesTrackClockCorrection();
+    void analyzesTrackSparseCharts();
+    void preservesTimedSlopeEndpointAcrossMalformedTail_data();
+    void preservesTimedSlopeEndpointAcrossMalformedTail();
+};
