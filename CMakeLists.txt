@@ -296,6 +296,7 @@ set(osmlin_qml_files
     qml/offline-maps/FirstRunController.qml
     qml/offline-maps/FirstRunDialog.qml
     qml/Main.qml
+    qml/window/BackgroundCloseDialog.qml
     qml/articles/ArticleImageDelegate.qml
     qml/articles/ArticleOutline.qml
     qml/articles/TravelArticlePage.qml

@@ -208,45 +208,26 @@ Kirigami.ApplicationWindow {
             }
         }
     }
-    QQC.Dialog {
+    BackgroundCloseDialog {
         id: backgroundCloseDialog
-        objectName: "backgroundCloseDialog"
-        anchors.centerIn: parent
-        width: Math.min(root.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        modal: true
-        title: qsTr("Operations in progress")
-        contentItem: ColumnLayout {
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: root.notificationUnavailable
-                    ? qsTr("Background notifications are unavailable. Keep the window open or stop the active operations.")
-                    : qsTr("Navigation, recording or downloads are active. Keep them running in the background?")
+        maximumDialogWidth: root.width - 2 * Kirigami.Units.largeSpacing
+        notificationUnavailable: root.notificationUnavailable
+        backgroundNotificationsAvailable: root.backgroundNotifications !== null
+        canCancelDownloads: !root.downloads || !root.downloads.activity.length || root.downloads.canCancel
+    }
+    Connections {
+        target: backgroundCloseDialog
+        function onHideRequested() { root.hide() }
+        function onStopRequested() {
+            if (map.routePlanner.guiding || map.routePlanner.guidancePaused) map.routePlanner.stopGuidance()
+            if (root.recorder && root.recorder.state === TrackRecorder.Recording) root.recorder.pause()
+            if (root.downloads && root.downloads.activity.length) {
+                root.quitAfterCancellation = true
+                root.downloads.cancel()
+            } else {
+                root.quitConfirmed = true
+                root.close()
             }
-            QQC.Button {
-                objectName: "keepRunningInBackground"
-                text: qsTr("Keep running")
-                enabled: !root.notificationUnavailable && root.backgroundNotifications !== null
-                onClicked: { backgroundCloseDialog.close(); root.hide() }
-            }
-            QQC.Button {
-                objectName: "stopOperationsAndClose"
-                text: qsTr("Stop operations and close")
-                enabled: !root.downloads || !root.downloads.activity.length || root.downloads.canCancel
-                onClicked: {
-                    backgroundCloseDialog.close()
-                    if (map.routePlanner.guiding || map.routePlanner.guidancePaused) map.routePlanner.stopGuidance()
-                    if (root.recorder && root.recorder.state === TrackRecorder.Recording) root.recorder.pause()
-                    if (root.downloads && root.downloads.activity.length) {
-                        root.quitAfterCancellation = true
-                        root.downloads.cancel()
-                    } else {
-                        root.quitConfirmed = true
-                        root.close()
-                    }
-                }
-            }
-            QQC.Button { text: qsTr("Keep open"); onClicked: backgroundCloseDialog.close() }
         }
     }
     property HeartRateSensor heartRateSensor
