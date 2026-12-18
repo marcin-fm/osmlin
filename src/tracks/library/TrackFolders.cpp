@@ -5,8 +5,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <algorithm>
+#include <limits>
 
 using TrackPathName::childPath;
 using TrackPathName::parentFolder;
@@ -42,6 +44,50 @@ QStringList Tracks::filesInFolders(const QStringList &folders) const
             files.append(track.file);
     }
     return files;
+}
+
+bool Tracks::hasMoveConflict(const QString &fileName, const QString &destination) const
+{
+    const auto candidate = childPath(destination, QFileInfo(fileName).fileName());
+    if (candidate == fileName || folderPath(destination).isEmpty())
+        return false;
+    const QFileInfo target(QDir(m_directory).filePath(candidate));
+    return target.exists() || target.isSymLink();
+}
+
+bool Tracks::moveTrack(const QString &fileName, const QString &destination, MoveConflict conflict)
+{
+    const int row = rowForFile(fileName);
+    if (row < 0 || folderPath(destination).isEmpty()) {
+        setError(tr("Choose an existing track and destination folder."));
+        return false;
+    }
+    const QFileInfo source(fileName);
+    auto candidate = childPath(destination, source.fileName());
+    if (conflict == DuplicateTrack && hasMoveConflict(fileName, destination)) {
+        static const QRegularExpression copySuffix(QStringLiteral(R"( \((\d+)\)$)"));
+        auto stem = source.completeBaseName();
+        const auto suffix = copySuffix.match(stem);
+        unsigned long long copyNumber = 1;
+        if (suffix.hasMatch()) {
+            bool parsed = false;
+            const auto number = suffix.capturedView(1).toULongLong(&parsed);
+            if (parsed && number < std::numeric_limits<unsigned long long>::max()) {
+                copyNumber = number;
+                stem.truncate(suffix.capturedStart());
+            }
+        }
+        const QDir root(m_directory);
+        do {
+            if (copyNumber == std::numeric_limits<unsigned long long>::max()) {
+                setError(tr("Could not find an unused track name."));
+                return false;
+            }
+            const auto duplicate = QStringLiteral("%1 (%2).%3").arg(stem).arg(++copyNumber).arg(source.suffix());
+            candidate = childPath(destination, duplicate);
+        } while (QFileInfo::exists(root.filePath(candidate)) || QFileInfo(root.filePath(candidate)).isSymLink());
+    }
+    return relocateTrack(row, candidate, conflict == ReplaceTrack);
 }
 
 QString Tracks::folderPath(const QString &folder) const
