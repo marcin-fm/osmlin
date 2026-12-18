@@ -206,6 +206,7 @@ private slots:
     void clearsCloudRetryConsentOnSignOut();
     void retriesPendingCloudUploadMatchingBaseline();
     void reviewsReplacedFavoriteGroupBeforeRetry();
+    void reviewsReusedCloudFavoriteFilename();
     void rejectsCollidingCloudFavoriteNames();
     void retainsCloudUploadJournalAfterTruncatedReply();
     void retainsCloudUploadJournalAfterMalformedError();

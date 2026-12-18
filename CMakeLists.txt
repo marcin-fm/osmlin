@@ -115,6 +115,8 @@ set(osmlin_shared_sources
     src/editing/OsmPoiEdits.h
     src/backup/CloudBackup.cpp
     src/backup/CloudBackup.h
+    src/backup/CloudSyncBaseline.cpp
+    src/backup/CloudSyncBaseline.h
     src/backup/CloudGpx.cpp
     src/backup/CloudGpx.h
     src/routing/MeasureRoute.cpp

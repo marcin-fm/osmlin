@@ -104,6 +104,7 @@ void MapViewTest::retainsCloudUploadJournalAfterSettingsFailure()
     QVERIFY(!settings.contains(key + "/hash"));
     QVERIFY(!settings.contains(key + "/remote"));
     QVERIFY(!settings.contains(key + "/info"));
+    QVERIFY(!settings.contains(key + "/localKey"));
 
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
@@ -166,6 +167,64 @@ void MapViewTest::retriesPendingCloudUploadMatchingBaseline()
     QCOMPARE(server.requests.at(7).path, QStringLiteral("/userdata/upload-file"));
     QVERIFY(!settings.contains(key + "/pending"));
     QCOMPARE(settings.value(key + "/remote").toLongLong(), qint64(1235));
+}
+
+void MapViewTest::reviewsReusedCloudFavoriteFilename()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Original", "Trips/North", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray first = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips_%_North.gpx","filesize":100,"updatetimems":1234}]})";
+    const QByteArray second = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips_%_North.gpx","filesize":100,"updatetimems":1235}]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", first}, {"200 OK", first}, {"200 OK", first},
+        {"200 OK", R"({"status":"ok","updatetime":1235})"}, {"200 OK", second},
+        {"200 OK", second}, {"200 OK", second}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    prepareCloudFavoriteAutoSync(cloud, "sync@example.org");
+    QVERIFY(!QTest::currentTestFailed());
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 5);
+
+    QVERIFY(favorites.removeGroup("Trips/North"));
+    QVERIFY(favorites.add("Replacement", "Trips_%_North", {24.12, 56.95}));
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 6); // No upload before explicit conflict review.
+    QCOMPARE(cloud.conflict().value("key").toString(), QStringLiteral("Trips_%_North"));
+    cloud.resolveConflictWithLocal();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 9);
+    QVERIFY(cloud.conflict().isEmpty());
+    QVERIFY(uploadedData(server.requests.at(7), "favorites-Trips_%_North.gpx").contains("Replacement"));
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 10); // New owner is persisted; no repeat review.
+    QVERIFY(cloud.conflict().isEmpty());
+
+    // Simulate an existing installation whose confirmed baseline predates owners.
+    const auto owners = settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/localKey$")));
+    QCOMPARE(owners.size(), 1);
+    settings.remove(owners.constFirst());
+    settings.sync();
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 11);
+    QCOMPARE(cloud.conflict().value("key").toString(), QStringLiteral("Trips_%_North"));
 }
 
 void MapViewTest::reviewsReplacedFavoriteGroupBeforeRetry()

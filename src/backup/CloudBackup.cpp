@@ -2,6 +2,7 @@
 
 #include "CloudGpx.h"
 #include "PlaceBackup.h"
+#include "CloudSyncBaseline.h"
 
 #include <QGuiApplication>
 #include <QHttpMultiPart>
@@ -375,6 +376,14 @@ void CloudBackup::nextSyncItem()
         const auto sidecar = currentVersion(type, item.name + ".info");
         const auto known = m_settings.value(key + "/remote", 0).toLongLong();
         const auto knownInfo = m_settings.value(key + "/info", 0).toLongLong();
+        const auto localKey = row.value("key").toString();
+        // Favorite group names are not encoded injectively in cloud filenames.
+        // Older baselines have no owner; conservatively review ambiguous names.
+        const bool ambiguousFavorite = type == u"FAVOURITES"
+            && (item.name.contains(u"_%_") || item.name.contains(u"_-_"));
+        const bool differentOwner = ambiguousFavorite && remote
+            && (!m_settings.contains(key + "/localKey")
+                || m_settings.value(key + "/localKey").toString() != localKey);
         const bool resolving = m_resolvingConflict
             && type == m_conflict.value("type").toString()
             && item.name == m_conflict.value("name").toString();
@@ -385,7 +394,7 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("The local or cloud version changed. Run backup again to review the current versions."));
             return;
         }
-        if (!resolving && (remote != known || sidecar != knownInfo)) {
+        if (!resolving && (remote != known || sidecar != knownInfo || differentOwner)) {
             QVariantMap remoteRow;
             for (const auto &file : std::as_const(m_files)) {
                 const auto version = file.toMap();
@@ -976,27 +985,10 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 stopSync(tr("The local item changed during upload. Review the cloud version."));
                 return;
             }
-            const auto priorHash = m_settings.value(key + "/hash");
-            const auto priorRemote = m_settings.value(key + "/remote");
-            const auto priorInfo = m_settings.value(key + "/info");
-            m_settings.remove(key + "/pending");
-            m_settings.setValue(key + "/hash", m_syncHash);
-            m_settings.setValue(key + "/remote", version);
-            m_settings.setValue(key + "/info", currentVersion(m_syncType, m_syncName + ".info"));
-            m_settings.sync();
-            if (m_settings.status() != QSettings::NoError) {
-                // QSettings retains failed writes in its process-wide cache.
-                // Preserve the uncertain upload and the old baseline there as
-                // well as in the previously persisted journal.
-                m_settings.setValue(key + "/pending", true);
-                for (const auto &entry : {qMakePair(QStringLiteral("/hash"), priorHash),
-                                          qMakePair(QStringLiteral("/remote"), priorRemote),
-                                          qMakePair(QStringLiteral("/info"), priorInfo)}) {
-                    if (entry.second.isValid())
-                        m_settings.setValue(key + entry.first, entry.second);
-                    else
-                        m_settings.remove(key + entry.first);
-                }
+            if (!CloudSyncBaseline::saveConfirmed(
+                    m_settings, key, m_syncHash, version,
+                    currentVersion(m_syncType, m_syncName + ".info"),
+                    m_syncType == u"FAVOURITES", m_syncLocalKey)) {
                 stopSync(tr("Could not save cloud sync state."));
                 return;
             }
