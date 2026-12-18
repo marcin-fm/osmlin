@@ -2255,6 +2255,14 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         m_end = m_route.points.constLast();
         m_destinationSet = true;
     }
+    const auto insertTarget = [&] {
+        if (action == 2) {
+            m_stops.append(m_end);
+            m_end = point;
+        } else {
+            m_stops.prepend(point);
+        }
+    };
     if (m_guiding || m_guidancePaused) {
         if (!m_destinationSet || !m_latestFix.isValid() || m_calculationInFlight)
             return false;
@@ -2276,11 +2284,8 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
                 m_trackStart = m_latestFix;
             if (action == 1)
                 m_end = point;
-            else if (action == 2) {
-                m_stops.append(m_end);
-                m_end = point;
-            } else
-                m_stops.prepend(point);
+            else
+                insertTarget();
         }
         emit stopsChanged();
         emit nextTargetChanged();
@@ -2325,12 +2330,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     if (m_state == PickStart) {
         if (point == m_end || m_stops.contains(point))
             return false;
-        if (action == 2) {
-            m_stops.append(m_end);
-            m_end = point;
-        } else {
-            m_stops.prepend(point);
-        }
+        insertTarget();
         emit stopsChanged();
         emit nextTargetChanged();
         emit navigationTargetSelected(point);
@@ -2339,11 +2339,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     if (followingTrack() || publicTransport()) {
         if (point == m_end || m_stops.contains(point))
             return false;
-        if (action == 2) {
-            m_stops.append(m_end);
-            m_end = point;
-        } else
-            m_stops.prepend(point);
+        insertTarget();
         emit stopsChanged();
         emit navigationTargetSelected(point);
         calculate();
