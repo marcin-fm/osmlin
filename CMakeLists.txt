@@ -175,6 +175,8 @@ set(osmlin_shared_sources
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp
     src/search/MapSearch.h
+    src/search/CoordinateQueryParser.cpp
+    src/search/CoordinateQueryParser.h
     src/search/CoordinateFormats.cpp
     src/search/CoordinateFormats.h
     src/search/ProjectedCoordinates.cpp
