@@ -357,6 +357,13 @@ void MapViewTest::routesPublicTransportOffline()
     planner.beginFrom(start);
     planner.choosePoint(end);
     QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
+    QCOMPARE(plan.transit.size(), 1);
+    const auto choices = planner.transitChoices();
+    QCOMPARE(choices.size(), plan.transit.size());
+    const auto choice = choices.first().toMap();
+    const auto &itinerary = plan.transit.first();
+    QVERIFY(qAbs(choice.value(QStringLiteral("duration")).toDouble() - itinerary.duration) < 0.01);
+    QVERIFY(qAbs(choice.value(QStringLiteral("walkingDistance")).toDouble() - itinerary.walkingDistance) < 0.01);
     const QPointF intermediate(35.315, 45.744);
     QVERIFY(planner.quickActionPoint(intermediate, 3));
     QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
@@ -364,9 +371,7 @@ void MapViewTest::routesPublicTransportOffline()
     QVERIFY(planner.quickActionRemoveNext());
     QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
     QVERIFY(planner.stops().isEmpty());
-    QCOMPARE(plan.transit.size(), 1);
     QVERIFY(plan.points.isEmpty());
-    const auto &itinerary = plan.transit.first();
     QCOMPARE(itinerary.transfers, 0);
     QVERIFY(itinerary.duration > 0);
     QVERIFY(itinerary.walkingDistance > 0);
