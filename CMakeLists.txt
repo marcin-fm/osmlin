@@ -176,6 +176,8 @@ set(osmlin_shared_sources
     src/search/MapSearch.cpp
     src/search/PlusCodeLocality.cpp
     src/search/PlusCodeLocality.h
+    src/search/AddressSearch.cpp
+    src/search/AddressSearch.h
     src/search/MapSearch.h
     src/search/CoordinateQueryParser.cpp
     src/search/CoordinateQueryParser.h
