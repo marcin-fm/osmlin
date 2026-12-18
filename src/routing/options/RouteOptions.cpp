@@ -170,3 +170,60 @@ void RoutePlanner::setRoutingDimension(const QString &id, double value)
         dimensions.insert(id, value);
     routingOptionChanged(QStringLiteral("dimensions"), id, value == defaultValue ? QVariant() : QVariant(value));
 }
+
+const QList<RouteProvider::Parameter> &RoutePlanner::availableParameters() const
+{
+    auto options = m_availableParameters.constFind(m_profile);
+    if (options == m_availableParameters.cend())
+        options = m_availableParameters.insert(m_profile, RouteProvider::availableParameters(m_profile));
+    return options.value();
+}
+
+RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
+{
+    return static_cast<CalculationMethod>(optionsForProfile(m_profile).calculationMethod);
+}
+
+void RoutePlanner::setCalculationMethod(CalculationMethod method)
+{
+    if (m_guiding || m_guidancePaused || !supportsFastRouting() || method < Automatic || method > FastOnly
+        || method == calculationMethod())
+        return;
+    m_routingOptions[m_profile].calculationMethod = static_cast<RouteProvider::CalculationMethod>(method);
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("routing/calculationMethod/") + m_profile, int(method));
+    emit routingOptionsChanged();
+    if (m_state == Ready || m_state == Calculating || m_state == Failed)
+        calculate();
+}
+
+bool RoutePlanner::considerTemporaryLimitations() const
+{
+    return optionsForProfile(m_profile).considerTemporaryLimitations;
+}
+
+void RoutePlanner::setConsiderTemporaryLimitations(bool enabled)
+{
+    if (m_guiding || m_guidancePaused || !usesOfflineRouter() || enabled == considerTemporaryLimitations())
+        return;
+    m_routingOptions[m_profile].considerTemporaryLimitations = enabled;
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("routing/considerTemporaryLimitations/") + m_profile, enabled);
+    emit routingOptionsChanged();
+    if (m_state == Ready || m_state == Calculating || m_state == Failed)
+        calculate();
+}
+
+void RoutePlanner::routingOptionChanged(const QString &category, const QString &id, const QVariant &override)
+{
+    if (m_settings) {
+        const auto key = QStringLiteral("routing/") + category + QLatin1Char('/') + m_profile + QLatin1Char('/') + id;
+        if (override.isValid())
+            m_settings->setValue(key, override);
+        else
+            m_settings->remove(key);
+    }
+    emit routingOptionsChanged();
+    if (m_state == Ready || m_state == Calculating || m_state == Failed)
+        calculate();
+}
