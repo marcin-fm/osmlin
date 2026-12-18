@@ -13,6 +13,7 @@
 #include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -24,6 +25,8 @@ using namespace MapViewTestSupport;
 
 void MapViewTest::selectsMapPoiWithTouch()
 {
+    QTest::failOnWarning(QRegularExpression(
+        QStringLiteral("WikipediaLanguagesDialog\\.qml:\\d+: TypeError: Cannot read property '(?:width|height)' of null")));
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
