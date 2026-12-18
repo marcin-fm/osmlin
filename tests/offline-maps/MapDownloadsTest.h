@@ -66,6 +66,8 @@ private slots:
     void rejectsChangedCatalogDuringDuplicateConfirmation();
     void warnsBeforeDownloadLeavesLittleSpace();
     void rejectsReplacedPluginDuringConfirmation();
+    void invalidatesActivePluginReplacement();
+    void preservesIndexRefreshAfterPluginReplacement();
     void rejectsReaddedPluginDuringConfirmation();
     void meteredDeclineResumesOneShotCheck();
     void migratesLegacyDownloadRecovery();

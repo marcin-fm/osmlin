@@ -1,6 +1,9 @@
 #include "MapDownloads.h"
 
 #include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
+#include <algorithm>
 #include <QRegularExpression>
 #include <QSettings>
 #include <utility>
@@ -30,6 +33,50 @@ QString recoveryOwner(const MapCatalog::Entry &entry, const QUrl &endpoint)
     add(QByteArray::number(entry.installedSize));
     return QStringLiteral("plugin-v1:") + QString::fromLatin1(hash.result().toHex());
 }
+}
+
+void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
+{
+    ++m_catalogRevision;
+    assignPluginCatalogOwner(owner, catalog);
+    bool stale = false;
+    if (!owner.isEmpty() && m_installing.catalogOwner == owner
+        && ((m_reply && m_archive) || m_installControl)) {
+        const auto selected = MapCatalog::findEntry(catalog.entries, m_installing.catalogId()).first;
+        stale = !selected || selected->regionId != m_installing.regionId
+            || selected->fileName != m_installing.fileName
+            || selected->archiveName != m_installing.archiveName
+            || selected->sourceUrl != m_installing.sourceUrl
+            || selected->type != m_installing.type || selected->subfolder != m_installing.subfolder
+            || selected->timestamp != m_installing.timestamp
+            || selected->downloadSize != m_installing.downloadSize
+            || selected->installedSize != m_installing.installedSize
+            || selected->incremental != m_installing.incremental || selected->deprecated;
+    }
+    if (catalog.entries.isEmpty()) {
+        const auto prefix = QStringLiteral("plugin:") + owner + u'/';
+        m_updateQueue.erase(std::remove_if(m_updateQueue.begin(), m_updateQueue.end(),
+                                         [&prefix](const auto &entry) {
+                                             return entry.regionId.startsWith(prefix);
+                                         }), m_updateQueue.end());
+    }
+    if (catalog.entries.isEmpty())
+        m_pluginCatalogs.remove(owner);
+    else
+        m_pluginCatalogs.insert(owner, std::move(catalog));
+    // Publish before abort: abort may synchronously reenter setPluginCatalog.
+    rebuildCatalog();
+    if (stale)
+        cancel();
+    for (const auto &entry : m_entries)
+        if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
+            && (QFileInfo::exists(localPath(entry))
+                || QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("backup/") + entry.fileName))))
+            rememberInstalledSource(entry);
+    while (!m_regionPath.isEmpty() && !regionById(m_regionPath.constLast()))
+        m_regionPath.removeLast();
+    checkInstalledMaps();
+    emit regionChanged();
 }
 
 void MapDownloads::assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog)

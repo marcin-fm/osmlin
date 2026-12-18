@@ -26,6 +26,133 @@ using OfflineMapsTestFixtures::mapBytes;
 using OfflineMapsTestFixtures::mapTimestamp;
 using OfflineMapsTestFixtures::mapWithDate;
 
+void MapDownloadsTest::invalidatesActivePluginReplacement()
+{
+    for (const bool replace : {false, true}) {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QTcpSocket *socket = nullptr;
+        QObject socketGuard;
+        connect(&server, &QTcpServer::newConnection, &socketGuard, [&] {
+            socket = server.nextPendingConnection();
+        });
+        const QByteArray body("<gpx version=\"1.1\" creator=\"old\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+        MapCatalog::Entry entry;
+        entry.fileName = QStringLiteral("active.gpx");
+        entry.title = QStringLiteral("Active");
+        entry.type = MapCatalog::Type::Gpx;
+        entry.regionId = QStringLiteral("plugin:owner/region");
+        entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/old").arg(server.serverPort()));
+        entry.downloadSize = body.size();
+        entry.installedSize = body.size();
+        MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+        downloads.setMeteredConnectionProvider([] { return false; });
+        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+        QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+        downloads.download(entry.catalogId());
+        QTRY_VERIFY(socket);
+        QTRY_VERIFY(socket->bytesAvailable() > 0);
+        socket->readAll();
+        socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                      + "\r\nConnection: close\r\n\r\n" + body.left(8));
+        socket->flush();
+        QVERIFY(!downloads.activity().isEmpty());
+
+        auto other = entry;
+        other.fileName = QStringLiteral("other.gpx");
+        other.regionId = QStringLiteral("plugin:other/region");
+        downloads.setPluginCatalog(QStringLiteral("other"), {{}, {other}});
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+        QVERIFY(!downloads.activity().isEmpty());
+        if (replace) {
+            auto changed = entry;
+            changed.sourceUrl.setPath(QStringLiteral("/new"));
+            auto reentrant = changed;
+            reentrant.title = QStringLiteral("Reentrant");
+            bool reentered = false;
+            QObject guard;
+            connect(&downloads, &MapDownloads::stateChanged, &guard, [&] {
+                if (!reentered && downloads.activity().isEmpty()) {
+                    reentered = true;
+                    downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {reentrant}});
+                }
+            });
+            downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {changed}});
+            QTRY_VERIFY(downloads.activity().isEmpty());
+            QVERIFY(reentered);
+            QCOMPARE(downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString(),
+                     reentrant.title);
+        } else {
+            socket->write(body.mid(8));
+            socket->disconnectFromHost();
+            QTRY_VERIFY(downloads.activity().isEmpty());
+        }
+        QCOMPARE(installed.size(), replace ? 0 : 1);
+        const auto path = directory.filePath(QStringLiteral("tracks/active.gpx"));
+        QCOMPARE(QFile::exists(path), !replace);
+        if (!replace) {
+            QFile result(path);
+            QVERIFY(result.open(QIODevice::ReadOnly));
+            QCOMPARE(result.readAll(), body);
+        }
+    }
+}
+
+void MapDownloadsTest::preservesIndexRefreshAfterPluginReplacement()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto base = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    const QByteArray body("<gpx version=\"1.1\" creator=\"old\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    MapCatalog::Entry entry;
+    entry.fileName = QStringLiteral("active.gpx");
+    entry.title = QStringLiteral("Active");
+    entry.type = MapCatalog::Type::Gpx;
+    entry.regionId = QStringLiteral("plugin:owner/region");
+    entry.sourceUrl = QUrl(base + QStringLiteral("/track"));
+    entry.downloadSize = body.size();
+    entry.installedSize = body.size();
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")),
+                           QUrl(base + QStringLiteral("/index")), {});
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+    downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+    QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+    downloads.download(entry.catalogId());
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *track = server.nextPendingConnection();
+    QTRY_VERIFY(track->bytesAvailable() > 0);
+    track->readAll();
+    track->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                 + "\r\nConnection: close\r\n\r\n" + body);
+    track->disconnectFromHost();
+    QTRY_COMPARE(installed.size(), 1);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+
+    downloads.refresh();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *index = server.nextPendingConnection();
+    QTRY_VERIFY(index->bytesAvailable() > 0);
+    index->readAll();
+    auto changed = entry;
+    changed.sourceUrl.setPath(QStringLiteral("/replacement"));
+    downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {changed}});
+    QVERIFY(!downloads.activity().isEmpty());
+    const auto indexBody = catalog();
+    index->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(indexBody.size())
+                 + "\r\nConnection: close\r\n\r\n" + indexBody);
+    index->disconnectFromHost();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(!downloads.itemDetails(archiveName).isEmpty());
+    QCOMPARE(downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString(), changed.title);
+}
+
 void MapDownloadsTest::identifiesAvailableUpdates_data()
 {
     QTest::addColumn<QByteArray>("installed");

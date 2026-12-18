@@ -406,35 +406,6 @@ void MapDownloads::setRegions(const QList<Region> &regions)
     emit regionChanged();
 }
 
-void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
-{
-    ++m_catalogRevision;
-    assignPluginCatalogOwner(owner, catalog);
-    if (catalog.entries.isEmpty()) {
-        const auto prefix = QStringLiteral("plugin:") + owner + u'/';
-        m_updateQueue.erase(std::remove_if(m_updateQueue.begin(), m_updateQueue.end(),
-                                         [&prefix](const auto &entry) {
-                                             return entry.regionId.startsWith(prefix);
-                                         }), m_updateQueue.end());
-        if (m_installing.regionId.startsWith(prefix) && (m_reply || m_installControl))
-            cancel();
-    }
-    if (catalog.entries.isEmpty())
-        m_pluginCatalogs.remove(owner);
-    else
-        m_pluginCatalogs.insert(owner, std::move(catalog));
-    rebuildCatalog();
-    for (const auto &entry : m_entries)
-        if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
-            && (QFileInfo::exists(localPath(entry))
-                || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
-            rememberInstalledSource(entry);
-    while (!m_regionPath.isEmpty() && !regionById(m_regionPath.constLast()))
-        m_regionPath.removeLast();
-    checkInstalledMaps();
-    emit regionChanged();
-}
-
 void MapDownloads::rebuildCatalog()
 {
     ++m_catalogRevision;
