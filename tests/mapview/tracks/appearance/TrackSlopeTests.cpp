@@ -27,6 +27,56 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::trackWallAltitudeColors()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1"><trk>
+      <trkseg>
+        <trkpt lat="0" lon="0"><ele>0</ele></trkpt>
+        <trkpt lat="0" lon="0.001"><ele>17</ele></trkpt>
+        <trkpt lat="0" lon="0.002"><ele>25</ele></trkpt>
+      </trkseg>
+      <trkseg>
+        <trkpt lat="1" lon="0"><ele>100</ele></trkpt>
+        <trkpt lat="1" lon="0.001"/>
+        <trkpt lat="1" lon="0.002"><ele>150</ele></trkpt>
+      </trkseg>
+      <trkseg>
+        <trkpt lat="2" lon="0"><ele>200</ele></trkpt>
+        <trkpt lat="2" lon="0.001"><ele>200</ele></trkpt>
+      </trkseg>
+    </trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("walls.gpx"), gpx));
+
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("walls.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, true));
+
+    QVERIFY(tracks.setBatchAppearance({"walls.gpx"}, {
+        {"coloring", "elevation"}, {"wallColor", "solid"}}));
+    const auto solidSegments = tracks.visibleSegments();
+    QCOMPARE(solidSegments.size(), 3);
+    QVERIFY(solidSegments.at(0).wallColors.isEmpty());
+    QVERIFY(solidSegments.at(1).wallColors.isEmpty());
+    QVERIFY(solidSegments.at(2).wallColors.isEmpty());
+
+    QVERIFY(tracks.setBatchAppearance({"walls.gpx"}, {{"wallColor", "altitude"}}));
+    const auto segments = tracks.visibleSegments();
+    QCOMPARE(segments.size(), 3);
+    QCOMPARE(segments.at(0).colors,
+             (QList<quint32>{0xff5adc5f, 0xff6edf57, 0xff78e053}));
+    QCOMPARE(segments.at(1).colors,
+             (QList<quint32>{0xffd4ef32, 0xffc8c8c8, 0xffe3933f}));
+    QCOMPARE(segments.at(2).colors, (QList<quint32>{0xfff3374d, 0xfff3374d}));
+    QCOMPARE(segments.at(0).wallColors,
+             (QList<quint32>{0xff2ee62e, 0xffe6a32e, 0xffe62e2e}));
+    QCOMPARE(segments.at(1).wallColors,
+             (QList<quint32>{0xff2ee62e, 0xffe6e62e, 0xffe62e2e}));
+    QCOMPARE(segments.at(2).wallColors, (QList<quint32>{0xffe6e62e, 0xffe6e62e}));
+}
+
 void MapViewTest::rendersSlopeGradient()
 {
     const QTemporaryDir directory;

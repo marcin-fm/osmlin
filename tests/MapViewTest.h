@@ -1,5 +1,4 @@
 #pragma once
-
 #include <QObject>
 class MapViewTest : public QObject
 {
@@ -279,6 +278,7 @@ private slots:
     void favoriteGroupActionsKeyboard();
     void sortsSavedTracks();
     void speedGradientPersistence();
+    void trackWallAltitudeColors();
     void batchTrackSettingsSignal();
     void trackAppearanceSignalContracts();
     void colorsTracksBySpeedWithTouch();
