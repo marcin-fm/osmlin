@@ -166,6 +166,7 @@ set(osmlin_shared_sources
     src/offline-maps/MapCatalog.cpp
     src/offline-maps/MapCatalog.h
     src/offline-maps/MapDownloads.cpp
+    src/offline-maps/DownloadRecovery.cpp
     src/offline-maps/LiveUpdatePreferences.cpp
     src/offline-maps/RegionGeometry.cpp
     src/offline-maps/MapDownloads.h
@@ -1171,6 +1172,7 @@ if(BUILD_TESTING)
         tests/offline-maps/MapDownloadsUpdateTests.cpp
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdatePreferences.cpp
+        src/offline-maps/DownloadRecovery.cpp
         src/offline-maps/RegionGeometry.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     add_dependencies(osmlin-download-test osmlin-proj-data)
     target_include_directories(osmlin-download-test PRIVATE src tests)

@@ -545,58 +545,6 @@ void MapDownloads::openBrowser()
     restoreSavedBrowsePath();
 }
 
-QString MapDownloads::recoverableDownload() const
-{
-    return recoverableDownloads().value(0);
-}
-
-QStringList MapDownloads::recoverableDownloads() const
-{
-    if (!m_settings)
-        return {};
-    auto ids = m_settings->value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList();
-    const auto legacy = m_settings->value(QStringLiteral("downloads/recoverableCatalogId")).toString();
-    if (!legacy.isEmpty() && !ids.contains(legacy))
-        ids.prepend(legacy);
-    ids.removeAll(QString());
-    ids.removeDuplicates();
-    return ids;
-}
-
-void MapDownloads::saveRecoverableDownloads(const QStringList &ids)
-{
-    m_settings->setValue(QStringLiteral("downloads/recoverableCatalogIds"), ids);
-    m_settings->remove(QStringLiteral("downloads/recoverableCatalogId"));
-    m_settings->sync();
-}
-
-bool MapDownloads::retryRecoverableDownload()
-{
-    const auto id = recoverableDownload();
-    if (id.isEmpty() || !m_activity.isEmpty())
-        return false;
-    if (std::none_of(m_entries.cbegin(), m_entries.cend(), [&id](const auto &entry) {
-            return entry.catalogId() == id && !entry.deprecated;
-        })) {
-        m_error = tr("This map is unavailable in the current catalog. Refresh the catalog and try again.");
-        emit stateChanged();
-        return false;
-    }
-    download(id);
-    return m_recoverableActive || m_pendingLowSpaceDownload == id || m_duplicatePendingId == id;
-}
-
-void MapDownloads::discardRecoverableDownload()
-{
-    if (!m_settings || m_recoverableActive)
-        return;
-    auto ids = recoverableDownloads();
-    if (!ids.isEmpty())
-        ids.removeFirst();
-    saveRecoverableDownloads(ids);
-    emit stateChanged();
-}
-
 QStringList MapDownloads::catalogTypes() const
 {
     using MapCatalog::Type;
@@ -1485,7 +1433,7 @@ bool MapDownloads::rejectChangedManualCatalog(quint64 revision)
     return true;
 }
 
-bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision)
+bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision, bool *promptIssued)
 {
     if (m_pendingMeteredDownload)
         return true;
@@ -1500,6 +1448,8 @@ bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 ca
         return false;
     m_pendingMeteredDownload = std::move(resume);
     m_pendingMeteredRevision = catalogRevision;
+    if (promptIssued)
+        *promptIssued = true;
     emit meteredDownloadConfirmationRequested();
     return true;
 }
@@ -1695,15 +1645,20 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
 
 void MapDownloads::download(const QString &archiveName)
 {
+    downloadInternal(archiveName);
+}
+
+bool MapDownloads::downloadInternal(const QString &archiveName)
+{
     if (!m_activity.isEmpty() || downloadConfirmationPending() || m_pendingMeteredDownload)
-        return;
+        return false;
     const auto entry = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &candidate) {
         return candidate.catalogId() == archiveName;
     });
     if (entry == m_entries.cend() || entry->deprecated) {
         if (m_duplicateApprovedId == archiveName)
             m_duplicateApprovedId.clear();
-        return;
+        return false;
     }
     if (std::any_of(std::next(entry), m_entries.cend(), [&archiveName](const auto &candidate) {
             return candidate.catalogId() == archiveName;
@@ -1712,18 +1667,19 @@ void MapDownloads::download(const QString &archiveName)
             m_duplicateApprovedId.clear();
         m_error = tr("This download matches multiple catalog items. Refresh the catalog and select it again.");
         emit stateChanged();
-        return;
+        return false;
     }
     if (m_duplicateApprovedId != archiveName && hasDuplicateMap(*entry)) {
         m_duplicatePendingId = archiveName;
         m_duplicatePendingRevision = m_catalogRevision;
         emit duplicateMapConfirmationRequested();
-        return;
+        return true;
     }
     const auto selectedEntry = *entry;
     const auto revision = m_catalogRevision;
-    if (deferMeteredDownload([this, archiveName] { download(archiveName); }, revision))
-        return;
+    bool meteredPromptIssued = false;
+    if (deferMeteredDownload([this, archiveName] { download(archiveName); }, revision, &meteredPromptIssued))
+        return meteredPromptIssued;
     const auto compressed = std::max<qint64>(0, selectedEntry.downloadSize);
     const auto expanded = std::max<qint64>(0, selectedEntry.installedSize);
     const auto max = std::numeric_limits<qint64>::max();
@@ -1732,14 +1688,14 @@ void MapDownloads::download(const QString &archiveName)
     const auto spacePath = existingStoragePath(directory);
     const auto available = m_availableSpace ? m_availableSpace(spacePath) : QStorageInfo(spacePath).bytesAvailable();
     if (rejectChangedManualCatalog(revision))
-        return;
+        return false;
     constexpr qint64 reserve = 10 * 1024 * 1024;
     if (available >= required && available - required < reserve && (compressed || expanded)
         && m_approvedLowSpaceDownload != archiveName) {
         m_pendingLowSpaceDownload = archiveName;
         m_pendingLowSpaceRevision = revision;
         emit lowSpaceDownloadConfirmationRequested();
-        return;
+        return true;
     }
     if (m_settings) {
         auto ids = recoverableDownloads();
@@ -1750,13 +1706,13 @@ void MapDownloads::download(const QString &archiveName)
             m_duplicateApprovedId.clear();
             m_error = tr("Could not save download recovery state.");
             emit stateChanged();
-            return;
+            return false;
         }
         m_recoverableActive = true;
         m_activeRecoveryId = archiveName;
     }
     const bool keepBoth = std::exchange(m_duplicateApprovedId, {}) == archiveName;
-    startDownload(selectedEntry, keepBoth, revision);
+    return startDownload(selectedEntry, keepBoth, revision);
 }
 
 void MapDownloads::updateAll()
@@ -1819,7 +1775,7 @@ void MapDownloads::updateAll()
     startDownload(m_updateQueue.takeFirst(), false, revision);
 }
 
-void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, quint64 catalogRevision)
+bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, quint64 catalogRevision)
 {
     m_cancelled = false;
     // Queued updates and a delayed start may see a counterpart that was not
@@ -1829,18 +1785,18 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
         m_installing = entry;
         m_updateQueue.clear();
         finishDownload(tr("A counterpart map is installed. Download this map individually to confirm keeping both."));
-        return;
+        return false;
     }
     if (entry.type == MapCatalog::Type::Gpx
         && QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("../markers.json.gpx-journal")))) {
         m_installing = entry;
         finishDownload(tr("A linked track operation needs recovery before downloading."));
-        return;
+        return false;
     }
     if (entry.type == MapCatalog::Type::Gpx && QFileInfo::exists(localPath(entry))) {
         m_installing = entry;
         finishDownload(tr("A track already has this name. Move or rename it before downloading."));
-        return;
+        return false;
     }
     // The connection can change while the live index or a preceding patch is
     // downloading. Manual checks deliberately bypass the Wi-Fi preference.
@@ -1849,7 +1805,7 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
         && !(m_wifiConnected ? m_wifiConnected() : NetworkConnection::connectedByWifi())) {
         m_installing = entry;
         finishDownload(tr("Live updates require a Wi-Fi connection."));
-        return;
+        return false;
     }
     auto directory = QFileInfo(localPath(entry)).absolutePath();
     // Tracks with a subfolder stage in the tracks root; the installer creates and opens the subfolder
@@ -1860,7 +1816,7 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     if (linkedSubfolder || ((entry.incremental || entry.type == MapCatalog::Type::Gpx) && QFileInfo(directory).isSymLink()) || !QDir().mkpath(directory)) {
         m_installing = entry;
         finishDownload(tr("Could not create the offline maps directory."));
-        return;
+        return false;
     }
     // The existing map remains in place until the staged extraction is renamed over it.
     // Unknown catalog sizes contribute no estimate, rather than blocking downloads.
@@ -1873,7 +1829,7 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
         m_updateQueue.clear();
         m_installing = entry;
         finishDownload(tr("The catalog changed. Select the map again."));
-        return;
+        return false;
     }
     if (available >= 0 && required > available) {
         m_installing = entry;
@@ -1884,13 +1840,13 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
                            .arg(required / mb, 0, 'f', 2)
                            .arg((expanded - existing) / mb, 0, 'f', 2)
                            .arg(available / mb, 0, 'f', 2));
-        return;
+        return false;
     }
     m_archive = std::make_unique<QTemporaryFile>(QDir(directory).filePath(QStringLiteral(".map-XXXXXX")));
     if (!m_archive->open()) {
         m_installing = entry;
         finishDownload(m_archive->errorString());
-        return;
+        return false;
     }
     m_installing = entry;
     m_downloadError.clear();
@@ -1937,6 +1893,7 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
         emit stateChanged();
     });
     emit stateChanged();
+    return true;
 }
 
 void MapDownloads::consumeDownload()

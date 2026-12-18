@@ -233,13 +233,16 @@ private:
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
     void syncLiveSchedule();
     void checkDueLiveUpdates();
-    bool deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision = 0);
+    bool deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision = 0,
+                              bool *promptIssued = nullptr);
+    // True only when this call issues a confirmation or starts a transfer.
+    bool downloadInternal(const QString &archiveName);
     bool rejectChangedManualCatalog(quint64 revision);
     bool rejectChangedBatch(quint64 revision, const QSet<QString> &updates);
     bool downloadConfirmationPending() const;
     bool hasDuplicateMap(const MapCatalog::Entry &entry) const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
-    void startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
+    bool startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
     void finishDownload(QString error = {});
     void finish(QString error = {}, bool transfer = false);
     void consumeDownload();

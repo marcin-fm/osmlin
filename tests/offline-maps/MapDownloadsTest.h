@@ -42,6 +42,16 @@ private slots:
     void firstTrackHardFailureAndPrecedence();
     void duplicateMapKeepBoth_data();
     void duplicateMapKeepBoth();
+    void retryReportsPendingMeteredConfirmation();
+    void retryReportsSynchronousMeteredConfirmation();
+    void retryRejectsUnrelatedPendingMeteredConfirmation();
+    void retryRejectsExistingSameIdConfirmation_data();
+    void retryRejectsExistingSameIdConfirmation();
+    void retryReportsSynchronousDuplicateConfirmation_data();
+    void retryReportsSynchronousDuplicateConfirmation();
+    void retryReportsSynchronousLowSpaceDecline();
+    void retryReportsSynchronousLowSpaceAcceptance();
+    void retryRejectsSynchronousStartFailure();
     void duplicateConsentClearedOnDecline_data();
     void duplicateConsentClearedOnDecline();
     void duplicateMapFailureSurvivesRestart_data();
