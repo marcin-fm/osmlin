@@ -9,4 +9,5 @@ class TrackTargetTest : public QObject
 private slots:
     void restoresTrackNavigationTargets();
     void rejectsMalformedSavedTrackStop();
+    void pausedSimulationRetargetResumesNewRoute();
 };

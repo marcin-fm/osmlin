@@ -1308,7 +1308,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
             m_navigationCamera->stopFollowingTimer();
             stopTunnelEstimate();
             if (!m_gpxSimulationActive && m_routePlanner.guidancePaused()) {
-                m_simulationPaused = m_simulationTimer.isActive();
+                m_simulationPaused = m_simulationPaused || m_simulationTimer.isActive();
                 m_simulationTimer.stop();
             } else if (!m_gpxSimulationActive) {
                 stopSimulation();
