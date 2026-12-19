@@ -175,6 +175,7 @@ Kirigami.ApplicationWindow {
         tracks: root.tracks
         routeQuickActions: routeQuickActions
         trackVisibility: quickTrackVisibility
+        gpxSimulationQuickAction: gpxSimulationQuickAction
     }
 
     function cycleQuickActionProfile(delta) {
@@ -283,30 +284,9 @@ Kirigami.ApplicationWindow {
             break
         }
         case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
-        case "location.simulation": {
-            if (!root.developmentActive) {
-                root.showPassiveNotification(qsTr("Enable the development plugin first."))
-                break
-            }
-            if (map.gpxSimulationActive) {
-                map.stopGpxSimulation()
-                break
-            }
-            const options = simulationOptions ?? root.profiles?.gpxSimulationQuickAction()
-            if (!options)
-                break
-            if (options.selected) {
-                const path = options.file ?? ""
-                if (!map.startGpxSimulation(path.startsWith("file:") ? path : "file://" + path,
-                                            Number(options.speedup), Number(options.cutoff),
-                                            options.current === true || path === ""))
-                    root.showPassiveNotification(qsTr("The selected GPX has no usable track points."))
-            } else {
-                gpxSimulationPicker.simulationOptions = options
-                gpxSimulationPicker.open()
-            }
+        case "location.simulation":
+            gpxSimulationQuickAction.run(simulationOptions)
             break
-        }
         case "change.profile.next": root.cycleQuickActionProfile(1); break
         case "change.profile.previous": root.cycleQuickActionProfile(-1); break
         case "add.favorite":
@@ -349,27 +329,13 @@ Kirigami.ApplicationWindow {
         recorder: root.recorder
     }
 
-    FileDialog {
-        id: gpxSimulationPicker
-        title: qsTr("Select a track for location simulation")
-        nameFilters: [qsTr("GPX tracks (*.gpx)")]
-        property var simulationOptions: ({})
-        onAccepted: {
-            if (!map.startGpxSimulation(selectedFile, Number(simulationOptions.speedup), Number(simulationOptions.cutoff), false))
-                root.showPassiveNotification(qsTr("The selected GPX has no usable track points."))
-        }
-    }
-
-    FileDialog {
-        id: gpxSimulationSettingsPicker
-        title: qsTr("Select a track for location simulation")
-        nameFilters: [qsTr("GPX tracks (*.gpx)")]
-        onAccepted: {
-            const options = root.profiles.gpxSimulationQuickAction()
-            options.file = selectedFile.toString()
-            options.current = false
-            root.profiles.setGpxSimulationQuickAction(options)
-        }
+    GpxSimulationQuickAction {
+        id: gpxSimulationQuickAction
+        mapView: map
+        profiles: root.profiles
+        developmentActive: root.developmentActive
+        fileDialogWindow: root
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     function applyNavigationPoint() {
@@ -1098,7 +1064,7 @@ Kirigami.ApplicationWindow {
             quickActionName: quickActionCatalog.name
             mapActionOptions: id => mapAppearanceActions.options(id)
             onCloseRequested: root.pageStack.layers.pop()
-            onChooseSimulationTrackRequested: gpxSimulationSettingsPicker.open()
+            onChooseSimulationTrackRequested: gpxSimulationQuickAction.openSettingsPicker()
         }
     }
 

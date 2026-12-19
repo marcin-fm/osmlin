@@ -448,6 +448,7 @@ set(osmlin_qml_files
     qml/routing/RoutePointSearchPage.qml
     qml/routing/SimulationSettingsPage.qml
     qml/routing/TurnArrow.qml
+    qml/routing/quickactions/GpxSimulationQuickAction.qml
     qml/search/CoordinateFormatsPage.qml
     qml/search/CustomPoiFilterWorkflow.qml
     qml/search/CoordinateSearchDialog.qml
@@ -1101,6 +1102,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/DisplayLanguageTests.cpp
         tests/mapview/settings/QuickActionOverlayTests.cpp
         tests/mapview/settings/MapActionTests.cpp
+        tests/mapview/settings/GpxSimulationPickerTests.cpp
         tests/mapview/settings/QuickAddressDialogTests.cpp
         tests/mapview/settings/MapActionTest.h
         tests/mapview/desktop/DesktopDrawer.h

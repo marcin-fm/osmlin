@@ -10,6 +10,7 @@ QtObject {
     required property var tracks
     required property var routeQuickActions
     required property var trackVisibility
+    required property var gpxSimulationQuickAction
 
     readonly property var choices: [
         { id: "orientation", name: qsTranslate("Main", "Change map orientation") },
@@ -95,8 +96,7 @@ QtObject {
             return mapView.routePlanner.voiceMuted ? qsTranslate("Main", "Unmute voice guidance")
                                                    : qsTranslate("Main", "Mute voice guidance")
         if (id === "location.simulation")
-            return mapView.gpxSimulationActive ? qsTranslate("Main", "Stop location simulation")
-                                               : qsTranslate("Main", "Simulate location by GPX")
+            return gpxSimulationQuickAction.runName()
         const routeName = routeQuickActions.runName(canonicalize(id))
         return routeName !== undefined ? routeName : name(id)
     }

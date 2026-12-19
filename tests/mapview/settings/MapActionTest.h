@@ -26,6 +26,8 @@ private slots:
     void mapStyleQuickActionsWithTouch();
     void quickActionOptionsWithTouch();
     void quickActionDeviceAndSimulationSettingsWithTouch();
+    void opensAndAcceptsGpxSimulationPickerFromQuickAction();
+    void opensAndAcceptsGpxSimulationPickerFromSettings();
     void disabledRasterLayerQuickActions();
     void firstIntermediateActionCreatesMissingDestination();
     void transitNavigationConfirmationAvailability();
