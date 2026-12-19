@@ -242,6 +242,27 @@ TrackWaypoints::Result editPoint(QXmlStreamReader &reader, QXmlStreamWriter &wri
     return Result::Failed;
 }
 
+bool groupElement(const QXmlStreamReader &reader, QStringView name, const QString &ns)
+{
+    const auto uri = reader.namespaceUri();
+    return reader.name() == name && (uri.isEmpty() || uri == ns || uri.contains(u"osmand.net"));
+}
+
+void startGroup(const QXmlStreamReader &reader, QXmlStreamWriter &writer,
+                const QVariantMap &attributes, const QString *newName = nullptr)
+{
+    writer.writeStartElement(reader.qualifiedName().toString());
+    for (const auto &decl : reader.namespaceDeclarations())
+        writer.writeNamespace(decl.namespaceUri().toString(), decl.prefix().toString());
+    for (const auto &attr : reader.attributes()) {
+        if (newName && attr.namespaceUri().isEmpty() && attr.name() == u"name")
+            writer.writeAttribute(QStringLiteral("name"), *newName);
+        else if (!attr.namespaceUri().isEmpty() || !attributes.contains(attr.name().toString()))
+            writer.writeAttribute(attr.qualifiedName().toString(), attr.value().toString());
+    }
+    writeGroupAttributes(writer, attributes);
+}
+
 bool readSource(const QString &path, QByteArray &bytes)
 {
     QFile input(path);
@@ -347,31 +368,16 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
             } else if (depth == 1 && reader.namespaceUri() == ns && reader.name() == u"extensions") {
                 if (rootExtensions) return Result::Failed;
                 rootExtensions = extensions = true;
-            } else if (depth == 2 && extensions && reader.name() == u"points_groups"
-                       && (reader.namespaceUri().isEmpty() || reader.namespaceUri() == ns
-                           || reader.namespaceUri().contains(u"osmand.net"))) {
+            } else if (depth == 2 && extensions && groupElement(reader, u"points_groups", ns)) {
                 if (groupsSeen) return Result::Failed;
                 groupsSeen = groups = true;
-            } else if (depth == 3 && groups && reader.name() == u"group"
-                       && (reader.namespaceUri().isEmpty() || reader.namespaceUri() == ns
-                           || reader.namespaceUri().contains(u"osmand.net"))) {
+            } else if (depth == 3 && groups && groupElement(reader, u"group", ns)) {
                 const auto name = reader.attributes().value(u"name");
                 if (renameGroup && name == newGroup) newFound = true;
                 if (name == oldGroup) {
                     if (oldFound) return Result::Failed;
                     oldFound = true;
-                    writer.writeStartElement(reader.qualifiedName().toString());
-                    for (const auto &decl : reader.namespaceDeclarations())
-                        writer.writeNamespace(decl.namespaceUri().toString(), decl.prefix().toString());
-                    for (const auto &attr : reader.attributes()) {
-                        if (attr.namespaceUri().isEmpty() && attr.name() == u"name")
-                            writer.writeAttribute(QStringLiteral("name"), newGroup);
-                        else if (attr.namespaceUri().isEmpty() && groupAppearance.contains(attr.name().toString()))
-                            continue;
-                        else
-                            writer.writeAttribute(attr.qualifiedName().toString(), attr.value().toString());
-                    }
-                    writeGroupAttributes(writer, groupAppearance);
+                    startGroup(reader, writer, groupAppearance, &newGroup);
                     ++depth;
                     continue;
                 }
@@ -422,7 +428,7 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
     QString ns, prefix;
     int depth = 0;
     bool extensions = false, groups = false, found = false, rootExtensions = false, groupsSeen = false;
-    const QVariantMap attributes = hidden ? QVariantMap{{QStringLiteral("hidden"), QStringLiteral("true")}} : QVariantMap{};
+    const QVariantMap attributes{{QStringLiteral("hidden"), hidden ? QStringLiteral("true") : QString()}};
     while (!reader.atEnd()) {
         const auto token = reader.readNext();
         if (token == QXmlStreamReader::DTD) return Result::Failed;
@@ -434,24 +440,14 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
             } else if (depth == 1 && reader.namespaceUri() == ns && reader.name() == u"extensions") {
                 if (rootExtensions) return Result::Failed;
                 rootExtensions = extensions = true;
-            } else if (depth == 2 && extensions && reader.name() == u"points_groups"
-                       && (reader.namespaceUri().isEmpty() || reader.namespaceUri() == ns
-                           || reader.namespaceUri().contains(u"osmand.net"))) {
+            } else if (depth == 2 && extensions && groupElement(reader, u"points_groups", ns)) {
                 if (groupsSeen) return Result::Failed;
                 groupsSeen = groups = true;
-            } else if (depth == 3 && groups && reader.name() == u"group"
-                       && (reader.namespaceUri().isEmpty() || reader.namespaceUri() == ns
-                           || reader.namespaceUri().contains(u"osmand.net"))
+            } else if (depth == 3 && groups && groupElement(reader, u"group", ns)
                        && reader.attributes().value(u"name") == group) {
                 if (found) return Result::Failed;
                 found = true;
-                writer.writeStartElement(reader.qualifiedName().toString());
-                for (const auto &decl : reader.namespaceDeclarations())
-                    writer.writeNamespace(decl.namespaceUri().toString(), decl.prefix().toString());
-                for (const auto &attr : reader.attributes())
-                    if (!(attr.namespaceUri().isEmpty() && attr.name() == u"hidden"))
-                        writer.writeAttribute(attr.qualifiedName().toString(), attr.value().toString());
-                if (hidden) writer.writeAttribute(QStringLiteral("hidden"), QStringLiteral("true"));
+                startGroup(reader, writer, attributes);
                 ++depth;
                 continue;
             }
