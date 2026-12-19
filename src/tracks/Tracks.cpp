@@ -5,6 +5,7 @@
 #include "library/TrackFileCopy.h"
 #include "KmlImport.h"
 #include "TrackWaypoints.h"
+#include "library/GpxEdit.h"
 #include "TrackSegments.h"
 #include "TrackFilter.h"
 #include "rendering/FilteredTrackDisplay.h"
@@ -903,17 +904,11 @@ bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
         setError(tr("Delete the track to remove its last geometry."));
         return false;
     }
-    // Recheck immediately before replacement; QSaveFile keeps the old file on failure.
     input.close();
-    if (!input.open(QIODevice::ReadOnly) || input.readAll() != source || input.error() != QFileDevice::NoError) {
-        setError(tr("The GPX track has changed."));
-        return false;
-    }
-    input.close();
-    QSaveFile destination(path);
-    if (!destination.open(QIODevice::WriteOnly) || destination.write(output) != output.size()
-        || !destination.commit()) {
-        setError(tr("Could not save the GPX track."));
+    const auto result = GpxEdit::replace(path, source, output);
+    if (result != GpxEdit::Result::Saved) {
+        setError(result == GpxEdit::Result::Changed ? tr("The GPX track has changed.")
+                                                    : tr("Could not save the GPX track."));
         return false;
     }
     reloadAfterEdit(row, path);

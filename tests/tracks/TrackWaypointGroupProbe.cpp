@@ -1,3 +1,4 @@
+#include "tracks/library/GpxEdit.h"
 #include "tracks/TrackWaypoints.h"
 
 #include <QFile>
@@ -56,10 +57,30 @@ class TrackWaypointGroupTest : public QObject {
     Q_OBJECT
 private slots:
     void preservesNamespacedExtensionsOnRename();
+    void rejectsStaleGpxBeforeReplacement();
     void createsGroupWithoutExtensions();
     void serializesGroupsInContainers_data();
     void serializesGroupsInContainers();
 };
+
+void TrackWaypointGroupTest::rejectsStaleGpxBeforeReplacement()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("track.gpx");
+    const QByteArray original = "<gpx><!--" + QByteArray(150000, 'a') + "--></gpx>";
+    auto modified = original;
+    modified[100000] = 'b';
+    const QByteArray replacement("<gpx/>");
+    for (const auto &changed : {original.chopped(1), original + " ", modified}) {
+        QVERIFY(writeFixture(path, changed));
+        QCOMPARE(GpxEdit::replace(path, original, replacement), GpxEdit::Result::Changed);
+        QCOMPARE(readTrack(path), changed);
+    }
+    QVERIFY(writeFixture(path, original));
+    QCOMPARE(GpxEdit::replace(path, original, replacement), GpxEdit::Result::Saved);
+    QCOMPARE(readTrack(path), replacement);
+}
 
 void TrackWaypointGroupTest::preservesNamespacedExtensionsOnRename()
 {

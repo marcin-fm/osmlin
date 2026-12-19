@@ -3,7 +3,6 @@
 #include <QDateTime>
 #include <QColor>
 #include <QFile>
-#include <QSaveFile>
 #include <QStringList>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
@@ -272,16 +271,6 @@ bool readSource(const QString &path, QByteArray &bytes)
     return input.error() == QFileDevice::NoError;
 }
 
-TrackWaypoints::Result replaceSource(const QString &path, const QByteArray &source, const QByteArray &result)
-{
-    using TrackWaypoints::Result;
-    QByteArray current;
-    if (!readSource(path, current) || current != source)
-        return Result::Changed;
-    QSaveFile output(path);
-    return output.open(QIODevice::WriteOnly) && output.write(result) == result.size() && output.commit()
-        ? Result::Saved : Result::Failed;
-}
 }
 
 TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, const Point *original,
@@ -338,7 +327,7 @@ TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, con
         return Result::Failed;
     if (!changed)
         return Result::Changed;
-    return replaceSource(path, source, result);
+    return GpxEdit::replace(path, source, result);
 }
 
 TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const GroupEdit &edit)
@@ -416,7 +405,7 @@ TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const
     if (reader.hasError() || writer.hasError()) return Result::Failed;
     if (changed != edit.points.size()) return Result::Changed;
     if (renameGroup && newFound) return Result::Failed;
-    return replaceSource(path, source, result);
+    return GpxEdit::replace(path, source, result);
 }
 
 TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const QString &group, bool hidden)
@@ -472,5 +461,5 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
         if (token != QXmlStreamReader::Invalid) writer.writeCurrentToken(reader);
     }
     if (reader.hasError() || writer.hasError()) return Result::Failed;
-    return replaceSource(path, source, result);
+    return GpxEdit::replace(path, source, result);
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "library/GpxEdit.h"
+
 #include <QPointF>
 #include <QString>
 #include <QMap>
@@ -17,7 +19,7 @@ struct Point {
     QString address;
 };
 
-enum class Result { Saved, Changed, Failed };
+using GpxEdit::Result;
 
 // A null original appends a point. A null replacement removes the original.
 Result write(const QString &path, int index, const Point *original, const Point *replacement);
