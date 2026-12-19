@@ -63,6 +63,7 @@ private slots:
     void firstRunSkip();
     void firstRunOpensInstalledMap();
     void firstRunIgnoresNonStandardMapInstalls();
+    void installedDownloadReactionsTrackServiceLifecycle();
     void firstRunLocationDeniedAndRetry();
     void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();

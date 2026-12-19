@@ -1119,34 +1119,11 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Connections {
-        target: root.downloads
-        function onMapInstalled(file) {
-            if (file.toString().toLowerCase().endsWith(".otf"))
-                root.showPassiveNotification(qsTr("Restart osmlin to use the installed font."))
-            if (file.toString().toLowerCase().endsWith(".sqlitedb")) {
-                for (const role of [MapView.BaseRaster, MapView.OverlayRaster, MapView.UnderlayRaster]) {
-                    if (map.localRasterSource(role).toString() === file.toString())
-                        map.setLocalRasterSource(role, file)
-                }
-            }
-            if (file.toString().toLowerCase().endsWith(".obf")
-                    && !file.toString().toLowerCase().endsWith(".travel.obf"))
-                map.activateInstalledMap(file)
-        }
-        function onMapRemoved(file) {
-            if (file.toString().toLowerCase().endsWith(".otf"))
-                root.showPassiveNotification(qsTr("Restart osmlin to apply the font change."))
-            if (file.toString().toLowerCase().endsWith(".sqlitedb")) {
-                for (const role of [MapView.BaseRaster, MapView.OverlayRaster, MapView.UnderlayRaster]) {
-                    if (map.localRasterSource(role).toString() === file.toString())
-                        map.setLocalRasterSource(role, "")
-                }
-            }
-            if (file.toString().toLowerCase().endsWith(".obf")
-                    && !file.toString().toLowerCase().endsWith(".travel.obf"))
-                map.deactivateInstalledMap(file)
-        }
+    InstalledDownloadReactions {
+        downloads: root.downloads
+        mapView: map
+        onFontInstalled: root.showPassiveNotification(qsTr("Restart osmlin to use the installed font."))
+        onFontRemoved: root.showPassiveNotification(qsTr("Restart osmlin to apply the font change."))
     }
 
     Kirigami.Action {
