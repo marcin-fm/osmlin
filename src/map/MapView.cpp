@@ -23,7 +23,7 @@
 #include "weather/WeatherRenderer.h"
 #include "weather/WeatherForecast.h"
 #include "MapRenderAttributes.h"
-#include "LocationRadius.h"
+#include "location/LocationRenderer.h"
 #include "Track3DPolicy.h"
 #include "desktop/GeoLink.h"
 #include "editing/OsmPoiEdits.h"
@@ -212,26 +212,14 @@ public:
         bool snapped = false;
         const auto fix = view->m_location
             ? view->m_routePlanner.displayPosition(view->m_location->fix(), &snapped) : QGeoPositionInfo();
-        if (m_locationSnapped != snapped) {
-            m_locationSnapped = snapped;
-            m_fixPending = true;
-        }
-        if (m_fix != fix) {
-            m_fix = fix;
-            m_fixPending = true;
-        }
         const auto rawFix = view->m_location ? view->m_location->fix() : QGeoPositionInfo();
         const auto age = rawFix.timestamp().isValid()
             ? rawFix.timestamp().msecsTo(QDateTime::currentDateTimeUtc()) : -1;
         const auto state = view->m_routePlanner.state();
         const bool routing = view->m_routePlanner.guiding() || state == RoutePlanner::Calculating
             || state == RoutePlanner::Ready;
-        const bool moving = m_radiusBearing.update(rawFix, routing, snapped, age >= 0 && age <= 120000);
-        if (m_radiusOption != view->m_locationRadiusVisibility || m_radiusMoving != moving) {
-            m_radiusOption = view->m_locationRadiusVisibility;
-            m_radiusMoving = moving;
-            m_fixPending = true;
-        }
+        m_locationRenderer.synchronize(fix, rawFix, routing, snapped, age >= 0 && age <= 120000,
+                                       view->m_locationRadiusVisibility);
         if (m_routeRenderer.revision() != view->m_routeRevision) {
             const auto route = view->m_routePlanner.points();
             const auto *itinerary = view->m_routePlanner.transitItinerary();
@@ -360,8 +348,7 @@ public:
                 updateMapMarkers();
             if (std::exchange(m_notesPending, false))
                 updateNotePins();
-            if (std::exchange(m_fixPending, false))
-                updateLocation();
+            m_locationRenderer.update(*m_renderer, m_scale);
             for (const auto &input : std::as_const(m_inputs))
                 handleInput(input);
             advanceAutoZoom();
@@ -405,10 +392,10 @@ private:
     void publishRuler()
     {
         MapViewPrivate::RulerDisplay display;
-        if (m_rulerPoints && (m_rulerFromTwoFingers || m_fix.coordinate().isValid())) {
+        if (m_rulerPoints && (m_rulerFromTwoFingers || m_locationRenderer.fix().coordinate().isValid())) {
             auto [start, end] = *m_rulerPoints;
             if (!m_rulerFromTwoFingers) {
-                const auto fix = m_fix.coordinate();
+                const auto fix = m_locationRenderer.fix().coordinate();
                 start = OsmAnd::Utilities::convertLatLonTo31(
                     {std::clamp(fix.latitude(), -85.05112878, 85.05112878), fix.longitude()});
             }
@@ -613,46 +600,6 @@ private:
             if (request->view && request->view->m_generation == generation)
                 emit request->view->poiSelected({location.longitude, location.latitude}, name, category, wikipedia, osmPoi);
         }, Qt::QueuedConnection);
-    }
-
-    void updateLocation()
-    {
-        if (!m_fix.isValid()) {
-            m_radiusBearing.reset();
-            m_renderer->setMyLocationRadiusInMeters(0);
-            if (m_locationMarkers) {
-                m_renderer->removeSymbolsProvider(m_locationMarkers);
-                m_locationMarkers.reset();
-                m_locationMarker.reset();
-            }
-            return;
-        }
-
-        const auto coordinate = m_fix.coordinate();
-        const auto point = OsmAnd::Utilities::convertLatLonTo31(
-            {std::clamp(coordinate.latitude(), -85.05112878, 85.05112878), coordinate.longitude()});
-        if (!m_locationMarkers) {
-            m_locationMarkers = std::make_shared<OsmAnd::MapMarkersCollection>();
-            m_locationMarker = OsmAnd::MapMarkerBuilder()
-                .setPosition(point)
-                .setBaseOrder(-200000)
-                .setPinIcon(locationDot(m_scale))
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .setIsAccuracyCircleSupported(true)
-                .setAccuracyCircleBaseColor({0.15f, 0.47f, 0.90f})
-                .buildAndAddToCollection(m_locationMarkers);
-            m_renderer->addSymbolsProvider(m_locationMarkers);
-        }
-        m_locationMarker->setPosition(point);
-        const auto accuracy = m_fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-        const bool hasAccuracy = LocationRadius::visible(m_radiusOption, m_radiusMoving, m_locationSnapped, accuracy);
-        m_renderer->setMyLocation31(point);
-        m_renderer->setMyLocationColor(OsmAnd::FColorARGB(0.2f, 0.15f, 0.47f, 0.90f));
-        m_renderer->setMyLocationRadiusInMeters(hasAccuracy ? accuracy : 0);
-        m_locationMarker->setIsAccuracyCircleVisible(hasAccuracy);
-        if (hasAccuracy)
-            m_locationMarker->setAccuracyCircleRadius(accuracy);
     }
 
     void updateFavorites()
@@ -1248,14 +1195,7 @@ private:
     std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_symbols;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_markers;
     std::shared_ptr<OsmAnd::MapMarker> m_placeMarker;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_locationMarkers;
-    std::shared_ptr<OsmAnd::MapMarker> m_locationMarker;
-    bool m_locationSnapped = false;
-    int m_radiusOption = LocationRadius::Both;
-    bool m_radiusMoving = false;
-    LocationRadius::BearingState m_radiusBearing;
-    QGeoPositionInfo m_fix;
-    bool m_fixPending = false;
+    LocationRenderer m_locationRenderer;
     RouteRenderer m_routeRenderer;
     std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> m_favoriteLocations;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_favoritePins;
