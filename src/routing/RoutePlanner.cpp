@@ -3,6 +3,7 @@
 
 #include "RoutePlanner.h"
 #include "RouteProjection.h"
+#include "recovery/NavigationRecovery.h"
 #include "options/SettingsProfileFlags.h"
 #include "announcements/VoicePreferences.h"
 #include "presentation/RouteDuration.h"
@@ -1181,71 +1182,21 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     m_resumeTracks = tracks;
     m_resumeFix = fix;
     const auto saved = m_settings->value(QStringLiteral("navigation/activeRoute")).toMap();
+    auto assessment = NavigationRecovery::assess(saved, tracks, fix, !m_maps.isEmpty());
     const auto profile = saved.value(QStringLiteral("profile")).toString();
     const auto file = saved.value(QStringLiteral("track")).toString();
     const auto destination = saved.value(QStringLiteral("destination"));
-    const auto validPoint = [](const QVariant &value) {
-        return value.canConvert<QPointF>() && geoCoordinate(value.toPointF()).isValid();
-    };
-    bool valid = RouteProvider::supportsProfile(profile) && profile != RouteProvider::transitProfile;
-    if (!file.isEmpty()) {
-        bool segmentOk = false, routeOk = false;
-        const int segment = saved.value(QStringLiteral("segment")).toInt(&segmentOk);
-        const int route = saved.value(QStringLiteral("route")).toInt(&routeOk);
-        valid = valid && segmentOk && routeOk && segment >= -1 && route >= -1;
-    }
-    if (file.isEmpty() || saved.value(QStringLiteral("trackTargets")).toBool()) {
-        valid = valid && validPoint(destination);
-        for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
-            valid = valid && validPoint(stop);
-    }
+    auto document = std::move(assessment.document);
     QString problem;
-    bool blocked = false;
-    auto document = !file.isEmpty() && tracks ? tracks->documentForFile(file) : nullptr;
-    const bool canRestoreDestination = validPoint(destination);
-    if (!valid) {
-        problem = tr("Saved navigation data is invalid.");
-        blocked = true;
-    } else if (!file.isEmpty() && !document && !canRestoreDestination) {
-        problem = tr("The saved track is unavailable.");
-        blocked = true;
-    } else if (!fix.isValid()) {
-        problem = tr("Waiting for your location.");
-    } else {
-        if (document && canRestoreDestination) {
-            const int segment = saved.value(QStringLiteral("segment")).toInt();
-            const int route = saved.value(QStringLiteral("route")).toInt();
-            qsizetype selectedPoints = 0;
-            if (route >= 0) {
-                if (route < document->routes.size())
-                    selectedPoints = document->routes.at(route)->points.size();
-            } else {
-                int index = 0;
-                for (const auto &track : document->tracks) {
-                    for (const auto &entry : track->segments) {
-                        if (segment < 0 || segment == index)
-                            selectedPoints += entry->points.size();
-                        ++index;
-                    }
-                }
-                if (segment < 0 && selectedPoints == 0) {
-                    for (const auto &entry : document->routes)
-                        selectedPoints += entry->points.size();
-                }
-            }
-            // A file can still exist after its selected route/segment was
-            // removed. Use the same destination fallback as a missing file.
-            if (selectedPoints < 2)
-                document.reset();
-        }
-        if (!file.isEmpty() && !document && !canRestoreDestination) {
-            problem = tr("The saved track could not be opened.");
-            blocked = true;
-        } else if (!document && RouteProvider::usesOfflineRouter(profile) && m_maps.isEmpty()) {
-            problem = tr("Offline maps are unavailable.");
-            blocked = true;
-        }
+    switch (assessment.problem) {
+    case NavigationRecovery::Problem::None: break;
+    case NavigationRecovery::Problem::Invalid: problem = tr("Saved navigation data is invalid."); break;
+    case NavigationRecovery::Problem::TrackUnavailable: problem = tr("The saved track is unavailable."); break;
+    case NavigationRecovery::Problem::WaitingForLocation: problem = tr("Waiting for your location."); break;
+    case NavigationRecovery::Problem::TrackCannotOpen: problem = tr("The saved track could not be opened."); break;
+    case NavigationRecovery::Problem::OfflineMapsUnavailable: problem = tr("Offline maps are unavailable."); break;
     }
+    const bool blocked = assessment.blocked;
     if (m_resumeProblem != problem) {
         m_resumeProblem = problem;
         emit resumePendingChanged();

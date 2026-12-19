@@ -1,0 +1,75 @@
+#include <OsmAndCore/GpxDocument.h>
+
+#include "NavigationRecovery.h"
+#include "routing/RouteProvider.h"
+#include "tracks/Tracks.h"
+
+#include <QGeoCoordinate>
+
+namespace NavigationRecovery {
+
+Assessment assess(const QVariantMap &saved, Tracks *tracks, const QGeoPositionInfo &fix, bool hasMaps)
+{
+    const auto profile = saved.value(QStringLiteral("profile")).toString();
+    const auto file = saved.value(QStringLiteral("track")).toString();
+    const auto destination = saved.value(QStringLiteral("destination"));
+    const auto validPoint = [](const QVariant &value) {
+        if (!value.canConvert<QPointF>())
+            return false;
+        const auto point = value.toPointF();
+        return QGeoCoordinate(point.y(), point.x()).isValid();
+    };
+    bool valid = RouteProvider::supportsProfile(profile) && profile != RouteProvider::transitProfile;
+    if (!file.isEmpty()) {
+        bool segmentOk = false, routeOk = false;
+        const int segment = saved.value(QStringLiteral("segment")).toInt(&segmentOk);
+        const int route = saved.value(QStringLiteral("route")).toInt(&routeOk);
+        valid = valid && segmentOk && routeOk && segment >= -1 && route >= -1;
+    }
+    if (file.isEmpty() || saved.value(QStringLiteral("trackTargets")).toBool()) {
+        valid = valid && validPoint(destination);
+        for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
+            valid = valid && validPoint(stop);
+    }
+    auto document = !file.isEmpty() && tracks ? tracks->documentForFile(file) : nullptr;
+    const bool canRestoreDestination = validPoint(destination);
+    if (!valid)
+        return {Problem::Invalid, true, std::move(document)};
+    if (!file.isEmpty() && !document && !canRestoreDestination)
+        return {Problem::TrackUnavailable, true, std::move(document)};
+    if (!fix.isValid())
+        return {Problem::WaitingForLocation, false, std::move(document)};
+
+    if (document && canRestoreDestination) {
+        const int segment = saved.value(QStringLiteral("segment")).toInt();
+        const int route = saved.value(QStringLiteral("route")).toInt();
+        qsizetype selectedPoints = 0;
+        if (route >= 0) {
+            if (route < document->routes.size())
+                selectedPoints = document->routes.at(route)->points.size();
+        } else {
+            int index = 0;
+            for (const auto &track : document->tracks) {
+                for (const auto &entry : track->segments) {
+                    if (segment < 0 || segment == index)
+                        selectedPoints += entry->points.size();
+                    ++index;
+                }
+            }
+            if (segment < 0 && selectedPoints == 0) {
+                for (const auto &entry : document->routes)
+                    selectedPoints += entry->points.size();
+            }
+        }
+        // A removed selection falls back just like a missing file.
+        if (selectedPoints < 2)
+            document.reset();
+    }
+    if (!file.isEmpty() && !document && !canRestoreDestination)
+        return {Problem::TrackCannotOpen, true, std::move(document)};
+    if (!document && RouteProvider::usesOfflineRouter(profile) && !hasMaps)
+        return {Problem::OfflineMapsUnavailable, true, std::move(document)};
+    return {Problem::None, false, std::move(document)};
+}
+
+}

@@ -226,6 +226,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/recovery/NavigationRecovery.cpp
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
     src/routing/links/RoutePlannerLinks.cpp
