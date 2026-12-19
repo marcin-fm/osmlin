@@ -1089,6 +1089,37 @@ RouteProvider::Route calculateTransit(const QList<QUrl> &maps, const QPointF &st
 
 }
 
+struct RoadRouter {
+    std::shared_ptr<RoutingConfigurationBuilder> builder;
+    std::string key;
+    MAP_STR_STR parameters;
+};
+
+static const char *prepareRoadRouter(const RoutingFiles &files, const QString &profile,
+                                     const RouteProvider::Options &options, RoadRouter &prepared)
+{
+    if (files.isEmpty())
+        return "Open an offline map with routing data.";
+    const auto definition = findProfile(profile);
+    const auto plugin = findPluginRouter(profile);
+    if (!plugin && (!definition || !definition->router))
+        return "The selected routing profile is unavailable.";
+    const auto builder = loadRoutingProfiles(plugin);
+    if (!builder)
+        return "Could not load offline routing profiles.";
+    const auto routerKey = plugin ? plugin->nativeKey() : std::string(definition->router);
+    const auto router = builder->routers.find(routerKey);
+    if (router == builder->routers.end())
+        return "The selected routing profile is unavailable.";
+    for (const auto &road : options.avoidedRoads) {
+        const auto point = point31(road.location);
+        builder->addImpassableRoad(road.id, point.x, point.y);
+    }
+
+    prepared = {builder, routerKey, routingParameters(*router->second, plugin ? "default" : definition->variant, options)};
+    return nullptr;
+}
+
 static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QPointF &start,
                                                const QPointF &end, const QString &profile,
                                                const QList<QPointF> &stops,
@@ -1108,27 +1139,10 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
     if (progress && progress->cancelled.load())
         return fail("Route calculation cancelled.");
     const RoutingFiles files(maps);
-    if (files.isEmpty())
-        return fail("Open an offline map with routing data.");
-
-    const auto definition = findProfile(profile);
-    const auto plugin = findPluginRouter(profile);
-    if (!plugin && (!definition || !definition->router))
-        return fail("The selected routing profile is unavailable.");
-    const auto builder = loadRoutingProfiles(plugin);
-    if (!builder)
-        return fail("Could not load offline routing profiles.");
-    const auto routerKey = plugin ? plugin->nativeKey() : std::string(definition->router);
-    const auto router = builder->routers.find(routerKey);
-    if (router == builder->routers.end())
-        return fail("The selected routing profile is unavailable.");
-
-    for (const auto &road : options.avoidedRoads) {
-        const auto point = point31(road.location);
-        builder->addImpassableRoad(road.id, point.x, point.y);
-    }
-
-    auto parameters = routingParameters(*router->second, plugin ? "default" : definition->variant, options);
+    RoadRouter prepared;
+    if (const auto error = prepareRoadRouter(files, profile, options, prepared))
+        return fail(error);
+    auto &[builder, routerKey, parameters] = prepared;
     const auto departureTime = conditionalRoutingTime(options);
     constexpr int memoryLimitMb = 128;
     using Method = RouteProvider::CalculationMethod;
@@ -1435,27 +1449,12 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
     if (progress && progress->cancelled.load())
         return fail("Track approximation cancelled.");
     const RoutingFiles files(maps);
-    if (files.isEmpty())
-        return fail("Open an offline map with routing data.");
-    const auto definition = findProfile(profile);
-    const auto plugin = findPluginRouter(profile);
-    if (!plugin && (!definition || !definition->router))
-        return fail("The selected routing profile is unavailable.");
-    const auto builder = loadRoutingProfiles(plugin);
-    if (!builder)
-        return fail("Could not load offline routing profiles.");
-    const auto routerKey = plugin ? plugin->nativeKey() : std::string(definition->router);
-    const auto router = builder->routers.find(routerKey);
-    if (router == builder->routers.end())
-        return fail("The selected routing profile is unavailable.");
-    for (const auto &road : options.avoidedRoads) {
-        const auto point = point31(road.location);
-        builder->addImpassableRoad(road.id, point.x, point.y);
-    }
-    auto parameters = routingParameters(*router->second, plugin ? "default" : definition->variant, options);
+    RoadRouter prepared;
+    if (const auto error = prepareRoadRouter(files, profile, options, prepared))
+        return fail(error);
     RoutePlannerFrontEnd planner;
     planner.CALCULATE_MISSING_MAPS = false;
-    auto config = builder->build(routerKey, 128, parameters);
+    auto config = prepared.builder->build(prepared.key, 128, prepared.parameters);
     config->minPointApproximation = float(distance);
     auto context = planner.buildRoutingContext(config);
     if (progress)
