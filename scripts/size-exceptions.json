@@ -8,7 +8,7 @@
   {
     "kind": "file",
     "path": "tests/MapViewTest.h",
-    "max": 503,
-    "reason": "Scheduler reentry contract cases use the existing friend fixture pending migration of legacy map-view tests."
+    "max": 504,
+    "reason": "Scheduler reentry cases and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
   }
 ]

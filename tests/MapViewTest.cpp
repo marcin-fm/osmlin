@@ -71,6 +71,18 @@
 #include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
 #include <cstdlib>
 #include <memory>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
+void MapViewTest::cleanup()
+{
+#ifdef __GLIBC__
+    // Long map-view batches retain free heap pages between cases.
+    // Ask glibc to return unused pages after each test invocation.
+    malloc_trim(0);
+#endif
+}
 
 int main(int argc, char **argv)
 {
