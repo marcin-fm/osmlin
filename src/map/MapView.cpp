@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
 #include "poi/PoiOverlayFilter.h"
@@ -1239,6 +1240,15 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
     });
     setMirrorVertically(true);
     m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_gestureActive, this);
+    m_locationSimulation = std::make_unique<LocationSimulation>(m_routePlanner, m_location, this);
+    connect(m_locationSimulation.get(), &LocationSimulation::simulateNavigationChanged,
+            this, &MapView::simulateNavigationChanged);
+    connect(m_locationSimulation.get(), &LocationSimulation::modeChanged,
+            this, &MapView::simulationModeChanged);
+    connect(m_locationSimulation.get(), &LocationSimulation::speedChanged,
+            this, &MapView::simulationSpeedChanged);
+    connect(m_locationSimulation.get(), &LocationSimulation::gpxActiveChanged,
+            this, &MapView::gpxSimulationActiveChanged);
     connect(m_navigationCamera.get(), &NavigationCamera::cancelZoom, this, [this] {
         m_inputs.removeIf([](const Input &input) { return input.type == Input::AutoZoom; });
         if (m_inputs.isEmpty() || m_inputs.constLast().type != Input::CancelAutoZoom)
@@ -1283,61 +1293,23 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         update();
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceStarted, this, [this] {
-        if (!m_location)
-            return;
-        if (m_gpxSimulationActive)
-            return;
-        if (m_simulateNavigation) {
-            m_routePlanner.setSimulatedNavigation(true);
-            const auto edgeSpeeds = m_simulationMode == Realistic ? m_routePlanner.simulationSpeeds() : QList<double>();
-            m_simulation.start(m_routePlanner.points(), RouteSimulation::Mode(m_simulationMode),
-                               m_simulationSpeed, edgeSpeeds, m_routePlanner.simulationTrafficLights());
-            m_location->beginSimulation();
-            m_simulationTimer.start();
-            advanceSimulation();
-        } else {
-            m_routePlanner.updatePosition(m_location->fix());
-            if (RoutePlanner::isRoutingFixAccurate(m_location->fix()))
-                startTunnelEstimate();
-            m_location->recenter();
-        }
+        m_locationSimulation->guidanceStarted();
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceChanged, this, [this] {
         m_navigationCamera->clearManeuver();
         if (!m_routePlanner.guiding()) {
             m_navigationCamera->stopFollowingTimer();
-            stopTunnelEstimate();
-            if (!m_gpxSimulationActive && m_routePlanner.guidancePaused()) {
-                m_simulationPaused = m_simulationPaused || m_simulationTimer.isActive();
-                m_simulationTimer.stop();
-            } else if (!m_gpxSimulationActive) {
-                stopSimulation();
-            }
+            m_locationSimulation->guidanceChanged();
         }
         refreshLinkedSpeedLimit();
         update();
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceResumed, this, [this] {
-        if (m_simulationPaused) {
-            m_simulationPaused = false;
-            m_simulationTimer.start();
-        } else if (m_location) {
-            if (RoutePlanner::isRoutingFixAccurate(m_location->fix()))
-                startTunnelEstimate();
-            m_location->recenter();
-        }
+        m_locationSimulation->guidanceResumed();
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceRouteChanged, this, [this] {
-        if (m_gpxSimulationActive || (!m_simulationTimer.isActive() && !m_simulationPaused))
-            return;
-        const auto edgeSpeeds = m_simulationMode == Realistic ? m_routePlanner.simulationSpeeds() : QList<double>();
-        m_simulation.start(m_routePlanner.points(), RouteSimulation::Mode(m_simulationMode),
-                           m_simulationSpeed, edgeSpeeds, m_routePlanner.simulationTrafficLights());
+        m_locationSimulation->guidanceRouteChanged();
     });
-    m_simulationTimer.setInterval(RouteSimulation::intervalMs);
-    connect(&m_simulationTimer, &QTimer::timeout, this, &MapView::advanceSimulation);
-    m_tunnelTimer.setSingleShot(true);
-    connect(&m_tunnelTimer, &QTimer::timeout, this, &MapView::advanceTunnelEstimate);
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &MapView::refreshPalette);
     qApp->installEventFilter(this);
     m_paletteTimer.setInterval(60000);
@@ -1377,7 +1349,7 @@ MapView::~MapView()
         watcher->waitForFinished();
     if (m_location)
         disconnect(m_location, nullptr, this, nullptr);
-    stopSimulation();
+    m_locationSimulation->stop();
 }
 
 QQuickFramebufferObject::Renderer *MapView::createRenderer() const
@@ -1784,16 +1756,17 @@ void MapView::setLocation(MapLocation *location)
 {
     if (m_location == location)
         return;
+    const auto revision = ++m_locationRevision;
+    const QPointer<MapLocation> requested = location;
+    const QPointer<MapView> self(this);
     m_routePlanner.resetGpsObservation();
     m_navigationCamera->stopFollowingTimer();
-    stopTunnelEstimate();
-    if (m_gpxSimulationActive)
-        stopGpxSimulation();
-    else if (m_simulationTimer.isActive() || m_simulationPaused)
-        m_routePlanner.stopGuidance();
+    const bool locationCanChange = m_locationSimulation->locationAboutToChange();
+    if (!self || revision != m_locationRevision || !locationCanChange)
+        return;
     if (m_location)
         disconnect(m_location, nullptr, this, nullptr);
-    m_location = location;
+    m_location = requested;
     m_radiusFreshnessTimer.stop();
     m_radiusFreshnessTimer.setSingleShot(true);
     disconnect(&m_radiusFreshnessTimer, nullptr, this, nullptr);
@@ -1808,6 +1781,8 @@ void MapView::setLocation(MapLocation *location)
     };
     scheduleRadiusExpiry();
     resetAutoZoom();
+    if (!self || revision != m_locationRevision)
+        return;
     if (m_location) {
         connect(m_location, &MapLocation::deviceFixChanged, this, [this] {
             if (effectivePalette() == Automatic)
@@ -1849,8 +1824,7 @@ void MapView::setLocation(MapLocation *location)
         connect(m_location, &QObject::destroyed, this, [this] {
             stopTunnelEstimate();
             resetAutoZoom();
-            if (m_simulationTimer.isActive() || m_simulationPaused)
-                m_routePlanner.stopGuidance();
+            m_locationSimulation->locationDestroyed();
             resetLinkedRoad();
             if (effectivePalette() == Automatic)
                 refreshPalette();

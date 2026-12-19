@@ -72,6 +72,8 @@ private:
 
     QGeoPositionInfoSource *m_source;
     QGeoPositionInfo m_fix;
+    quint64 m_displayGeneration = 0;
+    int m_displayDepth = 0;
     QGeoPositionInfo m_deviceFix;
     QString m_message;
     double m_displaySpeed = std::numeric_limits<double>::quiet_NaN();
@@ -82,6 +84,7 @@ private:
     bool m_waitingForFreshFix = false;
     bool m_returnPending = false;
     bool m_simulating = false;
+    quint64 m_simulationGeneration = 0;
     bool m_recordGpxSimulation = false;
     bool m_estimated = false;
     QList<QPair<qint64, double>> m_speedSamples;

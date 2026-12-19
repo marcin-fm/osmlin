@@ -10,6 +10,8 @@ private slots:
     void restoredCenterAndDeviceFixesAreDistinct();
     void restoredCenterWaitsForLocationTouch();
     void rejectsStaleInitialDeviceFix();
+    void nestedIdenticalSimulatedFixPreservesNotifications();
+    void nestedSupersedingSimulatedFixWins();
     void locationSuspendDoesNotRestoreStaleFix();
     void followsLocationWithTouch();
     void locationRadiusProfile();

@@ -10,4 +10,13 @@ private slots:
     void restoresTrackNavigationTargets();
     void rejectsMalformedSavedTrackStop();
     void pausedSimulationRetargetResumesNewRoute();
+    void simulationCanceledFromActiveNotification();
+    void simulationLocationReplacedDuringStartup();
+    void simulationStoppedFromRecordingNotification();
+    void simulationReplacedFromNavigationNotification();
+    void simulationLatestLocationReplacementWins();
+    void simulationRestartedDuringLocationReplacement();
+    void simulationPausedDuringStartup();
+    void simulationRestartedFromActiveNotification();
+    void simulationEndsWhenLocationDestroyed();
 };

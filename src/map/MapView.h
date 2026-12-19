@@ -38,6 +38,7 @@
 #include <limits>
 
 class MapDownloads;
+class LocationSimulation;
 class MeasureRoute;
 class RasterSourceSelection;
 class OnlineRasterSources;
@@ -262,7 +263,7 @@ public:
     int minimumSimulationSpeed() const { return RouteSimulation::minimumSpeedKmh; }
     int maximumSimulationSpeed() const { return RouteSimulation::maximumSpeedKmh; }
     void setSimulationSpeed(int speedKmh);
-    bool gpxSimulationActive() const { return m_gpxSimulationActive; }
+    bool gpxSimulationActive() const;
     Q_INVOKABLE bool startGpxSimulation(const QUrl &file, double speedup, int cutoffMeters, bool currentRecording = false);
     Q_INVOKABLE void stopGpxSimulation();
     MapMarkers *markers() const;
@@ -623,7 +624,6 @@ private:
     void resetAutoZoom();
     void refreshLinkedSpeedLimit();
     void resetLinkedRoad();
-    void stopSimulation();
     void refreshFavoriteLocations();
     void refreshTracks();
     void refreshTrackWaypoints();
@@ -684,6 +684,7 @@ private:
     quint64 m_tracksRevision = 0;
     quint64 m_trackWaypointsRevision = 0;
     QPointer<MapLocation> m_location;
+    quint64 m_locationRevision = 0;
     QPointer<WeatherForecast> m_weather;
     QFutureWatcher<RouteProvider::RoadSpeed> m_linkedRoadWorker;
     RouteProvider::RoadSpeed m_linkedRoad;
@@ -692,19 +693,7 @@ private:
     QString m_maximumSpeedWidget;
     bool m_maximumSpeedWidgetEnabled = false;
     bool m_discardLinkedRoad = false;
-    RouteSimulation m_simulation;
-    QTimer m_simulationTimer;
-    bool m_simulationPaused = false;
-    bool m_gpxSimulationActive = false;
-    QList<QGeoPositionInfo> m_gpxSimulationPoints;
-    qsizetype m_gpxSimulationIndex = 0;
-    double m_gpxSimulationSpeedup = 1;
-    bool m_gpxSimulationRecordedTime = false;
-    QTimer m_tunnelTimer;
-    QElapsedTimer m_tunnelFixAge;
-    bool m_simulateNavigation = false;
-    SimulationMode m_simulationMode = FastPreview;
-    int m_simulationSpeed = RouteSimulation::minimumSpeedKmh;
+    std::unique_ptr<LocationSimulation> m_locationSimulation;
     QPointer<MapMarkers> m_markers;
     QPointer<OsmNotes> m_osmNotes;
     quint64 m_notesRevision = 0;

@@ -4,6 +4,8 @@
 #include <QDateTime>
 #include <QGeoPositionInfoSource>
 #include <QLoggingCategory>
+#include <QPointer>
+#include <QScopeGuard>
 
 #include <cmath>
 
@@ -77,10 +79,13 @@ double MapLocation::averageSpeed(qint64 now) const
 
 void MapLocation::recenter()
 {
+    const QPointer<MapLocation> self(this);
     if (!m_following) {
         m_following = true;
         m_returnPending = true;
         emit followingChanged();
+        if (!self)
+            return;
         if (m_fix.isValid()) {
             m_returnPending = false;
             emit centerRequested(m_fix.coordinate(), 15);
@@ -176,25 +181,36 @@ void MapLocation::unlink()
         return;
     m_following = false;
     m_returnPending = false;
+    const QPointer<MapLocation> self(this);
     setMessage({});
+    if (!self)
+        return;
     emit followingChanged();
 }
 
 void MapLocation::beginSimulation(SimulationSource source)
 {
+    const auto generation = ++m_simulationGeneration;
+    const QPointer<MapLocation> self(this);
     m_simulating = true;
     m_recordGpxSimulation = source == SimulationSource::Gpx;
     m_returnPending = true;
     displayFix({});
+    if (!self || generation != m_simulationGeneration)
+        return;
     recenter();
 }
 
 void MapLocation::setSimulatedFix(const QGeoPositionInfo &fix, bool recordGpxFix)
 {
     if (m_simulating && fix.isValid()) {
+        const auto generation = m_simulationGeneration;
+        const QPointer<MapLocation> self(this);
         // Android records GPX playback but excludes navigation and tunnel estimates.
         if (m_recordGpxSimulation && recordGpxFix && !m_sleeping)
             emit recordingFix(fix);
+        if (!self || generation != m_simulationGeneration)
+            return;
         displayFix(fix);
     }
 }
@@ -227,9 +243,13 @@ void MapLocation::endSimulation()
 {
     if (!m_simulating)
         return;
+    const auto generation = ++m_simulationGeneration;
     m_simulating = false;
     m_recordGpxSimulation = false;
+    const QPointer<MapLocation> self(this);
     unlink();
+    if (!self || generation != m_simulationGeneration)
+        return;
     displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix);
 }
 
@@ -320,6 +340,18 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix, const char *origin)
 void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool updateNavigation)
 {
     const bool changed = m_fix != fix || m_estimated != estimated;
+    // Let the active frame finish its notifications and recentering.
+    if (!changed && m_displayDepth)
+        return;
+    if (changed)
+        ++m_displayGeneration;
+    const auto generation = m_displayGeneration;
+    const QPointer<MapLocation> self(this);
+    ++m_displayDepth;
+    const auto leaveDisplay = qScopeGuard([self] {
+        if (self)
+            --self->m_displayDepth;
+    });
     if (changed && diagnosticEnabled())
         qCInfo(locationDiagnostic).noquote().nospace()
             << "OSMLIN_LOCATION_DIAG {\"event\":\"display\",\"valid\":" << fix.isValid()
@@ -328,6 +360,8 @@ void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool u
     m_estimated = estimated;
     if (changed && updateNavigation)
         emit positionForNavigation(fix, estimated);
+    if (!self || generation != m_displayGeneration)
+        return;
     if (changed && !estimated && fix.isValid() && fix.hasAttribute(QGeoPositionInfo::GroundSpeed)) {
         const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
         if (std::isfinite(speed) && speed >= 0) {
@@ -339,10 +373,14 @@ void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool u
     }
     if (fix.isValid()) {
         setMessage({});
+        if (!self || generation != m_displayGeneration)
+            return;
         if (m_following) {
             const auto minimumZoom = m_returnPending ? 15 : 0;
             m_returnPending = false;
             emit centerRequested(fix.coordinate(), minimumZoom);
+            if (!self || generation != m_displayGeneration)
+                return;
         }
     }
     if (!changed)
@@ -354,6 +392,8 @@ void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool u
     if (validSpeed != hadSpeed || (validSpeed && std::abs(speed - m_displaySpeed) > threshold)) {
         m_displaySpeed = validSpeed ? speed : std::numeric_limits<double>::quiet_NaN();
         emit displaySpeedChanged();
+        if (!self || generation != m_displayGeneration)
+            return;
     }
     emit fixChanged();
 }

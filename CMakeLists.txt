@@ -62,7 +62,7 @@ set(osmlin_shared_sources
     src/map/routing/MapViewLinkedSpeed.cpp
     src/map/routing/MapViewRouteLayers.cpp
     src/map/routing/MapViewMeasurement.cpp
-    src/map/routing/MapViewSimulation.cpp
+    src/map/routing/MapViewSimulation.cpp src/map/routing/LocationSimulation.cpp src/map/routing/LocationSimulation.h
     src/map/transit/MapViewTransit.cpp
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
@@ -998,6 +998,7 @@ if(BUILD_TESTING)
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
         tests/mapview/routing/simulation/PausedRetargetTests.cpp
+        tests/mapview/routing/simulation/SimulationTests.cpp
         tests/mapview/routing/calculation/CalculationSchedulingTests.cpp
         tests/mapview/routing/guidance/ArrivalTouchTests.cpp
         tests/mapview/routing/speech/SpeedWarningTests.cpp
@@ -1016,6 +1017,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/RouteAlarmProfileTests.cpp
         tests/mapview/location/LocationTests.cpp
         tests/mapview/location/LocationFollowTests.cpp
+        tests/mapview/location/SimulatedFixReentryTests.cpp
         tests/mapview/location/LocationWidgetTests.cpp
         tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
