@@ -67,6 +67,8 @@ private slots:
     void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();
     void firstRunRestoreNavigation();
+    void firstRunRestoreObligationSurvivesExternalBackupEntry();
+    void firstRunRestoreObligationSurvivesManualEntry();
     void firstRunContinueKeepsDownload();
     void firstRunDownloadCancelAndStorage();
     void firstRunResumesMapSelection();

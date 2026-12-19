@@ -26,9 +26,26 @@ Kirigami.Dialog {
     property url externalFile
     property string externalName
     readonly property bool importingExternal: externalName.length > 0
+    property bool firstRunRestorePending: false
+    signal firstRunRestoreClosed
     // Cloud operations share the backend. Only display this dialog's own result.
     property string errorText
     property string resultText
+
+    function openManual() {
+        open()
+    }
+
+    function openForFirstRunRestore() {
+        firstRunRestorePending = true
+        open()
+    }
+
+    function openExternalBackup(file: url, name: string) {
+        externalFile = file
+        externalName = name
+        open()
+    }
 
     function clearFeedback() {
         errorText = ""
@@ -60,6 +77,10 @@ Kirigami.Dialog {
     onClosed: {
         externalFile = ""
         externalName = ""
+        if (firstRunRestorePending) {
+            firstRunRestorePending = false
+            firstRunRestoreClosed()
+        }
     }
 
     header: QQC.Pane {
@@ -67,6 +88,7 @@ Kirigami.Dialog {
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
             QQC.ToolButton {
+                objectName: "placeBackupDialogClose"
                 icon.name: "window-close"
                 Accessible.name: qsTr("Close")
                 onClicked: dialog.close()

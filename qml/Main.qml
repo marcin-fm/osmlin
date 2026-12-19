@@ -798,26 +798,22 @@ Kirigami.ApplicationWindow {
         icon.name: root.globalDrawer.isMenu ? "document-export" : ""
         icon.source: root.drawerIconSource("backup")
         visible: root.placeBackup !== null
-        onTriggered: placeBackupDialog.open()
+        onTriggered: placeBackupDialog.openManual()
     }
 
     PlaceBackupDialog {
         id: placeBackupDialog
         parent: QQC.Overlay.overlay
         backup: root.placeBackup
-        onClosed: {
-            if (firstRunController.restoring) {
-                firstRunController.restoring = false
-                if (root.firstRun)
-                    firstRunController.showWelcome()
-            }
+        onFirstRunRestoreClosed: {
+            firstRunController.restoring = false
+            if (root.firstRun)
+                firstRunController.showWelcome()
         }
     }
 
     function openExternalBackup(file, name) {
-        placeBackupDialog.externalFile = file
-        placeBackupDialog.externalName = name
-        placeBackupDialog.open()
+        placeBackupDialog.openExternalBackup(file, name)
     }
 
     Kirigami.Action {
@@ -1247,7 +1243,7 @@ Kirigami.ApplicationWindow {
         }
         onMapsRequested: root.pageStack.layers.push(offlineMapsPage)
         onStorageRequested: root.pageStack.layers.push(storagePage)
-        onFileRestoreRequested: placeBackupDialog.open()
+        onFileRestoreRequested: placeBackupDialog.openForFirstRunRestore()
         onCloudRestoreRequested: root.pageStack.layers.push(cloudBackupPage)
     }
 
