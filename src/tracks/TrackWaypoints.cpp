@@ -241,6 +241,26 @@ TrackWaypoints::Result editPoint(QXmlStreamReader &reader, QXmlStreamWriter &wri
     }
     return Result::Failed;
 }
+
+bool readSource(const QString &path, QByteArray &bytes)
+{
+    QFile input(path);
+    if (!input.open(QIODevice::ReadOnly))
+        return false;
+    bytes = input.readAll();
+    return input.error() == QFileDevice::NoError;
+}
+
+TrackWaypoints::Result replaceSource(const QString &path, const QByteArray &source, const QByteArray &result)
+{
+    using TrackWaypoints::Result;
+    QByteArray current;
+    if (!readSource(path, current) || current != source)
+        return Result::Changed;
+    QSaveFile output(path);
+    return output.open(QIODevice::WriteOnly) && output.write(result) == result.size() && output.commit()
+        ? Result::Saved : Result::Failed;
+}
 }
 
 TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, const Point *original,
@@ -249,11 +269,8 @@ TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, con
     if ((!original && !replacement) || (original && index < 0))
         return Result::Failed;
 
-    QFile input(path);
-    if (!input.open(QIODevice::ReadOnly))
-        return Result::Failed;
-    const QByteArray source = input.readAll();
-    if (input.error() != QFileDevice::NoError)
+    QByteArray source;
+    if (!readSource(path, source))
         return Result::Failed;
 
     QByteArray result;
@@ -300,14 +317,7 @@ TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, con
         return Result::Failed;
     if (!changed)
         return Result::Changed;
-    input.close();
-    if (!input.open(QIODevice::ReadOnly) || input.readAll() != source
-        || input.error() != QFileDevice::NoError)
-        return Result::Changed;
-    input.close();
-    QSaveFile output(path);
-    return output.open(QIODevice::WriteOnly) && output.write(result) == result.size() && output.commit()
-        ? Result::Saved : Result::Failed;
+    return replaceSource(path, source, result);
 }
 
 TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMap<int, Point> &originals,
@@ -317,10 +327,8 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
 {
     if (originals.isEmpty() || originals.keys() != replacements.keys() || originals.firstKey() < 0)
         return Result::Failed;
-    QFile input(path);
-    if (!input.open(QIODevice::ReadOnly)) return Result::Failed;
-    const QByteArray source = input.readAll();
-    if (input.error() != QFileDevice::NoError) return Result::Failed;
+    QByteArray source;
+    if (!readSource(path, source)) return Result::Failed;
     QByteArray result;
     QXmlStreamReader reader(source);
     QXmlStreamWriter writer(&result);
@@ -401,21 +409,13 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
     if (reader.hasError() || writer.hasError()) return Result::Failed;
     if (changed != originals.size()) return Result::Changed;
     if (renameGroup && newFound) return Result::Failed;
-    input.close();
-    if (!input.open(QIODevice::ReadOnly) || input.readAll() != source || input.error() != QFileDevice::NoError)
-        return Result::Changed;
-    input.close();
-    QSaveFile output(path);
-    return output.open(QIODevice::WriteOnly) && output.write(result) == result.size() && output.commit()
-        ? Result::Saved : Result::Failed;
+    return replaceSource(path, source, result);
 }
 
 TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const QString &group, bool hidden)
 {
-    QFile input(path);
-    if (!input.open(QIODevice::ReadOnly)) return Result::Failed;
-    const QByteArray source = input.readAll();
-    if (input.error() != QFileDevice::NoError) return Result::Failed;
+    QByteArray source;
+    if (!readSource(path, source)) return Result::Failed;
     QByteArray result;
     QXmlStreamReader reader(source);
     QXmlStreamWriter writer(&result);
@@ -475,11 +475,5 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
         if (token != QXmlStreamReader::Invalid) writer.writeCurrentToken(reader);
     }
     if (reader.hasError() || writer.hasError()) return Result::Failed;
-    input.close();
-    if (!input.open(QIODevice::ReadOnly) || input.readAll() != source || input.error() != QFileDevice::NoError)
-        return Result::Changed;
-    input.close();
-    QSaveFile output(path);
-    return output.open(QIODevice::WriteOnly) && output.write(result) == result.size() && output.commit()
-        ? Result::Saved : Result::Failed;
+    return replaceSource(path, source, result);
 }
