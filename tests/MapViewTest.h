@@ -61,6 +61,10 @@ private slots:
     void repeatedAircraftStopsShareOneRoutePoint();
     void reloadsNavigationProfilePreferences();
     void clearsUnavailableRoutingProfileSelection();
+    void ordersRoutingProfileSelectionSignals();
+    void replacesRoutingApplicationProfiles();
+    void reentersRoutingProfileSelection();
+    void reconcilesTrackRoutingProfileSelection();
     void changesRoutingProfileWithTouch();
     void routesPublicTransportOffline();
     void editsTransportExclusionsWithTouch();

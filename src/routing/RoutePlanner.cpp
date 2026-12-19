@@ -5,6 +5,7 @@
 #include "RouteProjection.h"
 #include "recovery/NavigationRecovery.h"
 #include "options/SettingsProfileFlags.h"
+#include "options/ApplicationRoutingSelection.h"
 #include "announcements/VoicePreferences.h"
 #include "presentation/RouteDuration.h"
 
@@ -356,11 +357,7 @@ QString RoutePlanner::profile() const
 QVariantList RoutePlanner::applicationRoutingProfiles() const
 {
     QVariantList result;
-    if (!m_applicationProfiles)
-        return result;
-    for (const auto &choice : m_applicationProfiles->availableRoutingChoices()) {
-        if (!RouteProvider::supportsProfile(choice.routingProfile))
-            continue;
+    for (const auto &choice : ApplicationRoutingSelection::supported(m_applicationProfiles)) {
         result.append(QVariantMap{{QStringLiteral("id"), choice.id},
                                   {QStringLiteral("name"), choice.name},
                                   {QStringLiteral("routingProfile"), choice.routingProfile}});
@@ -371,22 +368,11 @@ QVariantList RoutePlanner::applicationRoutingProfiles() const
 void RoutePlanner::reconcileApplicationRoutingProfile(const QString &preferred)
 {
     if (m_applicationProfiles) {
-        const auto choices = m_applicationProfiles->availableRoutingChoices();
-        const auto active = m_applicationProfiles->active();
-        const ApplicationProfiles::RoutingChoice *fallback = nullptr;
-        for (const auto &choice : choices) {
-            if (!RouteProvider::supportsProfile(choice.routingProfile)
-                || (followingTrack() && choice.routingProfile == RouteProvider::transitProfile))
-                continue;
-            if (choice.id == preferred) {
-                setSelectedApplicationProfile(choice.id);
-                return;
-            }
-            if (!fallback || choice.id == active)
-                fallback = &choice;
-        }
-        if (fallback) {
-            setSelectedApplicationProfile(fallback->id);
+        const auto choice = ApplicationRoutingSelection::preferred(
+            ApplicationRoutingSelection::supported(m_applicationProfiles),
+            preferred, m_applicationProfiles->active(), followingTrack());
+        if (choice) {
+            setSelectedApplicationProfile(choice->id);
             return;
         }
     }
@@ -424,21 +410,9 @@ void RoutePlanner::setProfile(const QString &profile)
         || (followingTrack() && profile == RouteProvider::transitProfile))
         return;
     if (m_applicationProfiles) {
-        const auto rows = applicationRoutingProfiles();
-        QString matching;
-        const auto active = m_applicationProfiles->active();
-        for (const auto &value : rows) {
-            const auto row = value.toMap();
-            if (row.value(QStringLiteral("routingProfile")).toString() != profile)
-                continue;
-            const auto id = row.value(QStringLiteral("id")).toString();
-            if (id == m_selectedApplicationProfile) {
-                matching = id;
-                break;
-            }
-            if (matching.isEmpty() || id == active)
-                matching = id;
-        }
+        const auto matching = ApplicationRoutingSelection::matching(
+            ApplicationRoutingSelection::supported(m_applicationProfiles), profile,
+            m_selectedApplicationProfile, m_applicationProfiles->active());
         if (matching != m_selectedApplicationProfile) {
             m_selectedApplicationProfile = matching;
             if (m_settings) {
