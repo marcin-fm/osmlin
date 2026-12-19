@@ -31,6 +31,7 @@
 #include "OnlineRasterSources.h"
 #include "tracks/rendering/TrackRenderer.h"
 #include "routing/rendering/RouteRenderer.h"
+#include "routing/rendering/MeasurementRenderer.h"
 
 #include <QCoreApplication>
 #include <QClipboard>
@@ -127,14 +128,8 @@ public:
             m_reportedRuler = {};
         }
         m_initialElevation = view->m_elevation;
-        if (m_measurementPaths != view->m_measurementPaths
-            || m_measurementPoints != view->m_measurementPoints
-            || m_measurementSelection != view->m_measurementSelection) {
-            m_measurementPaths = view->m_measurementPaths;
-            m_measurementPoints = view->m_measurementPoints;
-            m_measurementSelection = view->m_measurementSelection;
-            m_measurementPending = true;
-        }
+        m_measurementRenderer.synchronize(view->m_measurementPaths, view->m_measurementPoints,
+                                          view->m_measurementSelection);
         m_orientation = view->m_orientation;
         m_orientationRevision = view->m_orientationRevision;
         m_stylePending |= m_rasterRenderer.synchronize(*view->m_rasterSelection, *view, bool(m_renderer));
@@ -360,8 +355,7 @@ public:
             m_routeRenderer.update(*m_renderer, qRound(m_renderer->getZoom()), m_scale, m_style, m_night);
             if (std::exchange(m_favoritesPending, false))
                 updateFavorites();
-            if (std::exchange(m_measurementPending, false))
-                updateMeasurement();
+            m_measurementRenderer.update(*m_renderer, m_scale);
             if (std::exchange(m_mapMarkersPending, false))
                 updateMapMarkers();
             if (std::exchange(m_notesPending, false))
@@ -438,31 +432,6 @@ private:
                 && request->view->m_rulerRevision == revision)
                 request->view->reportRuler(display);
         }, Qt::QueuedConnection);
-    }
-
-    void updateMeasurement()
-    {
-        removeSymbolsProvider(*m_renderer, m_measurementLines);
-        removeSymbolsProvider(*m_renderer, m_measurementPins);
-        if (m_measurementPoints.isEmpty())
-            return;
-
-        constexpr auto measureColor = 0xffdc6532;
-        m_measurementLines = std::make_shared<OsmAnd::VectorLinesCollection>();
-        m_measurementPins = std::make_shared<OsmAnd::MapMarkersCollection>();
-        const auto pin = placePin(m_scale, QColor::fromRgba(measureColor));
-        const auto selectedPin = placePin(m_scale, QColor::fromRgba(0xff9b350d));
-        int lineId = 0;
-        for (const auto &path : m_measurementPaths) {
-            if (path.size() >= 2)
-                addLine(m_scale, m_measurementLines, path, measureColor, lineId++, 4, -75000);
-        }
-        for (int index = 0; index < m_measurementPoints.size(); ++index) {
-            addBottomPin(m_measurementPins, index, m_measurementPoints.at(index), -195000,
-                         index == m_measurementSelection ? selectedPin : pin);
-        }
-        m_renderer->addSymbolsProvider(m_measurementLines);
-        m_renderer->addSymbolsProvider(m_measurementPins);
     }
 
     void updateMapMarkers()
@@ -1259,12 +1228,7 @@ private:
     MapViewPrivate::TerrainRenderer m_terrainRenderer;
     MapViewPrivate::WeatherRenderer m_weatherRenderer;
     std::optional<bool> m_reportedAvailability;
-    QList<QList<QPointF>> m_measurementPaths;
-    QList<QPointF> m_measurementPoints;
-    int m_measurementSelection = -1;
-    bool m_measurementPending = false;
-    std::shared_ptr<OsmAnd::VectorLinesCollection> m_measurementLines;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_measurementPins;
+    MeasurementRenderer m_measurementRenderer;
     bool m_night = false;
     QStringList m_renderOptions;
     QVariantMap m_renderAttributes;

@@ -223,6 +223,8 @@ set(osmlin_shared_sources
     src/routing/rendering/RouteLineStyle.h
     src/routing/rendering/RouteRenderer.cpp
     src/routing/rendering/RouteRenderer.h
+    src/routing/rendering/MeasurementRenderer.cpp
+    src/routing/rendering/MeasurementRenderer.h
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
