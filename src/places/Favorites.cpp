@@ -40,6 +40,9 @@ const auto backgroundKey = QStringLiteral("background");
 const auto colorKey = QStringLiteral("color");
 const auto defaultIcon = QStringLiteral("special_star");
 const auto defaultBackground = QStringLiteral("circle");
+const QRegularExpression iconName(QStringLiteral("^[a-zA-Z0-9_]{1,128}$"));
+const QStringList shapes{defaultBackground, QStringLiteral("square"),
+                         QStringLiteral("octagon"), QStringLiteral("comment")};
 
 QPointF coordinates(const Document::WptPt &point)
 {
@@ -128,6 +131,26 @@ void setExtension(Document::WptPt &point, const QString &name, const QString &va
     extension->name = name;
     extension->value = value;
     point.addExtension(extension);
+}
+
+QString applyAppearance(Document::WptPt &point, const QVariantMap &appearance)
+{
+    const auto icon = appearance.value(iconKey).toString().trimmed();
+    const auto background = appearance.value(backgroundKey).toString().trimmed();
+    const auto color = QColor::fromString(appearance.value(colorKey).toString().trimmed());
+    if (appearance.contains(iconKey) && !iconName.match(icon).hasMatch())
+        return Favorites::tr("Icon names may contain letters, numbers, and underscores.");
+    if (appearance.contains(backgroundKey) && !shapes.contains(background))
+        return Favorites::tr("Choose a supported marker shape.");
+    if (appearance.contains(colorKey) && !color.isValid())
+        return Favorites::tr("Enter a color such as #e6a530.");
+    if (appearance.contains(iconKey))
+        setExtension(point, iconKey, icon);
+    if (appearance.contains(backgroundKey))
+        setExtension(point, backgroundKey, background);
+    if (appearance.contains(colorKey))
+        setExtension(point, colorKey, color.name(QColor::HexArgb));
+    return {};
 }
 }
 
@@ -490,20 +513,6 @@ bool Favorites::addFavorite(const QString &name, const QString &group, const QPo
     if (contains(*m_document, title, category))
         return fail(tr("This group already contains a favorite with that name."));
 
-    static const QRegularExpression iconName(QStringLiteral("^[a-zA-Z0-9_]{1,128}$"));
-    static const QStringList shapes{defaultBackground, QStringLiteral("square"),
-                                    QStringLiteral("octagon"), QStringLiteral("comment")};
-    const auto icon = appearance.value(iconKey).toString().trimmed();
-    const auto background = appearance.value(backgroundKey).toString().trimmed();
-    const auto color = appearance.value(colorKey).toString().trimmed();
-    if (appearance.contains(iconKey) && !iconName.match(icon).hasMatch())
-        return fail(tr("Icon names may contain letters, numbers, and underscores."));
-    if (appearance.contains(backgroundKey) && !shapes.contains(background))
-        return fail(tr("Choose a supported marker shape."));
-    if (appearance.contains(colorKey) && !QColor::fromString(color).isValid())
-        return fail(tr("Enter a color such as #e6a530."));
-
-    auto document = copyDocument(*m_document);
     auto point = std::make_shared<Document::WptPt>();
     point->name = title;
     point->type = category;
@@ -511,14 +520,11 @@ bool Favorites::addFavorite(const QString &name, const QString &group, const QPo
     point->timestamp = QDateTime::currentDateTimeUtc();
     point->description = description.trimmed();
     setExtension(*point, addressKey, address.trimmed());
-    if (appearance.contains(iconKey))
-        setExtension(*point, iconKey, icon);
-    if (appearance.contains(backgroundKey))
-        setExtension(*point, backgroundKey, background);
-    if (appearance.contains(colorKey))
-        setExtension(*point, colorKey, QColor::fromString(color).name(QColor::HexArgb));
+    if (const auto error = applyAppearance(*point, appearance); !error.isEmpty())
+        return fail(error);
     if (!groupVisible(category))
         setExtension(*point, QStringLiteral("hidden"), QStringLiteral("true"));
+    auto document = copyDocument(*m_document);
     document->points.append(point);
     return save(std::move(document));
 }
@@ -899,30 +905,13 @@ bool Favorites::editFavoriteAppearance(int row, const QVariantMap &original, con
     if ((title != source.name || category != source.type) && contains(*m_document, title, category))
         return fail(tr("This group already contains a favorite with that name."));
 
-    static const QRegularExpression iconName(QStringLiteral("^[a-zA-Z0-9_]{1,128}$"));
-    static const QStringList shapes{defaultBackground, QStringLiteral("square"),
-                                    QStringLiteral("octagon"), QStringLiteral("comment")};
-    const auto icon = appearance.value(iconKey).toString().trimmed();
-    const auto background = appearance.value(backgroundKey).toString().trimmed();
-    const auto color = appearance.value(colorKey).toString().trimmed();
-    if (appearance.contains(iconKey) && !iconName.match(icon).hasMatch())
-        return fail(tr("Icon names may contain letters, numbers, and underscores."));
-    if (appearance.contains(backgroundKey) && !shapes.contains(background))
-        return fail(tr("Choose a supported marker shape."));
-    if (appearance.contains(colorKey) && !QColor::fromString(color).isValid())
-        return fail(tr("Enter a color such as #e6a530."));
-
     auto point = copyPoint(source);
     point->name = title;
     point->type = category;
     point->description = description.trimmed();
     setExtension(*point, addressKey, address.trimmed());
-    if (appearance.contains(iconKey))
-        setExtension(*point, iconKey, icon);
-    if (appearance.contains(backgroundKey))
-        setExtension(*point, backgroundKey, background);
-    if (appearance.contains(colorKey))
-        setExtension(*point, colorKey, QColor::fromString(color).name(QColor::HexArgb));
+    if (const auto error = applyAppearance(*point, appearance); !error.isEmpty())
+        return fail(error);
     if (category != source.type) {
         const auto values = source.getValues();
         if (!appearance.contains(iconKey) && values.value(iconKey).toString().isEmpty())
@@ -956,9 +945,6 @@ bool Favorites::editGroupAppearance(const QString &group, const QString &name, c
     const QColor appearance = QColor::fromString(color.trimmed());
     const auto symbol = icon.trimmed();
     const auto shape = background.trimmed();
-    static const QRegularExpression iconName(QStringLiteral("^[a-zA-Z0-9_]{1,128}$"));
-    static const QStringList shapes{defaultBackground, QStringLiteral("square"),
-                                   QStringLiteral("octagon"), QStringLiteral("comment")};
     if (!names.contains(group))
         return fail(tr("The favorites group no longer exists."));
     if (category != group && names.contains(category))
