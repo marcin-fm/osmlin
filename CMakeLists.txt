@@ -294,6 +294,8 @@ set(osmlin_shared_sources
     src/tracks/route-publication/TrackRoutePublication.h
     src/tracks/library/GpxTrackLoader.cpp
     src/tracks/library/GpxTrackLoader.h
+    src/tracks/library/TrackSegmentEditor.cpp
+    src/tracks/library/TrackSegmentEditor.h
     src/tracks/library/TrackFolders.cpp
     src/tracks/library/TrackSortSettings.cpp
     src/tracks/library/TrackSelection.cpp

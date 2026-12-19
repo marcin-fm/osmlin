@@ -6,7 +6,7 @@
 #include "KmlImport.h"
 #include "TrackWaypoints.h"
 #include "library/GpxEdit.h"
-#include "TrackSegments.h"
+#include "library/TrackSegmentEditor.h"
 #include "TrackFilter.h"
 #include "rendering/FilteredTrackDisplay.h"
 #include "rendering/TrackRenderGeometry.h"
@@ -877,39 +877,30 @@ bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
     bool countValid = false;
     const int selected = choice.value(QStringLiteral("segment")).toInt(&indexValid);
     const int count = choice.value(QStringLiteral("segmentCount")).toInt(&countValid);
-    const auto expected = choice.value(QStringLiteral("revision")).toByteArray();
-    QFile input(path);
-    if (row < 0 || path.isEmpty() || !indexValid || !countValid || expected.isEmpty()
-        || !input.open(QIODevice::ReadOnly)) {
+    if (row < 0 || path.isEmpty() || !indexValid || !countValid) {
         setError(tr("The GPX segment is no longer available."));
         return false;
     }
-    const auto source = input.readAll();
-    if (input.error() != QFileDevice::NoError
-        || QCryptographicHash::hash(source, QCryptographicHash::Sha256).toHex() != expected) {
+    const auto result = TrackSegmentEditor::remove(path, selected, count,
+                                                   choice.value(QStringLiteral("revision")).toByteArray());
+    switch (result) {
+    case TrackSegmentEditor::Result::Unavailable:
+        setError(tr("The GPX segment is no longer available."));
+        return false;
+    case TrackSegmentEditor::Result::Changed:
         setError(tr("The GPX track has changed."));
         return false;
-    }
-    QByteArray output;
-    if (!TrackSegments::remove(source, output, selected, count)) {
+    case TrackSegmentEditor::Result::InvalidSegments:
         setError(tr("Could not read the GPX segments."));
         return false;
-    }
-    QTemporaryFile preview;
-    if (!preview.open() || preview.write(output) != output.size() || !preview.flush()) {
+    case TrackSegmentEditor::Result::SaveFailed:
         setError(tr("Could not save the GPX track."));
         return false;
-    }
-    if (!hasContent(GpxTrackLoader::load(preview.fileName()))) {
+    case TrackSegmentEditor::Result::LastGeometry:
         setError(tr("Delete the track to remove its last geometry."));
         return false;
-    }
-    input.close();
-    const auto result = GpxEdit::replace(path, source, output);
-    if (result != GpxEdit::Result::Saved) {
-        setError(result == GpxEdit::Result::Changed ? tr("The GPX track has changed.")
-                                                    : tr("Could not save the GPX track."));
-        return false;
+    case TrackSegmentEditor::Result::Saved:
+        break;
     }
     reloadAfterEdit(row, path);
     emit visibilityChanged();

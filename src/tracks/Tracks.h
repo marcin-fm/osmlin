@@ -205,6 +205,7 @@ signals:
 
 private:
     friend class GpxTrackLoader;
+    friend class TrackSegmentEditor;
     friend class TrackRoutePublication;
     friend class TrackList;
     friend class PlaceBackup;
