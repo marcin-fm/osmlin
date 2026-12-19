@@ -16,6 +16,9 @@ private slots:
     void filtersSpeedsForAutoZoom();
     void autoZoomsWhileFollowing();
     void autoFollowAfterManualMovement();
+    void autoFollowRealTimer();
+    void autoFollowReentrantLocationChanges();
+    void autoFollowReentrantLocationDestruction();
     void arrivalDistanceProfilesAndThresholds();
     void showsCoordinateWidgetsWithTouch();
     void showsLiveLocationWidgets();

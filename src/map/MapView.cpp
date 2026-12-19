@@ -1249,25 +1249,16 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         emit renderAttributeGroupsChanged();
     });
     setMirrorVertically(true);
-    m_autoFollowTimer.setParent(this);
-    m_autoFollowTimer.setObjectName(QStringLiteral("autoFollowTimer"));
-    m_autoFollowTimer.setSingleShot(true);
-    connect(&m_autoFollowTimer, &QTimer::timeout, this, [this] {
-        if (!m_location || m_location->following() || !m_routePlanner.guiding()
-            || m_routePlanner.autoFollowDelay() == 0)
-            return;
-        if (m_gestureActive) {
-            m_autoFollowTimer.start(m_routePlanner.autoFollowDelay() * 1000);
-            return;
-        }
-        m_location->recenter();
+    m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_gestureActive, this);
+    connect(m_navigationCamera.get(), &NavigationCamera::cancelZoom, this, [this] {
+        m_inputs.removeIf([](const Input &input) { return input.type == Input::AutoZoom; });
+        if (m_inputs.isEmpty() || m_inputs.constLast().type != Input::CancelAutoZoom)
+            m_inputs.append(Input{Input::CancelAutoZoom, {}});
+        update();
     });
-    connect(&m_routePlanner, &RoutePlanner::autoFollowDelayChanged, this, [this] {
-        if (m_autoFollowTimer.isActive()) {
-            m_autoFollowTimer.stop();
-            if (m_routePlanner.guiding() && m_routePlanner.autoFollowDelay() > 0)
-                m_autoFollowTimer.start(m_routePlanner.autoFollowDelay() * 1000);
-        }
+    connect(m_navigationCamera.get(), &NavigationCamera::zoomRequested, this,
+            [this](const QPointF &position, double distance) {
+        m_inputs.append(Input{Input::AutoZoom, position, distance});
     });
     m_rulerTimer.setSingleShot(true);
     m_rulerTimer.setInterval(4000);
@@ -1299,7 +1290,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         if (m_transitLineIsLeg)
             clearTransitLine();
         ++m_routeRevision;
-        m_navigationZoom.clearManeuver();
+        m_navigationCamera->clearManeuver();
         update();
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceStarted, this, [this] {
@@ -1323,9 +1314,9 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         }
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceChanged, this, [this] {
-        m_navigationZoom.clearManeuver();
+        m_navigationCamera->clearManeuver();
         if (!m_routePlanner.guiding()) {
-            m_autoFollowTimer.stop();
+            m_navigationCamera->stopFollowingTimer();
             stopTunnelEstimate();
             if (!m_gpxSimulationActive && m_routePlanner.guidancePaused()) {
                 m_simulationPaused = m_simulationTimer.isActive();
@@ -1744,35 +1735,17 @@ void MapView::selectPoi(const QPointF &pixel)
 
 void MapView::followSpeed()
 {
-    const auto scale = m_routePlanner.autoZoomScale();
-    if (scale == RoutePlanner::ZoomOff || !m_location->following() || !m_mapAvailable
-        || m_gestureActive || (m_manualZoom.isValid() && !m_manualZoom.hasExpired(m_routePlanner.manualZoomPauseMs())))
-        return;
-    const auto &fix = m_location->fix();
-    if (!fix.isValid())
-        return;
-    const auto distance = m_navigationZoom.lookAhead(
-        fix.attribute(QGeoPositionInfo::GroundSpeed),
-        scale == RoutePlanner::ZoomClose ? NavigationZoom::close :
-            scale == RoutePlanner::ZoomFar ? NavigationZoom::far : NavigationZoom::farthest,
-        m_routePlanner.autoZoomManeuver());
-    if (distance)
-        m_inputs.append(Input{Input::AutoZoom, {fix.coordinate().longitude(), fix.coordinate().latitude()}, *distance});
+    m_navigationCamera->followSpeed(m_mapAvailable);
 }
 
 void MapView::pauseAutoZoom()
 {
-    m_manualZoom.start();
-    resetAutoZoom();
+    m_navigationCamera->pauseZoom();
 }
 
 void MapView::resetAutoZoom()
 {
-    m_navigationZoom.reset();
-    m_inputs.removeIf([](const Input &input) { return input.type == Input::AutoZoom; });
-    if (m_inputs.isEmpty() || m_inputs.constLast().type != Input::CancelAutoZoom)
-        m_inputs.append(Input{Input::CancelAutoZoom, {}});
-    update();
+    m_navigationCamera->resetZoom();
 }
 
 void MapView::rotateTo(float azimuth)
@@ -1823,7 +1796,7 @@ void MapView::setLocation(MapLocation *location)
     if (m_location == location)
         return;
     m_routePlanner.resetGpsObservation();
-    m_autoFollowTimer.stop();
+    m_navigationCamera->stopFollowingTimer();
     stopTunnelEstimate();
     if (m_gpxSimulationActive)
         stopGpxSimulation();
@@ -1868,10 +1841,7 @@ void MapView::setLocation(MapLocation *location)
         });
         connect(m_location, &MapLocation::followingChanged, this, &MapView::followBearing);
         connect(m_location, &MapLocation::followingChanged, this, [this] {
-            if (!m_location->following())
-                resetAutoZoom();
-            else
-                m_autoFollowTimer.stop();
+            m_navigationCamera->followingChanged();
         });
         connect(m_location, &MapLocation::followingChanged, this, &MapView::refreshLinkedSpeedLimit);
         connect(m_location, &MapLocation::centerRequested, this,
@@ -1934,7 +1904,7 @@ void MapView::showPlace(const QPointF &location)
 
 void MapView::showLinkedPlace(const QPointF &location, int zoom)
 {
-    m_autoFollowTimer.stop();
+    m_navigationCamera->stopFollowingTimer();
     if (m_location)
         m_location->unlink();
     m_inputs.append(Input{Input::ShowPlace,
@@ -1944,7 +1914,7 @@ void MapView::showLinkedPlace(const QPointF &location, int zoom)
 
 void MapView::showRouteManeuver(const QPointF &location, const QString &caption)
 {
-    m_autoFollowTimer.stop();
+    m_navigationCamera->stopFollowingTimer();
     if (m_location)
         m_location->unlink();
     Input input{Input::ShowManeuver,
@@ -1956,7 +1926,7 @@ void MapView::showRouteManeuver(const QPointF &location, const QString &caption)
 
 void MapView::showTrack(int row)
 {
-    m_autoFollowTimer.stop();
+    m_navigationCamera->stopFollowingTimer();
     if (!m_tracks)
         return;
     const auto bounds = m_tracks->bounds(row);

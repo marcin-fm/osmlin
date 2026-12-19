@@ -57,7 +57,7 @@ set(osmlin_shared_sources
     src/settings/UnitFormatter.h
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
-    src/map/MapView.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
+    src/map/MapView.cpp src/map/navigation/NavigationCamera.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
     src/map/ruler/MapViewRuler.cpp
     src/map/routing/MapViewLinkedSpeed.cpp
     src/map/routing/MapViewRouteLayers.cpp
@@ -83,6 +83,7 @@ set(osmlin_shared_sources
     src/map/TerrainPaletteFiles.cpp src/map/TerrainPaletteFiles.h
     src/map/AndroidGeomagneticField.cpp
     src/map/MapView.h
+    src/map/navigation/NavigationCamera.h
     src/map/viewport/ViewportBounds.h
     src/map/gestures/TwoFingerGesturePolicy.h
     src/map/MapLabelPreferences.cpp

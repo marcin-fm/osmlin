@@ -11,21 +11,15 @@ void MapView::beginGesture(const QPointF &position, bool dragging)
     pauseAutoZoom();
     m_gestureActive = true;
     m_twoFingerMode = TwoFingerGesturePolicy::Mode::Pending;
-    if (dragging && m_location) {
-        const bool wasFollowing = m_location->following();
-        m_location->unlink();
-        if (m_routePlanner.guiding() && m_routePlanner.autoFollowDelay() > 0
-            && (wasFollowing || m_autoFollowTimer.isActive()))
-            m_autoFollowTimer.start(m_routePlanner.autoFollowDelay() * 1000);
-    }
+    if (dragging)
+        m_navigationCamera->beginDrag();
     m_inputs.append(Input{Input::Begin, position});
     update();
 }
 
 void MapView::moveGesture(const QPointF &position, qreal zoomDelta, qreal rotation)
 {
-    if (m_autoFollowTimer.isActive())
-        m_autoFollowTimer.start(m_routePlanner.autoFollowDelay() * 1000);
+    m_navigationCamera->moveGesture();
     m_inputs.append(Input{Input::Move, position, zoomDelta, rotation});
     update();
 }
@@ -53,7 +47,7 @@ void MapView::moveTwoFingerGesture(const QPointF &firstStart, const QPointF &sec
 
 void MapView::endGesture()
 {
-    m_manualZoom.start();
+    m_navigationCamera->endGesture();
     m_gestureActive = false;
     if (m_twoFingerMode == TwoFingerGesturePolicy::Mode::Tilt) {
         m_preferredTilt = m_elevation;

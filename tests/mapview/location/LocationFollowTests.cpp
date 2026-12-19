@@ -449,6 +449,46 @@ void LocationTest::autoZoomsWhileFollowing()
     QCOMPARE(restored.autoZoomScale(), RoutePlanner::ZoomFar);
 }
 
+void LocationTest::autoFollowRealTimer()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    MapView map;
+    map.setLocation(&location);
+    auto *planner = map.routePlanner();
+    planner->setAutoFollowDelay(5);
+    planner->setMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
+    planner->begin();
+    planner->choosePoint({24.159547, 56.92607});
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    planner->startGuidance();
+    QVERIFY(location.following());
+    auto *timer = map.findChild<QTimer *>(QStringLiteral("autoFollowTimer"));
+    QVERIFY(timer);
+    map.beginGesture({100, 100});
+    QVERIFY(!location.following());
+    QTest::qWait(3000);
+    map.moveGesture({110, 110});
+    map.moveGesture({120, 120});
+    map.endGesture();
+    QTest::qWait(2600);
+    QVERIFY(!location.following());
+    QTRY_VERIFY_WITH_TIMEOUT(location.following(), 5000);
+    QSignalSpy centers(&location, &MapLocation::centerRequested);
+    source->report({24.1612, 56.92632}, 1);
+    QTRY_VERIFY(!centers.isEmpty());
+
+    map.beginGesture({100, 100});
+    map.endGesture();
+    QVERIFY(!location.following());
+    planner->setAutoFollowDelay(10);
+    QCOMPARE(timer->interval(), 10000);
+    QTest::qWait(6000);
+    QVERIFY(!location.following());
+    QTRY_VERIFY_WITH_TIMEOUT(location.following(), 7000);
+}
+
 void LocationTest::autoFollowAfterManualMovement()
 {
     QTemporaryDir directory;
@@ -506,4 +546,83 @@ void LocationTest::autoFollowAfterManualMovement()
     QVERIFY(!timer->isActive());
     QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
     QVERIFY(!location.following());
+}
+
+void LocationTest::autoFollowReentrantLocationChanges()
+{
+    auto *first = new MapLocation(new TestPositionSource);
+    MapLocation replacement(new TestPositionSource);
+    MapView map;
+    map.setLocation(first);
+    auto *planner = map.routePlanner();
+    const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    planner->setMaps({fixture});
+    planner->begin();
+    planner->choosePoint({24.159547, 56.92607});
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    planner->startGuidance();
+    QVERIFY(first->following());
+    auto *timer = map.findChild<QTimer *>(QStringLiteral("autoFollowTimer"));
+    QVERIFY(timer);
+
+    bool replacementObserved = false;
+    connect(&map, &MapView::locationChanged, &map, [&] {
+        if (map.location() == &replacement) {
+            replacementObserved = true;
+            QVERIFY(!timer->isActive());
+        }
+    });
+    connect(first, &MapLocation::followingChanged, &map, [&] {
+        if (!first->following())
+            map.setLocation(&replacement);
+    });
+    map.beginGesture({100, 100});
+    QVERIFY(replacementObserved);
+    QCOMPARE(map.location(), &replacement);
+    QVERIFY(timer->isActive()); // The old following state survives replacement.
+    map.endGesture();
+    delete first;
+    QVERIFY(timer->isActive()); // The old location has been disconnected.
+
+    replacement.recenter();
+    QVERIFY(!timer->isActive());
+    connect(&replacement, &MapLocation::followingChanged, &map, [&] {
+        if (!replacement.following())
+            planner->stopGuidance();
+    });
+    map.beginGesture({100, 100});
+    QVERIFY(!planner->guiding());
+    QVERIFY(!timer->isActive());
+    map.endGesture();
+}
+
+void LocationTest::autoFollowReentrantLocationDestruction()
+{
+    auto *location = new MapLocation(new TestPositionSource);
+    MapView map;
+    map.setLocation(location);
+    auto *planner = map.routePlanner();
+    planner->setMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
+    planner->begin();
+    planner->choosePoint({24.159547, 56.92607});
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    planner->startGuidance();
+    QVERIFY(location->following());
+    auto *timer = map.findChild<QTimer *>(QStringLiteral("autoFollowTimer"));
+    QVERIFY(timer);
+    connect(location, &MapLocation::followingChanged, &map, [&] {
+        if (!location->following()) {
+            delete location;
+            location = nullptr;
+        }
+    });
+    map.beginGesture({100, 100});
+    QVERIFY(!location);
+    QVERIFY(!map.location());
+    QVERIFY(timer->isActive());
+    map.endGesture();
+    QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
+    QVERIFY(!map.location());
 }

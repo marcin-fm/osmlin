@@ -95,7 +95,7 @@ void MapView::clearTransitLine()
 
 void MapView::fitTransitLegs(const QList<RouteProvider::TransitLeg> &legs)
 {
-    m_autoFollowTimer.stop();
+    m_navigationCamera->stopFollowingTimer();
     QList<QGeoCoordinate> coordinates;
     for (const auto &leg : legs) {
         for (const auto &stop : leg.stopLocations)

@@ -3,6 +3,7 @@
 #include "places/Favorites.h"
 #include "marine/AisReceiver.h"
 #include "MapLabelPreferences.h"
+#include "navigation/NavigationCamera.h"
 #include "appearance/MapAppearance.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
@@ -580,7 +581,6 @@ private:
     bool m_rulerRequested = false;
     uint m_rulerRevision = 0;
     QTimer m_rulerTimer;
-    QTimer m_autoFollowTimer;
     QTimer m_radiusFreshnessTimer;
     MapStyles m_styles;
     std::shared_ptr<const OsmAnd::IMapStyle> resolvedStyle() const;
@@ -665,8 +665,7 @@ private:
     float m_restoreZoom = 0;
     MapSearch m_search;
     RoutePlanner m_routePlanner;
-    NavigationZoom m_navigationZoom;
-    QElapsedTimer m_manualZoom;
+    std::unique_ptr<NavigationCamera> m_navigationCamera;
     quint64 m_routeRevision = 0;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;
     quint64 m_wikipediaRequest = 0;
