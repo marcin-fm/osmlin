@@ -9,6 +9,7 @@
 #include "options/ApplicationRoutingSelection.h"
 #include "announcements/VoicePreferences.h"
 #include "presentation/RouteDuration.h"
+#include "presentation/NavigationPresentation.h"
 
 #include "tracks/Tracks.h"
 
@@ -1557,102 +1558,16 @@ void RoutePlanner::setRouteEdge(qsizetype edge)
 
 void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
 {
-    QVariantMap navigation;
-    if (m_guiding) {
-        const bool linkedRoad = progress.offRoute || m_rerouting
-            || (m_track.document && m_track.document->creator != QStringLiteral("OsmAndRouterV2"));
-        navigation.insert(QStringLiteral("maximumSpeedUseLinkedRoad"), linkedRoad);
-        const double maximumSpeed = m_route.maximumSpeedAt(progress.matchedEdge);
-        if (!progress.arrived && std::isfinite(maximumSpeed) && maximumSpeed > 0)
-            navigation.insert(QStringLiteral("maximumSpeed"), maximumSpeed);
-    }
-    if (!progress.arrived && progress.spokenStep >= 0) {
-        const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
-        if (std::isfinite(speed) && speed >= 0)
-            navigation.insert(QStringLiteral("speed"), UnitFormatter::speed(speed, speedUnit(), fastProfile()));
-        if (progress.offRoute || m_rerouting) {
-            navigation.insert(QStringLiteral("turn"), QStringLiteral("OFFR"));
-        } else {
-            // Route spans correspond to edges of the matched native route.
-            // An unnamed current road falls back to the next named road.
-            for (const auto &road : m_route.roads) {
-                if (progress.matchedEdge >= 0 && road.last > progress.matchedEdge
-                    && !road.road.name.trimmed().isEmpty()) {
-                    navigation.insert(QStringLiteral("streetName"), road.road.name);
-                    break;
-                }
-            }
-            const auto maximumSpeed = m_route.maximumSpeedAt(progress.matchedEdge);
-            // Legacy parseSpeed() encodes maxspeed=none as 40 m/s.
-            if (maximumSpeed > 0 && maximumSpeed != 40) {
-                const bool exceeded = std::isfinite(speed) && speed > maximumSpeed + speedLimitTolerance() / 3.6;
-                if (exceeded || alwaysShowSpeedLimit()) {
-                    navigation.insert(QStringLiteral("speedLimit"),
-                                      UnitFormatter::speedLimit(maximumSpeed, speedUnit(), false));
-                    navigation.insert(QStringLiteral("speedLimitText"),
-                                      UnitFormatter::speedLimit(maximumSpeed, speedUnit(), true));
-                }
-                if (exceeded)
-                    navigation.insert(QStringLiteral("speedLimitAlert"), QStringLiteral("exceeded"));
-                else if (std::isfinite(speed) && speed > maximumSpeed)
-                    navigation.insert(QStringLiteral("speedLimitAlert"), QStringLiteral("warning"));
-            }
-            if (progress.immediateStep >= 0) {
-                const auto &step = m_route.steps.at(progress.immediateStep);
-                // Android AnnounceTimeDistances.tooFarToDisplayLanes().
-                const double limit = step.skipSpeech ? 800 : 1200;
-                if (!step.lanes.isEmpty() && progress.nextTurn <= limit) {
-                    QVariantList lanes;
-                    for (const auto &lane : step.lanes)
-                        lanes.append(QVariantMap{{QStringLiteral("turns"), lane.turns},
-                                                 {QStringLiteral("instructions"), RouteProvider::laneInstructions(lane)},
-                                                 {QStringLiteral("recommended"), lane.recommended}});
-                    navigation.insert(QStringLiteral("lanes"), lanes);
-                    navigation.insert(QStringLiteral("laneDistance"), formatDistance(progress.nextTurn));
-                }
-            }
-            const auto nextIndex = progress.spokenStep;
-            if (nextIndex < m_route.steps.size()) {
-                const auto &next = m_route.steps.at(nextIndex);
-                navigation.insert(QStringLiteral("turn"), next.turn);
-                navigation.insert(QStringLiteral("instruction"), next.instruction);
-                navigation.insert(QStringLiteral("turnDistance"), formatDistance(progress.spokenDistance));
-            }
-            if (progress.followingStep >= 0) {
-                const auto &after = m_route.steps.at(progress.followingStep);
-                navigation.insert(QStringLiteral("followingTurn"), after.turn);
-                navigation.insert(QStringLiteral("followingInstruction"), after.instruction);
-                navigation.insert(QStringLiteral("followingDistance"),
-                    progress.followingDistance < 0.5 ? tr("<%1").arg(formatDistance(1))
-                                                     : formatDistance(progress.followingDistance));
-            }
-            if (progress.remaining > 20)
-                navigation.insert(QStringLiteral("remaining"), formatDistance(progress.remaining));
-            if (progress.passedStops < m_route.stopIndices.size()) {
-                navigation.insert(QStringLiteral("intermediateDistance"), formatDistance(progress.remainingToStop));
-                const auto intermediateSeconds = qRound64(progress.secondsToStop);
-                if (intermediateSeconds > 0) {
-                    const QLocale locale;
-                    const auto eta = QDateTime::currentDateTime().addSecs(intermediateSeconds).time();
-                    navigation.insert(QStringLiteral("intermediateArrival"), locale.toString(eta, QLocale::ShortFormat));
-                    const int minutes = qMax(1, int(intermediateSeconds / 60));
-                    navigation.insert(QStringLiteral("intermediateTimeLeft"), minutes < 60
-                        ? tr("%n min", nullptr, minutes)
-                        : tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60)));
-                }
-            }
-            const auto seconds = qRound64(progress.remainingSeconds);
-            if (seconds > 0) {
-                const QLocale locale;
-                const auto eta = QDateTime::currentDateTime().addSecs(seconds).time();
-                navigation.insert(QStringLiteral("arrival"), locale.toString(eta, QLocale::ShortFormat));
-                const int minutes = qMax(1, int(seconds / 60));
-                const auto duration = minutes < 60 ? tr("%n min", nullptr, minutes)
-                    : tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60));
-                navigation.insert(QStringLiteral("timeLeft"), duration);
-            }
-        }
-    }
+    const NavigationPresentation::Preferences preferences{
+        [this] { return speedUnit(); },
+        [this] { return m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters; },
+        [this] { return speedLimitTolerance(); },
+        [this] { return alwaysShowSpeedLimit(); },
+        [this] { return fastProfile(); }
+    };
+    auto navigation = NavigationPresentation::build(
+        m_route, progress, fix, m_guiding, m_rerouting,
+        m_track.document && m_track.document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
     if (m_navigation != navigation) {
         m_navigation = std::move(navigation);
         emit navigationChanged();

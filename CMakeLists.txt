@@ -250,6 +250,8 @@ set(osmlin_shared_sources
     src/routing/announcements/VoicePreferences.h
     src/routing/presentation/RouteDuration.cpp
     src/routing/presentation/RouteDuration.h
+    src/routing/presentation/NavigationPresentation.cpp
+    src/routing/presentation/NavigationPresentation.h
     src/routing/transit/RoutePlannerTransitView.cpp
     src/routing/options/AvoidedRoads.cpp
     src/routing/options/OnlineRoutingSettings.cpp
