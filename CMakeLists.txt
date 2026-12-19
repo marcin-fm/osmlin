@@ -1090,6 +1090,11 @@ if(BUILD_TESTING)
         tests/mapview/routing/planning/LiveRouteTargetTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
         tests/mapview/search/SearchTests.cpp
+        tests/mapview/search/SearchLinkTests.cpp
+        tests/mapview/search/PoiQueryTests.cpp
+        tests/mapview/search/PoiCategoryTests.cpp
+        tests/mapview/search/SearchHistoryTests.cpp
+        tests/mapview/search/SearchHistoryTouchTests.cpp
         tests/mapview/search/PoiModalTouchTests.cpp
         tests/mapview/search/CoordinateSearchTests.cpp
         tests/mapview/search/SearchCollectionTests.cpp
