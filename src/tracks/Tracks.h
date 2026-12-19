@@ -234,6 +234,8 @@ private:
         bool canJoinSegments = false;
         bool joinSegments = false;
         bool shown = true;
+
+        void replaceContent(Track loaded);
     };
 
     static bool hasContent(const Track &track);
@@ -255,7 +257,7 @@ private:
     bool removeEmptyFolder(const QString &folder);
     void removeEntry(int row);
     bool editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement);
-    void reloadAfterEdit(int row, const QString &path, const QString &fileName);
+    void reloadAfterEdit(int row, const QString &path);
     bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);

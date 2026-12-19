@@ -829,16 +829,22 @@ QVariantList Tracks::waypointGroups(int row) const
     return result;
 }
 
-void Tracks::reloadAfterEdit(int row, const QString &path, const QString &fileName)
+void Tracks::Track::replaceContent(Track loaded)
 {
-    const auto &track = m_tracks.at(row);
-    auto updated = GpxTrackLoader::load(path, nullptr, nullptr, nullptr, track.joinSegments);
-    updated.file = fileName;
-    updated.shown = track.shown;
-    updated.appearance = track.appearance;
-    updated.splitOverride = track.splitOverride;
-    updated.gpsFilter = track.gpsFilter;
-    m_tracks[row] = std::move(updated);
+    // The loader knows the basename and imported metadata, not library identity
+    // or user overrides. Its analysis already reflects the requested join mode.
+    loaded.file = file;
+    loaded.shown = shown;
+    loaded.appearance = appearance;
+    loaded.splitOverride = splitOverride;
+    loaded.gpsFilter = gpsFilter;
+    *this = std::move(loaded);
+}
+
+void Tracks::reloadAfterEdit(int row, const QString &path)
+{
+    auto &track = m_tracks[row];
+    track.replaceContent(GpxTrackLoader::load(path, nullptr, nullptr, nullptr, track.joinSegments));
     setError({});
     emit dataChanged(index(row), index(row));
 }
@@ -858,7 +864,7 @@ bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &gro
         setError(tr("Could not save the GPX track."));
         return false;
     }
-    reloadAfterEdit(row, path, fileName);
+    reloadAfterEdit(row, path);
     emit waypointsChanged();
     emit visibilityChanged();
     return true;
@@ -913,7 +919,7 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
                                                             : tr("Could not save the GPX track."));
         return false;
     }
-    reloadAfterEdit(row, path, fileName);
+    reloadAfterEdit(row, path);
     emit waypointsChanged();
     emit visibilityChanged();
     return true;
@@ -967,7 +973,7 @@ bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
         setError(tr("Could not save the GPX track."));
         return false;
     }
-    reloadAfterEdit(row, path, fileName);
+    reloadAfterEdit(row, path);
     emit visibilityChanged();
     emit waypointsChanged();
     return true;
@@ -1019,7 +1025,7 @@ bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, 
         return false;
     }
 
-    reloadAfterEdit(row, path, fileName);
+    reloadAfterEdit(row, path);
     emit waypointsChanged();
     return true;
 }
@@ -1195,12 +1201,7 @@ bool Tracks::setJoinSegments(int row, bool joined)
         track.joinSegments = !joined;
         return false;
     }
-    updated.shown = track.shown;
-    updated.file = track.file;
-    updated.appearance = track.appearance;
-    updated.splitOverride = track.splitOverride;
-    updated.gpsFilter = track.gpsFilter;
-    track = std::move(updated);
+    track.replaceContent(std::move(updated));
     emit dataChanged(index(row), index(row));
     if (track.shown)
         emit visibilityChanged();
@@ -1248,11 +1249,7 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
         return;
     track.file = name;
     if (row >= 0) {
-        track.shown = m_tracks.at(row).shown;
-        track.appearance = m_tracks.at(row).appearance;
-        track.splitOverride = m_tracks.at(row).splitOverride;
-        track.gpsFilter = m_tracks.at(row).gpsFilter;
-        m_tracks[row] = std::move(track);
+        m_tracks[row].replaceContent(std::move(track));
         emit dataChanged(index(row), index(row));
         emit visibilityChanged();
         emit waypointsChanged();
@@ -1579,11 +1576,7 @@ bool Tracks::saveRecording(const OsmAnd::GpxDocument &document, const QString &f
     // A restart after publishing the GPX can leave the SQLite draft pending.
     if (existing >= 0) {
         const int row = existing;
-        track.shown = m_tracks.at(row).shown;
-        track.appearance = m_tracks.at(row).appearance;
-        track.splitOverride = m_tracks.at(row).splitOverride;
-        track.gpsFilter = m_tracks.at(row).gpsFilter;
-        m_tracks[row] = std::move(track);
+        m_tracks[row].replaceContent(std::move(track));
         emit dataChanged(index(row), index(row));
         emit visibilityChanged();
         emit waypointsChanged();
