@@ -40,29 +40,19 @@ Kirigami.ScrollablePage {
     property var historySelectedCategories: []
     property int historySourceFilter: 0
     property int historySortMode: 0
-    onHistorySortModeChanged: {
+    function cancelHistorySelection() {
         selectingHistory = false
         selectedHistoryRows = []
     }
-    onHistorySourceFilterChanged: {
-        selectingHistory = false
-        selectedHistoryRows = []
-    }
-    onHistoryFilterChanged: {
-        selectingHistory = false
-        selectedHistoryRows = []
-    }
-    onHistorySelectedCategoriesChanged: {
-        selectingHistory = false
-        selectedHistoryRows = []
-    }
+    onHistorySortModeChanged: cancelHistorySelection()
+    onHistorySourceFilterChanged: cancelHistorySelection()
+    onHistoryFilterChanged: cancelHistorySelection()
+    onHistorySelectedCategoriesChanged: cancelHistorySelection()
     property bool selectingHistory: false
     property var selectedHistoryRows: []
     onShowingHistoryChanged: {
-        if (!showingHistory) {
-            selectingHistory = false
-            selectedHistoryRows = []
-        }
+        if (!showingHistory)
+            cancelHistorySelection()
     }
     readonly property var matchingHistory: {
         const revision = historyRevision
@@ -121,10 +111,8 @@ Kirigami.ScrollablePage {
         ? categoryHistory.filter(row => historySelectedCategories.includes(historyCategoryName(row))) : categoryHistory
     onCombinedHistoryChanged: {
         refreshCombinedHistory()
-        if (selectingHistory) {
-            selectingHistory = false
-            selectedHistoryRows = []
-        }
+        if (selectingHistory)
+            cancelHistorySelection()
     }
     readonly property bool anyHistoryEnabled: (history?.enabled ?? false) || (navigationHistory?.enabled ?? false)
 
@@ -198,35 +186,24 @@ Kirigami.ScrollablePage {
         }
     }
 
-    Connections {
-        target: page.history
-        function onModelReset() {
-            page.historyRevision++
-            page.selectingHistory = false
-            page.selectedHistoryRows = []
-        }
-        function onEnabledChanged() {
-            page.historyRevision++
-            page.updateHistorySourceFromSettings()
-            page.selectingHistory = false
-            page.selectedHistoryRows = []
-        }
+    function historySourceChanged(enabledChanged: bool) {
+        historyRevision++
+        if (enabledChanged)
+            updateHistorySourceFromSettings()
+        cancelHistorySelection()
     }
 
-Connections {
-target: page.navigationHistory
-        function onModelReset() {
-            page.historyRevision++
-            page.selectingHistory = false
-            page.selectedHistoryRows = []
-        }
-        function onEnabledChanged() {
-            page.historyRevision++
-            page.updateHistorySourceFromSettings()
-            page.selectingHistory = false
-            page.selectedHistoryRows = []
-        }
-}
+    Connections {
+        target: page.history
+        function onModelReset() { page.historySourceChanged(false) }
+        function onEnabledChanged() { page.historySourceChanged(true) }
+    }
+
+    Connections {
+        target: page.navigationHistory
+        function onModelReset() { page.historySourceChanged(false) }
+        function onEnabledChanged() { page.historySourceChanged(true) }
+    }
 
     Connections {
         target: page.tracks
