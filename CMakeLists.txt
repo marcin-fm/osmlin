@@ -387,6 +387,7 @@ set(osmlin_qml_files
     qml/offline-maps/MapDownloadConsentDialogs.qml
     qml/imagery/MapillarySettingsDialog.qml
     qml/imagery/PanoramaxPictureDialog.qml
+    qml/imagery/StreetImageryProvider.qml
     qml/map/CompactMapActions.qml
     qml/map/CompactMapTopActions.qml
     qml/map/ConfigureMapPage.qml

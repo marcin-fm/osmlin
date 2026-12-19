@@ -95,8 +95,22 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
         window->update();
         QTRY_VERIFY(!frame.isEmpty());
 
-        const QSignalSpy selectedPanoramax(map, &MapView::panoramaxPictureSelected);
+        QSignalSpy selectedPanoramax(map, &MapView::panoramaxPictureSelected);
         const QSignalSpy selectedMapillary(map, &MapView::mapillaryPictureSelected);
+        auto *placePanel = window->findChild<QObject *>(QStringLiteral("placePanel"));
+        QVERIFY(placePanel);
+        map->mapPointSelected(QPointF(2, 48));
+        QTRY_VERIFY(placePanel->property("visible").toBool());
+        map->panoramaxPictureSelected(QStringLiteral("missing"));
+        QVERIFY(placePanel->property("visible").toBool());
+        map->panoramaxPictureSelected(QStringLiteral("sample-image"));
+        QTRY_VERIFY(!placePanel->property("visible").toBool());
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("panoramaxPictureDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        selectedPanoramax.clear();
         auto *touch = QTest::createTouchDevice();
         const QPoint pin = sceneCenter(map);
         QVERIFY(QRect(QPoint(), window->size()).contains(pin));
@@ -105,8 +119,7 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
         QTRY_COMPARE(selectedPanoramax.size(), 1);
         QCOMPARE(selectedPanoramax.first().first().toString(), QStringLiteral("sample-image"));
         QCOMPARE(selectedMapillary.size(), 0);
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("panoramaxPictureDialog"));
-        QVERIFY(dialog);
+        QTRY_VERIFY(!placePanel->property("visible").toBool());
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         QTRY_VERIFY(!dialog->property("visible").toBool());

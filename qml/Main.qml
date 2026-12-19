@@ -1849,35 +1849,21 @@ Kirigami.ApplicationWindow {
             onSearchRequested: searchAction.trigger()
         }
 
-        PanoramaxPictureDialog {
-            id: panoramaxPicture
-            layer: root.panoramax
+        StreetImageryProvider {
+            imageryLayer: root.panoramax
             mapView: map
+            active: root.panoramaxActive
+            provider: "Panoramax"
+            dialogObjectName: "panoramaxPictureDialog"
             onPictureAboutToOpen: placePanel.dismiss()
         }
-        PanoramaxPictureDialog {
-            id: mapillaryPicture
-            layer: root.mapillary
+        StreetImageryProvider {
+            imageryLayer: root.mapillary
             mapView: map
+            active: root.mapillaryActive
             provider: "Mapillary"
-            objectName: "mapillaryPictureDialog"
+            dialogObjectName: "mapillaryPictureDialog"
             onPictureAboutToOpen: placePanel.dismiss()
-        }
-
-        Binding {
-            target: root.panoramax
-            property: "enabled"
-            value: root.panoramaxActive
-            when: root.panoramax !== null
-            restoreMode: Binding.RestoreNone
-        }
-
-        Binding {
-            target: root.mapillary
-            property: "enabled"
-            value: root.mapillaryActive
-            when: root.mapillary !== null
-            restoreMode: Binding.RestoreNone
         }
 
         MapView {
@@ -2010,8 +1996,6 @@ Kirigami.ApplicationWindow {
                 placePanel.waypointFile = fileName
                 placePanel.trackWaypoint = waypoint
             }
-            onPanoramaxPictureSelected: id => panoramaxPicture.openPicture(id)
-            onMapillaryPictureSelected: id => mapillaryPicture.openPicture(id)
             onMediaNoteSelected: id => {
                 if (!root.mediaNotesActive || root.mediaNotes.details(id).id === undefined)
                     return
