@@ -248,22 +248,15 @@ Kirigami.ApplicationWindow {
             return map.routePlanner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
         if (id === "location.simulation")
             return map.gpxSimulationActive ? qsTr("Stop location simulation") : qsTr("Simulate location by GPX")
-        if (id === "nav.autozoom")
-            return map.routePlanner.autoZoomScale === RoutePlanner.ZoomOff ? qsTr("Turn on auto zoom") : qsTr("Turn off auto zoom")
         const action = canonicalQuickActionId(id)
-        if (action === "nav.resumepause")
-            return map.routePlanner.guiding ? qsTr("Pause navigation") : qsTr("Resume navigation")
-        if (action === "nav.startstop")
-            return map.routePlanner.guiding || map.routePlanner.guidancePaused ? qsTr("Stop navigation") : qsTr("Start navigation")
+        const routeName = routeQuickActions.runName(action)
+        if (routeName !== undefined)
+            return routeName
         return root.quickActionName(id)
     }
 
     function quickActionEnabled(id) {
-        if (canonicalQuickActionId(id) === "nav.resumepause")
-            return map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport
-        if (id === "nav.destination.remove")
-            return map.routePlanner.state === RoutePlanner.Ready
-        return true
+        return routeQuickActions.actionEnabled(canonicalQuickActionId(id))
     }
 
     function cycleQuickActionProfile(delta) {
@@ -333,6 +326,8 @@ Kirigami.ApplicationWindow {
             if (error !== null) root.showPassiveNotification(error)
             return
         }
+        if (routeQuickActions.run(action, confirmStop))
+            return
         switch (action) {
         case "daynight.switch": map.toggleDayNight(); break
         case "map.scroll.up":
@@ -396,11 +391,6 @@ Kirigami.ApplicationWindow {
             }
             break
         }
-        case "nav.autozoom": map.routePlanner.toggleQuickActionAutoZoom(); break
-        case "nav.destination.remove":
-            if (!map.routePlanner.quickActionRemoveNext())
-                root.showPassiveNotification(qsTr("This route cannot be changed right now."))
-            break
         case "change.profile.next": root.cycleQuickActionProfile(1); break
         case "change.profile.previous": root.cycleQuickActionProfile(-1); break
         case "add.favorite":
@@ -416,25 +406,6 @@ Kirigami.ApplicationWindow {
         case "nav.destination.add":
         case "nav.intermediate.add":
             pointPicker.begin(id, manualLocation)
-            break
-        case "nav.startstop":
-            if (map.routePlanner.guiding || map.routePlanner.guidancePaused) {
-                if (confirmStop === true || (confirmStop === undefined && root.profiles
-                                             && root.profiles.navigationQuickActionConfirmStop()))
-                    stopNavigationQuickAction.open()
-                else
-                    map.routePlanner.clear()
-            } else if (map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport) {
-                map.routePlanner.startGuidance()
-            } else if (map.routePlanner.state === RoutePlanner.Idle) {
-                routeAction.trigger()
-            }
-            break
-        case "nav.resumepause":
-            if (map.routePlanner.guiding)
-                map.routePlanner.pauseGuidance()
-            else if (map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport)
-                map.routePlanner.startGuidance()
             break
         }
     }
@@ -506,15 +477,12 @@ Kirigami.ApplicationWindow {
             root.showPassiveNotification(qsTr("This route cannot be changed right now."))
     }
 
-    QQC.Dialog {
-        id: stopNavigationQuickAction
-        objectName: "stopNavigationQuickAction"
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        title: qsTr("Stop navigation?")
-        standardButtons: QQC.Dialog.Yes | QQC.Dialog.No
-        onAccepted: map.routePlanner.clear()
+    RouteQuickActions {
+        id: routeQuickActions
+        planner: map.routePlanner
+        profiles: root.profiles
+        onRoutePlannerRequested: routeAction.trigger()
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     function openMyPlaces(tab) {
