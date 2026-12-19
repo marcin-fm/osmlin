@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapView.h"
+#include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
 #include "poi/PoiOverlayFilter.h"
 #include "downloaded-regions/DownloadedRegionRenderer.h"
@@ -987,27 +988,23 @@ private:
                 m_anchor = location;
                 m_gestureZoom = m_renderer->getZoom();
                 m_gestureAzimuth = m_renderer->getAzimuth();
-                m_pinchZooming = false;
-                m_pinchRotating = false;
+                m_pinchActivation.reset();
             }
             break;
         }
         case MapView::Input::Move:
             if (m_anchor) {
-                const double zoom = std::abs(input.zoomDelta);
-                m_pinchZooming = m_pinchZooming || zoom > 0.15;
-                const double threshold = !m_pinchZooming ? 5 : zoom >= 1.5 ? 40 : zoom >= 0.6 ? 20 : 15;
-                if (m_orientation != MapView::NorthUp)
-                    m_pinchRotating = m_pinchRotating || std::abs(input.rotation) >= threshold;
+                m_pinchActivation.update(input.zoomDelta, input.rotation,
+                                         m_orientation == MapView::NorthUp);
                 m_renderer->setMapTarget(point, *m_anchor);
-                if (m_pinchZooming)
+                if (m_pinchActivation.zooming)
                     m_renderer->setZoom(m_gestureZoom + input.zoomDelta);
-                if (m_pinchRotating)
+                if (m_pinchActivation.rotating)
                     m_renderer->setAzimuth(m_gestureAzimuth - input.rotation);
             }
             break;
         case MapView::Input::End: {
-            if (m_anchor && m_pinchRotating) {
+            if (m_anchor && m_pinchActivation.rotating) {
                 const auto request = m_request;
                 const auto azimuth = m_renderer->getAzimuth();
                 QMetaObject::invokeMethod(qApp, [request, azimuth, generation = m_generation,
@@ -1218,8 +1215,7 @@ private:
     float m_initialElevation = 90;
     MapView::Orientation m_orientation = MapView::ManualRotation;
     quint64 m_orientationRevision = 0;
-    bool m_pinchZooming = false;
-    bool m_pinchRotating = false;
+    PinchActivationPolicy::State m_pinchActivation;
     std::optional<OsmAnd::PointI> m_anchor;
     std::optional<float> m_autoZoomTarget;
     QElapsedTimer m_autoZoomFrame;
