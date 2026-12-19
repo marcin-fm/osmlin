@@ -255,10 +255,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
                     emit guidanceChanged();
                 }
                 if (m_settings && m_settings->contains(QStringLiteral("navigation/activeRoute"))) {
-                    m_resumePending = true;
-                    m_resumeRequested = false;
-                    m_resumeBlocked = true;
-                    m_resumeProblem = m_route.error;
+                    m_recovery.calculationFailed(m_route.error);
                     emit resumePendingChanged();
                 }
             }
@@ -864,9 +861,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     m_settings = &settings;
     if (m_applicationProfiles)
         reconcileApplicationRoutingProfile(settings.value(QStringLiteral("routing/selectedApplicationProfile")).toString());
-    m_resumePending = settings.contains(QStringLiteral("navigation/activeRoute"));
-    m_resumeBlocked = false;
-    m_resumeRequested = false;
+    m_recovery.load(settings.contains(QStringLiteral("navigation/activeRoute")));
     emit resumePendingChanged();
     m_trackFromBeginning = settings.value(QStringLiteral("routing/gpxPassWholeRoute"), false).toBool();
     m_trackRouteConnections = settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
@@ -1088,10 +1083,9 @@ void RoutePlanner::saveNavigation()
 
 void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix)
 {
-    if (!m_resumePending || !m_settings)
+    if (!m_recovery.pending() || !m_settings)
         return;
-    m_resumeTracks = tracks;
-    m_resumeFix = fix;
+    m_recovery.remember(tracks, fix);
     const auto saved = m_settings->value(QStringLiteral("navigation/activeRoute")).toMap();
     auto assessment = NavigationRecovery::assess(saved, tracks, fix, !m_maps.isEmpty());
     const auto profile = saved.value(QStringLiteral("profile")).toString();
@@ -1107,23 +1101,8 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     case NavigationRecovery::Problem::TrackCannotOpen: problem = tr("The saved track could not be opened."); break;
     case NavigationRecovery::Problem::OfflineMapsUnavailable: problem = tr("Offline maps are unavailable."); break;
     }
-    const bool blocked = assessment.blocked;
-    if (m_resumeProblem != problem) {
-        m_resumeProblem = problem;
-        emit resumePendingChanged();
-    }
-    if (!problem.isEmpty()) {
-        m_resumeBlocked |= blocked;
-        m_resumeRequested = false;
+    if (!m_recovery.acceptAssessment(problem, assessment.blocked, [this] { emit resumePendingChanged(); }))
         return;
-    }
-    if (m_resumeBlocked && !m_resumeRequested)
-        return;
-
-    m_resumePending = false;
-    m_resumeRequested = false;
-    m_resumeBlocked = false;
-    emit resumePendingChanged();
     clear();
     setProfile(profile);
     m_settings->setValue(QStringLiteral("navigation/activeRoute"), saved);
@@ -1170,15 +1149,14 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
 
 void RoutePlanner::resumeSavedNavigation()
 {
-    if (!m_resumePending)
+    if (!m_recovery.requestResume())
         return;
-    m_resumeRequested = true;
-    restoreNavigation(m_resumeTracks, m_resumeFix);
+    restoreNavigation(m_recovery.tracks(), m_recovery.fix());
 }
 
 void RoutePlanner::discardSavedNavigation()
 {
-    if (m_resumePending)
+    if (m_recovery.pending())
         clear();
 }
 
@@ -1269,10 +1247,7 @@ void RoutePlanner::stopGuidance()
     m_arrivalBeforeRecalculation.reset();
     m_arrivalError.clear();
     setArrivalPending(false);
-    m_resumePending = false;
-    m_resumeRequested = false;
-    m_resumeBlocked = false;
-    m_resumeProblem.clear();
+    m_recovery.cancel();
     emit resumePendingChanged();
     if (m_resuming) {
         m_resuming = false;
@@ -1799,7 +1774,7 @@ void RoutePlanner::setMaps(const QList<QUrl> &maps)
     });
     m_maps = maps;
     emit canAvoidRoadChanged();
-    if (coverageRemoved && !m_resumePending && m_profile != RouteProvider::aircraftProfile)
+    if (coverageRemoved && !m_recovery.pending() && m_profile != RouteProvider::aircraftProfile)
         clear();
 }
 

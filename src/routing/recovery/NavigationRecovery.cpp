@@ -8,6 +8,63 @@
 
 namespace NavigationRecovery {
 
+void Session::load(bool pending)
+{
+    m_pending = pending;
+    m_blocked = false;
+    m_requested = false;
+}
+
+void Session::remember(Tracks *tracks, const QGeoPositionInfo &fix)
+{
+    m_tracks = tracks;
+    m_fix = fix;
+}
+
+bool Session::acceptAssessment(const QString &problem, bool blocked, const std::function<void()> &notify)
+{
+    if (m_problem != problem) {
+        m_problem = problem;
+        notify();
+    }
+    if (!problem.isEmpty()) {
+        m_blocked |= blocked;
+        m_requested = false;
+        return false;
+    }
+    if (m_blocked && !m_requested)
+        return false;
+    m_pending = false;
+    m_requested = false;
+    m_blocked = false;
+    notify();
+    return true;
+}
+
+bool Session::requestResume()
+{
+    if (!m_pending)
+        return false;
+    m_requested = true;
+    return true;
+}
+
+void Session::calculationFailed(const QString &problem)
+{
+    m_pending = true;
+    m_requested = false;
+    m_blocked = true;
+    m_problem = problem;
+}
+
+void Session::cancel()
+{
+    m_pending = false;
+    m_requested = false;
+    m_blocked = false;
+    m_problem.clear();
+}
+
 Assessment assess(const QVariantMap &saved, Tracks *tracks, const QGeoPositionInfo &fix, bool hasMaps)
 {
     const auto profile = saved.value(QStringLiteral("profile")).toString();

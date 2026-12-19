@@ -5,6 +5,7 @@
 #include "RouteAnnouncements.h"
 #include "RouteProgress.h"
 #include "stop-edit/StopEditTransaction.h"
+#include "recovery/NavigationRecovery.h"
 #include "RouteProximity.h"
 
 #include <QElapsedTimer>
@@ -222,8 +223,8 @@ public:
     bool guidancePaused() const { return m_guidancePaused; }
     bool arrivalPending() const { return m_arrivalPending; }
     QString arrivalError() const { return m_arrivalError; }
-    bool resumePending() const { return m_resumePending; }
-    QString resumeProblem() const { return m_resumeProblem; }
+    bool resumePending() const { return m_recovery.pending(); }
+    QString resumeProblem() const { return m_recovery.problem(); }
     QString guidance() const;
     QVariantMap navigation() const;
     bool showArrivalTime() const;
@@ -483,12 +484,7 @@ private:
     int m_transitIndex = 0;
     RouteProvider::TrackSelection m_track;
     QString m_trackFile;
-    bool m_resumePending = false;
-    bool m_resumeRequested = false;
-    bool m_resumeBlocked = false;
-    QString m_resumeProblem;
-    Tracks *m_resumeTracks = nullptr;
-    QGeoPositionInfo m_resumeFix;
+    NavigationRecovery::Session m_recovery;
     bool m_resuming = false;
     bool m_restorePaused = false;
     QGeoPositionInfo m_trackStart;
