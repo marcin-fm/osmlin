@@ -443,8 +443,8 @@ Kirigami.ApplicationWindow {
         onProfilesRequested: root.pageStack.layers.push(profilesPage)
         onDisplayLanguageRequested: languageDialog.open()
         readonly property var sharedActions: [astronomyAction, mediaNotesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
-                  placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, heartRateSensorAction,
-                  obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
+                  placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
+                  deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction, settingsAction, profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
@@ -535,88 +535,21 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Kirigami.Action {
-        id: aisReceiverAction
-        objectName: "aisReceiverAction"
-        text: qsTr("AIS receiver")
-        icon.name: "network-connect"
-        visible: root.aisActive
-        onTriggered: root.pageStack.layers.push(aisReceiverPage)
-    }
-    Component {
-        id: aisReceiverPage
-        AisReceiverPage {
-            receiver: root.aisReceiver
-            receiverAvailable: root.aisActive
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    onAisActiveChanged: {
-        if (!aisActive && aisReceiver)
-            aisReceiver.enabled = false
-    }
-
-    Binding {
-        target: root.obd2Adapter
-        property: "enabled"
-        value: root.vehicleMetricsActive
-        when: root.obd2Adapter !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    Kirigami.Action {
-        id: obd2AdapterAction
-        objectName: "obd2AdapterAction"
-        text: qsTr("Vehicle metrics")
-        icon.name: "car"
-        visible: root.vehicleMetricsActive
-        onTriggered: root.pageStack.layers.push(obd2AdapterPage)
-    }
-
-    Component {
-        id: obd2AdapterPage
-        Obd2AdapterPage {
-            adapter: root.obd2Adapter
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    component SensorEnabledBinding: Binding {
-        required property var owner
-        property: "enabled"
-        value: owner.heartRateActive
-        when: target !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    SensorEnabledBinding { owner: root; target: root.heartRateSensor }
-    SensorEnabledBinding { owner: root; target: root.antHeartRateSensor }
-    SensorEnabledBinding { owner: root; target: root.cyclingSensor }
-    SensorEnabledBinding { owner: root; target: root.runningSensor }
-    SensorEnabledBinding { owner: root; target: root.powerSensor }
-    SensorEnabledBinding { owner: root; target: root.temperatureSensor }
-
-    Kirigami.Action {
-        id: heartRateSensorAction
-        objectName: "heartRateSensorAction"
-        text: qsTr("External sensors")
-        icon.name: "preferences-system-bluetooth"
-        visible: root.heartRateActive
-        onTriggered: root.pageStack.layers.push(heartRateSensorPage)
-    }
-
-    Component {
-        id: heartRateSensorPage
-        HeartRateSensorPage {
-            sensor: root.heartRateSensor
-            antSensor: root.antHeartRateSensor
-            cyclingSensor: root.cyclingSensor
-            runningSensor: root.runningSensor
-            powerSensor: root.powerSensor
-            temperatureSensor: root.temperatureSensor
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    DeviceIntegrations {
+        id: deviceIntegrations
+        aisReceiver: root.aisReceiver
+        aisActive: root.aisActive
+        obd2Adapter: root.obd2Adapter
+        vehicleMetricsActive: root.vehicleMetricsActive
+        heartRateActive: root.heartRateActive
+        heartRateSensor: root.heartRateSensor
+        antHeartRateSensor: root.antHeartRateSensor
+        cyclingSensor: root.cyclingSensor
+        runningSensor: root.runningSensor
+        powerSensor: root.powerSensor
+        temperatureSensor: root.temperatureSensor
+        onPageRequested: page => root.pageStack.layers.push(page)
+        onCloseRequested: root.pageStack.layers.pop()
     }
 
     NavigationAccessibility {

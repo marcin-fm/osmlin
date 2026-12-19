@@ -1,5 +1,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/DrawerSwipe.h"
+#include "mapview/CheckedTouch.h"
 #include "plugins/BundledPlugins.h"
 #include "places/MapMarkers.h"
 #include "location/MapLocation.h"
@@ -57,8 +59,28 @@ void MapViewTest::selectsAisTargetWithTouch()
     const auto pluginId = QStringLiteral("osmand.aistracker");
     QVERIFY(plugins.setEnabled(pluginId, true));
     QTRY_VERIFY(action->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
+    QTRY_VERIFY(menu && menu->isVisible() && menu->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, menu));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *row = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-aisReceiverAction"));
+    QVERIFY(row);
+    auto *scroll = row->parentItem();
+    while (scroll && !scroll->property("contentY").isValid())
+        scroll = scroll->parentItem();
+    QVERIFY(scroll);
+    QString swipeFailure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, row, &swipeFailure),
+             qPrintable(swipeFailure));
+    QVERIFY(row->isVisible() && row->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QVERIFY(layersReady(window));
     const auto control = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("aisConnection"));
     };
@@ -85,7 +107,6 @@ void MapViewTest::selectsAisTargetWithTouch()
     QTRY_COMPARE(accessibleName("aisHost"), QStringLiteral("Local bind address"));
     saveScreenshot(window, QStringLiteral("phone-ais-receiver-settings.png"));
     window->grabWindow();
-    auto *touch = QTest::createTouchDevice();
     const auto switchCenter = sceneCenter(control());
     QPointer<QQuickItem> connection = control();
     auto *accessibleConnection = QAccessible::queryAccessibleInterface(connection.data());
@@ -106,6 +127,13 @@ void MapViewTest::selectsAisTargetWithTouch()
     }
     QTest::touchEvent(window, touch).press(0, switchCenter, window);
     QTest::touchEvent(window, touch).release(0, switchCenter, window);
+    QTRY_VERIFY(receiver.enabled());
+    QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!receiver.enabled() && !action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(action->property("visible").toBool());
+    QVERIFY(!receiver.enabled());
+    receiver.setEnabled(true);
     QTRY_VERIFY(receiver.enabled());
     QVERIFY(connection);
     QCOMPARE(control(), connection.data());

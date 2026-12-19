@@ -571,6 +571,10 @@ void MapViewTest::configuresObd2WithTouch()
     QVERIFY(action && !action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(pluginId, true));
     QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!adapter.enabled() && !action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());

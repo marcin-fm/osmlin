@@ -459,6 +459,7 @@ set(osmlin_qml_files
     qml/search/QuickAddressDialog.qml
     qml/search/QuickPlaceActions.qml
     qml/search/SearchPage.qml
+    qml/sensors/DeviceIntegrations.qml
     qml/sensors/HeartRateSensorPage.qml
     qml/sensors/Obd2AdapterPage.qml
     qml/settings/DisplayLanguageDialog.qml

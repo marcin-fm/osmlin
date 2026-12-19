@@ -634,6 +634,14 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(powerSensor.enabled());
     QTRY_VERIFY(temperatureSensor.enabled());
     QVERIFY(action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!sensor.enabled() && !antSensor.enabled() && !cyclingSensor.enabled()
+                && !runningSensor.enabled() && !powerSensor.enabled() && !temperatureSensor.enabled());
+    QVERIFY(!action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(sensor.enabled() && antSensor.enabled() && cyclingSensor.enabled()
+                && runningSensor.enabled() && powerSensor.enabled() && temperatureSensor.enabled());
+    QTRY_VERIFY(action->property("visible").toBool());
     auto *touch = QTest::createTouchDevice();
     auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
     QTRY_VERIFY(menu && menu->isVisible() && menu->isEnabled());
