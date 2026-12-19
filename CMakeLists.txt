@@ -367,6 +367,7 @@ set(osmlin_qml_files
     qml/articles/ArticleOutline.qml
     qml/articles/TravelArticlePage.qml
     qml/articles/ArticleReturnWorkflow.qml
+    qml/desktop/ExternalEntryWorkflow.qml
     qml/articles/TravelGuidePage.qml
     qml/articles/WikiArticlePage.qml
     qml/astronomy/AstronomyPage.qml

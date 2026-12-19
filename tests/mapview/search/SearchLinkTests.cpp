@@ -10,6 +10,8 @@
 #include <QDateTime>
 #include <QGeoPositionInfo>
 #include <QLineF>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -18,8 +20,75 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
+static void checkExternalEntriesDrainInOrder()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        QtObject {
+            id: harness
+            property string events: ""
+            property bool restartLoading: false
+            property var map: QtObject {
+                property bool mapsLoading: true
+                property string mapName: "map"
+                function showLinkedPlace(location, zoom) { harness.events += "map:" + zoom + ";" }
+            }
+            property var layers: QtObject {
+                function clear() { harness.events += "clear;" }
+            }
+            property var panel: QtObject {
+                function dismiss() { harness.events += "dismiss;" }
+                function show(location, title, detail, favorite) { harness.events += "place:" + title + ";" }
+            }
+            property var workflow: ExternalEntryWorkflow {
+                mapView: harness.map
+                layers: harness.layers
+                placePanel: harness.panel
+                favorites: null
+                location: null
+                measuring: false
+                recordingAvailable: false
+                onSearchRequested: {
+                    harness.events += "shortcut;"
+                    pendingGeoLink = {query: "", location: Qt.point(2, 3), zoom: 8, label: "replacement"}
+                    if (harness.restartLoading)
+                        harness.map.mapsLoading = true
+                }
+            }
+            function queue() {
+                workflow.launchShortcut("search")
+                workflow.openGeoLink({query: "", location: Qt.point(1, 2), zoom: 7, label: "original"})
+            }
+            function drain() { map.mapsLoading = false; workflow.mapsLoadingChanged() }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/ExternalEntryWorkflowTest.qml")));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "queue"));
+    QCOMPARE(object->property("events").toString(), QString());
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "drain"));
+    QCOMPARE(object->property("events").toString(),
+             QStringLiteral("shortcut;clear;dismiss;map:8;place:replacement;"));
+
+    QVERIFY(object->setProperty("events", QString()));
+    QVERIFY(object->setProperty("restartLoading", true));
+    auto *map = object->property("map").value<QObject *>();
+    QVERIFY(map);
+    QVERIFY(map->setProperty("mapsLoading", true));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "queue"));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "drain"));
+    QCOMPARE(object->property("events").toString(), QStringLiteral("shortcut;"));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "drain"));
+    QCOMPARE(object->property("events").toString(),
+             QStringLiteral("shortcut;clear;dismiss;map:8;place:replacement;"));
+}
+
 void MapViewTest::opensGeoLinksOnPhone()
 {
+    checkExternalEntriesDrainInOrder();
+    if (QTest::currentTestFailed()) return;
     SearchMapWindow phone;
     phone.initialize({});
     if (QTest::currentTestFailed()) return;

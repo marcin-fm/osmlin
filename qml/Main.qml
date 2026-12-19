@@ -152,8 +152,24 @@ Kirigami.ApplicationWindow {
         && (!plugins || plugins.activeIds.includes("osmand.weather"))
     readonly property bool editingActive: !plugins || plugins.activeIds.includes("osm.editing")
     readonly property bool measuring: measurementPanel.active
-    property string pendingShortcut: ""
-    property var pendingGeoLink: null
+    property alias pendingShortcut: externalEntry.pendingShortcut
+    property alias pendingGeoLink: externalEntry.pendingGeoLink
+    ExternalEntryWorkflow {
+        id: externalEntry
+        mapView: map
+        layers: root.pageStack.layers
+        placePanel: placePanel
+        favorites: root.favorites
+        location: root.location
+        measuring: root.measuring
+        recordingAvailable: root.recordingAvailable
+        onStopMeasurementRequested: root.stopMeasurement()
+        onRecordingRequested: recordingDialog.open()
+        onMyPlacesRequested: root.openMyPlaces(root.myPlacesTab)
+        onSearchRequested: root.pageStack.layers.push(searchPage)
+        onRouteRequested: routeAction.trigger()
+        onNotificationRequested: message => root.showPassiveNotification(message)
+    }
     ArticleReturnWorkflow {
         id: articleReturn
         layers: root.pageStack.layers
@@ -399,25 +415,7 @@ Kirigami.ApplicationWindow {
     }
 
     function openGeoLink(target) {
-        if (map.mapsLoading) {
-            root.pendingGeoLink = target
-            return
-        }
-        if (root.measuring)
-            root.stopMeasurement()
-        root.pageStack.layers.clear()
-        placePanel.dismiss()
-        if (target.navigationUrl !== undefined) {
-            if (!map.openNavigationLink(target.navigationUrl))
-                root.showPassiveNotification(qsTr("The navigation link has no valid destination."))
-        } else if (target.query.length) {
-            map.search.browseAddresses(MapSearch.Everywhere)
-            map.search.query = target.query
-            root.pageStack.layers.push(searchPage)
-        } else {
-            map.showLinkedPlace(target.location, target.zoom)
-            placePanel.show(target.location, target.label, "", false)
-        }
+        externalEntry.openGeoLink(target)
     }
 
     function openWikipedia(location, title, reference, travelContext = null) {
@@ -748,30 +746,7 @@ Kirigami.ApplicationWindow {
     }
 
     function launchShortcut(id) {
-        if (id === "start_recording") {
-            if (root.recordingAvailable)
-                recordingDialog.open()
-        } else if (id === "my_places") {
-            root.openMyPlaces(root.myPlacesTab)
-        } else if (map.mapsLoading) {
-            root.pendingShortcut = id
-        } else if (!map.mapName.length) {
-            root.showPassiveNotification(qsTr("Open an offline map first."))
-        } else if (id === "search") {
-            root.pageStack.layers.push(searchPage)
-        } else if (id === "navigate_to") {
-            routeAction.trigger()
-        } else if (id === "navigate_to_home" || id === "navigate_to_work") {
-            const home = id === "navigate_to_home"
-            const target = root.favorites?.specialLocation(home ? "home" : "work")
-            if (target === undefined || target === null) {
-                root.showPassiveNotification(home ? qsTr("No home location is saved.")
-                                                  : qsTr("No work location is saved."))
-            } else {
-                root.location?.startUpdates()
-                map.routeToPlace(target)
-            }
-        }
+        externalEntry.launchShortcut(id)
     }
 
     function applyApplicationProfile() {
@@ -1835,16 +1810,7 @@ Kirigami.ApplicationWindow {
             }
             onOpenedMapsChanged: placePanel.dismiss()
             onMapsLoadingChanged: {
-                if (!mapsLoading && root.pendingShortcut.length) {
-                    const id = root.pendingShortcut
-                    root.pendingShortcut = ""
-                    root.launchShortcut(id)
-                }
-                if (!mapsLoading && root.pendingGeoLink) {
-                    const target = root.pendingGeoLink
-                    root.pendingGeoLink = null
-                    root.openGeoLink(target)
-                }
+                externalEntry.mapsLoadingChanged()
             }
             onMeasurementPointPicked: coordinates => measurementPanel.pickPoint(coordinates)
 
