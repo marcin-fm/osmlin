@@ -457,6 +457,7 @@ set(osmlin_qml_files
     qml/tracks/TrackAppearanceChoice.qml
     qml/tracks/TrackFilterDialog.qml
     qml/tracks/TrackGpsFilterDialog.qml
+    qml/tracks/TrackFolderMoveDialog.qml
     qml/tracks/TrackOverviewPage.qml
     qml/tracks/TrackSortDialog.qml
     qml/tracks/TrackVisibilityDialog.qml

@@ -301,6 +301,7 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QTRY_VERIFY(menu->property("visible").toBool());
     QTRY_VERIFY(item("moveSelectedTracks") && item("moveSelectedTracks")->isVisible());
     QVERIFY(tap("moveSelectedTracks"));
+    QTRY_VERIFY(!menu->property("visible").toBool());
     auto *destination = item("trackFolderDestination");
     QTRY_VERIFY(destination && destination->isVisible());
     QCOMPARE(destination->property("count").toInt(), 2);
@@ -309,7 +310,10 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(tap("confirmTrackFolderMove"));
     QTRY_VERIFY(item("duplicateTrackMove") && item("duplicateTrackMove")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-move-conflict.png"));
+    auto *folderPicker = window->findChild<QObject *>(QStringLiteral("trackFolderPicker"));
+    QVERIFY(folderPicker);
     QVERIFY(tap("duplicateTrackMove"));
+    QTRY_VERIFY(!folderPicker->property("visible").toBool());
     QTRY_VERIFY(!page->property("selecting").toBool());
     QVERIFY(tracks.folders().contains(QStringLiteral("Archive/Trips/Spring")));
     QVERIFY(tracks.rowForFile(QStringLiteral("Archive/River (2).gpx")) >= 0);

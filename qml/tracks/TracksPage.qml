@@ -466,190 +466,22 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    TrackFolderMoveDialog {
         id: folderPicker
-        objectName: "trackFolderPicker"
-        property string sourceFile: ""
-        property bool movingSelection: false
-        property var pendingConflicts: []
-        property var failedTracks: []
-        property var failedFolders: []
-        property var plannedFiles: []
-        property var resolutions: ({})
-        property string moveError: ""
-        property string destination: ""
-        readonly property string conflictingFile: pendingConflicts[0] ?? ""
-        readonly property var sourceFolders: movingSelection ? page.selection?.folders ?? []
-            : sourceFile ? [] : [page.folder]
-
-        function pick(file, multiple = false) {
-            sourceFile = file
-            movingSelection = multiple
-            pendingConflicts = []
-            failedTracks = []
-            failedFolders = []
-            plannedFiles = []
-            resolutions = ({})
-            moveError = ""
-            destinations.currentIndex = 0
-            open()
-        }
-
-        function startMove() {
-            destination = destinations.currentValue
-            moveError = ""
-            if (movingSelection) {
-                moveFiles(page.selection.tracks.concat(trackList.filesInGroups(page.selection.groups)))
-            } else if (sourceFile) {
-                moveFiles([sourceFile])
-            } else {
-                const name = page.basename(page.folder)
-                if (!page.tracks.moveFolder(page.folder, destination)) {
-                    moveError = page.tracks.error
-                    return
-                }
-                page.folder = destination ? destination + "/" + name : name
-                close()
-            }
-        }
-
-        function moveFiles(filesToMove: var) {
-            const pending = []
-            const unique = [...new Set(filesToMove)].filter(file =>
-                !sourceFolders.some(folder => file.startsWith(folder + "/")))
-            const names = new Set()
-            for (const file of unique) {
-                if (page.tracks.rowForFile(file) < 0) {
-                    moveError = qsTr("A selected track is no longer available.")
-                    return
-                }
-                const name = page.basename(file)
-                if (names.has(name)) {
-                    moveError = qsTr("Selected tracks have the same file name: %1").arg(name)
-                    return
-                }
-                names.add(name)
-                if (page.tracks.hasMoveConflict(file, destination))
-                    pending.push(file)
-            }
-            for (const folder of sourceFolders) {
-                const target = destination ? destination + "/" + page.basename(folder) : page.basename(folder)
-                if (destination === folder || destination.startsWith(folder + "/")
-                        || (target !== folder && page.tracks.folders.includes(target))) {
-                    moveError = qsTr("A selected folder cannot be moved to that destination.")
-                    return
-                }
-            }
-            plannedFiles = unique
-            pendingConflicts = pending
-            if (!conflictingFile)
-                executeMove()
-        }
-
-        function resolveConflict(resolution: int) {
-            const file = conflictingFile
-            if (resolution === Tracks.RefuseConflict) {
-                close()
-                return
-            }
-            const choices = Object.assign({}, resolutions)
-            choices[file] = resolution
-            resolutions = choices
-            pendingConflicts = pendingConflicts.slice(1)
-            if (!conflictingFile)
-                executeMove()
-        }
-
-        function executeMove() {
-            const failed = []
-            const failedDirs = []
-            for (const folder of sourceFolders) {
-                if (!page.tracks.moveFolder(folder, destination)) {
-                    failedDirs.push(folder)
-                    moveError = page.tracks.error
-                }
-            }
-            for (const file of plannedFiles) {
-                if (!page.tracks.moveTrack(file, destination, resolutions[file] ?? Tracks.RefuseConflict)) {
-                    failed.push(file)
-                    moveError = page.tracks.error
-                }
-            }
-            failedTracks = failed
-            failedFolders = failedDirs
-            finishMove()
-        }
-
-        function finishMove() {
-            if (movingSelection) {
-                page.keepFailedOperations(failedTracks, failedFolders, [], moveError)
-            } else if (failedTracks.length > 0) {
-                return
-            }
-            close()
+        tracks: page.tracks
+        pageWidth: page.width
+        folder: page.folder
+        selectedTracks: page.selection?.tracks ?? []
+        selectedFolders: page.selection?.folders ?? []
+        selectedGroups: page.selection?.groups ?? []
+        onSelectionMoveRequested: folderPicker.startMove(
+            trackList.filesInGroups(page.selection?.groups ?? []))
+        onFolderMoved: newPath => page.folder = newPath
+        onSelectionMoveFinished: (remainingTracks, remainingFolders, remainingGroups, error) =>
+            page.keepFailedOperations(remainingTracks, remainingFolders, remainingGroups, error)
+        onListRefreshRequested: {
             if (!page.filtering)
                 Qt.callLater(files.positionViewAtBeginning)
-        }
-
-        title: conflictingFile ? qsTr("Track already exists")
-            : movingSelection ? qsTr("Move selected items") : sourceFile ? qsTr("Move track") : qsTr("Move folder")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        modal: true
-        closePolicy: conflictingFile ? QQC.Popup.NoAutoClose : QQC.Popup.CloseOnEscape
-        standardButtons: conflictingFile ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            QQC.ComboBox {
-                id: destinations
-                objectName: "trackFolderDestination"
-                Layout.fillWidth: true
-                visible: !folderPicker.conflictingFile
-                Accessible.name: qsTr("Destination")
-                textRole: "label"
-                valueRole: "path"
-                model: [{ path: "", label: qsTr("Tracks") }].concat((page.tracks?.folders ?? [])
-                    .filter(path => !folderPicker.sourceFolders.some(source => path === source || path.startsWith(source + "/")))
-                    .map(path => ({ path: path, label: path })))
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                visible: !!folderPicker.conflictingFile
-                text: qsTr("%1 already exists in the destination. Replace it or keep both files?")
-                    .arg(page.basename(folderPicker.conflictingFile))
-            }
-            TrackErrorMessage {
-                objectName: "trackFolderMoveError"
-                Layout.fillWidth: true
-                text: folderPicker.moveError
-            }
-            QQC.Button {
-                objectName: "confirmTrackFolderMove"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Move")
-                visible: !folderPicker.conflictingFile
-                onClicked: folderPicker.startMove()
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
-                visible: !!folderPicker.conflictingFile
-                QQC.Button {
-                    text: qsTr("Skip")
-                    onClicked: folderPicker.resolveConflict(Tracks.RefuseConflict)
-                }
-                QQC.Button {
-                    objectName: "duplicateTrackMove"
-                    text: qsTr("Keep both")
-                    onClicked: folderPicker.resolveConflict(Tracks.DuplicateTrack)
-                }
-                QQC.Button {
-                    objectName: "replaceTrackMove"
-                    text: qsTr("Replace")
-                    onClicked: folderPicker.resolveConflict(Tracks.ReplaceTrack)
-                }
-            }
         }
     }
 
