@@ -20,6 +20,7 @@
 
 class QSettings;
 class FilteredTrackDisplay;
+class GpxTrackLoader;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
 
@@ -202,6 +203,7 @@ signals:
     void backupSettingsChanged();
 
 private:
+    friend class GpxTrackLoader;
     friend class TrackList;
     friend class PlaceBackup;
     friend class MapViewTest;
@@ -232,9 +234,6 @@ private:
         bool shown = true;
     };
 
-    static Track load(const QString &file, QVariantMap *chart = nullptr,
-                      const QVariantMap *split = nullptr, QVariantMap *intervals = nullptr,
-                      bool joinSegments = false);
     static bool hasContent(const Track &track);
     static std::optional<SortMode> decodeSortMode(const QByteArray &key, SortScope scope);
     void loadSortSettings(const QSettings &selection);
