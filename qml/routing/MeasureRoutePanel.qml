@@ -216,10 +216,7 @@ QQC.Pane {
     }
 
     function openApproximation() {
-        const index = approximationProfile.indexOfValue(panel.editor.routingProfile)
-        approximationProfile.currentIndex = index >= 0 ? index : approximationProfile.indexOfValue("car")
-        approximationDistance.value = 50
-        approximationDialog.open()
+        approximationDialog.openForCurrentProfile()
     }
 
     QQC.Dialog {
@@ -257,108 +254,10 @@ QQC.Pane {
         }
     }
 
-    QQC.Dialog {
+    MeasurementApproximationDialog {
         id: approximationDialog
-        objectName: "measurementApproximationDialog"
-        anchors.centerIn: QQC.Overlay.overlay
+        editor: panel.editor
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
-        title: qsTr("Approximate track")
-        modal: true
-        closePolicy: QQC.Popup.CloseOnEscape
-        property bool pendingCalculation: false
-        onOpened: recalculate()
-        onClosed: {
-            pendingCalculation = false
-            panel.editor.cancelApproximation()
-        }
-
-        function recalculate() {
-            if (!opened || approximationProfile.count === 0)
-                return
-            pendingCalculation = true
-            panel.editor.cancelApproximation()
-            if (!panel.editor.approximating) {
-                pendingCalculation = false
-                panel.editor.previewApproximation(approximationProfile.currentValue, approximationDistance.value)
-            }
-        }
-
-        Connections {
-            target: panel.editor
-            function onChanged() {
-                if (approximationDialog.opened && approximationDialog.pendingCalculation
-                    && !panel.editor.approximating) {
-                    approximationDialog.pendingCalculation = false
-                    panel.editor.previewApproximation(approximationProfile.currentValue, approximationDistance.value)
-                }
-            }
-        }
-
-        contentItem: ColumnLayout {
-            QQC.ComboBox {
-                id: approximationProfile
-                objectName: "approximationProfile"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Routing profile")
-                textRole: "name"
-                valueRole: "id"
-                model: panel.editor.routingProfiles.filter(profile => profile.offlineRouter)
-                onActivated: approximationDialog.recalculate()
-            }
-            QQC.Label { text: qsTr("Threshold distance: %1 m").arg(approximationDistance.value) }
-            QQC.Slider {
-                id: approximationDistance
-                objectName: "approximationDistance"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Threshold distance (m)")
-                from: 0
-                to: 100
-                stepSize: 5
-                snapMode: QQC.Slider.SnapAlways
-                value: 50
-                Keys.onPressed: function(event) {
-                    if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
-                        increase()
-                    } else if (event.key === Qt.Key_Minus) {
-                        decrease()
-                    } else {
-                        return
-                    }
-                    event.accepted = true
-                    approximationDialog.recalculate()
-                }
-                onMoved: if (!pressed) approximationDialog.recalculate()
-                onPressedChanged: if (!pressed) approximationDialog.recalculate()
-            }
-            QQC.ProgressBar {
-                objectName: "approximationProgress"
-                Layout.fillWidth: true
-                visible: panel.editor.approximating
-                value: panel.editor.approximationProgress
-            }
-            QQC.Label {
-                objectName: "approximationStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: panel.editor.approximating ? qsTr("Calculating…") : panel.editor.approximationError
-            }
-            RowLayout {
-                QQC.Button {
-                    objectName: "cancelApproximation"
-                    text: qsTr("Cancel")
-                    onClicked: approximationDialog.close()
-                }
-                QQC.Button {
-                    objectName: "applyApproximation"
-                    text: qsTr("Apply")
-                    enabled: !panel.editor.approximating && panel.editor.approximationPreview
-                    onClicked: {
-                        if (panel.editor.applyApproximation())
-                            approximationDialog.close()
-                    }
-                }
-            }
-        }
     }
 
     QQC.Dialog {
