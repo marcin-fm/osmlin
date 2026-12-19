@@ -432,6 +432,7 @@ set(osmlin_qml_files
     qml/routing/MeasureRouteSession.qml
     qml/routing/AvoidedRoadsPage.qml
     qml/routing/AccessibleLocationDialog.qml
+    qml/routing/accessibility/NavigationAccessibility.qml
     qml/routing/NavigationInfoDialog.qml
     qml/routing/NavigationTurn.qml
     qml/routing/OnlineRoutingControls.qml

@@ -443,7 +443,7 @@ Kirigami.ApplicationWindow {
         onProfilesRequested: root.pageStack.layers.push(profilesPage)
         onDisplayLanguageRequested: languageDialog.open()
         readonly property var sharedActions: [astronomyAction, mediaNotesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
-                  placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
+                  placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, heartRateSensorAction,
                   obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
@@ -619,52 +619,15 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Binding {
-        target: root.navigationInfo
-        property: "pluginEnabled"
-        value: root.accessibilityActive
-        when: root.navigationInfo !== null
-        restoreMode: Binding.RestoreNone
-    }
-
-    Connections {
-        target: root.navigationInfo
-        function onAnnounce(message) {
-            if (message && !navigationInfoDialog.visible)
-                root.showPassiveNotification(message)
-        }
-    }
-
-    onAccessibilityActiveChanged: {
-        if (!accessibilityActive) {
-            accessibleLocationDialog.close()
-            navigationInfoDialog.close()
-        }
-    }
-
-    Kirigami.Action {
-        id: navigationInfoAction
-        objectName: "navigationInfoAction"
-        text: qsTr("Navigation information")
-        icon.name: "preferences-desktop-accessibility"
-        visible: root.accessibilityActive
-        onTriggered: {
-            root.location?.startUpdates()
-            navigationInfoDialog.open()
-        }
-    }
-
-    NavigationInfoDialog {
-        id: navigationInfoDialog
-        parent: QQC.Overlay.overlay
-        info: root.navigationInfo
+    NavigationAccessibility {
+        id: navigationAccessibility
+        objectName: "navigationAccessibility"
+        navigationInfo: root.navigationInfo
+        location: root.location
+        accessibilityActive: root.accessibilityActive
         compactLayout: !root.globalDrawer.isMenu
-    }
-
-    AccessibleLocationDialog {
-        id: accessibleLocationDialog
-        onShowPositionRequested: root.location?.recenter()
-        onShowDetailsRequested: navigationInfoAction.trigger()
+        overlay: QQC.Overlay.overlay
+        onAnnouncementRequested: message => root.showPassiveNotification(message)
     }
 
     Kirigami.Action {
@@ -2330,7 +2293,7 @@ Kirigami.ApplicationWindow {
             navigationInfoEnabled: root.navigationInfo?.enabled ?? false
             orientationModes: root.orientationModes
             onOrientationHintRequested: root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
-            onAccessibleLocationRequested: accessibleLocationDialog.open()
+            onAccessibleLocationRequested: navigationAccessibility.openAccessibleLocation()
             quickActions: mapQuickActions
 
             MapQuickActionsOverlay {

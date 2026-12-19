@@ -374,7 +374,10 @@ void MapViewTest::opensNavigationInformationWithTouch()
     auto *map = window->findChild<MapView *>();
     auto *action = window->findChild<QObject *>(QStringLiteral("navigationInfoAction"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("navigationInfoDialog"));
-    QVERIFY(map && action && dialog);
+    auto *accessibility = window->findChild<QObject *>(QStringLiteral("navigationAccessibility"));
+    QVERIFY(map && action && dialog && accessibility);
+    QSignalSpy passiveAnnouncements(accessibility, SIGNAL(announcementRequested(QString)));
+    QVERIFY(passiveAnnouncements.isValid());
     map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     QTRY_VERIFY(map->mapAvailable());
     info.setRoutePlanner(map->routePlanner());
@@ -413,6 +416,7 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QTRY_COMPARE(requestedHints.size(), 1);
     QTRY_COMPARE(item("latestNavigationAnnouncement")->property("text").toString(),
                  requestedHints.first().first().toString());
+    QCOMPARE(passiveAnnouncements.size(), 0);
     item("navigationAccessibilitySettings")->forceActiveFocus();
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *control) {
@@ -532,6 +536,8 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QVERIFY(mapAccessible->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));
     mapAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
     QTRY_COMPARE(requestedHints.size(), 2);
+    QTRY_COMPARE(passiveAnnouncements.size(), 1);
+    QCOMPARE(passiveAnnouncements.first().first().toString(), requestedHints.last().first().toString());
     map->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(requestedHints.size(), 3);
@@ -598,6 +604,15 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!info.enabled());
     QVERIFY(!info.automatic());
+
+    QVERIFY(plugins.setEnabled(id, true));
+    QTRY_VERIFY(action->property("visible").toBool());
+    tap(item("myLocation"));
+    QTRY_VERIFY(locationDialog->property("opened").toBool());
+    QVERIFY(plugins.setEnabled(id, false));
+    QTRY_VERIFY(!locationDialog->property("visible").toBool());
+    QVERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!info.enabled());
 }
 
 void MapViewTest::loadsNavigationDisplayAfterResumeSignal()
