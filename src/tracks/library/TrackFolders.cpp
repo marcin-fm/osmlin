@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <algorithm>
 #include <limits>
@@ -31,17 +32,29 @@ int Tracks::countInFolder(const QString &folder) const
 
 QStringList Tracks::filesInFolders(const QStringList &folders) const
 {
-    QStringList prefixes;
-    for (const auto &folder : folders)
-        prefixes.append(folder.isEmpty() ? QString() : folder + u'/');
-
+    if (folders.isEmpty())
+        return {};
     QStringList files;
+    const bool all = folders.contains(QString());
+    if (folders.size() == 1 || all) {
+        const auto prefix = folders.first() + u'/';
+        for (const auto &track : m_tracks) {
+            if (all || track.file.startsWith(prefix))
+                files.append(track.file);
+        }
+        return files;
+    }
+
+    const QSet<QString> selected(folders.cbegin(), folders.cend());
     for (const auto &track : m_tracks) {
-        const auto includesTrack = [&track](const QString &prefix) {
-            return prefix.isEmpty() || track.file.startsWith(prefix);
-        };
-        if (std::any_of(prefixes.cbegin(), prefixes.cend(), includesTrack))
-            files.append(track.file);
+        // Walk only this path's ancestors, retaining model order and one
+        // result per row even when both parent and child are selected.
+        for (auto slash = track.file.indexOf(u'/'); slash >= 0; slash = track.file.indexOf(u'/', slash + 1)) {
+            if (selected.contains(track.file.left(slash))) {
+                files.append(track.file);
+                break;
+            }
+        }
     }
     return files;
 }

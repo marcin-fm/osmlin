@@ -401,6 +401,10 @@ void MapViewTest::exportsSelectedTracks()
     QCOMPARE(tracks.filesInFolders({QString()}), allFiles);
     QCOMPARE(tracks.countInFolder(QString()), 3);
     QCOMPARE(tracks.filesInFolders({"Walks", "Walks/Spring"}), QStringList{nested});
+    QCOMPARE(tracks.filesInFolders({"Walks archive", "Walks", "Walks"}),
+             (QStringList{nested, "Walks archive/River.gpx"}));
+    QCOMPARE(tracks.filesInFolders({"Walks/Spring", QString()}), allFiles);
+    QVERIFY(tracks.filesInFolders({"Walk", "Walks/Spr", "River.gpx"}).isEmpty());
     QVERIFY(tracks.setAppearance(tracks.rowForFile(nested), "#80665544", "12"));
     QVERIFY(tracks.setShownFiles({"Walks archive/River.gpx"}));
     QVERIFY(!tracks.showFiles({nested, "Missing.gpx"}));
