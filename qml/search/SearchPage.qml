@@ -53,6 +53,8 @@ Kirigami.ScrollablePage {
     onShowingHistoryChanged: {
         if (!showingHistory)
             cancelHistorySelection()
+        else
+            refreshCombinedHistory()
     }
     readonly property var matchingHistory: {
         const revision = historyRevision
@@ -85,11 +87,10 @@ Kirigami.ScrollablePage {
     }
     readonly property var categoryHistory: {
         const revision = historyRevision
-        const origin = historySortMode === 1 ? historyLocation?.deviceCoordinate
-                     : QtPositioning.coordinate(historyMapCenter.y, historyMapCenter.x)
         const rows = !history ? [] : historySortMode === 0
             ? history.filteredHistory(navigationHistory, historyFilter)
-            : history.historyByDistance(navigationHistory, historyFilter, origin ?? QtPositioning.coordinate(), tracks)
+            : history.historyByDistance(navigationHistory, historyFilter,
+                historySortMode === 1 ? deviceCoordinate ?? QtPositioning.coordinate() : mapCoordinate, tracks)
         return rows.filter(row => !(history?.enabled ?? false) || !(navigationHistory?.enabled ?? false)
                            || historySourceFilter === 0 || row.historyNavigation === (historySourceFilter === 2))
     }
@@ -134,7 +135,6 @@ Kirigami.ScrollablePage {
             : useMapCenter ? historyMapCenter
             : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), nearbyOrigin !== null || useMapCenter)
         updateHistorySourceFromSettings()
-        refreshCombinedHistory()
     }
 
     function accessHistoryEntry(navigation, token) {
@@ -872,9 +872,9 @@ title: qsTr("Search offline maps")
     ListModel { id: combinedHistoryModel }
 
     function refreshCombinedHistory() {
+        if (!showingHistory) return
         combinedHistoryModel.clear()
-        for (const entry of combinedHistory)
-            combinedHistoryModel.append(entry)
+        combinedHistoryModel.append(combinedHistory)
     }
 
     DelegateModel {
