@@ -164,6 +164,7 @@ private slots:
     void clearsOrdinaryRoutePixels();
     void rejectsStaleRouteStopsWithTouch();
     void replacesRouteEndpointsWithTouch();
+    void retainsRoutePointSearchAfterRejectedDuplicateStop();
     void sortsRouteStopsByDistance();
     void editsRouteStopDraft();
     void findsOptimalRouteStopOrder();

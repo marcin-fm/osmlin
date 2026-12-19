@@ -18,6 +18,7 @@
 #include "tracks/Tracks.h"
 
 #include <QQmlApplicationEngine>
+#include <QQmlExpression>
 #include <QLineF>
 #include <QQuickWindow>
 #include <QSettings>
@@ -282,6 +283,146 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QVERIFY(tap(QStringLiteral("cancelRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QCOMPARE(planner->stops(), committedStops);
+}
+
+void MapViewTest::retainsRoutePointSearchAfterRejectedDuplicateStop()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QPointF start(24.15, 56.92);
+    const QPointF existingStop(24.16, 56.92);
+    const QPointF destination(24.18, 56.93);
+    QVERIFY(planner->beginThrough({start, existingStop, destination}));
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    const auto committedStops = planner->stops();
+    const auto committedRoute = planner->points();
+    QCOMPARE(committedStops, QList<QPointF>{existingStop});
+
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    auto *chooser = window->findChild<QObject *>(QStringLiteral("routePointChooser"));
+    QVERIFY(chooser);
+    auto *chooserContent = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
+    QVERIFY(chooserContent);
+    const auto tap = [window, touch, &item](const QString &name, const QString &within = {}) {
+        const auto find = [&] {
+            if (within.isEmpty())
+                return item(name);
+            auto *parent = item(within);
+            return parent ? sceneItem(parent, name) : nullptr;
+        };
+        QQuickItem *control = nullptr;
+        const auto visible = [&] {
+            control = find();
+            return control && control->isVisible() && control->isEnabled();
+        };
+        if (!QTest::qWaitFor(visible)) {
+            qWarning() << "Route control did not appear:" << name;
+            return false;
+        }
+        revealControl(control);
+        if (window->grabWindow().isNull()) {
+            qWarning() << "Empty route frame before tapping" << name;
+            return false;
+        }
+        return CheckedTouch::tapControl(window, touch, find());
+    };
+    const auto searchForCoordinates = [&](const QString &coordinates) {
+        auto *query = item(QStringLiteral("placeQuery"));
+        QVERIFY(query && query->isVisible());
+        QVERIFY(tap(QStringLiteral("placeQuery")));
+        QTRY_VERIFY(query->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const auto character : coordinates) {
+            const auto key = character == u'.' ? Qt::Key_Period
+                : character == u',' ? Qt::Key_Comma
+                : static_cast<Qt::Key>(Qt::Key_0 + character.digitValue());
+            QTest::keyClick(window, key);
+        }
+        QCOMPARE(query->property("text").toString(), coordinates);
+        QTRY_VERIFY(item(QStringLiteral("searchResult"))
+                    && item(QStringLiteral("searchResult"))->property("placeDetail").toString()
+                        == QStringLiteral("Coordinates"));
+        QVERIFY(tap(QStringLiteral("searchResult")));
+    };
+
+    QVERIFY(tap(QStringLiteral("routeStops")));
+    QTRY_VERIFY(item(QStringLiteral("routeStopsPage")));
+    QTRY_VERIFY(layersReady(window));
+    QVERIFY(tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage")));
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    auto *searchButton = sceneItem(chooserContent, QStringLiteral("routePointSearch"));
+    QVERIFY(searchButton);
+    QTRY_VERIFY(searchButton->isVisible() && searchButton->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, searchButton));
+    QTRY_VERIFY(item(QStringLiteral("routePointSearchPage")));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item(QStringLiteral("placeQuery")));
+    searchForCoordinates(QStringLiteral("56.92000,24.16000"));
+    if (QTest::currentTestFailed())
+        return;
+
+    auto *page = item(QStringLiteral("routePointSearchPage"));
+    QVERIFY(page);
+    QTRY_VERIFY(item(QStringLiteral("routePointSearchPage"))->isVisible());
+    QObject *errorDialog = nullptr;
+    const auto findErrorDialog = [&] {
+        for (auto *object : page->findChildren<QObject *>()) {
+            if (object->property("title").toString() == QStringLiteral("Cannot add stop")) {
+                errorDialog = object;
+                if (errorDialog->property("visible").toBool())
+                    return true;
+            }
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(findErrorDialog(), 5000);
+    auto *query = item(QStringLiteral("placeQuery"));
+    QVERIFY(query);
+    QCOMPARE(query->property("text").toString(), QStringLiteral("56.92000,24.16000"));
+    bool hasExplanation = false;
+    for (auto *object : errorDialog->findChildren<QObject *>())
+        hasExplanation |= object->property("text").toString()
+            == QStringLiteral("Choose a different location or reopen route stops.");
+    QVERIFY(hasExplanation);
+    QCOMPARE(planner->draftStops(), committedStops);
+    QCOMPARE(planner->stops(), committedStops);
+    QCOMPARE(planner->points(), committedRoute);
+
+    QQmlExpression okExpression(QQmlEngine::contextForObject(errorDialog), errorDialog,
+                                QStringLiteral("standardButton(QQC.Dialog.Ok)"));
+    auto *okButton = okExpression.evaluate().value<QQuickItem *>();
+    QVERIFY2(okButton, qPrintable(okExpression.error().toString()));
+    QTRY_VERIFY(okButton->isVisible() && okButton->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, okButton));
+    QTRY_VERIFY(!errorDialog->property("visible").toBool());
+    QTRY_VERIFY(page->isVisible());
+    QTRY_VERIFY(item(QStringLiteral("placeQuery")) && item(QStringLiteral("placeQuery"))->isVisible());
+    QCOMPARE(item(QStringLiteral("placeQuery"))->property("text").toString(),
+             QStringLiteral("56.92000,24.16000"));
+    QCOMPARE(planner->draftStops(), committedStops);
+    QCOMPARE(planner->stops(), committedStops);
+    QCOMPARE(planner->points(), committedRoute);
+
+    searchForCoordinates(QStringLiteral("56.93500,24.17500"));
+    if (QTest::currentTestFailed())
+        return;
+    const QPointF retryStop(24.175, 56.935);
+    QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{existingStop, retryStop}));
+    QCOMPARE(planner->stops(), committedStops);
+    QCOMPARE(planner->points(), committedRoute);
+    QTRY_VERIFY(!item(QStringLiteral("routePointSearchPage")));
+    QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
 }
 
 void MapViewTest::plansRouteWithTouch()
