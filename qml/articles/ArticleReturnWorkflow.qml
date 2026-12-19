@@ -1,15 +1,141 @@
 import QtQuick
+import Osmlin
 
 QtObject {
     id: workflow
 
     required property var layers
-    required property Component guidePage
-    required property Component articlePage
-    required property Component wikiPageComponent
+    required property var guide
+    required property var downloads
+    required property var tracks
+    required property var mapView
+    required property bool compactLayout
+    signal savedPlaceRequested(var location, string title, string detail)
+    signal geoLinkRequested(var target)
+    signal wikipediaDownloadsRequested(var location, string title)
+    signal mapDownloadsRequested()
+    signal trackOverviewRequested(int row, string title, var travelContext)
+    signal notificationRequested(string message)
+    signal articleRemoved(string message, string action, var undo)
     property var travelContext: null
     property var wikipediaContext: null
     readonly property bool available: travelContext !== null || wikipediaContext !== null
+
+    function openGuide() {
+        if (guide)
+            layers.push(guidePage)
+    }
+
+    function openWikipedia(location, title, reference, context = null) {
+        layers.push(wikiPageComponent,
+            {placeName: title, location, downloadsAvailable: downloads !== null, travelContext: context})
+        mapView.lookupWikipedia(location, title, reference)
+    }
+
+    readonly property Component guidePage: Component {
+        TravelGuidePage {
+            id: guides
+            property var returnContext: null
+            guide: workflow.guide
+            downloads: workflow.downloads
+            mapCenter: workflow.mapView.center
+            compactLayout: workflow.compactLayout
+            onCloseRequested: workflow.layers.pop()
+            onArticleChosen: article => workflow.layers.push(workflow.articlePage, {article: article, guides: guides})
+            onSavedArticleRemoved: article => workflow.articleRemoved(
+                qsTranslate("Main", "Article removed"), qsTranslate("Main", "Undo"),
+                () => workflow.guide.setSaved(article, true))
+            Component.onCompleted: {
+                if (returnContext) {
+                    const context = returnContext
+                    returnContext = null
+                    workflow.restoreGuide(guides, context)
+                }
+            }
+        }
+    }
+
+    readonly property Component articlePage: Component {
+        TravelArticlePage {
+            id: article
+            required property TravelGuidePage guides
+            guide: workflow.guide
+            wikipediaDownloadsAvailable: workflow.downloads !== null
+            onCloseRequested: workflow.layers.pop()
+            onMapRequested: (location, title, detail) => {
+                workflow.rememberTravel()
+                workflow.savedPlaceRequested(location, title, detail)
+            }
+            onWikipediaDownloadRequested: (location, title) => workflow.wikipediaDownloadsRequested(location, title)
+            onMapDownloadRequested: (location, title) => {
+                workflow.downloads.selectStandardMapAt(location, title)
+                workflow.mapDownloadsRequested()
+            }
+            onLinkedArticleRequested: entry => workflow.layers.push(workflow.articlePage,
+                {article: entry, guides: article.guides})
+            onLinkedLocationRequested: target => {
+                workflow.rememberTravel()
+                workflow.geoLinkRequested(target)
+            }
+            onLinkedWaypointRequested: (target, title) => {
+                workflow.rememberTravel()
+                const row = workflow.guide.saveArticleTrack(workflow.tracks, title)
+                if (row < 0 || !workflow.tracks.setShown(row, true)) {
+                    workflow.notificationRequested(qsTranslate("Main", "Could not save the article GPX."))
+                    workflow.cancelTravel()
+                    return
+                }
+                workflow.geoLinkRequested(target)
+            }
+            onLinkedWikipediaRequested: (location, title, reference) =>
+                workflow.openWikipedia(location, title, reference, workflow.capture())
+            onLinkedTrackRequested: title => {
+                const row = workflow.guide.saveArticleTrack(workflow.tracks, title)
+                if (row < 0) {
+                    workflow.notificationRequested(qsTranslate("Main", "Could not save the article GPX."))
+                    return
+                }
+                workflow.trackOverviewRequested(row, title, workflow.capture())
+            }
+            onParentRequested: title => {
+                article.guides.searchFor(title)
+                workflow.layers.pop(article.guides)
+            }
+        }
+    }
+
+    readonly property Component wikiPageComponent: Component {
+        WikiArticlePage {
+            id: wiki
+            property var travelContext: null
+            guide: workflow.guide
+            onCloseRequested: {
+                const travel = wiki.snapshot ? wiki.travelContext : null
+                workflow.layers.pop()
+                if (travel)
+                    workflow.layers.push(workflow.guidePage, {returnContext: travel})
+            }
+            onLinkedArticleRequested: (title, reference) => workflow.mapView.lookupWikipedia(wiki.location, title, reference)
+            onLinkLookupCancelled: workflow.mapView.cancelWikipediaLookup()
+            onLinkedLocationRequested: target => {
+                workflow.rememberWikipedia(wiki)
+                workflow.geoLinkRequested(target)
+            }
+            onDownloadRequested: {
+                const location = wiki.location
+                const title = wiki.placeName
+                workflow.layers.pop()
+                workflow.wikipediaDownloadsRequested(location, title)
+            }
+            Connections {
+                target: workflow.mapView
+                function onWikipediaLoaded(language, translations) {
+                    wiki.showArticle(language, translations)
+                }
+            }
+            Component.onDestruction: workflow.mapView.cancelWikipediaLookup()
+        }
+    }
 
     function capture() {
         let guide = null

@@ -157,9 +157,20 @@ Kirigami.ApplicationWindow {
     ArticleReturnWorkflow {
         id: articleReturn
         layers: root.pageStack.layers
-        guidePage: travelGuidePage
-        articlePage: travelArticlePage
-        wikiPageComponent: wikipediaPage
+        guide: root.travelGuide
+        downloads: root.downloads
+        tracks: root.tracks
+        mapView: map
+        compactLayout: !root.globalDrawer.isMenu
+        onSavedPlaceRequested: (location, title, detail) => root.showSavedPlace(location, title, detail, false)
+        onGeoLinkRequested: target => root.openGeoLink(target)
+        onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
+        onMapDownloadsRequested: root.pageStack.layers.push(offlineMapsPage)
+        onTrackOverviewRequested: (row, title, travelContext) => root.pageStack.layers.push(trackOverviewPage, {
+            trackRow: row, title: title, travelContext: travelContext
+        })
+        onNotificationRequested: message => root.showPassiveNotification(message)
+        onArticleRemoved: (message, action, undo) => root.showPassiveNotification(message, "long", action, undo)
     }
     property int myPlacesTab: profiles?.myPlacesTab ?? 0
     readonly property var orientationModes: [
@@ -410,9 +421,7 @@ Kirigami.ApplicationWindow {
     }
 
     function openWikipedia(location, title, reference, travelContext = null) {
-        root.pageStack.layers.push(wikipediaPage,
-            {placeName: title, location, downloadsAvailable: root.downloads !== null, travelContext})
-        map.lookupWikipedia(location, title, reference)
+        articleReturn.openWikipedia(location, title, reference, travelContext)
     }
 
     function reportImportErrors(message) {
@@ -602,8 +611,7 @@ Kirigami.ApplicationWindow {
     }
 
     function openTravelGuide() {
-        if (travelGuide)
-            root.pageStack.layers.push(travelGuidePage)
+        articleReturn.openGuide()
     }
 
     Kirigami.Action {
@@ -736,83 +744,6 @@ Kirigami.ApplicationWindow {
         onMapRequested: location => {
             root.pageStack.layers.clear()
             map.showPlace(location)
-        }
-    }
-
-    Component {
-        id: travelGuidePage
-        TravelGuidePage {
-            id: guides
-            property var returnContext: null
-            guide: root.travelGuide
-            downloads: root.downloads
-            mapCenter: map.center
-            compactLayout: !root.globalDrawer.isMenu
-            onCloseRequested: root.pageStack.layers.pop()
-            onArticleChosen: article => root.pageStack.layers.push(travelArticlePage, {article: article, guides: guides})
-            onSavedArticleRemoved: article => root.showPassiveNotification(
-                qsTr("Article removed"), "long", qsTr("Undo"), () => root.travelGuide.setSaved(article, true))
-            Component.onCompleted: {
-                if (returnContext) {
-                    const context = returnContext
-                    returnContext = null
-                    articleReturn.restoreGuide(guides, context)
-                }
-            }
-        }
-    }
-
-    Component {
-        id: travelArticlePage
-        TravelArticlePage {
-            id: articlePage
-            required property TravelGuidePage guides
-            guide: root.travelGuide
-            wikipediaDownloadsAvailable: root.downloads !== null
-            onCloseRequested: root.pageStack.layers.pop()
-            onMapRequested: (location, title, detail) => {
-                articleReturn.rememberTravel()
-                root.showSavedPlace(location, title, detail, false)
-            }
-            onWikipediaDownloadRequested: (location, title) => root.openWikipediaDownloads(location, title)
-            onMapDownloadRequested: (location, title) => {
-                root.downloads.selectStandardMapAt(location, title)
-                root.pageStack.layers.push(offlineMapsPage)
-            }
-            onLinkedArticleRequested: article => root.pageStack.layers.push(travelArticlePage,
-                {article: article, guides: articlePage.guides})
-            onLinkedLocationRequested: target => {
-                articleReturn.rememberTravel()
-                root.openGeoLink(target)
-            }
-            onLinkedWaypointRequested: (target, title) => {
-                articleReturn.rememberTravel()
-                const row = root.travelGuide.saveArticleTrack(root.tracks, title)
-                if (row < 0 || !root.tracks.setShown(row, true)) {
-                    root.showPassiveNotification(qsTr("Could not save the article GPX."))
-                    articleReturn.cancelTravel()
-                    return
-                }
-                root.openGeoLink(target)
-            }
-            onLinkedWikipediaRequested: (location, title, reference) => root.openWikipedia(location, title, reference,
-                articleReturn.capture())
-            onLinkedTrackRequested: title => {
-                const row = root.travelGuide.saveArticleTrack(root.tracks, title)
-                if (row < 0) {
-                    root.showPassiveNotification(qsTr("Could not save the article GPX."))
-                    return
-                }
-                root.pageStack.layers.push(trackOverviewPage, {
-                    trackRow: row,
-                    title: title,
-                    travelContext: articleReturn.capture()
-                })
-            }
-            onParentRequested: title => {
-                articlePage.guides.searchFor(title)
-                root.pageStack.layers.pop(articlePage.guides)
-            }
         }
     }
 
@@ -1178,41 +1109,6 @@ Kirigami.ApplicationWindow {
                         root.searchHistory?.record(title, detail, location)
                 }
             }
-        }
-    }
-
-    Component {
-        id: wikipediaPage
-
-        WikiArticlePage {
-            id: articlePage
-            property var travelContext: null
-            guide: root.travelGuide
-            onCloseRequested: {
-                const travel = articlePage.snapshot ? articlePage.travelContext : null
-                root.pageStack.layers.pop()
-                if (travel)
-                    root.pageStack.layers.push(travelGuidePage, {returnContext: travel})
-            }
-            onLinkedArticleRequested: (title, reference) => map.lookupWikipedia(articlePage.location, title, reference)
-            onLinkLookupCancelled: map.cancelWikipediaLookup()
-            onLinkedLocationRequested: target => {
-                articleReturn.rememberWikipedia(articlePage)
-                root.openGeoLink(target)
-            }
-            onDownloadRequested: {
-                const location = articlePage.location
-                const title = articlePage.placeName
-                root.pageStack.layers.pop()
-                root.openWikipediaDownloads(location, title)
-            }
-            Connections {
-                target: map
-                function onWikipediaLoaded(language, translations) {
-                    articlePage.showArticle(language, translations)
-                }
-            }
-            Component.onDestruction: map.cancelWikipediaLookup()
         }
     }
 
@@ -2345,7 +2241,7 @@ Kirigami.ApplicationWindow {
             roadAvoidanceAvailable: map.routePlanner.canAvoidRoad
             measurementAvailable: !map.routePlanner.guiding
             profiles: root.profiles
-            onWikipediaRequested: root.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
+            onWikipediaRequested: articleReturn.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
             onMeasureRequested: root.startMeasurement(location)
             onClosed: map.clearSelectedPlace()
             onSearchNearbyRequested: coordinates => {
