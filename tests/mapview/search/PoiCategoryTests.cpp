@@ -5,6 +5,7 @@
 #include "SearchTestSupport.h"
 #include "map/MapView.h"
 #include "mapview/TestSupport.h"
+#include "search/category-suggestions/PoiCategorySuggestions.h"
 #include "search/MapSearch.h"
 #include "search/PoiConditions.h"
 #include "search/PoiTypePhrase.h"
@@ -550,7 +551,7 @@ void MapViewTest::searchesLocalizedPoiFilters()
     QLocale::setDefault(QLocale(QLocale::English));
     const auto categoriesBefore = search.categories();
     // Model independent translated names for the same raw Android key.
-    const QList<MapSearch::PoiSuggestionCandidate> collision{
+    const QVector<PoiCategorySuggestions::Candidate> collision{
         {QStringLiteral("shared"), QStringLiteral("poi-category:shared"), QStringLiteral("Catégorie traduite"),
          {QStringLiteral("Catégorie traduite"), QStringLiteral("station commune")}},
         {QStringLiteral("shared"), QStringLiteral("poi-filter:test/shared"), QStringLiteral("Gare filtrée"),
@@ -560,8 +561,8 @@ void MapViewTest::searchesLocalizedPoiFilters()
     };
     const auto collisionIds = [&](const QString &query) {
         QStringList ids;
-        for (const auto &result : MapSearch::matchingPoiSuggestions(collision, query))
-            ids.append(result.categorySuggestion);
+        for (const auto &result : PoiCategorySuggestions::matching(collision, query))
+            ids.append(result.id);
         return ids;
     };
     QCOMPARE(collisionIds(QStringLiteral("Catégorie")), QStringList{QStringLiteral("poi-category:shared")});

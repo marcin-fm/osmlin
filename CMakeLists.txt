@@ -186,6 +186,8 @@ set(osmlin_shared_sources
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp
+    src/search/category-suggestions/PoiCategorySuggestions.cpp
+    src/search/category-suggestions/PoiCategorySuggestions.h
     src/search/filters/PoiFilterStore.cpp
     src/search/filters/PoiFilterStore.h
     src/search/PlusCodeLocality.cpp

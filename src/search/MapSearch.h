@@ -228,14 +228,6 @@ private:
     void setResults(QList<Result> results, const Origin &origin);
     QList<Result> favoriteResults() const;
     QList<Result> localResults() const;
-    struct PoiSuggestionCandidate {
-        QString rawKey;
-        QString id;
-        QString title;
-        QStringList names;
-    };
-    static QList<Result> matchingPoiSuggestions(const QList<PoiSuggestionCandidate> &candidates,
-                                                const QString &query);
 
     QTimer m_debounce;
     QFutureWatcher<QList<Result>> m_worker;

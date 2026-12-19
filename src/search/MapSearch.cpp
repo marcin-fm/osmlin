@@ -12,6 +12,7 @@
 #include "routing/RoutePoiCorridor.h"
 #include "SearchHistory.h"
 #include "HistoryPoiCategoryTitle.h"
+#include "category-suggestions/PoiCategorySuggestions.h"
 #include "PoiTypePhrase.h"
 
 #include <OsmAndCore.h>
@@ -1384,29 +1385,6 @@ QList<MapSearch::Result> MapSearch::favoriteResults() const
     return results;
 }
 
-QList<MapSearch::Result> MapSearch::matchingPoiSuggestions(const QList<PoiSuggestionCandidate> &candidates,
-                                                          const QString &query)
-{
-    const OsmAnd::CollatorStringMatcher matcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
-    QList<Result> matches;
-    QHash<QString, qsizetype> positions;
-    for (const auto &candidate : candidates) {
-        if (!std::any_of(candidate.names.cbegin(), candidate.names.cend(),
-                         [&](const auto &name) { return matcher.matches(name.trimmed()); }))
-            continue;
-        Result result{candidate.title, tr("POI category"), {}, 0, true};
-        result.categorySuggestion = candidate.id;
-        const auto found = positions.constFind(candidate.rawKey);
-        if (found == positions.cend()) {
-            positions.insert(candidate.rawKey, matches.size());
-            matches.append(std::move(result));
-        } else {
-            matches[*found] = std::move(result);
-        }
-    }
-    return matches;
-}
-
 QList<MapSearch::Result> MapSearch::localResults() const
 {
     QList<Result> results;
@@ -1436,30 +1414,12 @@ QList<MapSearch::Result> MapSearch::localResults() const
                 || std::any_of(phrases.cbegin(), phrases.cend(), matchesPhrase))
                 appendSuggestion(entry.key, entry.title);
         }
-        QList<PoiSuggestionCandidate> candidates;
-        const auto appendCandidate = [&](const PoiFilter &entry, const QString &name) {
-            auto names = localizedPoiTypePhrases(name, locale).split(u';', Qt::SkipEmptyParts);
-            names << entry.title << name << poiTypePhrase(name, QLocale::c());
-            candidates.append({name, entry.key, poiTypePhrase(name, locale), names});
-        };
-        for (const auto &entry : poiCatalog().searchableCategories) {
-            const auto name = entry.categories.cbegin().key();
-            appendCandidate(entry, name);
+        const auto candidates = PoiCategorySuggestions::catalogCandidates(poiCatalog(), locale);
+        for (const auto &suggestion : PoiCategorySuggestions::matching(candidates, query)) {
+            Result result{suggestion.title, tr("POI category"), {}, 0, true};
+            result.categorySuggestion = suggestion.id;
+            results.append(std::move(result));
         }
-        for (const auto &entry : poiCatalog().searchableFilters) {
-            const auto name = entry.key.section(QLatin1Char('/'), -1);
-            appendCandidate(entry, name);
-        }
-        for (const auto &entry : poiCatalog().searchableTypes) {
-            const auto typeName = entry.categories.cbegin().value().first();
-            const auto &filters = poiCatalog().filters;
-            if (std::any_of(filters.cbegin(), filters.cend(), [&](const auto &filter) {
-                    return filter.key == typeName && filter.categories == entry.categories;
-                }))
-                continue;
-            appendCandidate(entry, typeName);
-        }
-        results.append(matchingPoiSuggestions(candidates, query));
     }
     results.append(favoriteResults());
     return results;
