@@ -19,6 +19,7 @@
 #include <optional>
 
 class QSettings;
+class FilteredTrackDisplay;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
 
@@ -263,7 +264,6 @@ private:
     void requestNearestCities();
     void resolveNearestCities();
     void refreshFilteredDisplay();
-    void startFilteredDisplay();
     void refreshSlopeDisplay();
     void startSlopeDisplay();
 
@@ -281,12 +281,8 @@ private:
     QFutureWatcher<QHash<QGeoCoordinate, QString>> m_cityWorker;
     QHash<QGeoCoordinate, QString> m_nearestCities;
     bool m_nearestCitiesRequested = false;
-    quint64 m_filterGeneration = 0;
-    bool m_filterRunning = false;
-    std::function<void()> m_filterTestHook;
-    std::function<void()> m_filterLoadedTestHook;
+    std::unique_ptr<FilteredTrackDisplay> m_filteredDisplay;
     std::function<void()> m_filteredCopyPublishTestHook;
-    QHash<QString, QList<Segment>> m_filteredSegments;
     bool m_publishingFilter = false;
     struct TrackSlopes {
         QList<QList<double>> segments;

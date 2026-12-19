@@ -206,3 +206,41 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
     }
     return result;
 }
+
+std::optional<TrackFilter::Options> TrackFilter::parseOptions(const QVariantMap &input)
+{
+    TrackFilter::Options options;
+    bool valid = false;
+    const auto smoothing = input.value(QStringLiteral("smoothing"), 0).toDouble(&valid);
+    if (!valid || !std::isfinite(smoothing) || smoothing < 0 || smoothing > 100 || std::floor(smoothing) != smoothing)
+        return {};
+    options.smoothingMeters = int(smoothing);
+
+    const auto getRange = [&input](const QString &key, std::optional<TrackFilter::Range> &range) {
+        if (!input.contains(key))
+            return true;
+        const auto bounds = input.value(key).toList();
+        if (bounds.size() != 2)
+            return false;
+        bool minimumOk = false;
+        bool maximumOk = false;
+        const double minimum = bounds.at(0).toDouble(&minimumOk);
+        const double maximum = bounds.at(1).toDouble(&maximumOk);
+        if (!minimumOk || !maximumOk || !std::isfinite(minimum) || !std::isfinite(maximum) || maximum < minimum)
+            return false;
+        range = TrackFilter::Range{minimum, maximum};
+        return true;
+    };
+    if (!getRange(QStringLiteral("speed"), options.speed)
+        || !getRange(QStringLiteral("altitude"), options.altitude)
+        || (options.speed && options.speed->minimum < 0))
+        return {};
+
+    if (input.contains(QStringLiteral("hdop"))) {
+        const double hdop = input.value(QStringLiteral("hdop")).toDouble(&valid);
+        if (!valid || !std::isfinite(hdop) || hdop < 0)
+            return {};
+        options.maximumHdop = hdop;
+    }
+    return options;
+}

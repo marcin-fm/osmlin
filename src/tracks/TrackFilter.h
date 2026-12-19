@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtGlobal>
+#include <QVariantMap>
 #include <memory>
 #include <optional>
 
@@ -40,5 +41,6 @@ struct Result
 };
 
 Limits limits(const OsmAnd::GpxDocument &source);
+std::optional<Options> parseOptions(const QVariantMap &input);
 Result apply(const OsmAnd::GpxDocument &source, const Options &options);
 }

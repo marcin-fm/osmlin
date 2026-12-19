@@ -294,6 +294,8 @@ set(osmlin_shared_sources
     src/tracks/TrackSegments.cpp
     src/tracks/TrackSegments.h
     src/tracks/TrackFilter.cpp
+    src/tracks/rendering/FilteredTrackDisplay.cpp
+    src/tracks/rendering/TrackRenderGeometry.cpp
     src/tracks/TrackFilter.h
     src/tracks/TrackList.cpp
     src/tracks/TrackList.h

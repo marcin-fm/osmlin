@@ -1,4 +1,5 @@
 #include <OsmAndCore/QtExtensions.h>
+#include "tracks/rendering/FilteredTrackDisplay.h"
 #include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
@@ -173,7 +174,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     auto release = std::make_shared<QSemaphore>();
     auto active = std::make_shared<std::atomic<int>>(0);
     auto launches = std::make_shared<std::atomic<int>>(0);
-    tracks.m_filterTestHook = [started, release, active, launches] {
+    tracks.m_filteredDisplay->m_testHook = [started, release, active, launches] {
         ++*active;
         if (++*launches == 1) {
             started->release();
@@ -190,7 +191,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QTRY_COMPARE(tracks.visibleSegments().first().points.size(), 3);
     QCOMPARE(launches->load(), 2);
     QCOMPARE(active->load(), 0);
-    tracks.m_filterTestHook = {};
+    tracks.m_filteredDisplay->m_testHook = {};
     QVERIFY(tracks.setJoinSegments(0, true));
     QTRY_COMPARE(tracks.visibleSegments().size(), 1);
     QTRY_COMPARE(tracks.visibleSegments().first().points.size(), 5);
@@ -222,15 +223,15 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     // Re-trigger after source loss: retain the known original rather than disappearing.
     QVERIFY(tracks.setShownFiles({}));
     QVERIFY(tracks.setShownFiles({file}));
-    QVERIFY(tracks.m_filterRunning);
-    QTRY_VERIFY(!tracks.m_filterRunning);
+    QVERIFY(tracks.m_filteredDisplay->running());
+    QTRY_VERIFY(!tracks.m_filteredDisplay->running());
     QCOMPARE(tracks.visibleSegments().first().points.size(), 4);
     // A replacement symlink must not cause an external GPX to be displayed.
     QVERIFY(QFile::link(directory.filePath(QStringLiteral("morning.gpx")), root + u'/' + file));
     QVERIFY(tracks.setShownFiles({}));
     QVERIFY(tracks.setShownFiles({file}));
-    QVERIFY(tracks.m_filterRunning);
-    QTRY_VERIFY(!tracks.m_filterRunning);
+    QVERIFY(tracks.m_filteredDisplay->running());
+    QTRY_VERIFY(!tracks.m_filteredDisplay->running());
     QCOMPARE(tracks.visibleSegments().first().points.size(), 4);
 
     const QTemporaryDir routeDirectory;
@@ -250,7 +251,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QVERIFY(importFixture(replacementDirectory, replacement));
     auto loaded = std::make_shared<QSemaphore>();
     auto resume = std::make_shared<QSemaphore>();
-    replacement.m_filterLoadedTestHook = [loaded, resume] {
+    replacement.m_filteredDisplay->m_loadedTestHook = [loaded, resume] {
         loaded->release();
         resume->tryAcquire(1, 10000);
     };
@@ -260,17 +261,17 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QVERIFY(QFile::copy(replacementDirectory.filePath("morning.gpx"),
                         replacementDirectory.filePath("tracks/morning.gpx")));
     resume->release();
-    QTRY_VERIFY(!replacement.m_filterRunning);
+    QTRY_VERIFY(!replacement.m_filteredDisplay->running());
     QCOMPARE(replacement.visibleSegments().first().points.size(), 4);
-    replacement.m_filterLoadedTestHook = {};
+    replacement.m_filteredDisplay->m_loadedTestHook = {};
     QVERIFY(replacement.setShownFiles({}));
     QVERIFY(replacement.setShownFiles({file}));
     QTRY_COMPARE(replacement.visibleSegments().first().points.size(), 3);
 
     // An empty successful filter is distinct from a failed read.
     QVERIFY(replacement.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 0.1}}));
-    QTRY_VERIFY(!replacement.m_filterRunning);
-    QVERIFY(replacement.m_filteredSegments.contains(file));
+    QTRY_VERIFY(!replacement.m_filteredDisplay->running());
+    QVERIFY(replacement.m_filteredDisplay->results().contains(file));
     QVERIFY(replacement.visibleSegments().isEmpty());
 
     // A configured storage path can contain a symlink; children cannot.
@@ -292,7 +293,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     Tracks infoTracks(infoDirectory.filePath("tracks"));
     QVERIFY(importFixture(infoDirectory, infoTracks, info));
     QVERIFY(infoTracks.setGpsFilterSettings(file, filter));
-    QTRY_VERIFY(!infoTracks.m_filterRunning);
+    QTRY_VERIFY(!infoTracks.m_filteredDisplay->running());
     QTRY_COMPARE(infoTracks.visibleSegments().size(), 1);
     const auto rendered = infoTracks.visibleSegments().first();
     QCOMPARE(rendered.points.size(), 2);
@@ -314,7 +315,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     Tracks multiTracks(multiDirectory.filePath("tracks"));
     QVERIFY(importFixture(multiDirectory, multiTracks, multi));
     QVERIFY(multiTracks.setGpsFilterSettings(file, filter));
-    QTRY_VERIFY(!multiTracks.m_filterRunning);
+    QTRY_VERIFY(!multiTracks.m_filteredDisplay->running());
     QTRY_COMPARE(multiTracks.visibleSegments().size(), 1);
     const auto multiRendered = multiTracks.visibleSegments().first();
     QVERIFY(multiRendered.start);
@@ -335,7 +336,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QVERIFY(importFixture(joinedDirectory, joinedTracks, joinedInfo));
     QVERIFY(joinedTracks.setJoinSegments(0, true));
     QVERIFY(joinedTracks.setGpsFilterSettings(file, filter));
-    QTRY_VERIFY(!joinedTracks.m_filterRunning);
+    QTRY_VERIFY(!joinedTracks.m_filteredDisplay->running());
     QTRY_COMPARE(joinedTracks.visibleSegments().size(), 1);
     QCOMPARE(joinedTracks.visibleSegments().first().points.size(), 4);
     // Discontinuous segments cannot safely inherit joined road classification.
@@ -358,7 +359,7 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QVERIFY(importFixture(gapDirectory, gapTracks, gapInfo));
     QVERIFY(gapTracks.setJoinSegments(0, true));
     QVERIFY(gapTracks.setGpsFilterSettings(file, filter));
-    QTRY_VERIFY(!gapTracks.m_filterRunning);
+    QTRY_VERIFY(!gapTracks.m_filteredDisplay->running());
     QTRY_COMPARE(gapTracks.visibleSegments().size(), 1);
     QVERIFY(gapTracks.visibleSegments().first().routeInfo.isEmpty());
 }

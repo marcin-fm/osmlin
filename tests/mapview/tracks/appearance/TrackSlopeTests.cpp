@@ -1,4 +1,5 @@
 #include "OpenTrackAppearance.h"
+#include "tracks/rendering/FilteredTrackDisplay.h"
 #include "MapViewTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
@@ -324,7 +325,7 @@ void MapViewTest::slopeBatchAndFilter()
         QCOMPARE(*downhill, qRgb(0, 255, 0));
     }
     QVERIFY(tracks.setGpsFilterSettings("one.gpx", {{"altitude", QVariantList{10, 30}}}));
-    QTRY_VERIFY(tracks.m_filteredSegments.contains("one.gpx"));
+    QTRY_VERIFY(tracks.m_filteredDisplay->results().contains("one.gpx"));
     QTRY_VERIFY(tracks.visibleSegments().size() == 4 && !tracks.visibleSegments()[3].colors.isEmpty());
     segments = tracks.visibleSegments();
     int filtered = 0;
