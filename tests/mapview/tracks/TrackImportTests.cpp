@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "backup/OsfArchive.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "tracks/library/GpxTrackLoader.h"
 #include "tracks/TrackList.h"
 
 #include <QBuffer>
@@ -107,12 +108,34 @@ void MapViewTest::importsTrackColoring()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto source = directory.filePath(QStringLiteral("source.gpx"));
-    const auto gpx = QStringLiteral(
+    auto gpx = QStringLiteral(
         "<gpx version=\"1.1\" xmlns:osmand=\"https://osmand.net\">"
-        "<extensions><osmand:coloring_type>%1</osmand:coloring_type></extensions>"
+        "<extensions><osmand:coloring_type>%1</osmand:coloring_type>"
+        "<osmand:color>#112233</osmand:color><osmand:color>#aabbcc</osmand:color>"
+        "<osmand:width>25</osmand:width></extensions>"
         "<trk><trkseg><trkpt lat=\"1\" lon=\"2\"/><trkpt lat=\"1\" lon=\"2.01\"/>"
         "</trkseg></trk></gpx>").arg(input).toUtf8();
     QVERIFY(MapDownloadFixtures::writeFile(source, gpx));
+
+    const auto parsedDocument = OsmAnd::GpxDocument::loadFrom(source);
+    QVERIFY(parsedDocument);
+    const auto selectedColor = parsedDocument->getValues().value(QStringLiteral("color")).toString();
+    QVERIFY(selectedColor == QStringLiteral("#112233") || selectedColor == QStringLiteral("#aabbcc"));
+    const auto loaded = GpxTrackLoader::load(source);
+    QCOMPARE(loaded.appearance.value(QStringLiteral("color")).toString(), selectedColor);
+    QVERIFY(!loaded.appearance.contains(QStringLiteral("width")));
+    QCOMPARE(loaded.importedAppearance, loaded.appearance);
+    QCOMPARE(loaded.segments.size(), 1);
+    QCOMPARE(loaded.segments.first().width, QStringLiteral("25"));
+
+    const auto validSource = directory.filePath(QStringLiteral("valid-source.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(validSource,
+        gpx.replace("<osmand:width>25</osmand:width>", "<osmand:width>24</osmand:width>")));
+    const auto valid = GpxTrackLoader::load(validSource);
+    QCOMPARE(valid.appearance.value(QStringLiteral("width")).toString(), QStringLiteral("24"));
+    QCOMPARE(valid.importedAppearance, valid.appearance);
+    QCOMPARE(valid.segments.size(), 1);
+    QCOMPARE(valid.segments.first().width, QStringLiteral("24"));
 
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY2(tracks.importGpx(QUrl::fromLocalFile(source)), qPrintable(tracks.error()));

@@ -305,6 +305,7 @@ set(osmlin_shared_sources
     src/tracks/library/TrackSelection.cpp
     src/tracks/library/TrackFileCopy.h
     src/tracks/library/TrackVisibility.cpp
+    src/tracks/appearance/GpxAppearanceImport.cpp src/tracks/appearance/GpxAppearanceImport.h
     src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
     src/tracks/appearance/TrackAppearancePolicy.cpp src/tracks/appearance/TrackAppearancePolicy.h
     src/tracks/appearance/TrackAppearanceOperations.cpp
@@ -1243,6 +1244,15 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-track-palette-files-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME track-palette-files COMMAND osmlin-track-palette-files-test)
     set_tests_properties(track-palette-files PROPERTIES LABELS "unit;feature:tracks;qt-test")
+
+    add_executable(osmlin-gpx-appearance-import-test
+        tests/tracks/GpxAppearanceImportTest.cpp
+        src/tracks/appearance/GpxAppearanceImport.cpp
+        src/tracks/appearance/TrackAppearancePolicy.cpp)
+    target_include_directories(osmlin-gpx-appearance-import-test PRIVATE src)
+    target_link_libraries(osmlin-gpx-appearance-import-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME gpx-appearance-import COMMAND osmlin-gpx-appearance-import-test)
+    set_tests_properties(gpx-appearance-import PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-map-catalog-reader-test tests/offline-maps/MapCatalogReaderTest.cpp)
     target_include_directories(osmlin-map-catalog-reader-test PRIVATE src tests)
