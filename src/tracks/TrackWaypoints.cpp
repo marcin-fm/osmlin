@@ -341,13 +341,14 @@ TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, con
     return replaceSource(path, source, result);
 }
 
-TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMap<int, Point> &originals,
-                                                  const QMap<int, Point> &replacements,
-                                                  const QString &oldGroup, const QString &newGroup,
-                                                  bool renameGroup, const QVariantMap &groupAppearance)
+TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const GroupEdit &edit)
 {
-    if (originals.isEmpty() || originals.keys() != replacements.keys() || originals.firstKey() < 0)
+    if (edit.points.isEmpty() || edit.points.firstKey() < 0)
         return Result::Failed;
+    const auto &oldGroup = edit.originalName;
+    const auto &newGroup = edit.name;
+    const auto &groupAppearance = edit.appearance;
+    const bool renameGroup = oldGroup != newGroup;
     QByteArray source;
     if (!readSource(path, source)) return Result::Failed;
     QByteArray result;
@@ -383,9 +384,9 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
                 }
             } else if (depth == 1 && reader.namespaceUri() == ns && reader.name() == u"wpt") {
                 const int current = index++;
-                if (originals.contains(current)) {
-                    const auto status = editPoint(reader, writer, originals.constFind(current).value(),
-                                                  &replacements.constFind(current).value());
+                const auto point = edit.points.constFind(current);
+                if (point != edit.points.cend()) {
+                    const auto status = editPoint(reader, writer, point->original, &point->replacement);
                     if (status != Result::Saved) return status;
                     ++changed;
                     continue;
@@ -413,7 +414,7 @@ TrackWaypoints::Result TrackWaypoints::writeBatch(const QString &path, const QMa
         if (token != QXmlStreamReader::Invalid) writer.writeCurrentToken(reader);
     }
     if (reader.hasError() || writer.hasError()) return Result::Failed;
-    if (changed != originals.size()) return Result::Changed;
+    if (changed != edit.points.size()) return Result::Changed;
     if (renameGroup && newFound) return Result::Failed;
     return replaceSource(path, source, result);
 }

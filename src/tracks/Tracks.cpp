@@ -822,41 +822,41 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
     const auto items = track.overview.value(QStringLiteral("waypoints")).toList();
     const auto newGroup = changes.contains(QStringLiteral("category"))
         ? changes.value(QStringLiteral("category")).toString().trimmed() : group;
-    const bool renameGroup = newGroup != group;
     const bool updatePointsAppearance = changes.value(QStringLiteral("updatePointsAppearance"), true).toBool();
-    if (renameGroup && std::any_of(track.waypoints.cbegin(), track.waypoints.cend(),
-                                  [&](const Waypoint &point) { return point.category == newGroup; })) {
+    if (newGroup != group && std::any_of(track.waypoints.cbegin(), track.waypoints.cend(),
+                                         [&](const Waypoint &point) { return point.category == newGroup; })) {
         setError(tr("A waypoint group with this name already exists."));
         return false;
     }
-    QMap<int, TrackWaypoints::Point> originals, replacements;
-    for (const auto &item : items) {
-        const auto data = item.toMap();
-        if (data.value(QStringLiteral("category")).toString() != group) continue;
-        const int pointIndex = data.value(QStringLiteral("index")).toInt();
-        auto point = waypointPoint(data);
-        originals.insert(pointIndex, point);
-        if (renameGroup) point.category = newGroup;
-        if (updatePointsAppearance && changes.contains(QStringLiteral("color"))) point.color = changes.value(QStringLiteral("color")).toString();
-        if (updatePointsAppearance && changes.contains(QStringLiteral("icon"))) point.icon = changes.value(QStringLiteral("icon")).toString();
-        if (updatePointsAppearance && changes.contains(QStringLiteral("background"))) point.background = changes.value(QStringLiteral("background")).toString();
-        if (!point.color.isEmpty() && !QColor::fromString(point.color).isValid()) {
-            setError(tr("Enter a color such as #e6a530."));
-            return false;
-        }
-        replacements.insert(pointIndex, point);
-    }
-    QVariantMap groupAppearance;
-    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")})
+    TrackWaypoints::GroupEdit edit{group, newGroup, {}, {}};
+    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")}) {
         if (changes.contains(key))
-            groupAppearance.insert(key, changes.value(key));
-    const auto color = groupAppearance.value(QStringLiteral("color")).toString();
+            edit.appearance.insert(key, changes.value(key));
+    }
+    const auto color = edit.appearance.value(QStringLiteral("color")).toString();
     if (!color.isEmpty() && !QColor::fromString(color).isValid()) {
         setError(tr("Enter a color such as #e6a530."));
         return false;
     }
-    const auto result = TrackWaypoints::writeBatch(path, originals, replacements, group, newGroup, renameGroup,
-                                                   groupAppearance);
+    for (const auto &item : items) {
+        const auto data = item.toMap();
+        if (data.value(QStringLiteral("category")).toString() != group) continue;
+        const int pointIndex = data.value(QStringLiteral("index")).toInt();
+        const auto original = waypointPoint(data);
+        auto point = original;
+        point.category = newGroup;
+        if (updatePointsAppearance) {
+            point.color = edit.appearance.value(QStringLiteral("color"), point.color).toString();
+            point.icon = edit.appearance.value(QStringLiteral("icon"), point.icon).toString();
+            point.background = edit.appearance.value(QStringLiteral("background"), point.background).toString();
+        }
+        if (!point.color.isEmpty() && !QColor::fromString(point.color).isValid()) {
+            setError(tr("Enter a color such as #e6a530."));
+            return false;
+        }
+        edit.points.insert(pointIndex, TrackWaypoints::PointEdit{original, std::move(point)});
+    }
+    const auto result = TrackWaypoints::writeGroupEdit(path, edit);
     if (result != TrackWaypoints::Result::Saved) {
         setError(result == TrackWaypoints::Result::Changed ? tr("The GPX waypoint has changed.")
                                                             : tr("Could not save the GPX track."));

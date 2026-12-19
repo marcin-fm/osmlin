@@ -75,7 +75,11 @@ void TrackWaypointGroupTest::preservesNamespacedExtensionsOnRename()
     after.category = "Hike";
     after.color = "#123456";
     const QVariantMap appearance{{"color", "#123456"}, {"icon", "star"}};
-    QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}}, "Walk", "Hike", true, appearance),
+    const TrackWaypoints::GroupEdit missingPoint{
+        "Walk", "Hike", appearance, {{0, {before, after}}, {1, {before, after}}}};
+    QCOMPARE(TrackWaypoints::writeGroupEdit(path, missingPoint), TrackWaypoints::Result::Changed);
+    QCOMPARE(readTrack(path), source);
+    QCOMPARE(TrackWaypoints::writeGroupEdit(path, {"Walk", "Hike", appearance, {{0, {before, after}}}}),
              TrackWaypoints::Result::Saved);
     const auto result = readTrack(path);
     QVERIFY(result.contains("name=\"Hike\""));
@@ -101,7 +105,7 @@ void TrackWaypointGroupTest::createsGroupWithoutExtensions()
     after.category = "Hike";
     after.color = "#123456";
     const QVariantMap appearance{{"color", "#123456"}, {"icon", "star"}};
-    QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}}, "Walk", "Hike", true, appearance),
+    QCOMPARE(TrackWaypoints::writeGroupEdit(path, {"Walk", "Hike", appearance, {{0, {before, after}}}}),
              TrackWaypoints::Result::Saved);
     const auto created = readTrack(path);
     QVERIFY(created.contains("points_groups"));
@@ -152,8 +156,7 @@ void TrackWaypointGroupTest::serializesGroupsInContainers()
     const QVariantMap appearance{{QStringLiteral("icon"), QStringLiteral("star&moon")},
                                  {QStringLiteral("color"), QStringLiteral("#123456")},
                                  {QStringLiteral("background"), QString()}};
-    QCOMPARE(TrackWaypoints::writeBatch(path, {{0, before}}, {{0, after}},
-                                       QStringLiteral("Old"), QStringLiteral("N&\""), true, appearance),
+    QCOMPARE(TrackWaypoints::writeGroupEdit(path, {"Old", "N&\"", appearance, {{0, {before, after}}}}),
              TrackWaypoints::Result::Saved);
     output = readTrack(path);
     const QByteArray styled = "<osmand:group xmlns:osmand=\"" + uri
