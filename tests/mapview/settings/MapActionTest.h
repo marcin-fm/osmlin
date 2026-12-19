@@ -32,4 +32,6 @@ private slots:
     void programmaticPointSelectionReadsCenterAfterClear();
     void cyclesAvailableProfilesWithQuickActions();
     void quickAddressRequestLifecycle();
+    void quickPlaceCreationUsesCurrentCenter();
+    void quickPlaceResolvedAddressAndWaypointFallback();
 };

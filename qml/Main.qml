@@ -440,39 +440,17 @@ Kirigami.ApplicationWindow {
     }
 
     property alias navigationPointAction: pointPicker.action
-    QuickAddressDialog {
-        id: quickAddressDialog
+    QuickPlaceActions {
+        id: quickPlaceActions
+        mapView: map
+        profiles: root.profiles
+        favorites: root.favorites
+        tracks: root.tracks
+        recorder: root.recorder
         search: map.search
-        onCompleted: (pending, name, forceEditor) => root.finishQuickAddress(pending, name, forceEditor)
-    }
-
-    function finishQuickAddress(pending, name, forceEditor) {
-        if (pending.action === "add.favorite") {
-            if (!forceEditor && pending.options.dialog === false && name) {
-                if (!root.favorites.addFavorite(name, pending.options.category ?? "", pending.location, "", "",
-                                               pending.options.color ? { color: pending.options.color } : {}))
-                    root.showPassiveNotification(root.favorites.error)
-            } else {
-                addFavorite.showFor(pending.location, name, pending.options.category ?? "",
-                                    pending.options.color ?? "")
-            }
-        } else {
-            const options = pending.options
-            const appearance = { category: options.category ?? "", color: options.color ?? "",
-                                 icon: options.icon ?? "", background: options.background ?? "" }
-            const file = options.track ?? ""
-            if (!forceEditor && name && file === "@current-recording" && waypointDialog.recordingAvailable) {
-                if (!root.recorder.addWaypoint(pending.location, name, options.category ?? "", options.description ?? "", appearance))
-                    root.showPassiveNotification(root.recorder.error)
-            } else if (!forceEditor && name && file && root.tracks.rowForFile(file) >= 0) {
-                if (!root.tracks.addWaypoint(file, pending.location, name, options.category ?? "", options.description ?? "", appearance))
-                    root.showPassiveNotification(root.tracks.error)
-            } else if (!forceEditor && name) {
-                waypointDialog.showForPredefined(pending.location, name, options.description ?? "", appearance)
-            } else {
-                waypointDialog.showFor(pending.location, name, options.description ?? "", file, appearance)
-            }
-        }
+        favoriteDialog: addFavorite
+        waypointDialog: waypointDialog
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     TrackVisibilityDialog {
@@ -512,67 +490,13 @@ Kirigami.ApplicationWindow {
     }
 
     function executeNavigationPoint(action, index) {
-        if (action === "add.favorite") {
-            const options = root.profiles?.savedQuickActionOptions(action) ?? {}
-            if (!options.name) {
-                quickAddressDialog.lookup(action, options, map.center)
-                return
-            }
-            if (options.name && options.dialog === false) {
-                if (!root.favorites.addFavorite(options.name, options.category ?? "", map.center, "", "",
-                                                options.color ? { color: options.color } : {}))
-                    root.showPassiveNotification(root.favorites.error)
-                return
-            }
-            addFavorite.showFor(map.center, options.name ?? "", options.category ?? "", options.color ?? "")
+        if (action === "add.favorite" || action === "gpx.add") {
+            quickPlaceActions.create(action)
             return
         }
         if (action === "add.marker") {
             if (root.markers && !root.markers.add("", map.center))
                 root.showPassiveNotification(root.markers.error)
-            return
-        }
-        if (action === "gpx.add") {
-            if ((root.tracks?.count ?? 0) === 0 && !waypointDialog.recordingAvailable) {
-                root.showPassiveNotification(qsTr("No track or current recording is available."))
-                return
-            }
-            const options = root.profiles?.savedQuickActionOptions(action) ?? {}
-            if (options.predefined && !options.name && !options.address) {
-                quickAddressDialog.lookup(action, options, map.center)
-                return
-            }
-            const file = options.track ?? ""
-            if (options.predefined && file === "@current-recording"
-                    && waypointDialog.recordingAvailable && (options.name || options.address)) {
-                const appearance = { color: options.color ?? "", icon: options.icon ?? "",
-                                     background: options.background ?? "",
-                                     address: options.name ? (options.address ?? "") : "" }
-                if (!root.recorder.addWaypoint(map.center, options.name || options.address,
-                                               options.category ?? "", options.description ?? "", appearance))
-                    root.showPassiveNotification(root.recorder.error)
-                return
-            }
-            if (options.predefined && file && root.tracks.rowForFile(file) >= 0
-                    && (options.name || options.address)) {
-                const appearance = { color: options.color ?? "", icon: options.icon ?? "",
-                                     background: options.background ?? "",
-                                     address: options.name ? (options.address ?? "") : "" }
-                if (!root.tracks.addWaypoint(file, map.center, options.name || options.address,
-                                             options.category ?? "", options.description ?? "", appearance))
-                    root.showPassiveNotification(root.tracks.error)
-                return
-            }
-            const waypoint = options.predefined
-                ? { category: options.category ?? "", color: options.color ?? "",
-                    icon: options.icon ?? "", background: options.background ?? "",
-                    address: options.name ? (options.address ?? "") : "" }
-                : {}
-            if (options.predefined && (options.name || options.address))
-                waypointDialog.showForPredefined(map.center, options.name || options.address,
-                                                 options.description ?? "", waypoint)
-            else
-                waypointDialog.showFor(map.center, "", "", file, waypoint)
             return
         }
         if (index > 0 && !map.routePlanner.hasDestination

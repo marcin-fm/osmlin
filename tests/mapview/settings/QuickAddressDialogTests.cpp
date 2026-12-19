@@ -117,3 +117,143 @@ void MapActionTest::quickAddressRequestLifecycle()
     QCOMPARE(object->property("resultName").toString(), QString());
     QVERIFY(object->property("resultEditor").toBool());
 }
+
+void MapActionTest::quickPlaceCreationUsesCurrentCenter()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        QtObject {
+            id: harness
+            property point center: Qt.point(1, 2)
+            property point recorded: Qt.point(0, 0)
+            property string recordedName: ""
+            property var profiles: QtObject {
+                function savedQuickActionOptions(action) {
+                    harness.center = Qt.point(3, 4)
+                    return {name: "Named", dialog: false}
+                }
+            }
+            property var favorites: QtObject {
+                property string error: "failure"
+                function addFavorite(name, category, location, a, b, appearance) {
+                    harness.recordedName = name
+                    harness.recorded = location
+                    return true
+                }
+            }
+            property var actions: QuickPlaceActions {
+                mapView: harness
+                profiles: harness.profiles
+                favorites: harness.favorites
+                tracks: null
+                recorder: null
+                search: null
+                favoriteDialog: null
+                waypointDialog: null
+            }
+            function create() { actions.create("add.favorite") }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/QuickPlaceActionsTest.qml")));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "create"));
+    QCOMPARE(object->property("recordedName").toString(), QStringLiteral("Named"));
+    QCOMPARE(object->property("recorded").toPointF(), QPointF(3, 4));
+}
+
+void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        Window {
+            id: harness
+            width: 600; height: 400; visible: true
+            property point center: Qt.point(1, 2)
+            property point recorded: Qt.point(0, 0)
+            property string recordedName: ""
+            property string destination: ""
+            property var options: ({dialog: false})
+            QtObject {
+                id: fakeSearch
+                property int request: 0
+                signal quickActionAddressReady(int requestId, string address)
+                function lookupQuickActionAddress(location, requestId) { request = requestId }
+            }
+            QtObject {
+                id: fakeProfiles
+                function savedQuickActionOptions(action) { return harness.options }
+            }
+            QtObject {
+                id: fakeFavorites
+                function addFavorite(name, category, location, a, b, appearance) {
+                    harness.recordedName = name
+                    harness.recorded = location
+                    harness.destination = "favorite"
+                    return true
+                }
+            }
+            QtObject {
+                id: fakeTracks
+                property int count: 1
+                function rowForFile(file) { return -1 }
+            }
+            QtObject {
+                id: waypoint
+                property bool recordingAvailable: false
+                function showForPredefined(location, name, description, appearance) {
+                    harness.recorded = location
+                    harness.recordedName = name
+                    harness.destination = "predefined"
+                }
+                function showFor(location, name, description, file, appearance) {
+                    harness.recorded = location
+                    harness.recordedName = name
+                    harness.destination = "editor:" + file
+                }
+            }
+            QuickPlaceActions {
+                id: actions
+                mapView: harness
+                profiles: fakeProfiles
+                favorites: fakeFavorites
+                tracks: fakeTracks
+                recorder: null
+                search: fakeSearch
+                favoriteDialog: null
+                waypointDialog: waypoint
+            }
+            function requestFavorite() { actions.create("add.favorite") }
+            function resolve() {
+                center = Qt.point(9, 10)
+                fakeSearch.quickActionAddressReady(fakeSearch.request, "Resolved")
+            }
+            function requestWaypoint() {
+                options = {predefined: true, track: "missing.gpx", name: "Spring"}
+                actions.create("gpx.add")
+            }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/QuickPlaceResolvedTest.qml")));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "requestFavorite"));
+    auto *dialog = object->findChild<QObject *>(QStringLiteral("quickAddressDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "resolve"));
+    QCOMPARE(object->property("destination").toString(), QStringLiteral("favorite"));
+    QCOMPARE(object->property("recordedName").toString(), QStringLiteral("Resolved"));
+    // QML retains a reference to the source point property in the pending request.
+    QCOMPARE(object->property("recorded").toPointF(), QPointF(9, 10));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "requestWaypoint"));
+    QCOMPARE(object->property("destination").toString(), QStringLiteral("predefined"));
+    QCOMPARE(object->property("recordedName").toString(), QStringLiteral("Spring"));
+    QCOMPARE(object->property("recorded").toPointF(), QPointF(9, 10));
+}
