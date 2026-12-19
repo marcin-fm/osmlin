@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RouteProvider.h"
+#include "measurement/MeasurementApproximation.h"
 
 #include <QFutureWatcher>
 #include <QObject>
@@ -52,9 +53,7 @@ class MeasureRoute : public QObject
     Q_PROPERTY(bool pointRoutingRestricted READ pointRoutingRestricted NOTIFY changed)
 
 public:
-    using ApproximationFunction = std::function<RouteProvider::Route(
-        const QList<QUrl> &, const QList<QPointF> &, const QString &, double,
-        const RouteProvider::Options &, const std::shared_ptr<RouteProvider::ApproximationProgress> &)>;
+    using ApproximationFunction = MeasurementApproximation::Function;
     explicit MeasureRoute(QObject *parent = nullptr);
     MeasureRoute(ApproximationFunction approximation, QObject *parent);
     ~MeasureRoute() override;
@@ -93,7 +92,7 @@ public:
     bool canRedo() const { return !m_redo.isEmpty(); }
     bool modified() const { return m_state.serial != m_savedSerial; }
     Q_INVOKABLE void markSaved();
-    bool approximating() const { return m_approximating; }
+    bool approximating() const { return m_approximation.running(); }
     bool approximationPreview() const { return !m_preview.isEmpty(); }
     QString approximationError() const { return m_approximationError; }
     double approximationProgress() const;
@@ -223,21 +222,11 @@ private:
     double m_routingProgress = 0;
     double m_routingProgressScale = 0;
     QTimer m_routingTimer;
-    struct ApproximationResult {
-        int revision = 0;
-        QList<RouteProvider::Route> segments;
-        QString error;
-    };
-    QFutureWatcher<ApproximationResult> m_approximationWorker;
-    ApproximationFunction m_approximation;
-    QTimer m_approximationTimer;
-    std::shared_ptr<RouteProvider::ApproximationProgress> m_approximationProgress;
+    MeasurementApproximation m_approximation;
     QList<RouteProvider::Route> m_preview;
     QString m_previewProfile;
     quint64 m_previewRouterGeneration = 0;
     QString m_approximationError;
-    bool m_approximating = false;
-    int m_approximationRevision = 0;
     int m_revision = 0;
     bool m_workerRunning = false;
     bool m_calculating = false;

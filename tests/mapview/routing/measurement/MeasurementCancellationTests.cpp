@@ -105,8 +105,10 @@ void MapViewTest::discardsCancelledApproximation()
             RouteProvider::Route result;
             if (distance == 100)
                 result.error = QStringLiteral("synthetic failure");
-            else
+            else {
                 result.points = points;
+                result.geometry = std::make_shared<RouteProvider::RouteGeometry>();
+            }
             return result;
         }, nullptr);
         const auto unblockOnFailure = qScopeGuard([control] { control->release.release(); });
@@ -141,6 +143,13 @@ void MapViewTest::discardsCancelledApproximation()
         QVERIFY(route.approximationPreview());
         QCOMPARE(control->calls.load(), 3);
         QCOMPARE(route.points(), original);
+        const auto previewPaths = route.paths();
+        QVERIFY(route.applyApproximation());
+        QCOMPARE(route.paths(), previewPaths);
+        QVERIFY(route.undo());
+        QCOMPARE(route.points(), original);
+        QVERIFY(route.redo());
+        QCOMPARE(route.paths(), previewPaths);
     }
 }
 

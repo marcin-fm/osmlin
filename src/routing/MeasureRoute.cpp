@@ -74,10 +74,9 @@ MeasureRoute::MeasureRoute(QObject *parent)
 
 MeasureRoute::MeasureRoute(ApproximationFunction approximation, QObject *parent)
     : QObject(parent),
-      m_approximation(approximation ? std::move(approximation) : ApproximationFunction(RouteProvider::approximateTrack))
+      m_approximation(std::move(approximation))
 {
-    m_approximationTimer.setInterval(150);
-    connect(&m_approximationTimer, &QTimer::timeout, this, &MeasureRoute::changed);
+    connect(&m_approximation, &MeasurementApproximation::progressChanged, this, &MeasureRoute::changed);
     m_routingTimer.setInterval(150);
     connect(&m_routingTimer, &QTimer::timeout, this, &MeasureRoute::changed);
     connect(&m_recalculationWorker, &QFutureWatcherBase::finished, this, [this] {
@@ -117,12 +116,9 @@ MeasureRoute::MeasureRoute(ApproximationFunction approximation, QObject *parent)
         scheduleRoutes();
         emit changed();
     });
-    connect(&m_approximationWorker, &QFutureWatcherBase::finished, this, [this] {
-        const auto result = m_approximationWorker.result();
-        m_approximating = false;
-        m_approximationTimer.stop();
-        if (result.revision == m_approximationRevision
-            && m_previewRouterGeneration == RouteProvider::pluginRouterGeneration()) {
+    connect(&m_approximation, &MeasurementApproximation::finished, this,
+            [this](const MeasurementApproximation::Result &result, bool current) {
+        if (current) {
             m_preview = result.segments;
             m_approximationError = result.error;
         }
@@ -191,20 +187,17 @@ MeasureRoute::~MeasureRoute()
 {
     if (m_routingControl)
         m_routingControl->cancelled.store(true);
-    if (m_approximationProgress)
-        m_approximationProgress->cancelled.store(true);
+    m_approximation.cancel();
     if (m_recalculationControl)
         m_recalculationControl->cancelled.store(true);
     m_worker.waitForFinished();
-    m_approximationWorker.waitForFinished();
+    m_approximation.waitForFinished();
     m_recalculationWorker.waitForFinished();
 }
 
 double MeasureRoute::approximationProgress() const
 {
-    if (!m_approximationProgress)
-        return 0;
-    return m_approximationProgress->fraction.load();
+    return m_approximation.progress();
 }
 
 bool MeasureRoute::pointRoutingRestricted() const
@@ -347,7 +340,7 @@ bool MeasureRoute::hasRoutedLegs() const
 
 bool MeasureRoute::canRecalculate() const
 {
-    if (calculating() || m_workerRunning || m_approximating || !m_preview.isEmpty())
+    if (calculating() || m_workerRunning || m_approximation.running() || !m_preview.isEmpty())
         return false;
     for (qsizetype i = 0; i + 1 < m_state.points.size(); ++i) {
         const auto leg = legAt(i);
@@ -788,7 +781,7 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
 std::shared_ptr<Gpx> MeasureRoute::toGpx() const
 {
     if (m_state.points.isEmpty() || calculating() || !m_routingError.isEmpty()
-        || m_approximating || !m_preview.isEmpty())
+        || m_approximation.running() || !m_preview.isEmpty())
         return {};
 
     auto document = std::make_shared<Gpx>();
@@ -1424,7 +1417,7 @@ void MeasureRoute::commit(State next)
 bool MeasureRoute::previewApproximation(const QString &profile, double distance)
 {
     const auto router = resolveProfile(profile);
-    if (m_approximating || m_recalculating || profile.isEmpty() || !RouteProvider::usesOfflineRouter(router)
+    if (m_approximation.running() || m_recalculating || profile.isEmpty() || !RouteProvider::usesOfflineRouter(router)
         || m_state.points.size() < 2)
         return false;
     QList<QList<QPointF>> paths;
@@ -1445,48 +1438,8 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
     m_approximationError.clear();
     m_previewProfile = profile;
     m_previewRouterGeneration = RouteProvider::pluginRouterGeneration();
-    m_approximating = true;
-    m_approximationProgress = std::make_shared<RouteProvider::ApproximationProgress>();
-    m_approximationTimer.start();
-    const int revision = ++m_approximationRevision;
     const auto options = m_map ? m_map->routePlanner()->optionsForProfile(profile) : RouteProvider::Options();
-    m_approximationWorker.setFuture(QtConcurrent::run([paths, maps = m_maps, router, distance, options, revision, progress = m_approximationProgress, approximation = m_approximation] {
-        ApproximationResult result;
-        result.revision = revision;
-        QString unmatchedError;
-        bool hasMatch = false;
-        for (qsizetype i = 0; i < paths.size(); ++i) {
-            const auto &path = paths.at(i);
-            if (progress->cancelled.load())
-                return result;
-            progress->segmentOffset.store(float(i) / float(paths.size()));
-            progress->segmentScale.store(1.0f / float(paths.size()));
-            progress->fraction.store(float(i) / float(paths.size()));
-            if (path.size() == 1) {
-                result.segments.append(RouteProvider::Route{});
-                continue;
-            }
-            auto route = approximation(maps, path, router, distance, options, progress);
-            if (route.approximationUnmatched) {
-                unmatchedError = route.error;
-                result.segments.append(RouteProvider::Route{});
-                continue;
-            }
-            if (!route.error.isEmpty()) {
-                result.error = route.error;
-                result.segments.clear();
-                return result;
-            }
-            hasMatch = true;
-            result.segments.append(std::move(route));
-        }
-        if (!hasMatch) {
-            result.error = unmatchedError;
-            result.segments.clear();
-        }
-        progress->fraction.store(1);
-        return result;
-    }));
+    m_approximation.start({paths, m_maps, router, distance, options, m_previewRouterGeneration});
     emit changed();
     return true;
 }
@@ -1499,16 +1452,14 @@ void MeasureRoute::cancelApproximation()
 
 void MeasureRoute::invalidateApproximation()
 {
-    if (m_approximationProgress)
-        m_approximationProgress->cancelled.store(true);
-    ++m_approximationRevision;
+    m_approximation.cancel();
     m_preview.clear();
     m_approximationError.clear();
 }
 
 bool MeasureRoute::applyApproximation()
 {
-    if (m_approximating || m_preview.isEmpty()
+    if (m_approximation.running() || m_preview.isEmpty()
         || m_previewRouterGeneration != RouteProvider::pluginRouterGeneration()
         || !RouteProvider::usesOfflineRouter(resolveProfile(m_previewProfile)))
         return false;

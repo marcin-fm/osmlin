@@ -125,6 +125,8 @@ set(osmlin_shared_sources
     src/backup/CloudSyncBaseline.h
     src/backup/CloudGpx.cpp
     src/backup/CloudGpx.h
+    src/routing/measurement/MeasurementApproximation.cpp
+    src/routing/measurement/MeasurementApproximation.h
     src/routing/MeasureRoute.cpp
     src/routing/MeasureRoute.h
     src/map/MapSession.cpp
