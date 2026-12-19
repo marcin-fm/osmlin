@@ -3,6 +3,7 @@
 #include "RouteGeometry.h"
 #include "plugins/PluginRouterRegistry.h"
 #include "online/OnlineRouteDecoder.h"
+#include "online/OnlineRouteRequest.h"
 #include "offline-maps/MapCatalog.h"
 #include "tracks/TrackStartPointFinder.h"
 
@@ -31,18 +32,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGeoCoordinate>
-#include <QEventLoop>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QMutex>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QSet>
 #include <QTemporaryFile>
 #include <QTimer>
-#include <QUrlQuery>
 #include <QtMath>
 
 #include <algorithm>
@@ -99,86 +92,18 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
 {
     using namespace RouteProvider;
     Route result;
+    QList<QPointF> waypoints{start};
+    waypoints.append(stops);
+    waypoints.append(end);
     const auto fail = [&result](const QString &message) {
         result.error = message;
         return result;
     };
-    QUrl base(options.onlineUrl);
-    if (!base.isValid() || (base.scheme() != QStringLiteral("http") && base.scheme() != QStringLiteral("https"))
-        || base.host().isEmpty() || !base.userInfo().isEmpty() || base.hasFragment()
-        || (base.hasQuery() && options.onlineProvider != QLatin1String("gpx")
-            && options.onlineProvider != QLatin1String("graphhopper")))
-        return fail(QCoreApplication::translate("RouteProvider", "Invalid online routing URL."));
-    const auto vehicle = options.onlineVehicle;
-    const auto provider = options.onlineProvider;
-    const QStringList vehicles = provider == QLatin1String("ors")
-        ? QStringList{"driving-car", "driving-hgv", "cycling-regular", "cycling-road", "cycling-mountain", "cycling-electric", "foot-walking", "foot-hiking", "wheelchair"}
-        : provider == QLatin1String("graphhopper")
-            ? QStringList{"car", "bike", "foot", "hike", "mtb", "racingbike", "scooter", "truck", "small_truck"}
-            : QStringList{"car", "bike", "foot"};
-    if (provider != QLatin1String("gpx") && !vehicles.contains(vehicle))
-        return fail(QCoreApplication::translate("RouteProvider", "Invalid online routing vehicle."));
-    if (provider != QLatin1String("osrm") && provider != QLatin1String("graphhopper")
-        && provider != QLatin1String("ors") && provider != QLatin1String("gpx"))
-        return fail(QCoreApplication::translate("RouteProvider", "Unknown online routing provider."));
-    QList<QPointF> waypoints{start};
-    waypoints.append(stops);
-    waypoints.append(end);
-    QUrlQuery query(base);
-    QJsonArray requestPoints;
-    QStringList coordinates;
-    for (const auto &point : waypoints) {
-        if (!QGeoCoordinate(point.y(), point.x()).isValid())
-            return fail(QCoreApplication::translate("RouteProvider", "Invalid route coordinate."));
-        if (provider == QLatin1String("ors"))
-            requestPoints.append(QJsonArray{point.x(), point.y()});
-        else if (provider == QLatin1String("osrm"))
-            coordinates.append(QString::number(point.x(), 'f', 6) + u',' + QString::number(point.y(), 'f', 6));
-        else
-            query.addQueryItem(QStringLiteral("point"), QString::number(point.y(), 'f', 6) + u',' + QString::number(point.x(), 'f', 6));
-    }
-    if (provider == QLatin1String("osrm")) {
-        QString path = base.path();
-        if (!path.endsWith(u'/')) path += u'/';
-        base.setPath(path + vehicle + u'/' + coordinates.join(u';'));
-        query.addQueryItem(QStringLiteral("overview"), QStringLiteral("full"));
-        query.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
-        query.addQueryItem(QStringLiteral("alternatives"), QStringLiteral("true"));
-        query.addQueryItem(QStringLiteral("geometries"), QStringLiteral("geojson"));
-    } else if (provider == QLatin1String("ors")) {
-        QString path = base.path();
-        if (!path.endsWith(u'/')) path += u'/';
-        base.setPath(path + vehicle + QStringLiteral("/geojson"));
-    } else if (provider == QLatin1String("graphhopper")) {
-        query.addQueryItem(QStringLiteral("profile"), vehicle);
-        query.addQueryItem(QStringLiteral("points_encoded"), QStringLiteral("false"));
-        if (!options.onlineApiKey.isEmpty()) query.addQueryItem(QStringLiteral("key"), options.onlineApiKey);
-    }
-    if (!query.isEmpty()) base.setQuery(query);
-    QNetworkAccessManager manager;
-    QNetworkRequest request(base);
-    request.setTransferTimeout(15000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    QNetworkReply *reply;
-    if (provider == QLatin1String("ors")) {
-        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        if (!options.onlineApiKey.isEmpty()) request.setRawHeader("Authorization", options.onlineApiKey.toUtf8());
-        reply = manager.post(request, QJsonDocument(QJsonObject{{QStringLiteral("coordinates"), requestPoints}}).toJson(QJsonDocument::Compact));
-    } else {
-        reply = manager.get(request);
-    }
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-    const auto payload = reply->readAll();
-    const auto networkError = reply->error();
-    const auto networkMessage = reply->errorString();
-    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    delete reply;
-    if (networkError != QNetworkReply::NoError)
-        return fail(QCoreApplication::translate("RouteProvider", "Online routing failed: %1").arg(networkMessage));
-    if (httpStatus < 200 || httpStatus >= 300)
-        return fail(QCoreApplication::translate("RouteProvider", "Online routing failed (HTTP %1).").arg(httpStatus));
+    const auto response = OnlineRouteRequest::fetch(start, end, stops, options);
+    if (!response.error.isEmpty())
+        return fail(response.error);
+    const auto &payload = response.payload;
+    const auto &provider = options.onlineProvider;
     if (provider == QLatin1String("gpx")) {
         QBuffer buffer;
         buffer.setData(payload);

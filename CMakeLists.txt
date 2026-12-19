@@ -220,6 +220,8 @@ set(osmlin_shared_sources
     src/routing/plugins/PluginRouterRegistry.h
     src/routing/online/OnlineRouteDecoder.cpp
     src/routing/online/OnlineRouteDecoder.h
+    src/routing/online/OnlineRouteRequest.cpp
+    src/routing/online/OnlineRouteRequest.h
     src/routing/rendering/RouteLineStyle.cpp
     src/routing/rendering/RouteLineStyle.h
     src/routing/rendering/RouteRenderer.cpp

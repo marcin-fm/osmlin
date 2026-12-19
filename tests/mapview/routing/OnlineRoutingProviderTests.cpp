@@ -225,7 +225,8 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
     options.onlineProvider = provider;
     options.onlineVehicle = provider == QLatin1String("ors") ? QStringLiteral("foot-hiking") : QStringLiteral("bike");
     if (credential)
-        options.onlineApiKey = QStringLiteral("fixture-key");
+        options.onlineApiKey = provider == QLatin1String("graphhopper")
+            ? QStringLiteral("fixture key&value") : QStringLiteral("fixture-key");
     options.onlineGpxTimestamps = true;
     options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
     if (provider == QLatin1String("graphhopper"))
@@ -283,6 +284,8 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
                               QStringLiteral("4.000000,3.000000")}));
         QCOMPARE(query.queryItemValue(QStringLiteral("existing")), QStringLiteral("retained"));
         QCOMPARE(query.allQueryItemValues(QStringLiteral("points_encoded")), QStringList{QStringLiteral("false")});
+        QCOMPARE(query.queryItemValue(QStringLiteral("key")), credential
+                     ? QStringLiteral("fixture key&value") : QString());
     }
     if (provider == QLatin1String("ors")) {
         QCOMPARE(request.contains("Authorization: fixture-key"), credential);
