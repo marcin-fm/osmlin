@@ -19,4 +19,5 @@ private slots:
     void simulationPausedDuringStartup();
     void simulationRestartedFromActiveNotification();
     void simulationEndsWhenLocationDestroyed();
+    void simulationLocationDestroyedDuringStop();
 };

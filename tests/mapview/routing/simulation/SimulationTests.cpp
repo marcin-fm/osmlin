@@ -236,3 +236,28 @@ void TrackTargetTest::simulationEndsWhenLocationDestroyed()
     QVERIFY(!destroyedMap.location());
     QVERIFY(!destroyedMap.gpxSimulationActive());
 }
+
+void TrackTargetTest::simulationLocationDestroyedDuringStop()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto gpxPath = directory.filePath(QStringLiteral("timed.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(gpxPath, TimedGpxFixture::withoutMiddlePointHdop()));
+    MapView map;
+    auto *location = new MapLocation(new TestPositionSource);
+    map.setLocation(location);
+    QVERIFY(map.startGpxSimulation(QUrl::fromLocalFile(gpxPath), 1, 0));
+    QVERIFY(location->following());
+    bool destroyed = false;
+    connect(location, &MapLocation::followingChanged, &map, [&] {
+        if (!location->following()) {
+            delete location;
+            location = nullptr;
+            destroyed = true;
+        }
+    });
+    map.stopGpxSimulation();
+    QVERIFY(destroyed);
+    QVERIFY(!map.location());
+    QVERIFY(!map.gpxSimulationActive());
+}
