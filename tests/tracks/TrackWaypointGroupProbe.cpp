@@ -100,6 +100,11 @@ void TrackWaypointGroupTest::preservesNamespacedExtensionsOnRename()
         "Walk", "Hike", appearance, {{0, {before, after}}, {1, {before, after}}}};
     QCOMPARE(TrackWaypoints::writeGroupEdit(path, missingPoint), TrackWaypoints::Result::Changed);
     QCOMPARE(readTrack(path), source);
+    auto stale = before;
+    stale.name = "Previous name";
+    QCOMPARE(TrackWaypoints::writeGroupEdit(path, {"Walk", "Hike", appearance, {{0, {stale, after}}}}),
+             TrackWaypoints::Result::Changed);
+    QCOMPARE(readTrack(path), source);
     QCOMPARE(TrackWaypoints::writeGroupEdit(path, {"Walk", "Hike", appearance, {{0, {before, after}}}}),
              TrackWaypoints::Result::Saved);
     const auto result = readTrack(path);

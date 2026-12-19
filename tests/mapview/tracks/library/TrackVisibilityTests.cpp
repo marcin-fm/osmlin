@@ -45,10 +45,25 @@ void MapViewTest::refreshesDownloadedTrack()
     QCOMPARE(tracks.rowForFile(QStringLiteral("download.gpx")), -1);
     QCOMPARE(removed.size(), 0);
     const auto otherPath = QDir(trackDirectory).filePath(QStringLiteral("other.gpx"));
-    QVERIFY(MapDownloadFixtures::writeFile(otherPath, first));
+    QCOMPARE(tracks.rowForFile("other.gpx"), -1);
+    QList<int> insertRows;
+    QObject observer;
+    connect(&tracks, &Tracks::rowsAboutToBeInserted, &observer, [&] {
+        insertRows.append(tracks.rowForFile("other.gpx"));
+    });
+    connect(&tracks, &Tracks::rowsInserted, &observer, [&] {
+        insertRows.append(tracks.rowForFile("other.gpx"));
+    });
+    const QByteArray styled = R"(<gpx version="1.1" xmlns:osmand="https://osmand.net">
+        <extensions><osmand:coloring_type>altitude</osmand:coloring_type><osmand:color_palette>river</osmand:color_palette></extensions>
+        <trk><trkseg><trkpt lat="48" lon="11"/><trkpt lat="48" lon="12"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(otherPath, styled));
     tracks.refreshDownloadedTrack(QUrl::fromLocalFile(otherPath));
+    QCOMPARE(insertRows, (QList<int>{-1, 0}));
     const int otherRow = tracks.rowForFile(QStringLiteral("other.gpx"));
     QVERIFY(otherRow >= 0);
+    QVERIFY(!tracks.appearance(otherRow).contains("coloring"));
+    QVERIFY(!tracks.appearance(otherRow).contains("gradientPalette"));
     QVERIFY(tracks.isShown(otherRow));
     QVERIFY(tracks.setShown(otherRow, false));
     const auto selectionPath = QDir(trackDirectory).filePath(QStringLiteral("selection.ini"));
@@ -72,6 +87,9 @@ void MapViewTest::refreshesDownloadedTrack()
         saved.setValue("gpsFilters", QVariantMap{{"download.gpx", savedFilter}});
     }
     QVERIFY(tracks.setGradientAppearance(otherRow, {}, {}, QStringLiteral("speed")));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(otherPath));
+    QCOMPARE(tracks.appearance(otherRow).value("coloring").toString(), QStringLiteral("speed"));
+    QVERIFY(!tracks.appearance(otherRow).contains("gradientPalette"));
     {
         QSettings appearanceWrite(selectionPath, QSettings::IniFormat);
         QCOMPARE(appearanceWrite.value("joinedSegments").toStringList(), QStringList{"download.gpx"});
@@ -96,6 +114,9 @@ void MapViewTest::refreshesDownloadedTrack()
     QVERIFY(!tracks.shownFiles().contains(QStringLiteral("download.gpx")));
     QCOMPARE(tracks.appearance(row).value(QStringLiteral("coloring")).toString(), QStringLiteral("elevation"));
     Tracks reopened(trackDirectory);
+    const auto overlay = reopened.appearance(reopened.rowForFile("other.gpx"));
+    QCOMPARE(overlay.value("coloring").toString(), QStringLiteral("speed"));
+    QCOMPARE(overlay.value("gradientPalette").toString(), QStringLiteral("river"));
     QVERIFY(!reopened.shownFiles().contains(QStringLiteral("download.gpx")));
     QCOMPARE(reopened.appearance(reopened.rowForFile(QStringLiteral("download.gpx"))).value(QStringLiteral("coloring")).toString(),
              QStringLiteral("elevation"));

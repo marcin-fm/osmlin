@@ -242,6 +242,8 @@ void MapViewTest::managesPhysicalTrackFolders()
     QCOMPARE(tracks.renameTrack(row, QStringLiteral("Bridge")), QStringLiteral("Bridge"));
     const auto renamed = folder + QStringLiteral("/Bridge.gpx");
     QCOMPARE(tracks.fileName(row), renamed);
+    QCOMPARE(tracks.rowForFile(moved), -1);
+    QCOMPARE(tracks.rowForFile(renamed), row);
     QVERIFY(tracks.moveTrack(renamed, QStringLiteral("Archive")));
     QCOMPARE(tracks.fileName(row), QStringLiteral("Archive/Bridge.gpx"));
     {
@@ -480,6 +482,7 @@ void MapViewTest::resolvesTrackMoveConflicts()
     QVERIFY(QDir().mkdir(settings));
     QVERIFY(!tracks.moveTrack("River.gpx", "Archive", Tracks::ReplaceTrack));
     QCOMPARE(tracks.rowForFile("River.gpx"), row);
+    QCOMPARE(tracks.rowForFile("Archive/River.gpx"), 1);
     QVERIFY(root.exists("River.gpx"));
     QFile destinationFile(destination);
     QVERIFY(destinationFile.open(QIODevice::ReadOnly));
