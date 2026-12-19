@@ -109,4 +109,36 @@ void MapMarkerTest::markerSideWidgetTouch()
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.16, 56.93)).length() < 0.00001);
     saveScreenshot(window, QStringLiteral("phone-marker-widget.png"));
+
+    // The second marker delegate is hidden when only one marker exists. Its
+    // visible zero-height panel still contributes a margin to the next panel.
+    QVERIFY(profiles.setWidgetVisible("side_marker_1", false));
+    QVERIFY(profiles.setWidgetVisible("side_marker_2", true));
+    QVERIFY(profiles.setWidgetVisible("plain_time", true));
+    const auto second = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapWidget-side_marker_2")); };
+    const auto clock = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapWidget-plain_time")); };
+    QTRY_VERIFY(second() && !second()->isVisible() && second()->parentItem()->isVisible());
+    QTRY_COMPARE(second()->parentItem()->height(), 0.0);
+    QTRY_VERIFY(clock() && clock()->isVisible());
+    auto *anchors = second()->parentItem()->property("anchors").value<QObject *>();
+    QVERIFY(anchors);
+    const qreal margin = anchors->property("topMargin").toReal();
+    QVERIFY(margin > 0);
+    const auto stableClock = [&] {
+        qreal previous = clock()->mapToScene(QPointF()).y();
+        int consecutive = 0;
+        return QTest::qWaitFor([&] {
+            const qreal current = clock()->mapToScene(QPointF()).y();
+            consecutive = current == previous ? consecutive + 1 : 0;
+            previous = current;
+            return consecutive >= 3;
+        }, 5000);
+    };
+    QVERIFY(stableClock());
+    const qreal withEmptyPanel = clock()->mapToScene(QPointF()).y();
+    QVERIFY(profiles.setWidgetVisible("side_marker_2", false));
+    QTRY_VERIFY(!second() || !second()->parentItem()->isVisible());
+    QTRY_COMPARE(clock()->mapToScene(QPointF()).y(), withEmptyPanel - margin);
+    QVERIFY(stableClock());
+    QCOMPARE(clock()->mapToScene(QPointF()).y(), withEmptyPanel - margin);
 }

@@ -168,6 +168,15 @@ void LocationTest::showsLiveLocationWidgets()
     source->report(origin, 100);
     QTRY_VERIFY(item("mapWidget-altitude") && item("mapWidget-altitude")->isVisible());
     QCOMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("35 m"));
+    // Measurement suppresses device widgets but not the location panel.
+    auto *measureAction = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(measureAction && QMetaObject::invokeMethod(measureAction, "trigger"));
+    QTRY_VERIFY(window->property("measuring").toBool());
+    QTRY_VERIFY(item("mapWidget-altitude") && item("mapWidget-altitude")->isVisible());
+    QTRY_VERIFY(!item("mapWidget-plain_time") || !item("mapWidget-plain_time")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
+    QTRY_VERIFY(!window->property("measuring").toBool());
+    QTRY_VERIFY(item("mapWidget-plain_time") && item("mapWidget-plain_time")->isVisible());
     QVERIFY(item("mapWidget-speed")->property("text").toString().startsWith(QStringLiteral("9")));
     QCOMPARE(speedChanges.size(), 1);
     source->report(origin, 101, 20, -1, 2.507);

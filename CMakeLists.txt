@@ -475,6 +475,7 @@ set(osmlin_qml_files
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/HudValueLabel.qml
     qml/widgets/LocationWidgetPanel.qml
+    qml/widgets/MapWidgetHud.qml
     qml/widgets/WidgetsPage.qml
 )
 set(osmlin_qml_resources ${help_qml_resources} qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg qml/settings/units-angle.svg

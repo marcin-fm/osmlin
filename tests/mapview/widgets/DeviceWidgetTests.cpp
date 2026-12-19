@@ -4,6 +4,7 @@
 #include "widgets/DeviceBattery.h"
 #include "widgets/AverageSpeed.h"
 #include "plugins/BundledPlugins.h"
+#include "sensors/Obd2Adapter.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
 #include "MapViewTest.h"
@@ -172,10 +173,14 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("device.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings, &profiles);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.odb"), true));
+    Obd2Adapter obd(settings);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("obd_rpm"), true));
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}},
+                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                           {QStringLiteral("obd2Adapter"), QVariant::fromValue(&obd)}},
                                   MainWindowReady::AlwaysMaximizedExposed);
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
@@ -186,6 +191,29 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     QTRY_VERIFY(hasMapDetail(mapImage(window)));
 
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    const auto widgetText = [&](const QString &name) {
+        auto *widget = item(name);
+        return widget ? widget->property("text").toString() : QString{};
+    };
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-obd_rpm")) && item(QStringLiteral("mapWidget-obd_rpm"))->isVisible());
+    obd.m_session.setReading(Obd2Session::Reading::EngineRpm, 1234);
+    QTRY_COMPARE(widgetText(QStringLiteral("mapWidget-obd_rpm")), QStringLiteral("1234 rpm"));
+    {
+        class RpmTranslator final : public QTranslator {
+        public:
+            QString translate(const char *context, const char *source, const char *, int) const override {
+                return QByteArray(context) == "Main" && QByteArray(source) == "%1 rpm"
+                    ? QStringLiteral("%1 tours") : QString{};
+            }
+            bool isEmpty() const override { return false; }
+        } translator;
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        engine.retranslate();
+        QTRY_COMPARE(widgetText(QStringLiteral("mapWidget-obd_rpm")),
+                     QStringLiteral("1234 tours"));
+        QVERIFY(QCoreApplication::removeTranslator(&translator));
+        engine.retranslate();
+    }
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QString &name, QQuickItem *viewport = nullptr) {
         const auto ready = [&] {
@@ -352,11 +380,74 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
                  QStringLiteral("Battery level · ?"));
     QTRY_VERIFY(item(QStringLiteral("mapWidget-fps")));
     QTRY_VERIFY(map->measureFrameRate());
+    QTRY_VERIFY(map->measureCameraDistances());
+    // Each demand has only one requesting widget during the placement checks.
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_target_distance"), false));
+    const auto inPlacement = [&](const QString &name, const QString &placement) {
+        auto *control = item(name);
+        for (auto *parent = control ? control->parentItem() : nullptr; parent; parent = parent->parentItem()) {
+            if (parent->objectName() == QLatin1String("deviceWidgetPanel"))
+                return parent->property("placement").toString() == placement;
+        }
+        return false;
+    };
+    for (const auto &placement : {QStringLiteral("left"), QStringLiteral("top"),
+                                  QStringLiteral("bottom"), QStringLiteral("right")}) {
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_camera_distance"), false));
+        QTRY_VERIFY(!map->measureFrameRate());
+        QTRY_VERIFY(!map->measureCameraDistances());
+        QVERIFY(profiles.setWidgetPlacement(QStringLiteral("fps"), placement));
+        QVERIFY(profiles.setWidgetPlacement(QStringLiteral("dev_camera_distance"), placement));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
+        QTRY_VERIFY(map->measureFrameRate());
+        QVERIFY(!map->measureCameraDistances());
+        QTRY_VERIFY(inPlacement(QStringLiteral("mapWidget-fps"), placement));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_camera_distance"), true));
+        QTRY_VERIFY(map->measureCameraDistances());
+        QTRY_VERIFY(inPlacement(QStringLiteral("mapWidget-dev_camera_distance"), placement));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
+        QTRY_VERIFY(!map->measureFrameRate());
+        QVERIFY(map->measureCameraDistances());
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
+        QTRY_VERIFY(map->measureFrameRate());
+    }
+    QVERIFY(placePanel->setProperty("opened", true));
+    QTRY_VERIFY(placePanel->isVisible());
+    QTRY_VERIFY(!map->measureFrameRate());
+    QTRY_VERIFY(!map->measureCameraDistances());
+    QVERIFY(placePanel->setProperty("opened", false));
+    QTRY_VERIFY(map->measureFrameRate());
+    QTRY_VERIFY(map->measureCameraDistances());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_target_distance"), true));
     QTRY_VERIFY(item(QStringLiteral("mapWidget-dev_zoom_level")));
     const auto zoomLabel = [&] {
-        return item(QStringLiteral("mapWidget-dev_zoom_level"))->property("text").toString();
+        return widgetText(QStringLiteral("mapWidget-dev_zoom_level"));
     };
     QCOMPARE(zoomLabel(), QStringLiteral("Zoom level · %1").arg(QLocale().toString(map->zoom(), 'f', 2)));
+    QRectF previousZoom;
+    QRectF previousFirst;
+    int stableBounds = 0;
+    QVERIFY(QTest::qWaitFor([&] {
+        auto *zoom = item(QStringLiteral("mapWidget-dev_zoom_level"));
+        auto *first = item(QStringLiteral("mapWidget-max_speed"));
+        if (!zoom || !first || !zoom->isVisible() || !first->isVisible()
+            || zoom->width() <= 0 || zoom->height() <= 0
+            || first->width() <= 0 || first->height() <= 0) {
+            stableBounds = 0;
+            return false;
+        }
+        const QRectF zoomBounds(zoom->mapToScene(QPointF()), zoom->size());
+        const QRectF firstBounds(first->mapToScene(QPointF()), first->size());
+        if (zoomBounds.top() < firstBounds.bottom()) {
+            stableBounds = 0;
+            return false;
+        }
+        stableBounds = zoomBounds == previousZoom && firstBounds == previousFirst ? stableBounds + 1 : 0;
+        previousZoom = zoomBounds;
+        previousFirst = firstBounds;
+        return stableBounds >= 3;
+    }, 5000));
     QVERIFY(tap(QStringLiteral("mapWidget-dev_zoom_level")));
     QTRY_VERIFY(zoomLabel().startsWith(QStringLiteral("Map scale · 1 : ")));
     ApplicationProfiles reopened(settings);

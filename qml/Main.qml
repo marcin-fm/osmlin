@@ -2116,14 +2116,8 @@ Kirigami.ApplicationWindow {
             routePlanner.applicationProfiles: root.profiles
             relativeBearingEnabled: root.profiles?.widgets.some(widget => widget.id === "relative_bearing" && widget.enabled) ?? false
             maximumSpeedWidgetEnabled: root.profiles?.widgets.some(widget => widget.id === "max_speed" && widget.enabled) ?? false
-            measureFrameRate: (deviceWidgets.visible && deviceWidgets.showsFrameRate)
-                || (leftDeviceWidgets.visible && leftDeviceWidgets.showsFrameRate)
-                || (topDeviceWidgets.visible && topDeviceWidgets.showsFrameRate)
-                || (bottomDeviceWidgets.visible && bottomDeviceWidgets.showsFrameRate)
-            measureCameraDistances: (deviceWidgets.visible && deviceWidgets.showsCameraDistances)
-                || (leftDeviceWidgets.visible && leftDeviceWidgets.showsCameraDistances)
-                || (topDeviceWidgets.visible && topDeviceWidgets.showsCameraDistances)
-                || (bottomDeviceWidgets.visible && bottomDeviceWidgets.showsCameraDistances)
+            measureFrameRate: mapWidgetHud.measureFrameRate
+            measureCameraDistances: mapWidgetHud.measureCameraDistances
             readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
                                                        || routePlanner.state === RoutePlanner.PickDestination
             property double touchStarted: 0
@@ -2525,130 +2519,35 @@ Kirigami.ApplicationWindow {
                 && (root.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
         }
 
-        readonly property bool coordinateWidgetsVisible: coordinateWidgets.visible && coordinateWidgets.height > 0
-        // Carry the last visible bottom through the sibling panels. Unlike the
-        // coordinate panel, a visible zero-height panel still contributes its margin.
-        readonly property real rightHudStart: coordinateWidgetsVisible
-            ? coordinateWidgets.y + coordinateWidgets.height : 0
-
-        MarkerWidgetPanel {
-            id: markerWidgets
-            y: page.rightHudStart + anchors.topMargin
-            readonly property real stackBottom: visible ? y + height : page.rightHudStart
-            anchors.right: parent.right
-            anchors.margins: Kirigami.Units.largeSpacing
+        MapWidgetHud {
+            id: mapWidgetHud
+            anchors.fill: parent
             mapView: map
-            markers: root.markers
             profiles: root.profiles
             location: root.location
-            blocked: placePanel.visible || root.measuring
-            onLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
-            onModeToggleRequested: (widgetId, currentMode) =>
-                root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")
-        }
-
-        SolarWidgetPanel {
-            id: solarWidgets
-            y: markerWidgets.stackBottom + anchors.topMargin
-            readonly property real stackBottom: visible ? y + height : markerWidgets.stackBottom
-            anchors.right: parent.right
-            anchors.margins: Kirigami.Units.largeSpacing
-            profiles: root.profiles
-            mapCenter: map.center
-            visible: page.hudAvailable && widgets.length > 0
-        }
-
-        component PlacedDeviceWidgets: DeviceWidgetPanel {
-            required property string placement
+            markers: root.markers
             battery: root.deviceBattery
             satellites: root.satelliteStatus
             averageSpeed: root.averageSpeed
             cyclingSensor: root.cyclingSensor
             runningSensor: root.runningSensor
-            profiles: root.profiles
-            mapView: map
             recorder: root.recorder
-            trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
-            magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
-            relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
+            obd2Adapter: root.obd2Adapter
+            orderedWidgets: root.orderedPanelWidgets
+            coordinates: coordinateWidgets
+            placeVisible: placePanel.visible
+            measuring: root.measuring
+            compact: page.compactMapChrome
+            compassVisible: mapZoomPanel.compassVisible
+            compassBottom: mapZoomPanel.compassBottom
+            heartRateActive: root.heartRateActive
+            recordingActive: root.recordingActive
+            developmentActive: root.developmentActive
+            vehicleMetricsActive: root.vehicleMetricsActive
+            onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
+            onMarkerModeToggleRequested: (widgetId, currentMode) =>
+                root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")
             onRecordingRequested: recordingDialog.open()
-            visible: page.hudAvailable && widgets.length > 0
-            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
-                && ((widget.panel === "sensors" && placement === "right" && root.heartRateActive)
-                    || (widget.panel === "recording" && root.recordingActive && root.recorder !== null
-                        && (widget.placement === undefined ? placement === "right" : widget.placement === placement))
-                    || (widget.placement === placement
-                        && (widget.panel === "device" || widget.id === "trueBearing"
-                            || widget.id === "magnetic_bearing" || widget.id === "relative_bearing"
-                            || (widget.panel === "development" && root.developmentActive))))) ?? []
-        }
-
-        PlacedDeviceWidgets {
-            id: deviceWidgets
-            placement: "right"
-            y: solarWidgets.stackBottom + anchors.topMargin
-            readonly property real stackBottom: visible ? y + height : solarWidgets.stackBottom
-            anchors.right: parent.right
-            anchors.margins: Kirigami.Units.largeSpacing
-        }
-
-        PlacedDeviceWidgets {
-            id: leftDeviceWidgets
-            placement: "left"
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.topMargin: page.compactMapChrome && mapZoomPanel.compassVisible
-                ? mapZoomPanel.compassBottom + Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing
-            anchors.margins: Kirigami.Units.largeSpacing
-        }
-        PlacedDeviceWidgets {
-            id: topDeviceWidgets
-            placement: "top"
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: page.coordinateWidgetsVisible ? coordinateWidgets.bottom : parent.top
-            anchors.margins: Kirigami.Units.largeSpacing
-        }
-        PlacedDeviceWidgets {
-            id: bottomDeviceWidgets
-            placement: "bottom"
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.margins: Kirigami.Units.largeSpacing
-        }
-
-        ColumnLayout {
-            id: vehicleWidgets
-            y: deviceWidgets.stackBottom + anchors.topMargin
-            readonly property real stackBottom: visible ? y + height : deviceWidgets.stackBottom
-            anchors.right: parent.right
-            anchors.margins: Kirigami.Units.largeSpacing
-            visible: root.vehicleMetricsActive && page.hudAvailable && metrics.length > 0
-            readonly property var metrics: root.profiles?.widgets.filter(widget =>
-                widget.enabled && widget.panel === "obd") ?? []
-
-            Repeater {
-                model: vehicleWidgets.metrics
-                delegate: HudValueLabel {
-                    readonly property bool speedWidget: modelData.id === "obd_speed"
-                    readonly property int reading: speedWidget
-                        ? root.obd2Adapter?.speedKmh ?? -1 : root.obd2Adapter?.engineRpm ?? -1
-                    text: reading < 0 ? "—" : speedWidget
-                        ? UnitFormatter.speed(reading / 3.6,
-                            root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour, true)
-                        : qsTr("%1 rpm").arg(reading)
-                }
-            }
-        }
-
-        LocationWidgetPanel {
-            id: locationWidgets
-            mapView: map
-            profiles: root.profiles
-            location: root.location
-            markers: root.markers
-            placePanelVisible: placePanel.visible
-            y: vehicleWidgets.stackBottom + anchors.topMargin
-            anchors.right: parent.right
         }
 
         RoutePanel {
