@@ -8,9 +8,9 @@
 #include "recovery/NavigationRecovery.h"
 #include "RouteProximity.h"
 
+#include "calculation/RouteCalculationScheduler.h"
 #include <QElapsedTimer>
 #include <QFutureWatcher>
-#include "calculation/RouteCalculationScheduler.h"
 #include <QHash>
 #include <QJsonArray>
 #include <QObject>
@@ -463,7 +463,6 @@ private:
         QList<QPointF> stops;
     };
     std::optional<ArrivalRecalculationSnapshot> m_arrivalBeforeRecalculation;
-
     QList<QUrl> m_maps;
     QPointF m_start;
     QPointF m_end;
@@ -480,6 +479,7 @@ private:
     QString m_profile = QStringLiteral("car");
     QString m_selectedApplicationProfile;
     RouteProvider::Route m_route;
+    mutable RouteProvider::AlarmIndex m_alarmIndex;
     QList<RouteProvider::Route> m_routeChoices;
     int m_routeAlternativeIndex = 0;
     int m_transitIndex = 0;

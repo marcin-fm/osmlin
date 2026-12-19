@@ -552,34 +552,6 @@ const QList<RouteProvider::Alarm> &RoutePlanner::alarms() const
     return m_route.alarms;
 }
 
-QSet<qsizetype> RoutePlanner::duplicateAlarmIndexes() const
-{
-    // Android groups cameras together and railway crossings separately,
-    // comparing each candidate with the last accepted alarm in its group.
-    QSet<qsizetype> duplicates;
-    std::optional<QGeoCoordinate> previousCamera;
-    std::optional<QGeoCoordinate> previousRailway;
-    for (qsizetype index = 0; index < m_route.alarms.size(); ++index) {
-        const auto &alarm = m_route.alarms.at(index);
-        const bool camera = alarm.type == RouteProvider::AlarmType::SpeedCamera
-            || alarm.type == RouteProvider::AlarmType::RedLightCamera;
-        const bool railway = alarm.type == RouteProvider::AlarmType::RailwayCrossing;
-        if ((!camera && !railway) || alarm.first < 0 || alarm.last < alarm.first
-            || alarm.last >= m_route.points.size())
-            continue;
-        const auto point = m_route.points.at(alarm.first);
-        const auto location = geoCoordinate(point);
-        if (!location.isValid())
-            continue;
-        auto &previous = camera ? previousCamera : previousRailway;
-        if (previous && previous->distanceTo(location) < (camera ? 150.0 : 50.0))
-            duplicates.insert(index);
-        else
-            previous = location;
-    }
-    return duplicates;
-}
-
 double RoutePlanner::distanceToRoutePoint(qsizetype point) const
 {
     return m_progress.distanceToPoint(m_latestMeasuredProgress, point);
@@ -2060,6 +2032,7 @@ void RoutePlanner::clear()
         emit stopsChanged();
     }
     m_route = {};
+    m_alarmIndex = {};
     setState(Idle);
     emit routeChanged();
     emit nextTargetChanged();
@@ -2104,6 +2077,7 @@ void RoutePlanner::calculate()
         emit navigationChanged();
     }
     m_route = {};
+    m_alarmIndex = {};
     m_routeChoices.clear();
     setState(Calculating);
     emit routeChanged();

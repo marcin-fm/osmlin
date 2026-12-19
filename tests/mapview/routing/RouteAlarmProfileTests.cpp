@@ -132,6 +132,11 @@ void MapViewTest::filtersCameraAndRailCrossings()
     QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::SpeedCamera)).size(), 1);
     QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::RedLightCamera)).size(), 1);
     QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::RailwayCrossing)).size(), 2);
+    QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{1, 4}));
+    duplicates.m_route.points[2] = {0.003, 0};
+    QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{2, 4}));
+    duplicates.m_route.alarms[1].type = Alarm::Stop;
+    QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{4}));
 }
 
 void MapViewTest::waitsForTunnelEntrance()

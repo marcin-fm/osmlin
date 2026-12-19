@@ -326,6 +326,37 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     }
 }
 
+QSet<qsizetype> RoutePlanner::duplicateAlarmIndexes() const
+{
+    if (m_alarmIndex.points.isSharedWith(m_route.points) && m_alarmIndex.alarms.isSharedWith(m_route.alarms))
+        return m_alarmIndex.duplicates;
+    m_alarmIndex = {m_route.points, m_route.alarms, {}};
+    // Android groups cameras together and railway crossings separately,
+    // comparing each candidate with the last accepted alarm in its group.
+    auto &duplicates = m_alarmIndex.duplicates;
+    std::optional<QGeoCoordinate> previousCamera;
+    std::optional<QGeoCoordinate> previousRailway;
+    for (qsizetype index = 0; index < m_route.alarms.size(); ++index) {
+        const auto &alarm = m_route.alarms.at(index);
+        const bool camera = alarm.type == RouteProvider::AlarmType::SpeedCamera
+            || alarm.type == RouteProvider::AlarmType::RedLightCamera;
+        const bool railway = alarm.type == RouteProvider::AlarmType::RailwayCrossing;
+        if ((!camera && !railway) || alarm.first < 0 || alarm.last < alarm.first
+            || alarm.last >= m_route.points.size())
+            continue;
+        const auto point = m_route.points.at(alarm.first);
+        const QGeoCoordinate location(point.y(), point.x());
+        if (!location.isValid())
+            continue;
+        auto &previous = camera ? previousCamera : previousRailway;
+        if (previous && previous->distanceTo(location) < (camera ? 150.0 : 50.0))
+            duplicates.insert(index);
+        else
+            previous = location;
+    }
+    return duplicates;
+}
+
 void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
 {
     if (progress.matchedEdge < 0)
