@@ -20,6 +20,7 @@
 
 class QSettings;
 class FilteredTrackDisplay;
+class TrackSlopeDisplay;
 class GpxTrackLoader;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
@@ -264,7 +265,6 @@ private:
     void resolveNearestCities();
     void refreshFilteredDisplay();
     void refreshSlopeDisplay();
-    void startSlopeDisplay();
 
     Q_SIGNAL void nearestCitiesChanged();
 
@@ -283,17 +283,5 @@ private:
     std::unique_ptr<FilteredTrackDisplay> m_filteredDisplay;
     std::function<void()> m_filteredCopyPublishTestHook;
     bool m_publishingFilter = false;
-    struct TrackSlopes {
-        QList<QList<double>> segments;
-        double downhillScale = 1;
-        double uphillScale = 1;
-    };
-    using SlopeSeries = QHash<QString, TrackSlopes>;
-    QFutureWatcher<SlopeSeries> m_slopeWorker;
-    std::shared_ptr<std::atomic_bool> m_slopeCancel;
-    SlopeSeries m_slopeSeries;
-    quint64 m_slopeGeneration = 0;
-    quint64 m_slopeWorkerGeneration = 0;
-    bool m_slopeRunning = false;
-    std::function<void()> m_slopeTestHook;
+    std::unique_ptr<TrackSlopeDisplay> m_slopeDisplay;
 };

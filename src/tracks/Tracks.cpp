@@ -8,7 +8,7 @@
 #include "TrackFilter.h"
 #include "rendering/FilteredTrackDisplay.h"
 #include "rendering/TrackRenderGeometry.h"
-#include "TrackSlope.h"
+#include "rendering/TrackSlopeDisplay.h"
 #include "analysis/TrackAnalysis.h"
 #include "analysis/TrackIntervals.h"
 #include "appearance/TrackAppearancePolicy.h"
@@ -136,6 +136,25 @@ Tracks::Tracks(const QString &directory, QObject *parent)
       m_smartFolders(QDir(directory).filePath(QStringLiteral("smart-folders.json")))
 {
     m_filteredDisplay = std::make_unique<FilteredTrackDisplay>();
+    m_slopeDisplay = std::make_unique<TrackSlopeDisplay>();
+    m_slopeDisplay->inputs = [this] {
+        TrackSlopeDisplay::Requests requests;
+        for (const auto &track : m_tracks) {
+            if (!track.shown || track.appearance.value(QStringLiteral("coloring")).toString() != u"slope")
+                continue;
+            const auto &segments = track.gpsFilter.isEmpty() || !m_filteredDisplay->results().contains(track.file)
+                ? track.segments : m_filteredDisplay->results().value(track.file);
+            auto &inputs = requests[track.file];
+            for (const auto &segment : segments)
+                inputs.append({segment.points, segment.elevations});
+        }
+        return requests;
+    };
+    m_slopeDisplay->publish = [this] {
+        m_publishingFilter = true;
+        emit visibilityChanged();
+        m_publishingFilter = false;
+    };
     m_filteredDisplay->publish = [this] {
         refreshSlopeDisplay();
         m_publishingFilter = true;
@@ -215,18 +234,6 @@ Tracks::Tracks(const QString &directory, QObject *parent)
         if (!m_publishingFilter)
             refreshFilteredDisplay();
     });
-    connect(&m_slopeWorker, &QFutureWatcherBase::finished, this, [this] {
-        m_slopeRunning = false;
-        if (m_slopeWorkerGeneration == m_slopeGeneration && m_slopeCancel
-            && !m_slopeCancel->load(std::memory_order_relaxed)) {
-            m_slopeSeries = m_slopeWorker.result();
-            m_publishingFilter = true;
-            emit visibilityChanged();
-            m_publishingFilter = false;
-        } else {
-            startSlopeDisplay();
-        }
-    });
     refreshFilteredDisplay();
 }
 
@@ -251,8 +258,7 @@ QVariantMap Tracks::routeChart(const OsmAnd::GpxDocument *document)
 
 Tracks::~Tracks()
 {
-    if (m_slopeCancel)
-        m_slopeCancel->store(true, std::memory_order_relaxed);
+    m_slopeDisplay.reset();
     if (m_cityQuery)
         m_cityQuery->abort();
     m_cityWorker.waitForFinished();
@@ -477,77 +483,7 @@ void Tracks::refreshFilteredDisplay()
 
 void Tracks::refreshSlopeDisplay()
 {
-    ++m_slopeGeneration;
-    if (m_slopeCancel)
-        m_slopeCancel->store(true, std::memory_order_relaxed);
-    m_slopeSeries.clear();
-    if (!m_slopeRunning)
-        startSlopeDisplay();
-}
-
-void Tracks::startSlopeDisplay()
-{
-    using Input = QPair<QList<QPointF>, QList<double>>;
-    QHash<QString, QList<Input>> requests;
-    for (const auto &track : m_tracks) {
-        if (!track.shown || track.appearance.value(QStringLiteral("coloring")).toString() != u"slope")
-            continue;
-        const auto &segments = track.gpsFilter.isEmpty() || !m_filteredDisplay->results().contains(track.file)
-            ? track.segments : m_filteredDisplay->results().value(track.file);
-        auto &inputs = requests[track.file];
-        for (const auto &segment : segments)
-            inputs.append({segment.points, segment.elevations});
-    }
-    if (requests.isEmpty())
-        return;
-    m_slopeCancel = std::make_shared<std::atomic_bool>(false);
-    const auto cancel = m_slopeCancel;
-    const auto testHook = m_slopeTestHook;
-    m_slopeWorkerGeneration = m_slopeGeneration;
-    m_slopeRunning = true;
-    static auto *pool = [] { auto *p = new QThreadPool; p->setMaxThreadCount(2); return p; }();
-    m_slopeWorker.setFuture(QtConcurrent::run(pool, [requests, cancel, testHook] {
-        if (testHook)
-            testHook();
-        SlopeSeries result;
-        for (auto it = requests.cbegin(); it != requests.cend(); ++it) {
-            QList<QPointF> points;
-            QList<double> elevations;
-            for (const auto &input : it.value()) {
-                if (cancel->load(std::memory_order_relaxed) || input.first.size() != input.second.size())
-                    return SlopeSeries{};
-                points.append(input.first);
-                elevations.append(input.second);
-            }
-            const auto slopes = TrackSlope::calculate(points, elevations, *cancel);
-            if (!slopes) {
-                if (cancel->load(std::memory_order_relaxed))
-                    return SlopeSeries{};
-                continue; // An over-budget track falls back to its solid color.
-            }
-            TrackSlopes series;
-            double minimum = 0;
-            double maximum = 0;
-            for (const double slope : *slopes) {
-                if (cancel->load(std::memory_order_relaxed))
-                    return SlopeSeries{};
-                if (std::isfinite(slope)) {
-                    minimum = std::min(minimum, slope);
-                    maximum = std::max(maximum, slope);
-                }
-            }
-            // Each side of the relative palette is scaled independently, with zero fixed.
-            series.downhillScale = minimum < 0 ? -minimum : std::max(maximum, 1.0);
-            series.uphillScale = maximum > 0 ? maximum : std::max(-minimum, 1.0);
-            qsizetype offset = 0;
-            for (const auto &input : it.value()) {
-                series.segments.append(slopes->mid(offset, input.first.size()));
-                offset += input.first.size();
-            }
-            result.insert(it.key(), series);
-        }
-        return result;
-    }));
+    m_slopeDisplay->refresh();
 }
 
 QList<Tracks::Segment> Tracks::visibleSegments() const
@@ -588,8 +524,8 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         }
         int segmentIndex = 0;
         for (auto segment : displaySegments) {
-            if (slopeColoring && m_slopeSeries.contains(track.file)) {
-                const auto &series = m_slopeSeries[track.file];
+            if (slopeColoring && m_slopeDisplay->results().contains(track.file)) {
+                const auto &series = m_slopeDisplay->results()[track.file];
                 if (segmentIndex < series.segments.size()
                     && series.segments[segmentIndex].size() == segment.points.size()) {
                     static const TrackPaletteStops defaultSlopeColors{

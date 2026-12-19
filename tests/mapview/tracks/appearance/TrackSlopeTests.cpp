@@ -1,5 +1,6 @@
 #include "OpenTrackAppearance.h"
 #include "tracks/rendering/FilteredTrackDisplay.h"
+#include "tracks/rendering/TrackSlopeDisplay.h"
 #include "MapViewTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
@@ -298,7 +299,7 @@ void MapViewTest::slopeBatchAndFilter()
     auto started = std::make_shared<QSemaphore>();
     auto release = std::make_shared<QSemaphore>();
     auto launches = std::make_shared<std::atomic<int>>(0);
-    tracks.m_slopeTestHook = [started, release, launches] {
+    tracks.m_slopeDisplay->testHook = [started, release, launches] {
         if (++*launches == 1) {
             started->release();
             release->tryAcquire(1, 10000);
@@ -347,7 +348,7 @@ void MapViewTest::slopeBatchAndFilter()
     auto replaceStarted = std::make_shared<QSemaphore>();
     auto replaceRelease = std::make_shared<QSemaphore>();
     auto replaceLaunches = std::make_shared<std::atomic<int>>(0);
-    tracks.m_slopeTestHook = [replaceStarted, replaceRelease, replaceLaunches] {
+    tracks.m_slopeDisplay->testHook = [replaceStarted, replaceRelease, replaceLaunches] {
         if (++*replaceLaunches == 1) {
             replaceStarted->release();
             replaceRelease->tryAcquire(1, 10000);
@@ -365,9 +366,9 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), replacement));
     tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
     replaceRelease->release();
-    QTRY_VERIFY(replaceLaunches->load() >= 2 && !tracks.m_slopeRunning);
-    QVERIFY(!tracks.m_slopeSeries.value("one.gpx").segments.isEmpty());
-    QVERIFY(tracks.m_slopeSeries.value("one.gpx").segments.first()[1] < 0);
+    QTRY_VERIFY(replaceLaunches->load() >= 2 && !tracks.m_slopeDisplay->running());
+    QVERIFY(!tracks.m_slopeDisplay->results().value("one.gpx").segments.isEmpty());
+    QVERIFY(tracks.m_slopeDisplay->results().value("one.gpx").segments.first()[1] < 0);
     QVERIFY(!tracks.visibleSegments().isEmpty());
     const auto replacementColors = tracks.visibleSegments().first().colors;
     QCOMPARE(replacementColors.size(), qsizetype(5));
@@ -376,36 +377,36 @@ void MapViewTest::slopeBatchAndFilter()
     // identical bytes. Only the new calculation may publish the slope series.
     const auto download = QUrl::fromLocalFile(trackFiles.filePath("one.gpx"));
     tracks.refreshSlopeDisplay();
-    QVERIFY(tracks.m_slopeRunning);
-    const auto finished = tracks.m_slopeWorker.future();
+    QVERIFY(tracks.m_slopeDisplay->running());
+    const auto finished = tracks.m_slopeDisplay->future();
     QElapsedTimer timeout;
     timeout.start();
     while (!finished.isFinished() && timeout.elapsed() < 5000)
         QTest::qSleep(1);
     QVERIFY(finished.isFinished());
     QVERIFY(finished.result().contains("one.gpx"));
-    QVERIFY(tracks.m_slopeRunning);
+    QVERIFY(tracks.m_slopeDisplay->running());
     auto reloadStarted = std::make_shared<QSemaphore>();
     auto reloadRelease = std::make_shared<QSemaphore>();
-    tracks.m_slopeTestHook = [reloadStarted, reloadRelease] {
+    tracks.m_slopeDisplay->testHook = [reloadStarted, reloadRelease] {
         reloadStarted->release();
         reloadRelease->tryAcquire(1, 10000);
     };
     bool prematureSeries = false;
     QObject observerContext;
     const auto observer = connect(&tracks, &Tracks::visibilityChanged, &observerContext, [&] {
-        prematureSeries |= tracks.m_slopeSeries.contains("one.gpx");
+        prematureSeries |= tracks.m_slopeDisplay->results().contains("one.gpx");
     });
     tracks.refreshDownloadedTrack(download);
     QTRY_VERIFY(reloadStarted->available() > 0);
-    QVERIFY(!tracks.m_slopeSeries.contains("one.gpx"));
+    QVERIFY(!tracks.m_slopeDisplay->results().contains("one.gpx"));
     QVERIFY(!prematureSeries);
     QVERIFY(!tracks.visibleSegments().isEmpty());
     QCOMPARE(tracks.visibleSegments().first().colors.size(), qsizetype(0));
     disconnect(observer);
-    tracks.m_slopeTestHook = {};
+    tracks.m_slopeDisplay->testHook = {};
     reloadRelease->release();
-    QTRY_VERIFY(!tracks.m_slopeRunning && tracks.m_slopeSeries.contains("one.gpx"));
+    QTRY_VERIFY(!tracks.m_slopeDisplay->running() && tracks.m_slopeDisplay->results().contains("one.gpx"));
     QVERIFY(!tracks.visibleSegments().isEmpty());
     QCOMPARE(tracks.visibleSegments().first().colors, replacementColors);
     QVERIFY(tracks.removeTrackFile("one.gpx"));
@@ -415,15 +416,16 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(recreated >= 0);
     QVERIFY(tracks.setShown(recreated, true));
     QVERIFY(tracks.setGradientAppearance(recreated, {}, "bold", "slope"));
-    QTRY_VERIFY(!tracks.m_slopeRunning && !tracks.m_slopeSeries.value("one.gpx").segments.isEmpty());
-    QVERIFY(tracks.m_slopeSeries.value("one.gpx").segments.first()[1] > 0);
+    QTRY_VERIFY(!tracks.m_slopeDisplay->running()
+                && !tracks.m_slopeDisplay->results().value("one.gpx").segments.isEmpty());
+    QVERIFY(tracks.m_slopeDisplay->results().value("one.gpx").segments.first()[1] > 0);
 
     auto teardownStarted = std::make_shared<QSemaphore>();
     auto teardownRelease = std::make_shared<QSemaphore>();
     auto temporary = std::make_unique<Tracks>(trackPath);
     QVERIFY(temporary->setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}}));
-    QTRY_VERIFY(!temporary->m_slopeRunning);
-    temporary->m_slopeTestHook = [teardownStarted, teardownRelease] {
+    QTRY_VERIFY(!temporary->m_slopeDisplay->running());
+    temporary->m_slopeDisplay->testHook = [teardownStarted, teardownRelease] {
         teardownStarted->release();
         teardownRelease->tryAcquire(1, 10000);
     };
