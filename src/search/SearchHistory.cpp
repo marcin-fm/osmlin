@@ -488,26 +488,33 @@ QVariantList SearchHistory::historyByDistance(SearchHistory *navigation, const Q
     auto rows = filteredHistory(navigation, query);
     // Source-backed entries such as GPX files and POI filters need their real
     // source resolved; their stored point is not necessarily a real location.
-    const auto distance = [&origin, tracks](const QVariant &row) {
-        const auto fields = row.toMap();
+    const auto distance = [&origin, tracks](const QVariantMap &fields) {
+        if (!origin.isValid())
+            return std::numeric_limits<double>::infinity();
         const auto point = fields.value(QStringLiteral("placeLocation")).toPointF();
         QGeoCoordinate coordinate(point.y(), point.x());
         if (fields.value(QStringLiteral("historyRequiresSource")).toBool()) {
             const auto file = fields.value(QStringLiteral("historyTrackFile")).toString();
             coordinate = tracks && !file.isEmpty() ? tracks->historyStartForFile(file) : QGeoCoordinate();
         }
-        if (!origin.isValid() || !coordinate.isValid())
+        if (!coordinate.isValid())
             return std::numeric_limits<double>::infinity();
         return origin.distanceTo(coordinate);
     };
-    std::stable_sort(rows.begin(), rows.end(), [&distance](const QVariant &a, const QVariant &b) {
-        return distance(a) < distance(b);
-    });
-    for (auto &row : rows) {
+    struct LocatedRow { double meters; QVariantMap fields; };
+    QList<LocatedRow> located;
+    located.reserve(rows.size());
+    for (const auto &row : std::as_const(rows)) {
         auto fields = row.toMap();
         fields[QStringLiteral("historySection")] = QString();
-        row = fields;
+        located.append({distance(fields), std::move(fields)});
     }
+    std::stable_sort(located.begin(), located.end(), [](const LocatedRow &a, const LocatedRow &b) {
+        return a.meters < b.meters;
+    });
+    rows.clear();
+    for (auto &row : located)
+        rows.append(std::move(row.fields));
     return rows;
 }
 
