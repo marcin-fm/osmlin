@@ -20,6 +20,34 @@ struct Assessment {
 
 Assessment assess(const QVariantMap &saved, Tracks *tracks, const QGeoPositionInfo &fix, bool hasMaps);
 
+// A quick action can supersede an outstanding arrival calculation. Rollback
+// cancels the resume request without consuming the quick-action fix policy.
+class GuidanceCalculation {
+public:
+    void restore(bool paused) { begin(Resume, paused); }
+    void afterArrival() { begin(Resume, false); }
+    void retarget(bool paused) { begin(QuickAction, paused); }
+    void rollbackArrival() { m_purpose = quickAction() ? RolledBackQuickAction : Planning; }
+    void pause()
+    {
+        if (quickAction())
+            m_paused = true;
+    }
+    bool resuming() const { return m_purpose != Planning && m_purpose != RolledBackQuickAction; }
+    bool quickAction() const { return m_purpose == QuickAction || m_purpose == RolledBackQuickAction; }
+    bool paused() const { return m_paused; }
+
+private:
+    enum Purpose { Planning, Resume, QuickAction, RolledBackQuickAction };
+    void begin(Purpose purpose, bool paused)
+    {
+        m_purpose = quickAction() ? QuickAction : purpose;
+        m_paused = paused;
+    }
+    Purpose m_purpose = Planning;
+    bool m_paused = false;
+};
+
 // Owns the retry gate and the last inputs used by an explicit resume request.
 // The planner publishes notifications between transitions where observers can
 // synchronously invoke recovery again.

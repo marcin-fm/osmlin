@@ -80,7 +80,10 @@ void MapViewTest::resumesActiveNavigation()
     restored.startGuidance();
     restored.updatePosition(arrival);
     QVERIFY(restored.arrivalPending());
-    restored.m_restorePaused = true;
+    restored.m_guidanceCalculation.restore(true);
+    restored.m_guidanceCalculation.rollbackArrival();
+    QVERIFY(restored.m_guidanceCalculation.paused());
+    QVERIFY(!restored.m_guidanceCalculation.resuming());
     restored.recalculateAfterArrival();
     QTRY_VERIFY(restored.guiding());
     QVERIFY(!restored.guidancePaused());

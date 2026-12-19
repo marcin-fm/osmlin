@@ -486,8 +486,8 @@ private:
     RouteProvider::TrackSelection m_track;
     QString m_trackFile;
     NavigationRecovery::Session m_recovery;
-    bool m_resuming = false;
-    bool m_restorePaused = false;
+    using GuidanceCalculation = NavigationRecovery::GuidanceCalculation;
+    GuidanceCalculation m_guidanceCalculation;
     QGeoPositionInfo m_trackStart;
     double m_trackRemaining = -1;
     bool m_trackFromBeginning = false;
@@ -524,7 +524,6 @@ private:
     std::optional<qint64> m_lastSpokenAt;
     QHash<QString, int> m_spokenWarnings;
     std::unique_ptr<NavigationDisplayPreferences> m_displayPreferences;
-    bool m_quickActionRecalculation = false;
     QString m_autoFollowProfile;
     QVariantMap m_navigation;
     QString m_guidance;
