@@ -76,6 +76,27 @@ bool contains(const Document &document, const QString &name, const QString &grou
     });
 }
 
+auto importFilter(const Document &document)
+{
+    QSet<QPair<QString, QString>> identities;
+    bool parking = false;
+    for (const auto &point : document.points) {
+        identities.insert({point->name, point->type});
+        parking = parking || isSpecialPoint(*point, parkingType);
+    }
+    return [seen = std::move(identities), parking](const Document::WptPt &point, const QString &group) mutable {
+        const auto key = qMakePair(point.name, group);
+        if (point.name.isEmpty() || !validLocation(coordinates(point)) || seen.contains(key))
+            return false;
+        const bool special = isSpecialPoint(point, parkingType);
+        if (parking && special)
+            return false;
+        parking = parking || special;
+        seen.insert(key);
+        return true;
+    };
+}
+
 bool writeGpx(const Document &document, const QString &path)
 {
     QSaveFile file(path);
@@ -392,12 +413,11 @@ QList<Favorites::MarkerPoint> Favorites::markerPoints(const QString &group) cons
     return points;
 }
 
-bool Favorites::ensureMarkerIds()
+static bool assignMarkerIds(Document &document)
 {
-    auto document = copyDocument(*m_document);
     QSet<QString> ids;
     bool changed = false;
-    for (auto &point : document->points) {
+    for (auto &point : document.points) {
         auto id = point->getValues().value(markerId).toString();
         if (id.isEmpty() || ids.contains(id)) {
             auto edited = copyPoint(*point);
@@ -408,7 +428,13 @@ bool Favorites::ensureMarkerIds()
         }
         ids.insert(id);
     }
-    return !changed || save(std::move(document));
+    return changed;
+}
+
+bool Favorites::ensureMarkerIds()
+{
+    auto document = copyDocument(*m_document);
+    return !assignMarkerIds(*document) || save(std::move(document));
 }
 
 bool Favorites::setMarkerVisitedAtById(const QString &id, qint64 visitedAt)
@@ -547,14 +573,10 @@ bool Favorites::importGpx(const QUrl &file)
         return fail(tr("The GPX file contains no waypoints."));
 
     auto document = copyDocument(*m_document);
-    for (const auto &point : imported->points) {
-        const bool duplicateParking = isSpecialPoint(*point, parkingType)
-            && std::any_of(document->points.cbegin(), document->points.cend(),
-                           [](const auto &saved) { return isSpecialPoint(*saved, parkingType); });
-        if (!duplicateParking && !point->name.isEmpty() && validLocation(coordinates(*point))
-            && !contains(*document, point->name, point->type))
+    auto accept = importFilter(*document);
+    for (const auto &point : imported->points)
+        if (accept(*point, point->type))
             document->points.append(point);
-    }
     if (document->points.size() == m_document->points.size())
         return fail(tr("No new named waypoints to import."));
 
@@ -607,42 +629,35 @@ bool Favorites::importBackup(const QList<std::shared_ptr<const Document>> &docum
 {
     auto document = copyDocument(*m_document);
     const auto existing = groups();
-    QSet<QString> occupied(existing.cbegin(), existing.cend());
+    const QSet<QString> existingNames(existing.cbegin(), existing.cend());
     QSet<QString> incomingGroups;
     for (const auto &incoming : documents) {
-        for (auto it = incoming->pointsGroups.cbegin(); it != incoming->pointsGroups.cend(); ++it)
-            incomingGroups.insert(it.key());
+        incomingGroups.unite(QSet<QString>(incoming->pointsGroups.keyBegin(), incoming->pointsGroups.keyEnd()));
         for (const auto &point : incoming->points)
             incomingGroups.insert(point->type);
     }
-
-    QMap<QString, QString> groupNames;
-    // Reserve all original names before resolving conflicts, including names
-    // from other GPX files in a per-group archive.
-    for (const auto &group : std::as_const(incomingGroups)) {
-        if (!occupied.contains(group) || group == personal)
-            groupNames.insert(group, group);
-        occupied.insert(group);
-    }
+    QMap<QString, QString> renamed;
+    // Reserve names across the whole archive before assigning conflict suffixes.
+    auto occupied = existingNames | incomingGroups;
     auto orderedGroups = incomingGroups.values();
     orderedGroups.sort();
     for (const auto &group : std::as_const(orderedGroups)) {
-        if (!groupNames.contains(group)) {
-            QString name;
-            for (int copy = 1; name.isEmpty() || occupied.contains(name); ++copy)
-                name = QStringLiteral("%1 (%2)").arg(group).arg(copy);
-            groupNames.insert(group, name);
-            occupied.insert(name);
-        }
+        if (group == personal || !existingNames.contains(group))
+            continue;
+        QString name;
+        for (int copy = 1; name.isEmpty() || occupied.contains(name); ++copy)
+            name = QStringLiteral("%1 (%2)").arg(group).arg(copy);
+        renamed.insert(group, name);
+        occupied.insert(name);
     }
     if (incomingGroups.contains(personal)) {
         document->points.removeIf([](const auto &point) { return point->type == personal; });
         document->pointsGroups.remove(personal);
     }
+    auto accept = importFilter(*document);
     for (const auto &incoming : documents) {
         for (auto it = incoming->pointsGroups.cbegin(); it != incoming->pointsGroups.cend(); ++it) {
-            const auto group = it.key();
-            const auto name = groupNames.value(group);
+            const auto name = renamed.value(it.key(), it.key());
             if (document->pointsGroups.contains(name))
                 continue;
             auto metadata = std::make_shared<Document::PointsGroup>(*it.value());
@@ -651,13 +666,8 @@ bool Favorites::importBackup(const QList<std::shared_ptr<const Document>> &docum
             document->pointsGroups.insert(name, std::move(metadata));
         }
         for (const auto &source : incoming->points) {
-            const auto name = groupNames.value(source->type, source->type);
-            if (source->name.isEmpty() || !validLocation(coordinates(*source))
-                || contains(*document, source->name, name))
-                continue;
-            if (isSpecialPoint(*source, parkingType)
-                && std::any_of(document->points.cbegin(), document->points.cend(),
-                               [](const auto &point) { return isSpecialPoint(*point, parkingType); }))
+            const auto name = renamed.value(source->type, source->type);
+            if (!accept(*source, name))
                 continue;
             auto point = copyPoint(*source);
             point->type = name;
@@ -1050,17 +1060,7 @@ bool Favorites::save(std::shared_ptr<Document> document, const QString &renamedG
         extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
         document->addExtension(extension);
     }
-    QSet<QString> ids;
-    for (auto &point : document->points) {
-        auto id = point->getValues().value(markerId).toString();
-        if (id.isEmpty() || ids.contains(id)) {
-            auto edited = copyPoint(*point);
-            id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-            setExtension(*edited, markerId, id);
-            point = std::move(edited);
-        }
-        ids.insert(id);
-    }
+    assignMarkerIds(*document);
     const QFileInfo target(m_path);
     if (!QDir().mkpath(target.absolutePath()))
         return fail(tr("Could not create the favorites directory."));
