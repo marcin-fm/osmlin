@@ -2291,14 +2291,8 @@ Kirigami.ApplicationWindow {
     Component {
         id: stopSearchPage
 
-        SearchPage {
-            id: stopSearch
-            objectName: "routePointSearchPage"
-            property bool selectingStop: true
-            property bool selectingStart: false
-            selectingRoutePoint: true
-            title: selectingStop ? qsTr("Add stop")
-                : selectingStart ? qsTr("Change start") : qsTr("Change destination")
+        RoutePointSearchPage {
+            planner: map.routePlanner
             search: map.search
             compactLayout: !root.globalDrawer.isMenu
             profiles: root.profiles
@@ -2307,25 +2301,6 @@ Kirigami.ApplicationWindow {
             historyMapCenter: map.center
             historyLocation: map.location
             onCloseRequested: root.pageStack.layers.pop()
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress) => {
-                const name = coordinateResult ? "" : (navigationAddress || title)
-                const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1, name, !!navigationAddress)
-                    : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart, name, !!navigationAddress)
-                if (accepted) {
-                    root.pageStack.layers.pop()
-                } else {
-                    stopInsertError.open()
-                }
-            }
-            QQC.Dialog {
-                id: stopInsertError
-                title: stopSearch.selectingStop ? qsTr("Cannot add stop") : qsTr("Cannot change endpoint")
-                standardButtons: QQC.Dialog.Ok
-                QQC.Label {
-                    text: qsTr("Choose a different location or reopen route stops.")
-                    wrapMode: Text.Wrap
-                }
-            }
         }
     }
 
