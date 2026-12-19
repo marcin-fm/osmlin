@@ -18,6 +18,9 @@ private slots:
     void reportsMissingRegionBoundaries();
     void packagedRegionFallbackAndUpdates();
     void downloadsRegionBoundariesAndRetries();
+    void cancelsRegionBoundaryDownloadWithoutInstalling();
+    void publishesInstalledRegionBeforeDownloadBecomesInactive();
+    void startsAndCancelsReplacementFromInactiveNotification();
     void matchesDownloadedMapBoundaries();
     void parsesNestedCatalogEntries();
     void showsCatalogItemDetails();

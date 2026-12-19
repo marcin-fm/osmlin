@@ -2,6 +2,7 @@
 
 #include "LiveUpdateSchedule.h"
 #include "MapCatalog.h"
+#include "RegionBoundaryDownload.h"
 
 #include <QAbstractListModel>
 #include <QDir>
@@ -104,10 +105,11 @@ public:
     QString regionDescription() const;
     bool canGoBack() const;
     bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
-    bool regionDownloadActive() const { return m_regionReply != nullptr; }
-    QString regionDownloadError() const { return m_regionDownloadError; }
+    bool regionDownloadActive() const { return m_regionDownload.active(); }
+    QString regionDownloadError() const { return m_regionDownload.error(); }
     void setRegionDownloadUrl(const QUrl &url) { m_regionDownloadUrl = url; }
     Q_INVOKABLE void downloadRegionBoundaries();
+    Q_INVOKABLE void cancelRegionBoundaryDownload() { m_regionDownload.cancel(); }
     QString regionBoundariesPath() const { return m_regionBoundariesPath; }
     void setRegions(const QList<Region> &regions);
     void setPluginCatalog(const QString &owner, PluginCatalog catalog);
@@ -191,10 +193,8 @@ private:
     QString m_packagedRegionsPath;
     bool m_explicitRegionBoundariesPath = false;
     bool m_regionBoundariesAvailable = false;
-    QNetworkReply *m_regionReply = nullptr;
+    RegionBoundaryDownload m_regionDownload;
     QUrl m_regionDownloadUrl{QStringLiteral("https://builder.osmand.net/basemap/regions.ocbf")};
-    QString m_regionDownloadError;
-    QByteArray m_regionDownloadData;
     void loadRegionBoundaries();
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
                  LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName, LocalSize };

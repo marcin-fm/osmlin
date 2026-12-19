@@ -108,6 +108,15 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
         : std::move(packagedRegions);
     loadRegionBoundaries();
     m_network.setTransferTimeout(30000);
+    connect(&m_regionDownload, &RegionBoundaryDownload::changed, this, &MapDownloads::regionDownloadChanged);
+    connect(&m_regionDownload, &RegionBoundaryDownload::installed, this, [this] {
+        loadRegionBoundaries();
+        rebuildCatalog();
+        updateRows();
+        emit regionBoundariesChanged();
+        emit regionChanged();
+        emit downloadedRegionsChanged();
+    });
     connect(&m_installer, &QFutureWatcher<QString>::finished, this, [this] {
         auto error = m_installer.result();
         if (m_cancelled)
@@ -193,84 +202,7 @@ void MapDownloads::loadRegionBoundaries()
 
 void MapDownloads::downloadRegionBoundaries()
 {
-    if (m_regionReply)
-        return;
-    m_regionDownloadData.clear();
-    m_regionDownloadError.clear();
-    QNetworkRequest request(m_regionDownloadUrl);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    m_regionReply = m_network.get(request);
-    auto *reply = m_regionReply;
-    constexpr qsizetype maxSize = 32 * 1024 * 1024;
-    connect(reply, &QIODevice::readyRead, this, [this, reply] {
-        constexpr qsizetype limit = 32 * 1024 * 1024;
-        if (reply->bytesAvailable() > limit - m_regionDownloadData.size()) {
-            m_regionDownloadError = tr("Region data exceeds the download size limit.");
-            reply->abort();
-            return;
-        }
-        m_regionDownloadData += reply->readAll();
-    });
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        if (m_regionDownloadError.isEmpty() && reply->error() != QNetworkReply::NoError)
-            m_regionDownloadError = reply->errorString();
-        if (m_regionDownloadError.isEmpty()) {
-            const auto remaining = reply->readAll();
-            if (remaining.size() > maxSize - m_regionDownloadData.size())
-                m_regionDownloadError = tr("Region data exceeds the download size limit.");
-            else
-                m_regionDownloadData += remaining;
-        }
-        if (m_regionDownloadError.isEmpty()) {
-            const auto directory = QFileInfo(m_regionBoundariesPath).absolutePath();
-            QTemporaryFile staged(QDir(directory).filePath(".regions-XXXXXX"));
-            if (!QDir().mkpath(directory) || !staged.open()
-                || staged.write(m_regionDownloadData) != m_regionDownloadData.size() || !staged.flush()) {
-                m_regionDownloadError = tr("Could not stage region data.");
-            } else {
-                QList<std::shared_ptr<const OsmAnd::WorldRegion>> regions;
-                const bool parsed = OsmAnd::WorldRegions(staged.fileName()).loadWorldRegions(&regions);
-                bool usable = false;
-                for (const auto &region : regions) {
-                    if (!region->regionMap || region->downloadName.trimmed().isEmpty())
-                        continue;
-                    if (region->polygon.size() >= 3) {
-                        usable = true;
-                        break;
-                    }
-                    for (const auto &polygon : region->additionalPolygons) {
-                        if (polygon.size() >= 3) {
-                            usable = true;
-                            break;
-                        }
-                    }
-                    if (usable)
-                        break;
-                }
-                if (!parsed || !usable) {
-                    m_regionDownloadError = tr("Downloaded region data is invalid.");
-                } else {
-                    QSaveFile output(m_regionBoundariesPath);
-                    if (!output.open(QIODevice::WriteOnly)
-                        || output.write(m_regionDownloadData) != m_regionDownloadData.size() || !output.commit())
-                        m_regionDownloadError = tr("Could not install region data.");
-                    else {
-                        loadRegionBoundaries();
-                        rebuildCatalog();
-                        updateRows();
-                        emit regionBoundariesChanged();
-                        emit regionChanged();
-                        emit downloadedRegionsChanged();
-                    }
-                }
-            }
-        }
-        m_regionDownloadData.clear();
-        m_regionReply = nullptr;
-        reply->deleteLater();
-        emit regionDownloadChanged();
-    });
-    emit regionDownloadChanged();
+    m_regionDownload.start(m_regionDownloadUrl, m_regionBoundariesPath);
 }
 
 MapDownloads::~MapDownloads()
