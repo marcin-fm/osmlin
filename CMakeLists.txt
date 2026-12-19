@@ -426,6 +426,7 @@ set(osmlin_qml_files
     qml/places/MarkerWidgetPanel.qml
     qml/places/MyPlacesPage.qml
     qml/places/ParkingDialog.qml
+    qml/places/ParkingCountdownPresenter.qml
     qml/places/PlaceLibraryEmptyState.qml
     qml/plugins/PluginsPage.qml
     qml/plugins/PluginDetailsPage.qml
@@ -1375,6 +1376,12 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-parking-gpx-test PRIVATE Qt6::Core)
     add_test(NAME parking-gpx COMMAND osmlin-parking-gpx-test)
     set_tests_properties(parking-gpx PROPERTIES LABELS "unit;feature:places")
+    qt_add_executable(osmlin-parking-countdown-test tests/places/ParkingCountdownPresenterTest.cpp)
+    target_compile_definitions(osmlin-parking-countdown-test PRIVATE
+        OSMLIN_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(osmlin-parking-countdown-test PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    add_test(NAME parking-countdown COMMAND osmlin-parking-countdown-test)
+    set_tests_properties(parking-countdown PROPERTIES LABELS "unit;feature:places;qt-test")
 
     qt_add_executable(osmlin-gpx-legacy-extensions-test tests/tracks/GpxLegacyExtensionsTest.cpp)
     target_link_libraries(osmlin-gpx-legacy-extensions-test PRIVATE Qt6::Test OsmAndCore_shared)

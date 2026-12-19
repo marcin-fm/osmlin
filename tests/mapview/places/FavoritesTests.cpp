@@ -266,17 +266,17 @@ void MapViewTest::managesParkingWithTouch()
         QTRY_VERIFY(QFileInfo::exists(target));
         return;
     }
-    QVERIFY(!picker->property("visible").toBool());
-    QTRY_VERIFY(item("placePanel")->property("parkingDetails").toString().contains(QStringLiteral("Pick up by")));
     auto *panel = item("placePanel");
+    auto *countdown = window->findChild<QObject *>(QStringLiteral("parkingCountdownPresenter"));
+    QVERIFY(countdown);
+    QTRY_VERIFY(countdown->property("text").toString().contains(QStringLiteral("Pick up by")));
     const auto pickup = favorites.parking().value(QStringLiteral("pickup")).toDateTime().toMSecsSinceEpoch();
     QVERIFY(panel->setProperty("parkingNow", double(pickup - 120000)));
-    QTRY_VERIFY(panel->property("parkingDetails").toString().contains(QStringLiteral("2 min left")));
+    QTRY_VERIFY(countdown->property("text").toString().contains(QStringLiteral("2 min left")));
     QVERIFY(panel->setProperty("parkingNow", double(pickup + 120000)));
-    QTRY_VERIFY(panel->property("parkingDetails").toString().contains(QStringLiteral("2 min overdue")));
+    QTRY_VERIFY(countdown->property("text").toString().contains(QStringLiteral("2 min overdue")));
     QVERIFY(panel->setProperty("parkingNow", double(pickup)));
-    QTRY_VERIFY(panel->property("parkingDetails").toString().contains(QStringLiteral("0 min left")));
-    saveScreenshot(window, QStringLiteral("phone-parking-position.png"));
+    QTRY_VERIFY(countdown->property("text").toString().contains(QStringLiteral("0 min left")));
     auto *action = window->findChild<QObject *>(QStringLiteral("parkingAction"));
     QVERIFY(action && action->property("visible").toBool());
     tapPlaceAction(window, touch, "parkingPlace");

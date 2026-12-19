@@ -2338,23 +2338,8 @@ Kirigami.ApplicationWindow {
             osmNotesAvailable: root.editingActive && root.osmNotes !== null
             osmPoiEditsAvailable: root.editingActive && root.osmPoiEdits !== null
             parkedHere: root.parkingActive && root.favorites?.parking.location === location
-            parkingReminderAvailable: parkedHere
-                && !isNaN(root.favorites?.parking.pickup?.getTime())
-            parkingDetails: {
-                const parking = root.favorites?.parking
-                if (!parkedHere || !parking)
-                    return ""
-                if (parking.pickup && !isNaN(parking.pickup.getTime())) {
-                    const difference = parking.pickup.getTime() - parkingNow
-                    const minutes = Math.ceil(Math.abs(difference) / 60000)
-                    const status = difference < 0
-                        ? qsTr("%1 min overdue").arg(minutes)
-                        : qsTr("%1 min left").arg(minutes)
-                    return qsTr("Pick up by %1 · %2")
-                        .arg(Qt.formatDateTime(parking.pickup, Locale.ShortFormat)).arg(status)
-                }
-                return qsTr("No time limit")
-            }
+            parkingPickup: root.favorites?.parking.pickup ?? null
+            parkingReminderAvailable: parkedHere && !isNaN(root.favorites?.parking.pickup?.getTime())
             routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
                 && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
             roadAvoidanceAvailable: map.routePlanner.canAvoidRoad

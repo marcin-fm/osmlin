@@ -37,7 +37,7 @@ QQC.Pane {
     property var osmPoi: ({})
     property bool parkedHere: false
     property bool parkingReminderAvailable: false
-    property string parkingDetails
+    property var parkingPickup: null
     property double parkingNow: Date.now()
     property point location
     property string placeName
@@ -89,7 +89,6 @@ QQC.Pane {
         actionsSheet.close()
         detailsExpanded = false
     }
-
     onDetailsExpandedChanged: {
         placeDetails.contentY = 0
         if (!detailsExpanded) {
@@ -755,11 +754,11 @@ QQC.Pane {
         parent: placeDetails.contentItem
         width: placeDetails.width
 
-        QQC.Label {
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: panel.parkedHere ? panel.parkingDetails : panel.detail
-            wrapMode: Text.Wrap
+        ParkingCountdownPresenter {
+            pickup: panel.parkingPickup
+            now: panel.parkingNow
+            parked: panel.parkedHere
+            fallbackText: panel.detail
         }
 
         Rectangle {
