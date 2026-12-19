@@ -51,17 +51,26 @@ QQC.Dialog {
         open()
     }
 
-    function toggleQuickAction(files: var, ask: bool): var {
+    function quickAction(files: var, ask: bool): var {
+        if (ask)
+            return { ask: true }
         const existing = files.filter(file => file === "@current-recording"
-            ? recorder !== null : tracks.rowForFile(file) >= 0)
-        if (ask || !existing.length) {
+            ? recorder !== null : tracks && tracks.rowForFile(file) >= 0)
+        if (!existing.length)
+            return { ask: true }
+        const shown = (tracks?.shownFiles ?? []).concat(recorder?.shown ? ["@current-recording"] : [])
+        return { ask: false, existing, shown, hide: existing.every(file => shown.includes(file)) }
+    }
+
+    function toggleQuickAction(action: var): var {
+        if (action.ask) {
             start("", {}, {}, "")
             return null
         }
 
-        const shown = tracks.shownFiles.concat(recorder?.shown ? ["@current-recording"] : [])
-        const hide = existing.every(file => shown.includes(file))
-        const next = hide ? shown.filter(file => !existing.includes(file))
+        const existing = action.existing
+        const shown = action.shown
+        const next = action.hide ? shown.filter(file => !existing.includes(file))
             : shown.concat(existing.filter(file => !shown.includes(file)))
         const previousTracks = tracks.shownFiles.slice()
         if (!tracks.setShownFiles(next.filter(file => file !== "@current-recording")))

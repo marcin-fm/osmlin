@@ -233,16 +233,10 @@ Kirigami.ApplicationWindow {
         if (id === "gpx.showhide")
             return (root.tracks?.shownFiles.length ?? 0) > 0 ? qsTr("Hide all tracks") : qsTr("Show all tracks")
         if (id === "tracks.showhide") {
-            if (root.profiles?.trackQuickActionAsk)
+            const action = trackVisibilityAction()
+            if (action.ask)
                 return qsTr("Select tracks on map")
-            const choices = root.profiles?.trackQuickActionChoices ?? []
-            const existing = choices.filter(file => file === "@current-recording"
-                ? root.recorder !== null : root.tracks && root.tracks.rowForFile(file) >= 0)
-            if (!existing.length)
-                return qsTr("Select tracks on map")
-            return existing.every(file => file === "@current-recording"
-                                  ? root.recorder.shown : root.tracks.shownFiles.includes(file))
-                ? qsTr("Hide selected tracks") : qsTr("Show selected tracks")
+            return action.hide ? qsTr("Hide selected tracks") : qsTr("Show selected tracks")
         }
         if (id === "nav.voice")
             return map.routePlanner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
@@ -253,6 +247,11 @@ Kirigami.ApplicationWindow {
         if (routeName !== undefined)
             return routeName
         return root.quickActionName(id)
+    }
+
+    function trackVisibilityAction() {
+        return quickTrackVisibility.quickAction(root.profiles?.trackQuickActionChoices ?? [],
+                                                root.profiles?.trackQuickActionAsk ?? false)
     }
 
     function quickActionEnabled(id) {
@@ -359,9 +358,7 @@ Kirigami.ApplicationWindow {
         case "gpx.showhide": root.tracks?.toggleAllShown(); break
         case "tracks.showhide": {
             if (!root.tracks) break
-            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
-            const error = quickTrackVisibility.toggleQuickAction(
-                choices, root.profiles?.savedQuickActionOptions(id)?.ask ?? false)
+            const error = quickTrackVisibility.toggleQuickAction(trackVisibilityAction())
             if (error !== null)
                 root.showPassiveNotification(error)
             break
