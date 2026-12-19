@@ -28,6 +28,54 @@ std::shared_ptr<bool> observePublishedTitle(MapSearch &search, const QString &ti
     return published;
 }
 
+void coordinateResetKeepsReplacementBusyUntilCompletion()
+{
+    MapSearch search;
+    search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    QStringList events;
+    bool replaced = false;
+    QObject::connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
+        events << QStringLiteral("reset:%1").arg(search.rowCount());
+        if (!replaced) {
+            replaced = true;
+            search.setQuery(QStringLiteral("unmatched replacement fixture"));
+        }
+    });
+    QObject::connect(&search, &MapSearch::busyChanged, &search, [&] {
+        events << (search.busy() ? QStringLiteral("busy:true") : QStringLiteral("busy:false"));
+    });
+    search.setQuery(QStringLiteral("0, 0"));
+    QCOMPARE(events, (QStringList{"reset:1", "reset:0", "busy:true"}));
+    QCOMPARE(search.query(), QStringLiteral("unmatched replacement fixture"));
+    QCOMPARE(search.rowCount(), 0);
+    QVERIFY(search.busy());
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+}
+
+void busyObserverReplacesQueuedSearchWithCoordinates()
+{
+    MapSearch search;
+    search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    QStringList events;
+    QObject::connect(&search, &MapSearch::busyChanged, &search, [&] {
+        events << (search.busy() ? QStringLiteral("busy:true") : QStringLiteral("busy:false"));
+        if (search.busy())
+            search.setQuery(QStringLiteral("0, 0"));
+    });
+    QObject::connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
+        events << QStringLiteral("reset:%1").arg(search.rowCount());
+    });
+    search.setQuery(QStringLiteral("unmatched initial fixture"));
+    QCOMPARE(events, (QStringList{"busy:true", "reset:1", "busy:false"}));
+    QCOMPARE(search.query(), QStringLiteral("0, 0"));
+    QCOMPARE(search.rowCount(), 1);
+    QVERIFY(!search.busy());
+    QTest::qWait(350);
+    QCOMPARE(search.rowCount(), 1);
+    QVERIFY(!search.busy());
+}
+
 }
 
 void MapViewTest::discardsSearchResultsFromReplacedCollection()
@@ -89,6 +137,32 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
 
 void MapViewTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
 {
+    coordinateResetKeepsReplacementBusyUntilCompletion();
+    if (QTest::currentTestFailed())
+        return;
+    busyObserverReplacesQueuedSearchWithCoordinates();
+    if (QTest::currentTestFailed())
+        return;
+    {
+        MapSearch queued;
+        queued.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+        queued.setQuery(QStringLiteral("0, 0"));
+        bool replacedQuery = false;
+        connect(&queued, &QAbstractItemModel::modelReset, &queued, [&] {
+            if (!replacedQuery) {
+                replacedQuery = true;
+                queued.setQuery(QStringLiteral("replacement debounce query"));
+            }
+        });
+        queued.setQuery(QStringLiteral("initial debounce query"));
+        QVERIFY(replacedQuery);
+        QCOMPARE(queued.query(), QStringLiteral("replacement debounce query"));
+        QVERIFY(queued.busy());
+        QVERIFY(queued.m_queued);
+        QVERIFY(queued.m_debounce.isActive());
+        QTRY_VERIFY(!queued.busy());
+        QCOMPARE(queued.rowCount(), 0);
+    }
     bool replaced = false;
     MapSearch search;
     search.m_collection = std::make_shared<OsmAnd::ObfsCollection>();
@@ -113,4 +187,30 @@ void MapViewTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
     QVERIFY(search.busy());
     QTRY_VERIFY(!search.busy());
     QCOMPARE(search.rowCount(), 0);
+
+    // Completion's busyChanged observer can queue a new search synchronously.
+    // The old completion must not start that replacement before its debounce.
+    MapSearch completion;
+    completion.m_collection = std::make_shared<OsmAnd::ObfsCollection>();
+    completion.setQuery(QStringLiteral("initial completion query"));
+    completion.m_debounce.stop();
+    completion.m_queued = false;
+    completion.m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<MapSearch::Result>> worker;
+    worker.start();
+    completion.m_worker.setFuture(worker.future());
+    bool queuedFromCompletion = false;
+    connect(&completion, &MapSearch::busyChanged, &completion, [&] {
+        if (!completion.busy() && !queuedFromCompletion) {
+            queuedFromCompletion = true;
+            completion.setQuery(QStringLiteral("replacement completion query"));
+        }
+    });
+    worker.addResult(QList<MapSearch::Result>{});
+    worker.finish();
+    QTRY_VERIFY(queuedFromCompletion);
+    QVERIFY(completion.busy());
+    QVERIFY(completion.m_queued);
+    QVERIFY(completion.m_debounce.isActive());
+    QTRY_VERIFY(!completion.busy());
 }

@@ -1560,7 +1560,7 @@ bool MapSearch::coordinatesAllowed() const
 
 void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
 {
-    ++m_queryGeneration;
+    const auto generation = ++m_queryGeneration;
     m_openingLastCity = openingLastCity;
     if (m_controller)
         m_controller->abort();
@@ -1577,6 +1577,8 @@ void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
         m_queued = false;
         m_debounce.stop();
         setResults({coordinateResult(target->location, target->zoom)}, searchOrigin());
+        if (generation != m_queryGeneration)
+            return;
         setBusy(false);
         return;
     }
@@ -1586,7 +1588,11 @@ void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
         || m_addressMode == City || (m_addressMode == Postcode ? querySize > 0 : querySize >= 2));
     if (!preserveResults || !m_queued)
         setResults(lookUpLocality ? QList<Result>{} : localResults(), searchOrigin());
+    if (generation != m_queryGeneration)
+        return;
     setBusy(m_queued);
+    if (generation != m_queryGeneration)
+        return;
     if (m_queued)
         m_debounce.start();
     else

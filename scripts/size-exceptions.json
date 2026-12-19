@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "kind": "file",
+    "path": "src/search/MapSearch.cpp",
+    "max": 1660,
+    "reason": "Keep query-generation checks beside synchronous search publication and debounce sequencing until the search workflow has a reviewed ownership split."
+  }
+]
