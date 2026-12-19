@@ -12,6 +12,7 @@
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
 #include "search/MapSearch.h"
+#include "map/poi/PoiOverlayConfiguration.h"
 #include "MapStyles.h"
 #include "editing/OsmNotes.h"
 #include "photo-layers/MapPhotoLayers.h"
@@ -379,10 +380,10 @@ public:
     QStringList poiCategories() const;
     void setPoiCategories(const QStringList &categories);
     Q_INVOKABLE void setPoiCategory(const QString &category, bool enabled);
-    QStringList poiFilters() const { return m_poiFilters; }
+    QStringList poiFilters() const { return m_poiOverlay.filters(); }
     void setPoiFilters(const QStringList &filters);
     Q_INVOKABLE void setPoiFilter(const QString &filter, bool enabled);
-    bool showPoiLabels() const { return m_showPoiLabels; }
+    bool showPoiLabels() const { return m_poiOverlay.showLabels(); }
     void setShowPoiLabels(bool show);
     bool showTransport() const { return m_showTransport; }
     void setShowTransport(bool show);
@@ -559,6 +560,7 @@ private:
     void updateCompassHeading(double heading);
     friend class MapViewRenderer;
     friend class MapViewTest;
+    friend class PoiFilterTest;
     // Installed on the GUI thread; render-thread callbacks can outlive removal and receive nullptr on failure.
     using RenderObserver = std::function<void(OsmAnd::IMapRenderer *, qreal)>;
     friend class RasterSourceSelection;
@@ -737,14 +739,8 @@ private:
     int m_terrainMinimumZoom = TerrainMinimumZoom;
     int m_terrainMaximumZoom = TerrainDefaultMaximumZoom;
     bool m_topographyEnabled = true;
-    QStringList m_poiCategories;
-    QStringList m_poiFilters;
-    quint64 m_poiFilterRevision = 0;
-    bool m_showPoiLabels = false;
+    PoiOverlayConfiguration m_poiOverlay;
     bool m_showTransport = true;
-    bool m_showWikipedia = false;
-    QStringList m_wikipediaLanguages;
-    bool m_wikipediaEnabled = true;
     bool m_night = false;
     bool m_gestureActive = false;
     TwoFingerGesturePolicy::Mode m_twoFingerMode = TwoFingerGesturePolicy::Mode::Pending;

@@ -8,6 +8,7 @@ class PoiFilterTest : public QObject
 
 private slots:
     void storesCustomPoiFilters();
+    void refreshesSelectedPoiFilterAtSynchronization();
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
     void resolvesLocalizedPoiPhrases();

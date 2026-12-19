@@ -11,21 +11,20 @@
 
 bool MapView::showWikipedia() const
 {
-    return m_showWikipedia;
+    return m_poiOverlay.showWikipedia();
 }
 
 void MapView::setShowWikipedia(bool show)
 {
-    if (m_showWikipedia == show)
+    if (!m_poiOverlay.setShowWikipedia(show))
         return;
-    m_showWikipedia = show;
     emit showWikipediaChanged();
     update();
 }
 
 QStringList MapView::wikipediaLanguages() const
 {
-    return m_wikipediaLanguages;
+    return m_poiOverlay.languages();
 }
 
 QVariantList MapView::wikipediaLanguageOptions() const
@@ -35,31 +34,21 @@ QVariantList MapView::wikipediaLanguageOptions() const
 
 void MapView::setWikipediaLanguages(QStringList languages)
 {
-    const auto options = WikiArticle::overlayLanguages();
-    languages.removeIf([&options](const QString &language) {
-        return std::none_of(options.cbegin(), options.cend(), [&language](const QVariant &option) {
-            return option.toMap().value(QStringLiteral("id")).toString() == language;
-        });
-    });
-    languages.removeDuplicates();
-    languages.sort();
-    if (m_wikipediaLanguages == languages)
+    if (!m_poiOverlay.setLanguages(std::move(languages)))
         return;
-    m_wikipediaLanguages = std::move(languages);
     emit wikipediaLanguagesChanged();
     update();
 }
 
 bool MapView::wikipediaEnabled() const
 {
-    return m_wikipediaEnabled;
+    return m_poiOverlay.wikipediaEnabled();
 }
 
 void MapView::setWikipediaEnabled(bool enabled)
 {
-    if (m_wikipediaEnabled == enabled)
+    if (!m_poiOverlay.setWikipediaEnabled(enabled))
         return;
-    m_wikipediaEnabled = enabled;
     emit wikipediaEnabledChanged();
     update();
 }

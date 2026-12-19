@@ -189,26 +189,8 @@ public:
             view->terrainOpacity(), view->m_terrainPaletteFiles, view->m_terrainPaletteRevision,
             view->terrainMinimumZoom(), view->terrainMaximumZoom()});
         m_weatherRenderer.synchronize(view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{});
-        auto poiCategories = view->m_poiCategories;
-        const auto wikipedia = QStringLiteral("osmwiki");
-        if (!view->m_wikipediaEnabled)
-            poiCategories.removeAll(wikipedia);
-        else if (view->m_showWikipedia && !poiCategories.contains(wikipedia))
-            poiCategories.append(wikipedia);
-        if (m_poiCategories != poiCategories || m_wikipediaLanguages != view->m_wikipediaLanguages
-            || m_poiFilterRevision != view->m_poiFilterRevision || m_showPoiLabels != view->m_showPoiLabels) {
-            m_poiCategories = std::move(poiCategories);
-            m_wikipediaLanguages = view->m_wikipediaLanguages;
-            m_poiFilterRevision = view->m_poiFilterRevision;
-            m_showPoiLabels = view->m_showPoiLabels;
-            m_poiQueries.clear();
-            for (const auto &id : view->m_poiFilters) {
-                const auto query = view->m_search.poiQuery(id);
-                if (query)
-                    m_poiQueries.append(*query);
-            }
+        if (view->m_poiOverlay.synchronize(m_poiSnapshot, view->m_search))
             m_poiPending = true;
-        }
         bool snapped = false;
         const auto fix = view->m_location
             ? view->m_routePlanner.displayPosition(view->m_location->fix(), &snapped) : QGeoPositionInfo();
@@ -445,18 +427,18 @@ private:
     void updatePoiOverlay()
     {
         removeSymbolsProvider(*m_renderer, m_poiSymbols);
-        if (!m_collection || (m_poiCategories.isEmpty() && m_poiQueries.isEmpty()))
+        if (!m_collection || (m_poiSnapshot.categories.isEmpty() && m_poiSnapshot.queries.isEmpty()))
             return;
 
         QHash<QString, QStringList> categories;
-        for (const auto &category : m_poiCategories)
+        for (const auto &category : m_poiSnapshot.categories)
             categories.insert(category, {});
-        for (const auto &query : m_poiQueries) {
+        for (const auto &query : m_poiSnapshot.queries) {
             for (auto it = query.categories.cbegin(); it != query.categories.cend(); ++it)
                 categories.insert(it.key(), {});
         }
-        const auto icons = std::make_shared<PoiIcons>(m_scale, m_showPoiLabels);
-        const auto filter = PoiOverlayFilter::make(m_poiCategories, m_wikipediaLanguages, m_poiQueries);
+        const auto icons = std::make_shared<PoiIcons>(m_scale, m_poiSnapshot.showLabels);
+        const auto filter = PoiOverlayFilter::make(m_poiSnapshot.categories, m_poiSnapshot.languages, m_poiSnapshot.queries);
         m_poiSymbols = std::make_shared<OsmAnd::AmenitySymbolsProvider>(
             m_collection, m_scale, qRound(baseTileSize * m_scale), &categories, filter, icons, -10000);
         m_renderer->addSymbolsProvider(m_poiSymbols);
@@ -563,7 +545,7 @@ private:
             return;
 
         const auto winner = NativeSymbolMatcher::nearest(*m_renderer, point, m_scale, bool(m_stopOverlay),
-                                                        m_poiCategories, m_poiQueries);
+                                                        m_poiSnapshot.categories, m_poiSnapshot.queries);
         const auto &closest = winner.amenity;
         const auto &closestStop = winner.stop;
         if (closestStop) {
@@ -1185,11 +1167,7 @@ private:
     std::shared_ptr<OsmAnd::AmenitySymbolsProvider> m_poiSymbols;
     std::shared_ptr<OsmAnd::TransportStopSymbolsProvider> m_stopOverlay;
     bool m_stopOverlayPending = false;
-    QStringList m_poiCategories;
-    QList<MapSearch::PoiQuery> m_poiQueries;
-    quint64 m_poiFilterRevision = 0;
-    bool m_showPoiLabels = false;
-    QStringList m_wikipediaLanguages;
+    PoiOverlayConfiguration::Snapshot m_poiSnapshot;
     bool m_poiPending = false;
     bool m_stylePending = false;
     std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_symbols;
@@ -1250,7 +1228,7 @@ private:
 MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this))
 {
     connect(&m_search, &MapSearch::categoriesChanged, this, [this] {
-        ++m_poiFilterRevision;
+        m_poiOverlay.invalidateFilters();
         update();
     });
     m_frameRateTimer.setInterval(1000);
@@ -1691,25 +1669,20 @@ void MapView::configureTerrainProjections()
 
 QStringList MapView::poiCategories() const
 {
-    return m_poiCategories;
+    return m_poiOverlay.categories();
 }
 
 void MapView::setPoiCategories(const QStringList &categories)
 {
-    auto keys = categories;
-    keys.removeAll(QString());
-    keys.removeDuplicates();
-    keys.sort();
-    if (m_poiCategories == keys)
+    if (!m_poiOverlay.setCategories(categories))
         return;
-    m_poiCategories = std::move(keys);
     emit poiCategoriesChanged();
     update();
 }
 
 void MapView::setPoiCategory(const QString &category, bool enabled)
 {
-    auto categories = m_poiCategories;
+    auto categories = m_poiOverlay.categories();
     if (enabled)
         categories.append(category);
     else
@@ -1719,23 +1692,16 @@ void MapView::setPoiCategory(const QString &category, bool enabled)
 
 void MapView::setPoiFilters(const QStringList &filters)
 {
-    auto keys = filters;
-    keys.removeAll(QString());
-    keys.removeDuplicates();
-    keys.sort();
-    if (m_poiFilters == keys)
+    if (!m_poiOverlay.setFilters(filters))
         return;
-    m_poiFilters = std::move(keys);
-    ++m_poiFilterRevision;
     emit poiFiltersChanged();
     update();
 }
 
 void MapView::setShowPoiLabels(bool show)
 {
-    if (m_showPoiLabels == show)
+    if (!m_poiOverlay.setShowLabels(show))
         return;
-    m_showPoiLabels = show;
     emit showPoiLabelsChanged();
     update();
 }
@@ -1751,7 +1717,7 @@ void MapView::setShowTransport(bool show)
 
 void MapView::setPoiFilter(const QString &filter, bool enabled)
 {
-    auto filters = m_poiFilters;
+    auto filters = m_poiOverlay.filters();
     if (enabled)
         filters.append(filter);
     else
@@ -1763,7 +1729,8 @@ void MapView::selectPoi(const QPointF &pixel)
 {
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= TrackRenderer::WaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= AisRenderer::MinimumZoom;
-    if (m_poiCategories.isEmpty() && m_poiFilters.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
+    if (m_poiOverlay.categories().isEmpty() && m_poiOverlay.filters().isEmpty()
+        && !(m_poiOverlay.showWikipedia() && m_poiOverlay.wikipediaEnabled())
         && !(m_showTransport && m_renderOptions.contains(transportStopsOption))
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())

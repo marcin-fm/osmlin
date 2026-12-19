@@ -27,6 +27,42 @@
 
 using namespace MapViewTestSupport;
 
+void PoiFilterTest::refreshesSelectedPoiFilterAtSynchronization()
+{
+    MapView map;
+    auto *search = map.search();
+    const QVariantMap categories{{QStringLiteral("sustenance"), QStringList{QStringLiteral("biergarten")}}};
+    const auto id = search->saveCustomFilter({}, QStringLiteral("Overlay timing"), QStringLiteral("first"), categories);
+    QVERIFY(!id.isEmpty());
+    map.setPoiFilters({id});
+
+    PoiOverlayConfiguration::Snapshot snapshot;
+    QVERIFY(map.m_poiOverlay.synchronize(snapshot, *search));
+    QCOMPARE(snapshot.queries.size(), 1);
+    QCOMPARE(snapshot.queries.first().name, QStringLiteral("first"));
+    QVERIFY(!map.m_poiOverlay.synchronize(snapshot, *search));
+
+    QStringList namesDuringNotification;
+    connect(search, &MapSearch::categoriesChanged, &map, [&] {
+        namesDuringNotification.append(snapshot.queries.isEmpty() ? QStringLiteral("<none>") : snapshot.queries.first().name);
+    });
+    QCOMPARE(search->saveCustomFilter(id, QStringLiteral("Overlay timing"), QStringLiteral("second"), categories), id);
+    QCOMPARE(namesDuringNotification, QStringList{QStringLiteral("first")});
+    QCOMPARE(snapshot.queries.first().name, QStringLiteral("first"));
+    QVERIFY(map.m_poiOverlay.synchronize(snapshot, *search));
+    QCOMPARE(snapshot.queries.size(), 1);
+    QCOMPARE(snapshot.queries.first().name, QStringLiteral("second"));
+    QVERIFY(!map.m_poiOverlay.synchronize(snapshot, *search));
+
+    QVERIFY(search->removeCustomFilter(id));
+    QCOMPARE(namesDuringNotification, (QStringList{QStringLiteral("first"), QStringLiteral("second")}));
+    QCOMPARE(map.poiFilters(), QStringList{id});
+    QCOMPARE(snapshot.queries.first().name, QStringLiteral("second"));
+    QVERIFY(map.m_poiOverlay.synchronize(snapshot, *search));
+    QVERIFY(snapshot.queries.isEmpty());
+    QVERIFY(!map.m_poiOverlay.synchronize(snapshot, *search));
+}
+
 void PoiFilterTest::preservesNamedPlaceIdentity()
 {
     MapSearch::Result address{QStringLiteral("Station"), {}, {13, 51}, 0, true};
