@@ -63,9 +63,20 @@ void MapViewTest::refreshesDownloadedTrack()
                      .value(QStringLiteral("coloring")).toString(),
                  QStringLiteral("elevation"));
     }
+    const QVariantMap savedSplit{{"type", "distance"}, {"interval", 1000}};
+    const QVariantMap savedFilter{{"smoothing", 10}};
+    {
+        QSettings saved(selectionPath, QSettings::IniFormat);
+        saved.setValue("joinedSegments", QStringList{"download.gpx", "gone.gpx"});
+        saved.setValue("splits", QVariantMap{{"download.gpx", savedSplit}, {"gone.gpx", savedSplit}});
+        saved.setValue("gpsFilters", QVariantMap{{"download.gpx", savedFilter}});
+    }
     QVERIFY(tracks.setGradientAppearance(otherRow, {}, {}, QStringLiteral("speed")));
     {
         QSettings appearanceWrite(selectionPath, QSettings::IniFormat);
+        QCOMPARE(appearanceWrite.value("joinedSegments").toStringList(), QStringList{"download.gpx"});
+        QCOMPARE(appearanceWrite.value("splits").toMap(), (QVariantMap{{"download.gpx", savedSplit}}));
+        QCOMPARE(appearanceWrite.value("gpsFilters").toMap(), (QVariantMap{{"download.gpx", savedFilter}}));
         const auto hiddenFiles = appearanceWrite.value(QStringLiteral("hidden")).toStringList();
         const auto savedAppearances = appearanceWrite.value(QStringLiteral("appearance")).toMap();
         QVERIFY(hiddenFiles.contains(QStringLiteral("download.gpx")));

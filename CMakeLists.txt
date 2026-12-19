@@ -296,6 +296,8 @@ set(osmlin_shared_sources
     src/tracks/library/GpxTrackLoader.h
     src/tracks/library/TrackFolders.cpp
     src/tracks/library/TrackSortSettings.cpp
+    src/tracks/library/TrackSelection.cpp
+    src/tracks/library/TrackFileCopy.h
     src/tracks/library/TrackVisibility.cpp
     src/tracks/appearance/TrackPaletteFiles.cpp src/tracks/appearance/TrackPaletteFiles.h
     src/tracks/appearance/TrackAppearancePolicy.cpp src/tracks/appearance/TrackAppearancePolicy.h

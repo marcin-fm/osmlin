@@ -7,17 +7,6 @@
 #include <QSet>
 #include <QSettings>
 
-QStringList Tracks::absentBackupTracks() const
-{
-    const QDir backup(QDir(m_directory).filePath(QStringLiteral("../maps/backup")));
-    QStringList absent;
-    for (const auto &name : backup.entryList({QStringLiteral("*.gpx")}, QDir::Files)) {
-        if (rowForFile(name) < 0)
-            absent.append(name);
-    }
-    return absent;
-}
-
 bool Tracks::isShown(int row) const
 {
     return row >= 0 && row < rowCount() && m_tracks.at(row).shown;
@@ -106,11 +95,7 @@ bool Tracks::setShownFiles(const QStringList &files)
         return true;
     }
     QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
-    const auto oldHidden = selection.value(QStringLiteral("hidden")).toStringList();
-    for (const auto &name : absentBackupTracks()) {
-        if (oldHidden.contains(name))
-            hidden.append(name);
-    }
+    retainBackupPaths(selection, QStringLiteral("hidden"), absentBackupTracks(), hidden);
     selection.setValue(QStringLiteral("hidden"), hidden);
     selection.sync();
     if (selection.status() != QSettings::NoError) {

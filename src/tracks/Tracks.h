@@ -266,6 +266,8 @@ private:
     void setError(const QString &error);
     bool commitFolderSortModes(const QMap<QString, SortMode> &saved);
     QStringList absentBackupTracks() const;
+    static void retainBackupPaths(const QSettings &selection, const QString &key,
+                                  const QStringList &absent, QStringList &paths);
     void saveSettings(int excludedRow = -1);
     void requestNearestCities();
     void resolveNearestCities();

@@ -2,6 +2,7 @@
 
 #include "Tracks.h"
 #include "library/GpxTrackLoader.h"
+#include "library/TrackFileCopy.h"
 #include "KmlImport.h"
 #include "TrackWaypoints.h"
 #include "TrackSegments.h"
@@ -92,20 +93,6 @@ bool renameWithoutReplacement(const QString &source, const QString &destination)
     const auto to = QFile::encodeName(destination);
     return syscall(SYS_renameat2, AT_FDCWD, from.constData(), AT_FDCWD, to.constData(),
                    RENAME_NOREPLACE) == 0;
-}
-
-bool copyGpx(const QString &sourcePath, const QString &destinationPath)
-{
-    QFile source(sourcePath);
-    QSaveFile destination(destinationPath);
-    if (!source.open(QIODevice::ReadOnly) || !destination.open(QIODevice::WriteOnly))
-        return false;
-    while (!source.atEnd()) {
-        const auto bytes = source.read(64 * 1024);
-        if (bytes.isEmpty() || destination.write(bytes) != bytes.size())
-            return false;
-    }
-    return destination.commit();
 }
 
 QString trackStem(const QString &name)
@@ -1219,7 +1206,7 @@ bool Tracks::importGpxWithSourceTime(const QUrl &file, const QString &destinatio
     for (int copy = 2; folder.exists(track.file) || QFileInfo(folder.filePath(track.file)).isSymLink(); ++copy)
         track.file = QStringLiteral("%1 (%2).gpx").arg(base).arg(copy);
 
-    if (!copyGpx(input, folder.filePath(track.file))) {
+    if (!TrackFileCopy::publish(input, folder.filePath(track.file))) {
         setError(tr("Could not copy the GPX file into the tracks directory."));
         return false;
     }
@@ -1267,7 +1254,7 @@ bool Tracks::exportGpx(const QString &fileName, const QUrl &destination, bool ba
                                                   basicAppearanceInMetadata);
     const bool exported = !source.isEmpty()
         && (overrides.isEmpty() && track.splitOverride.isEmpty()
-            ? copyGpx(source, target)
+            ? TrackFileCopy::publish(source, target)
             : TrackExport::writeStyledGpx(source, target, overrides, track.splitOverride));
     if (!exported) {
         setError(tr("Could not export the GPX track."));
@@ -1321,7 +1308,7 @@ bool Tracks::relocateTrack(int row, const QString &file, bool replace)
         if (replacementBackup->isValid())
             std::filesystem::create_hard_link(QFile::encodeName(target.absoluteFilePath()).constData(),
                                               QFile::encodeName(backup).constData(), error);
-        if (!replacementBackup->isValid() || (error && !copyGpx(target.absoluteFilePath(), backup))) {
+        if (!replacementBackup->isValid() || (error && !TrackFileCopy::publish(target.absoluteFilePath(), backup))) {
             setError(tr("Could not preserve the track being replaced."));
             return false;
         }
@@ -1592,82 +1579,6 @@ bool Tracks::writeGpx(const OsmAnd::GpxDocument &document, const QString &path)
         return false;
     }
     return true;
-}
-
-void Tracks::saveSettings(int excludedRow)
-{
-    QStringList hidden;
-    QStringList joined;
-    QVariantMap appearance;
-    QVariantMap splits;
-    QVariantMap gpsFilters;
-    for (int row = 0; row < rowCount(); ++row) {
-        if (row == excludedRow)
-            continue;
-        const auto &track = m_tracks.at(row);
-        if (!track.shown)
-            hidden.append(track.file);
-        if (track.joinSegments)
-            joined.append(track.file);
-        if (!track.appearance.isEmpty())
-            appearance.insert(track.file, track.appearance);
-        if (!track.splitOverride.isEmpty())
-            splits.insert(track.file, track.splitOverride);
-        if (!track.gpsFilter.isEmpty())
-            gpsFilters.insert(track.file, track.gpsFilter);
-    }
-    const QDir folder(m_directory);
-    const auto settingsPath = folder.filePath(QStringLiteral("selection.ini"));
-    QTemporaryFile staging(folder.filePath(QStringLiteral(".osmlin-settings-XXXXXX")));
-    if (!staging.open()) {
-        setError(tr("Could not save track settings."));
-        return;
-    }
-    QFile existing(settingsPath);
-    if (QFileInfo::exists(settingsPath)) {
-        if (!existing.open(QIODevice::ReadOnly)) {
-            setError(tr("Could not save track settings."));
-            return;
-        }
-        const auto bytes = existing.readAll();
-        if (existing.error() != QFileDevice::NoError || staging.write(bytes) != bytes.size() || !staging.flush()) {
-            setError(tr("Could not save track settings."));
-            return;
-        }
-    }
-    const auto stagingPath = staging.fileName();
-    staging.close();
-    QSettings selection(stagingPath, QSettings::IniFormat);
-    // A downloaded track in the offline backup is temporarily absent from this
-    // model. Preserve its settings when another track changes in the meantime.
-    const auto oldHidden = selection.value(QStringLiteral("hidden")).toStringList();
-    for (const auto &name : absentBackupTracks()) {
-        if (oldHidden.contains(name))
-            hidden.append(name);
-        if (selection.value(QStringLiteral("joinedSegments")).toStringList().contains(name))
-            joined.append(name);
-        const auto oldAppearance = selection.value(QStringLiteral("appearance")).toMap();
-        const auto oldSplits = selection.value(QStringLiteral("splits")).toMap();
-        const auto oldGpsFilters = selection.value(QStringLiteral("gpsFilters")).toMap();
-        if (oldAppearance.contains(name))
-            appearance.insert(name, oldAppearance.value(name));
-        if (oldSplits.contains(name))
-            splits.insert(name, oldSplits.value(name));
-        if (oldGpsFilters.contains(name))
-            gpsFilters.insert(name, oldGpsFilters.value(name));
-    }
-    selection.setValue(QStringLiteral("hidden"), hidden);
-    selection.setValue(QStringLiteral("appearance"), appearance);
-    selection.setValue(QStringLiteral("splits"), splits);
-    selection.setValue(QStringLiteral("gpsFilters"), gpsFilters);
-    selection.setValue(QStringLiteral("joinedSegments"), joined);
-    writeFolderSortSettings(selection);
-    selection.sync();
-    if (selection.status() != QSettings::NoError || !copyGpx(stagingPath, settingsPath)) {
-        setError(tr("Could not save track settings."));
-        return;
-    }
-    setError({});
 }
 
 void Tracks::setError(const QString &error)
