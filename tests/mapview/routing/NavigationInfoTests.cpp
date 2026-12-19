@@ -559,3 +559,27 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QVERIFY(!info.enabled());
     QVERIFY(!info.automatic());
 }
+
+void MapViewTest::loadsNavigationDisplayAfterResumeSignal()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/showArrivalTime/bicycle"), false);
+    settings.setValue(QStringLiteral("navigation/arrivalDistance/custom"), int(RoutePlanner::ArrivalLate));
+    RoutePlanner planner;
+    bool observed = false;
+    connect(&planner, &RoutePlanner::resumePendingChanged, &planner, [&] {
+        observed = true;
+        planner.setProfile(QStringLiteral("bicycle"));
+        planner.setAutoFollowProfile(QStringLiteral("custom"));
+        QVERIFY(planner.showArrivalTime());
+        QCOMPARE(planner.arrivalDistance(), RoutePlanner::ArrivalNormal);
+    });
+    QSignalSpy arrivalChanged(&planner, &RoutePlanner::arrivalDistanceChanged);
+    planner.setSettings(settings);
+    QVERIFY(observed);
+    QVERIFY(!planner.showArrivalTime());
+    QCOMPARE(planner.arrivalDistance(), RoutePlanner::ArrivalLate);
+    QVERIFY(arrivalChanged.count() >= 3);
+}

@@ -228,6 +228,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/options/NavigationDisplayPreferences.cpp
+    src/routing/options/NavigationDisplayPreferences.h
     src/routing/recovery/NavigationRecovery.cpp
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
@@ -767,6 +769,13 @@ if(BUILD_TESTING)
     add_dependencies(osmlin-route-line-style-test OsmAndCore_ResourcesBundle_shared)
     add_test(NAME route-line-style COMMAND osmlin-route-line-style-test)
     set_tests_properties(route-line-style PROPERTIES LABELS "unit;feature:routing;qt-test")
+
+    add_executable(osmlin-navigation-display-test tests/routing/NavigationDisplayPreferencesTest.cpp
+        src/routing/options/NavigationDisplayPreferences.cpp)
+    target_include_directories(osmlin-navigation-display-test PRIVATE src)
+    target_link_libraries(osmlin-navigation-display-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME navigation-display-preferences COMMAND osmlin-navigation-display-test)
+    set_tests_properties(navigation-display-preferences PROPERTIES LABELS "unit;feature:routing;qt-test")
 
     add_executable(osmlin-track-slope-test tests/tracks/AndroidSlopeReferenceTest.cpp
         src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h)

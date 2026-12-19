@@ -2,6 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "RoutePlanner.h"
+#include "options/NavigationDisplayPreferences.h"
 #include "RouteProjection.h"
 #include "recovery/NavigationRecovery.h"
 #include "options/SettingsProfileFlags.h"
@@ -29,6 +30,11 @@
 #include <limits>
 #include <type_traits>
 #include <utility>
+
+static_assert(RoutePlanner::ZoomOff == 0 && RoutePlanner::ZoomClose == 1
+              && RoutePlanner::ZoomFar == 2 && RoutePlanner::ZoomFarthest == 3);
+static_assert(RoutePlanner::ArrivalEarly == 0 && RoutePlanner::ArrivalNormal == 1
+              && RoutePlanner::ArrivalLate == 2 && RoutePlanner::ArrivalVeryLate == 3);
 
 namespace {
 QGeoCoordinate geoCoordinate(const QPointF &point)
@@ -147,7 +153,7 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
 
 }
 
-RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
+RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferences(std::make_unique<NavigationDisplayPreferences>())
 {
     m_gpsLostTimer.setSingleShot(true);
     m_gpsLostTimer.setInterval(18'000);
@@ -466,18 +472,13 @@ void RoutePlanner::setRouteAlternativeIndex(int index)
 
 bool RoutePlanner::snapToRoad() const
 {
-    const bool defaultValue = m_profile == QStringLiteral("car") || m_profile == QStringLiteral("truck")
-        || m_profile == QStringLiteral("motorcycle") || m_profile == QStringLiteral("bicycle")
-        || m_profile == QStringLiteral("moped") || m_profile == QStringLiteral("pedestrian");
-    return m_snapToRoad.value(m_profile, defaultValue);
+    return m_displayPreferences->snapToRoad(m_profile);
 }
 
 void RoutePlanner::setSnapToRoad(bool enabled)
 {
-    if (enabled == snapToRoad())
-        return;
-    setNavigationFlag(m_profile, QStringLiteral("snapToRoad"), m_settings, m_snapToRoad, enabled);
-    emit snapToRoadChanged();
+    if (m_displayPreferences->setSnapToRoad(m_profile, enabled, m_settings))
+        emit snapToRoadChanged();
 }
 
 QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool *snapped) const
@@ -638,45 +639,36 @@ QVariantMap RoutePlanner::navigation() const
 
 bool RoutePlanner::showArrivalTime() const
 {
-    return m_showArrivalTime.value(m_profile, true);
+    return m_displayPreferences->showArrivalTime(m_profile);
 }
 
 RoutePlanner::ArrivalDistance RoutePlanner::arrivalDistance() const
 {
-    return m_arrivalDistances.value(autoFollowProfile(), m_arrivalDistances.value(m_profile, ArrivalNormal));
+    return ArrivalDistance(m_displayPreferences->arrivalDistance(m_profile, autoFollowProfile()));
 }
 
 void RoutePlanner::setArrivalDistance(ArrivalDistance choice)
 {
-    if (choice < ArrivalEarly || choice > ArrivalVeryLate || choice == arrivalDistance())
-        return;
-    m_arrivalDistances.insert(autoFollowProfile(), choice);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/arrivalDistance/") + autoFollowProfile(), int(choice));
-    emit arrivalDistanceChanged();
+    if (m_displayPreferences->setArrivalDistance(m_profile, autoFollowProfile(), int(choice), m_settings))
+        emit arrivalDistanceChanged();
 }
 
 
 void RoutePlanner::setShowArrivalTime(bool show)
 {
-    if (show == showArrivalTime())
-        return;
-    setNavigationFlag(m_profile, QStringLiteral("showArrivalTime"), m_settings, m_showArrivalTime, show);
-    emit showArrivalTimeChanged();
+    if (m_displayPreferences->setShowArrivalTime(m_profile, show, m_settings))
+        emit showArrivalTimeChanged();
 }
 
 bool RoutePlanner::showIntermediateArrivalTime() const
 {
-    return m_showIntermediateArrivalTime.value(m_profile, true);
+    return m_displayPreferences->showIntermediateArrivalTime(m_profile);
 }
 
 void RoutePlanner::setShowIntermediateArrivalTime(bool show)
 {
-    if (show == showIntermediateArrivalTime())
-        return;
-    setNavigationFlag(m_profile, QStringLiteral("showIntermediateArrivalTime"), m_settings,
-                      m_showIntermediateArrivalTime, show);
-    emit showIntermediateArrivalTimeChanged();
+    if (m_displayPreferences->setShowIntermediateArrivalTime(m_profile, show, m_settings))
+        emit showIntermediateArrivalTimeChanged();
 }
 
 void RoutePlanner::setVoiceProvider(const QString &provider)
@@ -756,7 +748,7 @@ void RoutePlanner::setTurnByTurnDirections(bool enabled)
 
 double RoutePlanner::speedLimitTolerance() const
 {
-    return m_speedLimitTolerances.value(autoFollowProfile(), m_speedLimitTolerances.value(m_profile, 5.0));
+    return m_displayPreferences->speedLimitTolerance(m_profile, autoFollowProfile());
 }
 
 double RoutePlanner::minimumSpeedLimitTolerance() const
@@ -771,50 +763,31 @@ double RoutePlanner::maximumSpeedLimitTolerance() const
 
 void RoutePlanner::setSpeedLimitTolerance(double value)
 {
-    if (!std::isfinite(value))
-        return;
-    value = std::clamp(value, minimumSpeedLimitTolerance(), maximumSpeedLimitTolerance());
-    if (qFuzzyCompare(value + 1, speedLimitTolerance() + 1))
-        return;
-    m_announcements.clearPendingSpeedWarning();
-    m_speedLimitTolerances.insert(autoFollowProfile(), value);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/speedLimitTolerance/") + autoFollowProfile(), value);
-    emit speedLimitToleranceChanged();
+    if (m_displayPreferences->setSpeedLimitTolerance(m_profile, autoFollowProfile(), value,
+            minimumSpeedLimitTolerance(), maximumSpeedLimitTolerance(), m_settings,
+            [this] { m_announcements.clearPendingSpeedWarning(); }))
+        emit speedLimitToleranceChanged();
 }
 
 bool RoutePlanner::alwaysShowSpeedLimit() const
 {
-    return m_alwaysShowSpeedLimit.value(autoFollowProfile(), m_alwaysShowSpeedLimit.value(m_profile));
+    return m_displayPreferences->alwaysShowSpeedLimit(m_profile, autoFollowProfile());
 }
 
 void RoutePlanner::setAlwaysShowSpeedLimit(bool always)
 {
-    if (always == alwaysShowSpeedLimit())
-        return;
-    setNavigationFlag(autoFollowProfile(), QStringLiteral("alwaysShowSpeedLimit"), m_settings,
-                      m_alwaysShowSpeedLimit, always);
-    emit alwaysShowSpeedLimitChanged();
+    if (m_displayPreferences->setAlwaysShowSpeedLimit(m_profile, autoFollowProfile(), always, m_settings))
+        emit alwaysShowSpeedLimitChanged();
 }
 
 RoutePlanner::AutoZoomScale RoutePlanner::autoZoomScale() const
 {
-    const bool driving = m_profile == QLatin1String("car") || m_profile == QLatin1String("truck")
-        || m_profile == QLatin1String("motorcycle");
-    return m_autoZoomScales.value(m_profile, driving ? ZoomFar : ZoomOff);
-}
-
-static bool validAutoFollowDelay(int seconds)
-{
-    return QList<int>{0, 5, 10, 15, 20, 25, 30, 45, 60, 90}.contains(seconds);
+    return AutoZoomScale(m_displayPreferences->autoZoomScale(m_profile));
 }
 
 int RoutePlanner::autoFollowDelay() const
 {
-    const bool follows = m_profile == QLatin1String("car") || m_profile == QLatin1String("truck")
-        || m_profile == QLatin1String("motorcycle") || m_profile == QLatin1String("bicycle")
-        || m_profile == QLatin1String("moped");
-    return m_autoFollowDelays.value(autoFollowProfile(), follows ? 15 : 0);
+    return m_displayPreferences->autoFollowDelay(m_profile, autoFollowProfile());
 }
 
 QString RoutePlanner::autoFollowProfile() const
@@ -846,38 +819,20 @@ void RoutePlanner::setAutoFollowProfile(const QString &profile)
 
 void RoutePlanner::setAutoFollowDelay(int seconds)
 {
-    if (!validAutoFollowDelay(seconds) || seconds == autoFollowDelay())
-        return;
-    m_autoFollowDelays.insert(autoFollowProfile(), seconds);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/autoFollow/") + autoFollowProfile(), seconds);
-    emit autoFollowDelayChanged();
+    if (m_displayPreferences->setAutoFollowDelay(m_profile, autoFollowProfile(), seconds, m_settings))
+        emit autoFollowDelayChanged();
 }
 
 void RoutePlanner::setAutoZoomScale(AutoZoomScale scale)
 {
-    if (scale < ZoomOff || scale > ZoomFarthest || scale == autoZoomScale())
-        return;
-    m_autoZoomScales.insert(m_profile, scale);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/autoZoom/") + m_profile, int(scale));
-    emit autoZoomScaleChanged();
+    if (m_displayPreferences->setAutoZoomScale(m_profile, int(scale), m_settings))
+        emit autoZoomScaleChanged();
 }
 
 void RoutePlanner::toggleQuickActionAutoZoom()
 {
-    const auto key = QStringLiteral("navigation/autoZoomPrevious/") + m_profile;
-    if (autoZoomScale() != ZoomOff) {
-        m_previousAutoZoomScales.insert(m_profile, autoZoomScale());
-        if (m_settings)
-            m_settings->setValue(key, int(autoZoomScale()));
-        setAutoZoomScale(ZoomOff);
-    } else {
-        const int previous = m_settings ? m_settings->value(key, int(ZoomFar)).toInt()
-                                        : int(m_previousAutoZoomScales.value(m_profile, ZoomFar));
-        setAutoZoomScale(previous >= ZoomClose && previous <= ZoomFarthest
-                             ? AutoZoomScale(previous) : ZoomFar);
-    }
+    if (m_displayPreferences->toggleAutoZoom(m_profile, m_settings))
+        emit autoZoomScaleChanged();
 }
 
 int RoutePlanner::manualZoomPauseMs() const
@@ -920,26 +875,8 @@ void RoutePlanner::setSettings(QSettings &settings)
     loadVoicePreferences(settings);
     m_spokenWarnings.clear();
     RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakGpsStatus"), m_speakGpsStatus);
-    m_speedLimitTolerances.clear();
-    settings.beginGroup(QStringLiteral("navigation/speedLimitTolerance"));
-    for (const auto &profile : settings.childKeys()) {
-        bool valid = false;
-        const double value = settings.value(profile).toDouble(&valid);
-        if (valid && std::isfinite(value) && value >= -10.0 && value <= 20.0)
-            m_speedLimitTolerances.insert(profile, value);
-    }
-    settings.endGroup();
     VoicePreferences::loadSpokenWarnings(settings, m_spokenWarnings);
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/showArrivalTime"), m_showArrivalTime);
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/showIntermediateArrivalTime"), m_showIntermediateArrivalTime);
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/snapToRoad"), m_snapToRoad);
-    RouteSettings::readProfileIntegers(settings, QStringLiteral("navigation/arrivalDistance"), m_arrivalDistances,
-                                       [](int value) { return value >= ArrivalEarly && value <= ArrivalVeryLate; });
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/alwaysShowSpeedLimit"), m_alwaysShowSpeedLimit);
-    RouteSettings::readProfileIntegers(settings, QStringLiteral("navigation/autoZoom"), m_autoZoomScales,
-                                       [](int value) { return value >= ZoomOff && value <= ZoomFarthest; });
-    RouteSettings::readProfileIntegers(settings, QStringLiteral("navigation/autoFollow"), m_autoFollowDelays,
-                                       validAutoFollowDelay);
+    m_displayPreferences->load(settings);
     notifyRoutingProfileSettingsChanged(*this);
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();

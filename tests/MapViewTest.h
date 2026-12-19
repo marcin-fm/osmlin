@@ -89,6 +89,7 @@ private slots:
     void timedGpxSimulationUsesSeed();
     void findsSpeedAtMatchedRoadEdge();
     void warnsAboutSpeedLimitDuringGuidance();
+    void loadsNavigationDisplayAfterResumeSignal();
     void resumesActiveNavigation();
     void savedNavigationTouch();
     void arrivalParkingTouch();

@@ -19,8 +19,10 @@
 #include <QtQmlIntegration>
 
 #include <optional>
+#include <memory>
 
 class QSettings;
+class NavigationDisplayPreferences;
 class Tracks;
 struct NavigationLink;
 
@@ -524,16 +526,8 @@ private:
     QDateTime m_gpsScheduledTime;
     std::optional<qint64> m_lastSpokenAt;
     QHash<QString, int> m_spokenWarnings;
-    QHash<QString, double> m_speedLimitTolerances;
-    QHash<QString, bool> m_showArrivalTime;
-    QHash<QString, bool> m_showIntermediateArrivalTime;
-    QHash<QString, ArrivalDistance> m_arrivalDistances;
-    QHash<QString, bool> m_snapToRoad;
-    QHash<QString, bool> m_alwaysShowSpeedLimit;
-    QHash<QString, AutoZoomScale> m_autoZoomScales;
-    QHash<QString, AutoZoomScale> m_previousAutoZoomScales;
+    std::unique_ptr<NavigationDisplayPreferences> m_displayPreferences;
     bool m_quickActionRecalculation = false;
-    QHash<QString, int> m_autoFollowDelays;
     QString m_autoFollowProfile;
     QVariantMap m_navigation;
     QString m_guidance;
