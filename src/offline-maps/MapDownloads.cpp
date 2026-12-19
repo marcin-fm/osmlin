@@ -2,16 +2,13 @@
 
 #include "MapDownloads.h"
 #include "NetworkConnection.h"
-#include "places/LinkedGpxArchive.h"
+#include "LocalResourceOperation.h"
 
 #include <QDebug>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QHash>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLocale>
 #include <QNetworkReply>
 #include <QSaveFile>
@@ -1070,84 +1067,39 @@ bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, Local
 
 QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation)
 {
-    const QDir directory(m_directory);
-    if (MapCatalog::fileType(name) == MapCatalog::Type::Gpx
-        && (QFileInfo::exists(directory.filePath(QStringLiteral("../markers.json.gpx-journal")))
-            || QFileInfo(directory.filePath(QStringLiteral("../markers.json.gpx-journal"))).isSymLink()))
-        return tr("Could not recover linked map markers; the track was not changed.");
+    const auto directory = m_directory;
+    const auto request = [this, &name, &directory, backedUp, operation] {
+        const auto localOperation = operation == Backup ? LocalResourceOperation::Backup
+            : operation == Restore ? LocalResourceOperation::Restore : LocalResourceOperation::Delete;
+        return LocalResourceOperation::Request{name, backedUp,
+            localOperation, MapCatalog::fileType(name), directory,
+            localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)})};
+    };
+    const auto preflightError = LocalResourceOperation::journalPreflight(request());
+    if (!preflightError.isEmpty())
+        return preflightError;
     if (!backedUp && m_localOperationGuard) {
         const auto path = localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)});
         const auto error = m_localOperationGuard(QUrl::fromLocalFile(path));
         if (!error.isEmpty())
             return error;
     }
-    if (!backedUp && operation == Delete && MapCatalog::fileType(name) == MapCatalog::Type::Gpx) {
-        QFile markers(directory.filePath(QStringLiteral("../markers.json")));
-        if (markers.exists()) {
-            if (!markers.open(QIODevice::ReadOnly))
-                return tr("Could not check linked map markers; the track was not changed.");
-            QJsonParseError parseError;
-            const auto document = QJsonDocument::fromJson(markers.readAll(), &parseError);
-            if (parseError.error != QJsonParseError::NoError || (!document.isObject() && !document.isArray()))
-                return tr("Could not check linked map markers; the track was not changed.");
-            const auto root = document.object();
-            if (document.isObject() && (!root.value(QStringLiteral("markers")).isArray()
-                || (root.contains(QStringLiteral("trackGroups"))
-                    && !root.value(QStringLiteral("trackGroups")).isObject())))
-                return tr("Could not check linked map markers; the track was not changed.");
-            if (root.value(QStringLiteral("trackGroups")).toObject().contains(name))
-                return tr("Disable linked waypoint markers before moving or deleting this track.");
-            const auto entries = document.isArray() ? document.array() : root.value(QStringLiteral("markers")).toArray();
-            for (const auto &entry : entries)
-                if (entry.toObject().value(QStringLiteral("trackFile")).toString() == name)
-                    return tr("Disable linked waypoint markers before moving or deleting this track.");
-        }
+    const auto current = request();
+    const auto result = LocalResourceOperation::execute(current);
+    if (result.recovery == LocalResourceOperation::Recovered) {
+        emit localOperationsRefreshing();
+        if (operation == Restore)
+            emit mapInstalled(QUrl::fromLocalFile(current.activePath));
+        else if (!backedUp)
+            emit mapRemoved(QUrl::fromLocalFile(current.activePath));
+        emit gpxMetadataChanged();
+    } else if (result.recovery == LocalResourceOperation::MetadataOnly) {
+        emit gpxMetadataChanged();
     }
-    const QFileInfo backupDir(directory.filePath(backupFolder));
-    const auto activePath = localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)});
-    const auto backupPath = QDir(backupDir.absoluteFilePath()).filePath(name);
-    QFile file(backedUp ? backupPath : activePath);
-    const auto destination = backedUp ? activePath : backupPath;
-    if (MapCatalog::fileType(name) == MapCatalog::Type::Gpx
-        && QFileInfo(QFileInfo(activePath).absolutePath()).isSymLink())
-        return tr("The tracks folder must not be a symbolic link.");
-    if (backupDir.isSymLink() && (backedUp || operation == Backup))
-        return tr("The map backup folder must not be a symbolic link.");
-    if (operation == Backup && !directory.mkpath(backupFolder))
-        return tr("Could not create the map backup folder.");
-    if (operation == Restore && !QDir().mkpath(QFileInfo(activePath).absolutePath()))
-        return tr("Could not create the resource directory.");
-    if (MapCatalog::fileType(name) == MapCatalog::Type::Gpx
-        && (operation != Delete || backedUp)) {
-        if (QFileInfo::exists(directory.filePath(QStringLiteral("../markers.json.history-journal"))))
-            return tr("Could not check linked map markers; the track was not changed.");
-        QString error;
-        const auto store = directory.filePath(QStringLiteral("../markers.json"));
-        if (!LinkedGpxArchive::operate(store, name, file.fileName(),
-                                       operation == Delete ? QString() : destination,
-                                       operation == Backup ? 0 : operation == Restore ? 1 : 2, &error)) {
-            if (QFileInfo::exists(store + QStringLiteral(".gpx-journal"))
-                && !QFileInfo::exists(file.fileName())) {
-                if (!LinkedGpxArchive::recover(store)) {
-                    emit gpxMetadataChanged();
-                    return error;
-                }
-                emit localOperationsRefreshing();
-                if (operation == Restore)
-                    emit mapInstalled(QUrl::fromLocalFile(activePath));
-                else if (!backedUp)
-                    emit mapRemoved(QUrl::fromLocalFile(activePath));
-                emit gpxMetadataChanged();
-            }
-            return error;
-        }
-        return {};
-    }
-    if (!(operation == Delete ? file.remove() : file.rename(destination)))
-        return file.errorString();
-    if (operation == Delete && !m_pluginCatalogs.isEmpty() && MapCatalog::fileType(name) == MapCatalog::Type::Voice)
+    if (result.error.isEmpty() && operation == Delete && !m_pluginCatalogs.isEmpty()
+        && MapCatalog::fileType(name) == MapCatalog::Type::Voice)
         rebuildCatalog();
-    return {};
+    return result.error;
 }
 
 void MapDownloads::setLocalOperationGuard(std::function<QString(const QUrl &)> guard)
