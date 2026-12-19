@@ -431,6 +431,7 @@ set(osmlin_qml_files
     qml/routing/SimulationSettingsPage.qml
     qml/routing/TurnArrow.qml
     qml/search/CoordinateFormatsPage.qml
+    qml/search/CustomPoiFilterWorkflow.qml
     qml/search/CoordinateSearchDialog.qml
     qml/search/ProjectedFormatsDialog.qml
     qml/search/QuickAddressDialog.qml

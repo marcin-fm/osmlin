@@ -255,306 +255,15 @@ title: qsTr("Search offline maps")
         }
     }
 
-    QQC.Dialog {
-        id: filterEditor
-        objectName: "customPoiFilterEditor"
-        title: filterId.length ? qsTr("Edit POI filter") : qsTr("New POI filter")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        property string filterId: ""
-        property var selection: ({})
-        property var conditions: ({})
-        property var catalog: []
-        property string error: ""
-        readonly property var shownCategories: catalog.filter(entry =>
-            entry.title.toLocaleLowerCase().includes(categoryQuery.text.trim().toLocaleLowerCase()))
-
-        function includesCategory(key: string): bool {
-            return Object.prototype.hasOwnProperty.call(selection, key)
+    CustomPoiFilterWorkflow {
+        id: poiFilterWorkflow
+        search: page.search
+        availableWidth: page.width
+        availableHeight: page.height
+        onCategoryChosen: filterId => {
+            page.search.query = ""
+            page.search.selectCategory(filterId)
         }
-
-        function edit(id: string) {
-            filterId = id
-            const filter = page.search.customFilter(id)
-            selection = filter.categories ?? ({})
-            conditions = filter.conditions ?? ({})
-            catalog = page.search.filterableCategories()
-            categoryQuery.text = ""
-            filterTitle.text = filter.title ?? ""
-            filterName.text = filter.name ?? ""
-            error = ""
-            open()
-        }
-
-        function selectTypes(key: string, value: var) {
-            const next = Object.assign({}, selection)
-            if (value !== null && !value.length)
-                delete next[key]
-            else
-                next[key] = value
-            selection = next
-        }
-
-        contentItem: ColumnLayout {
-            QQC.TextField {
-                id: filterTitle
-                objectName: "customPoiFilterTitle"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Filter name")
-                Accessible.name: placeholderText
-            }
-            QQC.TextField {
-                id: filterName
-                objectName: "customPoiNameConstraint"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Filter by place name (optional)")
-                Accessible.name: placeholderText
-            }
-            QQC.Label { text: qsTr("Categories and types") }
-            QQC.TextField {
-                id: categoryQuery
-                objectName: "customPoiCategoryQuery"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Find a category")
-                Accessible.name: placeholderText
-            }
-            ListView {
-                id: filterCategories
-                objectName: "customPoiFilterCategories"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(Kirigami.Units.gridUnit * 3, Math.min(contentHeight, page.height * 0.29))
-                clip: true
-                model: filterEditor.shownCategories
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    readonly property var selected: filterEditor.selection[modelData.key]
-                    width: filterCategories.width
-                    objectName: "customPoiCategory-" + modelData.key
-                    text: !filterEditor.includesCategory(modelData.key) ? modelData.title
-                        : selected == null ? qsTr("%1 · All types").arg(modelData.title)
-                        : qsTr("%1 · %2 types").arg(modelData.title).arg(selected.length)
-                    onClicked: typePicker.edit(modelData)
-                }
-                Kirigami.PlaceholderMessage {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width, implicitWidth)
-                    visible: !filterCategories.count
-                    text: qsTr("No matching categories")
-                }
-                QQC.ScrollBar.vertical: QQC.ScrollBar {}
-            }
-            QQC.Button {
-                objectName: "customPoiConditions"
-                Layout.fillWidth: true
-                enabled: Object.keys(filterEditor.selection).length > 0
-                text: qsTr("Opening hours and attributes")
-                onClicked: conditionPicker.edit()
-            }
-            Kirigami.InlineMessage {
-                objectName: "customPoiFilterError"
-                Layout.fillWidth: true
-                visible: text.length > 0
-                type: Kirigami.MessageType.Error
-                text: filterEditor.error
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            QQC.Button {
-                objectName: "saveCustomPoiFilter"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Save")
-                onClicked: {
-                    const id = page.search.saveCustomFilter(filterEditor.filterId, filterTitle.text,
-                        filterName.text, filterEditor.selection, filterEditor.conditions)
-                    if (!id.length) {
-                        filterEditor.error = page.search.filterError
-                        return
-                    }
-                    filterEditor.close()
-                    page.search.query = ""
-                    page.search.selectCategory(id)
-                }
-            }
-        }
-    }
-
-    QQC.Dialog {
-        id: conditionPicker
-        objectName: "customPoiConditionDialog"
-        title: qsTr("Opening hours and attributes")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: filterEditor.width
-        modal: true
-        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
-        property var groups: []
-        property var selected: ({})
-        onOpened: standardButton(QQC.Dialog.Ok).objectName = "confirmCustomPoiConditions"
-        onAccepted: filterEditor.conditions = ({
-            openNow: openNow.checked,
-            openAlways: openAlways.checked,
-            attributes: selected
-        })
-
-        function edit() {
-            groups = page.search.filterableConditions(filterEditor.selection)
-            const previous = filterEditor.conditions
-            selected = previous.attributes ?? ({})
-            openNow.checked = previous.openNow ?? false
-            openAlways.checked = previous.openAlways ?? false
-            open()
-        }
-
-        function choose(group: string, key: string, enabled: bool) {
-            let values = Array.from(selected[group] ?? [])
-            if (enabled)
-                values.push(key)
-            else
-                values = values.filter(value => value !== key)
-            const next = Object.assign({}, selected)
-            next[group] = values
-            selected = next
-        }
-
-        contentItem: ColumnLayout {
-            QQC.CheckBox {
-                id: openNow
-                objectName: "customPoiOpenNow"
-                text: qsTr("Open now")
-            }
-            QQC.CheckBox {
-                id: openAlways
-                objectName: "customPoiOpenAlways"
-                text: qsTr("Open 24/7")
-            }
-            QQC.ComboBox {
-                id: conditionGroup
-                objectName: "customPoiConditionGroup"
-                Layout.fillWidth: true
-                visible: count > 0
-                model: conditionPicker.groups
-                textRole: "title"
-                valueRole: "key"
-                Accessible.name: qsTr("Attribute group")
-            }
-            ListView {
-                id: conditionList
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, page.height * 0.38)
-                clip: true
-                readonly property var group: conditionPicker.groups[conditionGroup.currentIndex]
-                model: group?.values ?? []
-                delegate: QQC.CheckDelegate {
-                    required property var modelData
-                    objectName: "customPoiCondition-" + modelData.key
-                    width: conditionList.width
-                    text: modelData.title
-                    checked: (conditionPicker.selected[conditionList.group.key] ?? []).includes(modelData.key)
-                    onToggled: conditionPicker.choose(conditionList.group.key, modelData.key, checked)
-                }
-                QQC.ScrollBar.vertical: QQC.ScrollBar {}
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("Any selected value may match within a group. All selected groups must match.")
-            }
-        }
-    }
-
-    QQC.Dialog {
-        id: typePicker
-        objectName: "customPoiTypesDialog"
-        readonly property var shownTypes: types.filter(entry =>
-            entry.title.toLocaleLowerCase().includes(typeQuery.text.trim().toLocaleLowerCase()))
-        anchors.centerIn: QQC.Overlay.overlay
-        width: filterEditor.width
-        modal: true
-        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
-        property string category: ""
-        property var types: []
-        property var selected: []
-        onOpened: standardButton(QQC.Dialog.Ok).objectName = "confirmCustomPoiTypes"
-
-        function edit(entry: var) {
-            category = entry.key
-            title = entry.title
-            types = entry.types
-            typeQuery.text = ""
-            const saved = filterEditor.selection[category]
-            selected = !filterEditor.includesCategory(category) ? []
-                : saved == null ? types.map(type => type.key) : Array.from(saved)
-            open()
-        }
-
-        onAccepted: filterEditor.selectTypes(category, selected.length === types.length ? null : selected)
-
-        contentItem: ColumnLayout {
-            QQC.CheckBox {
-                objectName: "customPoiAllTypes"
-                Layout.fillWidth: true
-                text: qsTr("All types")
-                tristate: true
-                checkState: !typePicker.selected.length ? Qt.Unchecked
-                    : typePicker.selected.length === typePicker.types.length ? Qt.Checked : Qt.PartiallyChecked
-                nextCheckState: function() {
-                    if (checkState === Qt.Checked) {
-                        typePicker.selected = []
-                        return Qt.Unchecked
-                    }
-                    typePicker.selected = typePicker.types.map(type => type.key)
-                    return Qt.Checked
-                }
-            }
-            QQC.TextField {
-                id: typeQuery
-                objectName: "customPoiTypeQuery"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Find a type")
-                Accessible.name: placeholderText
-            }
-            ListView {
-                id: typeList
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(Kirigami.Units.gridUnit * 3, Math.min(contentHeight, page.height * 0.39))
-                clip: true
-                model: typePicker.shownTypes
-                delegate: QQC.CheckDelegate {
-                    required property var modelData
-                    objectName: "customPoiType-" + modelData.key
-                    width: typeList.width
-                    text: modelData.title
-                    checked: typePicker.selected.includes(modelData.key)
-                    onToggled: {
-                        if (checked && !typePicker.selected.includes(modelData.key))
-                            typePicker.selected = [...typePicker.selected, modelData.key]
-                        else if (!checked)
-                            typePicker.selected = typePicker.selected.filter(key => key !== modelData.key)
-                    }
-                }
-                Kirigami.PlaceholderMessage {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width, implicitWidth)
-                    visible: !typeList.count
-                    text: qsTr("No matching types")
-                }
-                QQC.ScrollBar.vertical: QQC.ScrollBar {}
-            }
-        }
-    }
-
-    QQC.Dialog {
-        id: removeFilter
-        objectName: "removeCustomPoiFilterDialog"
-        title: qsTr("Remove POI filter?")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: filterEditor.width
-        modal: true
-        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
-        property string filterId: ""
-        onOpened: standardButton(QQC.Dialog.Yes).objectName = "confirmRemoveCustomPoiFilter"
-        onAccepted: page.search.removeCustomFilter(filterId)
     }
 
     QQC.Dialog {
@@ -562,7 +271,7 @@ title: qsTr("Search offline maps")
         objectName: "searchHistorySettingsDialog"
         title: qsTr("Search history")
         anchors.centerIn: QQC.Overlay.overlay
-        width: filterEditor.width
+        width: poiFilterWorkflow.filterEditor.width
         modal: true
         standardButtons: QQC.Dialog.Close
         onOpened: standardButton(QQC.Dialog.Close).objectName = "closeSearchHistorySettings"
@@ -589,7 +298,7 @@ title: qsTr("Search offline maps")
         objectName: "clearSearchHistoryDialog"
         title: qsTr("Clear search history?")
         anchors.centerIn: QQC.Overlay.overlay
-        width: filterEditor.width
+        width: poiFilterWorkflow.filterEditor.width
         modal: true
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
         onOpened: {
@@ -894,7 +603,7 @@ title: qsTr("Search offline maps")
             visible: page.choosingCategory
             text: qsTr("New POI filter")
             icon.name: "list-add"
-            onClicked: filterEditor.edit("")
+            onClicked: poiFilterWorkflow.edit("")
         }
 
         QQC.Label {
@@ -1025,7 +734,7 @@ title: qsTr("Search offline maps")
         Kirigami.InlineMessage {
             objectName: "searchFilterError"
             Layout.fillWidth: true
-            visible: (page.choosingCategory || page.showingHistory) && !filterEditor.visible && text.length > 0
+            visible: (page.choosingCategory || page.showingHistory) && !poiFilterWorkflow.filterEditor.visible && text.length > 0
             type: Kirigami.MessageType.Error
             text: page.search.filterError
             Accessible.role: Accessible.AlertMessage
@@ -1349,7 +1058,7 @@ title: qsTr("Search offline maps")
                     text: qsTr("Edit %1").arg(categoryRow.text)
                     display: QQC.AbstractButton.IconOnly
                     icon.name: "document-edit"
-                    onClicked: filterEditor.edit(categoryRow.modelData.key)
+                    onClicked: poiFilterWorkflow.edit(categoryRow.modelData.key)
                 }
                 QQC.ToolButton {
                     objectName: "removeCustomPoiFilter-" + categoryRow.modelData.key
@@ -1358,8 +1067,7 @@ title: qsTr("Search offline maps")
                     display: QQC.AbstractButton.IconOnly
                     icon.name: "edit-delete"
                     onClicked: {
-                        removeFilter.filterId = categoryRow.modelData.key
-                        removeFilter.open()
+                        poiFilterWorkflow.remove(categoryRow.modelData.key)
                     }
                 }
             }
