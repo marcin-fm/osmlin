@@ -276,6 +276,7 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     notes.setFavorites(&favorites);
+    MapLocation location;
     BundledPlugins plugins(settings);
     const auto id = QStringLiteral("osmand.audionotes");
     const auto fileName = QStringLiteral("River Photo_2026-01-02_03-04-05_0wJdvAa0--.png");
@@ -287,9 +288,10 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
 
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                           {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                           {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+                                            {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                            {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                            {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                            {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
@@ -303,6 +305,14 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     notes.setSortMode(MediaNotes::Nearest);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QVERIFY(layersReady(window));
+    auto *libraryPage = window->findChild<QObject *>(QStringLiteral("mediaNotesPage"));
+    QVERIFY(libraryPage);
+    QVERIFY(!location.coordinate().isValid());
+    QTRY_COMPARE(libraryPage->property("sortReference").toPointF(), map->center());
+    location.beginSimulation();
+    const QGeoCoordinate fix(56.927, 24.16);
+    location.setSimulatedFix(QGeoPositionInfo(fix, QDateTime::currentDateTimeUtc()));
+    QTRY_COMPARE(libraryPage->property("sortReference").toPointF(), QPointF(fix.longitude(), fix.latitude()));
 
     const auto item = [window](const char *name) { return mediaItem(window, name); };
     auto *touch = QTest::createTouchDevice();

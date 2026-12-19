@@ -415,6 +415,7 @@ set(osmlin_qml_files
     qml/map/TapDistanceRuler.qml
     qml/marine/AisReceiverPage.qml
     qml/media/MediaCaptureDialog.qml
+    qml/media/MediaNotesUi.qml
     qml/media/MediaNotesPage.qml
     qml/offline-maps/LiveUpdatesDialog.qml
     qml/offline-maps/OfflineMapsPage.qml

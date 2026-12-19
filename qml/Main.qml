@@ -442,7 +442,7 @@ Kirigami.ApplicationWindow {
         }
         onProfilesRequested: root.pageStack.layers.push(profilesPage)
         onDisplayLanguageRequested: languageDialog.open()
-        readonly property var sharedActions: [astronomyAction, mediaNotesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
+        readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction, settingsAction, profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction]
@@ -702,27 +702,18 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Kirigami.Action {
-        id: mediaNotesAction
-        objectName: "mediaNotesAction"
-        text: qsTr("Audio/video notes")
-        icon.name: "camera-photo"
-        visible: root.mediaNotesActive
-        onTriggered: root.pageStack.layers.push(mediaNotesPage)
-    }
-
-    Component {
-        id: mediaNotesPage
-        MediaNotesPage {
-            mediaNotes: root.mediaNotes
-            favorites: root.favorites
-            sortReference: root.location?.coordinate.isValid
-                ? Qt.point(root.location.coordinate.longitude, root.location.coordinate.latitude) : map.center
-            onCloseRequested: root.pageStack.layers.pop()
-            onMapRequested: location => {
-                root.pageStack.layers.clear()
-                map.showPlace(location)
-            }
+    MediaNotesUi {
+        id: media
+        notes: root.mediaNotes
+        favorites: root.favorites
+        active: root.mediaNotesActive
+        layers: root.pageStack.layers
+        sortReference: root.location?.coordinate.isValid
+            ? Qt.point(root.location.coordinate.longitude, root.location.coordinate.latitude) : map.center
+        onDismissRequested: placePanel.dismiss()
+        onMapRequested: location => {
+            root.pageStack.layers.clear()
+            map.showPlace(location)
         }
     }
 
@@ -1929,12 +1920,7 @@ Kirigami.ApplicationWindow {
                 placePanel.waypointFile = fileName
                 placePanel.trackWaypoint = waypoint
             }
-            onMediaNoteSelected: id => {
-                if (!root.mediaNotesActive || root.mediaNotes.details(id).id === undefined)
-                    return
-                placePanel.dismiss()
-                root.pageStack.layers.push(mediaNotesPage, { noteId: id })
-            }
+            onMediaNoteSelected: id => media.openNote(id)
             onOsmNoteSelected: id => {
                 const note = root.osmNotes?.details(id)
                 if (!note || note.id === undefined)
