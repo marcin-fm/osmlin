@@ -1,6 +1,21 @@
 #pragma once
 
 #include <QObject>
+#include <QPointF>
+
+class MapView;
+
+class PointClearObserver : public QObject
+{
+    Q_OBJECT
+public:
+    QObject *window = nullptr;
+    MapView *map = nullptr;
+    QPointF target;
+    bool reached = false;
+public slots:
+    void actionChanged();
+};
 
 class MapActionTest : public QObject
 {
@@ -14,6 +29,7 @@ private slots:
     void disabledRasterLayerQuickActions();
     void firstIntermediateActionCreatesMissingDestination();
     void transitNavigationConfirmationAvailability();
+    void programmaticPointSelectionReadsCenterAfterClear();
     void cyclesAvailableProfilesWithQuickActions();
     void quickAddressRequestLifecycle();
 };

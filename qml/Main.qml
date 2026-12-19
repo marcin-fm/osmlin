@@ -408,21 +408,14 @@ Kirigami.ApplicationWindow {
         case "gpx.add":
             if ((id === "add.favorite" && root.favorites) || (id === "add.marker" && root.markers)
                     || (id === "gpx.add" && root.tracks)) {
-                root.navigationPointAction = id
-                placePanel.dismiss()
-                if (root.profiles?.savedQuickActionOptions(id).manual === false)
-                    root.applyNavigationPoint()
+                pointPicker.begin(id, manualLocation)
             }
             break
         case "nav.directions":
         case "nav.destination.replace":
         case "nav.destination.add":
         case "nav.intermediate.add":
-            root.navigationPointAction = id
-            placePanel.dismiss()
-            if (manualLocation === false || (manualLocation === undefined && root.profiles
-                                             && !root.profiles.navigationQuickActionManual(id)))
-                root.applyNavigationPoint()
+            pointPicker.begin(id, manualLocation)
             break
         case "nav.startstop":
             if (map.routePlanner.guiding || map.routePlanner.guidancePaused) {
@@ -446,7 +439,7 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    property string navigationPointAction: ""
+    property alias navigationPointAction: pointPicker.action
     QuickAddressDialog {
         id: quickAddressDialog
         search: map.search
@@ -515,9 +508,11 @@ Kirigami.ApplicationWindow {
     }
 
     function applyNavigationPoint() {
-        const action = root.navigationPointAction
+        pointPicker.apply()
+    }
+
+    function executeNavigationPoint(action, index) {
         if (action === "add.favorite") {
-            root.navigationPointAction = ""
             const options = root.profiles?.savedQuickActionOptions(action) ?? {}
             if (!options.name) {
                 quickAddressDialog.lookup(action, options, map.center)
@@ -533,13 +528,11 @@ Kirigami.ApplicationWindow {
             return
         }
         if (action === "add.marker") {
-            root.navigationPointAction = ""
             if (root.markers && !root.markers.add("", map.center))
                 root.showPassiveNotification(root.markers.error)
             return
         }
         if (action === "gpx.add") {
-            root.navigationPointAction = ""
             if ((root.tracks?.count ?? 0) === 0 && !waypointDialog.recordingAvailable) {
                 root.showPassiveNotification(qsTr("No track or current recording is available."))
                 return
@@ -582,11 +575,6 @@ Kirigami.ApplicationWindow {
                 waypointDialog.showFor(map.center, "", "", file, waypoint)
             return
         }
-        const index = ["nav.directions", "nav.destination.replace", "nav.destination.add", "nav.intermediate.add"]
-                      .indexOf(canonicalQuickActionId(action))
-        root.navigationPointAction = ""
-        if (index < 0)
-            return
         if (index > 0 && !map.routePlanner.hasDestination
                 && map.routePlanner.state !== RoutePlanner.PickDestination)
             map.routeToPlace(map.center)
@@ -2611,35 +2599,15 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        QQC.Label {
-            anchors.centerIn: parent
-            visible: root.navigationPointAction !== ""
-            text: "+"
-            font.pixelSize: 36
+        QuickActionPointPicker {
+            id: pointPicker
+            anchors.fill: parent
             z: 50
-        }
-        RowLayout {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.margins: Kirigami.Units.largeSpacing
-            visible: root.navigationPointAction !== ""
-            z: 50
-            QQC.Button {
-                objectName: "navigationPointCancel"
-                text: qsTr("Cancel")
-                onClicked: root.navigationPointAction = ""
-            }
-            QQC.Button {
-                objectName: "navigationPointConfirm"
-                text: qsTr("Select location")
-                enabled: root.navigationPointAction === "add.favorite" || root.navigationPointAction === "add.marker"
-                         || root.navigationPointAction === "gpx.add"
-                         || (!map.routePlanner.followingTrack
-                             && (!map.routePlanner.publicTransport
-                                 || ["nav.directions", "nav.destination.replace"].includes(
-                                     root.canonicalQuickActionId(root.navigationPointAction))))
-                onClicked: root.applyNavigationPoint()
-            }
+            profiles: root.profiles
+            planner: map.routePlanner
+            canonicalize: root.canonicalQuickActionId
+            onDismissPlaceRequested: placePanel.dismiss()
+            onSelected: (action, routeIndex) => root.executeNavigationPoint(action, routeIndex)
         }
 
         MapZoomPanel {

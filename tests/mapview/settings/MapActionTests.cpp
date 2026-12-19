@@ -14,6 +14,7 @@
 #include <QQmlContext>
 #include <QQmlExpression>
 #include <QQmlProperty>
+#include <QMetaMethod>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSignalSpy>
@@ -23,6 +24,14 @@
 #include <memory>
 
 using namespace MapViewTestSupport;
+
+void PointClearObserver::actionChanged()
+{
+    if (!window->property("navigationPointAction").toString().isEmpty())
+        return;
+    map->showPlace(target);
+    reached = QTest::qWaitFor([this] { return (map->center() - target).manhattanLength() < 0.00001; });
+}
 
 namespace {
 bool installSurvey(OnlineRasterSources &sources, const QString &catalog)
@@ -407,6 +416,45 @@ void MapActionTest::firstIntermediateActionCreatesMissingDestination()
     QTRY_VERIFY(planner->hasDestination());
     QCOMPARE(planner->accessibilityDestination(), QGeoCoordinate(confirmationCenter.y(), confirmationCenter.x()));
     QVERIFY(planner->stops().isEmpty());
+}
+
+void MapActionTest::programmaticPointSelectionReadsCenterAfterClear()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    PointClearObserver observer;
+    observer.window = window;
+    observer.map = map;
+    observer.target = QPointF(0.03, 0.01);
+    const QPointF initialCenter = map->center();
+    QVERIFY(qAbs(initialCenter.x() - observer.target.x()) >= 0.00001
+            || qAbs(initialCenter.y() - observer.target.y()) >= 0.00001);
+    QVERIFY(window->setProperty("navigationPointAction", QStringLiteral("navAddFirstIntermediate")));
+    const int signalIndex = window->metaObject()->indexOfSignal("navigationPointActionChanged()");
+    QVERIFY(signalIndex >= 0);
+    const int slotIndex = observer.metaObject()->indexOfSlot("actionChanged()");
+    QVERIFY(slotIndex >= 0);
+    QVERIFY(QObject::connect(window, window->metaObject()->method(signalIndex),
+                             &observer, observer.metaObject()->method(slotIndex)));
+    QVERIFY(QMetaObject::invokeMethod(window, "applyNavigationPoint"));
+    QVERIFY(observer.reached);
+    QCOMPARE(window->property("navigationPointAction").toString(), QString());
+    QTRY_VERIFY(map->routePlanner()->hasDestination());
+    const auto destination = map->routePlanner()->accessibilityDestination();
+    QVERIFY(qAbs(destination.latitude() - 0.01) < 0.00001);
+    QVERIFY(qAbs(destination.longitude() - 0.03) < 0.00001);
 }
 
 void MapActionTest::transitNavigationConfirmationAvailability()
