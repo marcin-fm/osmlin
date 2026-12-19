@@ -20,6 +20,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlExpression>
 #include <QLineF>
+#include <QFileInfo>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -799,6 +800,21 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(!planner->saveTrack(&tracks, QStringLiteral("Riga ride"), true));
     QCOMPARE(tracks.rowCount(), 1);
     QVERIFY(Tracks(directory.path()).visibleSegments().isEmpty());
+
+    const auto protectedPath = directory.filePath(QStringLiteral("protected"));
+    QVERIFY2(MapDownloadFixtures::writeFile(protectedPath, QByteArrayLiteral("keep")),
+             "Could not create symlink target");
+    const auto linkPath = directory.filePath(QStringLiteral("Linked route.gpx"));
+    QVERIFY2(QFile::link(protectedPath, linkPath), "Could not create route destination symlink");
+    QSignalSpy countChanges(&tracks, &Tracks::countChanged);
+    QVERIFY2(!planner->saveTrack(&tracks, QStringLiteral("Linked route"), true),
+             "Saving must refuse an existing destination symlink");
+    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(countChanges.size(), 0);
+    QVERIFY(QFileInfo(linkPath).isSymLink());
+    QFile protectedFile(protectedPath);
+    QVERIFY(protectedFile.open(QIODevice::ReadOnly));
+    QCOMPARE(protectedFile.readAll(), QByteArrayLiteral("keep"));
 
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(tracksAction);

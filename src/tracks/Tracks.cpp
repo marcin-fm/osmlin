@@ -17,6 +17,7 @@
 #include "export/TrackExport.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
+#include "route-publication/TrackRoutePublication.h"
 
 #include "route-info/RouteInfoSegments.h"
 #include "ElevationAnalysis.h"
@@ -1744,60 +1745,29 @@ QString Tracks::name(int row) const
 
 bool Tracks::saveRoute(const OsmAnd::GpxDocument &route, const QString &name, bool shown)
 {
-    const auto stem = trackStem(name);
-    if (stem.isEmpty()) {
+    const auto published = TrackRoutePublication::publish(route, name, m_directory);
+    if (published.error == QStringLiteral("invalid-name")) {
         setError(tr("Enter a valid track name."));
         return false;
     }
-
-    const auto path = QDir(m_directory).filePath(stem + QStringLiteral(".gpx"));
-    const QFileInfo target(path);
-    if (target.exists() || target.isSymLink()) {
+    if (published.error == QStringLiteral("collision")) {
         setError(tr("A track with that name already exists."));
         return false;
     }
-
-    Gpx document;
-    document.version = route.version;
-    document.creator = route.creator;
-    document.attributes = route.attributes;
-    document.extensions = route.extensions;
-    document.networkRouteKeyTags = route.networkRouteKeyTags;
-    document.metadata = route.metadata;
-    if (!document.metadata)
-        document.metadata = std::make_shared<Gpx::Metadata>();
-    document.points = route.points;
-    document.pointsGroups = route.pointsGroups;
-    document.routes = route.routes;
-    for (const auto &source : route.tracks) {
-        auto track = std::make_shared<Gpx::Track>();
-        track->name = stem;
-        track->description = source->description;
-        track->attributes = source->attributes;
-        track->extensions = source->extensions;
-        track->segments = source->segments;
-        document.tracks.append(track);
-    }
-    if (!QDir().mkpath(m_directory)) {
-        setError(tr("Could not create the tracks directory."));
-        return false;
-    }
-    QTemporaryFile staging(QDir(m_directory).filePath(QStringLiteral(".osmlin-route-XXXXXX")));
-    if (!staging.open() || !document.saveTo(staging, path, QStringLiteral("osmlin"))
-        || !staging.flush() || GpxTrackLoader::load(staging.fileName()).segments.isEmpty()) {
-        setError(tr("Could not save the GPX track."));
-        return false;
-    }
-    if (!renameWithoutReplacement(staging.fileName(), path)) {
-        setError(tr("Could not save the GPX track; the destination may already exist."));
+    if (!published.error.isEmpty()) {
+        if (published.error == QStringLiteral("directory")) {
+            setError(tr("Could not create the tracks directory."));
+        } else if (published.error == QStringLiteral("reload")) {
+            setError(tr("Could not read the saved GPX route."));
+        } else if (published.error == QStringLiteral("publish")) {
+            setError(tr("Could not save the GPX track; the destination may already exist."));
+        } else {
+            setError(tr("Could not save the GPX track."));
+        }
         return false;
     }
 
-    auto track = GpxTrackLoader::load(path);
-    if (track.segments.isEmpty()) {
-        setError(tr("Could not read the saved GPX route."));
-        return false;
-    }
+    auto track = published.track;
     track.shown = shown;
     addTrack(std::move(track));
     if (!shown)

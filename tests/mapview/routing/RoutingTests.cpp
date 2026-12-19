@@ -10,6 +10,7 @@
 #include "routing/RouteProgress.h"
 #include "search/SearchHistory.h"
 #include "search/MapSearch.h"
+#include "tracks/Tracks.h"
 
 #include <QDir>
 #include <QFile>
@@ -797,7 +798,9 @@ void MapViewTest::routesAircraftWithoutOfflineData()
     route.gpx->metadata = std::make_shared<OsmAnd::GpxDocument::Metadata>();
     route.gpx->metadata->description = QStringLiteral("Flight metadata");
     route.gpx->tracks.first()->description = QStringLiteral("Flight track");
+    const auto sourceTrackName = route.gpx->tracks.first()->name;
     QVERIFY(tracks.saveRoute(*route.gpx, QStringLiteral("Flight"), false));
+    QCOMPARE(route.gpx->tracks.first()->name, sourceTrackName);
     const auto saved = OsmAnd::GpxDocument::loadFrom(directory.filePath(QStringLiteral("Flight.gpx")));
     QVERIFY(saved);
     QCOMPARE(saved->creator, QStringLiteral("OsmAndRouterV2"));
