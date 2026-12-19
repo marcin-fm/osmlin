@@ -27,6 +27,51 @@
 
 using namespace MapViewTestSupport;
 
+void PoiFilterTest::observesFailedFilterWriteBeforeRollback()
+{
+    QSettings blocked(QStringLiteral("/dev/null/filter-observation.ini"), QSettings::IniFormat);
+    MapSearch search;
+    search.setSettings(blocked);
+    const auto id = QStringLiteral("user_observed");
+    QVariantMap duringError;
+    connect(&search, &MapSearch::filterErrorChanged, &search, [&] {
+        if (!search.filterError().isEmpty())
+            duringError = search.customFilter(id);
+    });
+
+    const QVariantMap categories{{QStringLiteral("sustenance"), QVariant::fromValue(nullptr)}};
+    QVERIFY(search.saveCustomFilter({}, QStringLiteral("Observed"), {}, categories).isEmpty());
+    QCOMPARE(duringError.value(QStringLiteral("title")).toString(), QStringLiteral("Observed"));
+    QVERIFY(search.customFilter(id).isEmpty());
+    QVERIFY(!blocked.contains(QStringLiteral("search/poiFilters")));
+}
+
+void PoiFilterTest::observesFilterRemovalNotifications()
+{
+    MapSearch search;
+    const QVariantMap categories{{QStringLiteral("sustenance"), QVariant::fromValue(nullptr)}};
+    const auto id = search.saveCustomFilter({}, QStringLiteral("Observed"), {}, categories);
+    QVERIFY(!id.isEmpty());
+    search.selectCategory(id);
+    QCOMPARE(search.recentCategories().size(), 1);
+
+    QStringList events;
+    connect(&search, &MapSearch::categoryChanged, &search, [&] {
+        events.append(QStringLiteral("category:%1:%2:%3")
+            .arg(search.category(), QString::number(search.recentCategories().size()),
+                 QString::number(search.customFilter(id).size())));
+    });
+    connect(&search, &MapSearch::categoriesChanged, &search, [&] {
+        events.append(QStringLiteral("categories:%1:%2:%3")
+            .arg(search.category(), QString::number(search.recentCategories().size()),
+                 QString::number(search.customFilter(id).size())));
+    });
+    QVERIFY(search.removeCustomFilter(id));
+    QCOMPARE(events, (QStringList{QStringLiteral("category::0:0"),
+                                  QStringLiteral("categories::0:0"),
+                                  QStringLiteral("categories::0:0")}));
+}
+
 void PoiFilterTest::refreshesSelectedPoiFilterAtSynchronization()
 {
     MapView map;

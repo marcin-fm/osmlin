@@ -20,6 +20,7 @@ class QJsonArray;
 class QSettings;
 class Favorites;
 class SearchHistory;
+class PoiFilterStore;
 Q_MOC_INCLUDE("search/SearchHistory.h")
 
 namespace OsmAnd {
@@ -142,7 +143,7 @@ public:
     QString category() const;
     Q_INVOKABLE QString categoryTitle(const QString &key) const;
     void setCategory(const QString &category);
-    QString filterError() const { return m_filterError; }
+    QString filterError() const;
     Q_INVOKABLE QVariantList filterableCategories() const;
     Q_INVOKABLE QVariantList filterableConditions(const QVariantMap &categories) const;
     Q_INVOKABLE QVariantMap customFilter(const QString &id) const;
@@ -213,10 +214,7 @@ private:
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
                 CoordinateResult, NavigationAddress };
 
-    void setFilterError(const QString &error);
     void resetSearchRadius();
-    bool saveSetting(const QString &key, const QVariant &value, const QString &error);
-    bool saveCustomFilters();
     bool saveRecentCategories(const QStringList &categories);
     void clearQuery();
     void enterAddressSources(AddressSources sources);
@@ -249,10 +247,8 @@ private:
     QPointer<Favorites> m_favorites;
     std::optional<QString> m_favoriteGroup;
     QString m_favoriteGroupQuery;
-    QMap<QString, CustomFilter> m_customFilters;
+    std::unique_ptr<PoiFilterStore> m_filterStore;
     QMap<QString, QMap<QString, CustomFilter>> m_pluginFilters;
-    QStringList m_recentCategories;
-    QString m_filterError;
     AddressMode m_addressMode = Everywhere;
     QList<AddressSources> m_addressPath;
     QSettings *m_settings = nullptr;

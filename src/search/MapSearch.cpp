@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "search/filters/PoiCatalog.h"
+#include "search/filters/PoiFilterStore.h"
 #include "MapSearch.h"
 #include "AddressSearch.h"
 #include "places/Favorites.h"
@@ -426,8 +427,10 @@ QString MapSearch::structuredHouseIdentity(const QString &street, const QString 
     return tr("%1 %2, %3").arg(street, number, settlement);
 }
 
-MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
+MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent), m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules()))
 {
+    connect(m_filterStore.get(), &PoiFilterStore::errorChanged, this, &MapSearch::filterErrorChanged);
+    connect(m_filterStore.get(), &PoiFilterStore::recentChanged, this, &MapSearch::categoriesChanged);
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(250);
     connect(&m_debounce, &QTimer::timeout, this, &MapSearch::startSearch);
@@ -632,7 +635,7 @@ void MapSearch::resetSearchRadius()
 QVariantList MapSearch::categories() const
 {
     QVariantList result;
-    for (auto entry = m_customFilters.cbegin(); entry != m_customFilters.cend(); ++entry)
+    for (auto entry = m_filterStore->filters().cbegin(); entry != m_filterStore->filters().cend(); ++entry)
         result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title},
                                   {QStringLiteral("custom"), true},
                                   {QStringLiteral("overlayIcon"), poiOverlayIcon(entry.key())}});
@@ -651,7 +654,7 @@ QVariantList MapSearch::recentCategories() const
 {
     QVariantList result;
     const auto available = categories();
-    for (const auto &key : m_recentCategories) {
+    for (const auto &key : m_filterStore->recent()) {
         bool found = false;
         for (const auto &value : available) {
             if (value.toMap().value(QStringLiteral("key")).toString() == key) {
@@ -723,7 +726,7 @@ void MapSearch::selectCategory(const QString &category)
     if (category.isEmpty() || m_category != category
         || (m_settings && !m_settings->value(QStringLiteral("search/historyEnabled"), true).toBool()))
         return;
-    auto recent = m_recentCategories;
+    auto recent = m_filterStore->recent();
     recent.removeAll(category);
     recent.prepend(category);
     while (recent.size() > 10)
@@ -733,7 +736,7 @@ void MapSearch::selectCategory(const QString &category)
 
 void MapSearch::removeRecentCategory(const QString &category)
 {
-    auto recent = m_recentCategories;
+    auto recent = m_filterStore->recent();
     if (!recent.removeAll(category))
         return;
     saveRecentCategories(recent);
@@ -741,7 +744,7 @@ void MapSearch::removeRecentCategory(const QString &category)
 
 void MapSearch::clearRecentCategories()
 {
-    if (m_recentCategories.isEmpty())
+    if (m_filterStore->recent().isEmpty())
         return;
     saveRecentCategories({});
 }
@@ -750,27 +753,24 @@ bool MapSearch::clearSearchHistory(SearchHistory *history)
 {
     if (!history)
         return false;
-    const auto previous = m_recentCategories;
+    const auto previous = m_filterStore->recent();
     if (!previous.isEmpty() && !saveRecentCategories({}))
         return false;
     if (history->clear())
         return true;
     if (!previous.isEmpty() && !saveRecentCategories(previous))
-        setFilterError(tr("Could not restore recent POI filters after clearing history failed."));
+        m_filterStore->setError(tr("Could not restore recent POI filters after clearing history failed."));
     return false;
 }
 
 bool MapSearch::saveRecentCategories(const QStringList &categories)
 {
-    setFilterError({});
-    if (m_settings) {
-        const auto key = QStringLiteral("search/recentPoiFilters");
-        if (!saveSetting(key, categories, tr("Could not save recent POI filters.")))
-            return false;
-    }
-    m_recentCategories = categories;
-    emit categoriesChanged();
-    return true;
+    return m_filterStore->saveRecent(categories);
+}
+
+QString MapSearch::filterError() const
+{
+    return m_filterStore->error();
 }
 
 QVariantList MapSearch::filterableCategories() const
@@ -821,12 +821,7 @@ QVariantList MapSearch::filterableConditions(const QVariantMap &categories) cons
 
 QVariantMap MapSearch::customFilter(const QString &id) const
 {
-    const auto filter = m_customFilters.constFind(id);
-    if (filter == m_customFilters.cend())
-        return {};
-    return {{QStringLiteral("title"), filter->title}, {QStringLiteral("name"), filter->name},
-            {QStringLiteral("categories"), PoiFilterRules::exportCategories(filter->categories)},
-            {QStringLiteral("conditions"), PoiFilterRules::exportConditions(filter->conditions)}};
+    return m_filterStore->filter(id);
 }
 
 std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilters(const QString &owner,
@@ -928,37 +923,9 @@ void MapSearch::setPluginFilters(const QString &owner, QMap<QString, CustomFilte
 QString MapSearch::saveCustomFilter(const QString &id, const QString &title, const QString &name,
                                     const QVariantMap &categories, const QVariantMap &conditions)
 {
-    setFilterError({});
-    const auto checked = poiFilterRules().validatedCategories(categories);
-    if (checked.isEmpty()) {
-        setFilterError(tr("Select at least one POI category or type."));
+    const auto key = m_filterStore->save(id, title, name, categories, conditions);
+    if (key.isEmpty())
         return {};
-    }
-    const auto label = title.simplified();
-    if (label.isEmpty()) {
-        setFilterError(tr("Enter a name for the filter."));
-        return {};
-    }
-    if (!id.isEmpty() && !m_customFilters.contains(id)) {
-        setFilterError(tr("This POI filter no longer exists."));
-        return {};
-    }
-    // PoiUIFilter derives the ID when creating a filter and keeps it when editing.
-    const auto key = id.isEmpty() ? QStringLiteral("user_") + QString(label).replace(u' ', u'_').toLower() : id;
-    if (key == QStringLiteral("user_custom_id") || key == QStringLiteral("user_by_name")) {
-        setFilterError(tr("Choose another filter name."));
-        return {};
-    }
-    if (id.isEmpty() && m_customFilters.contains(key)) {
-        setFilterError(tr("A POI filter with this name already exists."));
-        return {};
-    }
-    const auto previous = m_customFilters;
-    m_customFilters.insert(key, {label, name.simplified(), checked, poiFilterRules().validatedConditions(checked, conditions)});
-    if (!saveCustomFilters()) {
-        m_customFilters = previous;
-        return {};
-    }
     emit categoriesChanged();
     if (m_category == key)
         queueSearch();
@@ -967,59 +934,16 @@ QString MapSearch::saveCustomFilter(const QString &id, const QString &title, con
 
 bool MapSearch::removeCustomFilter(const QString &id)
 {
-    setFilterError({});
-    const auto filter = m_customFilters.constFind(id);
-    if (filter == m_customFilters.cend())
+    if (!m_filterStore->remove(id))
         return false;
-    const auto previous = *filter;
-    m_customFilters.remove(id);
-    if (!saveCustomFilters()) {
-        m_customFilters.insert(id, previous);
-        return false;
-    }
     if (m_category == id)
         setCategory({});
-    auto recent = m_recentCategories;
+    auto recent = m_filterStore->recent();
     recent.removeAll(id);
-    if (recent != m_recentCategories)
+    if (recent != m_filterStore->recent())
         saveRecentCategories(recent);
     emit categoriesChanged();
     return true;
-}
-
-void MapSearch::setFilterError(const QString &error)
-{
-    if (m_filterError == error)
-        return;
-    m_filterError = error;
-    emit filterErrorChanged();
-}
-
-bool MapSearch::saveCustomFilters()
-{
-    if (!m_settings)
-        return true;
-    QVariantMap saved;
-    for (auto entry = m_customFilters.cbegin(); entry != m_customFilters.cend(); ++entry)
-        saved.insert(entry.key(), customFilter(entry.key()));
-    const auto key = QStringLiteral("search/poiFilters");
-    return saveSetting(key, saved, tr("Could not save POI filters."));
-}
-
-bool MapSearch::saveSetting(const QString &key, const QVariant &value, const QString &error)
-{
-    const auto previous = m_settings->value(key);
-    const bool existed = m_settings->contains(key);
-    m_settings->setValue(key, value);
-    m_settings->sync();
-    if (m_settings->status() == QSettings::NoError)
-        return true;
-    if (existed)
-        m_settings->setValue(key, previous);
-    else
-        m_settings->remove(key);
-    setFilterError(error);
-    return false;
 }
 
 QString MapSearch::category() const
@@ -1166,21 +1090,9 @@ QString MapSearch::lastCityName() const
 void MapSearch::setSettings(QSettings &settings)
 {
     m_settings = &settings;
-    const auto filters = settings.value(QStringLiteral("search/poiFilters")).toMap();
-    const bool hadCustomFilter = m_customFilters.contains(m_category);
-    m_customFilters.clear();
-    for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry) {
-        const auto filter = entry.value().toMap();
-        const auto title = filter.value(QStringLiteral("title")).toString().simplified();
-        const auto categories = poiFilterRules().validatedCategories(filter.value(QStringLiteral("categories")).toMap());
-        if (entry.key().startsWith(QStringLiteral("user_")) && entry.key() != QStringLiteral("user_custom_id")
-            && entry.key() != QStringLiteral("user_by_name") && !title.isEmpty() && !categories.isEmpty()) {
-            const auto conditions = poiFilterRules().validatedConditions(categories, filter.value(QStringLiteral("conditions")).toMap());
-            m_customFilters.insert(entry.key(), {title, filter.value(QStringLiteral("name")).toString().simplified(),
-                                                categories, conditions});
-        }
-    }
-    m_recentCategories.clear();
+    const bool hadCustomFilter = m_filterStore->filters().contains(m_category);
+    m_filterStore->setSettings(settings);
+    QStringList recent;
     const auto savedRecent = settings.value(QStringLiteral("search/recentPoiFilters")).toStringList();
     for (const auto &savedKey : savedRecent) {
         auto key = savedKey;
@@ -1199,14 +1111,15 @@ void MapSearch::setSettings(QSettings &settings)
             if (!ambiguous && !uniqueType.isEmpty())
                 key = uniqueType;
         }
-        if (m_recentCategories.size() >= 10)
+        if (recent.size() >= 10)
             break;
-        if (m_recentCategories.contains(key))
+        if (recent.contains(key))
             continue;
         if (!key.isEmpty() && (poiQuery(key) || key.startsWith(QStringLiteral("plugin:"))))
-            m_recentCategories.append(key);
+            recent.append(key);
     }
-    if (hadCustomFilter && !m_customFilters.contains(m_category))
+    m_filterStore->setLoadedRecent(recent);
+    if (hadCustomFilter && !m_filterStore->filters().contains(m_category))
         setCategory({});
     else if (hadCustomFilter)
         queueSearch();
@@ -1401,8 +1314,8 @@ bool MapSearch::PoiQuery::matches(const OsmAnd::Amenity &place) const
 
 std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) const
 {
-    const auto custom = m_customFilters.constFind(category);
-    if (custom != m_customFilters.cend())
+    const auto custom = m_filterStore->filters().constFind(category);
+    if (custom != m_filterStore->filters().cend())
         return PoiQuery{m_collection, custom->categories, custom->name, searchLanguage(), custom->conditions};
     for (const auto &filters : m_pluginFilters) {
         const auto filter = filters.constFind(category);
@@ -1511,7 +1424,7 @@ QList<MapSearch::Result> MapSearch::localResults() const
                     appendSuggestion(entry.key(), entry->title);
             }
         };
-        appendMatchingFilters(m_customFilters);
+        appendMatchingFilters(m_filterStore->filters());
         for (const auto &filters : m_pluginFilters)
             appendMatchingFilters(filters);
         const QLocale locale;
