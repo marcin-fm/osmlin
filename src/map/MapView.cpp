@@ -490,42 +490,41 @@ private:
         m_renderer->addSymbolsProvider(m_mediaPins, true);
     }
 
+    template<typename Selection>
+    void queueSelection(Selection select)
+    {
+        QMetaObject::invokeMethod(qApp, [request = m_request, generation = m_generation, select] {
+            if (auto *view = request->view.data(); view && view->m_generation == generation)
+                select(view);
+        }, Qt::QueuedConnection);
+    }
+
     void pickMapSymbol(const OsmAnd::PointI &point)
     {
         if (const auto target = m_aisRenderer.targetAt(*m_renderer, point, m_scale)) {
-            const auto request = m_request;
-            QMetaObject::invokeMethod(qApp, [request, target = *target, generation = m_generation,
-                                            revision = m_aisRenderer.revision()] {
-                if (const auto view = request->view; view && view->m_generation == generation
-                    && view->m_aisRevision == revision)
+            queueSelection([target = *target, revision = m_aisRenderer.revision()](MapView *view) {
+                if (view->m_aisRevision == revision)
                     emit view->aisTargetSelected(target.location, target.details);
-            }, Qt::QueuedConnection);
+            });
             return;
         }
         const auto *osmNote = nearestPin(*m_renderer, m_scale, point, m_noteItems);
         const auto *mediaNote = !osmNote && qRound(m_renderer->getZoom()) >= MediaNotes::MinimumZoom
             ? nearestPin(*m_renderer, m_scale, point, m_mediaItems) : nullptr;
         if (osmNote || mediaNote) {
-            const auto request = m_request;
-            QMetaObject::invokeMethod(qApp, [request, id = osmNote ? osmNote->id : mediaNote->id,
-                                            media = mediaNote != nullptr, generation = m_generation] {
-                if (!request->view || request->view->m_generation != generation)
-                    return;
+            queueSelection([id = osmNote ? osmNote->id : mediaNote->id, media = mediaNote != nullptr](MapView *view) {
                 if (media)
-                    emit request->view->mediaNoteSelected(id);
+                    emit view->mediaNoteSelected(id);
                 else
-                    emit request->view->osmNoteSelected(id);
-            }, Qt::QueuedConnection);
+                    emit view->osmNoteSelected(id);
+            });
             return;
         }
         if (const auto pin = m_trackRenderer.waypointAt(*m_renderer, point, m_scale)) {
-            const auto request = m_request;
-            QMetaObject::invokeMethod(qApp, [request, pin = *pin, generation = m_generation,
-                                            revision = m_trackRenderer.waypointRevision()] {
-                if (const auto view = request->view; view && view->m_generation == generation
-                    && view->m_trackWaypointsRevision == revision)
+            queueSelection([pin = *pin, revision = m_trackRenderer.waypointRevision()](MapView *view) {
+                if (view->m_trackWaypointsRevision == revision)
                     emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
-            }, Qt::QueuedConnection);
+            });
             return;
         }
         auto picture = m_panoramax.pictureAt(*m_renderer, point, m_scale);
@@ -535,11 +534,9 @@ private:
             selected = &MapView::mapillaryPictureSelected;
         }
         if (picture) {
-            const auto request = m_request;
-            QMetaObject::invokeMethod(qApp, [request, id = *picture, selected, generation = m_generation] {
-                if (request->view && request->view->m_generation == generation)
-                    emit (request->view.data()->*selected)(id);
-            }, Qt::QueuedConnection);
+            queueSelection([id = *picture, selected](MapView *view) {
+                emit (view->*selected)(id);
+            });
             return;
         }
         if (!m_poiSymbols && !m_stopOverlay)
@@ -553,11 +550,9 @@ private:
             const auto location = closestStop->location;
             const auto name = closestStop->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
             const auto id = QString::number(closestStop->id.id);
-            const auto request = m_request;
-            QMetaObject::invokeMethod(qApp, [request, location, name, id, generation = m_generation] {
-                if (request->view && request->view->m_generation == generation)
-                    emit request->view->transitStopSelected({location.longitude, location.latitude}, name, id);
-            }, Qt::QueuedConnection);
+            queueSelection([location, name, id](MapView *view) {
+                emit view->transitStopSelected({location.longitude, location.latitude}, name, id);
+            });
             return;
         }
         if (!closest)
@@ -577,12 +572,10 @@ private:
             category.clear();
         }
         showPlaceMarker(closest->position31);
-        const auto request = m_request;
         const auto osmPoi = OsmPoiEdits::details(*closest);
-        QMetaObject::invokeMethod(qApp, [request, location, name, category, wikipedia, osmPoi, generation = m_generation] {
-            if (request->view && request->view->m_generation == generation)
-                emit request->view->poiSelected({location.longitude, location.latitude}, name, category, wikipedia, osmPoi);
-        }, Qt::QueuedConnection);
+        queueSelection([location, name, category, wikipedia, osmPoi](MapView *view) {
+            emit view->poiSelected({location.longitude, location.latitude}, name, category, wikipedia, osmPoi);
+        });
     }
 
     void updateFavorites()
