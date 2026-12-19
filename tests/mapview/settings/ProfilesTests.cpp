@@ -12,9 +12,11 @@
 #include "plugins/BundledPlugins.h"
 #include "search/SearchHistory.h"
 #include "tracks/Tracks.h"
+#include "fixtures/MapDownloadFixtures.h"
 
 #include <QAccessible>
 #include <QFile>
+#include <QDir>
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QInputDevice>
@@ -407,32 +409,60 @@ void MapViewTest::showsNavigationQuickActionLabelsAndEnabledState()
     settings.setValue(QStringLiteral("profiles/available"),
                       QStringList{RouteProvider::aircraftProfile, QStringLiteral("car")});
     ApplicationProfiles profiles(settings);
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56\" lon=\"24.1\"/>"
+        "</trkseg></trk></gpx>";
+    const auto tracksDirectory = directory.filePath(QStringLiteral("tracks"));
+    QVERIFY(QDir().mkpath(tracksDirectory));
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(tracksDirectory).filePath(QStringLiteral("sample.gpx")), gpx));
+    Tracks tracks(tracksDirectory);
     BundledPlugins plugins(settings, &profiles);
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.development"), true));
     profiles.setActive(RouteProvider::aircraftProfile);
     profiles.setQuickActionsEnabled(true);
     QVERIFY(profiles.addQuickAction(QStringLiteral("navigationStartStop")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("navigationPauseResume")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.resumepause")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("nav.destination.remove")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("favorites.showhide")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("mapoverlay.showhide")));
 
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {
         {QStringLiteral("width"), 390},
         {QStringLiteral("height"), 720},
         {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
         {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
         {QStringLiteral("startupMaps"), QVariantList{testMap()}}
     });
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    QTRY_VERIFY(map->mapAvailable());
     waitForLayers(window);
     if (QTest::currentTestFailed())
         return;
 
+    auto *catalog = window->findChild<QObject *>(QStringLiteral("quickActionCatalog"));
+    QVERIFY(catalog);
+    const auto callCatalogString = [catalog](const char *function, const QString &id) {
+        QVariant result;
+        const bool invoked = QMetaObject::invokeMethod(catalog, function, Q_RETURN_ARG(QVariant, result),
+                                                       Q_ARG(QVariant, id));
+        return invoked ? result.toString() : QString();
+    };
+    QCOMPARE(callCatalogString("canonicalize", QStringLiteral("navigationPauseResume")),
+             QStringLiteral("nav.resumepause"));
+    QCOMPARE(callCatalogString("name", QStringLiteral("not.a.quick.action")),
+             QStringLiteral("not.a.quick.action"));
+
     auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
     QVERIFY(menu);
+    const auto visibleActionText = [menu](const QString &id) {
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        auto *action = content ? sceneItem(content, QStringLiteral("quickActionRun-") + id) : nullptr;
+        return action && action->isVisible() ? action->property("text").toString() : QString();
+    };
     auto *touch = QTest::createTouchDevice();
     const auto navigationMenuMatches = [menu](const QString &resumeLabel, bool resumeEnabled,
                                                bool removeEnabled) {
@@ -446,6 +476,7 @@ void MapViewTest::showsNavigationQuickActionLabelsAndEnabledState()
                 && action->isEnabled() == enabled;
         };
         return actionMatches(QStringLiteral("navigationPauseResume"), resumeLabel, resumeEnabled)
+            && actionMatches(QStringLiteral("nav.resumepause"), resumeLabel, resumeEnabled)
             && actionMatches(QStringLiteral("navigationStartStop"), QStringLiteral("Start navigation"), true)
             && actionMatches(QStringLiteral("nav.destination.remove"),
                              QStringLiteral("Remove next destination"), removeEnabled);
@@ -486,6 +517,21 @@ void MapViewTest::showsNavigationQuickActionLabelsAndEnabledState()
     QVERIFY(openMenu());
     QTRY_VERIFY(menu->property("opened").toBool());
     QTRY_VERIFY(navigationMenuMatches(QStringLiteral("Resume navigation"), true, true));
+
+    QVERIFY(profiles.showFavorites());
+    QTRY_COMPARE(visibleActionText(QStringLiteral("favorites.showhide")), QStringLiteral("Hide favorites"));
+    profiles.setShowFavorites(false);
+    QTRY_COMPARE(visibleActionText(QStringLiteral("favorites.showhide")), QStringLiteral("Show favorites"));
+
+    map->setRasterOverlay(true);
+    QTRY_COMPARE(visibleActionText(QStringLiteral("mapoverlay.showhide")), QStringLiteral("Hide map overlay"));
+    map->setRasterOverlay(false);
+    QTRY_COMPARE(visibleActionText(QStringLiteral("mapoverlay.showhide")), QStringLiteral("Show map overlay"));
+
+    QCOMPARE(tracks.shownFiles(), QStringList{QStringLiteral("sample.gpx")});
+    QCOMPARE(callCatalogString("runName", QStringLiteral("gpx.showhide")), QStringLiteral("Hide all tracks"));
+    QVERIFY(tracks.setShownFiles({}));
+    QCOMPARE(callCatalogString("runName", QStringLiteral("gpx.showhide")), QStringLiteral("Show all tracks"));
 }
 
 void MapViewTest::persistsApplicationProfiles()

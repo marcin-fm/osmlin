@@ -393,6 +393,7 @@ set(osmlin_qml_files
     qml/map/configuration/RasterSourceChooser.qml
     qml/map/configuration/MapAppearanceDialog.qml
     qml/map/MapAppearanceQuickActions.qml
+    qml/quickactions/QuickActionCatalog.qml
     qml/routing/quickactions/RouteQuickActions.qml
     qml/map/MapQuickActionChooser.qml
     qml/map/MapQuickActionsOverlay.qml

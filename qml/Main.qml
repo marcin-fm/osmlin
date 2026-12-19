@@ -168,94 +168,13 @@ Kirigami.ApplicationWindow {
         { name: qsTr("Compass direction"), mode: MapView.CompassDirection, icon: "direction" },
         { name: qsTr("North is up"), mode: MapView.NorthUp, icon: "north" }
     ]
-    readonly property var quickActionChoices: [
-        { id: "orientation", name: qsTr("Change map orientation") },
-        { id: "mapstyle.change", name: qsTr("Change map style") },
-        { id: "mapsource.change", name: qsTr("Change map source") },
-        { id: "mapoverlay.showhide", name: qsTr("Show / hide map overlay") },
-        { id: "mapunderlay.showhide", name: qsTr("Show / hide map underlay") },
-        { id: "mapoverlay.change", name: qsTr("Change map overlay") },
-        { id: "mapunderlay.change", name: qsTr("Change map underlay") },
-        { id: "daynight.switch", name: qsTr("Change map mode") },
-        { id: "map.scroll.up", name: qsTr("Scroll map up") },
-        { id: "map.scroll.down", name: qsTr("Scroll map down") },
-        { id: "map.scroll.left", name: qsTr("Scroll map left") },
-        { id: "map.scroll.right", name: qsTr("Scroll map right") },
-        { id: "tilt", name: qsTr("Switch 2D / 3D") },
-        { id: "zoomIn", name: qsTr("Zoom in") },
-        { id: "zoomOut", name: qsTr("Zoom out") },
-        { id: "myLocation", name: qsTr("To my location") },
-        { id: "search", name: qsTr("Search") },
-        { id: "configureMap", name: qsTr("Configure map") },
-        { id: "navigation.view.showhide", name: qsTr("Open navigation view") },
-        { id: "nav.startstop", name: qsTr("Start or stop navigation") },
-        { id: "nav.resumepause", name: qsTr("Pause or resume navigation") },
-        { id: "nav.directions", name: qsTr("Directions from") },
-        { id: "nav.destination.replace", name: qsTr("Replace destination") },
-        { id: "nav.destination.add", name: qsTr("Add destination") },
-        { id: "nav.intermediate.add", name: qsTr("Add first intermediate") },
-        { id: "nav.destination.remove", name: qsTr("Remove next destination") },
-        { id: "nav.autozoom", name: qsTr("Auto zoom map") },
-        { id: "change.profile.next", name: qsTr("Next profile") },
-        { id: "change.profile.previous", name: qsTr("Previous profile") },
-        { id: "favorites.showhide", name: qsTr("Show / hide favorites") },
-        { id: "gpx.showhide", name: qsTr("Show / hide all tracks") },
-        { id: "tracks.showhide", name: qsTr("Show / hide selected tracks") },
-        { id: "nav.voice", name: qsTr("Mute / unmute voice guidance") },
-        { id: "location.simulation", name: qsTr("Simulate location by GPX") },
-        { id: "add.favorite", name: qsTr("Add favorite") },
-        { id: "add.marker", name: qsTr("Add map marker") },
-        { id: "gpx.add", name: qsTr("Add track waypoint") }
-    ]
-
-    readonly property var navigationAliases: ({
-        navigationStartStop: "nav.startstop", navigationPauseResume: "nav.resumepause",
-        navDirectionsFrom: "nav.directions", navReplaceDestination: "nav.destination.replace",
-        navAddDestination: "nav.destination.add", navAddFirstIntermediate: "nav.intermediate.add"
-    })
-
-    function canonicalQuickActionId(id) {
-        return navigationAliases.hasOwnProperty(id) ? navigationAliases[id] : id
-    }
-
-    function quickActionName(id) {
-        id = canonicalQuickActionId(id)
-        return root.quickActionChoices.find(action => action.id === id)?.name ?? id
-    }
-
-    function quickActionRunName(id) {
-        if (id === "mapoverlay.showhide")
-            return map.rasterOverlay ? qsTr("Hide map overlay") : qsTr("Show map overlay")
-        if (id === "mapunderlay.showhide")
-            return map.rasterUnderlay ? qsTr("Hide map underlay") : qsTr("Show map underlay")
-        if (id === "favorites.showhide")
-            return root.profiles?.showFavorites ? qsTr("Hide favorites") : qsTr("Show favorites")
-        if (id === "gpx.showhide")
-            return (root.tracks?.shownFiles.length ?? 0) > 0 ? qsTr("Hide all tracks") : qsTr("Show all tracks")
-        if (id === "tracks.showhide") {
-            const action = trackVisibilityAction()
-            if (action.ask)
-                return qsTr("Select tracks on map")
-            return action.hide ? qsTr("Hide selected tracks") : qsTr("Show selected tracks")
-        }
-        if (id === "nav.voice")
-            return map.routePlanner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
-        if (id === "location.simulation")
-            return map.gpxSimulationActive ? qsTr("Stop location simulation") : qsTr("Simulate location by GPX")
-        const action = canonicalQuickActionId(id)
-        const routeName = routeQuickActions.runName(action)
-        if (routeName !== undefined)
-            return routeName
-        return root.quickActionName(id)
-    }
-
-    function trackVisibilityAction() {
-        return quickTrackVisibility.quickAction(root.profiles?.trackQuickActionChoices ?? [],
-                                                root.profiles?.trackQuickActionAsk ?? false)
-    }
-
-    function quickActionEnabled(id) {
-        return routeQuickActions.actionEnabled(canonicalQuickActionId(id))
+    QuickActionCatalog {
+        id: quickActionCatalog
+        mapView: map
+        profiles: root.profiles
+        tracks: root.tracks
+        routeQuickActions: routeQuickActions
+        trackVisibility: quickTrackVisibility
     }
 
     function cycleQuickActionProfile(delta) {
@@ -279,7 +198,7 @@ Kirigami.ApplicationWindow {
     MapQuickActionChooser {
         id: mapActionChooser
         windowWidth: root.width
-        title: root.quickActionName(mapActionChooser.actionId)
+        title: quickActionCatalog.name(mapActionChooser.actionId)
         choices: {
             root.profiles?.quickActions
             return mapAppearanceActions.availableChoices(mapActionChooser.actionId)
@@ -319,7 +238,7 @@ Kirigami.ApplicationWindow {
             return
         }
         // Keep the original ID for profile options and pending selections.
-        const action = canonicalQuickActionId(id)
+        const action = quickActionCatalog.canonicalize(id)
         const error = mapAppearanceActions.run(action, id, chosenOption)
         if (error !== undefined) {
             if (error !== null) root.showPassiveNotification(error)
@@ -358,7 +277,7 @@ Kirigami.ApplicationWindow {
         case "gpx.showhide": root.tracks?.toggleAllShown(); break
         case "tracks.showhide": {
             if (!root.tracks) break
-            const error = quickTrackVisibility.toggleQuickAction(trackVisibilityAction())
+            const error = quickTrackVisibility.toggleQuickAction(quickActionCatalog.trackVisibilityAction())
             if (error !== null)
                 root.showPassiveNotification(error)
             break
@@ -1179,8 +1098,8 @@ Kirigami.ApplicationWindow {
             tracks: root.tracks
             recorder: root.recorder
             plugins: root.plugins
-            quickActionChoices: root.quickActionChoices
-            quickActionName: root.quickActionName
+            quickActionChoices: quickActionCatalog.choices
+            quickActionName: quickActionCatalog.name
             mapActionOptions: id => mapAppearanceActions.options(id)
             onCloseRequested: root.pageStack.layers.pop()
             onChooseSimulationTrackRequested: gpxSimulationSettingsPicker.open()
@@ -2450,7 +2369,7 @@ Kirigami.ApplicationWindow {
             z: 50
             profiles: root.profiles
             planner: map.routePlanner
-            canonicalize: root.canonicalQuickActionId
+            canonicalize: quickActionCatalog.canonicalize
             onDismissPlaceRequested: placePanel.dismiss()
             onSelected: (action, routeIndex) => root.executeNavigationPoint(action, routeIndex)
         }
@@ -2483,8 +2402,8 @@ Kirigami.ApplicationWindow {
                 pluginPackages: root.pluginPackages
                 overlayParent: root.contentItem
                 mapWidth: map.width
-                actionName: root.quickActionRunName
-                actionEnabled: root.quickActionEnabled
+                actionName: quickActionCatalog.runName
+                actionEnabled: quickActionCatalog.actionEnabled
                 onActionSelected: (type, confirmStop, manualLocation, simulation) =>
                     root.runQuickAction(type, confirmStop, manualLocation, simulation)
             }
