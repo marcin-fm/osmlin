@@ -306,6 +306,7 @@ set(osmlin_shared_sources
     src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
     src/tracks/rendering/TrackSlopeDisplay.cpp src/tracks/rendering/TrackSlopeDisplay.h
+    src/tracks/rendering/TrackRenderAppearance.cpp src/tracks/rendering/TrackRenderAppearance.h
     src/tracks/rendering/TrackRenderer.h
     src/tracks/Tracks.h
     src/tracks/KmlImport.cpp
@@ -807,6 +808,13 @@ if(BUILD_TESTING)
     add_test(NAME track-slope COMMAND osmlin-track-slope-test)
 
     add_executable(osmlin-track-3d-policy-test tests/tracks/Track3DPolicyTest.cpp src/map/Track3DPolicy.h)
+    add_executable(osmlin-track-render-appearance-test tests/tracks/TrackRenderAppearanceTest.cpp
+        src/tracks/rendering/TrackRenderAppearance.cpp)
+    target_include_directories(osmlin-track-render-appearance-test PRIVATE src)
+    target_link_libraries(osmlin-track-render-appearance-test PRIVATE
+        Qt6::Test Qt6::Positioning Qt6::Qml Qt6::Concurrent OsmAndCore_shared)
+    add_test(NAME track-render-appearance COMMAND osmlin-track-render-appearance-test)
+    set_tests_properties(track-render-appearance PROPERTIES LABELS "unit;feature:tracks;qt-test")
     target_include_directories(osmlin-track-3d-policy-test PRIVATE src)
     target_link_libraries(osmlin-track-3d-policy-test PRIVATE Qt6::Test Qt6::Positioning Qt6::Qml Qt6::Concurrent)
     add_test(NAME track-3d-policy COMMAND osmlin-track-3d-policy-test)
