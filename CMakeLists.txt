@@ -238,6 +238,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/calculation/RouteCalculationScheduler.cpp
     src/routing/options/NavigationDisplayPreferences.cpp
     src/routing/options/NavigationDisplayPreferences.h
     src/routing/recovery/NavigationRecovery.cpp
@@ -253,6 +254,7 @@ set(osmlin_shared_sources
     src/routing/options/AvoidedRoads.cpp
     src/routing/options/OnlineRoutingSettings.cpp
     src/routing/RoutePlanner.h
+    src/routing/calculation/RouteCalculationScheduler.h
     src/routing/options/RouteOptions.cpp
     src/routing/stop-edit/StopEditTransaction.cpp
     src/routing/stop-edit/RouteStopEditing.cpp
@@ -963,6 +965,7 @@ if(BUILD_TESTING)
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/routing/calculation/CalculationSchedulingTests.cpp
         tests/mapview/routing/guidance/ArrivalTouchTests.cpp
         tests/mapview/routing/speech/SpeedWarningTests.cpp
         tests/mapview/routing/speech/SpokenManeuverTests.cpp

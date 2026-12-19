@@ -4,5 +4,11 @@
     "path": "src/search/MapSearch.cpp",
     "max": 1660,
     "reason": "Keep query-generation checks beside synchronous search publication and debounce sequencing until the search workflow has a reviewed ownership split."
+  },
+  {
+    "kind": "file",
+    "path": "tests/MapViewTest.h",
+    "max": 503,
+    "reason": "Scheduler reentry contract cases use the existing friend fixture pending migration of legacy map-view tests."
   }
 ]

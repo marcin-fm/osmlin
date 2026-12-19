@@ -160,6 +160,9 @@ private slots:
     void announcesConsecutiveTrackTurns_data();
     void announcesConsecutiveTrackTurns();
     void recalculatesAnOfflineRoute();
+    void observesQueuedCalculationDuringStopGuidanceReentry();
+    void distinguishesPausedAndClearedQueuedCalculations();
+    void coalescesRouteCalculationsAndRestartsOnCompletion();
     void recalculatesWrongDirectionIndependently();
     void plansRouteWithTouch();
     void clearsOrdinaryRoutePixels();

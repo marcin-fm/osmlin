@@ -1751,16 +1751,16 @@ void MapViewTest::reversesOrdinaryTrackDestination()
     const QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
     QVERIFY(planner.followTrack({document}, fix));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!planner.m_calculationInFlight);
+    QTRY_VERIFY(!planner.m_calculation.m_busy);
     QVERIFY(planner.quickActionPoint(destination, 1));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!planner.m_calculationInFlight);
+    QTRY_VERIFY(!planner.m_calculation.m_busy);
     QCOMPARE(planner.m_end, destination);
     const auto originalStart = planner.m_trackStart;
     planner.reverse();
     QCOMPARE(planner.m_end, moves ? first : destination);
     QCOMPARE(planner.m_trackStart, originalStart);
-    QTRY_VERIFY(!planner.m_calculationInFlight);
+    QTRY_VERIFY(!planner.m_calculation.m_busy);
 }
 
 void MapViewTest::reversesOrdinaryTrackDestinationVariants()
@@ -1796,7 +1796,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QCOMPARE(planner.m_destinationSet, destination);
         QCOMPARE(planner.m_trackStart, start);
         QCOMPARE(planner.m_stops, stops);
-        QTRY_VERIFY(!planner.m_calculationInFlight);
+        QTRY_VERIFY(!planner.m_calculation.m_busy);
     };
     run({document}, d, true, a, {b, c}); // whole track; explicit intermediates
     run({document, 1}, d, true, c);       // selected non-empty segment
@@ -1833,7 +1833,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QVERIFY(!empty.m_route.error.isEmpty());
         QCOMPARE(empty.m_end, b);
         QVERIFY(empty.m_track.reverse);
-        QTRY_VERIFY(!empty.m_calculationInFlight);
+        QTRY_VERIFY(!empty.m_calculation.m_busy);
     }
 
     RoutePlanner explicitStart;
@@ -1841,18 +1841,18 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     QVERIFY(explicitStart.followTrack({document}, QGeoPositionInfo(
         QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc())));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
     QVERIFY(explicitStart.quickActionPoint(QPointF(0.004, 0.004), 0));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
     QVERIFY(explicitStart.quickActionPoint(d, 1));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
     const auto explicitPosition = explicitStart.m_trackStart;
     explicitStart.reverse();
     QCOMPARE(explicitStart.m_end, a);
     QCOMPARE(explicitStart.m_trackStart, explicitPosition); // outside 10m of old start
-    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
 }
 
 void MapViewTest::joinsSavedGpxRouteAhead()
@@ -2260,7 +2260,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QCOMPARE(planner.state(), RoutePlanner::Idle);
     QVERIFY(!planner.guiding());
     QVERIFY(planner.points().isEmpty());
-    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculationInFlight, 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.m_busy, 15000);
     QCOMPARE(rerouteFailures.size(), 1); // The cleared calculation must not report an error.
     // Hold a failed result at the existing watcher boundary until after clear,
     // independent of worker scheduling and map fixture speed.
@@ -2272,16 +2272,16 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QSignalSpy canceledFailures(&canceled, &RoutePlanner::rerouteFailed);
     QPromise<RouteProvider::Route> pending;
     pending.start();
-    canceled.m_calculationInFlight = true;
+    canceled.m_calculation.m_busy = true;
     canceled.m_rerouting = true;
-    canceled.m_worker.setFuture(pending.future());
+    canceled.m_calculation.m_worker.setFuture(pending.future());
     canceled.clear();
-    QVERIFY(canceled.m_discardCalculation);
+    QVERIFY(canceled.m_calculation.m_discard);
     RouteProvider::Route canceledResult;
     canceledResult.error = QStringLiteral("canceled result");
     pending.addResult(canceledResult);
     pending.finish();
-    QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculationInFlight, 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculation.m_busy, 15000);
     QVERIFY(canceledFailures.isEmpty());
     QVERIFY(canceled.points().isEmpty());
     planner.begin();

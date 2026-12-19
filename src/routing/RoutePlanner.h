@@ -10,6 +10,7 @@
 
 #include <QElapsedTimer>
 #include <QFutureWatcher>
+#include "calculation/RouteCalculationScheduler.h"
 #include <QHash>
 #include <QJsonArray>
 #include <QObject>
@@ -431,7 +432,7 @@ private:
     QString guidanceText(const RouteProgress::Update &progress) const;
     void refreshUnits();
     void calculate();
-    void startCalculation(const QPointF &start);
+    void startCalculation(const QPointF &start, bool replacementRequest = false);
     void finishReroute(RouteProvider::Route route);
     void setState(State state);
     void announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix, bool repeat = false);
@@ -529,7 +530,6 @@ private:
     QString m_guidance;
     bool m_guiding = false;
     quint64 m_guidanceGeneration = 0;
-    quint64 m_calculationGeneration = 0;
     bool m_guidancePaused = false;
     bool m_rerouting = false;
     QGeoPositionInfo m_latestFix;
@@ -540,13 +540,10 @@ private:
     QPointer<ApplicationProfiles> m_applicationProfiles;
     QElapsedTimer m_rerouteFinished;
     int m_rerouteWait = 0;
-    QFutureWatcher<RouteProvider::Route> m_worker;
+    RouteCalculationScheduler m_calculation;
     QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
     bool m_roadLookupPending = false;
     bool m_completingRoadLookup = false;
     bool m_discardRoadLookup = false;
     bool m_changingAvoidedRoads = false;
-    bool m_calculationInFlight = false;
-    bool m_discardCalculation = false;
-    bool m_recalculate = false;
 };
