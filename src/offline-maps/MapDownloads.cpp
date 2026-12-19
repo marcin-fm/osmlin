@@ -839,16 +839,15 @@ void MapDownloads::updateRows()
         }
         // Android's article lookup prefers an installed index, otherwise the
         // smallest matching index. Unknown sizes sort after known sizes.
-        std::stable_sort(candidates.begin(), candidates.end(), [this](const Row &a, const Row &b) {
-            const bool aInstalled = QFileInfo::exists(localPath(a.entry));
-            const bool bInstalled = QFileInfo::exists(localPath(b.entry));
-            if (aInstalled != bInstalled)
-                return aInstalled;
+        std::stable_sort(candidates.begin(), candidates.end(), [](const Row &a, const Row &b) {
             const auto aSize = a.entry.installedSize;
             const auto bSize = b.entry.installedSize;
             if ((aSize > 0) != (bSize > 0))
                 return aSize > 0;
             return aSize > 0 && aSize < bSize;
+        });
+        std::stable_partition(candidates.begin(), candidates.end(), [this](const Row &row) {
+            return QFileInfo::exists(localPath(row.entry));
         });
         if (candidates.isEmpty() && !m_wikipediaSearch.isEmpty()) {
             for (const auto &entry : m_entries)
@@ -862,7 +861,7 @@ void MapDownloads::updateRows()
         }
         // An empty destination selection must stay empty: falling through to
         // the general catalog presents unrelated regions as matches.
-        m_rows = candidates;
+        m_rows = std::move(candidates);
         endResetModel();
         return;
     }
