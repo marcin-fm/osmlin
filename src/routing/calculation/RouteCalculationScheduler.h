@@ -20,8 +20,12 @@ public:
     // Reroute starts only after the planner's busy check and leaves a pending
     // replacement untouched, as a reentrant completion can already have one.
     void start(const Factory &factory);
-    void discardCurrent() { m_discard = true; }
-    void cancelPendingAndDiscard() { m_discard = true; m_pending = false; }
+    void discardCurrent()
+    {
+        if (m_completion != Completion::Replace)
+            m_completion = Completion::Discard;
+    }
+    void cancelPendingAndDiscard() { m_completion = Completion::Discard; }
     bool busy() const { return m_busy; }
     quint64 generation() const { return m_generation; }
     void waitForFinished() { m_worker.waitForFinished(); }
@@ -34,7 +38,7 @@ private:
     friend class MapViewTest;
     QFutureWatcher<RouteProvider::Route> m_worker;
     bool m_busy = false;
-    bool m_pending = false;
-    bool m_discard = false;
+    enum class Completion { Publish, Discard, Replace };
+    Completion m_completion = Completion::Publish;
     quint64 m_generation = 0;
 };

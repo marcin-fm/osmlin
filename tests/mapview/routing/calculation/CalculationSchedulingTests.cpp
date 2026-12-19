@@ -12,7 +12,8 @@ void MapViewTest::observesQueuedCalculationDuringStopGuidanceReentry()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     planner.m_calculation.m_busy = true;
-    planner.m_calculation.m_pending = true;
+    using Completion = RouteCalculationScheduler::Completion;
+    planner.m_calculation.m_completion = Completion::Replace;
     planner.m_calculation.m_worker.setFuture(pending.future());
     bool observedQueued = false;
     bool observedIdle = false;
@@ -21,7 +22,7 @@ void MapViewTest::observesQueuedCalculationDuringStopGuidanceReentry()
         if (reentered)
             return;
         reentered = true;
-        observedQueued = planner.m_calculation.m_pending;
+        observedQueued = planner.m_calculation.m_completion == Completion::Replace;
         observedIdle = !planner.m_calculation.m_busy;
         planner.clear();
     });
@@ -33,7 +34,7 @@ void MapViewTest::observesQueuedCalculationDuringStopGuidanceReentry()
     QVERIFY(observedQueued);
     QVERIFY(observedIdle);
     QCOMPARE(planner.m_calculation.m_generation, quint64(1));
-    QVERIFY(!planner.m_calculation.m_pending);
+    QVERIFY(planner.m_calculation.m_completion != Completion::Replace);
     QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.m_busy, 15000);
 }
 
@@ -44,7 +45,8 @@ void MapViewTest::distinguishesPausedAndClearedQueuedCalculations()
         QPromise<RouteProvider::Route> pending;
         pending.start();
         planner.m_calculation.m_busy = true;
-        planner.m_calculation.m_pending = true;
+        using Completion = RouteCalculationScheduler::Completion;
+        planner.m_calculation.m_completion = Completion::Replace;
         planner.m_rerouting = true;
         planner.m_guiding = true;
         planner.m_calculation.m_worker.setFuture(pending.future());
@@ -52,8 +54,8 @@ void MapViewTest::distinguishesPausedAndClearedQueuedCalculations()
             planner.clear();
         else
             planner.pauseGuidance();
-        QVERIFY(planner.m_calculation.m_discard);
-        QCOMPARE(planner.m_calculation.m_pending, !clear);
+        QVERIFY(planner.m_calculation.m_completion != Completion::Publish);
+        QCOMPARE(planner.m_calculation.m_completion, clear ? Completion::Discard : Completion::Replace);
         RouteProvider::Route result;
         result.error = QStringLiteral("old result");
         pending.addResult(result);

@@ -2276,7 +2276,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     canceled.m_rerouting = true;
     canceled.m_calculation.m_worker.setFuture(pending.future());
     canceled.clear();
-    QVERIFY(canceled.m_calculation.m_discard);
+    QCOMPARE(canceled.m_calculation.m_completion, RouteCalculationScheduler::Completion::Discard);
     RouteProvider::Route canceledResult;
     canceledResult.error = QStringLiteral("canceled result");
     pending.addResult(canceledResult);
