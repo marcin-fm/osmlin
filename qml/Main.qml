@@ -151,7 +151,7 @@ Kirigami.ApplicationWindow {
     readonly property bool weatherActive: weather !== null
         && (!plugins || plugins.activeIds.includes("osmand.weather"))
     readonly property bool editingActive: !plugins || plugins.activeIds.includes("osm.editing")
-    property bool measuring: false
+    readonly property bool measuring: measurementPanel.active
     property string pendingShortcut: ""
     property var pendingGeoLink: null
     ArticleReturnWorkflow {
@@ -1325,26 +1325,11 @@ Kirigami.ApplicationWindow {
     }
 
     function startMeasurement(location) {
-        placePanel.dismiss()
-        measurement.reset()
-        measurementPanel.inputMode = "append"
-        root.measuring = true
-        if (location !== undefined)
-            measurement.append(location)
+        measurementPanel.start(location)
     }
 
     function stopMeasurement() {
-        root.measuring = false
-        measurement.reset()
-    }
-
-    MeasureRoute {
-        id: measurement
-        objectName: "measurement"
-        mapView: map
-        applicationProfiles: root.profiles
-        pluginPackages: root.pluginPackages
-        onChanged: map.setMeasurementOverlay(paths, points, selectedIndex)
+        measurementPanel.stop()
     }
 
     Kirigami.Action {
@@ -1844,13 +1829,10 @@ Kirigami.ApplicationWindow {
                 root.pageStack.layers.clear()
             }
             onEditRequested: (segment, route) => {
-                if (!map.loadMeasurement(overview.trackRow, segment, route, measurement)) {
+                if (!measurementPanel.loadTrack(overview.trackRow, segment, route)) {
                     root.showPassiveNotification(qsTr("This GPX track has no points to edit."))
                     return
                 }
-                placePanel.dismiss()
-                measurementPanel.inputMode = "append"
-                root.measuring = true
                 root.pageStack.layers.clear()
             }
             onWaypointChosen: (fileName, waypoint) => {
@@ -2411,25 +2393,7 @@ Kirigami.ApplicationWindow {
                     root.openGeoLink(target)
                 }
             }
-            onMeasurementPointPicked: coordinates => {
-                if (!root.measuring)
-                    return
-                const index = measurement.selectedIndex
-                switch (measurementPanel.inputMode) {
-                case "move":
-                    measurement.movePoint(index, coordinates)
-                    measurementPanel.inputMode = "append"
-                    break
-                case "before":
-                case "after":
-                    if (measurement.addMapPoint(coordinates, index,
-                            measurementPanel.insertedInMode ? "after" : measurementPanel.inputMode))
-                        measurementPanel.insertedInMode = true
-                    break
-                default:
-                    measurement.addMapPoint(coordinates, index, "append")
-                }
-            }
+            onMeasurementPointPicked: coordinates => measurementPanel.pickPoint(coordinates)
 
             Connections {
                 target: map.routePlanner
@@ -2901,30 +2865,18 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        MeasureRoutePanel {
+        MeasureRouteSession {
             id: measurementPanel
             compactLayout: !root.globalDrawer.isMenu
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
             visible: root.measuring
-            editor: measurement
+            mapView: map
             profiles: root.profiles
-            canSave: root.tracks !== null
-            canNavigate: map.mapName.length > 0 && measurement.paths.length === 1
-            suggestedName: () => measurement.sourceName || (root.tracks ? root.tracks.suggestedRouteName() : "")
-            onCloseRequested: root.stopMeasurement()
-            onNavigateRequested: {
-                if (map.navigateMeasurement(measurement))
-                    root.stopMeasurement()
-            }
-            onSaveRequested: name => {
-                const error = map.saveMeasurement(measurement, name)
-                if (error.length)
-                    showSaveError(error)
-                else
-                    finishSaving()
-            }
+            pluginPackages: root.pluginPackages
+            tracks: root.tracks
+            onDismissPlaceRequested: placePanel.dismiss()
         }
 
         PlacePanel {

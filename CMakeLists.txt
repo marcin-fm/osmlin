@@ -392,6 +392,7 @@ set(osmlin_qml_files
     qml/plugins/PluginsPage.qml
     qml/plugins/PluginDetailsPage.qml
     qml/routing/MeasureRoutePanel.qml
+    qml/routing/MeasureRouteSession.qml
     qml/routing/AvoidedRoadsPage.qml
     qml/routing/AccessibleLocationDialog.qml
     qml/routing/NavigationInfoDialog.qml
