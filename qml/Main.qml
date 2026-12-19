@@ -75,99 +75,34 @@ Kirigami.ApplicationWindow {
     property MediaCapture mediaCapture
     property NavigationInfo navigationInfo
     property var backgroundNotifications: null
-    property bool notificationUnavailable: true
-    property bool quitAfterCancellation: false
-    property bool quitConfirmed: false
-    readonly property bool backgroundBusy: map.routePlanner.guiding || map.routePlanner.guidancePaused
-        || (recorder !== null && recorder.state !== TrackRecorder.Idle)
-        || (downloads !== null && downloads.activity.length > 0)
-    onBackgroundBusyChanged: {
-        if (!backgroundBusy && !visible)
-            show()
-    }
+    readonly property alias backgroundBusy: backgroundOperations.busy
+
+    function updateBackgroundNotifications() { backgroundOperations.updateNotifications() }
 
     onClosing: function(close) {
-        if (restartForStorage || quitConfirmed) {
-            close.accepted = true
-            return
-        }
-        close.accepted = !quitAfterCancellation && !backgroundBusy
-        if (!close.accepted && !quitAfterCancellation)
-            backgroundCloseDialog.open()
+        close.accepted = backgroundOperations.acceptClose(restartForStorage)
     }
 
-    function updateBackgroundNotifications() {
-        if (!backgroundNotifications)
-            return
-        const planner = map.routePlanner
-        if (planner.guiding || planner.guidancePaused) {
-            backgroundNotifications.update("navigation", qsTr("Navigation"),
-                planner.guidancePaused ? qsTr("Paused") : (planner.guidance || planner.summary),
-                ["default", qsTr("Open"), "stop", qsTr("Stop"),
-                 planner.guidancePaused ? "resume" : "pause",
-                 planner.guidancePaused ? qsTr("Resume") : qsTr("Pause")])
-        } else {
-            backgroundNotifications.remove("navigation")
-        }
-        if (recorder && recorder.state !== TrackRecorder.Idle) {
-            let actions = ["default", qsTr("Open"), recorder.state === TrackRecorder.Recording ? "pause" : "resume",
-                           recorder.state === TrackRecorder.Recording ? qsTr("Pause") : qsTr("Resume")]
-            if (recorder.canSave)
-                actions = actions.concat(["save", qsTr("Save")])
-            backgroundNotifications.update("recording", qsTr("Trip recording"),
-                (recorder.state === TrackRecorder.Recording ? qsTr("Recording") : qsTr("Paused"))
-                    + " • " + qsTr("%n point(s)", "", recorder.pointCount), actions)
-        } else {
-            backgroundNotifications.remove("recording")
-        }
-        if (downloads && downloads.activity.length) {
-            let actions = ["default", qsTr("Open")]
-            if (downloads.canCancel)
-                actions = actions.concat(["cancel", qsTr("Cancel")])
-            backgroundNotifications.update("download", qsTr("Downloads"), downloads.activity, actions,
-                                           downloads.progress < 0 ? -1 : Math.round(downloads.progress * 100))
-        } else {
-            backgroundNotifications.remove("download")
-        }
-    }
-    Connections {
-        target: map.routePlanner
-        function onGuidanceChanged() { root.updateBackgroundNotifications() }
-        function onNavigationChanged() { root.updateBackgroundNotifications() }
-        function onRouteChanged() { root.updateBackgroundNotifications() }
-        function onIntermediateArrived() { root.showPassiveNotification(qsTr("Intermediate destination reached.")) }
-        function onRerouteFailed(message) { root.showPassiveNotification(qsTr("Error calculating route: %1").arg(message)) }
-    }
-    Connections {
-        target: root.recorder
-        function onStateChanged() { root.updateBackgroundNotifications() }
-        function onPointsChanged() { root.updateBackgroundNotifications() }
-        function onErrorChanged() {
-            if (root.recorder.error.length && !root.visible)
-                root.show()
-        }
-    }
-    Connections {
-        target: root.downloads
-        function onTransferFinished(error) {
-            if (root.backgroundNotifications && !root.quitAfterCancellation && (!root.visible || !root.active))
-                root.backgroundNotifications.showResult(
-                    error.length ? qsTr("Download failed") : qsTr("Download complete"), error)
-        }
-        function onStateChanged() {
-            root.updateBackgroundNotifications()
-            if (root.downloads.error.length && !root.visible)
-                root.show()
-            if (root.quitAfterCancellation && !root.downloads.activity.length) {
-                root.quitAfterCancellation = false
-                if (root.downloads.error.length) {
-                    root.show()
-                    root.showPassiveNotification(root.downloads.error)
-                } else {
-                    root.quitConfirmed = true
-                    root.close()
-                }
-            }
+    BackgroundOperations {
+        id: backgroundOperations
+        planner: map.routePlanner
+        recorder: root.recorder
+        downloads: root.downloads
+        notifications: root.backgroundNotifications
+        windowVisible: root.visible
+        windowActive: root.active
+        onShowRequested: root.show()
+        onCloseRequested: root.close()
+        onCloseDialogRequested: backgroundCloseDialog.open()
+        onMessageRequested: message => root.showPassiveNotification(message)
+        onOpenRequested: operation => {
+            root.show()
+            root.raise()
+            root.requestActivate()
+            if (operation === "download")
+                root.pageStack.layers.push(offlineMapsPage)
+            else if (operation === "recording")
+                recordingDialog.open()
         }
     }
     MapDownloadConsentDialogs {
@@ -176,59 +111,14 @@ Kirigami.ApplicationWindow {
     DuplicateMapDialog {
         downloads: root.downloads
     }
-    Connections {
-        target: root.backgroundNotifications
-        function onAvailable() { root.notificationUnavailable = false }
-        function onUnavailable(message) {
-            root.notificationUnavailable = true
-            if (!root.visible) {
-                root.show()
-                root.showPassiveNotification(qsTr("Background notifications are unavailable: %1").arg(message))
-            }
-        }
-        function onAction(operation, action) {
-            if (action === "default") {
-                root.show()
-                root.raise()
-                root.requestActivate()
-                if (operation === "download")
-                    root.pageStack.layers.push(offlineMapsPage)
-                else if (operation === "recording")
-                    recordingDialog.open()
-            } else if (operation === "navigation") {
-                if (action === "stop") map.routePlanner.stopGuidance()
-                else if (action === "pause") map.routePlanner.pauseGuidance()
-                else if (action === "resume") map.routePlanner.startGuidance()
-            } else if (operation === "recording") {
-                if (action === "pause") root.recorder.pause()
-                else if (action === "resume") root.recorder.start()
-                else if (action === "save" && !root.recorder.saveAndContinue()) root.show()
-            } else if (operation === "download" && action === "cancel") {
-                root.downloads.cancel()
-            }
-        }
-    }
     BackgroundCloseDialog {
         id: backgroundCloseDialog
         maximumDialogWidth: root.width - 2 * Kirigami.Units.largeSpacing
-        notificationUnavailable: root.notificationUnavailable
+        notificationUnavailable: backgroundOperations.notificationUnavailable
         backgroundNotificationsAvailable: root.backgroundNotifications !== null
         canCancelDownloads: !root.downloads || !root.downloads.activity.length || root.downloads.canCancel
-    }
-    Connections {
-        target: backgroundCloseDialog
-        function onHideRequested() { root.hide() }
-        function onStopRequested() {
-            if (map.routePlanner.guiding || map.routePlanner.guidancePaused) map.routePlanner.stopGuidance()
-            if (root.recorder && root.recorder.state === TrackRecorder.Recording) root.recorder.pause()
-            if (root.downloads && root.downloads.activity.length) {
-                root.quitAfterCancellation = true
-                root.downloads.cancel()
-            } else {
-                root.quitConfirmed = true
-                root.close()
-            }
-        }
+        onHideRequested: root.hide()
+        onStopRequested: backgroundOperations.stopAndClose()
     }
     property HeartRateSensor heartRateSensor
     property AntHeartRateSensor antHeartRateSensor
