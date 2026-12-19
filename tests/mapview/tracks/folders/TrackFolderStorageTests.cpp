@@ -89,7 +89,14 @@ void MapViewTest::rollsBackTrackFolderRelocation()
     QVERIFY(QFile::rename(settings, settings + ".saved"));
     QVERIFY(QDir().mkdir(settings));
     RelocationNotifications notifications(tracks);
+    QCOMPARE(tracks.rowForFile("Old/Nested/River.gpx"), 0);
+    int provisionalRow = -1;
+    connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        provisionalRow = tracks.rowForFile("New/Nested/River.gpx");
+    });
     QVERIFY(!tracks.renameFolder("Old", "New"));
+    QCOMPARE(provisionalRow, 0);
+    QCOMPARE(tracks.rowForFile("New/Nested/River.gpx"), -1);
     QVERIFY(!tracks.error().isEmpty());
     QVERIFY(notifications.events.isEmpty());
     QVERIFY(root.exists("Old/Nested/River.gpx"));
@@ -479,7 +486,17 @@ void MapViewTest::resolvesTrackMoveConflicts()
 
     QSignalSpy removed(&tracks, &Tracks::trackRemoved);
     QSignalSpy relocated(&tracks, &Tracks::tracksRelocated);
+    int beforeRemoval = -1;
+    int afterRemoval = -1;
+    connect(&tracks, &Tracks::rowsAboutToBeRemoved, &tracks, [&] {
+        beforeRemoval = tracks.rowForFile("Archive/River.gpx");
+    });
+    connect(&tracks, &Tracks::rowsRemoved, &tracks, [&] {
+        afterRemoval = tracks.rowForFile("Archive/River.gpx");
+    });
     QVERIFY2(tracks.moveTrack("River.gpx", "Archive", Tracks::ReplaceTrack), qPrintable(tracks.error()));
+    QCOMPARE(beforeRemoval, 1);
+    QCOMPARE(afterRemoval, 2);
     QCOMPARE(removed.size(), 1);
     QCOMPARE(removed.first().first().toString(), QStringLiteral("Archive/River.gpx"));
     QCOMPARE(relocated.size(), 1);

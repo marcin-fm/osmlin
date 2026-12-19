@@ -388,6 +388,7 @@ bool Tracks::relocateFolder(const QString &folder, const QString &parent, const 
             renamed.insert(oldFile, track.file);
         }
     }
+    m_rowsByFile.reset();
     saveSettings();
     const bool settingsSaved = m_error.isEmpty();
     if (!settingsSaved && renameWithoutReplacement(targetPath, path)) {
@@ -400,6 +401,7 @@ bool Tracks::relocateFolder(const QString &folder, const QString &parent, const 
             if (track.file.startsWith(newPrefix))
                 track.file = relocate(track.file, replacement, folder);
         }
+        m_rowsByFile.reset();
         return false;
     }
     // On rollback failure, publish the actual filesystem state as on success.
@@ -706,14 +708,6 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
     addTrack(std::move(track));
     saveSettings();
     return true;
-}
-
-int Tracks::rowForFile(const QString &fileName) const
-{
-    const auto it = std::find_if(m_tracks.cbegin(), m_tracks.cend(), [&fileName](const Track &track) {
-        return track.file == fileName;
-    });
-    return it == m_tracks.cend() ? -1 : std::distance(m_tracks.cbegin(), it);
 }
 
 int Tracks::existingRowForFile(const QString &fileName) const
@@ -1229,10 +1223,7 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
             const auto backedUp = QFileInfo(QDir(m_directory).filePath(
                 QStringLiteral("../maps/backup/") + name)).isFile();
             if (backedUp) {
-                beginRemoveRows({}, row, row);
-                m_tracks.removeAt(row);
-                endRemoveRows();
-                emit countChanged();
+                removeLibraryRow(row);
             } else {
                 removeEntry(row);
             }
@@ -1346,26 +1337,25 @@ bool Tracks::exportBackupGpx(const QString &fileName, const QUrl &destination)
 
 bool Tracks::exportGpx(const QString &fileName, const QUrl &destination, bool basicAppearanceInMetadata)
 {
-    const auto track = std::find_if(m_tracks.cbegin(), m_tracks.cend(), [&fileName](const Track &entry) {
-        return entry.file == fileName;
-    });
-    if (track == m_tracks.cend() || !destination.isLocalFile()) {
+    const int row = rowForFile(fileName);
+    if (row < 0 || !destination.isLocalFile()) {
         setError(tr("Choose a saved track and a local file."));
         return false;
     }
-    const auto source = managedFilePath(track->file);
+    const auto &track = m_tracks.at(row);
+    const auto source = managedFilePath(track.file);
     const auto target = destination.toLocalFile();
     const auto canonicalTarget = QFileInfo(target).canonicalFilePath();
     if (!canonicalTarget.isEmpty() && canonicalTarget == QFileInfo(source).canonicalFilePath()) {
         setError(tr("Choose a different file for the exported track."));
         return false;
     }
-    const auto overrides = TrackExport::overrides(track->appearance, track->importedAppearance,
+    const auto overrides = TrackExport::overrides(track.appearance, track.importedAppearance,
                                                   basicAppearanceInMetadata);
     const bool exported = !source.isEmpty()
-        && (overrides.isEmpty() && track->splitOverride.isEmpty()
+        && (overrides.isEmpty() && track.splitOverride.isEmpty()
             ? copyGpx(source, target)
-            : TrackExport::writeStyledGpx(source, target, overrides, track->splitOverride));
+            : TrackExport::writeStyledGpx(source, target, overrides, track.splitOverride));
     if (!exported) {
         setError(tr("Could not export the GPX track."));
         return false;
@@ -1433,6 +1423,7 @@ bool Tracks::relocateTrack(int row, const QString &file, bool replace)
     }
 
     const auto oldFile = std::exchange(track.file, file);
+    m_rowsByFile.reset();
     track.name = target.completeBaseName();
     if (!replacing && track.shown && track.appearance.isEmpty() && track.splitOverride.isEmpty()
         && track.gpsFilter.isEmpty() && !track.joinSegments)
@@ -1443,6 +1434,7 @@ bool Tracks::relocateTrack(int row, const QString &file, bool replace)
             const bool restoredSource = QFile::rename(targetPath, source);
             if (restoredSource) {
                 track.file = oldFile;
+                m_rowsByFile.reset();
                 track.name = QFileInfo(source).completeBaseName();
                 if (!replacing || QFile::rename(backup, targetPath))
                     return false;
@@ -1507,10 +1499,7 @@ bool Tracks::removeTrackFile(const QString &fileName)
 void Tracks::removeEntry(int row)
 {
     const auto fileName = m_tracks.at(row).file;
-    beginRemoveRows({}, row, row);
-    m_tracks.removeAt(row);
-    endRemoveRows();
-    emit countChanged();
+    removeLibraryRow(row);
     emit trackRemoved(fileName);
 }
 
@@ -1690,16 +1679,6 @@ bool Tracks::writeGpx(const OsmAnd::GpxDocument &document, const QString &path)
         return false;
     }
     return true;
-}
-
-void Tracks::addTrack(Track track)
-{
-    beginInsertRows({}, rowCount(), rowCount());
-    m_tracks.append(std::move(track));
-    endInsertRows();
-    emit countChanged();
-    setError({});
-    emit visibilityChanged();
 }
 
 void Tracks::saveSettings(int excludedRow)

@@ -256,6 +256,7 @@ private:
     bool ensureFolder(const QString &folder, QStringList &created);
     bool removeEmptyFolder(const QString &folder);
     void removeEntry(int row);
+    void removeLibraryRow(int row);
     bool editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement);
     void reloadAfterEdit(int row, const QString &path);
     bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
@@ -275,6 +276,8 @@ private:
     SmartTrackFolders m_smartFolders;
     QStringList m_folders;
     QList<Track> m_tracks;
+    // Invalidate on path changes and row shifts before notifying observers.
+    mutable std::optional<QHash<QString, int>> m_rowsByFile;
     QString m_error;
     SortMode m_sortMode = LastModified;
     QMap<QString, SortMode> m_folderSortModes;
