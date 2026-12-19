@@ -1,5 +1,7 @@
 #pragma once
 
+#include "WeatherForecastStorage.h"
+
 #include <QFutureWatcher>
 #include <QHash>
 #include <QObject>
@@ -137,20 +139,8 @@ signals:
     void updatesChanged();
 
 private:
-    class Download;
-    struct Forecast {
-        std::shared_ptr<OsmAnd::WeatherTileResourcesManager> resources;
-        QString path;
-        QList<qint64> times;
-        bool ecmwf = false;
-        int requestedTimes = 0;
-    };
+    using Forecast = WeatherForecastStorage::Forecast;
     std::shared_ptr<Forecast> m_catalogReplacement;
-    static Forecast load(const QString &path, bool ecmwf,
-                         const std::shared_ptr<const OsmAnd::IWebClient> &importWebClient = {});
-    static Forecast fetch(const QList<QRectF> &bounds, bool ecmwf, const QString &directory,
-                          const std::shared_ptr<const OsmAnd::IWebClient> &webClient,
-                          const std::shared_ptr<Download> &download, qint64 startedAt);
     void setError(const QString &error);
     void refreshRegionIfDue();
     UpdateInterval regionUpdateInterval(const QVariantMap &entry) const;
@@ -174,7 +164,7 @@ private:
     std::shared_ptr<const OsmAnd::IWebClient> m_webClient;
     std::function<bool()> m_wifiConnected;
     std::function<qint64()> m_clock;
-    std::shared_ptr<Download> m_download;
+    std::shared_ptr<std::atomic_bool> m_download;
     QFutureWatcher<Forecast> m_import;
     QTimer m_playback;
     QTimer m_refreshTimer;
