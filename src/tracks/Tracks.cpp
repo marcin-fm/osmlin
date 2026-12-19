@@ -162,7 +162,6 @@ Tracks::Tracks(const QString &directory, QObject *parent)
         emit visibilityChanged();
         m_publishingFilter = false;
     };
-    const QDir folder(directory);
     connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
         QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
         auto backup = selection.value(QStringLiteral("quickActionBackup")).toStringList();
@@ -177,44 +176,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
         if (backup.removeAll(file))
             selection.setValue(QStringLiteral("quickActionBackup"), backup);
     });
-    const QSettings selection(folder.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
-    loadSortSettings(selection);
-    const auto hidden = selection.value(QStringLiteral("hidden")).toStringList();
-    const auto appearance = selection.value(QStringLiteral("appearance")).toMap();
-    const auto splits = selection.value(QStringLiteral("splits")).toMap();
-    const auto gpsFilters = selection.value(QStringLiteral("gpsFilters")).toMap();
-    const auto joined = selection.value(QStringLiteral("joinedSegments")).toStringList();
-    QStringList directories{QString()};
-    if (!QFileInfo(folder.absolutePath()).isSymLink()) {
-        for (qsizetype index = 0; index < directories.size(); ++index) {
-            const auto relative = directories.at(index);
-            const QDir current(folder.filePath(relative));
-            for (const auto &name : current.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
-                if (validPathName(name))
-                    directories.append(childPath(relative, name));
-            }
-            for (const auto &name : current.entryList({QStringLiteral("*.gpx")}, QDir::Files | QDir::NoSymLinks,
-                                                       QDir::Name)) {
-                const auto file = childPath(relative, name);
-                auto track = GpxTrackLoader::load(folder.filePath(file), nullptr, nullptr, nullptr, joined.contains(file));
-                if (!hasContent(track))
-                    continue;
-                track.file = file;
-                track.shown = !hidden.contains(file);
-                const auto overrides = appearance.value(file).toMap();
-                for (auto it = overrides.cbegin(); it != overrides.cend(); ++it)
-                    track.appearance.insert(it.key(), it.value());
-                const auto options = splits.value(file).toMap();
-                track.splitOverride = validatedSplit(options.value(splitTypeKey).toString(),
-                                                     options.value(splitIntervalKey).toDouble());
-                const auto filter = gpsFilters.value(file).toMap();
-                if (filter.isEmpty() || TrackFilter::parseOptions(filter))
-                    track.gpsFilter = filter;
-                m_tracks.append(std::move(track));
-            }
-        }
-    }
-    m_folders = directories.mid(1);
+    loadLibrary();
     connect(&m_cityWorker, &QFutureWatcherBase::finished, this, [this] {
         const bool current = !m_cityQuery->isAborted();
         m_cityQuery.reset();
@@ -1206,55 +1168,6 @@ bool Tracks::setJoinSegments(int row, bool joined)
 bool Tracks::canImportGpx(const QString &path)
 {
     return hasContent(GpxTrackLoader::load(path));
-}
-
-void Tracks::refreshDownloadedTrack(const QUrl &file)
-{
-    if (!file.isLocalFile())
-        return;
-    const QFileInfo target(file.toLocalFile());
-    if (target.absolutePath() != QDir(m_directory).absolutePath()
-        || !target.fileName().endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
-        return;
-    const auto name = target.fileName();
-    const int row = rowForFile(name);
-    if (!target.isFile()) {
-        if (row >= 0) {
-            const auto backedUp = QFileInfo(QDir(m_directory).filePath(
-                QStringLiteral("../maps/backup/") + name)).isFile();
-            if (backedUp) {
-                removeLibraryRow(row);
-            } else {
-                removeEntry(row);
-            }
-            emit visibilityChanged();
-            emit waypointsChanged();
-        }
-        return;
-    }
-    QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
-    const bool joined = row >= 0 ? m_tracks.at(row).joinSegments
-                                 : selection.value(QStringLiteral("joinedSegments")).toStringList().contains(name);
-    auto track = GpxTrackLoader::load(target.absoluteFilePath(), nullptr, nullptr, nullptr, joined);
-    if (!hasContent(track))
-        return;
-    track.file = name;
-    if (row >= 0) {
-        m_tracks[row].replaceContent(std::move(track));
-        emit dataChanged(index(row), index(row));
-        emit visibilityChanged();
-        emit waypointsChanged();
-    } else {
-        track.shown = !selection.value(QStringLiteral("hidden")).toStringList().contains(name);
-        track.appearance = selection.value(QStringLiteral("appearance")).toMap().value(name).toMap();
-        const auto options = selection.value(QStringLiteral("splits")).toMap().value(name).toMap();
-        track.splitOverride = validatedSplit(options.value(splitTypeKey).toString(),
-                                             options.value(splitIntervalKey).toDouble());
-        const auto filter = selection.value(QStringLiteral("gpsFilters")).toMap().value(name).toMap();
-        if (filter.isEmpty() || TrackFilter::parseOptions(filter))
-            track.gpsFilter = filter;
-        addTrack(std::move(track));
-    }
 }
 
 bool Tracks::hasContent(const Track &track)

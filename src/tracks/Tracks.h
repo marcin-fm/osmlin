@@ -240,6 +240,8 @@ private:
 
     static bool hasContent(const Track &track);
     static std::optional<SortMode> decodeSortMode(const QByteArray &key, SortScope scope);
+    struct SavedSelection;
+    void loadLibrary();
     void loadSortSettings(const QSettings &selection);
     void writeFolderSortSettings(QSettings &selection) const;
     static bool isSortModeAllowed(SortMode mode, SortScope scope);
