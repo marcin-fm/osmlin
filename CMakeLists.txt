@@ -141,6 +141,7 @@ set(osmlin_shared_sources
     src/media/MediaNotes.h
     src/imagery/StreetImageryLayer.cpp
     src/imagery/StreetImageryRenderer.cpp
+    src/marine/AisRenderer.cpp
     src/imagery/StreetImageryLayer.h
     src/imagery/MapillaryTile.h
     src/imagery/PanoramaxTile.h

@@ -6,6 +6,7 @@
 #include "downloaded-regions/DownloadedRegionRenderer.h"
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryRenderer.h"
+#include "marine/AisRenderer.h"
 #include "render-support/MapRenderPrimitives.h"
 #include "media/MediaNotes.h"
 #include "offline-maps/MapDownloads.h"
@@ -83,9 +84,6 @@ using namespace MapRenderPrimitives;
 
 constexpr int baseTileSize = 256;
 using MapRenderAttributes::transportStopsOption;
-constexpr int aisMinimumZoom = 6;
-constexpr int aisProjectionLimit = 4000;
-constexpr int aisMarkerLimit = 1000;
 
 struct FrameRequest {
     explicit FrameRequest(MapView *item) : view(item) {}
@@ -265,12 +263,7 @@ public:
             m_mediaItems = view->m_mediaNotes ? view->m_mediaNotes->pins() : QList<MediaNotes::Pin>();
             m_mediaPending = true;
         }
-        if (m_aisRevision != view->m_aisRevision) {
-            m_aisRevision = view->m_aisRevision;
-            m_aisItems = view->m_aisReceiver && view->m_aisReceiver->enabled()
-                ? view->m_aisReceiver->mapTargets() : QList<AisReceiver::MapTarget>();
-            m_aisPending = true;
-        }
+        m_aisRenderer.synchronize(view->m_aisRevision, view->m_aisReceiver);
         m_panoramax.synchronize(view->m_panoramax.revision, view->m_panoramax.layer);
         m_mapillary.synchronize(view->m_mapillary.revision, view->m_mapillary.layer);
         m_downloadedRegions.synchronize(view->m_downloadedRegionsRevision,
@@ -391,11 +384,7 @@ public:
                 updateMediaPins(showMedia);
             m_trackRenderer.update(*m_renderer, trackZoom, m_scale, m_style, m_styles, m_night,
                                    m_renderOptions, m_renderAttributes, m_routeLayers);
-            const bool showAis = trackZoom >= aisMinimumZoom && !m_aisItems.isEmpty();
-            if (std::exchange(m_aisPending, false) || showAis != bool(m_aisPins)
-                || (showAis && (m_aisCenter != m_center || m_aisZoom != m_renderer->getZoom()
-                                || m_aisAzimuth != m_renderer->getAzimuth())))
-                updateAisPins(showAis);
+            m_aisRenderer.update(*m_renderer, trackZoom, m_scale, m_center, size);
             m_downloadedRegions.updateIfPending(*m_renderer);
             m_renderer->update();
             if (m_renderer->prepareFrame()) {
@@ -562,57 +551,17 @@ private:
         m_renderer->addSymbolsProvider(m_mediaPins, true);
     }
 
-    void updateAisPins(bool visible)
-    {
-        if (m_aisPins) {
-            m_renderer->removeSymbolsProvider(m_aisPins);
-            m_aisPins.reset();
-        }
-        m_aisRendered.clear();
-        m_aisCenter = m_center;
-        m_aisZoom = m_renderer->getZoom();
-        m_aisAzimuth = m_renderer->getAzimuth();
-        if (!visible)
-            return;
-        m_aisPins = std::make_shared<OsmAnd::MapMarkersCollection>();
-        const auto icon = aisPin(m_scale);
-        const QSize size = framebufferObject()->size();
-        QList<QPoint> occupied;
-        int projected = 0;
-        for (const auto &target : std::as_const(m_aisItems)) {
-            if (++projected > aisProjectionLimit || m_aisRendered.size() >= aisMarkerLimit)
-                break;
-            OsmAnd::PointI pixel;
-            if (!m_renderer->obtainScreenPointFromPosition(
-                    OsmAnd::Utilities::convertLatLonTo31(pinLocation(target)), pixel)
-                || pixel.x < 0 || pixel.y < 0 || pixel.x >= size.width() || pixel.y >= size.height())
-                continue;
-            const int separation = qRound(36 * m_scale);
-            if (std::any_of(occupied.cbegin(), occupied.cend(), [pixel, separation](const QPoint &p) {
-                    return std::abs(p.x() - pixel.x) < separation && std::abs(p.y() - pixel.y) < separation;
-                }))
-                continue;
-            occupied.append(QPoint(pixel.x, pixel.y));
-            addCenteredPin(m_aisPins, m_aisRendered.size(),
-                OsmAnd::Utilities::convertLatLonTo31(pinLocation(target)), -190000, icon);
-            m_aisRendered.append(target);
-        }
-        m_renderer->addSymbolsProvider(m_aisPins, true);
-    }
-
     void pickMapSymbol(const OsmAnd::PointI &point)
     {
-        if (m_aisPins) {
-            if (const auto *target = nearestPin(*m_renderer, m_scale, point, m_aisRendered)) {
-                const auto request = m_request;
-                QMetaObject::invokeMethod(qApp, [request, target = *target, generation = m_generation,
-                                                revision = m_aisRevision] {
-                    if (const auto view = request->view; view && view->m_generation == generation
-                        && view->m_aisRevision == revision)
-                        emit view->aisTargetSelected(target.location, target.details);
-                }, Qt::QueuedConnection);
-                return;
-            }
+        if (const auto target = m_aisRenderer.targetAt(*m_renderer, point, m_scale)) {
+            const auto request = m_request;
+            QMetaObject::invokeMethod(qApp, [request, target = *target, generation = m_generation,
+                                            revision = m_aisRenderer.revision()] {
+                if (const auto view = request->view; view && view->m_generation == generation
+                    && view->m_aisRevision == revision)
+                    emit view->aisTargetSelected(target.location, target.details);
+            }, Qt::QueuedConnection);
+            return;
         }
         const auto *osmNote = nearestPin(*m_renderer, m_scale, point, m_noteItems);
         const auto *mediaNote = !osmNote && qRound(m_renderer->getZoom()) >= MediaNotes::MinimumZoom
@@ -1359,12 +1308,7 @@ private:
     quint64 m_mediaNotesRevision = 0;
     DownloadedRegionRenderer m_downloadedRegions;
     bool m_mediaPending = false;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_aisPins;
-    QList<AisReceiver::MapTarget> m_aisItems, m_aisRendered;
-    quint64 m_aisRevision = 0;
-    bool m_aisPending = false;
-    QPointF m_aisCenter;
-    float m_aisZoom = -1, m_aisAzimuth = 0;
+    AisRenderer m_aisRenderer;
     StreetImageryRenderer m_panoramax{StreetImageryRenderer::Provider::Panoramax};
     StreetImageryRenderer m_mapillary{StreetImageryRenderer::Provider::Mapillary};
     int m_boundsMinimumZoom = std::numeric_limits<int>::max();
@@ -1914,7 +1858,7 @@ void MapView::setPoiFilter(const QString &filter, bool enabled)
 void MapView::selectPoi(const QPointF &pixel)
 {
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= TrackRenderer::WaypointMinimumZoom && (m_tracks || m_recorder);
-    const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= aisMinimumZoom;
+    const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= AisRenderer::MinimumZoom;
     if (m_poiCategories.isEmpty() && m_poiFilters.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
         && !(m_showTransport && m_renderOptions.contains(transportStopsOption))
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
