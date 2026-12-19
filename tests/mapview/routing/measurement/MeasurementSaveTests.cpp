@@ -23,6 +23,88 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::rendersMeasurementGeometryUpdates()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QQuickItem *panel = nullptr;
+    QTRY_VERIFY((panel = sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel")))
+                && panel->isVisible());
+
+    // Sample only the line interiors, away from pins and the measurement panel.
+    const auto countOrange = [window, map](const QImage &frame, const QPointF &center) {
+        const auto scene = map->mapToScene(center);
+        const qreal sx = qreal(frame.width()) / window->width();
+        const qreal sy = qreal(frame.height()) / window->height();
+        const QRect area(QPoint(qRound((scene.x() - 12) * sx), qRound((scene.y() - 12) * sy)),
+                         QPoint(qRound((scene.x() + 12) * sx), qRound((scene.y() + 12) * sy)));
+        int count = 0;
+        for (int y = area.top(); y <= area.bottom(); ++y)
+            for (int x = area.left(); x <= area.right(); ++x) {
+                if (!frame.valid(x, y))
+                    continue;
+                const auto pixel = frame.pixel(x, y);
+                if (qAbs(qRed(pixel) - 220) < 10 && qAbs(qGreen(pixel) - 101) < 10
+                    && qAbs(qBlue(pixel) - 50) < 10)
+                    ++count;
+            }
+        return count;
+    };
+    const QPointF oldMidpoint(190, 220);
+    const QPointF newMidpoint(190, 280);
+    const auto baseline = window->grabWindow();
+    QVERIFY(!baseline.isNull());
+    QVERIFY(countOrange(baseline, oldMidpoint) < 10);
+    QVERIFY(countOrange(baseline, newMidpoint) < 10);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, map, touch](const QPointF &point) {
+        const auto scene = map->mapToScene(point).toPoint();
+        QTest::touchEvent(window, touch).press(0, scene, window);
+        QTest::touchEvent(window, touch).release(0, scene, window);
+    };
+    tap({100, 220});
+    QTRY_COMPARE(measurement->points().size(), 1);
+    tap({280, 220});
+    QTRY_COMPARE(measurement->points().size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(countOrange(window->grabWindow(), oldMidpoint) >= 10, 15000);
+
+    // Move the existing endpoint through the real renderer's screen projection.
+    measurement->setSelectedIndex(1);
+    QVERIFY(panel->setProperty("inputMode", QStringLiteral("move")));
+    QSignalSpy picked(map, &MapView::measurementPointPicked);
+    map->pickMeasurementPoint({280, 340});
+    QTRY_COMPARE(picked.size(), 1);
+    const auto moved = picked.first().first().toPointF();
+    QCOMPARE(measurement->points().size(), 2);
+    QCOMPARE(measurement->points().at(1).toPointF(), moved);
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        const auto frame = window->grabWindow();
+        return !frame.isNull() && countOrange(frame, oldMidpoint) < 10
+            && countOrange(frame, newMidpoint) >= 10;
+    })(), 15000);
+
+    QVERIFY(measurement->clear());
+    QCOMPARE(measurement->points().size(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        const auto frame = window->grabWindow();
+        return !frame.isNull() && countOrange(frame, oldMidpoint) < 10
+            && countOrange(frame, newMidpoint) < 10;
+    })(), 15000);
+}
+
 void MapViewTest::exitsMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
