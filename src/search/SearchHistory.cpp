@@ -161,9 +161,19 @@ double SearchHistory::Entry::rank(qint64 now) const
 
 void SearchHistory::sort(QList<Entry> &entries, qint64 now)
 {
-    std::stable_sort(entries.begin(), entries.end(), [now](const Entry &a, const Entry &b) {
-        return a.rank(now) > b.rank(now);
+    struct RankedEntry { double score; qsizetype index; };
+    QList<RankedEntry> order;
+    order.reserve(entries.size());
+    for (qsizetype i = 0; i < entries.size(); ++i)
+        order.append({entries.at(i).rank(now), i});
+    std::stable_sort(order.begin(), order.end(), [](const RankedEntry &a, const RankedEntry &b) {
+        return a.score > b.score;
     });
+    QList<Entry> sorted;
+    sorted.reserve(entries.size());
+    for (const auto &row : std::as_const(order))
+        sorted.append(std::move(entries[row.index]));
+    entries.swap(sorted);
 }
 
 SearchHistory::SearchHistory(const QString &path, QSettings *settings, QObject *parent, Source source)
@@ -531,25 +541,28 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
     const OsmAnd::CollatorStringMatcher matcher(words.first(), wordComplete
         ? OsmAnd::StringMatcherMode::CHECK_EQUALS_FROM_SPACE
         : OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
-    struct Match { Entry entry; bool navigation; };
+    struct Match { const Entry *entry; bool navigation; double score; };
     QList<Match> entries;
-    if (m_enabled) {
-        for (const auto &entry : m_entries)
-            entries.append({entry, false});
-    }
-    if (navigation && navigation != this && navigation->m_source == Source::Navigation && navigation->m_enabled)
-        for (const auto &entry : navigation->m_entries)
-            entries.append({entry, true});
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    std::stable_sort(entries.begin(), entries.end(), [now](const Match &a, const Match &b) {
-        return a.entry.rank(now) > b.entry.rank(now);
+    const auto collect = [&](const SearchHistory &source, bool isNavigation) {
+        if (!source.m_enabled)
+            return;
+        for (const auto &entry : source.m_entries) {
+            // Android also tries the name with ASCII hyphens removed.
+            if ((showAllForShortQuery && query.size() <= 1) || matcher.matches(entry.title)
+                || (entry.title.contains(u'-') && matcher.matches(QString(entry.title).remove(u'-'))))
+                entries.append({&entry, isNavigation, entry.rank(now)});
+        }
+    };
+    collect(*this, false);
+    if (navigation && navigation != this && navigation->m_source == Source::Navigation)
+        collect(*navigation, true);
+    std::stable_sort(entries.begin(), entries.end(), [](const Match &a, const Match &b) {
+        return a.score > b.score;
     });
     for (const auto &match : std::as_const(entries)) {
-        const auto &entry = match.entry;
-        // Android also tries the name with ASCII hyphens removed.
-        if ((showAllForShortQuery && query.size() <= 1) || matcher.matches(entry.title)
-            || (entry.title.contains(u'-') && matcher.matches(QString(entry.title).remove(u'-')))) {
-            matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
+        const auto &entry = *match.entry;
+        matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
                                        {QStringLiteral("detail"), entry.detail},
                                        {QStringLiteral("location"), entry.location},
                                        {QStringLiteral("historyNavigation"), match.navigation},
@@ -562,7 +575,6 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
                                        {QStringLiteral("historyAddressName"), historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).name},
                                        {QStringLiteral("requiresSource"), requiresSource(entry.backupMetadata)},
                                        {QStringLiteral("trackFile"), trackFile(entry.backupMetadata)}});
-        }
     }
     return matches;
 }
