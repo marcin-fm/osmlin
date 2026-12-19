@@ -183,6 +183,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
         QVERIFY(tap(QStringLiteral("searchResult")));
         QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
         QVERIFY(layersReady(window));
+        QTRY_VERIFY(item(QStringLiteral("routeStopsPage")));
     };
 
     const auto from = QStringLiteral("planRouteFrom");
@@ -206,6 +207,8 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QTRY_VERIFY(item(QStringLiteral("routePointSearchPage")));
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("routePointSearchPage")), "closeRequested"));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
+    QTRY_VERIFY(item(QStringLiteral("routeStopsPage")));
+    QVERIFY(layersReady(window));
     QVERIFY(tap(QStringLiteral("cancelRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QCOMPARE(planner->points(), originalRoute);

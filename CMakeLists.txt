@@ -420,6 +420,7 @@ set(osmlin_qml_files
     qml/routing/RouteStopsPage.qml
     qml/routing/SaveRouteDialog.qml
     qml/routing/RoutePointChooser.qml
+    qml/routing/planning/RoutePointWorkflow.qml
     qml/routing/RoutePointSearchPage.qml
     qml/routing/SimulationSettingsPage.qml
     qml/routing/TurnArrow.qml

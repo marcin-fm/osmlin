@@ -1539,7 +1539,7 @@ Kirigami.ApplicationWindow {
                 root.openMyPlaces(0)
             }
             onRouteDetailsRequested: root.pageStack.layers.replace(directionsPage)
-            onRouteStopsRequested: root.pageStack.layers.replace(routeStopsPage)
+            onRouteStopsRequested: root.pageStack.layers.replace(routePointWorkflow.stopsPage)
             onRouteWaypointChosen: (location, title) => root.showSavedPlace(location, title, "", false)
             onPluginsRequested: {
                 root.pageStack.layers.pop()
@@ -2008,56 +2008,18 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Component {
-        id: routeStopsPage
-
-        RouteStopsPage {
-            planner: map.routePlanner
-            onCloseRequested: root.pageStack.layers.pop()
-            onPointRequested: point => root.openRoutePointChooser(point, false)
-            onSortRequested: map.sortRouteStopsByDistance()
-        }
-    }
-
-    function openRoutePointChooser(point: string, fromPlanner: bool) {
-        routePointChooser.pointType = point
-        routePointChooser.fromPlanner = fromPlanner
-        routePointChooser.open()
-    }
-
-    RoutePointChooser {
-        id: routePointChooser
-        onSearchRequested: address => root.openRoutePointSearch(routePointChooser.pointType,
-                                                               routePointChooser.fromPlanner, address)
-    }
-
-    function openRoutePointSearch(point: string, fromPlanner: bool, address: bool) {
-        const properties = {
-            selectingStop: point === "stop",
-            selectingStart: point === "start"
-        }
-        map.search.query = ""
-        map.search.browseAddresses(address ? MapSearch.Address : MapSearch.Everywhere)
-        const layers = root.pageStack.layers
-        if (fromPlanner)
-            layers.push(routeStopsPage, QQC.StackView.Immediate)
-        layers.push(stopSearchPage, properties)
-    }
-
-    Component {
-        id: stopSearchPage
-
-        RoutePointSearchPage {
-            planner: map.routePlanner
-            search: map.search
-            compactLayout: !root.globalDrawer.isMenu
-            profiles: root.profiles
-            history: root.searchHistory
-            navigationHistory: root.navigationHistory
-            historyMapCenter: map.center
-            historyLocation: map.location
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    RoutePointWorkflow {
+        id: routePointWorkflow
+        pageStack: root.pageStack.layers
+        planner: map.routePlanner
+        search: map.search
+        profiles: root.profiles
+        history: root.searchHistory
+        navigationHistory: root.navigationHistory
+        historyMapCenter: map.center
+        historyLocation: map.location
+        compactLayout: !root.globalDrawer.isMenu
+        onSortRequested: map.sortRouteStopsByDistance()
     }
 
     pageStack.globalToolBar.style: !root.globalDrawer.isMenu && root.pageStack.layers.depth === 1
@@ -2739,8 +2701,8 @@ Kirigami.ApplicationWindow {
                     map.showTransitRoute()
                 root.pageStack.layers.push(directionsPage)
             }
-            onStopsRequested: root.pageStack.layers.push(routeStopsPage)
-            onEditRoutePointRequested: point => root.openRoutePointChooser(point, true)
+            onStopsRequested: root.pageStack.layers.push(routePointWorkflow.stopsPage)
+            onEditRoutePointRequested: point => routePointWorkflow.openChooser(point, true)
             onOptionsRequested: {
                 if (page.compactMapChrome)
                     routeSettingsSheet.open()
