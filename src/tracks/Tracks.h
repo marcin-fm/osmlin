@@ -108,6 +108,8 @@ public:
     Q_INVOKABLE QString fileName(int row) const;
     Q_INVOKABLE QString entryIdentity(int row) const;
     Q_INVOKABLE int rowForIdentity(const QString &identity) const;
+    Q_INVOKABLE QString renameTrackForIdentity(const QString &identity, const QString &name);
+    Q_INVOKABLE bool removeTrackForIdentity(const QString &identity);
     QList<Waypoint> waypoints(int row) const;
     bool isShown(int row) const;
     QStringList shownFiles() const;

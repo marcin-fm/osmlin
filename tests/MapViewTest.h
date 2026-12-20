@@ -307,6 +307,8 @@ private slots:
     void importedRouteInfoMetadata_data();
     void importedRouteInfoMetadata();
     void selectsRouteSurfaceWithTouch();
+    void staleTrackRenameDoesNotChangeNextTrack();
+    void staleTrackDeleteDoesNotChangeNextTrack();
     void trackAppearanceKeyboardFocusAndCancel();
     void batchTrackAppearanceKeyboardFocusAndCancel();
     void retainsTrack3dLinePositionWithTouch();

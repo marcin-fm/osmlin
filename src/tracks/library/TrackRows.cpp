@@ -19,6 +19,26 @@ int Tracks::rowForIdentity(const QString &identity) const
     return -1;
 }
 
+QString Tracks::renameTrackForIdentity(const QString &identity, const QString &name)
+{
+    const int row = rowForIdentity(identity);
+    if (row < 0) {
+        setError(tr("The saved GPX track is no longer available."));
+        return {};
+    }
+    return renameTrack(row, name);
+}
+
+bool Tracks::removeTrackForIdentity(const QString &identity)
+{
+    const int row = rowForIdentity(identity);
+    if (row < 0) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+    return removeTrack(row);
+}
+
 int Tracks::rowForFile(const QString &fileName) const
 {
     if (!m_rowsByFile) {

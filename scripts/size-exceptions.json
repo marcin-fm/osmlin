@@ -8,7 +8,7 @@
   {
     "kind": "file",
     "path": "tests/MapViewTest.h",
-    "max": 504,
-    "reason": "Scheduler reentry cases and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
+    "max": 506,
+    "reason": "Scheduler reentry and stale track confirmation cases and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
   }
 ]

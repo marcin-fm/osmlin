@@ -307,6 +307,72 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
 }
 
 
+static void staleTrackConfirmationDoesNotChangeNextTrack(bool rename)
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("a.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    Tracks tracks(directory.path());
+    QVERIFY(tracks.setBatchAppearance({"b.gpx"}, {{"width", "thin"}}));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    openTrackAppearance(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(window, Qt::Key_Escape);
+    auto *action = window->findChild<QObject *>(rename ? QStringLiteral("renameTrackAction")
+                                                       : QStringLiteral("deleteTrackAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *button = sceneItem(window->contentItem(), rename ? QStringLiteral("confirmTrackRename")
+                                                           : QStringLiteral("confirmTrackDelete"));
+    QTRY_VERIFY(button && button->isVisible());
+    if (rename) {
+        auto *name = sceneItem(window->contentItem(), QStringLiteral("newTrackName"));
+        QVERIFY(name);
+        name->setProperty("text", QStringLiteral("changed"));
+    }
+    QCOMPARE(tracks.rowForFile("a.gpx"), 0);
+    QVERIFY(tracks.removeTrack(0));
+    QCOMPARE(tracks.rowForFile("b.gpx"), 0);
+    const auto appearance = tracks.appearance(0);
+    QFile settings(directory.filePath("selection.ini"));
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    const auto settingsBefore = settings.readAll();
+    settings.close();
+    QFile survivor(directory.filePath("b.gpx"));
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    const auto bytesBefore = survivor.readAll();
+    survivor.close();
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QCOMPARE(tracks.rowForFile("b.gpx"), 0);
+    QCOMPARE(tracks.appearance(0), appearance);
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    QCOMPARE(settings.readAll(), settingsBefore);
+    settings.close();
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    QCOMPARE(survivor.readAll(), bytesBefore);
+    survivor.close();
+    QVERIFY(!QFile::exists(directory.filePath("changed.gpx")));
+    Tracks reopened(directory.path());
+    QCOMPARE(reopened.appearance(reopened.rowForFile("b.gpx")), appearance);
+}
+
+void MapViewTest::staleTrackRenameDoesNotChangeNextTrack()
+{
+    staleTrackConfirmationDoesNotChangeNextTrack(true);
+}
+
+void MapViewTest::staleTrackDeleteDoesNotChangeNextTrack()
+{
+    staleTrackConfirmationDoesNotChangeNextTrack(false);
+}
+
 static void staleTrackAppearanceDoesNotChangeNextTrack()
 {
     QTemporaryDir directory;

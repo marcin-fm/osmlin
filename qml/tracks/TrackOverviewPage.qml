@@ -101,108 +101,15 @@ Kirigami.ScrollablePage {
         uploader: page.osmGpxUpload
     }
 
-    QQC.Dialog {
+    TrackOverviewMoveDialog {
         id: moveDialog
-        objectName: "changeTrackFolderDialog"
-        property string moveError: ""
-        property string conflictFile: ""
-        property string moveDestination: ""
-        property string movedFile: ""
-        title: conflictFile ? qsTr("Track already exists") : qsTr("Change folder")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        modal: true
-        standardButtons: conflictFile ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
-        closePolicy: conflictFile ? QQC.Popup.NoAutoClose : QQC.Popup.CloseOnEscape
-        onAboutToShow: {
-            moveError = ""
-            conflictFile = ""
-            const file = page.tracks.fileName(page.trackRow)
-            const slash = file.lastIndexOf("/")
-            const folder = slash < 0 ? "" : file.substring(0, slash)
-            destination.currentIndex = Math.max(0, destination.indexOfValue(folder))
-        }
-        function executeMove(file: string, resolution: int) {
-            movedFile = ""
-            if (page.tracks.moveTrack(file, moveDestination, resolution)) {
-                if (movedFile)
-                    page.trackRow = page.tracks.rowForFile(movedFile)
-                ++page.overviewRevision
-                close()
-            } else {
-                conflictFile = ""
-                moveError = page.tracks.error
-            }
-        }
-        Connections {
-            target: page.tracks
-            function onTracksRelocated(paths) {
-                moveDialog.movedFile = paths[moveDialog.conflictFile] ?? ""
-            }
-        }
-        contentItem: ColumnLayout {
-            QQC.ComboBox {
-                id: destination
-                objectName: "overviewTrackDestination"
-                Layout.fillWidth: true
-                visible: !moveDialog.conflictFile
-                Accessible.name: qsTr("Destination")
-                textRole: "label"
-                valueRole: "path"
-                model: [{ path: "", label: qsTr("Tracks") }].concat(
-                    (page.tracks.folders ?? []).map(path => ({ path: path, label: path })))
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                visible: !!moveDialog.conflictFile
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: qsTr("%1 already exists in the destination. Replace it or keep both files?")
-                    .arg(moveDialog.conflictFile.split("/").pop())
-            }
-            Kirigami.InlineMessage {
-                objectName: "overviewTrackMoveError"
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                visible: moveDialog.moveError.length > 0
-                text: moveDialog.moveError
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            QQC.Button {
-                objectName: "confirmOverviewTrackMove"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Move")
-                visible: !moveDialog.conflictFile
-                onClicked: {
-                    const file = page.tracks.fileName(page.trackRow)
-                    moveDialog.moveDestination = destination.currentValue
-                    moveDialog.moveError = ""
-                    moveDialog.conflictFile = file
-                    if (!page.tracks.hasMoveConflict(file, moveDialog.moveDestination))
-                        moveDialog.executeMove(file, Tracks.RefuseConflict)
-                }
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
-                visible: !!moveDialog.conflictFile
-                QQC.Button {
-                    objectName: "cancelOverviewTrackConflict"
-                    text: qsTr("Cancel")
-                    onClicked: moveDialog.close()
-                }
-                QQC.Button {
-                    objectName: "duplicateOverviewTrackMove"
-                    text: qsTr("Keep both")
-                    onClicked: moveDialog.executeMove(moveDialog.conflictFile, Tracks.DuplicateTrack)
-                }
-                QQC.Button {
-                    objectName: "replaceOverviewTrackMove"
-                    text: qsTr("Replace")
-                    onClicked: moveDialog.executeMove(moveDialog.conflictFile, Tracks.ReplaceTrack)
-                }
-            }
+        tracks: page.tracks
+        trackRow: page.trackRow
+        pageWidth: page.width
+        onMoved: file => {
+            if (file)
+                page.trackRow = page.tracks.rowForFile(file)
+            ++page.overviewRevision
         }
     }
 
@@ -515,13 +422,17 @@ Kirigami.ScrollablePage {
     QQC.Dialog {
         id: renameDialog
         objectName: "renameTrackDialog"
+        property string entryIdentity: ""
         title: qsTr("Rename track")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         modal: true
         standardButtons: QQC.Dialog.Cancel
 
-        onAboutToShow: newName.text = page.title
+        onAboutToShow: {
+            entryIdentity = page.tracks.entryIdentity(page.trackRow)
+            newName.text = page.title
+        }
         onOpened: {
             newName.forceActiveFocus()
             newName.selectAll()
@@ -550,7 +461,7 @@ Kirigami.ScrollablePage {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Rename")
                 onClicked: {
-                    const name = page.tracks.renameTrack(page.trackRow, newName.text)
+                    const name = page.tracks.renameTrackForIdentity(renameDialog.entryIdentity, newName.text)
                     if (name.length > 0) {
                         page.title = name
                         renameDialog.close()
@@ -563,11 +474,13 @@ Kirigami.ScrollablePage {
     QQC.Dialog {
         id: deleteDialog
         objectName: "deleteTrackDialog"
+        property string entryIdentity: ""
         title: qsTr("Delete track?")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         modal: true
         standardButtons: QQC.Dialog.Cancel
+        onAboutToShow: entryIdentity = page.tracks.entryIdentity(page.trackRow)
 
         contentItem: ColumnLayout {
             QQC.Label {
@@ -590,7 +503,7 @@ Kirigami.ScrollablePage {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Delete")
                 onClicked: {
-                    if (page.tracks.removeTrack(page.trackRow)) {
+                    if (page.tracks.removeTrackForIdentity(deleteDialog.entryIdentity)) {
                         deleteDialog.close()
                         page.closeRequested()
                     }
