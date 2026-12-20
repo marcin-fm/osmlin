@@ -76,6 +76,7 @@ set(osmlin_shared_sources
     src/map/open/MapOpenScan.cpp src/map/open/MapOpenScan.h src/map/open/MapViewOpening.cpp src/map/Track3DPolicy.h
     src/map/overlay-icons/OverlayIconProviders.cpp src/map/overlay-icons/OverlayIconProviders.h
     src/map/poi/NativeSymbolMatcher.cpp src/map/poi/NativeSymbolMatcher.h
+    src/map/poi/MapPoiOverlayRenderer.cpp src/map/poi/MapPoiOverlayRenderer.h
     src/map/poi/PoiOverlayFilter.cpp src/map/poi/PoiOverlayFilter.h
     src/map/poi/PoiOverlayConfiguration.cpp src/map/poi/PoiOverlayConfiguration.h
     src/map/ruler/RulerDisplay.h

@@ -4,7 +4,7 @@
 #include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
-#include "poi/PoiOverlayFilter.h"
+#include "poi/MapPoiOverlayRenderer.h"
 #include "downloaded-regions/DownloadedRegionRenderer.h"
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryRenderer.h"
@@ -17,8 +17,6 @@
 #include "open/MapOpenScan.h"
 #include "raster/RasterSourceSelection.h"
 #include "raster/RasterLayerRenderer.h"
-#include "overlay-icons/OverlayIconProviders.h"
-#include "poi/NativeSymbolMatcher.h"
 #include "marker-artwork/MarkerArtwork.h"
 #include "elevation/ElevationGeoTiff.h"
 #include "elevation/TerrainRenderer.h"
@@ -138,7 +136,7 @@ public:
         if (m_night != view->m_night) {
             m_night = view->m_night;
             m_stylePending = true;
-            m_stopOverlayPending = true;
+            m_poiOverlayRenderer.invalidateStops();
             m_gridPending |= m_grid.enabled;
         }
         if (!(m_labels == view->m_labels)) {
@@ -166,8 +164,8 @@ public:
             MapRenderAttributes::suppressTransport(effectiveOptions, effectiveAttributes,
                 view->renderAttributeGroups().value(QStringLiteral("transport")).toList());
         if (m_renderOptions != effectiveOptions) {
-            m_stopOverlayPending |= m_renderOptions.contains(transportStopsOption)
-                != effectiveOptions.contains(transportStopsOption);
+            if (m_renderOptions.contains(transportStopsOption) != effectiveOptions.contains(transportStopsOption))
+                m_poiOverlayRenderer.invalidateStops();
             m_renderOptions = std::move(effectiveOptions);
             m_stylePending = true;
         }
@@ -191,8 +189,7 @@ public:
             view->terrainOpacity(), view->m_terrainPaletteFiles, view->m_terrainPaletteRevision,
             view->terrainMinimumZoom(), view->terrainMaximumZoom()});
         m_weatherRenderer.synchronize(view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{});
-        if (view->m_poiOverlay.synchronize(m_poiSnapshot, view->m_search))
-            m_poiPending = true;
+        m_poiOverlayRenderer.synchronize(view->m_poiOverlay, view->m_search);
         bool snapped = false;
         const auto fix = view->m_location
             ? view->m_routePlanner.displayPosition(view->m_location->fix(), &snapped) : QGeoPositionInfo();
@@ -320,10 +317,9 @@ public:
         if (available) {
             if (std::exchange(m_gridPending, false))
                 updateCoordinateGrid();
-            if (std::exchange(m_poiPending, false))
-                updatePoiOverlay();
-            if (std::exchange(m_stopOverlayPending, false))
-                updateStopOverlay();
+            m_poiOverlayRenderer.updatePoi(*m_renderer, m_collection, m_scale);
+            m_poiOverlayRenderer.updateStops(*m_renderer, m_collection, m_scale, m_night,
+                                             m_renderOptions.contains(transportStopsOption));
             m_routeRenderer.update(*m_renderer, qRound(m_renderer->getZoom()), m_scale, m_style, m_night);
             if (std::exchange(m_favoritesPending, false))
                 updateFavorites();
@@ -426,36 +422,6 @@ private:
         m_renderer->addSymbolsProvider(m_mapMarkers, true);
     }
 
-    void updatePoiOverlay()
-    {
-        removeSymbolsProvider(*m_renderer, m_poiSymbols);
-        if (!m_collection || (m_poiSnapshot.categories.isEmpty() && m_poiSnapshot.queries.isEmpty()))
-            return;
-
-        QHash<QString, QStringList> categories;
-        for (const auto &category : m_poiSnapshot.categories)
-            categories.insert(category, {});
-        for (const auto &query : m_poiSnapshot.queries) {
-            for (auto it = query.categories.cbegin(); it != query.categories.cend(); ++it)
-                categories.insert(it.key(), {});
-        }
-        const auto icons = std::make_shared<PoiIcons>(m_scale, m_poiSnapshot.showLabels);
-        const auto filter = PoiOverlayFilter::make(m_poiSnapshot.categories, m_poiSnapshot.languages, m_poiSnapshot.queries);
-        m_poiSymbols = std::make_shared<OsmAnd::AmenitySymbolsProvider>(
-            m_collection, m_scale, qRound(baseTileSize * m_scale), &categories, filter, icons, -10000);
-        m_renderer->addSymbolsProvider(m_poiSymbols);
-    }
-
-    void updateStopOverlay()
-    {
-        removeSymbolsProvider(*m_renderer, m_stopOverlay);
-        if (!m_collection || !m_renderOptions.contains(transportStopsOption))
-            return;
-        m_stopOverlay = std::make_shared<OsmAnd::TransportStopSymbolsProvider>(
-            m_collection, -105000, nullptr, std::make_shared<TransportStopIcons>(m_scale, m_night));
-        m_renderer->addSymbolsProvider(m_stopOverlay);
-    }
-
     void updateNotePins()
     {
         removeSymbolsProvider(*m_renderer, m_notePins);
@@ -540,11 +506,7 @@ private:
             });
             return;
         }
-        if (!m_poiSymbols && !m_stopOverlay)
-            return;
-
-        const auto winner = NativeSymbolMatcher::nearest(*m_renderer, point, m_scale, bool(m_stopOverlay),
-                                                        m_poiSnapshot.categories, m_poiSnapshot.queries);
+        const auto winner = m_poiOverlayRenderer.nearest(*m_renderer, point, m_scale);
         const auto &closest = winner.amenity;
         const auto &closestStop = winner.stop;
         if (closestStop) {
@@ -713,8 +675,7 @@ private:
             m_placeMarker.reset();
         }
         m_collection = scan.collection;
-        m_poiPending = true;
-        m_stopOverlayPending = true;
+        m_poiOverlayRenderer.invalidateMap();
         m_mapObjects = std::make_shared<OsmAnd::ObfMapObjectsProvider>(
             scan.collection, OsmAnd::ObfMapObjectsProvider::Mode::BinaryMapObjectsAndRoads, 2);
         m_stylePending = true;
@@ -743,16 +704,13 @@ private:
         if (m_renderer) {
             if (m_symbols)
                 m_renderer->removeSymbolsProvider(m_symbols);
-            if (m_poiSymbols)
-                m_renderer->removeSymbolsProvider(m_poiSymbols);
-            if (m_stopOverlay)
-                m_renderer->removeSymbolsProvider(m_stopOverlay);
+        }
+        m_poiOverlayRenderer.clearMap(m_renderer.get());
+        if (m_renderer) {
             if (m_markers)
                 m_renderer->removeSymbolsProvider(m_markers);
         }
         m_symbols.reset();
-        m_poiSymbols.reset();
-        m_stopOverlay.reset();
         m_markers.reset();
         m_placeMarker.reset();
         m_mapObjects.reset();
@@ -1155,11 +1113,7 @@ private:
     RouteLayers m_routeLayers;
     int m_contourZoom = 0;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;
-    std::shared_ptr<OsmAnd::AmenitySymbolsProvider> m_poiSymbols;
-    std::shared_ptr<OsmAnd::TransportStopSymbolsProvider> m_stopOverlay;
-    bool m_stopOverlayPending = false;
-    PoiOverlayConfiguration::Snapshot m_poiSnapshot;
-    bool m_poiPending = false;
+    MapPoiOverlayRenderer m_poiOverlayRenderer;
     bool m_stylePending = false;
     std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_symbols;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_markers;
