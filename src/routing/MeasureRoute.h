@@ -2,6 +2,7 @@
 
 #include "RouteProvider.h"
 #include "measurement/MeasurementApproximation.h"
+#include "measurement/MeasurementEditState.h"
 
 #include <QFutureWatcher>
 #include <QObject>
@@ -69,7 +70,7 @@ public:
     MapView *mapView() const;
     void setMapView(MapView *map);
     void setRoutingMaps(const QList<QUrl> &maps);
-    QString routingProfile() const { return m_state.profile; }
+    QString routingProfile() const { return m_edit.view().profile; }
     QVariantList routingProfiles() const;
     ApplicationProfiles *applicationProfiles() const;
     void setApplicationProfiles(ApplicationProfiles *profiles);
@@ -83,14 +84,14 @@ public:
     bool canRecalculate() const;
     bool load(const OsmAnd::GpxDocument &document, int segment = -1, int route = -1,
               const QString &sourceName = {});
-    QString sourceName() const { return m_sourceName; }
+    QString sourceName() const { return m_edit.sourceName; }
     std::shared_ptr<OsmAnd::GpxDocument> toGpx() const;
     double distanceMeters() const;
-    int selectedIndex() const { return m_state.selected; }
-    bool startingSegment() const { return m_state.startingSegment; }
-    bool canUndo() const { return !m_undo.isEmpty(); }
-    bool canRedo() const { return !m_redo.isEmpty(); }
-    bool modified() const { return m_state.serial != m_savedSerial; }
+    int selectedIndex() const { return m_edit.view().selected; }
+    bool startingSegment() const { return m_edit.view().startingSegment; }
+    bool canUndo() const { return m_edit.canUndo(); }
+    bool canRedo() const { return m_edit.canRedo(); }
+    bool modified() const { return m_edit.modified(); }
     Q_INVOKABLE void markSaved();
     bool approximating() const { return m_approximation.running(); }
     bool approximationPreview() const { return !m_preview.isEmpty(); }
@@ -130,29 +131,11 @@ signals:
     void routingProfilesChanged();
 
 private:
-    struct SourcePoint;
-    struct SourceDocument;
-    struct SavedSegment;
-
-    struct Point {
-        QPointF location;
-        bool startsSegment = false;
-        std::shared_ptr<const SourcePoint> source;
-        QString profile;
-    };
-
-    struct State {
-        QList<Point> points;
-        int selected = -1;
-        QString profile;
-        bool startingSegment = false;
-        // A gap travels with its preceding point, even when it is last.
-        bool trailingGap = false;
-        QList<RouteProvider::Route> matchedSegments;
-        QList<std::shared_ptr<const SavedSegment>> savedSegments;
-        bool skipApproximationWarning = false;
-        quint64 serial = 0;
-    };
+    using SourcePoint = MeasurementEditState::SourcePoint;
+    using SourceDocument = MeasurementEditState::SourceDocument;
+    using SavedSegment = MeasurementEditState::SavedSegment;
+    using Point = MeasurementEditState::Point;
+    using State = MeasurementEditState::State;
 
     struct Leg {
         QPointF start;
@@ -190,13 +173,7 @@ private:
     void scheduleRoutes();
     void cancelRecalculation();
 
-    State m_state;
-    quint64 m_nextSerial = 0;
-    quint64 m_savedSerial = 0;
-    std::shared_ptr<const SourceDocument> m_source;
-    QString m_sourceName;
-    QList<State> m_undo;
-    QList<State> m_redo;
+    MeasurementEditState m_edit;
     QPointer<MapView> m_map;
     QPointer<ApplicationProfiles> m_profiles;
     QPointer<PluginPackages> m_plugins;

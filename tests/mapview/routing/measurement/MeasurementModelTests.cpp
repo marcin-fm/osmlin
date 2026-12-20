@@ -27,8 +27,35 @@ static bool loadMeasurementWithTimes(MeasureRoute &route, const QList<QDateTime>
     return route.load(document);
 }
 
+static void preservesReentrantMeasurementEditHistory()
+{
+    const QPointF a(24, 57), b(25, 57), c(26, 57);
+    MeasureRoute route;
+    QVERIFY(route.append(a));
+    QList<QVariantList> observations;
+    bool reenter = true;
+    bool nestedResult = false;
+    QObject::connect(&route, &MeasureRoute::changed, &route, [&] {
+        observations.append(route.points());
+        if (reenter) {
+            reenter = false;
+            nestedResult = route.append(c);
+        }
+    });
+
+    QVERIFY(route.append(b));
+    QVERIFY(nestedResult);
+    QCOMPARE(observations, (QList<QVariantList>{{a}, {a}, {a, c}, {a, b}}));
+    observations.clear();
+    QVERIFY(route.undo());
+    QCOMPARE(observations, (QList<QVariantList>{{a, b}, {a, c}}));
+    QVERIFY(route.redo());
+    QCOMPARE(route.points(), (QVariantList{a, b}));
+}
+
 void MapViewTest::appliesMeasurementProfileScopeAndUndoRedo()
 {
+    preservesReentrantMeasurementEditHistory();
     MeasureRoute finalMode;
     for (int i = 0; i < 4; ++i)
         QVERIFY(finalMode.append({24 + i * .01, 57}));
