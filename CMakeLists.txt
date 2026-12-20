@@ -303,6 +303,9 @@ set(osmlin_shared_sources
     src/places/Favorites.h
     src/backup/PlaceBackup.cpp
     src/backup/PlaceBackup.h
+    src/backup/LocalBackupExport.cpp
+    src/backup/LocalBackupExport.h
+    src/backup/BackupNaming.h
     src/backup/ResourceRestore.cpp
     src/backup/ResourceRestore.h
     src/places/MapMarkers.cpp

@@ -81,8 +81,6 @@ signals:
 
 private:
     bool applyTrackAppearance(int row, const QString &color, const QString &width);
-    bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps, bool avoidedRoads, bool navigationHistory,
-                      const QUrl &destination);
     bool finish(const QString &error, const QString &result = {});
 
     Favorites &m_favorites;
