@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 #include "MapMarkers.h"
+#include "MarkerHistoryTransaction.h"
 #include "LinkedGpxArchive.h"
 #include "settings/UnitFormatter.h"
 #include "Favorites.h"
@@ -55,11 +56,11 @@ bool MapMarkers::Marker::operator==(const Marker &other) const
 }
 
 MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks, QObject *parent)
-    : QAbstractListModel(parent), m_path(path), m_favorites(favorites), m_tracks(tracks)
+    : QAbstractListModel(parent), m_path(path), m_favorites(favorites), m_tracks(tracks), m_history(std::make_unique<MarkerHistoryTransaction>(*this))
 {
     if (m_favorites) {
         connect(m_favorites, &Favorites::locationsChanged, this, [this] {
-            if (!m_changingHistory && !m_refreshingLocalOperations) {
+            if (!m_history->changing() && !m_refreshingLocalOperations) {
                 auto groups = m_favoriteGroups;
                 const auto changes = m_favorites->markerGroupChanges();
                 for (int i = qMin(m_favoriteGroupRevision, int(changes.size())); i < changes.size(); ++i) {
@@ -93,7 +94,7 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
             emit waypointTracksChanged();
         });
         connect(m_tracks, &Tracks::waypointsChanged, this, [this] {
-            if (!m_changingHistory && !m_refreshingLocalOperations)
+            if (!m_history->changing() && !m_refreshingLocalOperations)
                 apply(synchronizedMarkers(m_favoriteGroups, m_trackGroups));
         });
         connect(m_tracks, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
@@ -120,7 +121,7 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         });
     }
 
-    if (!LinkedGpxArchive::recover(path) || !recoverHistoryChange()) {
+    if (!LinkedGpxArchive::recover(path) || !m_history->recover()) {
         m_loadFailed = true;
         return;
     }
@@ -192,7 +193,7 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         if (m_markers.size() == entries.toArray().size()) {
             if (m_favorites && m_favorites->error().isEmpty()) {
                 if (!m_favoriteGroups.isEmpty()) {
-                    QScopedValueRollback changing(m_changingHistory, true);
+                    QScopedValueRollback changing(m_history->changingFlag(), true);
                     if (!m_favorites->ensureMarkerIds())
                         fail(tr("Could not identify linked favorites."));
                 }
@@ -218,6 +219,8 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
     m_loadFailed = true;
     fail(tr("Could not read saved map markers."));
 }
+
+MapMarkers::~MapMarkers() = default;
 
 int MapMarkers::rowCount(const QModelIndex &parent) const
 {
@@ -453,7 +456,7 @@ bool MapMarkers::setPassed(int row, bool passed)
         const auto previousPosition = m_lastHistoryPosition;
         m_lastHistoryMove = {marker};
         m_lastHistoryPosition = row;
-        if (!saveHistoryChange(std::move(markers), {current}, visitedAt)) {
+        if (!m_history->save(std::move(markers), {current}, visitedAt)) {
             m_lastHistoryMove = previous;
             m_lastHistoryPosition = previousPosition;
             return false;
@@ -467,17 +470,7 @@ bool MapMarkers::setPassed(int row, bool passed)
     marker.visitedAt = 0;
     markers.prepend(std::move(marker));
     orderHistory(markers);
-    return saveHistoryChange(std::move(markers), {current}, 0);
-}
-
-bool MapMarkers::setLinkedVisitedAt(const Marker &marker, qint64 visitedAt)
-{
-    if (marker.fromFavorite)
-        return m_favorites && (marker.favoriteId.isEmpty()
-            ? m_favorites->setMarkerVisitedAt(marker.favoriteGroup, marker.name, marker.location, visitedAt)
-            : m_favorites->setMarkerVisitedAtById(marker.favoriteId, visitedAt));
-    return m_tracks && m_tracks->setWaypointVisitedAt(
-        m_tracks->rowForFile(marker.trackFile), marker.waypoint, visitedAt);
+    return m_history->save(std::move(markers), {current}, 0);
 }
 
 bool MapMarkers::canUndoMoveToHistory() const
@@ -506,7 +499,7 @@ bool MapMarkers::moveActiveToHistory()
     }
     m_lastHistoryMove = std::move(active);
     m_lastHistoryPosition = 0;
-    if (!saveHistoryChange(std::move(markers), originalActive, visitedAt)) {
+    if (!m_history->save(std::move(markers), originalActive, visitedAt)) {
         m_lastHistoryMove = previous;
         m_lastHistoryPosition = previousPosition;
         return false;
@@ -541,7 +534,7 @@ bool MapMarkers::undoMoveToHistory()
             markers.insert(position + i, restored.at(i));
         const auto previous = m_lastHistoryMove;
         m_lastHistoryMove.clear();
-        if (!saveHistoryChange(std::move(markers), changed, 0)) {
+        if (!m_history->save(std::move(markers), changed, 0)) {
             m_lastHistoryMove = previous;
             return false;
         }
@@ -556,173 +549,6 @@ bool MapMarkers::undoMoveToHistory()
         }
     }
     emit historyMoveChanged();
-    return true;
-}
-
-bool MapMarkers::saveHistoryChange(QList<Marker> markers, const QList<Marker> &changed, qint64 visitedAt)
-{
-    if (m_loadFailed || m_changingHistory || QFileInfo::exists(m_path + QStringLiteral(".gpx-journal")))
-        return false;
-    // The marker store is the commit point. Until it contains this journal's
-    // transaction ID, recovery restores the linked sources to their old state.
-    QScopedValueRollback changing(m_changingHistory, true);
-    QJsonArray entries;
-    for (const auto &marker : changed) {
-        if (!marker.fromFavorite && marker.trackFile.isEmpty())
-            continue;
-        entries.append(QJsonObject{{QStringLiteral("favorite"), marker.fromFavorite},
-                                   {QStringLiteral("favoriteId"), marker.favoriteId},
-                                   {QStringLiteral("group"), marker.favoriteGroup},
-                                   {QStringLiteral("name"), marker.name},
-                                   {QStringLiteral("longitude"), marker.location.x()},
-                                   {QStringLiteral("latitude"), marker.location.y()},
-                                   {QStringLiteral("track"), marker.trackFile},
-                                   {QStringLiteral("waypoint"), marker.waypoint},
-                                   {QStringLiteral("before"), marker.visitedAt},
-                                   {QStringLiteral("after"), visitedAt}});
-    }
-    if (!entries.isEmpty()) {
-        if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
-            return fail(tr("Could not create the map markers directory."));
-        const auto transaction = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        const auto data = QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
-            {QStringLiteral("transaction"), transaction}, {QStringLiteral("entries"), entries}}).toJson();
-        QSaveFile journal(m_path + QStringLiteral(".history-journal"));
-        if (!journal.open(QIODevice::WriteOnly) || journal.write(data) != data.size() || !journal.commit())
-            return fail(tr("Could not save the marker history journal."));
-        m_historyTransaction = transaction;
-    }
-    QList<Marker> written;
-    bool linkedWriteFailed = false;
-    for (const auto &marker : changed) {
-        if (!marker.fromFavorite && marker.trackFile.isEmpty())
-            continue;
-        if (!setLinkedVisitedAt(marker, visitedAt)) {
-            linkedWriteFailed = true;
-            break;
-        }
-        written.append(marker);
-    }
-    if (!linkedWriteFailed && save(std::move(markers))) {
-        if (!m_historyTransaction.isEmpty() && !QFile::remove(m_path + QStringLiteral(".history-journal"))) {
-            m_loadFailed = true;
-            fail(tr("Could not remove the marker history journal. Restart to recover."));
-            return true;
-        }
-        m_historyTransaction.clear();
-        return true;
-    }
-
-    bool rollbackFailed = false;
-    for (auto it = written.crbegin(); it != written.crend(); ++it) {
-        if (!setLinkedVisitedAt(*it, it->visitedAt))
-            rollbackFailed = true;
-    }
-    if (rollbackFailed) {
-        m_loadFailed = true;
-        apply(synchronizedMarkers(m_favoriteGroups, m_trackGroups));
-        return fail(tr("Could not restore all linked waypoints after the history change failed."));
-    }
-    if (!m_historyTransaction.isEmpty() && !QFile::remove(m_path + QStringLiteral(".history-journal"))) {
-        m_loadFailed = true;
-        return fail(tr("Could not remove the marker history journal. Restart to recover."));
-    }
-    m_historyTransaction.clear();
-    return linkedWriteFailed ? fail(tr("Could not update a linked waypoint.")) : false;
-}
-
-bool MapMarkers::recoverHistoryChange()
-{
-    QFile journal(m_path + QStringLiteral(".history-journal"));
-    if (!journal.exists())
-        return true;
-    if (!journal.open(QIODevice::ReadOnly))
-        return fail(tr("Could not read the marker history journal."));
-    QJsonParseError error;
-    const auto doc = QJsonDocument::fromJson(journal.readAll(), &error);
-    const auto root = doc.object();
-    const auto transaction = root.value(QStringLiteral("transaction")).toString();
-    const auto entries = root.value(QStringLiteral("entries"));
-    if (error.error != QJsonParseError::NoError || root.value(QStringLiteral("version")).toInt() != 1
-        || transaction.isEmpty() || !entries.isArray() || entries.toArray().isEmpty())
-        return fail(tr("The marker history journal is invalid."));
-    QFile store(m_path);
-    QString committed;
-    if (!store.exists())
-        return fail(tr("Could not read saved map markers for recovery."));
-    {
-        if (!store.open(QIODevice::ReadOnly))
-            return fail(tr("Could not read saved map markers for recovery."));
-        QJsonParseError storeError;
-        const auto storeDoc = QJsonDocument::fromJson(store.readAll(), &storeError);
-        if (storeError.error != QJsonParseError::NoError || (!storeDoc.isObject() && !storeDoc.isArray()))
-            return fail(tr("Could not read saved map markers for recovery."));
-        committed = storeDoc.object().value(QStringLiteral("historyTransaction")).toString();
-    }
-    QScopedValueRollback changing(m_changingHistory, true);
-    QList<QPair<Marker, qint64>> writes;
-    for (const auto &value : entries.toArray()) {
-        if (!value.isObject())
-            return fail(tr("The marker history journal is invalid."));
-        const auto entry = value.toObject();
-        if (!entry.value(QStringLiteral("favorite")).isBool()
-            || !entry.value(QStringLiteral("before")).isDouble()
-            || !entry.value(QStringLiteral("after")).isDouble()
-            || !entry.value(QStringLiteral("longitude")).isDouble()
-            || !entry.value(QStringLiteral("latitude")).isDouble()
-            || !entry.value(QStringLiteral("name")).isString()
-            || !entry.value(QStringLiteral("track")).isString()
-            || !entry.value(QStringLiteral("group")).isString()
-            || !entry.value(QStringLiteral("favoriteId")).isString())
-            return fail(tr("The marker history journal is invalid."));
-        Marker marker;
-        marker.fromFavorite = entry.value(QStringLiteral("favorite")).toBool();
-        marker.favoriteId = entry.value(QStringLiteral("favoriteId")).toString();
-        marker.favoriteGroup = entry.value(QStringLiteral("group")).toString();
-        marker.trackFile = entry.value(QStringLiteral("track")).toString();
-        marker.waypoint = entry.value(QStringLiteral("waypoint")).toInt(-1);
-        marker.name = entry.value(QStringLiteral("name")).toString();
-        marker.location = {entry.value(QStringLiteral("longitude")).toDouble(),
-                           entry.value(QStringLiteral("latitude")).toDouble()};
-        const auto before = entry.value(QStringLiteral("before")).toInteger();
-        const auto after = entry.value(QStringLiteral("after")).toInteger();
-        if (!QGeoCoordinate(marker.location.y(), marker.location.x()).isValid()
-            || (!marker.fromFavorite && (marker.trackFile.isEmpty() || marker.waypoint < 0))
-            || (marker.fromFavorite && !marker.trackFile.isEmpty()))
-            return fail(tr("The marker history journal is invalid."));
-        qint64 current = -1;
-        if (marker.fromFavorite && m_favorites) {
-            for (const auto &point : m_favorites->markerPoints(marker.favoriteGroup)) {
-                if ((!marker.favoriteId.isEmpty() && point.id == marker.favoriteId)
-                    || (marker.favoriteId.isEmpty() && point.name == marker.name && point.location == marker.location)) {
-                    current = point.visitedAt;
-                    break;
-                }
-            }
-        } else if (!marker.trackFile.isEmpty() && m_tracks) {
-            for (const auto &point : m_tracks->waypoints(m_tracks->rowForFile(marker.trackFile))) {
-                constexpr double tolerance = 0.00000005 + 1e-12;
-                if (point.index == marker.waypoint && point.name == marker.name
-                    && std::abs(point.location.x() - marker.location.x()) <= tolerance
-                    && std::abs(point.location.y() - marker.location.y()) <= tolerance) {
-                    current = point.visitedAt;
-                    break;
-                }
-            }
-        }
-        const auto target = committed == transaction ? after : before;
-        if (current != before && current != after)
-            return fail(tr("Could not recover a linked marker history change."));
-        if (current != target)
-            writes.append({marker, target});
-    }
-    for (const auto &write : std::as_const(writes)) {
-        if (!setLinkedVisitedAt(write.first, write.second))
-            return fail(tr("Could not recover a linked marker history change."));
-    }
-    journal.close();
-    if (!journal.remove())
-        return fail(tr("Could not remove the marker history journal."));
     return true;
 }
 
@@ -916,7 +742,7 @@ bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const Tr
         {QStringLiteral("favoriteGroupRevision"), m_favorites ? int(m_favorites->markerGroupChanges().size()) : m_favoriteGroupRevision},
         {QStringLiteral("trackGroups"), tracks},
         {QStringLiteral("archivedTracks"), m_archivedTracks},
-        {QStringLiteral("historyTransaction"), m_historyTransaction},
+        {QStringLiteral("historyTransaction"), m_history->transaction()},
         {QStringLiteral("historyUndo"), QJsonObject{{QStringLiteral("position"), m_lastHistoryPosition},
                                                      {QStringLiteral("ids"), undoIds}}}}).toJson();
     QSaveFile file(m_path);

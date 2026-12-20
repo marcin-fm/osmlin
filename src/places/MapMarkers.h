@@ -8,7 +8,9 @@
 #include <QPointF>
 #include <QStringList>
 #include <QtQmlIntegration>
+#include <memory>
 
+class MarkerHistoryTransaction;
 class Favorites;
 class Tracks;
 
@@ -47,6 +49,8 @@ public:
 
     explicit MapMarkers(const QString &path, Favorites *favorites = nullptr, Tracks *tracks = nullptr,
                         QObject *parent = nullptr);
+
+    ~MapMarkers() override;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -91,13 +95,11 @@ signals:
     void sideMarkersChanged();
 
 private:
+    friend class MarkerHistoryTransaction;
     enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup, CreatedAt };
     using TrackGroups = QMap<QString, QStringList>;
 
     bool save(QList<Marker> markers);
-    bool saveHistoryChange(QList<Marker> markers, const QList<Marker> &changed, qint64 visitedAt);
-    bool setLinkedVisitedAt(const Marker &marker, qint64 visitedAt);
-    bool recoverHistoryChange();
     bool save(QList<Marker> markers, const QStringList &groups, const TrackGroups &trackGroups);
     void apply(QList<Marker> markers);
     QList<Marker> synchronizedMarkers(const QStringList &groups, const TrackGroups &trackGroups,
@@ -106,7 +108,6 @@ private:
     bool fail(const QString &message);
 
     QString m_path;
-    QString m_historyTransaction;
     QJsonObject m_archivedTracks;
     QString m_error;
     Favorites *m_favorites;
@@ -116,8 +117,8 @@ private:
     QList<Marker> m_markers;
     QList<Marker> m_lastHistoryMove;
     int m_lastHistoryPosition = 0;
-    bool m_changingHistory = false;
     bool m_refreshingLocalOperations = false;
     bool m_loadFailed = false;
     int m_favoriteGroupRevision = 0;
+    std::unique_ptr<MarkerHistoryTransaction> m_history;
 };

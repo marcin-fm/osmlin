@@ -323,6 +323,7 @@ set(osmlin_shared_sources
     src/backup/BackupNaming.h
     src/backup/ResourceRestore.cpp
     src/backup/ResourceRestore.h
+    src/places/MarkerHistoryTransaction.cpp
     src/places/MapMarkers.cpp
     src/places/MapMarkers.h
     src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
@@ -1113,6 +1114,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/RouteLayerTests.cpp
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
+        tests/mapview/places/MapMarkerHistoryTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
         tests/mapview/places/MapMarkerTouchTests.cpp
         tests/mapview/places/MapMarkerOrderTests.cpp

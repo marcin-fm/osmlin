@@ -19,6 +19,8 @@ private slots:
     void savesMarkerTrackWithTouch();
     void plansMarkerRouteWithTouch();
     void synchronizesFavoriteMarkers();
+    void favoriteHistoryCheckpoints();
+    void recoversFavoriteHistory();
     void rendersFavoritePinAtMapCenter();
     void enablesFavoriteMarkersWithTouch();
     void synchronizesTrackWaypointMarkers();
