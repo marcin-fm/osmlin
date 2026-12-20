@@ -513,9 +513,7 @@ Kirigami.ApplicationWindow {
             }
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                if (root.firstRun && !firstRunController.storageFromMaps)
-                    firstRunController.showWelcome()
-                firstRunController.storageFromMaps = false
+                firstRunController.storageClosed()
             }
         }
     }
@@ -673,11 +671,7 @@ Kirigami.ApplicationWindow {
         id: placeBackupDialog
         parent: QQC.Overlay.overlay
         backup: root.placeBackup
-        onFirstRunRestoreClosed: {
-            firstRunController.restoring = false
-            if (root.firstRun)
-                firstRunController.showWelcome()
-        }
+        onFirstRunRestoreClosed: firstRunController.fileRestoreClosed()
     }
 
     function openExternalBackup(file, name) {
@@ -699,11 +693,7 @@ Kirigami.ApplicationWindow {
             backup: root.cloudBackup
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                if (firstRunController.restoring) {
-                    firstRunController.restoring = false
-                    if (root.firstRun)
-                        firstRunController.showWelcome()
-                }
+                firstRunController.cloudRestoreClosed()
             }
         }
     }
@@ -1004,29 +994,20 @@ Kirigami.ApplicationWindow {
             nearbyOffer: firstRunController.nearby
             nearbyFallback: firstRunController.nearbyFallback
             storageAvailable: root.storageLocation !== null
-            onBrowseAllRequested: {
-                root.downloads.browseStandardMaps()
-                root.cancelFirstRunNearby()
-            }
+            onBrowseAllRequested: firstRunController.browseAllMaps()
             onCancelNearbyRequested: root.cancelFirstRunNearby()
-            onStorageRequested: {
-                firstRunController.storageFromMaps = true
-                root.pageStack.layers.push(storagePage)
-            }
+            onStorageRequested: firstRunController.requestStorageFromMaps()
             onSkipSetupRequested: {
                 root.finishFirstRun()
                 root.pageStack.layers.pop()
             }
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                if (root.firstRun) {
-                    firstRunController.returnFromMaps()
-                }
+                firstRunController.mapsClosed()
             }
             onOpenMap: file => {
                 map.openMaps([file].concat(root.downloads.installedMaps()))
-                if (root.firstRun)
-                    root.finishFirstRun()
+                firstRunController.mapOpened()
                 root.pageStack.layers.pop()
             }
             onOpenWeather: file => {

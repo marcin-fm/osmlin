@@ -84,8 +84,41 @@ Item {
         firstRunSettings.sync()
     }
 
-    function showWelcome() {
-        firstRunDialog.open()
+    function requestStorageFromMaps() {
+        storageFromMaps = true
+        storageRequested()
+    }
+
+    function storageClosed() {
+        if (firstRun && !storageFromMaps)
+            firstRunDialog.open()
+        storageFromMaps = false
+    }
+
+    function fileRestoreClosed() {
+        restoring = false
+        if (firstRun)
+            firstRunDialog.open()
+    }
+
+    function cloudRestoreClosed() {
+        if (restoring)
+            fileRestoreClosed()
+    }
+
+    function browseAllMaps() {
+        downloads.browseStandardMaps()
+        cancelNearby()
+    }
+
+    function mapsClosed() {
+        if (firstRun)
+            returnFromMaps()
+    }
+
+    function mapOpened() {
+        if (firstRun)
+            finish()
     }
 
     function returnFromMaps() {

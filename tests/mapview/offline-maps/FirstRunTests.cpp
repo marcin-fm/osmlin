@@ -324,8 +324,10 @@ void OfflineMapsTest::firstRunDownloadCancelAndStorage()
     QVERIFY(CheckedTouch::tapControl(window, touch, storageButton()));
     const auto storagePage = [window] { return window->findChild<QObject *>("storageLocationPage"); };
     QTRY_VERIFY(storagePage());
+    QVERIFY(window->property("firstRunStorageFromMaps").toBool());
     QVERIFY(QMetaObject::invokeMethod(storagePage(), "closeRequested"));
     QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+    QVERIFY(!window->property("firstRunStorageFromMaps").toBool());
     auto *setup = window->findChild<QObject *>("firstRunDialog");
     QVERIFY(setup && !setup->property("visible").toBool());
     QVERIFY(window->property("firstRun").toBool());
@@ -515,6 +517,11 @@ void OfflineMapsTest::firstRunManualAndOfflineFailure()
     auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     QTRY_VERIFY(manual() && manual()->isVisible());
+    QSettings settings;
+    settings.sync();
+    QCOMPARE(settings.value(QStringLiteral("firstRun/stage")).toString(), QStringLiteral("welcome"));
+    QVERIFY(!settings.value(QStringLiteral("firstRun/nearby")).toBool());
+    QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
     auto *skip = sceneItem(window->contentItem(), QStringLiteral("firstRunSkip"));
     QVERIFY(skip && skip->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, skip));
