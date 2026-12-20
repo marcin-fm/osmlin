@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LiveUpdateSchedule.h"
+#include "LiveMapInventory.h"
 #include "MapCatalog.h"
 #include "RegionBoundaryDownload.h"
 
@@ -301,7 +302,7 @@ private:
     int m_drawerUpdateCount = 0;
     QList<MapCatalog::Entry> m_updateQueue;
     quint64 m_updateQueueRevision = 0;
-    QHash<QUrl, qint64> m_liveMaps;
+    LiveMapInventory m_liveMaps;
     QSet<QString> m_updates;
     MapCatalog::Entry m_installing;
     QString m_filter;

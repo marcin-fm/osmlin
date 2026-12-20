@@ -176,6 +176,8 @@ set(osmlin_shared_sources
     src/location/MapLocation.h
     src/offline-maps/MapCatalog.cpp
     src/offline-maps/MapCatalog.h
+    src/offline-maps/LiveMapInventory.cpp
+    src/offline-maps/LiveMapInventory.h
     src/offline-maps/LocalResourceOperation.cpp
     src/offline-maps/LocalResourceOperation.h
     src/offline-maps/MapDownloads.cpp
@@ -1307,7 +1309,8 @@ if(BUILD_TESTING)
         tests/offline-maps/MapDownloadsRegionTests.cpp
         tests/offline-maps/MapDownloadsUpdateTests.cpp
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
-        src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LocalResourceOperation.cpp src/offline-maps/InstalledSource.cpp src/offline-maps/LiveUpdatePreferences.cpp
+        tests/offline-maps/LiveMapInventoryTests.cpp
+        src/offline-maps/MapCatalog.cpp src/offline-maps/LiveMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LocalResourceOperation.cpp src/offline-maps/InstalledSource.cpp src/offline-maps/LiveUpdatePreferences.cpp
         src/offline-maps/DownloadRecovery.cpp
          src/offline-maps/RegionGeometry.cpp src/offline-maps/RegionBoundaryDownload.cpp
          src/offline-maps/LiveUpdateSchedule.cpp)

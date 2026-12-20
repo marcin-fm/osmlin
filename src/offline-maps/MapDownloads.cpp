@@ -30,7 +30,6 @@ namespace {
 const auto mapFilter = QStringList{QStringLiteral("*.obf")};
 const auto backupFolder = QStringLiteral("backup");
 const auto liveFolder = QStringLiteral("live");
-const auto monthlySuffix = QStringLiteral("_00.live.obf");
 
 QString displayDescription(const QString &regionId, const QString &description)
 {
@@ -469,9 +468,7 @@ QList<QUrl> MapDownloads::installedMaps() const
         if (name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
             && MapCatalog::fileType(name) != MapCatalog::Type::Travel)
             maps.append(QUrl::fromLocalFile(directory.absoluteFilePath(name)));
-    auto patches = m_liveMaps.keys();
-    std::sort(patches.begin(), patches.end());
-    maps.append(patches);
+    maps.append(m_liveMaps.files());
     return maps;
 }
 
@@ -526,59 +523,11 @@ QList<MapDownloads::DownloadedRegion> MapDownloads::downloadedRegions() const
 
 void MapDownloads::refreshLiveMaps()
 {
-    const QDir directory(m_directory);
-    const QFileInfo liveDir(directory.filePath(liveFolder));
-    QHash<QUrl, qint64> current;
-    if (!liveDir.isSymLink() && liveDir.isDir()) {
-        QHash<QString, qint64> baseDates;
-        const QDir live(liveDir.absoluteFilePath());
-        const auto patches = localFiles(live);
-        QSet<QString> regions;
-        for (const auto &patch : patches)
-            regions.insert(MapCatalog::livePatchRegion(patch).toCaseFolded());
-        for (const auto &name : localFiles(directory)) {
-            const auto region = MapCatalog::liveRegion(name).toCaseFolded();
-            if (region.isEmpty() || !regions.contains(region))
-                continue;
-            const auto timestamp = MapCatalog::installedTimestamp(directory.filePath(name));
-            const auto previous = baseDates.value(region, std::numeric_limits<qint64>::max());
-            if (timestamp > 0)
-                baseDates.insert(region, std::min(previous, timestamp));
-        }
-
-        QHash<QString, qint64> monthDates;
-        for (const auto &patch : patches) {
-            const auto region = MapCatalog::livePatchRegion(patch).toCaseFolded();
-            const auto base = baseDates.value(region);
-            const auto path = live.absoluteFilePath(patch);
-            if (base <= 0 || QFileInfo(path).isSymLink())
-                continue;
-            const auto timestamp = MapCatalog::liveTimestamp(path);
-            if (timestamp <= base)
-                continue;
-            if (patch.endsWith(monthlySuffix, Qt::CaseInsensitive))
-                monthDates.insert(patch.chopped(monthlySuffix.size()).toCaseFolded(), timestamp);
-            current.insert(QUrl::fromLocalFile(path), timestamp);
-        }
-        for (auto it = current.begin(); it != current.end();) {
-            const auto name = QFileInfo(it.key().toLocalFile()).fileName();
-            if (!name.endsWith(monthlySuffix, Qt::CaseInsensitive)
-                && monthDates.value(name.chopped(monthlySuffix.size()).toCaseFolded()) >= it.value())
-                it = current.erase(it);
-            else
-                ++it;
-        }
-    }
-
-    const auto previous = std::exchange(m_liveMaps, std::move(current));
-    for (auto it = previous.cbegin(); it != previous.cend(); ++it) {
-        if (!m_liveMaps.contains(it.key()))
-            emit mapRemoved(it.key());
-    }
-    for (auto it = m_liveMaps.cbegin(); it != m_liveMaps.cend(); ++it) {
-        if (previous.value(it.key()) != it.value())
-            emit mapInstalled(it.key());
-    }
+    const auto changed = m_liveMaps.refresh(QDir(m_directory));
+    for (const auto &file : changed.removed)
+        emit mapRemoved(file);
+    for (const auto &file : changed.installed)
+        emit mapInstalled(file);
 }
 
 void MapDownloads::setFilter(const QString &filter)
@@ -1308,15 +1257,7 @@ void MapDownloads::confirmDuplicateMap(bool accepted)
 
 qint64 MapDownloads::liveDataTimestamp(const QString &baseMap, const QString &region) const
 {
-    auto timestamp = MapCatalog::installedTimestamp(QDir(m_directory).filePath(baseMap));
-    if (timestamp <= 0)
-        return timestamp;
-    for (auto it = m_liveMaps.cbegin(); it != m_liveMaps.cend(); ++it) {
-        const auto patch = MapCatalog::livePatchRegion(QFileInfo(it.key().toLocalFile()).fileName());
-        if (patch.compare(region, Qt::CaseInsensitive) == 0)
-            timestamp = std::max(timestamp, it.value());
-    }
-    return timestamp;
+    return m_liveMaps.timestampFor(baseMap, region, QDir(m_directory));
 }
 
 void MapDownloads::updateLive(const QString &baseMap)

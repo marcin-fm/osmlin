@@ -107,6 +107,7 @@ private slots:
     void preservesBackedUpVoiceOwner();
     void rejectsAmbiguousManualDownload();
     void installsLiveUpdateAndTracksBaseMap();
+    void liveInventoryDiscoversPatchesAndTracksTimestamps();
     void stopsLiveSeriesIfAnyPatchFails();
     void checksDueLiveMapsAfterRestart();
     void normalizesMalformedLivePreferencesPerRegion();
