@@ -16,6 +16,8 @@
 
 using namespace MapViewTestSupport;
 
+static void verifyDirectUnitSheetReopen();
+
 void MapViewTest::formatsProfileUnits()
 {
     const QLocale previous;
@@ -217,6 +219,10 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QFETCH(bool, angle);
     QFETCH(bool, speed);
     QFETCH(bool, altitude);
+    if (!rtl && !angle && !speed && !altitude) {
+        verifyDirectUnitSheetReopen();
+        QVERIFY(!QTest::currentTestFailed());
+    }
     const auto originalDirection = QGuiApplication::layoutDirection();
     struct RestoreDirection {
         Qt::LayoutDirection direction;
@@ -397,6 +403,62 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
         restored.setActive(QStringLiteral("car"));
         QCOMPARE(restored.angleUnit(), UnitFormatter::Mils);
     }
+}
+
+static void verifyDirectUnitSheetReopen()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
+    QQmlApplicationEngine engine;
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
+    QVERIFY(triggerProfilesAction(window));
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+    QVERIFY(sheet);
+    const auto hasHeading = [window](const QString &text) {
+        const auto search = [&text](const auto &self, QQuickItem *item) -> bool {
+            if (item->isVisible() && item->property("text").toString() == text)
+                return true;
+            for (auto *child : item->childItems())
+                if (self(self, child))
+                    return true;
+            return false;
+        };
+        return search(search, window->contentItem());
+    };
+    QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersMeters));
+    QTRY_VERIFY(hasHeading(QStringLiteral("Length")));
+    QVERIFY(sheet->setProperty("selectedUnit", int(UnitFormatter::MilesFeet)));
+    QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    profiles.setDistanceUnit(UnitFormatter::NauticalFeet);
+    QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::NauticalFeet));
+    QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+
+    auto *speed = sceneItem(window->contentItem(), QStringLiteral("profileSpeedUnitMobile"));
+    QVERIFY(speed);
+    revealControl(speed);
+    speed->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QTRY_VERIFY(hasHeading(QStringLiteral("Speed")));
+    QVERIFY(sheet->setProperty("selectedUnit", int(UnitFormatter::Knots)));
+    QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    profiles.setSpeedUnit(UnitFormatter::MilesPerHour);
+    QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::MilesPerHour));
+    QTRY_VERIFY(hasHeading(QStringLiteral("Speed")));
 }
 
 void MapViewTest::changesUnitsWithTouch()

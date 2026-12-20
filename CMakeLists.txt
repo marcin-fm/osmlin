@@ -502,6 +502,7 @@ set(osmlin_qml_files
     qml/settings/ProfileAppearanceDialog.qml
     qml/settings/ProfileImportChoice.qml
     qml/settings/ProfileBackupDialogs.qml
+    qml/settings/ProfileUnitSheet.qml
     qml/settings/ProfilesPage.qml
     qml/settings/QuickActionsPage.qml
     qml/settings/SettingsLandingPage.qml
