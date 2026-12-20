@@ -431,6 +431,7 @@ set(osmlin_qml_files
     qml/controls/CompactTabButton.qml
     qml/places/AddFavoriteDialog.qml
     qml/places/FavoritesPage.qml
+    qml/places/FavoriteGroupActions.qml
     qml/places/MapMarkersPage.qml
     qml/places/MarkerWidgetPanel.qml
     qml/places/MyPlacesPage.qml
