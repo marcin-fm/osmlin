@@ -2,6 +2,7 @@
 
 #include "LiveUpdateSchedule.h"
 #include "LiveMapInventory.h"
+#include "local-operations/LocalMapOperations.h"
 #include "MapCatalog.h"
 #include "MapRegionBrowser.h"
 #include "RegionBoundaryDownload.h"
@@ -208,8 +209,7 @@ private:
     void refreshLiveMaps();
     static QStringList localFiles(const QDir &directory);
     qint64 liveDataTimestamp(const QString &baseMap, const QString &region) const;
-    static bool validLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
-    QString applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
+    LocalMapOperations localMapOperations();
     void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation, bool gpxChanged);
     QString liveSettingsKey(const QString &baseMap) const;
     LiveUpdateSchedule::Preferences livePreferences(const QString &key) const;

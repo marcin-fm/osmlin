@@ -103,6 +103,8 @@ private slots:
     void managesLocalMapsAndRejectsConflicts();
     void retainsLocalConflictAcrossRestart();
     void managesLocalMapsInBatch();
+    void publishesLocalMapBatchInLegacyOrder();
+    void localMapGuardKeepsCallableStateAndReentrantReplacement();
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
     void localRowsUseFirstMatchingCatalogEntry();

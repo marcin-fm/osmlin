@@ -771,68 +771,43 @@ void MapDownloads::updateRows()
 
 void MapDownloads::changeLocalMap(const QString &name, bool backedUp, LocalOperation operation)
 {
-    if (!m_activity.isEmpty() || downloadConfirmationPending() || !validLocalOperation(name, backedUp, operation))
+    if (!m_activity.isEmpty() || downloadConfirmationPending())
         return;
 
-    m_error = applyLocalOperation(name, backedUp, operation);
+    const auto result = localMapOperations().change(name, backedUp,
+        static_cast<LocalResourceOperation::Operation>(operation));
+    if (result.rejected)
+        return;
+    m_error = result.error;
     if (m_error.isEmpty()) {
-        QList<QUrl> changedActiveMaps;
-        if (operation == Restore || !backedUp)
-            changedActiveMaps.append(QUrl::fromLocalFile(localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)})));
-        publishLocalOperations(changedActiveMaps, operation, MapCatalog::fileType(name) == MapCatalog::Type::Gpx);
+        publishLocalOperations(result.changedActiveMaps, operation, result.gpxChanged);
     }
     emit stateChanged();
 }
 
-bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, LocalOperation operation)
+LocalMapOperations MapDownloads::localMapOperations()
 {
-    return QFileInfo(name).fileName() == name
-        && (name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
-            || name.endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive)
-             || name.endsWith(QLatin1String(".otf"), Qt::CaseInsensitive)
-             || name.endsWith(QLatin1String(".tif"), Qt::CaseInsensitive)
-             || name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive)
-              || name.endsWith(QLatin1String(".tifsqlite"), Qt::CaseInsensitive)
-              || name.endsWith(QLatin1String("_0.voice.zip"), Qt::CaseInsensitive)
-            || name.endsWith(QLatin1String(".sqlitedb"), Qt::CaseInsensitive))
-        && (operation == Delete || operation == (backedUp ? Restore : Backup));
-}
-
-QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation)
-{
-    const auto directory = m_directory;
-    const auto request = [this, &name, &directory, backedUp, operation] {
-        const auto localOperation = operation == Backup ? LocalResourceOperation::Backup
-            : operation == Restore ? LocalResourceOperation::Restore : LocalResourceOperation::Delete;
-        return LocalResourceOperation::Request{name, backedUp,
-            localOperation, MapCatalog::fileType(name), directory,
-            localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)})};
-    };
-    const auto preflightError = LocalResourceOperation::journalPreflight(request());
-    if (!preflightError.isEmpty())
-        return preflightError;
-    if (!backedUp && m_localOperationGuard) {
-        const auto path = localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)});
-        const auto error = m_localOperationGuard(QUrl::fromLocalFile(path));
-        if (!error.isEmpty())
-            return error;
-    }
-    const auto current = request();
-    const auto result = LocalResourceOperation::execute(current);
-    if (result.recovery == LocalResourceOperation::Recovered) {
-        emit localOperationsRefreshing();
-        if (operation == Restore)
-            emit mapInstalled(QUrl::fromLocalFile(current.activePath));
-        else if (!backedUp)
-            emit mapRemoved(QUrl::fromLocalFile(current.activePath));
-        emit gpxMetadataChanged();
-    } else if (result.recovery == LocalResourceOperation::MetadataOnly) {
-        emit gpxMetadataChanged();
-    }
-    if (result.error.isEmpty() && operation == Delete && !m_pluginCatalogs.isEmpty()
-        && MapCatalog::fileType(name) == MapCatalog::Type::Voice)
-        rebuildCatalog();
-    return result.error;
+    return LocalMapOperations(m_directory,
+        [this](const QString &name) {
+            return localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)});
+        },
+        [this]() -> LocalMapOperations::Guard & { return m_localOperationGuard; },
+        [this] { return !m_activity.isEmpty() || downloadConfirmationPending(); },
+        [this](const LocalResourceOperation::Request &request, LocalResourceOperation::Result result) {
+            if (result.recovery == LocalResourceOperation::Recovered) {
+                emit localOperationsRefreshing();
+                if (request.operation == LocalResourceOperation::Restore)
+                    emit mapInstalled(QUrl::fromLocalFile(request.activePath));
+                else if (!request.backedUp)
+                    emit mapRemoved(QUrl::fromLocalFile(request.activePath));
+                emit gpxMetadataChanged();
+            } else if (result.recovery == LocalResourceOperation::MetadataOnly) {
+                emit gpxMetadataChanged();
+            }
+            if (result.error.isEmpty() && request.operation == LocalResourceOperation::Delete
+                && !m_pluginCatalogs.isEmpty() && request.type == MapCatalog::Type::Voice)
+                rebuildCatalog();
+        });
 }
 
 void MapDownloads::setLocalOperationGuard(std::function<QString(const QUrl &)> guard)
@@ -865,39 +840,14 @@ void MapDownloads::publishLocalOperations(const QList<QUrl> &changedActiveMaps, 
 
 QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperation operation)
 {
-    QVariantList failures;
-    QVariantList succeeded;
-    QList<QUrl> changedActiveMaps;
-    bool gpxChanged = false;
-    const QDir directory(m_directory);
-    for (const auto &item : items) {
-        const auto map = item.toMap();
-        const auto name = map.value(QStringLiteral("name")).toString();
-        const auto backedUp = map.value(QStringLiteral("backedUp")).toBool();
-        QString error;
-        if (!m_activity.isEmpty() || downloadConfirmationPending())
-            error = tr("Another map operation is in progress.");
-        else if (!validLocalOperation(name, backedUp, operation))
-            error = tr("Invalid map or operation.");
-        else
-            error = applyLocalOperation(name, backedUp, operation);
-        if (error.isEmpty()) {
-            gpxChanged |= MapCatalog::fileType(name) == MapCatalog::Type::Gpx;
-            succeeded.append(item);
-            if (operation == Restore || !backedUp)
-                changedActiveMaps.append(QUrl::fromLocalFile(localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)})));
-        } else {
-            failures.append(QVariantMap{{QStringLiteral("name"), name},
-                                        {QStringLiteral("backedUp"), backedUp},
-                                        {QStringLiteral("error"), error}});
-        }
-    }
-    if (!succeeded.isEmpty()) {
+    const auto result = localMapOperations().change(items,
+        static_cast<LocalResourceOperation::Operation>(operation));
+    if (!result.succeeded.isEmpty()) {
         m_error.clear();
-        publishLocalOperations(changedActiveMaps, operation, gpxChanged);
+        publishLocalOperations(result.changedActiveMaps, operation, result.gpxChanged);
         emit stateChanged();
     }
-    return {{QStringLiteral("succeeded"), succeeded}, {QStringLiteral("failures"), failures}};
+    return {{QStringLiteral("succeeded"), result.succeeded}, {QStringLiteral("failures"), result.failures}};
 }
 
 void MapDownloads::checkInstalledMaps()
