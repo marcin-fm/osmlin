@@ -136,6 +136,8 @@ set(osmlin_shared_sources
     src/routing/measurement/MeasurementApproximation.h
     src/routing/measurement/MeasurementEditState.cpp
     src/routing/measurement/MeasurementEditState.h
+    src/routing/measurement/MeasurementGpx.cpp
+    src/routing/measurement/MeasurementGpx.h
     src/routing/MeasureRoute.cpp
     src/routing/MeasureRoute.h
     src/map/MapSession.cpp
