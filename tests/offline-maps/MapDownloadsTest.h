@@ -28,6 +28,8 @@ private slots:
     void parsesNestedCatalogEntries();
     void showsCatalogItemDetails();
     void parsesAndFiltersSpecializedMaps();
+    void reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata();
+    void invalidViewPreservesCatalogAndLocalRowBehavior();
     void managesStarCatalog();
     void managesFont();
     void managesRasterCatalog();

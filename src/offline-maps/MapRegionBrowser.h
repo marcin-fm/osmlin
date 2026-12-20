@@ -5,6 +5,7 @@
 #include <QPoint>
 #include <QSet>
 #include <QVariantMap>
+#include <QDir>
 #include <functional>
 
 class MapRegionBrowser
@@ -27,6 +28,14 @@ public:
     };
 
     using LocalPath = std::function<QString(const MapCatalog::Entry &)>;
+    using RestoreInstalledSource = std::function<void(MapCatalog::Entry &)>;
+
+    struct CatalogRows {
+        QList<Row> rows;
+        bool browsingRegions = false;
+    };
+
+    enum class ViewMode { AllMaps, LocalMaps, Updates, Other };
 
     QList<Region> regions;
     QStringList path;
@@ -37,6 +46,10 @@ public:
     QVariantMap weatherRegionAt(const QPointF &location) const;
     QList<Row> regionRows(const QString &current, MapCatalog::Type type,
                           const QList<MapCatalog::Entry> &entries) const;
+    CatalogRows catalogRows(MapCatalog::Type type, ViewMode view, bool regionsEnabled,
+                            const QString &filter, const QSet<QString> &updates,
+                            const QList<MapCatalog::Entry> &entries, const QDir &directory,
+                            const RestoreInstalledSource &restoreInstalledSource) const;
     bool restorePath(const QStringList &newPath, MapCatalog::Type type,
                      const QList<MapCatalog::Entry> &entries);
     void trimMissingPath();

@@ -4,14 +4,18 @@
 #include "MapDownloadsTestFixtures.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "offline-maps/MapCatalog.h"
+#include "offline-maps/MapRegionBrowser.h"
 
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
+
+#include <algorithm>
 
 namespace {
 using namespace MapDownloadFixtures;
@@ -20,6 +24,140 @@ using OfflineMapsTestFixtures::catalog;
 using OfflineMapsTestFixtures::fileName;
 using OfflineMapsTestFixtures::mapBytes;
 using OfflineMapsTestFixtures::mapTimestamp;
+using OfflineMapsTestFixtures::mapWithDate;
+}
+
+void MapDownloadsTest::reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto mapsDirectory = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(mapsDirectory));
+    QVERIFY(QDir(mapsDirectory).mkpath(QStringLiteral("backup")));
+    QFile backup(QDir(mapsDirectory).filePath(QStringLiteral("backup/Orphan.obf")));
+    QVERIFY(backup.open(QIODevice::WriteOnly));
+    QCOMPARE(backup.write("backup"), qint64(6));
+    backup.close();
+    QFile installed(QDir(mapsDirectory).filePath(QStringLiteral("plugin-fixture-Harbor_2.obf")));
+    QVERIFY(installed.open(QIODevice::WriteOnly));
+    QCOMPARE(installed.write("active"), qint64(6));
+    installed.close();
+    const auto writeMap = [&](const QString &name) {
+        return MapDownloadFixtures::writeFile(
+            QDir(mapsDirectory).filePath(name), QByteArrayLiteral("map fixture"));
+    };
+    QVERIFY(writeMap(QStringLiteral("Harbor_survey.obf")));
+    QVERIFY(writeMap(QStringLiteral("Unrelated_map.obf")));
+    const auto tracksDirectory = directory.filePath(QStringLiteral("tracks"));
+    QVERIFY(QDir().mkpath(tracksDirectory));
+    QVERIFY(MapDownloadFixtures::writeFile(
+        QDir(tracksDirectory).filePath(QStringLiteral("Harbor_survey.gpx")),
+        QByteArrayLiteral("<gpx version=\"1.1\" creator=\"test\"/>")));
+    QVERIFY(MapDownloadFixtures::writeFile(
+        QDir(tracksDirectory).filePath(QStringLiteral("Unrelated_track.gpx")),
+        QByteArrayLiteral("<gpx version=\"1.1\" creator=\"test\"/>")));
+
+    MapCatalog::Entry plugin;
+    plugin.title = QStringLiteral("Harbor survey");
+    plugin.fileName = QStringLiteral("plugin-fixture-Harbor_2.obf");
+    plugin.type = MapCatalog::Type::Standard;
+    plugin.sourceName = QStringLiteral("Harbor maps");
+    plugin.firstSubName = QStringLiteral("Coast");
+    plugin.description = QStringLiteral("Plugin catalog description");
+    plugin.sourceUrl = QUrl(QStringLiteral("https://example.test/map.zip"));
+
+    MapRegionBrowser browser;
+    auto rows = browser.catalogRows(
+        MapCatalog::Type::Standard, MapRegionBrowser::ViewMode::LocalMaps, true, QStringLiteral("Harbor survey"), {},
+        {plugin}, QDir(mapsDirectory), [](MapCatalog::Entry &) {});
+    QCOMPARE(rows.rows.size(), 3);
+    const auto pluginRow = std::find_if(rows.rows.cbegin(), rows.rows.cend(), [&](const auto &row) {
+        return row.entry.fileName == plugin.fileName;
+    });
+    QVERIFY(pluginRow != rows.rows.cend());
+    QCOMPARE(pluginRow->entry.title, QStringLiteral("Harbor survey"));
+    QCOMPARE(pluginRow->entry.sourceName, QStringLiteral("Harbor maps"));
+    QCOMPARE(pluginRow->entry.firstSubName, QStringLiteral("Coast"));
+    QCOMPARE(pluginRow->entry.sourceUrl, QUrl(QStringLiteral("https://example.test/map.zip")));
+    QVERIFY(!rows.browsingRegions);
+
+    rows = browser.catalogRows(MapCatalog::Type::Standard, MapRegionBrowser::ViewMode::LocalMaps, true, {}, {},
+                               {plugin}, QDir(mapsDirectory), [](MapCatalog::Entry &) {});
+    const auto backupRow = std::find_if(rows.rows.cbegin(), rows.rows.cend(), [](const auto &row) {
+        return row.entry.fileName == QStringLiteral("Orphan.obf");
+    });
+    QVERIFY(backupRow != rows.rows.cend());
+    QVERIFY(backupRow->backedUp);
+    rows = browser.catalogRows(MapCatalog::Type::Standard, MapRegionBrowser::ViewMode::AllMaps, true, {}, {},
+                               {plugin}, QDir(mapsDirectory), [](MapCatalog::Entry &) {});
+    QCOMPARE(rows.rows.size(), 3);
+    QCOMPARE(rows.rows.first().entry.fileName, plugin.fileName);
+    QCOMPARE(rows.rows.first().entry.title, plugin.title);
+
+    MapDownloads downloads(mapsDirectory, {}, {});
+    downloads.setPluginCatalog(QStringLiteral("filter-test"), {{}, {plugin}});
+    downloads.setView(MapDownloads::LocalMaps);
+    downloads.setFilter(QStringLiteral("  Harbor   survey  "));
+    QCOMPARE(downloads.rowCount(), 3);
+    const auto titleRole = downloads.roleNames().key("mapTitle");
+    const auto localUrlRole = downloads.roleNames().key("localUrl");
+    QSet<QString> visibleFiles;
+    for (int row = 0; row < downloads.rowCount(); ++row) {
+        const auto index = downloads.index(row);
+        QCOMPARE(downloads.data(index, titleRole).toString(), QStringLiteral("Harbor survey"));
+        const auto localUrl = downloads.data(index, localUrlRole).toUrl();
+        QVERIFY(localUrl.isLocalFile());
+        visibleFiles.insert(QFileInfo(localUrl.toLocalFile()).fileName());
+    }
+    QCOMPARE(visibleFiles, QSet<QString>({
+        QStringLiteral("plugin-fixture-Harbor_2.obf"), QStringLiteral("Harbor_survey.obf"),
+        QStringLiteral("Harbor_survey.gpx")}));
+}
+
+void MapDownloadsTest::invalidViewPreservesCatalogAndLocalRowBehavior()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    const auto tracks = directory.filePath(QStringLiteral("tracks"));
+    QVERIFY(QDir().mkpath(maps));
+    QVERIFY(QDir().mkpath(tracks));
+    QVERIFY(QDir(maps).mkpath(QStringLiteral("backup")));
+    QVERIFY(writeFile(QDir(maps).filePath(fileName), mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(QDir(maps).filePath(QStringLiteral("Orphan.otf")), QByteArrayLiteral("font")));
+    QVERIFY(writeFile(QDir(maps).filePath(QStringLiteral("backup/Hidden.otf")), QByteArrayLiteral("font")));
+    QVERIFY(writeFile(QDir(tracks).filePath(QStringLiteral("Catalog.gpx")), QByteArrayLiteral("<gpx/>")));
+    QVERIFY(writeFile(QDir(tracks).filePath(QStringLiteral("Local.gpx")), QByteArrayLiteral("<gpx/>")));
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, catalog()));
+
+    MapDownloads downloads(maps, QUrl::fromLocalFile(indexPath), {});
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.updateCount(), 1);
+    MapCatalog::Entry track;
+    track.title = QStringLiteral("Catalog track");
+    track.fileName = QStringLiteral("Catalog.gpx");
+    track.type = MapCatalog::Type::Gpx;
+    MapCatalog::Entry other;
+    other.title = QStringLiteral("Not an update");
+    other.fileName = QStringLiteral("Other.obf");
+    downloads.setPluginCatalog(QStringLiteral("invalid-view-test"), {{}, {track, other}});
+    downloads.setRegions({{QStringLiteral("group"), {}, QStringLiteral("Group"), {}, {}}});
+    const auto invalid = static_cast<MapDownloads::View>(3);
+    downloads.setView(invalid);
+    QCOMPARE(downloads.view(), invalid);
+
+    const auto fileRole = downloads.roleNames().key("fileName");
+    const auto archiveRole = downloads.roleNames().key("archiveName");
+    QStringList visible;
+    for (int row = 0; row < downloads.rowCount(); ++row)
+        visible.append(downloads.data(downloads.index(row), fileRole).toString());
+    QCOMPARE(downloads.rowCount(), 4);
+    QCOMPARE(visible, QStringList({fileName, QStringLiteral("Orphan.otf"),
+                                  QStringLiteral("Catalog.gpx"), QStringLiteral("Local.gpx")}));
+    QCOMPARE(downloads.data(downloads.index(0), archiveRole).toString(), archiveName);
 }
 
 void MapDownloadsTest::parsesNestedCatalogEntries()

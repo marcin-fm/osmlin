@@ -2,6 +2,7 @@
 
 #include "MapRegionBrowser.h"
 
+#include <QDir>
 #include <QFileInfo>
 
 #include <algorithm>
@@ -83,6 +84,106 @@ QList<MapRegionBrowser::Row> MapRegionBrowser::regionRows(const QString &current
     });
     rows.append(maps);
     return rows;
+}
+
+MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
+    MapCatalog::Type type, ViewMode view, bool regionsEnabled, const QString &filter,
+    const QSet<QString> &updates, const QList<MapCatalog::Entry> &entries,
+    const QDir &directory,
+    const RestoreInstalledSource &restoreInstalledSource) const
+{
+    CatalogRows result;
+    QSet<QString> catalogFiles;
+    const bool localView = view == ViewMode::LocalMaps;
+    const bool updatesView = view == ViewMode::Updates;
+    const bool allMapsView = view == ViewMode::AllMaps;
+    const bool filtered = !filter.simplified().isEmpty();
+    result.browsingRegions = regionsEnabled && allMapsView && !filtered
+        && !regions.isEmpty();
+    if (result.browsingRegions) {
+        const auto current = path.isEmpty() ? QString() : path.constLast();
+        result.rows = regionRows(current, type, entries);
+        for (const auto &entry : entries)
+            catalogFiles.insert(entry.fileName);
+    } else if (!localView) {
+        for (const auto &entry : entries) {
+            catalogFiles.insert(entry.fileName);
+            if ((allMapsView ? entry.type == type && !entry.deprecated
+                             : updates.contains(entry.fileName))
+                && entry.title.contains(filter.simplified(), Qt::CaseInsensitive))
+                result.rows.append({entry});
+        }
+    }
+
+    QHash<QString, const MapCatalog::Entry *> firstLocal;
+    QHash<QString, const MapCatalog::Entry *> firstGpx;
+    if (localView) {
+        for (const auto &entry : entries) {
+            if (!firstLocal.contains(entry.fileName))
+                firstLocal.insert(entry.fileName, &entry);
+            if (entry.type == MapCatalog::Type::Gpx && !firstGpx.contains(entry.fileName))
+                firstGpx.insert(entry.fileName, &entry);
+        }
+    }
+
+    const auto appendLocal = [&](const QDir &folder, bool backedUp) {
+        if (result.browsingRegions && !path.isEmpty())
+            return;
+        const auto names = folder.entryList(
+            {QStringLiteral("*.obf"), QStringLiteral("*.stardb"), QStringLiteral("*.otf"),
+             QStringLiteral("*.sqlitedb"), QStringLiteral("*.tif"), QStringLiteral("*.tifsqlite"),
+             QStringLiteral("*_0.voice.zip")},
+            QDir::Files | QDir::Readable, QDir::Name);
+        for (const auto &name : names) {
+            if (catalogFiles.contains(name))
+                continue;
+            auto entry = MapCatalog::Entry{MapCatalog::fileTitle(name), {}, name, 0, 0, 0,
+                                           MapCatalog::fileType(name)};
+            restoreInstalledSource(entry);
+            if (allMapsView && entry.type != type)
+                continue;
+            if (localView) {
+                if (const auto *candidate = firstLocal.value(name, nullptr)) {
+                    auto current = *candidate;
+                    if (current.sourceName.isEmpty()) current.sourceName = entry.sourceName;
+                    if (current.firstSubName.isEmpty()) current.firstSubName = entry.firstSubName;
+                    if (current.secondSubName.isEmpty()) current.secondSubName = entry.secondSubName;
+                    if (current.description.isEmpty()) current.description = entry.description;
+                    if (current.sourceUrl.isEmpty()) current.sourceUrl = entry.sourceUrl;
+                    entry = std::move(current);
+                }
+            }
+            if (entry.title.contains(filter.simplified(), Qt::CaseInsensitive))
+                result.rows.append({entry, backedUp});
+        }
+    };
+
+    if (!updatesView) {
+        appendLocal(directory, false);
+        if (localView)
+            appendLocal(QDir(directory.filePath(QStringLiteral("backup"))), true);
+
+        const QDir tracks(directory.filePath(QStringLiteral("../tracks")));
+        const auto appendTracks = [&](const QDir &folder, bool backedUp) {
+            for (const auto &name : folder.entryList(
+                     {QStringLiteral("*.gpx")},
+                     QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name)) {
+                if (allMapsView && (type != MapCatalog::Type::Gpx || catalogFiles.contains(name)))
+                    continue;
+                auto entry = MapCatalog::Entry{MapCatalog::fileTitle(name), {}, name, 0, 0, 0,
+                                               MapCatalog::Type::Gpx};
+                restoreInstalledSource(entry);
+                if (const auto *candidate = firstGpx.value(name, nullptr))
+                    entry = *candidate;
+                if (entry.title.contains(filter.simplified(), Qt::CaseInsensitive))
+                    result.rows.append({entry, backedUp});
+            }
+        };
+        appendTracks(tracks, false);
+        if (localView)
+            appendTracks(QDir(directory.filePath(QStringLiteral("backup"))), true);
+    }
+    return result;
 }
 
 bool MapRegionBrowser::restorePath(const QStringList &newPath, MapCatalog::Type type,
