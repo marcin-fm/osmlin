@@ -3,6 +3,7 @@
 #include "LiveUpdateSchedule.h"
 #include "LiveMapInventory.h"
 #include "MapCatalog.h"
+#include "MapRegionBrowser.h"
 #include "RegionBoundaryDownload.h"
 
 #include <QAbstractListModel>
@@ -54,14 +55,7 @@ public:
     enum LocalOperation { Backup, Restore, Delete };
     Q_ENUM(LocalOperation)
 
-    struct Region {
-        QString id;
-        QString parent;
-        QString title;
-        QString downloadName;
-        QList<QList<QPoint>> boundaries;
-        QString description;
-    };
+    using Region = MapRegionBrowser::Region;
 
     struct DownloadedRegion {
         enum State { Installed, UpdateAvailable, BackedUp };
@@ -127,7 +121,7 @@ public:
     using StagedValidator = std::function<QString(const QString &)>;
     void setWeatherReplacementHooks(std::function<StagedValidator(const QUrl &)> begin,
                                     std::function<void(bool)> finish);
-    QStringList browsePath() const { return m_regionPath; }
+    QStringList browsePath() const { return m_regionBrowser.path; }
     Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
     QString recoverableDownload() const;
     Q_INVOKABLE bool retryRecoverableDownload();
@@ -199,12 +193,7 @@ private:
     void loadRegionBoundaries();
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
                  LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName, LocalSize };
-    struct Row {
-        MapCatalog::Entry entry;
-        bool backedUp = false;
-        QString regionId;
-        qint64 localSize = -1;
-    };
+    using Row = MapRegionBrowser::Row;
 
     void updateRows();
     void setDrawerUpdateCount(int count);
@@ -217,9 +206,6 @@ private:
     void saveBrowsePath();
     void restoreSavedBrowsePath();
     const Region *currentRegion() const;
-    const Region *regionById(const QString &id) const;
-    QSet<QString> downloadNamesAt(const QPointF &location) const;
-    QList<Row> regionRows(const QString &current) const;
     void selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type);
     void checkInstalledMaps();
     void refreshLiveMaps();
@@ -296,12 +282,10 @@ private:
     QList<MapCatalog::Entry> m_entries;
     QList<MapCatalog::Entry> m_officialEntries;
     QList<Row> m_rows;
-    QList<Region> m_regions;
+    MapRegionBrowser m_regionBrowser;
     QList<Region> m_officialRegions;
     QMap<QString, PluginCatalog> m_pluginCatalogs;
     QHash<QString, QList<QList<QPoint>>> m_regionBoundaries;
-    QStringList m_regionPath;
-    bool m_rememberBrowsePath = false;
     bool m_catalogLoaded = false;
     bool m_catalogFromNetwork = false;
     int m_drawerUpdateCount = 0;
@@ -311,10 +295,6 @@ private:
     QSet<QString> m_updates;
     MapCatalog::Entry m_installing;
     QString m_filter;
-    QSet<QString> m_wikipediaRegions;
-    QString m_wikipediaSearch;
-    bool m_wikipediaSelection = false;
-    MapCatalog::Type m_selectionType = MapCatalog::Type::Wikipedia;
     QString m_error;
     QString m_activity;
     QString m_downloadError;

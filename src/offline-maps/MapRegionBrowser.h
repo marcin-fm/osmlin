@@ -1,0 +1,59 @@
+#pragma once
+
+#include "MapCatalog.h"
+
+#include <QPoint>
+#include <QSet>
+#include <QVariantMap>
+#include <functional>
+
+class MapRegionBrowser
+{
+public:
+    struct Region {
+        QString id;
+        QString parent;
+        QString title;
+        QString downloadName;
+        QList<QList<QPoint>> boundaries;
+        QString description;
+    };
+
+    struct Row {
+        MapCatalog::Entry entry;
+        bool backedUp = false;
+        QString regionId;
+        qint64 localSize = -1;
+    };
+
+    using LocalPath = std::function<QString(const MapCatalog::Entry &)>;
+
+    QList<Region> regions;
+    QStringList path;
+    bool rememberPath = false;
+
+    const Region *regionById(const QString &id) const;
+    QSet<QString> downloadNamesAt(const QPointF &location) const;
+    QVariantMap weatherRegionAt(const QPointF &location) const;
+    QList<Row> regionRows(const QString &current, MapCatalog::Type type,
+                          const QList<MapCatalog::Entry> &entries) const;
+    bool restorePath(const QStringList &newPath, MapCatalog::Type type,
+                     const QList<MapCatalog::Entry> &entries);
+    void trimMissingPath();
+    void prepareSelection(const QPointF &location, const QString &search);
+    void activateSelection(MapCatalog::Type type);
+    void clearSelection() { m_selection = false; }
+    bool selecting() const { return m_selection; }
+    bool selecting(MapCatalog::Type type) const { return m_selection && m_selectionType == type; }
+    bool hasSelectedRegions() const { return !m_selectionRegions.isEmpty(); }
+    QList<Row> selectionRows(const QList<MapCatalog::Entry> &entries, const QStringList &localFiles,
+                             const LocalPath &localPath) const;
+    QVariantMap neededTravelMaps(const QVariantList &articles, const QList<MapCatalog::Entry> &entries,
+                                const LocalPath &localPath) const;
+
+private:
+    QSet<QString> m_selectionRegions;
+    QString m_selectionSearch;
+    bool m_selection = false;
+    MapCatalog::Type m_selectionType = MapCatalog::Type::Wikipedia;
+};

@@ -1,0 +1,225 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapRegionBrowser.h"
+
+#include <QFileInfo>
+
+#include <algorithm>
+
+const MapRegionBrowser::Region *MapRegionBrowser::regionById(const QString &id) const
+{
+    for (const auto &region : regions)
+        if (region.id == id)
+            return &region;
+    return nullptr;
+}
+
+QList<MapRegionBrowser::Row> MapRegionBrowser::regionRows(const QString &current, MapCatalog::Type type,
+                                                          const QList<MapCatalog::Entry> &entries) const
+{
+    QHash<QString, Region> byId;
+    QHash<QString, QString> byDownload;
+    for (const auto &region : regions) {
+        if (region.id.isEmpty())
+            continue;
+        byId.insert(region.id, region);
+        if (!region.downloadName.isEmpty())
+            byDownload.insert(region.downloadName.toCaseFolded(), region.id);
+    }
+
+    QList<Row> maps;
+    QSet<QString> groups;
+    for (const auto &entry : entries) {
+        if (entry.type != type || entry.deprecated)
+            continue;
+        auto base = entry.archiveName.section(QStringLiteral("_2."), 0, 0);
+        if (entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
+            || entry.type == MapCatalog::Type::Sqlite) {
+            base.chop(QStringLiteral(".sqlitedb").size());
+            if (entry.type == MapCatalog::Type::Hillshade && base.startsWith(QStringLiteral("Hillshade_"), Qt::CaseInsensitive))
+                base.remove(0, 10);
+            else if (entry.type == MapCatalog::Type::Slope && base.startsWith(QStringLiteral("Slope_"), Qt::CaseInsensitive))
+                base.remove(0, 6);
+        }
+        if (entry.type == MapCatalog::Type::GeoTiff) {
+            base.chop(QStringLiteral(".tif").size());
+            if (base.startsWith(QStringLiteral("Heightmap_"), Qt::CaseInsensitive))
+                base.remove(0, 10);
+        }
+        if (entry.type == MapCatalog::Type::Weather) {
+            base = entry.fileName;
+            base.chop(QStringLiteral(".tifsqlite").size());
+        }
+        base = base.toCaseFolded();
+        auto id = entry.regionId.isEmpty() ? byDownload.value(base) : entry.regionId;
+        if (id == current) {
+            maps.append({entry});
+            continue;
+        }
+        QSet<QString> visited;
+        bool grouped = false;
+        while (byId.contains(id) && !visited.contains(id)) {
+            visited.insert(id);
+            const auto parent = byId.value(id).parent;
+            if (parent == current || (current.isEmpty() && !byId.contains(parent))) {
+                groups.insert(id);
+                grouped = true;
+                break;
+            }
+            id = parent;
+        }
+        if (current.isEmpty() && !grouped)
+            maps.append({entry});
+    }
+
+    QList<Row> rows;
+    for (const auto &id : groups) {
+        MapCatalog::Entry entry;
+        entry.title = byId.value(id).title;
+        rows.append({entry, false, id});
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        return a.entry.title.compare(b.entry.title, Qt::CaseInsensitive) < 0;
+    });
+    rows.append(maps);
+    return rows;
+}
+
+bool MapRegionBrowser::restorePath(const QStringList &newPath, MapCatalog::Type type,
+                                   const QList<MapCatalog::Entry> &entries)
+{
+    QString current;
+    for (const auto &id : newPath) {
+        const auto rows = regionRows(current, type, entries);
+        if (id.isEmpty() || std::none_of(rows.cbegin(), rows.cend(), [&id](const Row &row) {
+            return row.regionId == id;
+        }))
+            return false;
+        current = id;
+    }
+    path = newPath;
+    return true;
+}
+
+void MapRegionBrowser::trimMissingPath()
+{
+    while (!path.isEmpty() && !regionById(path.constLast()))
+        path.removeLast();
+}
+
+void MapRegionBrowser::prepareSelection(const QPointF &location, const QString &search)
+{
+    m_selectionRegions = downloadNamesAt(location);
+    m_selectionSearch = search.simplified();
+}
+
+void MapRegionBrowser::activateSelection(MapCatalog::Type type)
+{
+    m_selectionType = type;
+    m_selection = true;
+}
+
+QList<MapRegionBrowser::Row> MapRegionBrowser::selectionRows(const QList<MapCatalog::Entry> &entries,
+        const QStringList &localFiles, const LocalPath &localPath) const
+{
+    QSet<QString> catalogFiles;
+    QList<Row> candidates;
+    const auto matchesRegion = [this](const QString &name) {
+        return m_selectionRegions.contains(name.toCaseFolded());
+    };
+    for (const auto &entry : entries) {
+        catalogFiles.insert(entry.fileName);
+        if (entry.type == m_selectionType
+            && matchesRegion(entry.archiveName.section(QStringLiteral("_2."), 0, 0)))
+            candidates.append({entry});
+    }
+    for (const auto &name : localFiles) {
+        const auto suffix = m_selectionType == MapCatalog::Type::Wikipedia
+            ? QStringLiteral(".wiki.obf") : QStringLiteral(".obf");
+        if (!catalogFiles.contains(name) && MapCatalog::fileType(name) == m_selectionType
+            && matchesRegion(name.left(name.size() - suffix.size())))
+            candidates.append(Row{{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, m_selectionType}});
+    }
+    // Android's article lookup prefers an installed index, otherwise the
+    // smallest matching index. Unknown sizes sort after known sizes.
+    std::stable_sort(candidates.begin(), candidates.end(), [](const Row &a, const Row &b) {
+        const auto aSize = a.entry.installedSize;
+        const auto bSize = b.entry.installedSize;
+        if ((aSize > 0) != (bSize > 0))
+            return aSize > 0;
+        return aSize > 0 && aSize < bSize;
+    });
+    std::stable_partition(candidates.begin(), candidates.end(), [&localPath](const Row &row) {
+        return QFileInfo::exists(localPath(row.entry));
+    });
+    if (candidates.isEmpty() && !m_selectionSearch.isEmpty()) {
+        for (const auto &entry : entries)
+            if (entry.type == m_selectionType
+                && entry.title.contains(m_selectionSearch, Qt::CaseInsensitive))
+                candidates.append({entry});
+        for (const auto &name : localFiles)
+            if (!catalogFiles.contains(name) && MapCatalog::fileType(name) == m_selectionType
+                && MapCatalog::fileTitle(name).contains(m_selectionSearch, Qt::CaseInsensitive))
+                candidates.append(Row{{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, m_selectionType}});
+    }
+    return candidates;
+}
+
+QVariantMap MapRegionBrowser::neededTravelMaps(const QVariantList &articles,
+                                               const QList<MapCatalog::Entry> &entries,
+                                               const LocalPath &localPath) const
+{
+    QVariantList needed;
+    if (std::none_of(regions.cbegin(), regions.cend(), [](const Region &region) {
+            return !region.boundaries.isEmpty();
+        }))
+        return {{QStringLiteral("status"), QStringLiteral("regions")}, {QStringLiteral("items"), needed}};
+    if (entries.isEmpty())
+        return {{QStringLiteral("status"), QStringLiteral("catalog")}, {QStringLiteral("items"), needed}};
+
+    QSet<QString> seen;
+    int unresolved = 0;
+    for (const auto &value : articles) {
+        const auto article = value.toMap();
+        const auto locationValue = article.value(QStringLiteral("location"));
+        if (!locationValue.canConvert<QPointF>()) {
+            ++unresolved;
+            continue;
+        }
+        const auto names = downloadNamesAt(locationValue.toPointF());
+        if (names.isEmpty()) {
+            ++unresolved;
+            continue;
+        }
+        bool incomplete = false;
+        for (const auto type : {MapCatalog::Type::Standard, MapCatalog::Type::Wikipedia}) {
+            const MapCatalog::Entry *best = nullptr;
+            for (const auto &entry : entries) {
+                if (entry.type != type
+                    || !names.contains(entry.archiveName.section(QStringLiteral("_2."), 0, 0).toCaseFolded()))
+                    continue;
+                // Android considers an installed matching region sufficient even
+                // when a smaller overlapping region is available for download.
+                if (QFileInfo::exists(localPath(entry))) {
+                    best = &entry;
+                    break;
+                }
+                if (!best || (entry.installedSize > 0
+                    && (best->installedSize <= 0 || entry.installedSize < best->installedSize)))
+                    best = &entry;
+            }
+            if (!best)
+                incomplete = true;
+            if (best && !QFileInfo::exists(localPath(*best)) && !seen.contains(best->catalogId())) {
+                seen.insert(best->catalogId());
+                needed.append(QVariantMap{{QStringLiteral("archiveName"), best->catalogId()},
+                                          {QStringLiteral("title"), best->title},
+                                          {QStringLiteral("type"), MapCatalog::typeLabel(type)}});
+            }
+        }
+        if (incomplete)
+            ++unresolved;
+    }
+    return {{QStringLiteral("status"), unresolved ? QStringLiteral("partial") : QStringLiteral("ready")},
+            {QStringLiteral("unresolved"), unresolved}, {QStringLiteral("items"), needed}};
+}

@@ -12,7 +12,7 @@
 void MapDownloads::rebuildCatalog()
 {
     ++m_catalogRevision;
-    m_regions = m_officialRegions;
+    m_regionBrowser.regions = m_officialRegions;
     m_entries = m_officialEntries;
     QSet<QString> voices;
     for (const auto &entry : std::as_const(m_entries))
@@ -22,7 +22,7 @@ void MapDownloads::rebuildCatalog()
     std::sort(owners.begin(), owners.end());
     for (const auto &owner : std::as_const(owners)) {
         const auto &catalog = m_pluginCatalogs[owner];
-        m_regions.append(catalog.regions);
+        m_regionBrowser.regions.append(catalog.regions);
         for (const auto &entry : catalog.entries) {
             if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
                 continue;

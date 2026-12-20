@@ -13,6 +13,18 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+static auto preserveRegionsFile()
+{
+    const auto previous = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    return qScopeGuard([previous, wasSet] {
+        if (wasSet)
+            qputenv("OSMLIN_REGIONS_FILE", previous);
+        else
+            qunsetenv("OSMLIN_REGIONS_FILE");
+    });
+}
+
 void MapDownloadsTest::selectsStandardCoverageAndFallback()
 {
     using namespace MapDownloadFixtures;
@@ -104,6 +116,53 @@ void MapDownloadsTest::ranksWikipediaArticleCoverage()
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Parent.wiki.obf"));
 }
 
+void MapDownloadsTest::deduplicatesTravelCoverageAndPrefersInstalled()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto restore = preserveRegionsFile();
+    const auto missingRegions = directory.filePath(QStringLiteral("missing-regions.ocbf"));
+    QVERIFY(!QFile::exists(missingRegions));
+    QVERIFY(qputenv("OSMLIN_REGIONS_FILE", missingRegions.toUtf8()));
+    const auto path = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Parent_2.obf.zip\" contentSize=\"100\"/>"
+        "<region type=\"map\" name=\"Child_2.obf.zip\" contentSize=\"20\"/>"
+        "<wiki type=\"wikimap\" name=\"Parent_2.wiki.obf.zip\" contentSize=\"100\"/>"
+        "<wiki type=\"wikimap\" name=\"Child_2.wiki.obf.zip\" contentSize=\"20\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
+    QCOMPARE(downloads.regionBoundariesPath(), missingRegions);
+    QVERIFY(!downloads.regionBoundariesAvailable());
+    const QVariantMap article{{QStringLiteral("location"), QPointF(2.0, 48.0)}};
+    QCOMPARE(downloads.neededTravelMaps({article}).value(QStringLiteral("status")).toString(), QStringLiteral("regions"));
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = point.x, y = point.y;
+    downloads.setRegions({
+        {QStringLiteral("parent"), {}, QStringLiteral("Parent"), QStringLiteral("Parent")},
+        {QStringLiteral("child"), QStringLiteral("parent"), QStringLiteral("Child"), QStringLiteral("Child"),
+         {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+           {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}
+    });
+    QCOMPARE(downloads.neededTravelMaps({article}).value(QStringLiteral("status")).toString(), QStringLiteral("catalog"));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    auto result = downloads.neededTravelMaps({article, article, QVariantMap{}});
+    QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
+    QCOMPARE(result.value(QStringLiteral("unresolved")).toInt(), 1);
+    auto items = result.value(QStringLiteral("items")).toList();
+    QCOMPARE(items.size(), 2);
+    QCOMPARE(items.at(0).toMap().value(QStringLiteral("archiveName")).toString(), QStringLiteral("Child_2.obf.zip"));
+    QCOMPARE(items.at(1).toMap().value(QStringLiteral("archiveName")).toString(), QStringLiteral("Child_2.wiki.obf.zip"));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Parent.obf")), "installed"));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Parent.wiki.obf")), "installed"));
+    result = downloads.neededTravelMaps({article, article});
+    QCOMPARE(result.value(QStringLiteral("status")).toString(), QStringLiteral("ready"));
+    QCOMPARE(result.value(QStringLiteral("unresolved")).toInt(), 0);
+    QVERIFY(result.value(QStringLiteral("items")).toList().isEmpty());
+}
+
 void MapDownloadsTest::selectsWikipediaCoverageAndFallback()
 {
     using namespace MapDownloadFixtures;
@@ -132,18 +191,6 @@ void MapDownloadsTest::selectsWikipediaCoverageAndFallback()
     downloads.selectWikipediaAt(QPointF(0, 0), QStringLiteral("no match"));
     QCOMPARE(downloads.rowCount(), 0);
     QVERIFY(downloads.activity().isEmpty());
-}
-
-static auto preserveRegionsFile()
-{
-    const auto previous = qgetenv("OSMLIN_REGIONS_FILE");
-    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    return qScopeGuard([previous, wasSet] {
-        if (wasSet)
-            qputenv("OSMLIN_REGIONS_FILE", previous);
-        else
-            qunsetenv("OSMLIN_REGIONS_FILE");
-    });
 }
 
 void MapDownloadsTest::packagedRegionFallbackAndUpdates()

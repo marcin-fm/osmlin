@@ -135,4 +135,5 @@ private slots:
     void selectsWikipediaCoverageAndFallback();
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
+    void deduplicatesTravelCoverageAndPrefersInstalled();
 };

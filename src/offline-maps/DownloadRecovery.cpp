@@ -73,8 +73,7 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
             && (QFileInfo::exists(localPath(entry))
                 || QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("backup/") + entry.fileName))))
             rememberInstalledSource(entry);
-    while (!m_regionPath.isEmpty() && !regionById(m_regionPath.constLast()))
-        m_regionPath.removeLast();
+    m_regionBrowser.trimMissingPath();
     checkInstalledMaps();
     emit regionChanged();
 }

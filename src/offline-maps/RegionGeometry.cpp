@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapDownloads.h"
+#include "MapRegionBrowser.h"
 
 #include <QPolygon>
 #include <QSet>
@@ -21,13 +21,13 @@ std::optional<QPoint> regionPosition(const QPointF &location)
 }
 }
 
-QSet<QString> MapDownloads::downloadNamesAt(const QPointF &location) const
+QSet<QString> MapRegionBrowser::downloadNamesAt(const QPointF &location) const
 {
     const auto position = regionPosition(location);
     if (!position)
         return {};
     QSet<QString> names;
-    for (const auto &region : m_regions) {
+    for (const auto &region : regions) {
         for (const auto &boundary : region.boundaries) {
             if (!QPolygon(boundary).containsPoint(*position, Qt::OddEvenFill))
                 continue;
@@ -48,7 +48,7 @@ QSet<QString> MapDownloads::downloadNamesAt(const QPointF &location) const
     return names;
 }
 
-QVariantMap MapDownloads::weatherRegionAt(const QPointF &location) const
+QVariantMap MapRegionBrowser::weatherRegionAt(const QPointF &location) const
 {
     const auto position = regionPosition(location);
     if (!position)
@@ -56,7 +56,7 @@ QVariantMap MapDownloads::weatherRegionAt(const QPointF &location) const
 
     const Region *selected = nullptr;
     qint64 smallest = std::numeric_limits<qint64>::max();
-    for (const auto &region : m_regions) {
+    for (const auto &region : regions) {
         for (const auto &boundary : region.boundaries) {
             const QPolygon polygon(boundary);
             const auto rectangle = polygon.boundingRect();
@@ -83,7 +83,7 @@ QVariantMap MapDownloads::weatherRegionAt(const QPointF &location) const
     QList<QRect> rectangles;
     if (!parentRect.isEmpty())
         rectangles.append(parentRect);
-    for (const auto &region : m_regions) {
+    for (const auto &region : regions) {
         if (region.id == selected->id)
             continue;
         auto parent = region.parent;
