@@ -267,6 +267,8 @@ set(osmlin_shared_sources
     src/routing/announcements/VoicePreferences.h
     src/routing/presentation/RouteDuration.cpp
     src/routing/presentation/RouteDuration.h
+    src/routing/presentation/RouteOverview.cpp
+    src/routing/presentation/RouteOverview.h
     src/routing/presentation/NavigationPresentation.cpp
     src/routing/presentation/NavigationPresentation.h
     src/routing/transit/RoutePlannerTransitView.cpp
@@ -1186,6 +1188,8 @@ if(BUILD_TESTING)
         tests/mapview/routing/planning/RoutePlanningTouchTests.cpp
         tests/mapview/routing/planning/RouteStopEditingTests.cpp
         tests/mapview/routing/RoutingTests.cpp
+        tests/mapview/routing/presentation/RouteOverviewTest.cpp
+        tests/mapview/routing/presentation/RouteOverviewTest.h
         tests/mapview/routing/planning/LiveRouteTargetTests.cpp
         tests/mapview/search/SearchHeaderTests.cpp
         tests/mapview/search/SearchTests.cpp
@@ -1289,6 +1293,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
+    add_map_gui_suite(route-overview routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(map-marker-gui places)

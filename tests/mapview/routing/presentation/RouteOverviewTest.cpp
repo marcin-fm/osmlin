@@ -1,0 +1,58 @@
+#include "RouteOverviewTest.h"
+#include "routing/presentation/RouteOverview.h"
+
+#include <QLocale>
+#include <QScopeGuard>
+#include <QtTest>
+
+void RouteOverviewTest::presentsRouteStepEdgeTimes()
+{
+    const auto previousLocale = QLocale();
+    QLocale::setDefault(QLocale::c());
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    RouteProvider::Route route;
+    route.edgeTimes = {10, 20, 61};
+    route.steps = {{{1, 2}, QStringLiteral("Start"), 100, -3},
+                   {{3, 4}, QStringLiteral("Back"), 0, 2},
+                   {{5, 6}, QStringLiteral("Forward"), 0, 1},
+                   {{7, 8}, QStringLiteral("End"), 0, 50}};
+
+    const auto steps = RoutePresentation::steps(route, UnitFormatter::KilometersMeters);
+    QCOMPARE(steps.size(), 4);
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("duration")).toDouble(), 30.0);
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("100 m · 30 sec"));
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("caption")).toString(), QStringLiteral("Start · 30 sec"));
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("location")).toPointF(), QPointF(1, 2));
+    QCOMPARE(steps.at(1).toMap().value(QStringLiteral("duration")).toDouble(), 0.0);
+    QCOMPARE(steps.at(1).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("0 sec"));
+    QCOMPARE(steps.at(2).toMap().value(QStringLiteral("duration")).toDouble(), 81.0);
+    QCOMPARE(steps.at(2).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("1 min"));
+    QCOMPARE(steps.at(3).toMap().value(QStringLiteral("duration")).toDouble(), 0.0);
+
+    route.edgeTimes.clear();
+    QCOMPARE(RoutePresentation::steps(route, UnitFormatter::MilesFeet).first().toMap()
+                 .value(QStringLiteral("description")).toString(), QStringLiteral("328 ft · 0 sec"));
+}
+
+void RouteOverviewTest::presentsRouteSummary()
+{
+    const auto previousLocale = QLocale();
+    QLocale::setDefault(QLocale::c());
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    RouteProvider::Route route;
+    route.distance = 1000;
+    route.duration = 3660;
+    QVERIFY(RoutePresentation::summary(route, nullptr, UnitFormatter::KilometersMeters).isEmpty());
+    route.points = {{0, 0}};
+    QCOMPARE(RoutePresentation::summary(route, nullptr, UnitFormatter::KilometersMeters),
+             QStringLiteral("1.00 km · 1 h 1 min"));
+    QCOMPARE(RoutePresentation::summary(route, nullptr, UnitFormatter::MilesFeet),
+             QStringLiteral("0.62 mi · 1 h 1 min"));
+    RouteProvider::TransitItinerary itinerary;
+    itinerary.duration = 120;
+    itinerary.walkingDistance = 100;
+    itinerary.transfers = 2;
+    route.points.clear();
+    QCOMPARE(RoutePresentation::summary(route, &itinerary, UnitFormatter::MilesFeet),
+             QStringLiteral("2 min · 328 ft walking · 2 transfer(s)"));
+}

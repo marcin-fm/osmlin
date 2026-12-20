@@ -9,6 +9,7 @@
 #include "options/ApplicationRoutingSelection.h"
 #include "announcements/VoicePreferences.h"
 #include "presentation/RouteDuration.h"
+#include "presentation/RouteOverview.h"
 #include "presentation/NavigationPresentation.h"
 
 #include "tracks/Tracks.h"
@@ -483,14 +484,8 @@ QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool
 
 QString RoutePlanner::summary() const
 {
-    if (const auto *itinerary = transitItinerary())
-        return tr("%1 · %2 walking · %n transfer(s)", nullptr, itinerary->transfers)
-            .arg(RoutePresentation::formatDuration(itinerary->duration),
-                 formatDistance(itinerary->walkingDistance));
-    if (m_route.points.isEmpty())
-        return {};
-    return tr("%1 · %2").arg(formatDistance(m_route.distance),
-                              RoutePresentation::formatDuration(m_route.duration));
+    const auto unit = m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters;
+    return RoutePresentation::summary(m_route, transitItinerary(), unit);
 }
 
 QString RoutePlanner::error() const
@@ -505,30 +500,8 @@ QString RoutePlanner::routeWarning() const
 
 QVariantList RoutePlanner::steps() const
 {
-    QVariantList steps;
-    const auto edgeCount = m_route.edgeTimes.size();
-    for (qsizetype i = 0; i < m_route.steps.size(); ++i) {
-        const auto &step = m_route.steps.at(i);
-        const auto first = std::clamp(step.pointIndex, qsizetype(0), edgeCount);
-        const auto last = i + 1 < m_route.steps.size()
-            ? std::clamp(m_route.steps.at(i + 1).pointIndex, first, edgeCount)
-            : edgeCount;
-        double duration = 0;
-        for (auto edge = first; edge < last; ++edge)
-            duration += m_route.edgeTimes.at(edge);
-        const auto description = duration < 60
-            ? tr("%n sec", nullptr, qRound(duration)) : RoutePresentation::formatDuration(duration);
-        steps.append(QVariantMap{
-            {QStringLiteral("location"), step.location},
-            {QStringLiteral("instruction"), step.instruction},
-            {QStringLiteral("distance"), step.distance},
-            {QStringLiteral("duration"), duration},
-            {QStringLiteral("description"), step.distance > 0
-                ? tr("%1 · %2").arg(formatDistance(step.distance), description) : description},
-            {QStringLiteral("caption"), tr("%1 · %2").arg(step.instruction, description)}
-        });
-    }
-    return steps;
+    const auto unit = m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters;
+    return RoutePresentation::steps(m_route, unit);
 }
 
 const QList<QPointF> &RoutePlanner::points() const

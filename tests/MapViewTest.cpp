@@ -12,6 +12,7 @@
 #include "mapview/places/MapMarkerTest.h"
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/routing/TrackTargetTest.h"
+#include "mapview/routing/presentation/RouteOverviewTest.h"
 #include "mapview/tracks/TrackChartTest.h"
 #include "mapview/help/HelpTest.h"
 #include "mapview/map/RasterTest.h"
@@ -89,6 +90,7 @@ int main(int argc, char **argv)
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
+        {"route-overview", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteOverviewTest>(); }},
         {"media-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MediaNotesTest>(); }},
         {"offline-maps-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OfflineMapsTest>(); }},
         {"location-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<LocationTest>(); }},
