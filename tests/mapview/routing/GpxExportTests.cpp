@@ -8,8 +8,40 @@
 #include <QUrl>
 #include <QtTest>
 
+static void selectsGpxSegmentsAcrossTracks()
+{
+    using Document = OsmAnd::GpxDocument;
+    auto document = std::make_shared<Document>();
+    for (const QList<QPointF> points : {QList<QPointF>{{0, 0}, {0.001, 0}},
+                                       QList<QPointF>{{0.002, 0}, {0.003, 0}}}) {
+        auto track = std::make_shared<Document::Track>();
+        auto segment = std::make_shared<Document::TrkSegment>();
+        for (const auto &coordinate : points) {
+            auto point = std::make_shared<Document::WptPt>();
+            point->position = {coordinate.y(), coordinate.x()};
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
+    }
+    RouteProvider::TrackSelection selection{document, 1};
+    RouteProvider::TrackApproach approach;
+    approach.fromBeginning = true;
+    approach.routeConnections = false;
+    QVERIFY(RouteProvider::hasNavigableTrackSelection(selection));
+    QCOMPARE(RouteProvider::followTrack(selection, {}, QStringLiteral("car"), approach).points,
+             (QList<QPointF>{{0.002, 0}, {0.003, 0}}));
+    selection.reverse = true;
+    QCOMPARE(RouteProvider::followTrack(selection, {}, QStringLiteral("car"), approach).points,
+             (QList<QPointF>{{0.003, 0}, {0.002, 0}}));
+    selection.route = 0;
+    QVERIFY(!RouteProvider::hasNavigableTrackSelection(selection));
+    QVERIFY(!RouteProvider::followTrack(selection, {}, QStringLiteral("car"), approach).error.isEmpty());
+}
+
 void MapViewTest::preservesGpxRouteExport()
 {
+    selectsGpxSegmentsAcrossTracks();
     const QPointF start(24.159547, 56.92607);
     const QPointF end(24.169659, 56.923128);
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));

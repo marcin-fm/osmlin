@@ -230,6 +230,8 @@ set(osmlin_shared_sources
     src/search/SearchHistory.cpp
     src/search/SearchHistory.h
     src/routing/RouteProvider.cpp
+    src/routing/provider/RouteProviderSupport.cpp
+    src/routing/provider/GpxTrackRoute.cpp
     src/routing/RouteProvider.h
     src/routing/plugins/PluginRouterRegistry.cpp
     src/routing/plugins/PluginRouterRegistry.h
