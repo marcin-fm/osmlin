@@ -13,6 +13,7 @@ Item {
     required property bool storageAvailable
     required property bool fileRestoreAvailable
     required property bool cloudRestoreAvailable
+    required property bool compactLayout
 
     property bool locating: false
     property bool locationTimedOut: false
@@ -27,6 +28,9 @@ Item {
     signal storageRequested()
     signal fileRestoreRequested()
     signal cloudRestoreRequested()
+    signal closeRequested()
+    signal mapRequested(url file)
+    signal weatherRequested(url file)
 
     Settings {
         id: firstRunSettings
@@ -49,6 +53,10 @@ Item {
             completed()
         }
         firstRunDialog.close()
+    }
+
+    function page() {
+        return offlineMapsPage
     }
 
     function openMaps(useLocation, position) {
@@ -162,6 +170,8 @@ Item {
         }
     }
 
+    Component.onCompleted: start()
+
     Timer {
         id: locationTimer
         objectName: "firstRunLocationTimer"
@@ -246,5 +256,38 @@ Item {
             controller.cloudRestoreRequested()
         }
         onSkipRequested: controller.finish()
+    }
+
+    Component {
+        id: offlineMapsPage
+
+        OfflineMapsPage {
+            objectName: "firstRunOfflineMapsPage"
+            downloads: controller.downloads
+            compactLayout: controller.compactLayout
+            firstRun: controller.firstRun
+            nearbyOffer: controller.nearby
+            nearbyFallback: controller.nearbyFallback
+            storageAvailable: controller.storageAvailable
+            onBrowseAllRequested: controller.browseAllMaps()
+            onCancelNearbyRequested: controller.cancelNearby()
+            onStorageRequested: controller.requestStorageFromMaps()
+            onSkipSetupRequested: {
+                controller.finish()
+                controller.closeRequested()
+            }
+            onCloseRequested: {
+                controller.closeRequested()
+                controller.mapsClosed()
+            }
+            onOpenMap: file => {
+                controller.mapRequested(file)
+                controller.mapOpened()
+                controller.closeRequested()
+            }
+            onOpenWeather: file => {
+                controller.weatherRequested(file)
+            }
+        }
     }
 }

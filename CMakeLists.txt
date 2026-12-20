@@ -408,8 +408,8 @@ set(osmlin_shared_sources
     src/location/SatelliteStatus.h
 )
 set(osmlin_qml_files
-    qml/offline-maps/FirstRunController.qml
     qml/offline-maps/FirstRunDialog.qml
+    qml/offline-maps/FirstRunEntry.qml
     qml/offline-maps/InstalledDownloadReactions.qml
     qml/Main.qml
     qml/window/BackgroundCloseDialog.qml

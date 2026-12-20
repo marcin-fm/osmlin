@@ -1,3 +1,6 @@
+#include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/Utilities.h>
+
 #include "OfflineMapsTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
@@ -48,6 +51,120 @@ public:
     QQuickWindow *window = nullptr;
 };
 
+}
+
+void OfflineMapsTest::firstRunLocationDeniedAndRetry()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    const auto index = directory.filePath("index.gz");
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Germany_europe_2.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+    const auto center = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = center.x, y = center.y;
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto button = [window] { return sceneItem(window->contentItem(), "firstRunLocation"); };
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
+    auto *touch = QTest::createTouchDevice();
+    QCOMPARE(source->starts, 0);
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
+    QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    QCOMPARE(source->starts, 1);
+    emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
+    QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+    QVERIFY(window->property("firstRunLocationTimedOut").toBool());
+    QCOMPARE(location.message(), QStringLiteral("Location access is unavailable. Check location permissions and services."));
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
+    QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    QCOMPARE(source->starts, 2);
+    source->report(QPointF(2.0, 48.0), 1);
+    QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    const auto fileNameRole = downloads.roleNames().key("fileName");
+    QCOMPARE(downloads.data(downloads.index(0), fileNameRole).toString(),
+             QStringLiteral("France_europe.obf"));
+    const auto browseAll = [window] { return sceneItem(window->contentItem(), "firstRunBrowseAll"); };
+    QTRY_VERIFY(browseAll() && browseAll()->isVisible());
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-first-run-nearby-map.png"));
+    revealControl(browseAll());
+    QVERIFY(CheckedTouch::tapControl(window, touch, browseAll()));
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    QTRY_VERIFY(!window->property("firstRunNearby").toBool());
+    QVERIFY(window->property("firstRun").toBool());
+    downloads.setRegions({});
+    waitForLayers(window);
+    const auto backButton = [window]() -> QQuickItem * {
+        auto *stack = window->property("pageStack").value<QObject *>();
+        auto *layers = stack ? stack->property("layers").value<QObject *>() : nullptr;
+        auto *page = layers ? layers->property("currentItem").value<QObject *>() : nullptr;
+        if (!page || page->objectName() != QLatin1String("firstRunOfflineMapsPage"))
+            return nullptr;
+        auto *action = page ? page->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction")) : nullptr;
+        if (!action)
+            return nullptr;
+        const auto find = [action](const auto &self, QQuickItem *item) -> QQuickItem * {
+            if (item->isVisible() && item->property("action").value<QObject *>() == action)
+                return item;
+            for (auto *child : item->childItems())
+                if (auto *found = self(self, child))
+                    return found;
+            return nullptr;
+        };
+        return find(find, window->contentItem());
+    };
+    QTRY_VERIFY(backButton());
+    QVERIFY(CheckedTouch::tapControl(window, touch, backButton()));
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
+    QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    source->report(QPointF(2.0, 48.0), 2);
+    QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+    QVERIFY(!window->property("firstRunNearby").toBool());
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    auto *fallback = sceneItem(window->contentItem(), "firstRunNearbyFallback");
+    QTRY_VERIFY(fallback && fallback->isVisible());
+    QVERIFY(fallback->property("text").toString().contains(QStringLiteral("not necessarily nearby")));
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    waitForLayers(window);
+    QTRY_VERIFY(backButton());
+    QVERIFY(CheckedTouch::tapControl(window, touch, backButton()));
+    QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
+    QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    source->report(QPointF(2.0, 48.0), 3);
+    QTRY_VERIFY(window->property("firstRunNearby").toBool());
+    auto *filter = sceneItem(window->contentItem(), "regionFilter");
+    QTRY_VERIFY(filter && filter->isVisible());
+    filter->forceActiveFocus();
+    QTRY_VERIFY(filter->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_G);
+    QTRY_VERIFY(!window->property("firstRunNearby").toBool());
+    QTRY_COMPARE(downloads.filter(), QStringLiteral("g"));
+    resetFirstRunSettings();
 }
 
 void OfflineMapsTest::firstRunRestoreNavigation()
