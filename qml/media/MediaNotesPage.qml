@@ -16,18 +16,11 @@ Kirigami.ScrollablePage {
     required property point sortReference
     property var favorites
     property string noteId: ""
-    property bool selecting: false
-    onSelectingChanged: {
-        if (selecting)
-            mediaNotes.beginSelection(page)
-        else
-            mediaNotes.endSelection(page)
-    }
-    Component.onDestruction: mediaNotes.endSelection(page)
-    property var selectedIds: []
-    property var selectionNotes: []
-    readonly property var libraryNotes: selecting ? selectionNotes : mediaNotes.notes
-    property string selectionDeleteError: ""
+    property alias selecting: mediaSelection.selecting
+    property alias selectedIds: mediaSelection.selectedIds
+    property alias selectionNotes: mediaSelection.selectionNotes
+    readonly property alias libraryNotes: mediaSelection.libraryNotes
+    property alias selectionDeleteError: mediaSelection.deleteError
     property var favoriteSummaries: ({})
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
@@ -50,25 +43,11 @@ Kirigami.ScrollablePage {
     readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
         ? visibleNotes : mediaNotes.notes
     readonly property int viewerIndex: viewerNotes.findIndex(item => item.id === noteId)
-    readonly property bool allNotesSelected: libraryNotes.length > 0
-        && libraryNotes.every(note => selectedIds.includes(note.id))
-    function toggleSelection(id) {
-        selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
-                                                : selectedIds.concat([id])
-    }
     function longPressNote(id) {
-        if (!selecting) {
-            selectionNotes = mediaNotes.notes
-            selectedIds = []
-            selecting = true
-        }
-        toggleSelection(id)
+        mediaSelection.toggle(id)
     }
     function exitSelection() {
-        selecting = false
-        selectedIds = []
-        selectionNotes = []
-        selectionDeleteError = ""
+        mediaSelection.exit()
     }
     readonly property var note: {
         // Keep the detail view current after a refresh.
@@ -97,6 +76,12 @@ Kirigami.ScrollablePage {
 
     signal closeRequested
     signal mapRequested(point location)
+
+    MediaNoteSelection {
+        id: mediaSelection
+        mediaNotes: page.mediaNotes
+        pageOwner: page
+    }
 
     QQC.Menu {
         id: libraryItemMenu
@@ -267,21 +252,7 @@ Kirigami.ScrollablePage {
                 objectName: "confirmDeleteMediaSelection"
                 text: qsTr("Delete")
                 onClicked: {
-                    const failed = []
-                    const errors = []
-                    const deleted = []
-                    for (const id of page.selectedIds) {
-                        if (!page.mediaNotes.removeNote(id, page)) {
-                            failed.push(id)
-                            errors.push(qsTr("%1: %2").arg(id).arg(page.mediaNotes.error))
-                        } else
-                            deleted.push(id)
-                    }
-                    page.selectionNotes = page.selectionNotes.filter(note => !deleted.includes(note.id))
-                    page.selectedIds = failed
-                    page.selectionDeleteError = errors.join("\n")
-                    if (!failed.length)
-                        page.selecting = false
+                    mediaSelection.deleteSelected((id, error) => qsTr("%1: %2").arg(id).arg(error))
                     deleteSelectionDialog.close()
                 }
             }
@@ -886,32 +857,23 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         if (page.selecting)
                             page.exitSelection()
-                        else {
-                            page.selectionNotes = page.mediaNotes.notes
-                            page.selecting = true
-                        }
+                        else
+                            mediaSelection.enter(page.mediaNotes.notes)
                     }
                 }
                 QQC.Button {
                     objectName: "selectAllMediaNotes"
                     visible: page.selecting
                     enabled: page.libraryNotes.length > 0
-                    text: page.allNotesSelected ? qsTr("Deselect all") : qsTr("Select all")
-                    onClicked: page.selectedIds = page.allNotesSelected
-                        ? [] : page.libraryNotes.map(note => note.id)
+                    text: mediaSelection.allNotesSelected ? qsTr("Deselect all") : qsTr("Select all")
+                    onClicked: mediaSelection.toggleAll()
                 }
                 QQC.Button {
                     objectName: "shareMediaSelection"
                     visible: page.selecting
                     enabled: page.selectedIds.length > 0
                     text: qsTr("Share by email…")
-                    onClicked: {
-                        page.selectionDeleteError = ""
-                        if (page.mediaNotes.shareNotes(page.selectedIds)) {
-                            page.selectedIds = []
-                            page.selecting = false
-                        }
-                    }
+                    onClicked: mediaSelection.share()
                 }
                 QQC.Button {
                     objectName: "deleteMediaSelection"
@@ -1054,7 +1016,7 @@ Kirigami.ScrollablePage {
                                 }
                                 onClicked: {
                                     if (page.selecting)
-                                        page.toggleSelection(modelData.id)
+                                        mediaSelection.toggle(modelData.id)
                                     else {
                                         if (page.mediaNotes.localUrl(modelData.id).toString().length > 0) {
                                             page.noteId = modelData.id

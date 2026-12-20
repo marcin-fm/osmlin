@@ -432,6 +432,7 @@ set(osmlin_qml_files
     qml/marine/AisReceiverPage.qml
     qml/media/MediaCaptureDialog.qml
     qml/media/MediaNotesUi.qml
+    qml/media/MediaNoteSelection.qml
     qml/media/MediaNotesPage.qml
     qml/offline-maps/LiveUpdatesDialog.qml
     qml/offline-maps/OfflineMapsPage.qml
