@@ -246,6 +246,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/gps/GpsObservation.cpp
     src/routing/calculation/RouteCalculationScheduler.cpp
     src/routing/options/NavigationDisplayPreferences.cpp
     src/routing/options/NavigationDisplayPreferences.h
@@ -821,6 +822,13 @@ if(BUILD_TESTING)
     add_dependencies(osmlin-route-line-style-test OsmAndCore_ResourcesBundle_shared)
     add_test(NAME route-line-style COMMAND osmlin-route-line-style-test)
     set_tests_properties(route-line-style PROPERTIES LABELS "unit;feature:routing;qt-test")
+
+    add_executable(osmlin-gps-observation-test tests/routing/GpsObservationTest.cpp
+        src/routing/gps/GpsObservation.cpp)
+    target_include_directories(osmlin-gps-observation-test PRIVATE src)
+    target_link_libraries(osmlin-gps-observation-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME gps-observation COMMAND osmlin-gps-observation-test)
+    set_tests_properties(gps-observation PROPERTIES LABELS "unit;feature:routing;qt-test")
 
     add_executable(osmlin-navigation-display-test tests/routing/NavigationDisplayPreferencesTest.cpp
         src/routing/options/NavigationDisplayPreferences.cpp)

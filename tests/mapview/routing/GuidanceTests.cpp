@@ -413,7 +413,7 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     QCOMPARE(navigation->m_latestFix, measuredCheckpoint);
     QVERIFY(QMetaObject::invokeMethod(&map, "advanceTunnelEstimate", Qt::DirectConnection));
     QCOMPARE(location.fix(), inaccurate);
-    QVERIFY(!navigation->m_tunnelEstimated);
+    QVERIFY(!navigation->m_gpsObservation.tunnelEstimateActive());
     source->report({0, 0.0011}, 2, 10, 0, 18);
     QVERIFY(QMetaObject::invokeMethod(&map, "advanceTunnelEstimate", Qt::DirectConnection));
     QVERIFY(navigableFixes.last().at(1).toBool());
@@ -425,18 +425,18 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     laterInaccurate.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 50.0);
     emit source->positionUpdated(laterInaccurate);
     QVERIFY(QMetaObject::invokeMethod(&map, "advanceTunnelEstimate", Qt::DirectConnection));
-    QVERIFY(navigation->m_tunnelEstimated);
+    QVERIFY(navigation->m_gpsObservation.tunnelEstimateActive());
     QVERIFY(navigableFixes.last().at(1).toBool());
-    QVERIFY(QMetaObject::invokeMethod(&navigation->m_gpsLostTimer, "timeout", Qt::DirectConnection));
-    QVERIFY(!navigation->m_gpsLost);
+    navigation->m_gpsObservation.lossCheckExpired();
+    QVERIFY(!navigation->m_gpsObservation.lost());
 
     source->report({0, 0.0029}, 3, 10, 0, 18);
     QCOMPARE(recordedFixes.size(), 5);
     QVERIFY(!navigableFixes.last().at(1).toBool());
     QCOMPARE(location.coordinate(), location.deviceCoordinate());
     const auto lastMeasured = navigation->m_latestFix;
-    QVERIFY(QMetaObject::invokeMethod(&navigation->m_gpsLostTimer, "timeout", Qt::DirectConnection));
-    QVERIFY(navigation->m_gpsLost);
+    navigation->m_gpsObservation.lossCheckExpired();
+    QVERIFY(navigation->m_gpsObservation.lost());
     QVERIFY(!location.fix().isValid());
     QCOMPARE(navigation->m_latestFix, lastMeasured);
     QCOMPARE(location.deviceCoordinate(), lastMeasured.coordinate());
@@ -451,7 +451,7 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     QVERIFY(!location.fix().isValid());
     source->report({0, 0.00295}, 4, 10, 0, 18);
     QVERIFY(location.fix().isValid());
-    QVERIFY(!navigation->m_gpsLost);
+    QVERIFY(!navigation->m_gpsObservation.lost());
     navigation->stopGuidance();
     QVERIFY(!navigation->estimateTunnelPosition(2000).isValid());
 }

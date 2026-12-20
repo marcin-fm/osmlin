@@ -2,6 +2,7 @@
 
 #include "settings/ApplicationProfiles.h"
 #include "NavigationZoom.h"
+#include "gps/GpsObservation.h"
 #include "RouteAnnouncements.h"
 #include "RouteProgress.h"
 #include "stop-edit/StopEditTransaction.h"
@@ -309,9 +310,9 @@ public:
     void updatePosition(const QGeoPositionInfo &fix, bool estimated = false);
     static bool isRoutingFixAccurate(const QGeoPositionInfo &fix);
     void resetGpsObservation();
-    void endTunnelEstimate() { m_tunnelEstimated = false; }
-    bool tunnelEstimateActive() const { return m_tunnelEstimated; }
-    bool hasNewerGpsObservation() const;
+    void endTunnelEstimate() { m_gpsObservation.endTunnelEstimate(); }
+    bool tunnelEstimateActive() const { return m_gpsObservation.tunnelEstimateActive(); }
+    bool hasNewerGpsObservation() const { return m_gpsObservation.hasNewerObservation(); }
     void setSimulatedNavigation(bool simulated);
     QGeoPositionInfo estimateTunnelPosition(qint64 elapsedMs) const;
     void beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix);
@@ -515,12 +516,8 @@ private:
     QHash<QString, bool> m_turnByTurnDirections;
     QHash<QString, int> m_keepInforming;
     QHash<QString, bool> m_speakGpsStatus;
-    QTimer m_gpsLostTimer;
-    bool m_gpsLost = false;
+    GpsObservation m_gpsObservation;
     bool m_simulatedNavigation = false;
-    bool m_tunnelEstimated = false;
-    QDateTime m_gpsObservedTime;
-    QDateTime m_gpsScheduledTime;
     std::optional<qint64> m_lastSpokenAt;
     QHash<QString, int> m_spokenWarnings;
     std::unique_ptr<NavigationDisplayPreferences> m_displayPreferences;

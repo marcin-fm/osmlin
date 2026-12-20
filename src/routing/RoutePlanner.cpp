@@ -157,18 +157,14 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
 RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
     m_calculation(this)
 {
-    m_gpsLostTimer.setSingleShot(true);
-    m_gpsLostTimer.setInterval(18'000);
-    connect(&m_gpsLostTimer, &QTimer::timeout, this, [this] {
-        if (hasNewerGpsObservation())
-            return;
-        if (!m_guiding || m_simulatedNavigation || m_tunnelEstimated || m_latestMeasuredProgress.remaining <= 0)
-            return;
-        m_gpsLost = true;
-        emit gpsLocationLost();
-        if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
-            announceCommand(tr("GPS signal lost."), QStringLiteral("location_lost"));
-    });
+    m_gpsObservation.connectLossClock(this, [this] {
+            return m_guiding && !m_simulatedNavigation && !m_gpsObservation.tunnelEstimateActive()
+                && !(m_latestMeasuredProgress.remaining <= 0);
+        }, [this] {
+            emit gpsLocationLost();
+            if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
+                announceCommand(tr("GPS signal lost."), QStringLiteral("location_lost"));
+        });
     connect(this, &RoutePlanner::speak, this, [this] { m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch(); });
     connect(this, &RoutePlanner::speakCommands, this, [this] { m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch(); });
     connect(this, &RoutePlanner::stopsChanged, this, &RoutePlanner::nextTargetChanged);
@@ -1377,23 +1373,12 @@ void RoutePlanner::setSimulatedNavigation(bool simulated)
 
 bool RoutePlanner::isRoutingFixAccurate(const QGeoPositionInfo &fix)
 {
-    return fix.isValid() && (!fix.hasAttribute(QGeoPositionInfo::HorizontalAccuracy)
-        || fix.attribute(QGeoPositionInfo::HorizontalAccuracy) < 50.0);
+    return GpsObservation::accurate(fix);
 }
 
 void RoutePlanner::resetGpsObservation()
 {
-    m_gpsLostTimer.stop();
-    m_gpsLost = false;
-    m_tunnelEstimated = false;
-    m_gpsObservedTime = {};
-    m_gpsScheduledTime = {};
-}
-
-bool RoutePlanner::hasNewerGpsObservation() const
-{
-    return m_gpsObservedTime.isValid() && m_gpsScheduledTime.isValid()
-        && m_gpsObservedTime > m_gpsScheduledTime;
+    m_gpsObservation.reset();
 }
 
 void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
@@ -1407,12 +1392,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
             m_latestFix = fix;
         return;
     }
-    if (!estimated)
-        m_gpsObservedTime = fix.timestamp();
-    if (estimated)
-        m_tunnelEstimated = true;
-    else if (isRoutingFixAccurate(fix))
-        m_tunnelEstimated = false;
+    m_gpsObservation.observe(fix, estimated);
     if (m_guidancePaused && !estimated && (m_simulatedNavigation || isRoutingFixAccurate(fix)))
         m_latestFix = fix;
     if (!m_guiding)
@@ -1422,14 +1402,11 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     // for measured fixes with absent accuracy or horizontal accuracy below 50 m.
     const bool accurateForGpsStatus = isRoutingFixAccurate(fix);
     if (!estimated && !m_simulatedNavigation && accurateForGpsStatus) {
-        if (m_gpsLost) {
-            m_gpsLost = false;
+        m_gpsObservation.schedule(fix, [this] {
             if (m_latestMeasuredProgress.remaining > 0 && speakGpsStatus() && !voiceMuted()
                 && voiceProvider() != QStringLiteral("disabled"))
                 announceCommand(tr("GPS signal recovered."), QStringLiteral("location_recovered"));
-        }
-        m_gpsLostTimer.start();
-        m_gpsScheduledTime = fix.timestamp();
+        });
     }
     if (!estimated && !m_simulatedNavigation && !accurateForGpsStatus)
         return;
