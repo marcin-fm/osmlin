@@ -466,6 +466,7 @@ set(osmlin_qml_files
     qml/media/MediaNotesPage.qml
     qml/offline-maps/LiveUpdatesDialog.qml
     qml/offline-maps/LocalMapSelectionController.qml
+    qml/offline-maps/CatalogDetailsDialog.qml
     qml/offline-maps/OfflineMapsPage.qml
     qml/controls/CompactTabButton.qml
     qml/places/AddFavoriteDialog.qml
@@ -1161,6 +1162,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/InstalledDownloadReactionsTests.cpp
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
+        tests/mapview/offline-maps/CatalogDetailsTests.cpp
         tests/mapview/offline-maps/OfflineMapsConsentTests.cpp
         tests/mapview/offline-maps/ActiveDownloadCancellationTests.cpp
         tests/mapview/offline-maps/DownloadedRegionTests.cpp

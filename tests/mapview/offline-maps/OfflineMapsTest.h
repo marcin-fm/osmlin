@@ -57,6 +57,7 @@ private slots:
     void includesManagedMapsOnRestore();
     void preservesUnavailableMapsOnRestore();
     void opensDownloadDetailsOnPhone();
+    void rejectsStaleCatalogLinkConsent();
     void navigatesDownloadRegionsOnPhone();
     void opensDrawerUpdateCountWithTouch();
     void firstRunManualAndOfflineFailure();
