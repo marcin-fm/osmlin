@@ -517,6 +517,7 @@ set(osmlin_qml_files
     qml/tracks/TrackFilterDialog.qml
     qml/tracks/TrackGpsFilterDialog.qml
     qml/tracks/TrackFolderMoveDialog.qml
+    qml/tracks/TrackOrganizationDialog.qml
     qml/tracks/TrackOverviewPage.qml
     qml/tracks/TrackOverviewMoveDialog.qml
     qml/tracks/TrackSortDialog.qml

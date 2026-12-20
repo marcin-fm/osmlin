@@ -292,76 +292,14 @@ Kirigami.ScrollablePage {
         tracks: page.tracks
     }
 
-    QQC.Dialog {
+    TrackOrganizationDialog {
         id: organizeDialog
-        objectName: "organizeTrackFolderDialog"
-        title: qsTr("Organize by")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        readonly property var organizationOptions: trackList.organizationOptions
-        readonly property var option: organizationOptions[Math.max(0, organizeType.currentIndex)]
-
-        function setStep(useSaved: bool) {
-            const value = useSaved ? page.organization.stepSize * option.scale : option.size
-            groupStep.text = option.scale && Number.isFinite(value)
-                ? value.toLocaleString(Qt.locale(), "g", 12)
-                : ""
-        }
-
-        function start() {
-            const index = organizationOptions.findIndex(item => item.type === page.organization.type)
-            organizeType.currentIndex = Math.max(0, index)
-            setStep(index > 0)
-            open()
-        }
-
-        contentItem: ColumnLayout {
-            QQC.ComboBox {
-                id: organizeType
-                objectName: "trackOrganizationType"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Group tracks by")
-                model: organizeDialog.organizationOptions
-                textRole: "label"
-                onActivated: organizeDialog.setStep(false)
-            }
-            QQC.TextField {
-                id: groupStep
-                objectName: "trackOrganizationStep"
-                Layout.fillWidth: true
-                visible: organizeDialog.option.scale > 0
-                placeholderText: qsTr("Group size (%1)").arg(organizeDialog.option.unit ?? "")
-                Accessible.name: placeholderText
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
-            TrackErrorMessage {
-                objectName: "trackOrganizationError"
-                Layout.fillWidth: true
-                text: page.smartFolders?.error ?? ""
-            }
-            QQC.Button {
-                objectName: "saveTrackOrganization"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Apply")
-                onClicked: {
-                    let step = 0
-                    if (organizeDialog.option.scale) {
-                        try {
-                            step = Number.fromLocaleString(Qt.locale(), groupStep.text)
-                                / organizeDialog.option.scale
-                        } catch (exception) {
-                            step = 0
-                        }
-                    }
-                    if (page.smartFolders.setOrganization(page.smartFolder, organizeDialog.option.type, step)) {
-                        organizeDialog.close()
-                        files.positionViewAtBeginning()
-                    }
-                }
-            }
-        }
+        smartFolders: page.smartFolders
+        smartFolder: page.smartFolder
+        organization: page.organization
+        organizationOptions: trackList.organizationOptions
+        pageWidth: page.width
+        onOrganizationSaved: files.positionViewAtBeginning()
     }
 
     QQC.Dialog {
