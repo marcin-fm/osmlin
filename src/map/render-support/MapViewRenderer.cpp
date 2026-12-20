@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "map/LocationRadius.h"
 #include "MapViewRendererFactory.h"
 #include "PinLayerOwner.h"
 #include "map/routing/LocationSimulation.h"
@@ -196,12 +197,12 @@ public:
         const auto fix = view->m_location
             ? view->m_routePlanner.displayPosition(view->m_location->fix(), &snapped) : QGeoPositionInfo();
         const auto rawFix = view->m_location ? view->m_location->fix() : QGeoPositionInfo();
-        const auto age = rawFix.timestamp().isValid()
-            ? rawFix.timestamp().msecsTo(QDateTime::currentDateTimeUtc()) : -1;
         const auto state = view->m_routePlanner.state();
         const bool routing = view->m_routePlanner.guiding() || state == RoutePlanner::Calculating
             || state == RoutePlanner::Ready;
-        m_locationRenderer.synchronize(fix, rawFix, routing, snapped, age >= 0 && age <= 120000,
+        m_locationRenderer.synchronize(fix, rawFix, routing, snapped,
+                                       LocationRadius::Freshness::isFresh(
+                                           rawFix.timestamp(), QDateTime::currentDateTimeUtc()),
                                        view->m_locationRadiusVisibility);
         if (m_routeRenderer.revision() != view->m_routeRevision) {
             const auto route = view->m_routePlanner.points();

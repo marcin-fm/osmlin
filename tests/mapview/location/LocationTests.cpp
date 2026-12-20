@@ -29,6 +29,16 @@ using CheckedTouch::tapControl;
 
 void LocationTest::locationRadiusProfile()
 {
+    const auto now = QDateTime::fromMSecsSinceEpoch(1000000, Qt::UTC);
+    QVERIFY(LocationRadius::Freshness::isFresh(now, now));
+    QVERIFY(LocationRadius::Freshness::isFresh(now.addMSecs(-120000), now));
+    QVERIFY(!LocationRadius::Freshness::isFresh(now.addMSecs(-120001), now));
+    QVERIFY(!LocationRadius::Freshness::isFresh(now.addMSecs(1), now));
+    QVERIFY(!LocationRadius::Freshness::isFresh({}, now));
+    QCOMPARE(LocationRadius::Freshness::millisecondsUntilStale(now, now), 120001);
+    QCOMPARE(LocationRadius::Freshness::millisecondsUntilStale(now.addMSecs(-120000), now), 1);
+    QCOMPARE(LocationRadius::Freshness::millisecondsUntilStale(now.addMSecs(-120001), now), 0);
+
     for (bool moving : {false, true}) {
         for (int option = 0; option <= 3; ++option) {
             QCOMPARE(LocationRadius::visible(option, moving, false, 10),

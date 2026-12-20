@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "LocationRadius.h"
 #include "MapView.h"
 #include "render-support/MapViewRendererFactory.h"
 
@@ -645,12 +646,8 @@ void MapView::setLocation(MapLocation *location)
     disconnect(&m_radiusFreshnessTimer, nullptr, this, nullptr);
     connect(&m_radiusFreshnessTimer, &QTimer::timeout, this, [this] { update(); });
     const auto scheduleRadiusExpiry = [this] {
-        m_radiusFreshnessTimer.stop();
-        if (!m_location || !m_location->fix().timestamp().isValid())
-            return;
-        const auto age = m_location->fix().timestamp().msecsTo(QDateTime::currentDateTimeUtc());
-        if (age >= 0 && age <= 120000)
-            m_radiusFreshnessTimer.start(int(120001 - age));
+        LocationRadius::Freshness::scheduleExpiry(m_radiusFreshnessTimer, m_location
+            ? m_location->fix().timestamp() : QDateTime(), QDateTime::currentDateTimeUtc());
     };
     scheduleRadiusExpiry();
     resetAutoZoom();
