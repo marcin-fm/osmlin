@@ -1,5 +1,7 @@
 #pragma once
 
+#include "cloud/CloudInventory.h"
+
 #include <QList>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -47,8 +49,8 @@ public:
     QString preferenceError() const { return m_preferenceError; }
     QString result() const { return m_result; }
     bool busy() const { return m_reply != nullptr; }
-    QVariantList files() const { return m_files; }
-    qint64 lastBackupTime() const { return m_lastBackupTime; }
+    QVariantList files() const { return m_inventory.files(); }
+    qint64 lastBackupTime() const { return m_inventory.lastBackupTime(); }
 
     Q_INVOKABLE bool canSubmitEmail(const QString &email) const;
     Q_INVOKABLE void begin(const QString &email, bool signIn);
@@ -115,8 +117,6 @@ private:
     void completeUpload(Operation operation, int code, int status, const QJsonObject &body);
     void completeDownload(const QByteArray &body, const QByteArray &info = {}, bool expectedInfo = false);
     void recordManualRestore();
-    qint64 latestAppearanceVersion(const QVariantMap &track) const;
-    QVariantMap knownVersion(const QVariantMap &version) const;
     void complete(Operation operation, int status, const QJsonObject &body);
     bool setDevice(const QJsonObject &body);
     bool readFiles(const QJsonObject &body);
@@ -128,7 +128,6 @@ private:
     void stopSync(const QString &message);
     QString syncKey() const;
     QString codeSentKey() const;
-    qint64 currentVersion(const QString &type, const QString &name) const;
 
     friend class MapViewTest;
 
@@ -162,8 +161,7 @@ private:
     QString m_error;
     QString m_preferenceError;
     QString m_result;
-    QVariantList m_files;
-    qint64 m_lastBackupTime = 0;
+    CloudInventory m_inventory;
     QVariantMap m_restoring;
     QByteArray m_downloadedGpx;
     PendingUpload m_uploading;

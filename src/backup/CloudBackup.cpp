@@ -1,6 +1,7 @@
 #include "CloudBackup.h"
 
 #include "CloudGpx.h"
+#include "cloud/CloudInventory.h"
 #include "PlaceBackup.h"
 #include "CloudSyncBaseline.h"
 
@@ -98,64 +99,8 @@ QByteArray syncHash(const PlaceBackup::CloudItem &item)
     return QCryptographicHash::hash(data + '\0' + item.info, QCryptographicHash::Sha256).toHex();
 }
 
-qint64 integerField(const QJsonValue &value, bool &valid)
-{
-    if (!value.isDouble())
-        return value.toString().toLongLong(&valid);
-
-    // Both endpoints are valid integers, so a single fallback cannot distinguish
-    // it from an invalid fractional or out-of-range value.
-    const auto number = value.toInteger(std::numeric_limits<qint64>::min());
-    valid = number == value.toInteger(std::numeric_limits<qint64>::max());
-    return number;
-}
-
-QString stringField(const QJsonValue &value)
-{
-    if (!value.isDouble())
-        return value.toString();
-
-    bool valid = false;
-    const auto number = integerField(value, valid);
-    return valid ? QString::number(number) : QString();
-}
-
-QVariantMap inventoryEntry(const QJsonObject &file)
-{
-    const auto type = file.value(QStringLiteral("type")).toString();
-    const auto name = file.value(QStringLiteral("name")).toString();
-    bool validSize = false;
-    bool validTime = false;
-    const auto size = integerField(file.value(QStringLiteral("filesize")), validSize);
-    const auto updated = integerField(file.value(QStringLiteral("updatetimems")), validTime);
-    if (type.isEmpty() || name.isEmpty() || !validSize || !validTime || updated <= 0)
-        return {};
-    QVariantMap entry = {{"type", type}, {"name", name}, {"size", size}, {"updated", updated}, {"deleted", size < 0},
-                         {"metadata", name.endsWith(QLatin1String(".info"))}};
-    const auto sourceTime = file.value(QStringLiteral("clienttimems"));
-    bool validSourceTime = false;
-    qint64 modified = 0;
-    if (sourceTime.isString())
-        modified = sourceTime.toString().toLongLong(&validSourceTime);
-    else if (sourceTime.isDouble()) {
-        modified = sourceTime.toInteger(0);
-        validSourceTime = modified > 0;
-    }
-    if (validSourceTime && modified > 0 && QDateTime::fromMSecsSinceEpoch(modified).isValid())
-        entry.insert(QStringLiteral("sourceModified"), modified);
-    const auto compressed = file.value(QStringLiteral("zipSize"));
-    bool validCompressed = false;
-    qint64 compressedSize = -1;
-    if (compressed.isString())
-        compressedSize = compressed.toString().toLongLong(&validCompressed);
-    else if (compressed.isDouble()) {
-        compressedSize = compressed.toInteger(-1);
-        validCompressed = compressedSize >= 0;
-    }
-    if (validCompressed && compressedSize >= 0)
-        entry.insert(QStringLiteral("compressedSize"), compressedSize);
-    return entry;
-}
+using CloudJsonFields::integerField;
+using CloudJsonFields::stringField;
 }
 
 CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
@@ -326,17 +271,6 @@ void CloudBackup::resolveConflictWithCloud()
     listFiles(ConflictCloudList);
 }
 
-qint64 CloudBackup::currentVersion(const QString &type, const QString &name) const
-{
-    for (const auto &file : m_files) {
-        const auto row = file.toMap();
-        if (row.value("type").toString() == type && row.value("name").toString() == name
-            && row.value("current").toBool())
-            return row.value("updated").toLongLong();
-    }
-    return 0;
-}
-
 void CloudBackup::stopSync(const QString &message)
 {
     m_syncing = false;
@@ -372,8 +306,8 @@ void CloudBackup::nextSyncItem()
         const auto hash = syncHash(item);
         const auto key = syncKey() + "/items/" + QString::fromLatin1(
             QCryptographicHash::hash((type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex());
-        const auto remote = currentVersion(type, item.name);
-        const auto sidecar = currentVersion(type, item.name + ".info");
+        const auto remote = m_inventory.currentVersion(type, item.name);
+        const auto sidecar = m_inventory.currentVersion(type, item.name + ".info");
         const auto known = m_settings.value(key + "/remote", 0).toLongLong();
         const auto knownInfo = m_settings.value(key + "/info", 0).toLongLong();
         const auto localKey = row.value("key").toString();
@@ -395,13 +329,7 @@ void CloudBackup::nextSyncItem()
             return;
         }
         if (!resolving && (remote != known || sidecar != knownInfo || differentOwner)) {
-            QVariantMap remoteRow;
-            for (const auto &file : std::as_const(m_files)) {
-                const auto version = file.toMap();
-                if (version.value("type").toString() == type && version.value("name").toString() == item.name
-                    && version.value("current").toBool())
-                    remoteRow = version;
-            }
+            const auto remoteRow = m_inventory.currentRow(type, item.name);
             m_conflict = {{"type", type}, {"name", item.name}, {"key", row.value("key")},
                           {"label", row.value("label")}, {"modified", item.modified},
                           {"size", item.data.size()}, {"remote", remote}, {"info", sidecar},
@@ -561,8 +489,7 @@ void CloudBackup::signOut()
     m_error.clear();
     m_preferenceError.clear();
     m_result.clear();
-    m_files.clear();
-    m_lastBackupTime = 0;
+    m_inventory.clear();
     m_restoring.clear();
     m_downloadedGpx.clear();
     m_uploading = {};
@@ -633,7 +560,7 @@ void CloudBackup::restore(const QVariantMap &version)
 {
     if (busy() || m_state != SignedIn)
         return;
-    const auto row = knownVersion(version);
+    const auto row = m_inventory.knownVersion(version);
     if (!canRestore(row))
         return;
     m_restoring = row;
@@ -641,26 +568,11 @@ void CloudBackup::restore(const QVariantMap &version)
                  row.value(QStringLiteral("type")).toString(), row.value(QStringLiteral("updated")).toLongLong());
 }
 
-QVariantMap CloudBackup::knownVersion(const QVariantMap &version) const
-{
-    // Use the canonical server row, including its 64-bit timestamp.
-    const auto type = version.value(QStringLiteral("type"));
-    const auto name = version.value(QStringLiteral("name"));
-    const auto updated = version.value(QStringLiteral("updated")).toLongLong();
-    for (const auto &file : std::as_const(m_files)) {
-        const auto row = file.toMap();
-        if (row.value(QStringLiteral("type")) == type && row.value(QStringLiteral("name")) == name
-            && row.value(QStringLiteral("updated")).toLongLong() == updated)
-            return row;
-    }
-    return {};
-}
-
 void CloudBackup::deleteVersion(const QVariantMap &version)
 {
     if (busy() || m_state != SignedIn)
         return;
-    const auto row = knownVersion(version);
+    const auto row = m_inventory.knownVersion(version);
     if (row.isEmpty() || row.value(QStringLiteral("deleted")).toBool())
         return;
     send(DeleteVersion, QStringLiteral("delete-file-version"),
@@ -672,26 +584,18 @@ void CloudBackup::deleteVersion(const QVariantMap &version)
 
 bool CloudBackup::canRestoreFromTrash(const QVariantMap &version) const
 {
-    const auto row = knownVersion(version);
+    const auto row = m_inventory.knownVersion(version);
     if (m_state != SignedIn || row.isEmpty() || !row.value(QStringLiteral("deleted")).toBool()
         || !row.value(QStringLiteral("current")).toBool() || row.value(QStringLiteral("metadata")).toBool())
         return false;
-    for (const auto &file : m_files) {
-        const auto old = file.toMap();
-        if (old.value(QStringLiteral("type")) == row.value(QStringLiteral("type"))
-            && old.value(QStringLiteral("name")) == row.value(QStringLiteral("name"))
-            && !old.value(QStringLiteral("deleted")).toBool()
-            && old.value(QStringLiteral("updated")).toLongLong() < row.value(QStringLiteral("updated")).toLongLong())
-            return true;
-    }
-    return false;
+    return m_inventory.hasEarlierLiveVersion(row);
 }
 
 void CloudBackup::restoreFromTrash(const QVariantMap &version)
 {
     if (busy() || !canRestoreFromTrash(version))
         return;
-    const auto row = knownVersion(version);
+    const auto row = m_inventory.knownVersion(version);
     send(RestoreTrash, QStringLiteral("delete-file-version"),
          {{"deviceid", m_device}, {"accessToken", m_token},
           {"name", row.value(QStringLiteral("name")).toString()},
@@ -701,20 +605,11 @@ void CloudBackup::restoreFromTrash(const QVariantMap &version)
 
 bool CloudBackup::canMoveToTrash(const QVariantMap &version) const
 {
-    const auto row = knownVersion(version);
+    const auto row = m_inventory.knownVersion(version);
     if (m_state != SignedIn || row.isEmpty() || row.value(QStringLiteral("deleted")).toBool()
         || row.value(QStringLiteral("metadata")).toBool())
         return false;
-    for (const auto &file : m_files) {
-        const auto other = file.toMap();
-        if (other.value(QStringLiteral("type")) == row.value(QStringLiteral("type"))
-            && other.value(QStringLiteral("name")) == row.value(QStringLiteral("name"))
-            && (other.value(QStringLiteral("updated")).toLongLong() > row.value(QStringLiteral("updated")).toLongLong()
-                || (other.value(QStringLiteral("updated")) == row.value(QStringLiteral("updated"))
-                    && other.value(QStringLiteral("deleted")).toBool())))
-            return false;
-    }
-    return true;
+    return m_inventory.isLatestLiveVersion(row);
 }
 
 QString CloudBackup::trashDeletionAge(qint64 deletedAt, qint64 now)
@@ -753,8 +648,8 @@ void CloudBackup::moveToTrash(const QVariantMap &version)
 {
     if (busy() || !canMoveToTrash(version))
         return;
-    const auto row = knownVersion(version);
-    m_trashInfoName = latestAppearanceVersion(row) > 0
+    const auto row = m_inventory.knownVersion(version);
+    m_trashInfoName = m_inventory.latestAppearanceVersion(row) > 0
         ? row.value(QStringLiteral("name")).toString() + QStringLiteral(".info") : QString();
     send(TrashFile, QStringLiteral("delete-file"),
          {{"deviceid", m_device}, {"accessToken", m_token},
@@ -767,33 +662,6 @@ void CloudBackup::sendDownload(Operation operation, const QString &name, const Q
     send(operation, QStringLiteral("download-file"),
          {{"deviceid", m_device}, {"accessToken", m_token}, {"name", name}, {"type", type},
           {"updatetime", QString::number(updated)}, {"autoSync", QStringLiteral("false")}});
-}
-
-qint64 CloudBackup::latestAppearanceVersion(const QVariantMap &track) const
-{
-    const auto name = track.value(QStringLiteral("name")).toString();
-    if (track.value(QStringLiteral("type")).toString() != u"GPX" || !CloudGpx::validPath(name))
-        return 0;
-    const auto infoName = name + QStringLiteral(".info");
-    const auto updated = track.value(QStringLiteral("updated")).toLongLong();
-    qint64 latestInfo = 0;
-    bool infoDeleted = false;
-    for (const auto &file : m_files) {
-        const auto row = file.toMap();
-        if (row.value(QStringLiteral("type")).toString() != u"GPX")
-            continue;
-        const auto fileName = row.value(QStringLiteral("name")).toString();
-        const auto version = row.value(QStringLiteral("updated")).toLongLong();
-        const bool deleted = row.value(QStringLiteral("deleted")).toBool();
-        // Android associates one current sidecar with an item. Version history has no such pairing.
-        if (fileName == name && (version > updated || (version == updated && deleted)))
-            return 0;
-        if (fileName == infoName && (version > latestInfo || (version == latestInfo && deleted))) {
-            latestInfo = version;
-            infoDeleted = deleted;
-        }
-    }
-    return infoDeleted ? 0 : latestInfo;
 }
 
 void CloudBackup::registerDevice(const QString &code, Operation operation)
@@ -924,7 +792,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             return;
         }
         if (operation == DownloadFile && downloaded) {
-            const auto infoVersion = latestAppearanceVersion(m_restoring);
+            const auto infoVersion = m_inventory.latestAppearanceVersion(m_restoring);
             if (infoVersion > 0) {
                 m_downloadedGpx = std::move(response);
                 sendDownload(DownloadInfo, m_restoring.value(QStringLiteral("name")).toString() + QStringLiteral(".info"),
@@ -954,10 +822,10 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
         if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
             || syncHash(local) != m_conflict.value("hash").toByteArray()
-            || currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
-            || currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
-            || knownVersion(m_conflict.value("remoteRow").toMap()).value("deleted").toBool()
-            || !knownVersion(m_conflict.value("remoteRow").toMap()).value("current").toBool()) {
+            || m_inventory.currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
+            || m_inventory.currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
+            || m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("deleted").toBool()
+            || !m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("current").toBool()) {
             m_resolvingCloud = false;
             m_error = tr("The local or cloud version changed or could not be checked. The conflict remains.");
             emit changed();
@@ -972,9 +840,9 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             return;
         }
         if (operation == SyncAfterUpload) {
-            const auto version = currentVersion(m_syncType, m_syncName);
+            const auto version = m_inventory.currentVersion(m_syncType, m_syncName);
             if (!version || version != m_syncUploadedVersion
-                || (m_syncUploadedInfoVersion && currentVersion(m_syncType, m_syncName + ".info") != m_syncUploadedInfoVersion)) {
+                || (m_syncUploadedInfoVersion && m_inventory.currentVersion(m_syncType, m_syncName + ".info") != m_syncUploadedInfoVersion)) {
                 stopSync(tr("The uploaded item changed or is missing from the cloud list; sync needs review."));
                 return;
             }
@@ -987,7 +855,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             }
             if (!CloudSyncBaseline::saveConfirmed(
                     m_settings, key, m_syncHash, version,
-                    currentVersion(m_syncType, m_syncName + ".info"),
+                    m_inventory.currentVersion(m_syncType, m_syncName + ".info"),
                     m_syncType == u"FAVOURITES", m_syncLocalKey)) {
                 stopSync(tr("Could not save cloud sync state."));
                 return;
@@ -1013,8 +881,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     if (operation == ListAfterChange || operation == ListAfterDeletion) {
         if (status != 200 || hasError || !readFiles(body)) {
             if (operation == ListAfterDeletion) {
-                m_files.clear();
-                m_lastBackupTime = 0;
+                m_inventory.clear();
                 m_result.clear();
             }
             if (!m_error.isEmpty())
@@ -1108,8 +975,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             scheduleSync(60 * 60 * 1000);
         if ((operation == DeleteVersion || operation == RestoreTrash || operation == TrashFile)
             && (status < 400 || status >= 500 || error.isEmpty())) {
-            m_files.clear();
-            m_lastBackupTime = 0;
+            m_inventory.clear();
             m_error = tr("The cloud operation may have succeeded. Refresh the cloud file list and review it before trying again.");
         }
     }
@@ -1253,58 +1119,7 @@ bool CloudBackup::setDevice(const QJsonObject &body)
 
 bool CloudBackup::readFiles(const QJsonObject &body)
 {
-    const auto inventory = body.value(QStringLiteral("allFiles"));
-    if (!inventory.isArray())
-        return false;
-    QVariantList files;
-    QMap<std::tuple<QString, QString, qint64>, QJsonObject> versionRows;
-    qint64 lastBackupTime = 0;
-    for (const auto &file : inventory.toArray()) {
-        const auto object = file.toObject();
-        auto entry = inventoryEntry(object);
-        if (entry.isEmpty())
-            return false;
-        const auto identity = std::make_tuple(entry.value(QStringLiteral("type")).toString(),
-                                              entry.value(QStringLiteral("name")).toString(),
-                                              entry.value(QStringLiteral("updated")).toLongLong());
-        const auto existing = versionRows.constFind(identity);
-        if (existing != versionRows.cend()) {
-            if (existing.value() == object)
-                continue;
-            // Version requests cannot distinguish rows sharing this identity.
-            m_files.clear();
-            m_lastBackupTime = 0;
-            return false;
-        }
-        versionRows.insert(identity, object);
-        if (!entry.value(QStringLiteral("deleted")).toBool())
-            lastBackupTime = std::max(lastBackupTime, entry.value(QStringLiteral("updated")).toLongLong());
-        files.append(std::move(entry));
-    }
-    // list-files returns every version in no guaranteed order. A deletion marker
-    // wins ties so a file cannot appear current when it is in the cloud trash.
-    QMap<QPair<QString, QString>, QPair<qint64, bool>> latest;
-    for (const auto &file : std::as_const(files)) {
-        const auto row = file.toMap();
-        const auto key = qMakePair(row.value(QStringLiteral("type")).toString(),
-                                   row.value(QStringLiteral("name")).toString());
-        const auto version = qMakePair(row.value(QStringLiteral("updated")).toLongLong(),
-                                       row.value(QStringLiteral("deleted")).toBool());
-        if (!latest.contains(key) || latest.value(key) < version)
-            latest.insert(key, version);
-    }
-    for (auto &file : files) {
-        auto row = file.toMap();
-        const auto key = qMakePair(row.value(QStringLiteral("type")).toString(),
-                                   row.value(QStringLiteral("name")).toString());
-        const auto version = qMakePair(row.value(QStringLiteral("updated")).toLongLong(),
-                                       row.value(QStringLiteral("deleted")).toBool());
-        row.insert(QStringLiteral("current"), latest.value(key) == version);
-        file = row;
-    }
-    m_files = std::move(files);
-    m_lastBackupTime = lastBackupTime;
-    return true;
+    return m_inventory.refresh(body) == CloudInventory::Status::Valid;
 }
 
 void CloudBackup::setServiceError(int code, int status, const QString &detail)

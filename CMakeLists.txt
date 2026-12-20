@@ -124,6 +124,8 @@ set(osmlin_shared_sources
     src/editing/OsmNotes.h
     src/editing/OsmPoiEdits.cpp
     src/editing/OsmPoiEdits.h
+    src/backup/cloud/CloudInventory.cpp
+    src/backup/cloud/CloudInventory.h
     src/backup/CloudBackup.cpp
     src/backup/CloudBackup.h
     src/backup/CloudSyncBaseline.cpp
