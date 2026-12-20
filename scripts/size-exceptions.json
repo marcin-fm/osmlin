@@ -8,7 +8,13 @@
   {
     "kind": "file",
     "path": "tests/MapViewTest.h",
-    "max": 506,
+    "max": 510,
     "reason": "Scheduler reentry and stale track confirmation cases and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
+  },
+  {
+    "kind": "file",
+    "path": "qml/Main.qml",
+    "max": 2282,
+    "reason": "Keep selected track identity capture and dismissal guards at the existing overview navigation boundary."
   }
 ]

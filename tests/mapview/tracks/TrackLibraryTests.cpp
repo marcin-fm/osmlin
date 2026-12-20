@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -307,7 +308,7 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
 }
 
 
-static void staleTrackConfirmationDoesNotChangeNextTrack(bool rename)
+static void staleTrackConfirmationDoesNotChangeNextTrack(bool rename, bool removeBeforeOpen = false)
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -322,23 +323,39 @@ static void staleTrackConfirmationDoesNotChangeNextTrack(bool rename)
                                   MainWindowReady::ActiveMaximized);
     QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
-    openTrackAppearance(window, touch);
+    openTrackAppearance(window, touch, QStringLiteral("a.gpx"));
     if (QTest::currentTestFailed())
         return;
+    auto *overview = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));
+    QVERIFY(overview);
+    QCOMPARE(overview->property("entryIdentity").toString(), tracks.entryIdentity(tracks.rowForFile("a.gpx")));
     QTest::keyClick(window, Qt::Key_Escape);
+    if (removeBeforeOpen)
+        QVERIFY(tracks.removeTrack(tracks.rowForFile("a.gpx")));
     auto *action = window->findChild<QObject *>(rename ? QStringLiteral("renameTrackAction")
                                                        : QStringLiteral("deleteTrackAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *button = sceneItem(window->contentItem(), rename ? QStringLiteral("confirmTrackRename")
                                                            : QStringLiteral("confirmTrackDelete"));
     QTRY_VERIFY(button && button->isVisible());
+    auto *dialog = window->findChild<QObject *>(rename ? QStringLiteral("renameTrackDialog")
+                                                       : QStringLiteral("deleteTrackDialog"));
+    QVERIFY(dialog);
+    QCOMPARE(dialog->property("entryIdentity").toString(), overview->property("entryIdentity").toString());
+    auto *error = sceneItem(window->contentItem(), rename ? QStringLiteral("renameTrackError")
+                                                         : QStringLiteral("deleteTrackError"));
+    QVERIFY(error);
+    QVERIFY(tracks.error().isEmpty());
+    QVERIFY(!error->isVisible());
     if (rename) {
         auto *name = sceneItem(window->contentItem(), QStringLiteral("newTrackName"));
         QVERIFY(name);
         name->setProperty("text", QStringLiteral("changed"));
     }
-    QCOMPARE(tracks.rowForFile("a.gpx"), 0);
-    QVERIFY(tracks.removeTrack(0));
+    if (!removeBeforeOpen) {
+        QCOMPARE(tracks.rowForFile("a.gpx"), 0);
+        QVERIFY(tracks.removeTrack(0));
+    }
     QCOMPARE(tracks.rowForFile("b.gpx"), 0);
     const auto appearance = tracks.appearance(0);
     QFile settings(directory.filePath("selection.ini"));
@@ -350,6 +367,11 @@ static void staleTrackConfirmationDoesNotChangeNextTrack(bool rename)
     const auto bytesBefore = survivor.readAll();
     survivor.close();
     QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    const auto unavailable = QStringLiteral("The saved GPX track is no longer available.");
+    QTRY_COMPARE(tracks.error(), unavailable);
+    QTRY_VERIFY(error->isVisible());
+    QCOMPARE(error->property("text").toString(), unavailable);
+    QVERIFY(dialog->property("visible").toBool());
     QCOMPARE(tracks.rowForFile("b.gpx"), 0);
     QCOMPARE(tracks.appearance(0), appearance);
     QVERIFY(settings.open(QIODevice::ReadOnly));
@@ -371,6 +393,148 @@ void MapViewTest::staleTrackRenameDoesNotChangeNextTrack()
 void MapViewTest::staleTrackDeleteDoesNotChangeNextTrack()
 {
     staleTrackConfirmationDoesNotChangeNextTrack(false);
+}
+
+void MapViewTest::staleTrackBeforeDialogDoesNotChangeNextTrack()
+{
+    staleTrackConfirmationDoesNotChangeNextTrack(true, true);
+    if (!QTest::currentTestFailed())
+        staleTrackConfirmationDoesNotChangeNextTrack(false, true);
+}
+
+void MapViewTest::staleTrackDoesNotDismissPlacePanel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("a.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    openTrackAppearance(window, touch, QStringLiteral("a.gpx"));
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(window, Qt::Key_Escape);
+    auto *overview = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(overview && panel);
+    QCOMPARE(overview->property("entryIdentity").toString(), tracks.entryIdentity(tracks.rowForFile("a.gpx")));
+    QVERIFY(panel->setProperty("opened", true));
+    QVERIFY(tracks.removeTrack(tracks.rowForFile("a.gpx")));
+    QVERIFY(QMetaObject::invokeMethod(overview, "showOnMap"));
+    QVERIFY(panel->property("opened").toBool());
+    QCOMPARE(tracks.rowForFile("b.gpx"), 0);
+}
+
+void MapViewTest::trackRemovedDuringPlaceDismissalDoesNotShowNextTrack()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("a.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    Tracks tracks(directory.path());
+    tracks.setShown(tracks.rowForFile("b.gpx"), false);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    openTrackAppearance(window, touch, QStringLiteral("a.gpx"));
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(window, Qt::Key_Escape);
+    auto *overview = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(overview && panel);
+    QCOMPARE(overview->property("entryIdentity").toString(), tracks.entryIdentity(tracks.rowForFile("a.gpx")));
+    QQmlComponent observer(&engine);
+    observer.setData(R"(
+        import QtQuick
+        QtObject {
+            required property var panel
+            required property var tracks
+            property bool fired: false
+            property Connections connection: Connections {
+                target: panel
+                function onClosed() {
+                    fired = true
+                    tracks.removeTrack(tracks.rowForFile("a.gpx"))
+                }
+            }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> connection(observer.createWithInitialProperties({
+        {QStringLiteral("panel"), QVariant::fromValue(panel)},
+        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}}));
+    QVERIFY2(connection, qPrintable(observer.errorString()));
+    QVERIFY(panel->setProperty("opened", true));
+    QVERIFY(QMetaObject::invokeMethod(overview, "showOnMap"));
+    QVERIFY(connection->property("fired").toBool());
+    QCOMPARE(tracks.rowForFile("a.gpx"), -1);
+    QCOMPARE(tracks.rowForFile("b.gpx"), 0);
+    QVERIFY(!tracks.isShown(0));
+    QVERIFY(!panel->property("opened").toBool());
+    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
+}
+
+void MapViewTest::trackOverviewClosedDuringPlaceDismissal()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("a.gpx"), gpx));
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    openTrackAppearance(window, touch, QStringLiteral("a.gpx"));
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(window, Qt::Key_Escape);
+    auto *overview = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(overview && panel);
+    tracks.setShown(tracks.rowForFile("a.gpx"), false);
+    QVERIFY(!tracks.isShown(tracks.rowForFile("a.gpx")));
+    QQmlComponent observer(&engine);
+    observer.setData(R"(
+        import QtQuick
+        QtObject {
+            required property var panel
+            required property var overview
+            required property var window
+            property bool fired: false
+            property bool removed: false
+            property Connections connection: Connections {
+                target: panel
+                function onClosed() {
+                    fired = true
+                    overview.closeRequested()
+                    removed = window.pageStack.layers.currentItem !== overview
+                }
+            }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> connection(observer.createWithInitialProperties({
+        {QStringLiteral("panel"), QVariant::fromValue(panel)},
+        {QStringLiteral("overview"), QVariant::fromValue(overview)},
+        {QStringLiteral("window"), QVariant::fromValue(window)}}));
+    QVERIFY2(connection, qPrintable(observer.errorString()));
+    QVERIFY(panel->setProperty("opened", true));
+    QVERIFY(QMetaObject::invokeMethod(overview, "showOnMap"));
+    QVERIFY(connection->property("fired").toBool());
+    QVERIFY(connection->property("removed").toBool());
+    QVERIFY(!tracks.isShown(tracks.rowForFile("a.gpx")));
 }
 
 static void staleTrackAppearanceDoesNotChangeNextTrack()

@@ -14,6 +14,7 @@ Kirigami.ScrollablePage {
     property OsmGpxUpload osmGpxUpload
     property ApplicationProfiles profiles
     required property int trackRow
+    required property string entryIdentity
     required property bool mapAvailable
     required property bool navigationActive
     property int overviewRevision: 0
@@ -430,7 +431,7 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Cancel
 
         onAboutToShow: {
-            entryIdentity = page.tracks.entryIdentity(page.trackRow)
+            entryIdentity = page.entryIdentity
             newName.text = page.title
         }
         onOpened: {
@@ -480,7 +481,7 @@ Kirigami.ScrollablePage {
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         modal: true
         standardButtons: QQC.Dialog.Cancel
-        onAboutToShow: entryIdentity = page.tracks.entryIdentity(page.trackRow)
+        onAboutToShow: entryIdentity = page.entryIdentity
 
         contentItem: ColumnLayout {
             QQC.Label {

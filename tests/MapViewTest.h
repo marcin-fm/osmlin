@@ -309,6 +309,10 @@ private slots:
     void selectsRouteSurfaceWithTouch();
     void staleTrackRenameDoesNotChangeNextTrack();
     void staleTrackDeleteDoesNotChangeNextTrack();
+    void staleTrackBeforeDialogDoesNotChangeNextTrack();
+    void staleTrackDoesNotDismissPlacePanel();
+    void trackRemovedDuringPlaceDismissalDoesNotShowNextTrack();
+    void trackOverviewClosedDuringPlaceDismissal();
     void trackAppearanceKeyboardFocusAndCancel();
     void batchTrackAppearanceKeyboardFocusAndCancel();
     void retainsTrack3dLinePositionWithTouch();

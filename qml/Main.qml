@@ -183,7 +183,7 @@ Kirigami.ApplicationWindow {
         onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
         onMapDownloadsRequested: root.pageStack.layers.push(offlineMapsPage)
         onTrackOverviewRequested: (row, title, travelContext) => root.pageStack.layers.push(trackOverviewPage, {
-            trackRow: row, title: title, travelContext: travelContext
+            trackRow: row, entryIdentity: root.tracks.entryIdentity(row), title: title, travelContext: travelContext
         })
         onNotificationRequested: message => root.showPassiveNotification(message)
         onArticleRemoved: (message, action, undo) => root.showPassiveNotification(message, "long", action, undo)
@@ -1065,7 +1065,7 @@ Kirigami.ApplicationWindow {
             historyLocation: map.location
             onCloseRequested: root.pageStack.layers.pop()
             onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row,
+                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
                 title: name
             })
             onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) => {
@@ -1174,7 +1174,7 @@ Kirigami.ApplicationWindow {
                 placePanel.placeAddress = address
             }
             onTrackChosen: (row, title) => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row,
+                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
                 title: title
             })
         }
@@ -1251,7 +1251,7 @@ Kirigami.ApplicationWindow {
             }
             onSortRequested: order => root.markers.sortActive(order, map.markerSortReference())
             onTrackSaved: row => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row,
+                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
                 title: root.tracks.name(row)
             })
             onCloseRequested: root.pageStack.layers.pop()
@@ -1284,7 +1284,7 @@ Kirigami.ApplicationWindow {
             mapCenter: map.center
             onCloseRequested: root.pageStack.layers.pop()
             onTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row,
+                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
                 title: name
             })
         }
@@ -1307,9 +1307,20 @@ Kirigami.ApplicationWindow {
                 trackRow: overview.trackRow
             })
             onShowOnMap: {
+                const identity = overview.entryIdentity
+                const travelContext = overview.travelContext
+                const layers = root.pageStack.layers
+                const selectedPage = overview
+                if (layers.currentItem !== selectedPage || root.tracks.rowForIdentity(identity) < 0)
+                    return
                 placePanel.dismiss()
-                map.showTrack(overview.trackRow)
-                articleReturn.travelContext = overview.travelContext
+                if (!selectedPage || layers.currentItem !== selectedPage)
+                    return
+                const row = root.tracks.rowForIdentity(identity)
+                if (row < 0)
+                    return
+                map.showTrack(row)
+                articleReturn.travelContext = travelContext
                 root.pageStack.layers.clear()
             }
             onDirectionsRequested: (segment, route) => {
