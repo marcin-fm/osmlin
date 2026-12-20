@@ -16,5 +16,11 @@
     "path": "qml/Main.qml",
     "max": 2282,
     "reason": "Keep selected track identity capture and dismissal guards at the existing overview navigation boundary."
+  },
+  {
+    "kind": "file",
+    "path": "src/map/render-support/MapViewRenderer.cpp",
+    "max": 1100,
+    "reason": "Temporary reviewed exception for the remaining renderer-thread owner: synchronize(), handleInput(), render() and publishViewport() share generation, input queue, viewport state, camera state and pending-frame flags; GL release/destruction must remain ordered with the weak frame callback and queued GUI publications. Pin snapshots/provider replacement are already isolated in PinLayerOwner. Keep exception pending focused stale-generation and callback-teardown tests before considering a narrower viewport/selection boundary."
   }
 ]

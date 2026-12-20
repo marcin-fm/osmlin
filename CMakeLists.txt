@@ -57,7 +57,10 @@ set(osmlin_shared_sources
     src/settings/UnitFormatter.h
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
-    src/map/MapView.cpp src/map/navigation/NavigationCamera.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
+    src/map/MapView.cpp src/map/render-support/MapViewRenderer.cpp
+    src/map/render-support/MapViewRendererFactory.h
+    src/map/render-support/PinLayerOwner.cpp src/map/render-support/PinLayerOwner.h
+    src/map/navigation/NavigationCamera.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
     src/map/ruler/MapViewRuler.cpp
     src/map/routing/MapViewLinkedSpeed.cpp
     src/map/routing/MapViewRouteLayers.cpp
