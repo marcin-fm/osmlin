@@ -21,7 +21,6 @@
 #include <QSysInfo>
 #include <QUrlQuery>
 #include <QUuid>
-#include <QXmlStreamReader>
 
 #include <algorithm>
 #include <limits>
@@ -36,67 +35,6 @@ bool isSubmittedEmail(const QString &email)
 {
     static const QRegularExpression address(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
     return email.size() <= 254 && address.match(email).hasMatch();
-}
-
-// GPX writer attributes come from QHash and their order varies between
-// processes. Compare an XML token stream with sorted attributes, without
-// modifying the uploaded file or ignoring text, extension fields or ordering.
-QByteArray syncHash(const PlaceBackup::CloudItem &item)
-{
-    QByteArray data = item.data;
-    if (item.type == u"FAVOURITES") {
-        QXmlStreamReader xml(item.data);
-        QByteArray canonical;
-        QDataStream stream(&canonical, QIODevice::WriteOnly);
-        stream.setVersion(QDataStream::Qt_6_0);
-        while (!xml.atEnd()) {
-            const auto token = xml.readNext();
-            stream << quint32(token);
-            switch (token) {
-            case QXmlStreamReader::StartElement: {
-                stream << xml.qualifiedName().toString() << xml.namespaceUri().toString();
-                QStringList attributes;
-                for (const auto &attribute : xml.attributes()) {
-                    QByteArray encoded;
-                    QDataStream entry(&encoded, QIODevice::WriteOnly);
-                    entry.setVersion(QDataStream::Qt_6_0);
-                    entry << attribute.qualifiedName().toString() << attribute.namespaceUri().toString()
-                          << attribute.value().toString();
-                    attributes.append(QString::fromLatin1(encoded.toHex()));
-                }
-                for (const auto &declaration : xml.namespaceDeclarations()) {
-                    QByteArray encoded;
-                    QDataStream entry(&encoded, QIODevice::WriteOnly);
-                    entry.setVersion(QDataStream::Qt_6_0);
-                    entry << declaration.prefix().toString() << declaration.namespaceUri().toString();
-                    attributes.append(QStringLiteral("namespace:") + QString::fromLatin1(encoded.toHex()));
-                }
-                attributes.sort();
-                stream << attributes;
-                break;
-            }
-            case QXmlStreamReader::EndElement:
-                stream << xml.qualifiedName().toString() << xml.namespaceUri().toString();
-                break;
-            case QXmlStreamReader::Characters:
-                stream << xml.text().toString() << xml.isCDATA();
-                break;
-            case QXmlStreamReader::Comment:
-            case QXmlStreamReader::DTD:
-            case QXmlStreamReader::EntityReference:
-                stream << xml.name().toString() << xml.text().toString();
-                break;
-            case QXmlStreamReader::ProcessingInstruction:
-                stream << xml.processingInstructionTarget().toString() << xml.processingInstructionData().toString();
-                break;
-            default:
-                break;
-            }
-        }
-        if (!xml.hasError() && stream.status() == QDataStream::Ok)
-            data = canonical;
-    }
-    return QCryptographicHash::hash(data + '\0' + item.info, QCryptographicHash::Sha256).toHex();
 }
 
 using CloudJsonFields::integerField;
@@ -303,21 +241,15 @@ void CloudBackup::nextSyncItem()
             stopSync(m_backup->error());
             return;
         }
-        const auto hash = syncHash(item);
-        const auto key = syncKey() + "/items/" + QString::fromLatin1(
-            QCryptographicHash::hash((type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex());
+        const auto hash = CloudSyncBaseline::contentHash(item.type, item.data, item.info);
+        const auto key = CloudSyncBaseline::itemKey(syncKey(), type, item.name);
         const auto remote = m_inventory.currentVersion(type, item.name);
         const auto sidecar = m_inventory.currentVersion(type, item.name + ".info");
-        const auto known = m_settings.value(key + "/remote", 0).toLongLong();
-        const auto knownInfo = m_settings.value(key + "/info", 0).toLongLong();
         const auto localKey = row.value("key").toString();
         // Favorite group names are not encoded injectively in cloud filenames.
         // Older baselines have no owner; conservatively review ambiguous names.
         const bool ambiguousFavorite = type == u"FAVOURITES"
             && (item.name.contains(u"_%_") || item.name.contains(u"_-_"));
-        const bool differentOwner = ambiguousFavorite && remote
-            && (!m_settings.contains(key + "/localKey")
-                || m_settings.value(key + "/localKey").toString() != localKey);
         const bool resolving = m_resolvingConflict
             && type == m_conflict.value("type").toString()
             && item.name == m_conflict.value("name").toString();
@@ -328,7 +260,8 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("The local or cloud version changed. Run backup again to review the current versions."));
             return;
         }
-        if (!resolving && (remote != known || sidecar != knownInfo || differentOwner)) {
+        if (!resolving && CloudSyncBaseline::remoteChanged(
+                m_settings, key, remote, sidecar, ambiguousFavorite, localKey)) {
             const auto remoteRow = m_inventory.currentRow(type, item.name);
             m_conflict = {{"type", type}, {"name", item.name}, {"key", row.value("key")},
                           {"label", row.value("label")}, {"modified", item.modified},
@@ -337,7 +270,7 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("Cloud sync conflict for %1. Review the cloud versions before backing up.").arg(item.name));
             return;
         }
-        const bool pending = m_settings.value(key + "/pending", false).toBool();
+        const bool pending = CloudSyncBaseline::uploadPending(m_settings, key);
         if (pending) {
             const bool reviewed = m_retryReviewedUpload && m_uploadReview.key == key && m_uploadReview.hash == hash;
             if (!reviewed && !resolving) {
@@ -750,7 +683,9 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         if (operation == ConflictCloudDownload) {
             m_resolvingCloud = false;
             const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
-            if (!downloaded || local.data.isEmpty() || syncHash(local) != m_conflict.value("hash").toByteArray()) {
+            if (!downloaded || local.data.isEmpty()
+                || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
+                    != m_conflict.value("hash").toByteArray()) {
                 m_error = tr("Could not safely download the cloud version; the conflict remains.");
                 emit changed();
                 return;
@@ -821,7 +756,8 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     if (operation == ConflictCloudList) {
         const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
         if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
-            || syncHash(local) != m_conflict.value("hash").toByteArray()
+             || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
+                    != m_conflict.value("hash").toByteArray()
             || m_inventory.currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
             || m_inventory.currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
             || m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("deleted").toBool()
@@ -846,10 +782,10 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 stopSync(tr("The uploaded item changed or is missing from the cloud list; sync needs review."));
                 return;
             }
-            const auto key = syncKey() + "/items/" + QString::fromLatin1(
-                QCryptographicHash::hash((m_syncType + QChar(0) + m_syncName).toUtf8(), QCryptographicHash::Sha256).toHex());
+            const auto key = CloudSyncBaseline::itemKey(syncKey(), m_syncType, m_syncName);
             const auto local = m_backup ? m_backup->prepareCloudItem(m_syncType, m_syncLocalKey) : PlaceBackup::CloudItem{};
-            if (local.data.isEmpty() || syncHash(local) != m_syncHash) {
+            if (local.data.isEmpty()
+                || CloudSyncBaseline::contentHash(local.type, local.data, local.info) != m_syncHash) {
                 stopSync(tr("The local item changed during upload. Review the cloud version."));
                 return;
             }
