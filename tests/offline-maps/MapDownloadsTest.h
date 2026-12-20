@@ -57,6 +57,7 @@ private slots:
     void retryRejectsExistingSameIdConfirmation();
     void retryReportsSynchronousDuplicateConfirmation_data();
     void retryReportsSynchronousDuplicateConfirmation();
+    void staleDuplicateCloseDoesNotConsumeReentrantRetry();
     void retryReportsSynchronousLowSpaceDecline();
     void retryReportsSynchronousLowSpaceAcceptance();
     void retryRejectsSynchronousStartFailure();

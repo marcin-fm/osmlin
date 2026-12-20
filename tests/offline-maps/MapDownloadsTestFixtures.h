@@ -2,11 +2,28 @@
 
 #include "fixtures/MapDownloadFixtures.h"
 #include "offline-maps/MapCatalog.h"
+#include "offline-maps/MapDownloads.h"
 
 #include <QByteArray>
 #include <QString>
 
 namespace OfflineMapsTestFixtures {
+
+struct ConsentPresentations : QObject {
+    quint64 metered = 0;
+    quint64 lowSpace = 0;
+    quint64 duplicate = 0;
+
+    explicit ConsentPresentations(MapDownloads &downloads)
+    {
+        QObject::connect(&downloads, &MapDownloads::meteredDownloadConfirmationRequested, this,
+                         [this](quint64 id) { metered = id; });
+        QObject::connect(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested, this,
+                         [this](quint64 id) { lowSpace = id; });
+        QObject::connect(&downloads, &MapDownloads::duplicateMapConfirmationRequested, this,
+                         [this](quint64 id) { duplicate = id; });
+    }
+};
 
 inline const QString fileName = QStringLiteral("Monaco_europe.obf");
 inline constexpr qint64 mapTimestamp = 1704067200000;

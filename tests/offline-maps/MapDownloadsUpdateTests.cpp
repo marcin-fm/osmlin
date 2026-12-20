@@ -504,6 +504,7 @@ void MapDownloadsTest::updateAllRejectsChangedDeferredBatch()
             + QByteArray::number(mapTimestamp) + "\" containerSize=\"100\" contentSize=\"100\"/>"
             "</osmand_regions>", true)));
         MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+        OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
         downloads.setMeteredConnectionProvider([scenario] { return scenario == 0; });
         downloads.setAvailableSpaceProvider([](const QString &) { return qint64(1000); });
         downloads.refresh();
@@ -535,18 +536,18 @@ void MapDownloadsTest::updateAllRejectsChangedDeferredBatch()
         if (scenario == 0) {
             QCOMPARE(metered.size(), 1);
             rebuild();
-            downloads.confirmMeteredDownload(true);
+            downloads.confirmMeteredDownload(presentations.metered, true);
         } else if (scenario == 1) {
             QCOMPARE(space.size(), 1);
             rebuild();
-            downloads.confirmLowSpaceDownload(true);
+            downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
         }
         QVERIFY(downloads.activity().isEmpty());
         QVERIFY2(downloads.error().contains(QStringLiteral("changed")),
                  qPrintable(QStringLiteral("scenario %1: %2").arg(scenario).arg(downloads.error())));
         QCOMPARE(MapCatalog::installedTimestamp(directory.filePath(fileName)), mapTimestamp - 60000);
-        downloads.confirmLowSpaceDownload(true);
-        downloads.confirmMeteredDownload(true);
+        downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
+        downloads.confirmMeteredDownload(presentations.metered, true);
         QVERIFY(downloads.activity().isEmpty());
     }
 }
@@ -640,6 +641,7 @@ void MapDownloadsTest::updateAllWarnsWhenSpaceIsLow()
         "<osmand_regions>" + region("A_broken_2.obf.zip") + region("Monaco_europe_2.obf.zip")
         + "</osmand_regions>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     downloads.setMeteredConnectionProvider([] { return false; });
     downloads.refresh();
     QTRY_COMPARE(downloads.updateCount(), 2);
@@ -658,20 +660,20 @@ void MapDownloadsTest::updateAllWarnsWhenSpaceIsLow()
     downloads.runDueLiveUpdatesOnce();
     QTest::qWait(50);
     QCOMPARE(scheduled.size(), 0);
-    downloads.confirmLowSpaceDownload(false);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, false);
     QTRY_COMPARE(scheduled.size(), 1);
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QVERIFY(downloads.activity().isEmpty());
     downloads.updateAll();
     QCOMPARE(warning.size(), 2);
     available = peak - 1;
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
     QVERIFY(downloads.activity().isEmpty());
     available = peak + 10 * 1024 * 1024 - 1;
     downloads.updateAll();
     QCOMPARE(warning.size(), 3);
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY(!downloads.error().isEmpty()); // no archive endpoint; acceptance started the queue
     available = peak + 10 * 1024 * 1024;

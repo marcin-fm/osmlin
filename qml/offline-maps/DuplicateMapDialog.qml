@@ -6,6 +6,8 @@ QQC.Dialog {
     id: dialog
 
     required property var downloads
+    property var presentations: []
+    property double presentation: 0
 
     objectName: "duplicateMapDialog"
     parent: QQC.Overlay.overlay
@@ -16,11 +18,24 @@ QQC.Dialog {
 
     Connections {
         target: dialog.downloads
-        function onDuplicateMapConfirmationRequested() { dialog.open() }
+        function onDuplicateMapConfirmationRequested(value) {
+            presentations = presentations.concat([value])
+            if (!dialog.opened && presentations.length === 1) {
+                presentation = value
+                dialog.open()
+            }
+        }
     }
 
-    onAccepted: dialog.downloads?.confirmDuplicateMap(true)
-    onClosed: dialog.downloads?.confirmDuplicateMap(false)
+    onAccepted: dialog.downloads?.confirmDuplicateMap(presentation, true)
+    onClosed: {
+        dialog.downloads?.confirmDuplicateMap(presentation, false)
+        presentations = presentations.slice(1)
+        if (presentations.length) {
+            presentation = presentations[0]
+            open()
+        }
+    }
 
     contentItem: QQC.Label {
         text: qsTranslate("Main", "A standard or roads-only map for this region is already installed. Downloading this map will keep both.")

@@ -181,6 +181,7 @@ set(osmlin_shared_sources
     src/offline-maps/LocalResourceOperation.cpp
     src/offline-maps/LocalResourceOperation.h
     src/offline-maps/MapDownloads.cpp
+    src/offline-maps/MapDownloadConsent.cpp
     src/offline-maps/InstalledSource.cpp
     src/offline-maps/DownloadRecovery.cpp
     src/offline-maps/LiveUpdatePreferences.cpp
@@ -1093,6 +1094,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/InstalledDownloadReactionsTests.cpp
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
+        tests/mapview/offline-maps/OfflineMapsConsentTests.cpp
         tests/mapview/offline-maps/ActiveDownloadCancellationTests.cpp
         tests/mapview/offline-maps/DownloadedRegionTests.cpp
         tests/mapview/offline-maps/StorageMigrationTests.cpp
@@ -1313,7 +1315,7 @@ if(BUILD_TESTING)
         tests/offline-maps/MapDownloadsUpdateTests.cpp
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
         tests/offline-maps/LiveMapInventoryTests.cpp
-        src/offline-maps/MapCatalog.cpp src/offline-maps/LiveMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LocalResourceOperation.cpp src/offline-maps/InstalledSource.cpp src/offline-maps/LiveUpdatePreferences.cpp
+        src/offline-maps/MapCatalog.cpp src/offline-maps/LiveMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/MapDownloadConsent.cpp src/offline-maps/LocalResourceOperation.cpp src/offline-maps/InstalledSource.cpp src/offline-maps/LiveUpdatePreferences.cpp
         src/offline-maps/DownloadRecovery.cpp
          src/offline-maps/RegionGeometry.cpp src/offline-maps/RegionBoundaryDownload.cpp
          src/offline-maps/LiveUpdateSchedule.cpp)

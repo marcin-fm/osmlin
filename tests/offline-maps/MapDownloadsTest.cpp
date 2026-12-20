@@ -327,75 +327,7 @@ using OfflineMapsTestFixtures::mapWithDate;
 using OfflineMapsTestFixtures::archiveName;
 using OfflineMapsTestFixtures::catalog;
 
-}void MapDownloadsTest::rejectsChangedCatalogDuringDuplicateConfirmation()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
-    const auto archivePath = directory.filePath(archiveName);
-    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
-    QVERIFY(writeFile(indexPath, catalog(zip.size())));
-    QVERIFY(writeFile(archivePath, zip));
-    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.road.obf")), "counterpart"));
-    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
-    downloads.setMeteredConnectionProvider([] { return false; });
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
-    downloads.download(archiveName);
-    QCOMPARE(warning.size(), 1);
-    MapCatalog::Entry plugin;
-    plugin.fileName = QStringLiteral("unrelated.gpx");
-    plugin.regionId = QStringLiteral("plugin:other/region");
-    plugin.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.gpx")));
-    plugin.type = MapCatalog::Type::Gpx;
-    downloads.setPluginCatalog(QStringLiteral("other"), {{}, {plugin}});
-    downloads.confirmDuplicateMap(true);
-    QVERIFY(downloads.error().contains(QStringLiteral("catalog changed")));
-    QVERIFY(!QFile::exists(directory.filePath(fileName)));
-}
-
-void MapDownloadsTest::duplicateApprovalClearedWhenEntryDisappears()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
-    const auto archivePath = directory.filePath(archiveName);
-    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
-    QVERIFY(writeFile(indexPath, catalog(zip.size())));
-    QVERIFY(writeFile(archivePath, zip));
-    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.road.obf")), "counterpart"));
-    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
-    downloads.setMeteredConnectionProvider([] { return true; });
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
-    QSignalSpy metered(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
-    downloads.download(archiveName);
-    QCOMPARE(warning.size(), 1);
-    downloads.confirmDuplicateMap(true);
-    QCOMPARE(metered.size(), 1);
-    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
-        "<osmand_regions><region type=\"map\" name=\"Other_2.obf.zip\"/></osmand_regions>", true)));
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QCOMPARE(downloads.rowCount(), 1);
-    downloads.confirmMeteredDownload(true);
-    QVERIFY(!QFile::exists(directory.filePath(fileName)));
-    QVERIFY(writeFile(indexPath, catalog(zip.size())));
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    downloads.download(archiveName);
-    QCOMPARE(warning.size(), 2);
-    downloads.confirmDuplicateMap(true);
-    QCOMPARE(metered.size(), 2);
-    downloads.confirmMeteredDownload(true);
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
-    QVERIFY(QFile::exists(directory.filePath(fileName)));
-}
-
-void MapDownloadsTest::queuedUpdateStopsForNewCounterpart()
+}void MapDownloadsTest::queuedUpdateStopsForNewCounterpart()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -473,6 +405,7 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
     entry.installedSize = first.size();
     for (const bool metered : {true, false}) {
         MapDownloads downloads(maps);
+        OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
         downloads.setMeteredConnectionProvider([metered] { return metered; });
         downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(first.size() * 2); });
         downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
@@ -485,9 +418,9 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
         changed.sourceUrl = QUrl::fromLocalFile(replacementPath);
         downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {changed}});
         if (metered)
-            downloads.confirmMeteredDownload(true);
+            downloads.confirmMeteredDownload(presentations.metered, true);
         else
-            downloads.confirmLowSpaceDownload(true);
+            downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
         QTest::qWait(100);
         QVERIFY(downloads.activity().isEmpty());
         QVERIFY(!downloads.error().isEmpty());
@@ -495,7 +428,7 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
         if (metered) {
             downloads.download(entry.fileName);
             QCOMPARE(warning.size(), 2);
-            downloads.confirmMeteredDownload(false);
+            downloads.confirmMeteredDownload(presentations.metered, false);
         }
     }
     // Removing the selected plugin's catalog while either confirmation is open
@@ -507,6 +440,7 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
         auto removed = entry;
         removed.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/track").arg(server.serverPort()));
         MapDownloads downloads(maps);
+        OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
         downloads.setMeteredConnectionProvider([metered] { return metered; });
         downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(first.size() * 2); });
         downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {removed}});
@@ -518,9 +452,9 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
         downloads.setPluginCatalog(QStringLiteral("owner"), {});
         QVERIFY(downloads.itemDetails(entry.fileName).isEmpty());
         if (metered)
-            downloads.confirmMeteredDownload(true);
+            downloads.confirmMeteredDownload(presentations.metered, true);
         else
-            downloads.confirmLowSpaceDownload(true);
+            downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
         QTest::qWait(100);
         QVERIFY(connections.isEmpty());
         QVERIFY(transferFinished.isEmpty());
@@ -531,7 +465,7 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
             downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {removed}});
             downloads.download(entry.fileName);
             QCOMPARE(warning.size(), 2);
-            downloads.confirmMeteredDownload(false);
+            downloads.confirmMeteredDownload(presentations.metered, false);
         }
     }
     {
@@ -595,6 +529,7 @@ void MapDownloadsTest::rejectsReaddedPluginDuringConfirmation()
         const auto installed = root + QStringLiteral("/tracks/same.gpx");
         bool lowSpace = true;
         MapDownloads downloads(maps);
+        OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
         downloads.setMeteredConnectionProvider([metered] { return metered; });
         downloads.setAvailableSpaceProvider([&](const QString &) {
             return lowSpace ? qint64(first.size() * 2) : qint64(100 * 1024 * 1024);
@@ -615,9 +550,9 @@ void MapDownloadsTest::rejectsReaddedPluginDuringConfirmation()
         downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {changed}});
         QCOMPARE(downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString(), changed.title);
         if (metered)
-            downloads.confirmMeteredDownload(true);
+            downloads.confirmMeteredDownload(presentations.metered, true);
         else
-            downloads.confirmLowSpaceDownload(true);
+            downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
         QTest::qWait(100);
         QVERIFY(downloads.activity().isEmpty());
         QVERIFY(!downloads.error().isEmpty());
@@ -629,7 +564,7 @@ void MapDownloadsTest::rejectsReaddedPluginDuringConfirmation()
         downloads.download(entry.catalogId());
         if (metered) {
             QCOMPARE(warning.size(), 2);
-            downloads.confirmMeteredDownload(true);
+            downloads.confirmMeteredDownload(presentations.metered, true);
         }
         QTRY_VERIFY(downloads.activity().isEmpty());
         QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
@@ -647,6 +582,7 @@ void MapDownloadsTest::meteredDeclineResumesOneShotCheck()
     const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeFile(indexPath, catalog()));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     downloads.setMeteredConnectionProvider([] { return true; });
     QSignalSpy warning(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
     QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
@@ -657,7 +593,7 @@ void MapDownloadsTest::meteredDeclineResumesOneShotCheck()
     downloads.runDueLiveUpdatesOnce();
     QTest::qWait(50);
     QCOMPARE(finished.size(), 0);
-    downloads.confirmMeteredDownload(false);
+    downloads.confirmMeteredDownload(presentations.metered, false);
     QTRY_COMPARE(finished.size(), 1);
     QVERIFY(!QFile::exists(directory.filePath(fileName)));
 }
@@ -671,6 +607,7 @@ void MapDownloadsTest::warnsBeforeDownloadLeavesLittleSpace()
     QVERIFY(writeFile(catalogPath, catalog(zip.size(), mapTimestamp, mapBytes.size())));
     QVERIFY(writeFile(zipPath, zip));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath), QUrl::fromLocalFile(zipPath));
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
     QSignalSpy warning(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested);
     QVERIFY(warning.isValid());
@@ -698,23 +635,23 @@ void MapDownloadsTest::warnsBeforeDownloadLeavesLittleSpace()
     downloads.runDueLiveUpdatesOnce();
     QTest::qWait(50);
     QCOMPARE(scheduled.size(), 0);
-    downloads.confirmLowSpaceDownload(false);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, false);
     QTRY_COMPARE(scheduled.size(), 1);
     downloads.changeLocalMap(QStringLiteral("Existing.obf"), false, MapDownloads::Delete);
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("Existing.obf"))));
     QVERIFY(!QFile::exists(directory.filePath(fileName)));
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QVERIFY(!QFile::exists(directory.filePath(fileName)));
     downloads.download(archiveName);
     QCOMPARE(warning.size(), 2);
     downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size() - 1); });
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QVERIFY(!downloads.error().isEmpty());
     QVERIFY(!QFile::exists(directory.filePath(fileName)));
     downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
     downloads.download(archiveName);
     QCOMPARE(warning.size(), 3);
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(QFile::exists(directory.filePath(fileName)));
@@ -743,6 +680,7 @@ void MapDownloadsTest::warnsBeforeFirstTrackDownload()
     QVERIFY(writeFile(source, gpx));
     QVERIFY(writeFile(catalogPath, archiveBytes("index.xml", xml, true)));
     MapDownloads downloads(maps, QUrl::fromLocalFile(catalogPath), QUrl::fromLocalFile(source));
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     downloads.setSettings(settings);
     QStringList checked;
@@ -764,11 +702,11 @@ void MapDownloadsTest::warnsBeforeFirstTrackDownload()
     QCOMPARE(QDir::cleanPath(checked.constLast()), directory.path());
     QVERIFY(downloads.recoverableDownload().isEmpty());
     QVERIFY(!QDir(tracks).exists());
-    downloads.confirmLowSpaceDownload(false);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, false);
     QVERIFY(!QDir(tracks).exists());
     downloads.download(QStringLiteral("test.gpx"));
     QCOMPARE(warning.size(), 2);
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(QDir::cleanPath(checked.constLast()), tracks);
@@ -790,6 +728,7 @@ void MapDownloadsTest::checksFirstTrackDestinationAncestor()
                          "contentSize=\"100\" containerSize=\"100\"/></osmand_regions>");
     QVERIFY(writeFile(catalogPath, archiveBytes("index.xml", xml, true)));
     MapDownloads downloads(maps, QUrl::fromLocalFile(catalogPath));
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     QSignalSpy warning(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested);
     QStringList checked;
     downloads.setAvailableSpaceProvider([&](const QString &path) {
@@ -809,7 +748,7 @@ void MapDownloadsTest::checksFirstTrackDestinationAncestor()
     QCOMPARE(checked.constLast(), existing);
     QVERIFY(!QDir(tracks).exists());
     QVERIFY(!QDir(directory.filePath(QStringLiteral("parent/missing"))).exists());
-    downloads.confirmLowSpaceDownload(false);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, false);
     QVERIFY(QDir().mkpath(tracks));
     checked.clear();
     downloads.download(QStringLiteral("test.gpx"));
@@ -909,6 +848,7 @@ void MapDownloadsTest::checksStorageBeforeReplacingMap()
     QVERIFY(writeFile(zipPath, zip));
     QVERIFY(writeFile(directory.filePath(fileName), "old map"));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath), QUrl::fromLocalFile(zipPath));
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     QString checkedPath;
     downloads.setAvailableSpaceProvider([&](const QString &path) {
         checkedPath = path;
@@ -934,7 +874,7 @@ void MapDownloadsTest::checksStorageBeforeReplacingMap()
                                              QDir::Files | QDir::Hidden).isEmpty());
     downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
     downloads.download(archiveName);
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(old.open(QIODevice::ReadOnly));

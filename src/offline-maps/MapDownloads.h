@@ -152,9 +152,9 @@ public:
     Q_INVOKABLE void download(const QString &archiveName);
     Q_INVOKABLE void updateAll();
     Q_INVOKABLE void updateLive(const QString &baseMap);
-    Q_INVOKABLE void confirmMeteredDownload(bool accepted);
-    Q_INVOKABLE void confirmLowSpaceDownload(bool accepted);
-    Q_INVOKABLE void confirmDuplicateMap(bool accepted);
+    Q_INVOKABLE void confirmMeteredDownload(quint64 presentation, bool accepted);
+    Q_INVOKABLE void confirmLowSpaceDownload(quint64 presentation, bool accepted);
+    Q_INVOKABLE void confirmDuplicateMap(quint64 presentation, bool accepted);
     Q_INVOKABLE QVariantMap liveUpdatePreferences(const QString &baseMap) const;
     Q_INVOKABLE void setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly);
     Q_INVOKABLE void cancel();
@@ -181,9 +181,9 @@ signals:
     void gpxMetadataChanged();
     void localOperationsRefreshing();
     void dueLiveUpdatesFinished();
-    void meteredDownloadConfirmationRequested();
-    void lowSpaceDownloadConfirmationRequested();
-    void duplicateMapConfirmationRequested();
+    void meteredDownloadConfirmationRequested(quint64 presentation);
+    void lowSpaceDownloadConfirmationRequested(quint64 presentation);
+    void duplicateMapConfirmationRequested(quint64 presentation);
 
 private:
     std::function<QString(const QUrl &)> m_localOperationGuard;
@@ -241,6 +241,7 @@ private:
     bool rejectChangedManualCatalog(quint64 revision);
     bool rejectChangedBatch(quint64 revision, const QSet<QString> &updates);
     bool downloadConfirmationPending() const;
+    quint64 nextConsentPresentation();
     bool hasDuplicateMap(const MapCatalog::Entry &entry) const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
     bool startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
@@ -269,9 +270,12 @@ private:
     std::function<bool()> m_wifiConnected;
     std::function<bool()> m_meteredConnection;
     std::function<void()> m_pendingMeteredDownload;
+    quint64 m_pendingMeteredPresentation = 0;
+    quint64 m_nextConsentPresentation = 0;
     quint64 m_pendingMeteredRevision = 0;
     bool m_meteredDownloadConfirmed = false;
     QString m_pendingLowSpaceDownload;
+    quint64 m_pendingLowSpacePresentation = 0;
     quint64 m_pendingLowSpaceRevision = 0;
     QString m_approvedLowSpaceDownload;
     bool m_pendingLowSpaceBatch = false;
@@ -280,6 +284,7 @@ private:
     quint64 m_catalogRevision = 1;
     bool m_approvedLowSpaceBatch = false;
     QString m_duplicatePendingId;
+    quint64 m_duplicatePendingPresentation = 0;
     quint64 m_duplicatePendingRevision = 0;
     QString m_duplicateApprovedId;
     QTimer m_liveTimer;

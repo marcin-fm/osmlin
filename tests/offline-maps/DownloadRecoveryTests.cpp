@@ -289,6 +289,7 @@ void MapDownloadsTest::retryRejectsChangedPluginSourceDuringMeteredPrompt()
     changed.entries[0].sourceUrl.setPath(QStringLiteral("/replacement"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     downloads.setSettings(settings);
     downloads.setMeteredConnectionProvider([] { return false; });
     downloads.setPluginCatalog(QStringLiteral("a"), original);
@@ -303,7 +304,7 @@ void MapDownloadsTest::retryRejectsChangedPluginSourceDuringMeteredPrompt()
     QVERIFY(downloads.retryRecoverableDownload());
     QCOMPARE(prompt.size(), 1);
     downloads.setPluginCatalog(QStringLiteral("a"), changed);
-    downloads.confirmMeteredDownload(true);
+    downloads.confirmMeteredDownload(presentations.metered, true);
     QVERIFY(downloads.activity().isEmpty());
     QVERIFY(!server.hasPendingConnections());
     QVERIFY(!downloads.retryRecoverableDownload());
@@ -450,6 +451,7 @@ void MapDownloadsTest::specializedResourcePreflightAndRetry()
     QVERIFY(writeFile(target, "previous"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
     downloads.setSettings(settings);
     downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size() - 1); });
     downloads.refresh();
@@ -464,7 +466,7 @@ void MapDownloadsTest::specializedResourcePreflightAndRetry()
     old.close();
     downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
     QVERIFY(downloads.retryRecoverableDownload());
-    downloads.confirmLowSpaceDownload(true);
+    downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(downloads.recoverableDownload().isEmpty());
