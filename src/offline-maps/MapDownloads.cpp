@@ -10,14 +10,13 @@
 #include <QFile>
 #include <QHash>
 #include <QLocale>
-#include <QNetworkReply>
+#include <QPointer>
 #include <QSaveFile>
 #include <QSet>
 #include <QSettings>
 #include <QStorageInfo>
 #include <QTextDocument>
 #include <QTimeZone>
-#include <QtConcurrentRun>
 
 #include <OsmAndCore/WorldRegion.h>
 #include <OsmAndCore/WorldRegions.h>
@@ -97,7 +96,47 @@ QStringList MapDownloads::localFiles(const QDir &directory)
 
 MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl liveIndex, QString packagedRegions)
     : m_directory(QDir(directory).absolutePath()), m_catalog(std::move(catalog)),
-      m_endpoint(std::move(endpoint)), m_liveIndex(std::move(liveIndex))
+      m_endpoint(std::move(endpoint)), m_liveIndex(std::move(liveIndex)),
+      m_transfer({
+          [this] { emit stateChanged(); },
+          [this] {
+              m_error.clear();
+              m_progress = -1;
+              m_activity = tr("Downloading %1…").arg(m_installing.title);
+          },
+          [this](qreal progress) { m_progress = progress; emit stateChanged(); },
+          [this] {
+              m_progress = -1;
+              m_activity = tr("Installing %1…").arg(m_installing.title);
+          },
+          [this]() -> MapTransfer::Validator {
+              if (!m_beginWeatherReplacement || !m_finishWeatherReplacement)
+                  return {};
+              const auto begin = m_beginWeatherReplacement;
+              const auto path = QUrl::fromLocalFile(localPath(m_installing));
+              return begin(path);
+          },
+          [this](bool success) {
+              const auto finish = m_finishWeatherReplacement;
+              finish(success);
+          },
+          [this](const MapCatalog::Entry &entry) {
+              QPointer<MapDownloads> guard(this);
+              if (!entry.incremental) {
+                  rememberInstalledSource(entry);
+                  checkInstalledMaps();
+                  if (!guard)
+                      return;
+                  emit mapInstalled(QUrl::fromLocalFile(localPath(entry)));
+                  if (!guard)
+                      return;
+              }
+              refreshLiveMaps();
+          },
+          [this](QString error) { finishDownload(std::move(error)); },
+          [this](const MapCatalog::Entry &entry, quint64 revision) { startDownload(entry, false, revision); },
+          [this] { finish({}, true); }
+      })
 {
     const auto configured = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
     m_explicitRegionBoundariesPath = !configured.isEmpty();
@@ -106,7 +145,6 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
         ? QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/osmlin/regions.ocbf"))
         : std::move(packagedRegions);
     loadRegionBoundaries();
-    m_network.setTransferTimeout(30000);
     connect(&m_regionDownload, &RegionBoundaryDownload::changed, this, &MapDownloads::regionDownloadChanged);
     connect(&m_regionDownload, &RegionBoundaryDownload::installed, this, [this] {
         loadRegionBoundaries();
@@ -115,24 +153,6 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
         emit regionBoundariesChanged();
         emit regionChanged();
         emit downloadedRegionsChanged();
-    });
-    connect(&m_installer, &QFutureWatcher<QString>::finished, this, [this] {
-        auto error = m_installer.result();
-        if (m_cancelled)
-            error.clear();
-        if (m_weatherReplacementPending) {
-            m_finishWeatherReplacement(error.isEmpty() && !m_cancelled);
-            m_weatherReplacementPending = false;
-        }
-        if (error.isEmpty() && !m_cancelled) {
-            if (!m_installing.incremental) {
-                rememberInstalledSource(m_installing);
-                checkInstalledMaps();
-                emit mapInstalled(QUrl::fromLocalFile(localPath(m_installing)));
-            }
-            refreshLiveMaps();
-        }
-        finishDownload(error);
     });
     m_liveTimer.setSingleShot(true);
     connect(&m_liveTimer, &QTimer::timeout, this, &MapDownloads::checkDueLiveUpdates);
@@ -206,11 +226,7 @@ void MapDownloads::downloadRegionBoundaries()
 
 MapDownloads::~MapDownloads()
 {
-    if (m_reply) {
-        m_reply->disconnect(this);
-        m_reply->abort();
-    }
-    m_installer.waitForFinished();
+    m_transfer.shutdown();
 }
 
 int MapDownloads::rowCount(const QModelIndex &parent) const
@@ -295,7 +311,7 @@ QString MapDownloads::error() const
 }
 QString MapDownloads::activity() const { return m_activity; }
 qreal MapDownloads::progress() const { return m_progress; }
-bool MapDownloads::canCancel() const { return (m_reply || m_installControl) && !m_cancelled; }
+bool MapDownloads::canCancel() const { return m_transfer.canCancel(); }
 MapDownloads::View MapDownloads::view() const { return m_view; }
 int MapDownloads::catalogType() const { return int(m_catalogType); }
 int MapDownloads::updateCount() const { return m_updates.size(); }
@@ -509,10 +525,17 @@ QList<MapDownloads::DownloadedRegion> MapDownloads::downloadedRegions() const
 void MapDownloads::refreshLiveMaps()
 {
     const auto changed = m_liveMaps.refresh(QDir(m_directory));
-    for (const auto &file : changed.removed)
+    QPointer<MapDownloads> guard(this);
+    for (const auto &file : changed.removed) {
         emit mapRemoved(file);
-    for (const auto &file : changed.installed)
+        if (!guard)
+            return;
+    }
+    for (const auto &file : changed.installed) {
         emit mapInstalled(file);
+        if (!guard)
+            return;
+    }
 }
 
 void MapDownloads::setFilter(const QString &filter)
@@ -634,7 +657,10 @@ QString MapDownloads::localPath(const MapCatalog::Entry &entry) const
 
 void MapDownloads::updateRows()
 {
+    QPointer<MapDownloads> guard(this);
     beginResetModel();
+    if (!guard)
+        return;
     m_rows.clear();
     QSet<QString> catalogFiles;
     if (m_view == AllMaps && m_regionBrowser.selecting(m_catalogType)) {
@@ -876,6 +902,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
 
 void MapDownloads::checkInstalledMaps()
 {
+    QPointer<MapDownloads> guard(this);
     const auto previousCount = m_updates.size();
     QSet<QString> activeUpdates;
     m_updates.clear();
@@ -904,9 +931,16 @@ void MapDownloads::checkInstalledMaps()
         }
     }
     updateRows();
-    if (m_updates.size() != previousCount)
+    if (!guard)
+        return;
+    if (m_updates.size() != previousCount) {
         emit updateCountChanged();
+        if (!guard)
+            return;
+    }
     setDrawerUpdateCount(activeUpdates.size());
+    if (!guard)
+        return;
     if (!m_regionBoundaries.isEmpty())
         emit downloadedRegionsChanged();
 }
@@ -979,7 +1013,7 @@ void MapDownloads::updateLive(const QString &baseMap)
         return;
     if (!m_liveScheduled && deferMeteredDownload([this, baseMap] { updateLive(baseMap); }))
         return;
-    m_cancelled = false;
+    m_transfer.resetCancellation();
     m_liveCheck = liveSettingsKey(baseMap);
     const auto since = liveDataTimestamp(baseMap, region);
     if (since <= 0) {
@@ -994,55 +1028,45 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
     if (!m_activity.isEmpty() || downloadConfirmationPending())
         return;
     m_error.clear();
-    m_downloadError.clear();
-    m_indexBytes.clear();
-    m_cancelled = false;
+    m_transfer.resetCancellation();
     m_activity = activity;
-    m_reply = m_network.get(QNetworkRequest(url));
-    const auto consume = [this] {
-        m_indexBytes += m_reply->readAll();
-        if (m_indexBytes.size() > 8 * 1024 * 1024) {
-            m_downloadError = tr("The map catalog is too large.");
-            m_reply->abort();
-        }
-    };
-    connect(m_reply, &QNetworkReply::readyRead, this, consume);
-    connect(m_reply, &QNetworkReply::finished, this, [this, region, since] {
-        if (m_cancelled) {
+    m_transfer.fetchIndex(url, [this, region, since](QByteArray bytes, QUrl replyUrl, QString error, bool cancelled) {
+        QPointer<MapDownloads> guard(this);
+        if (cancelled) {
             finish();
             return;
         }
         const bool live = !region.isEmpty();
-        const auto failIndex = [this, live](const QString &error) {
+        const auto failIndex = [this, live, guard](const QString &error) {
             if (!live) {
                 m_catalogFromNetwork = false;
                 setDrawerUpdateCount(0);
+                if (!guard)
+                    return;
             }
             finish(error);
         };
-        if (m_reply->error() != QNetworkReply::NoError) {
-            failIndex(m_downloadError.isEmpty() ? m_reply->errorString() : m_downloadError);
+        if (!error.isEmpty()) {
+            failIndex(error);
             return;
         }
-        m_indexBytes += m_reply->readAll();
-        if (m_indexBytes.size() > 8 * 1024 * 1024) {
-            failIndex(tr("The map catalog is too large."));
-            return;
-        }
-        auto index = live ? MapCatalog::readLiveIndex(m_indexBytes, region, since) : MapCatalog::readIndex(m_indexBytes);
-        m_indexBytes.clear();
+        auto index = live ? MapCatalog::readLiveIndex(bytes, region, since) : MapCatalog::readIndex(bytes);
         if (!index.error.isEmpty()) {
             failIndex(index.error);
             return;
         }
         if (!live) {
-            const auto scheme = m_reply->url().scheme();
+            const auto scheme = replyUrl.scheme();
             m_catalogFromNetwork = scheme == QLatin1String("http") || scheme == QLatin1String("https");
             m_officialEntries = std::move(index.entries);
             m_catalogLoaded = true;
             rebuildCatalog();
             checkInstalledMaps();
+            if (!guard)
+                return;
             restoreSavedBrowsePath();
+            if (!guard)
+                return;
         } else if (!index.entries.isEmpty()) {
             // Android limits the aggregate expanded live series to 40% of
             // available space. Keep the per-file staging check as well.
@@ -1058,10 +1082,8 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
                 finish(tr("Not enough space for live updates."));
                 return;
             }
-            m_reply->deleteLater();
-            m_reply = nullptr;
-            m_updateQueue = std::move(index.entries);
-            startDownload(m_updateQueue.takeFirst());
+            m_transfer.clear();
+            m_transfer.startQueue(std::move(index.entries));
             return;
         }
         finish();
@@ -1184,32 +1206,30 @@ void MapDownloads::updateAll()
         emit lowSpaceDownloadConfirmationRequested(m_pendingLowSpacePresentation);
         return;
     }
-    m_updateQueue = std::move(queue);
-    m_updateQueueRevision = revision;
-    startDownload(m_updateQueue.takeFirst(), false, revision);
+    m_transfer.startQueue(std::move(queue), revision);
 }
 
 bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, quint64 catalogRevision)
 {
-    m_cancelled = false;
+    m_transfer.prepareEntry(entry);
     // Queued updates and a delayed start may see a counterpart that was not
     // present when the download was requested. Stop rather than install
     // without the explicit keep-both confirmation.
     if (!keepBoth && hasDuplicateMap(entry)) {
         m_installing = entry;
-        m_updateQueue.clear();
-        finishDownload(tr("A counterpart map is installed. Download this map individually to confirm keeping both."));
+        m_transfer.clearQueue();
+        m_transfer.finishEntry(tr("A counterpart map is installed. Download this map individually to confirm keeping both."));
         return false;
     }
     if (entry.type == MapCatalog::Type::Gpx
         && QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("../markers.json.gpx-journal")))) {
         m_installing = entry;
-        finishDownload(tr("A linked track operation needs recovery before downloading."));
+        m_transfer.finishEntry(tr("A linked track operation needs recovery before downloading."));
         return false;
     }
     if (entry.type == MapCatalog::Type::Gpx && QFileInfo::exists(localPath(entry))) {
         m_installing = entry;
-        finishDownload(tr("A track already has this name. Move or rename it before downloading."));
+        m_transfer.finishEntry(tr("A track already has this name. Move or rename it before downloading."));
         return false;
     }
     // The connection can change while the live index or a preceding patch is
@@ -1218,7 +1238,7 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
         && livePreferences(m_liveCheck).wifiOnly
         && !(m_wifiConnected ? m_wifiConnected() : NetworkConnection::connectedByWifi())) {
         m_installing = entry;
-        finishDownload(tr("Live updates require a Wi-Fi connection."));
+        m_transfer.finishEntry(tr("Live updates require a Wi-Fi connection."));
         return false;
     }
     auto directory = QFileInfo(localPath(entry)).absolutePath();
@@ -1229,7 +1249,7 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     const bool linkedSubfolder = false;
     if (linkedSubfolder || ((entry.incremental || entry.type == MapCatalog::Type::Gpx) && QFileInfo(directory).isSymLink()) || !QDir().mkpath(directory)) {
         m_installing = entry;
-        finishDownload(tr("Could not create the offline maps directory."));
+        m_transfer.finishEntry(tr("Could not create the offline maps directory."));
         return false;
     }
     // The existing map remains in place until the staged extraction is renamed over it.
@@ -1241,131 +1261,46 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
     m_installing = entry;
     if (catalogRevision && catalogRevision != m_catalogRevision) {
-        m_updateQueue.clear();
-        finishDownload(tr("The catalog changed. Select the map again."));
+        m_transfer.clearQueue();
+        m_transfer.finishEntry(tr("The catalog changed. Select the map again."));
         return false;
     }
     if (available >= 0 && required > available) {
         const auto existing = std::max<qint64>(0, QFileInfo(localPath(entry)).size());
         const double mb = 1024.0 * 1024.0;
-        finishDownload(tr("Not enough space!\n%1 MB is needed temporarily, %2 MB permanently.\n"
+        m_transfer.finishEntry(tr("Not enough space!\n%1 MB is needed temporarily, %2 MB permanently.\n"
                           "(Only %3 MB available.)")
                            .arg(required / mb, 0, 'f', 2)
                            .arg((expanded - existing) / mb, 0, 'f', 2)
                            .arg(available / mb, 0, 'f', 2));
         return false;
     }
-    m_archive = std::make_unique<QTemporaryFile>(QDir(directory).filePath(QStringLiteral(".map-XXXXXX")));
-    if (!m_archive->open()) {
-        finishDownload(m_archive->errorString());
-        return false;
-    }
-    m_downloadError.clear();
-    m_error.clear();
-    m_progress = -1;
-    m_activity = tr("Downloading %1…").arg(entry.title);
-    m_reply = m_network.get(QNetworkRequest(MapCatalog::downloadUrl(m_endpoint, entry)));
-    connect(m_reply, &QNetworkReply::readyRead, this, &MapDownloads::consumeDownload);
-    connect(m_reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
-        if (!m_reply)
-            return;
-        m_progress = total > 0 ? qreal(received) / total : -1;
+    const bool started = m_transfer.start(MapCatalog::downloadUrl(m_endpoint, entry), entry, directory);
+    if (started)
         emit stateChanged();
-    });
-    connect(m_reply, &QNetworkReply::finished, this, [this, directory] {
-        if (!m_cancelled && m_downloadError.isEmpty() && m_reply->error() == QNetworkReply::NoError)
-            consumeDownload();
-        if (m_cancelled || m_reply->error() != QNetworkReply::NoError || !m_downloadError.isEmpty()) {
-            finishDownload(m_cancelled ? QString() :
-                (m_downloadError.isEmpty() ? m_reply->errorString() : m_downloadError));
-            return;
-        }
-        if (m_installing.incremental && m_archive->size() != m_installing.downloadSize) {
-            finishDownload(tr("The live update download is incomplete."));
-            return;
-        }
-        if (!m_archive->flush()) {
-            finishDownload(m_archive->errorString());
-            return;
-        }
-        m_reply->deleteLater();
-        m_reply = nullptr;
-        m_archive->close();
-        m_progress = -1;
-        m_activity = tr("Installing %1…").arg(m_installing.title);
-        m_installControl = std::make_shared<MapCatalog::InstallControl>();
-        m_installControl->protectTrack = m_installing.type == MapCatalog::Type::Gpx;
-        if (m_installing.type == MapCatalog::Type::Weather && m_beginWeatherReplacement && m_finishWeatherReplacement) {
-            m_installControl->validateStaged = m_beginWeatherReplacement(QUrl::fromLocalFile(localPath(m_installing)));
-            m_weatherReplacementPending = bool(m_installControl->validateStaged);
-        }
-        m_installer.setFuture(QtConcurrent::run(MapCatalog::installArchive,
-            m_archive->fileName(), m_installing, directory, m_installControl));
-        emit stateChanged();
-    });
-    emit stateChanged();
-    return true;
-}
-
-void MapDownloads::consumeDownload()
-{
-    if (m_cancelled || !m_downloadError.isEmpty())
-        return;
-    const auto bytes = m_reply->readAll();
-    if (m_installing.downloadSize > 0 && bytes.size() > m_installing.downloadSize - m_archive->size())
-        m_downloadError = tr("The download is larger than advertised.");
-    else if (m_archive->write(bytes) != bytes.size())
-        m_downloadError = m_archive->errorString();
-    if (!m_downloadError.isEmpty() && !m_reply->isFinished())
-        m_reply->abort();
+    return started;
 }
 
 void MapDownloads::cancel()
 {
-    if (m_reply) {
-        m_cancelled = true;
-        m_updateQueue.clear();
-        m_reply->abort();
-    } else if (m_installControl && m_installControl->cancel()) {
-        m_cancelled = true;
-        m_updateQueue.clear();
-        emit stateChanged();
-    }
+    m_transfer.cancel();
 }
 
 void MapDownloads::finishDownload(QString error)
 {
-    m_installControl.reset();
     if (!error.isEmpty()) {
         m_updateErrors.append(tr("%1: %2").arg(m_installing.title, error));
-        if (m_installing.incremental)
-            m_updateQueue.clear();
     }
-    if (m_reply) {
-        m_reply->deleteLater();
-        m_reply = nullptr;
-    }
-    m_archive.reset();
-    if (!m_updateQueue.isEmpty()) {
-        startDownload(m_updateQueue.takeFirst(), false, m_updateQueueRevision);
-        return;
-    }
-    m_updateQueueRevision = 0;
-    finish({}, true);
 }
 
 void MapDownloads::finish(QString error, bool transfer)
 {
-    if (m_reply) {
-        m_reply->deleteLater();
-        m_reply = nullptr;
-    }
-    m_archive.reset();
+    m_transfer.clear();
     if (!error.isEmpty())
         m_updateErrors.append(std::move(error));
     m_error = m_updateErrors.join(QLatin1Char('\n'));
     m_updateErrors.clear();
-    if (m_liveOneShot && m_liveScheduled && (!m_error.isEmpty() || m_cancelled)) {
+    if (m_liveOneShot && m_liveScheduled && (!m_error.isEmpty() || m_transfer.cancelled())) {
         m_liveOneShotFailed = true;
         qWarning().noquote() << tr("Scheduled live update failed: %1").arg(m_error);
     }
@@ -1377,7 +1312,7 @@ void MapDownloads::finish(QString error, bool transfer)
     if (m_settings && !check.isEmpty()) {
         const auto preferences = livePreferences(check);
         const auto now = QDateTime::currentDateTime();
-        const auto successful = m_error.isEmpty() && !m_cancelled;
+        const auto successful = m_error.isEmpty() && !m_transfer.cancelled();
         if (successful)
             m_settings->setValue(check + u"/lastSuccessful", now);
         const auto next = LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(check), successful);
@@ -1385,9 +1320,15 @@ void MapDownloads::finish(QString error, bool transfer)
     }
     if (!recoverySaved)
         qWarning().noquote() << tr("Could not save download recovery state.");
-    if (transfer && !m_cancelled && !m_liveOneShot)
+    QPointer<MapDownloads> guard(this);
+    if (transfer && !m_transfer.cancelled() && !m_liveOneShot) {
         emit transferFinished(m_error);
+        if (!guard)
+            return;
+    }
     emit stateChanged();
+    if (!guard)
+        return;
     if (m_liveOneShot)
         m_liveTimer.start(0);
 }

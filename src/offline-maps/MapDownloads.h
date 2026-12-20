@@ -5,14 +5,12 @@
 #include "MapCatalog.h"
 #include "MapRegionBrowser.h"
 #include "RegionBoundaryDownload.h"
+#include "transfer/MapTransfer.h"
 
 #include <QAbstractListModel>
 #include <QDir>
-#include <QFutureWatcher>
-#include <QNetworkAccessManager>
 #include <QPoint>
 #include <QSet>
-#include <QTemporaryFile>
 #include <QTimer>
 #include <QVariantMap>
 #include <QtQmlIntegration>
@@ -183,7 +181,6 @@ private:
     std::function<QString(const QUrl &)> m_localOperationGuard;
     std::function<StagedValidator(const QUrl &)> m_beginWeatherReplacement;
     std::function<void(bool)> m_finishWeatherReplacement;
-    bool m_weatherReplacementPending = false;
     QString m_regionBoundariesPath;
     QString m_packagedRegionsPath;
     bool m_explicitRegionBoundariesPath = false;
@@ -233,7 +230,6 @@ private:
     bool startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
     void finishDownload(QString error = {});
     void finish(QString error = {}, bool transfer = false);
-    void consumeDownload();
     QStringList recoverableDownloads() const;
     bool saveRecoverableDownloads(const QStringList &ids, const QVariantMap &owners);
     bool validateRecoveryOwner(const MapCatalog::Entry &entry);
@@ -251,7 +247,7 @@ private:
     const QUrl m_catalog;
     const QUrl m_endpoint;
     const QUrl m_liveIndex;
-    QNetworkAccessManager m_network;
+    MapTransfer m_transfer;
     std::function<qint64(const QString &)> m_availableSpace;
     std::function<bool()> m_wifiConnected;
     std::function<bool()> m_meteredConnection;
@@ -275,10 +271,6 @@ private:
     QString m_duplicateApprovedId;
     QTimer m_liveTimer;
     QSettings *m_settings = nullptr;
-    QNetworkReply *m_reply = nullptr;
-    QFutureWatcher<QString> m_installer;
-    std::shared_ptr<MapCatalog::InstallControl> m_installControl;
-    std::unique_ptr<QTemporaryFile> m_archive;
     QList<MapCatalog::Entry> m_entries;
     QList<MapCatalog::Entry> m_officialEntries;
     QList<Row> m_rows;
@@ -289,20 +281,15 @@ private:
     bool m_catalogLoaded = false;
     bool m_catalogFromNetwork = false;
     int m_drawerUpdateCount = 0;
-    QList<MapCatalog::Entry> m_updateQueue;
-    quint64 m_updateQueueRevision = 0;
     LiveMapInventory m_liveMaps;
     QSet<QString> m_updates;
     MapCatalog::Entry m_installing;
     QString m_filter;
     QString m_error;
     QString m_activity;
-    QString m_downloadError;
     QString m_liveCheck;
     QStringList m_updateErrors;
-    QByteArray m_indexBytes;
     qreal m_progress = -1;
-    bool m_cancelled = false;
     bool m_liveScheduled = false;
     bool m_liveOneShot = false;
     bool m_liveOneShotFailed = false;

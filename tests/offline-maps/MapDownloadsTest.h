@@ -14,6 +14,9 @@ private:
         const QDateTime &expected, const QString &generationKey = {});
 
 private slots:
+    void transferReentryAndDeferredDestruction();
+    void immediateDestructionDuringTransfer();
+    void startsTransferFromCompletion();
     void initTestCase();
     void reportsMissingRegionBoundaries();
     void packagedRegionFallbackAndUpdates();

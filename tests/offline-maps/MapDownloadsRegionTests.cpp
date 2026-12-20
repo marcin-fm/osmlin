@@ -2,6 +2,7 @@
 
 #include "MapDownloadsTest.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "MapDownloadsTestFixtures.h"
 
 #include <QDir>
 #include <QFile>
@@ -692,4 +693,60 @@ void MapDownloadsTest::navigatesCatalogRegions()
 
     downloads.setRegions({});
     QCOMPARE(downloads.rowCount(), 3);
+}
+
+void MapDownloadsTest::installsAndListsMap()
+{
+    using namespace MapDownloadFixtures;
+    using namespace OfflineMapsTestFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    QVERIFY(!zip.isEmpty());
+    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto zipPath = directory.filePath(archiveName);
+    const auto mapDirectory = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(writeFile(catalogPath, catalog(zip.size())));
+    QVERIFY(writeFile(zipPath, zip));
+
+    MapDownloads downloads(mapDirectory, QUrl::fromLocalFile(catalogPath), QUrl::fromLocalFile(zipPath));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.setFilter(QStringLiteral("elsewhere"));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.setFilter(QStringLiteral("monaco"));
+    QCOMPARE(downloads.rowCount(), 1);
+
+    QStringList events;
+    connect(&downloads, &MapDownloads::mapInstalled, &downloads, [&](const QUrl &path) {
+        events.append(QStringLiteral("installed"));
+        QCOMPARE(path, QUrl::fromLocalFile(QDir(mapDirectory).filePath(fileName)));
+        QVERIFY(!downloads.activity().isEmpty());
+        QCOMPARE(downloads.installedMaps(), QList<QUrl>{path});
+    });
+    connect(&downloads, &MapDownloads::transferFinished, &downloads, [&](const QString &error) {
+        events.append(QStringLiteral("finished"));
+        QVERIFY(error.isEmpty());
+        QVERIFY(downloads.activity().isEmpty());
+    });
+    QSignalSpy transferFinished(&downloads, &MapDownloads::transferFinished);
+    downloads.download(archiveName);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(transferFinished.size(), 1);
+    QVERIFY(transferFinished.constFirst().constFirst().toString().isEmpty());
+    QCOMPARE(events, (QStringList{QStringLiteral("installed"), QStringLiteral("finished")}));
+    const auto path = QDir(mapDirectory).filePath(fileName);
+    QFile map(path);
+    QVERIFY(map.open(QIODevice::ReadOnly));
+    QCOMPARE(map.readAll(), mapBytes);
+    QCOMPARE(QDir(mapDirectory).entryList(QDir::Files | QDir::Hidden), QStringList{fileName});
+    const int role = downloads.roleNames().key("localUrl");
+    QCOMPARE(downloads.data(downloads.index(0), role).toUrl(), QUrl::fromLocalFile(path));
+
+    MapDownloads offline(mapDirectory, QUrl(), QUrl());
+    QCOMPARE(offline.rowCount(), 1);
+    QCOMPARE(offline.data(offline.index(0), role).toUrl(), QUrl::fromLocalFile(path));
 }

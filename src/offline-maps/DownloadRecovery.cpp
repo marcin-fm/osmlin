@@ -41,7 +41,7 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
     assignPluginCatalogOwner(owner, catalog);
     bool stale = false;
     if (!owner.isEmpty() && m_installing.catalogOwner == owner
-        && ((m_reply && m_archive) || m_installControl)) {
+        && m_transfer.transferring()) {
         const auto selected = MapCatalog::findEntry(catalog.entries, m_installing.catalogId()).first;
         stale = !selected || selected->regionId != m_installing.regionId
             || selected->fileName != m_installing.fileName
@@ -54,11 +54,7 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
             || selected->incremental != m_installing.incremental || selected->deprecated;
     }
     if (catalog.entries.isEmpty()) {
-        const auto prefix = QStringLiteral("plugin:") + owner + u'/';
-        m_updateQueue.erase(std::remove_if(m_updateQueue.begin(), m_updateQueue.end(),
-                                         [&prefix](const auto &entry) {
-                                             return entry.regionId.startsWith(prefix);
-                                         }), m_updateQueue.end());
+        m_transfer.removeQueuedOwner(owner);
     }
     if (catalog.entries.isEmpty())
         m_pluginCatalogs.remove(owner);
@@ -208,7 +204,7 @@ bool MapDownloads::finishDownloadRecovery()
         return true;
     m_recoverableActive = false;
     const auto id = std::exchange(m_activeRecoveryId, {});
-    if (!m_settings || (!m_cancelled && !m_error.isEmpty()))
+    if (!m_settings || (!m_transfer.cancelled() && !m_error.isEmpty()))
         return true;
     auto ids = recoverableDownloads();
     ids.removeAll(id);
