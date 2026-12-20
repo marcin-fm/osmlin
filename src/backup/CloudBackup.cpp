@@ -46,6 +46,7 @@ CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
                  [this] { return syncKey(); }, [this] { syncNow(); })
     , m_endpoint(std::move(endpoint))
     , m_nativeDevice(settings.value(QStringLiteral("cloud/deviceId")).toString())
+    , m_restore(settings, m_backup, m_error, m_result, [this] { return syncKey(); })
 {
     if (m_nativeDevice.isEmpty()) {
         m_nativeDevice = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -400,8 +401,7 @@ void CloudBackup::signOut()
     m_preferenceError.clear();
     m_result.clear();
     m_inventory.clear();
-    m_restoring.clear();
-    m_downloadedGpx.clear();
+    m_restore.clear();
     m_uploading = {};
     m_trashInfoName.clear();
     m_state = SignedOut;
@@ -473,7 +473,7 @@ void CloudBackup::restore(const QVariantMap &version)
     const auto row = m_inventory.knownVersion(version);
     if (!canRestore(row))
         return;
-    m_restoring = row;
+    m_restore.begin(row);
     sendDownload(DownloadFile, row.value(QStringLiteral("name")).toString(),
                  row.value(QStringLiteral("type")).toString(), row.value(QStringLiteral("updated")).toLongLong());
 }
@@ -700,21 +700,23 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             return;
         }
         if (operation == DownloadInfo) {
-            completeDownload(std::exchange(m_downloadedGpx, {}), downloaded ? response : QByteArray{}, true);
+            m_restore.complete(m_restore.takeDownload(), downloaded ? response : QByteArray{}, true);
+            emit changed();
             return;
         }
         if (operation == DownloadFile && downloaded) {
-            const auto infoVersion = m_inventory.latestAppearanceVersion(m_restoring);
+            const auto infoVersion = m_inventory.latestAppearanceVersion(m_restore.row());
             if (infoVersion > 0) {
-                m_downloadedGpx = std::move(response);
-                sendDownload(DownloadInfo, m_restoring.value(QStringLiteral("name")).toString() + QStringLiteral(".info"),
+                m_restore.saveDownload(std::move(response));
+                sendDownload(DownloadInfo, m_restore.row().value(QStringLiteral("name")).toString() + QStringLiteral(".info"),
                              QStringLiteral("GPX"), infoVersion);
                 return;
             }
-            completeDownload(response);
+            m_restore.complete(response);
+            emit changed();
             return;
         }
-        m_restoring.clear();
+        m_restore.clearRow();
         const auto body = response.size() <= limit && (ok || (status >= 400 && (!deletion || httpError)))
             ? QJsonDocument::fromJson(response).object() : QJsonObject{};
         // A successful HTTP header does not establish that the reply finished.
@@ -965,57 +967,6 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
         m_error = tr("The backup succeeded, but its completion time could not be saved.");
     m_uploading = {};
     listFiles(ListAfterChange);
-}
-
-void CloudBackup::recordManualRestore()
-{
-    m_settings.setValue(syncKey() + "/lastManualRestore", QDateTime::currentMSecsSinceEpoch());
-    m_settings.sync();
-    if (m_settings.status() != QSettings::NoError)
-        m_error = tr("The restore succeeded, but its completion time could not be saved.");
-}
-
-void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &info, bool expectedInfo)
-{
-    const auto row = std::exchange(m_restoring, {});
-    if (!m_backup) {
-        m_error = tr("Local backup storage is no longer available.");
-        emit changed();
-        return;
-    }
-    const auto name = row.value(QStringLiteral("name")).toString();
-    const auto type = row.value(QStringLiteral("type")).toString();
-    if (type == u"SEARCH_HISTORY" || type == u"NAVIGATION_HISTORY") {
-        const bool navigation = type == u"NAVIGATION_HISTORY";
-        const auto data = CloudGpx::decodeGzip(body, CloudGpx::downloadLimit);
-        if (data.isEmpty())
-            m_error = tr("The cloud download is not complete compressed history.");
-        else if (!m_backup->importCloudHistory(data, navigation))
-            m_error = m_backup->error();
-        else {
-            m_result = navigation ? tr("Merged navigation history from OsmAnd Cloud.")
-                                  : tr("Merged search history from OsmAnd Cloud.");
-            recordManualRestore();
-        }
-        emit changed();
-        return;
-    }
-    const auto appearance = expectedInfo ? CloudGpx::decodeAppearance(name, info) : std::nullopt;
-    bool appearanceSaved = true;
-    bool timeSaved = true;
-    m_error = CloudGpx::restore(row.value(QStringLiteral("type")).toString(), name, body,
-                                appearance.value_or(CloudGpx::Appearance{}), *m_backup, appearanceSaved,
-                                row.value(QStringLiteral("sourceModified")).toLongLong(), timeSaved);
-    if (m_error.isEmpty()) {
-        m_result = expectedInfo && (!appearance || !appearanceSaved)
-            ? tr("Restored the GPX track, but its appearance settings were unavailable.")
-            : tr("Restored a local copy from OsmAnd Cloud.");
-        if (!timeSaved)
-            m_result += tr(" The original modification time could not be preserved.");
-        if (timeSaved && (!expectedInfo || (appearance && appearanceSaved)))
-            recordManualRestore();
-    }
-    emit changed();
 }
 
 bool CloudBackup::setDevice(const QJsonObject &body)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cloud/CloudInventory.h"
+#include "cloud/CloudRestore.h"
 #include "cloud/CloudSyncSchedule.h"
 
 #include <QList>
@@ -115,8 +116,6 @@ private:
     void sendDownload(Operation operation, const QString &name, const QString &type, qint64 updated);
     void sendUpload(Operation operation, const QString &name, const QByteArray &gzip);
     void completeUpload(Operation operation, int code, int status, const QJsonObject &body);
-    void completeDownload(const QByteArray &body, const QByteArray &info = {}, bool expectedInfo = false);
-    void recordManualRestore();
     void complete(Operation operation, int status, const QJsonObject &body);
     bool setDevice(const QJsonObject &body);
     bool readFiles(const QJsonObject &body);
@@ -160,11 +159,10 @@ private:
     QString m_preferenceError;
     QString m_result;
     CloudInventory m_inventory;
-    QVariantMap m_restoring;
-    QByteArray m_downloadedGpx;
     PendingUpload m_uploading;
     QString m_trashInfoName;
     QPointer<PlaceBackup> m_backup;
+    CloudRestore m_restore;
     State m_state = SignedOut;
     bool m_signIn = true;
 };
