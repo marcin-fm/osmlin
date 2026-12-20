@@ -39,4 +39,10 @@ pieces merely to satisfy the limit.
 Function and test-example lengths are not reported: a reliable inventory across
 C++, QML and JavaScript needs language-aware parsing, and a regex would be
 misleading. Review those manually (initial targets: 100 lines per function,
-60 per test, preferably under 30). This tool is not wired into CI.
+60 per test, preferably under 30). For test refactors, build every registered
+QtTest executable before comparing suite, function, and data-row inventories
+with `scripts/test list`; discovery fails if any registered executable is
+missing and cannot provide a trustworthy partial inventory. Account for every
+removed selector and assertion with surviving coverage under equivalent
+preconditions, as described in `tests/AGENTS.md`. This tool is not wired into
+CI.

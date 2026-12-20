@@ -174,6 +174,15 @@ scripts/test suite poi-filter-rules
 scripts/test gate
 ```
 
+`scripts/test list` discovers every registered suite and runs each QtTest
+executable with `-datatags`. Build every registered QtTest executable first,
+for example with `cmake --build build`. If any is missing, discovery fails and
+the launcher produces no trustworthy partial inventory. For test changes, save
+list output from the before and after trees and compare suite, function, and
+data-row selectors. Review removed assertions for surviving coverage under
+equivalent preconditions; discovery output alone does not establish assertion
+equivalence.
+
 `suite` runs every runtime-discovered QtTest function and data row in the
 exact CTest-registered suite, with the same per-batch audit and fixture checks.
 Only that suite's executable must be built, for example
