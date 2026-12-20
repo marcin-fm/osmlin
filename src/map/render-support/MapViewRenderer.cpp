@@ -29,7 +29,7 @@
 #include "map/location/LocationRenderer.h"
 #include "map/Track3DPolicy.h"
 #include "desktop/GeoLink.h"
-#include "editing/OsmPoiEdits.h"
+#include "search/poi-interpretation/PoiInterpretation.h"
 #include "map/LocalRasterSource.h"
 #include "map/OnlineRasterSources.h"
 #include "tracks/rendering/TrackRenderer.h"
@@ -467,7 +467,7 @@ private:
             category.clear();
         }
         showPlaceMarker(closest->position31);
-        const auto osmPoi = OsmPoiEdits::details(*closest);
+        const auto osmPoi = PoiInterpretation::details(*closest);
         queueSelection([location, name, category, wikipedia, osmPoi](MapView *view) {
             emit view->poiSelected({location.longitude, location.latitude}, name, category, wikipedia, osmPoi);
         });

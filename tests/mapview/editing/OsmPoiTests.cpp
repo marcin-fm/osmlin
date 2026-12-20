@@ -202,6 +202,15 @@ void OsmEditingTest::persistsAndExportsOsmPoiDrafts()
     {
         OsmPoiEdits edits(database);
         QCOMPARE(edits.typeTags(QStringLiteral("cafe")), cafe);
+        QCOMPARE(edits.typeTags(QStringLiteral("charging_station")),
+                 (QVariantMap{{"amenity", QStringLiteral("charging_station")}}));
+        QCOMPARE(edits.typeTags(QStringLiteral("embassy")),
+                 (QVariantMap{{"office", QStringLiteral("diplomatic")}, {"diplomatic", QStringLiteral("embassy")}}));
+        QVERIFY(edits.types().contains(QVariantMap{{"id", QStringLiteral("fast_food")},
+                                                   {"title", QStringLiteral("Fast food")}}));
+        QVERIFY(edits.typeTags(QStringLiteral("ford")).isEmpty());
+        QVERIFY(edits.typeTags(QStringLiteral("toll_booth")).isEmpty());
+        QVERIFY(edits.typeTags(QStringLiteral("not_a_poi_type")).isEmpty());
         QVERIFY(!edits.exportChanges(output));
         QVERIFY(!edits.exportBackup(backup));
         QVERIFY(!edits.save({{"location", QPointF(0, 100)}}, cafe));

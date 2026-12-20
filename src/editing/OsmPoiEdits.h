@@ -14,8 +14,6 @@
 
 #include <functional>
 
-namespace OsmAnd { class Amenity; }
-
 // Node drafts and changesets, following Android's OpenstreetmapLocalUtil and OpenstreetmapRemoteUtil.
 class OsmPoiEdits : public QObject
 {
@@ -43,12 +41,6 @@ public:
     QString publicationStatus() const { return m_publicationStatus; }
     QVariantMap conflict() const { return m_conflict; }
 
-    static QVariantMap describe(const OsmAnd::Amenity &poi);
-    static QVariantMap details(const OsmAnd::Amenity &poi);
-    static QUrl contactUrl(const QString &kind, const QString &value);
-    static bool matchesName(const OsmAnd::Amenity &poi, const QString &query, const QString &typeName = {});
-    static QString matchedAlternateName(const OsmAnd::Amenity &poi, const QString &title,
-                                        const QString &query, bool complete);
     Q_INVOKABLE QVariantMap draft(const QString &id) const;
     Q_INVOKABLE QVariantMap typeTags(const QString &type) const;
     Q_INVOKABLE bool save(const QVariantMap &source, const QVariantMap &tags);

@@ -198,6 +198,8 @@ set(osmlin_shared_sources
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp
+    src/search/poi-interpretation/PoiInterpretation.cpp
+    src/search/poi-interpretation/PoiInterpretation.h
     src/search/places/PlaceSearch.cpp
     src/search/places/PlaceSearch.h
     src/search/category-suggestions/PoiCategorySuggestions.cpp

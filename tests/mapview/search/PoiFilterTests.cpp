@@ -8,7 +8,7 @@
 #include "search/PoiConditions.h"
 #include "search/PoiTypePhrase.h"
 #include "search/SearchHistory.h"
-#include "editing/OsmPoiEdits.h"
+#include "search/poi-interpretation/PoiInterpretation.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -335,64 +335,64 @@ void PoiFilterTest::matchesCustomPoiConditions()
     place.localizedNames.insert(QStringLiteral("name:de"), QStringLiteral("Deutscher Name"));
     place.decodedValuesOverride.insert(QStringLiteral("alt_name:fr"), QStringLiteral("Ancien; Autre"));
     place.decodedValuesOverride.insert(QStringLiteral("alt_name"), QStringLiteral("Historic"));
-    const auto details = OsmPoiEdits::details(place);
+    const auto details = PoiInterpretation::details(place);
     QVERIFY(!details.contains(QStringLiteral("contacts")));
     place.decodedValuesOverride.insert(QStringLiteral("phone"), QStringLiteral(" +1 234 ; , 555-123 "));
     place.decodedValuesOverride.insert(QStringLiteral("email"), QStringLiteral("a@example.org; b@example.org"));
     place.decodedValuesOverride.insert(QStringLiteral("website"), QStringLiteral("example.org; javascript:alert(1)"));
-    const auto contacts = OsmPoiEdits::details(place).value(QStringLiteral("contacts")).toList();
+    const auto contacts = PoiInterpretation::details(place).value(QStringLiteral("contacts")).toList();
     QCOMPARE(contacts.size(), 3);
     const auto phones = contacts.at(0).toMap().value(QStringLiteral("choices")).toList();
     QCOMPARE(phones.size(), 2);
     QCOMPARE(phones.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("+1 234"));
     QCOMPARE(phones.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("tel:+1234"));
     QCOMPARE(contacts.at(1).toMap().value(QStringLiteral("choices")).toList().size(), 2);
-    QCOMPARE(OsmPoiEdits::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org")).toString(),
+    QCOMPARE(PoiInterpretation::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org")).toString(),
              QStringLiteral("mailto:a@example.org"));
     const auto sites = contacts.at(2).toMap().value(QStringLiteral("choices")).toList();
     QCOMPARE(sites.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.org"));
     QVERIFY(sites.at(1).toMap().value(QStringLiteral("url")).toString().isEmpty());
-    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("phone"), QStringLiteral("123?x=1")).isEmpty());
-    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org?subject=x")).isEmpty());
-    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("website"), QStringLiteral("https://user@example.org")).isEmpty());
-    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("website"), QStringLiteral("file:///etc/passwd")).isEmpty());
+    QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("phone"), QStringLiteral("123?x=1")).isEmpty());
+    QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org?subject=x")).isEmpty());
+    QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("website"), QStringLiteral("https://user@example.org")).isEmpty());
+    QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("website"), QStringLiteral("file:///etc/passwd")).isEmpty());
     QCOMPARE(details.value(QStringLiteral("names")).toMap().value(QStringLiteral("de")).toString(),
              QStringLiteral("Deutscher Name"));
     QCOMPARE(details.value(QStringLiteral("alternateNames")).toMap().value(QStringLiteral("fr")).toString(),
              QStringLiteral("Ancien; Autre"));
-    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Autre")));
-    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Historic")));
-    QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Missing")));
+    QVERIFY(PoiInterpretation::matchesName(place, QStringLiteral("Autre")));
+    QVERIFY(PoiInterpretation::matchesName(place, QStringLiteral("Historic")));
+    QVERIFY(!PoiInterpretation::matchesName(place, QStringLiteral("Missing")));
     place.decodedValuesOverride.insert(QStringLiteral("wikidata"), QStringLiteral("Q243"));
     place.decodedValuesOverride.insert(QStringLiteral("operator"), QStringLiteral("Example Operator"));
-    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Q243")));
-    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Operator")));
-    QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Q244")));
-    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Attraction Q243"), QStringLiteral("Attraction")));
-    QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Attraction Q244"), QStringLiteral("Attraction")));
-    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Deutsch"), false),
+    QVERIFY(PoiInterpretation::matchesName(place, QStringLiteral("Q243")));
+    QVERIFY(PoiInterpretation::matchesName(place, QStringLiteral("Operator")));
+    QVERIFY(!PoiInterpretation::matchesName(place, QStringLiteral("Q244")));
+    QVERIFY(PoiInterpretation::matchesName(place, QStringLiteral("Attraction Q243"), QStringLiteral("Attraction")));
+    QVERIFY(!PoiInterpretation::matchesName(place, QStringLiteral("Attraction Q244"), QStringLiteral("Attraction")));
+    QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Deutsch"), false),
              QStringLiteral("Deutscher Name"));
-    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Autre"), true),
+    QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Autre"), true),
              QStringLiteral("Autre"));
-    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Local"), true).isEmpty());
-    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), {}, false).isEmpty());
-    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Deutsch"), true).isEmpty());
+    QVERIFY(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Local"), true).isEmpty());
+    QVERIFY(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), {}, false).isEmpty());
+    QVERIFY(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Deutsch"), true).isEmpty());
     place.decodedValuesOverride.insert(QStringLiteral("brand"), QStringLiteral("Example Brand"));
     place.decodedValuesOverride.insert(QStringLiteral("ref"), QStringLiteral("AB123"));
     place.decodedValuesOverride.insert(QStringLiteral("wikidata"), QStringLiteral("Q123456"));
     place.decodedValuesOverride.insert(QStringLiteral("artist_name"), QStringLiteral("Excluded Artist"));
     place.decodedValuesOverride.insert(QStringLiteral("addr:housename"), QStringLiteral("Excluded House"));
-    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Example"), true),
+    QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Example"), true),
              QStringLiteral("Example Brand"));
-    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("AB123"), true),
+    QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("AB123"), true),
              QStringLiteral("AB123"));
-    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Q123456"), true),
+    QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Q123456"), true),
              QStringLiteral("Q123456"));
-    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Excluded"), true).isEmpty());
-    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Operator"), true).isEmpty());
+    QVERIFY(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Excluded"), true).isEmpty());
+    QVERIFY(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Operator"), true).isEmpty());
     place.decodedValuesOverride.insert(QStringLiteral("official_name"), QStringLiteral("Matching official"));
     place.decodedValuesOverride.insert(QStringLiteral("brand"), QStringLiteral("Matching brand"));
-    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Matching"), true),
+    QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Matching"), true),
              QStringLiteral("Matching brand"));
     const QDateTime midday(QDate(2026, 11, 30), QTime(12, 0), QTimeZone::UTC);
     const auto hours = QStringLiteral("opening_hours");
@@ -403,11 +403,11 @@ void PoiFilterTest::matchesCustomPoiConditions()
     QVERIFY(!PoiConditions::openingStatus(QStringLiteral("unknown"), midday));
     QVERIFY(!PoiConditions::openingStatus(weekdayHours, QDateTime()));
     place.decodedValuesOverride[hours] = QStringLiteral("unknown");
-    const auto unparsed = OsmPoiEdits::details(place);
+    const auto unparsed = PoiInterpretation::details(place);
     QCOMPARE(unparsed.value(QStringLiteral("openingHours")).toString(), QStringLiteral("unknown"));
     QVERIFY(!unparsed.contains(QStringLiteral("openNow")));
     place.decodedValuesOverride[hours] = QStringLiteral("24/7");
-    const auto alwaysOpen = OsmPoiEdits::details(place);
+    const auto alwaysOpen = PoiInterpretation::details(place);
     QCOMPARE(alwaysOpen.value(QStringLiteral("openingHours")).toString(), QStringLiteral("24/7"));
     QCOMPARE(alwaysOpen.value(QStringLiteral("openNow")), QVariant(true));
     place.decodedValuesOverride.remove(hours);

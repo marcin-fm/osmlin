@@ -7,7 +7,7 @@
 #include "map/poi/NativeSymbolMatcher.h"
 #include "search/MapSearch.h"
 #include "map/MapSession.h"
-#include "editing/OsmPoiEdits.h"
+#include "search/poi-interpretation/PoiInterpretation.h"
 
 #include <QClipboard>
 #include <QLineF>
@@ -248,11 +248,11 @@ void MapViewTest::selectsMapPoiWithTouch()
     contact.decodedValuesOverride.insert(QStringLiteral("description:fr"), QStringLiteral("Description française"));
     const auto originalLocale = QLocale();
     QLocale::setDefault(QLocale(QLocale::French));
-    const auto frenchDescription = OsmPoiEdits::details(contact).value(QStringLiteral("description")).toString();
+    const auto frenchDescription = PoiInterpretation::details(contact).value(QStringLiteral("description")).toString();
     QLocale::setDefault(QLocale(QLocale::German));
-    const auto defaultDescription = OsmPoiEdits::details(contact).value(QStringLiteral("description")).toString();
+    const auto defaultDescription = PoiInterpretation::details(contact).value(QStringLiteral("description")).toString();
     contact.decodedValuesOverride.remove(QStringLiteral("description"));
-    const auto fallbackDescription = OsmPoiEdits::details(contact).value(QStringLiteral("description")).toString();
+    const auto fallbackDescription = PoiInterpretation::details(contact).value(QStringLiteral("description")).toString();
     QLocale::setDefault(originalLocale);
     QCOMPARE(frenchDescription, QStringLiteral("Description française"));
     QCOMPARE(defaultDescription, poiDescription);
@@ -260,7 +260,7 @@ void MapViewTest::selectsMapPoiWithTouch()
     contact.decodedValuesOverride.insert(QStringLiteral("description"), poiDescription);
     contact.decodedValuesOverride.remove(QStringLiteral("description:en"));
     contact.decodedValuesOverride.remove(QStringLiteral("description:fr"));
-    QVERIFY(panel->setProperty("osmPoi", OsmPoiEdits::details(contact)));
+    QVERIFY(panel->setProperty("osmPoi", PoiInterpretation::details(contact)));
     auto *descriptionLabel = sceneItem(panel, QStringLiteral("poiDescription"));
     QTRY_VERIFY(descriptionLabel && descriptionLabel->isVisible());
     QCOMPARE(descriptionLabel->property("text").toString(), poiDescription);

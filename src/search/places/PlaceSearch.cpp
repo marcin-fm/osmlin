@@ -2,7 +2,7 @@
 
 #include "PlaceSearch.h"
 #include "search/AddressSearch.h"
-#include "editing/OsmPoiEdits.h"
+#include "search/poi-interpretation/PoiInterpretation.h"
 #include "search/PoiAdditionalNames.h"
 #include "search/PoiTypePhrase.h"
 
@@ -51,7 +51,7 @@ bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
     const auto remaining = checkName ? poiRemainingName(name, poi.getDecodedValues()) : QString{};
     const auto categories = poi.getDecodedCategories();
     const auto typeName = categories.isEmpty() ? QString() : poiTypePhrase(categories.first().subcategory);
-    const bool matchesName = remaining.isEmpty() || OsmPoiEdits::matchesName(poi, remaining, typeName);
+    const bool matchesName = remaining.isEmpty() || PoiInterpretation::matchesName(poi, remaining, typeName);
     return matchesName && conditions.matches(poi, now);
 }
 
@@ -161,12 +161,12 @@ QList<MapSearch::Result> find(const std::shared_ptr<const OsmAnd::IObfsCollectio
         }) || !poi.getDecodedValue(QStringLiteral("wikipedia")).isEmpty();
         int nameMatches = 0;
         for (const auto &word : words)
-            if (OsmPoiEdits::matchesName(poi, word))
+            if (PoiInterpretation::matchesName(poi, word))
                 ++nameMatches;
         const auto alternate = words.isEmpty() ? QString()
-            : OsmPoiEdits::matchedAlternateName(poi, title, words.first(), firstWordComplete);
+            : PoiInterpretation::matchedAlternateName(poi, title, words.first(), firstWordComplete);
         add(title, detail == title ? QString() : detail, poi.position31, nullptr, wikipedia, 0,
-             OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches, false,
+             PoiInterpretation::details(poi), MapSearch::Result::Source::Poi, nameMatches, false,
              categories.isEmpty() ? QString{} : categories.first().category,
              categories.isEmpty() ? QString{} : categories.first().subcategory, alternate,
              poi.id.isOsmId() ? static_cast<qint64>(poi.id.id) : -1,
