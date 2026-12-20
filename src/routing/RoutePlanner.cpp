@@ -2,6 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "RoutePlanner.h"
+#include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
 #include "RouteProjection.h"
 #include "recovery/NavigationRecovery.h"
@@ -1635,19 +1636,23 @@ void RoutePlanner::changeDestination()
 
 bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
 {
-    if (!geoCoordinate(point).isValid() || action < 0 || action > 3
-        || m_arrivalPending)
-        return false;
-    if (followingTrack() && !m_destinationSet) {
-        if (m_route.points.isEmpty() || m_calculation.busy())
-            return false;
-        if ((m_guiding || m_guidancePaused) && !m_latestFix.isValid())
-            return false;
-        if (action > 1 && point == m_route.points.constLast())
-            return false;
+    using namespace RouteQuickAction;
+    const auto state = m_state == Idle ? RouteQuickAction::State::Idle
+        : m_state == PickStart ? RouteQuickAction::State::PickStart
+        : m_state == PickDestination ? RouteQuickAction::State::PickDestination
+                                   : RouteQuickAction::State::Other;
+    const Snapshot snapshot{state, geoCoordinate(point).isValid(), m_arrivalPending,
+                            followingTrack(), m_destinationSet, !m_route.points.isEmpty(),
+                            m_calculation.busy(), m_guiding, m_guidancePaused, m_latestFix.isValid(),
+                            publicTransport(), m_end,
+                            m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops()};
+    const auto decision = RouteQuickAction::point(snapshot, point, action);
+    if (decision.promoteTrackEnd) {
         m_end = m_route.points.constLast();
         m_destinationSet = true;
     }
+    if (decision.operation == Operation::Reject)
+        return false;
     const auto insertTarget = [&] {
         if (action == 2) {
             m_stops.append(m_end);
@@ -1656,12 +1661,8 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
             m_stops.prepend(point);
         }
     };
-    if (m_guiding || m_guidancePaused) {
-        if (!m_destinationSet || !m_latestFix.isValid() || m_calculation.busy())
-            return false;
+    if (decision.operation == Operation::Retarget) {
         const auto remaining = stops();
-        if (action > 1 && (point == m_end || remaining.contains(point)))
-            return false;
         m_stops = remaining;
         m_passedStops = 0;
         m_rerouteStopOffset = 0;
@@ -1689,8 +1690,8 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         calculate();
         return true;
     }
-    if (action == 0) {
-        if (m_state == Idle) {
+    if (decision.operation == Operation::BeginFrom || decision.operation == Operation::SetStart) {
+        if (decision.operation == Operation::BeginFrom) {
             beginFrom(point);
         } else {
             m_start = point;
@@ -1703,14 +1704,12 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         }
         return true;
     }
-    if (!m_destinationSet && m_state == PickDestination) {
+    if (decision.operation == Operation::ChooseDestination) {
         choosePoint(point);
         emit nextTargetChanged();
         return true;
     }
-    if (!m_destinationSet)
-        return false; // The map view starts a new route using the current location.
-    if (action == 1) {
+    if (decision.operation == Operation::ReplaceDestination) {
         m_end = point;
         emit navigationTargetSelected(point);
         emit nextTargetChanged();
@@ -1718,18 +1717,14 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
             calculate();
         return true;
     }
-    if (m_state == PickStart) {
-        if (point == m_end || m_stops.contains(point))
-            return false;
+    if (decision.operation == Operation::InsertBeforeStart) {
         insertTarget();
         emit stopsChanged();
         emit nextTargetChanged();
         emit navigationTargetSelected(point);
         return true;
     }
-    if (followingTrack() || publicTransport()) {
-        if (point == m_end || m_stops.contains(point))
-            return false;
+    if (decision.operation == Operation::InsertTrackOrTransit) {
         insertTarget();
         emit stopsChanged();
         emit navigationTargetSelected(point);
@@ -1741,18 +1736,18 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
 
 bool RoutePlanner::quickActionRemoveNext()
 {
-    if (m_state != Ready || !hasDestination())
+    const auto decision = RouteQuickAction::removeNext(
+        m_state == Ready, hasDestination(), m_guiding, m_guidancePaused,
+        m_latestFix.isValid(), m_calculation.busy(), m_passedStops, m_stops.size());
+    if (decision.operation == RouteQuickAction::Removal::Reject)
         return false;
-    const auto index = (m_guiding || m_guidancePaused) ? m_passedStops : 0;
-    if (index >= m_stops.size()) {
+    if (decision.operation == RouteQuickAction::Removal::Arrive) {
         if (m_guiding)
             pauseGuidance();
         setArrivalPending(true);
         return true;
     }
-    if ((m_guiding || m_guidancePaused) && (!m_latestFix.isValid() || m_calculation.busy()))
-        return false;
-    m_stops.removeAt(index);
+    m_stops.removeAt(decision.index);
     emit stopsChanged();
     if (m_guiding || m_guidancePaused) {
         m_stops = stops();

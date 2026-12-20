@@ -1,5 +1,6 @@
 #include "routing/ordering/RouteStopOrder.h"
 #include "routing/stop-edit/StopEditTransaction.h"
+#include "routing/quick-actions/RouteQuickAction.h"
 
 #include <QtTest>
 
@@ -27,7 +28,50 @@ private slots:
     void stopEditDeltaPreservesTargetMetadataAndOrder();
     void stopEditClearDiscardsMetadata();
     void stopEditReorderAndRemovalKeepRemainingMetadata();
+    void quickActionPromotesTrackBeforeLaterRejection();
+    void quickActionDuplicateRulesDependOnBranch();
+    void quickActionRemovalChecksArrivalBeforeFix();
 };
+
+void RouteStopOrderTest::quickActionPromotesTrackBeforeLaterRejection()
+{
+    using namespace RouteQuickAction;
+    Snapshot s{State::Other, true, false, true, false, true, false, true, false,
+               true, false, {}, {5, 0}, {{3, 0}}};
+    auto result = point(s, {3, 0}, 3);
+    QVERIFY(result.promoteTrackEnd);
+    QCOMPARE(result.operation, Operation::Reject);
+    result = point(s, {5, 0}, 3);
+    QVERIFY(!result.promoteTrackEnd);
+    QCOMPARE(result.operation, Operation::Reject);
+    s.arrivalPending = true;
+    result = point(s, {2, 0}, 1);
+    QVERIFY(!result.promoteTrackEnd);
+    QCOMPARE(result.operation, Operation::Reject);
+}
+
+void RouteStopOrderTest::quickActionDuplicateRulesDependOnBranch()
+{
+    using namespace RouteQuickAction;
+    Snapshot s{State::PickStart, true, false, false, true, false, false, false, false,
+               false, false, {5, 0}, {}, {{3, 0}}};
+    QCOMPARE(point(s, {3, 0}, 3).operation, Operation::Reject);
+    QCOMPARE(point(s, {3, 0}, 1).operation, Operation::ReplaceDestination);
+    s.state = State::Other;
+    QCOMPARE(point(s, {3, 0}, 3).operation, Operation::InsertOrdinary);
+    s.publicTransport = true;
+    QCOMPARE(point(s, {3, 0}, 3).operation, Operation::Reject);
+}
+
+void RouteStopOrderTest::quickActionRemovalChecksArrivalBeforeFix()
+{
+    using namespace RouteQuickAction;
+    QCOMPARE(removeNext(true, true, true, false, false, true, 2, 2).operation, Removal::Arrive);
+    QCOMPARE(removeNext(true, true, true, false, false, true, 1, 2).operation, Removal::Reject);
+    const auto idle = removeNext(true, true, false, false, false, true, 1, 2);
+    QCOMPARE(idle.operation, Removal::Remove);
+    QCOMPARE(idle.index, 0);
+}
 
 void RouteStopOrderTest::roundedTieKeepsCurrentOrder()
 {

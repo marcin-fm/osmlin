@@ -258,6 +258,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/quick-actions/RouteQuickAction.cpp
+    src/routing/quick-actions/RouteQuickAction.h
     src/routing/gps/GpsObservation.cpp
     src/routing/calculation/RouteCalculationScheduler.cpp
     src/routing/options/NavigationDisplayPreferences.cpp
@@ -1029,7 +1031,8 @@ if(BUILD_TESTING)
     add_test(NAME route-simulation COMMAND osmlin-route-simulation-test)
     add_executable(osmlin-route-stop-order-test
         tests/routing/RouteStopOrderTest.cpp src/routing/ordering/RouteStopOrder.cpp src/routing/ordering/RouteStopOrder.h
-        src/routing/stop-edit/StopEditTransaction.cpp src/routing/stop-edit/StopEditTransaction.h)
+        src/routing/stop-edit/StopEditTransaction.cpp src/routing/stop-edit/StopEditTransaction.h
+        src/routing/quick-actions/RouteQuickAction.cpp src/routing/quick-actions/RouteQuickAction.h)
     target_include_directories(osmlin-route-stop-order-test PRIVATE src)
     target_link_libraries(osmlin-route-stop-order-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test OsmAndCore_shared)
     add_test(NAME route-stop-order COMMAND osmlin-route-stop-order-test)

@@ -15,6 +15,26 @@ const QByteArray trackGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.c
     <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
 }
 
+void TrackTargetTest::quickActionSignalOrderForPendingStart()
+{
+    RoutePlanner planner;
+    planner.beginTo({5, 0}, {});
+    QCOMPARE(planner.state(), RoutePlanner::PickStart);
+    QStringList events;
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { events.append("stops"); });
+    connect(&planner, &RoutePlanner::nextTargetChanged, &planner, [&] { events.append("next"); });
+    connect(&planner, &RoutePlanner::navigationTargetSelected, &planner,
+            [&](const QPointF &, const QString &, bool) { events.append("selected"); });
+    QVERIFY(planner.quickActionPoint({3, 0}, 3));
+    // The planner's earlier stopsChanged connection emits nextTargetChanged first.
+    QCOMPARE(events, (QStringList{"next", "stops", "next", "selected"}));
+    events.clear();
+    QVERIFY(!planner.quickActionPoint({3, 0}, 3));
+    QVERIFY(events.isEmpty());
+    QVERIFY(planner.quickActionPoint({3, 0}, 1));
+    QCOMPARE(events, (QStringList{"selected", "next"}));
+}
+
 void TrackTargetTest::restoresTrackNavigationTargets()
 {
     QTemporaryDir directory;
