@@ -43,14 +43,6 @@ QGeoCoordinate geoCoordinate(const QPointF &point)
     return {point.y(), point.x()};
 }
 
-void setNavigationFlag(const QString &profile, const QString &group, QSettings *settings,
-                       QHash<QString, bool> &flags, bool value)
-{
-    flags.insert(profile, value);
-    if (settings)
-        settings->setValue(QStringLiteral("navigation/") + group + QLatin1Char('/') + profile, value);
-}
-
 void notifyRoutingProfileSettingsChanged(RoutePlanner &planner)
 {
     emit planner.autoFollowDelayChanged();
@@ -632,15 +624,10 @@ void RoutePlanner::setShowIntermediateArrivalTime(bool show)
 
 void RoutePlanner::setVoiceProvider(const QString &provider)
 {
-    if (provider != QStringLiteral("auto") && provider != QStringLiteral("disabled")
-        && !m_voiceEngines.contains(provider))
-        return;
-    if (provider == voiceProvider())
+    if (!m_voicePreferences.acceptsProvider(provider, m_voiceEngines, m_profile, autoFollowProfile()))
         return;
     m_announcements.clearPendingSpeedWarning();
-    m_voiceProviders.insert(autoFollowProfile(), provider);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/voiceProvider/") + autoFollowProfile(), provider);
+    m_voicePreferences.setProvider(autoFollowProfile(), provider, m_settings);
     emit stopSpeaking();
     emit voiceProviderChanged();
     emit voiceProvidersChanged();
@@ -667,42 +654,6 @@ QVariantList RoutePlanner::voiceProviders() const
         result.append(QVariantMap{{QStringLiteral("value"), voiceProvider()},
                                   {QStringLiteral("label"), tr("%1 (unavailable)").arg(voiceProvider())}});
     return result;
-}
-
-void RoutePlanner::setSpeakStreetNames(bool enabled)
-{
-    if (enabled == speakStreetNames())
-        return;
-    setNavigationFlag(autoFollowProfile(), QStringLiteral("speakStreetNames"), m_settings,
-                      m_speakStreetNames, enabled);
-    emit speakStreetNamesChanged();
-}
-
-void RoutePlanner::setSpeakExitNumbers(bool enabled)
-{
-    if (enabled == speakExitNumbers())
-        return;
-    setNavigationFlag(autoFollowProfile(), QStringLiteral("speakExitNumbers"), m_settings,
-                      m_speakExitNumbers, enabled);
-    emit speakExitNumbersChanged();
-}
-
-void RoutePlanner::setSpeakGpsStatus(bool enabled)
-{
-    if (enabled == speakGpsStatus())
-        return;
-    setNavigationFlag(autoFollowProfile(), QStringLiteral("speakGpsStatus"), m_settings,
-                      m_speakGpsStatus, enabled);
-    emit speakGpsStatusChanged();
-}
-
-void RoutePlanner::setTurnByTurnDirections(bool enabled)
-{
-    if (enabled == turnByTurnDirections())
-        return;
-    setNavigationFlag(autoFollowProfile(), QStringLiteral("turnByTurnDirections"), m_settings,
-                      m_turnByTurnDirections, enabled);
-    emit turnByTurnDirectionsChanged();
 }
 
 double RoutePlanner::speedLimitTolerance() const
@@ -812,7 +763,7 @@ void RoutePlanner::setVoiceMuted(bool muted)
     if (muted == voiceMuted())
         return;
     m_announcements.clearPendingSpeedWarning();
-    setNavigationFlag(autoFollowProfile(), QStringLiteral("voiceMute"), m_settings, m_voiceMuted, muted);
+    m_voicePreferences.setFlag(VoicePreferences::Muted, m_profile, autoFollowProfile(), muted, m_settings);
     if (muted)
         emit stopSpeaking();
     emit voiceMutedChanged();
@@ -829,10 +780,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     m_trackRouteConnections = settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
     m_trackRecalculateReverse = settings.value(QStringLiteral("routing/gpxRecalculateReverse"), true).toBool();
     loadRoutingOptions(settings);
-    loadVoicePreferences(settings);
-    m_spokenWarnings.clear();
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakGpsStatus"), m_speakGpsStatus);
-    VoicePreferences::loadSpokenWarnings(settings, m_spokenWarnings);
+    m_voicePreferences.load(settings);
     m_displayPreferences->load(settings);
     notifyRoutingProfileSettingsChanged(*this);
     emit spokenWarningsChanged();

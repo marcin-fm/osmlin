@@ -4,6 +4,7 @@
 #include "NavigationZoom.h"
 #include "gps/GpsObservation.h"
 #include "RouteAnnouncements.h"
+#include "announcements/VoicePreferences.h"
 #include "RouteProgress.h"
 #include "stop-edit/StopEditTransaction.h"
 #include "recovery/NavigationRecovery.h"
@@ -416,7 +417,6 @@ signals:
 
 private:
     void loadRoutingOptions(QSettings &settings);
-    void loadVoicePreferences(QSettings &settings);
     void reconcileApplicationRoutingProfile(const QString &preferred = {});
     std::function<QString(const QString &)> m_maneuverRenderer;
     struct AvoidedRoadsPlan {
@@ -508,18 +508,11 @@ private:
     QHash<QString, bool> m_offRouteRecalculation;
     QHash<QString, bool> m_wrongDirectionRecalculation;
     QHash<QString, double> m_routeRecalculationDistance;
-    QHash<QString, bool> m_voiceMuted;
-    QHash<QString, QString> m_voiceProviders;
+    VoicePreferences m_voicePreferences;
     QStringList m_voiceEngines;
-    QHash<QString, bool> m_speakStreetNames;
-    QHash<QString, bool> m_speakExitNumbers;
-    QHash<QString, bool> m_turnByTurnDirections;
-    QHash<QString, int> m_keepInforming;
-    QHash<QString, bool> m_speakGpsStatus;
     GpsObservation m_gpsObservation;
     bool m_simulatedNavigation = false;
     std::optional<qint64> m_lastSpokenAt;
-    QHash<QString, int> m_spokenWarnings;
     std::unique_ptr<NavigationDisplayPreferences> m_displayPreferences;
     QString m_autoFollowProfile;
     QVariantMap m_navigation;

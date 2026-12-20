@@ -56,6 +56,34 @@ void MapViewTest::explicitSpokenRouteEventsOverrideLegacyEventBits()
     planner.setProfile(QStringLiteral("car"));
 
     QCOMPARE(planner.spokenWarnings(), int(RoutePlanner::Cameras | RoutePlanner::RouteRecalculation));
+
+    // A custom profile with only route events inherits the road warnings.
+    settings.setValue(QStringLiteral("navigation/spokenRouteEvents/custom"), int(RoutePlanner::RouteDeviation));
+    settings.setValue(QStringLiteral("navigation/keepInforming/custom"), 4);
+    planner.setSettings(settings);
+    planner.setAutoFollowProfile(QStringLiteral("custom"));
+    QCOMPARE(planner.spokenWarnings(), int(RoutePlanner::Cameras | RoutePlanner::RouteDeviation));
+    QCOMPARE(planner.keepInforming(), 0);
+    planner.setSpokenWarning(RoutePlanner::Tunnels, true);
+    QCOMPARE(settings.value(QStringLiteral("navigation/spokenWarnings/custom")).toInt(),
+             int(RoutePlanner::Cameras | RoutePlanner::Tunnels));
+    QCOMPARE(settings.value(QStringLiteral("navigation/spokenRouteEvents/custom")).toInt(),
+             int(RoutePlanner::RouteDeviation));
+
+    // Load independently: missing custom road and event keys fall back separately.
+    QSettings freshSettings(directory.filePath(QStringLiteral("fresh.ini")), QSettings::IniFormat);
+    freshSettings.setValue(QStringLiteral("navigation/spokenWarnings/car"), int(RoutePlanner::Cameras));
+    freshSettings.setValue(QStringLiteral("navigation/spokenRouteEvents/car"), int(RoutePlanner::RouteRecalculation));
+    freshSettings.setValue(QStringLiteral("navigation/spokenRouteEvents/eventsOnly"), int(RoutePlanner::RouteDeviation));
+    freshSettings.setValue(QStringLiteral("navigation/spokenWarnings/roadsOnly"), int(RoutePlanner::Tunnels));
+    RoutePlanner fresh;
+    fresh.setSettings(freshSettings);
+    fresh.setAutoFollowProfile(QStringLiteral("eventsOnly"));
+    QCOMPARE(fresh.spokenWarnings(), int(RoutePlanner::Cameras | RoutePlanner::RouteDeviation));
+    fresh.setAutoFollowProfile(QStringLiteral("roadsOnly"));
+    QCOMPARE(fresh.spokenWarnings(), int(RoutePlanner::Tunnels | RoutePlanner::RouteRecalculation));
+    fresh.setAutoFollowProfile(QStringLiteral("unset"));
+    QCOMPARE(fresh.spokenWarnings(), int(RoutePlanner::Cameras | RoutePlanner::RouteRecalculation));
 }
 
 void MapViewTest::persistsVoiceProviderPreferences()
@@ -66,6 +94,14 @@ void MapViewTest::persistsVoiceProviderPreferences()
     RoutePlanner voicePlanner;
     voicePlanner.setSettings(voiceSettings);
     voicePlanner.setAvailableVoiceEngines({QStringLiteral("mock"), QStringLiteral("recorded:en_0.voice.zip")});
+    QStringList events;
+    connect(&voicePlanner, &RoutePlanner::stopSpeaking, &voicePlanner, [&] {
+        events.append(QStringLiteral("stop:") + voiceSettings.value(QStringLiteral("navigation/voiceProvider/car")).toString());
+    });
+    connect(&voicePlanner, &RoutePlanner::voiceProviderChanged, &voicePlanner,
+            [&] { events.append(QStringLiteral("provider")); });
+    connect(&voicePlanner, &RoutePlanner::voiceProvidersChanged, &voicePlanner,
+            [&] { events.append(QStringLiteral("catalog")); });
     QSignalSpy voiceMutedSpy(&voicePlanner, &RoutePlanner::voiceMutedChanged);
     QSignalSpy voiceProviderSpy(&voicePlanner, &RoutePlanner::voiceProviderChanged);
     QSignalSpy voiceProvidersSpy(&voicePlanner, &RoutePlanner::voiceProvidersChanged);
@@ -75,6 +111,8 @@ void MapViewTest::persistsVoiceProviderPreferences()
     voicePlanner.setVoiceMuted(true);
     QCOMPARE(voiceMutedSpy.count(), 1);
     voicePlanner.setVoiceProvider(QStringLiteral("disabled"));
+    QCOMPARE(events, QStringList({QStringLiteral("stop:"), QStringLiteral("stop:disabled"),
+                                  QStringLiteral("provider"), QStringLiteral("catalog")}));
     QCOMPARE(voiceProviderSpy.count(), 1);
     QCOMPARE(voiceProvidersSpy.count(), 1);
     voicePlanner.setVoiceProvider(QStringLiteral("disabled"));
@@ -113,4 +151,40 @@ void MapViewTest::persistsVoiceProviderPreferences()
     recordedRestored.setSettings(voiceSettings);
     recordedRestored.setProfile(QStringLiteral("bicycle"));
     QCOMPARE(recordedRestored.voiceProvider(), QStringLiteral("recorded:en_0.voice.zip"));
+
+    RoutePlanner reentrant;
+    QSettings reentrantSettings(voiceDir.filePath(QStringLiteral("reentrant.ini")), QSettings::IniFormat);
+    reentrant.setSettings(reentrantSettings);
+    reentrant.setAvailableVoiceEngines({QStringLiteral("mock")});
+    QStringList nested;
+    connect(&reentrant, &RoutePlanner::stopSpeaking, &reentrant, [&] {
+        nested.append(QStringLiteral("stop:") + reentrant.voiceProvider());
+        if (reentrant.voiceProvider() == QStringLiteral("disabled"))
+            reentrant.setVoiceProvider(QStringLiteral("mock"));
+    });
+    connect(&reentrant, &RoutePlanner::voiceProviderChanged, &reentrant,
+            [&] { nested.append(QStringLiteral("provider:") + reentrant.voiceProvider()); });
+    connect(&reentrant, &RoutePlanner::voiceProvidersChanged, &reentrant,
+            [&] { nested.append(QStringLiteral("catalog:") + reentrant.voiceProvider()); });
+    reentrant.setVoiceProvider(QStringLiteral("disabled"));
+    QCOMPARE(nested, QStringList({QStringLiteral("stop:disabled"), QStringLiteral("stop:mock"),
+                                  QStringLiteral("provider:mock"), QStringLiteral("catalog:mock"),
+                                  QStringLiteral("provider:mock"), QStringLiteral("catalog:mock")}));
+    QCOMPARE(reentrantSettings.value(QStringLiteral("navigation/voiceProvider/car")).toString(),
+             QStringLiteral("mock"));
+
+    QStringList profileEvents;
+    connect(&reentrant, &RoutePlanner::stopSpeaking, &reentrant, [&] {
+        profileEvents.append(QStringLiteral("stop:") + reentrant.autoFollowProfile());
+        if (reentrant.autoFollowProfile() == QStringLiteral("custom"))
+            reentrant.setAutoFollowProfile(QStringLiteral("nested"));
+    });
+    connect(&reentrant, &RoutePlanner::voiceProviderChanged, &reentrant,
+            [&] { profileEvents.append(QStringLiteral("provider:") + reentrant.autoFollowProfile()); });
+    connect(&reentrant, &RoutePlanner::voiceProvidersChanged, &reentrant,
+            [&] { profileEvents.append(QStringLiteral("catalog:") + reentrant.autoFollowProfile()); });
+    reentrant.setAutoFollowProfile(QStringLiteral("custom"));
+    QCOMPARE(profileEvents, QStringList({QStringLiteral("stop:custom"), QStringLiteral("stop:nested"),
+                                        QStringLiteral("provider:nested"), QStringLiteral("catalog:nested"),
+                                        QStringLiteral("provider:nested"), QStringLiteral("catalog:nested")}));
 }

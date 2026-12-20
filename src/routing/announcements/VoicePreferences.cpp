@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace {
 constexpr int routeEventWarnings = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
@@ -31,20 +32,21 @@ int defaultSpokenWarningsForProfile(const QString &profile)
 }
 }
 
-void RoutePlanner::loadVoicePreferences(QSettings &settings)
+void VoicePreferences::load(QSettings &settings)
 {
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/voiceMute"), m_voiceMuted);
-    m_voiceProviders.clear();
+    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/voiceMute"), m_muted);
+    m_providers.clear();
     settings.beginGroup(QStringLiteral("navigation/voiceProvider"));
     for (const auto &profile : settings.childKeys()) {
         const auto provider = settings.value(profile).toString();
         if (!provider.isEmpty())
-            m_voiceProviders.insert(profile, provider);
+            m_providers.insert(profile, provider);
     }
     settings.endGroup();
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakStreetNames"), m_speakStreetNames);
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakExitNumbers"), m_speakExitNumbers);
-    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/turnByTurnDirections"), m_turnByTurnDirections);
+    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakStreetNames"), m_streetNames);
+    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakExitNumbers"), m_exitNumbers);
+    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/turnByTurnDirections"), m_directions);
+    RouteSettings::readProfileFlags(settings, QStringLiteral("navigation/speakGpsStatus"), m_gpsStatus);
     m_keepInforming.clear();
     settings.beginGroup(QStringLiteral("navigation/keepInforming"));
     for (const auto &profile : settings.childKeys()) {
@@ -53,110 +55,197 @@ void RoutePlanner::loadVoicePreferences(QSettings &settings)
             m_keepInforming.insert(profile, minutes);
     }
     settings.endGroup();
-}
-
-bool RoutePlanner::voiceMuted() const
-{
-    return voiceValue(m_voiceMuted, autoFollowProfile(), m_profile, false);
-}
-
-QString RoutePlanner::voiceProvider() const
-{
-    return voiceValue(m_voiceProviders, autoFollowProfile(), m_profile, QStringLiteral("auto"));
-}
-
-void VoicePreferences::loadSpokenWarnings(QSettings &settings, QHash<QString, int> &spokenWarnings)
-{
+    m_warnings.clear();
     settings.beginGroup(QStringLiteral("navigation/spokenWarnings"));
     for (const auto &profile : settings.childKeys())
-        spokenWarnings.insert(profile, settings.value(profile).toInt() | routeEventWarnings);
+        m_warnings.insert(profile, settings.value(profile).toInt() | routeEventWarnings);
     settings.endGroup();
     settings.beginGroup(QStringLiteral("navigation/spokenRouteEvents"));
     for (const auto &profile : settings.childKeys()) {
-        const int roadWarnings = spokenWarnings.value(profile, defaultSpokenWarningsForProfile(profile))
+        const int roadWarnings = m_warnings.value(profile, defaultSpokenWarningsForProfile(profile))
             & ~routeEventWarnings;
-        spokenWarnings.insert(profile,
-            roadWarnings | (settings.value(profile).toInt() & routeEventWarnings));
+        m_warnings.insert(profile, roadWarnings | (settings.value(profile).toInt() & routeEventWarnings));
     }
     settings.endGroup();
 }
 
-bool RoutePlanner::speakStreetNames() const
+const QHash<QString, bool> &VoicePreferences::flags(Flag flag) const
 {
-    return voiceValue(m_speakStreetNames, autoFollowProfile(), m_profile, true);
+    switch (flag) {
+    case Muted: return m_muted;
+    case StreetNames: return m_streetNames;
+    case ExitNumbers: return m_exitNumbers;
+    case Directions: return m_directions;
+    case GpsStatus: return m_gpsStatus;
+    }
+    Q_UNREACHABLE();
 }
 
-bool RoutePlanner::speakExitNumbers() const
+QHash<QString, bool> &VoicePreferences::flags(Flag flag)
 {
-    return voiceValue(m_speakExitNumbers, autoFollowProfile(), m_profile, true);
+    return const_cast<QHash<QString, bool> &>(std::as_const(*this).flags(flag));
 }
 
-bool RoutePlanner::turnByTurnDirections() const
+bool VoicePreferences::flag(Flag key, const QString &profile, const QString &follow) const
 {
-    return voiceValue(m_turnByTurnDirections, autoFollowProfile(), m_profile, true);
+    return voiceValue(flags(key), follow, profile, key != Muted);
 }
 
-bool RoutePlanner::speakGpsStatus() const
+bool VoicePreferences::setFlag(Flag key, const QString &profile, const QString &follow, bool value, QSettings *settings)
 {
-    return voiceValue(m_speakGpsStatus, autoFollowProfile(), m_profile, true);
+    if (flag(key, profile, follow) == value)
+        return false;
+    flags(key).insert(follow, value);
+    static const char *const names[] = {"voiceMute", "speakStreetNames", "speakExitNumbers",
+                                        "turnByTurnDirections", "speakGpsStatus"};
+    if (settings)
+        settings->setValue(QStringLiteral("navigation/") + QLatin1String(names[key]) + QLatin1Char('/') + follow, value);
+    return true;
 }
 
-int RoutePlanner::keepInforming() const
+QString VoicePreferences::provider(const QString &profile, const QString &follow) const
 {
-    return voiceValue(m_keepInforming, autoFollowProfile(), m_profile, 0);
+    return voiceValue(m_providers, follow, profile, QStringLiteral("auto"));
 }
 
-void RoutePlanner::setKeepInforming(int minutes)
+bool VoicePreferences::acceptsProvider(const QString &value, const QStringList &engines,
+                                       const QString &profile, const QString &follow) const
 {
-    if (!isKeepInformingInterval(minutes) || minutes == keepInforming())
-        return;
-    m_keepInforming.insert(autoFollowProfile(), minutes);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/keepInforming/") + autoFollowProfile(), minutes);
-    emit keepInformingChanged();
+    return (value == QStringLiteral("auto") || value == QStringLiteral("disabled") || engines.contains(value))
+        && value != provider(profile, follow);
 }
 
-int RoutePlanner::spokenWarnings() const
+void VoicePreferences::setProvider(const QString &follow, const QString &value, QSettings *settings)
 {
-    const int fallback = m_spokenWarnings.value(m_profile, defaultSpokenWarningsForProfile(m_profile));
-    if (autoFollowProfile() == m_profile)
+    m_providers.insert(follow, value);
+    if (settings)
+        settings->setValue(QStringLiteral("navigation/voiceProvider/") + follow, value);
+}
+
+int VoicePreferences::keepInforming(const QString &profile, const QString &follow) const
+{
+    return voiceValue(m_keepInforming, follow, profile, 0);
+}
+
+bool VoicePreferences::setKeepInforming(const QString &profile, const QString &follow, int minutes, QSettings *settings)
+{
+    if (!isKeepInformingInterval(minutes) || minutes == keepInforming(profile, follow))
+        return false;
+    m_keepInforming.insert(follow, minutes);
+    if (settings)
+        settings->setValue(QStringLiteral("navigation/keepInforming/") + follow, minutes);
+    return true;
+}
+
+int VoicePreferences::spokenWarnings(const QString &profile, const QString &follow, QSettings *settings) const
+{
+    const int fallback = m_warnings.value(profile, defaultSpokenWarningsForProfile(profile));
+    if (follow == profile)
         return fallback;
-    const int saved = m_spokenWarnings.value(autoFollowProfile(), fallback);
-    const int road = (!m_settings || m_settings->contains(QStringLiteral("navigation/spokenWarnings/") + autoFollowProfile()))
+    const int saved = m_warnings.value(follow, fallback);
+    const int road = (!settings || settings->contains(QStringLiteral("navigation/spokenWarnings/") + follow))
         ? saved : fallback;
-    const int events = (!m_settings || m_settings->contains(QStringLiteral("navigation/spokenRouteEvents/") + autoFollowProfile()))
+    const int events = (!settings || settings->contains(QStringLiteral("navigation/spokenRouteEvents/") + follow))
         ? saved : fallback;
     return (road & ~routeEventWarnings) | (events & routeEventWarnings);
 }
 
-void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
+bool VoicePreferences::setSpokenWarning(const QString &profile, const QString &follow, int warning, bool enabled, QSettings *settings)
 {
     switch (warning) {
-    case TrafficWarnings:
-    case Cameras:
-    case Pedestrians:
-    case Tunnels:
-    case SpeedLimit:
-    case RouteRecalculation:
-    case RouteDeviation:
-        break;
-    default:
-        return;
+    case RoutePlanner::TrafficWarnings: case RoutePlanner::Cameras: case RoutePlanner::Pedestrians:
+    case RoutePlanner::Tunnels: case RoutePlanner::SpeedLimit: case RoutePlanner::RouteRecalculation:
+    case RoutePlanner::RouteDeviation: break;
+    default: return false;
     }
-
-    const int current = spokenWarnings();
+    const int current = spokenWarnings(profile, follow, settings);
     const int next = enabled ? current | warning : current & ~warning;
     if (next == current)
-        return;
-    m_spokenWarnings.insert(autoFollowProfile(), next);
-    if (m_settings) {
+        return false;
+    m_warnings.insert(follow, next);
+    if (settings) {
         if (warning & routeEventWarnings)
-            m_settings->setValue(QStringLiteral("navigation/spokenRouteEvents/") + autoFollowProfile(),
-                                 next & routeEventWarnings);
+            settings->setValue(QStringLiteral("navigation/spokenRouteEvents/") + follow, next & routeEventWarnings);
         else
-            m_settings->setValue(QStringLiteral("navigation/spokenWarnings/") + autoFollowProfile(),
-                                 next & ~routeEventWarnings);
+            settings->setValue(QStringLiteral("navigation/spokenWarnings/") + follow, next & ~routeEventWarnings);
     }
+    return true;
+}
+
+QString RoutePlanner::voiceProvider() const
+{
+    return m_voicePreferences.provider(m_profile, autoFollowProfile());
+}
+
+bool RoutePlanner::voiceMuted() const
+{
+    return m_voicePreferences.flag(VoicePreferences::Muted, m_profile, autoFollowProfile());
+}
+
+bool RoutePlanner::speakStreetNames() const
+{
+    return m_voicePreferences.flag(VoicePreferences::StreetNames, m_profile, autoFollowProfile());
+}
+
+void RoutePlanner::setSpeakStreetNames(bool enabled)
+{
+    if (m_voicePreferences.setFlag(VoicePreferences::StreetNames, m_profile, autoFollowProfile(), enabled, m_settings))
+        emit speakStreetNamesChanged();
+}
+
+bool RoutePlanner::speakExitNumbers() const
+{
+    return m_voicePreferences.flag(VoicePreferences::ExitNumbers, m_profile, autoFollowProfile());
+}
+
+void RoutePlanner::setSpeakExitNumbers(bool enabled)
+{
+    if (m_voicePreferences.setFlag(VoicePreferences::ExitNumbers, m_profile, autoFollowProfile(), enabled, m_settings))
+        emit speakExitNumbersChanged();
+}
+
+bool RoutePlanner::turnByTurnDirections() const
+{
+    return m_voicePreferences.flag(VoicePreferences::Directions, m_profile, autoFollowProfile());
+}
+
+void RoutePlanner::setTurnByTurnDirections(bool enabled)
+{
+    if (m_voicePreferences.setFlag(VoicePreferences::Directions, m_profile, autoFollowProfile(), enabled, m_settings))
+        emit turnByTurnDirectionsChanged();
+}
+
+bool RoutePlanner::speakGpsStatus() const
+{
+    return m_voicePreferences.flag(VoicePreferences::GpsStatus, m_profile, autoFollowProfile());
+}
+
+void RoutePlanner::setSpeakGpsStatus(bool enabled)
+{
+    if (m_voicePreferences.setFlag(VoicePreferences::GpsStatus, m_profile, autoFollowProfile(), enabled, m_settings))
+        emit speakGpsStatusChanged();
+}
+
+int RoutePlanner::keepInforming() const
+{
+    return m_voicePreferences.keepInforming(m_profile, autoFollowProfile());
+}
+
+void RoutePlanner::setKeepInforming(int minutes)
+{
+    if (m_voicePreferences.setKeepInforming(m_profile, autoFollowProfile(), minutes, m_settings))
+        emit keepInformingChanged();
+}
+
+int RoutePlanner::spokenWarnings() const
+{
+    return m_voicePreferences.spokenWarnings(m_profile, autoFollowProfile(), m_settings);
+}
+
+void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
+{
+    if (!m_voicePreferences.setSpokenWarning(m_profile, autoFollowProfile(), warning, enabled, m_settings))
+        return;
     if (warning == RouteDeviation)
         m_deviationRepeatAfter = 0;
     if (warning == SpeedLimit)
