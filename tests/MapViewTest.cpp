@@ -15,6 +15,7 @@
 #include "mapview/routing/presentation/RouteOverviewTest.h"
 #include "mapview/tracks/TrackChartTest.h"
 #include "mapview/help/HelpTest.h"
+#include "mapview/tracks/browsing/SmartTrackBrowsingTest.h"
 #include "mapview/map/RasterTest.h"
 #include "mapview/imagery/StreetImageryTest.h"
 #include "mapview/settings/MapActionTest.h"
@@ -109,6 +110,7 @@ int main(int argc, char **argv)
         {"track-chart-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackChartTest>(); }},
         {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},
         {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
+        {"smart-track-browsing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackBrowsingTest>(); }},
         {"raster-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RasterTest>(); }},
         {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},

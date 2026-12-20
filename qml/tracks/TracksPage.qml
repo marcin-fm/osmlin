@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import QtPositioning
 import org.kde.kirigami as Kirigami
 import Osmlin
 
@@ -19,11 +18,11 @@ Kirigami.ScrollablePage {
     property ApplicationProfiles profiles
     property MapLocation mapLocation
     property point mapCenter
-    property string folder: ""
-    property bool filtering: false
-    property var trackCriteria: ({})
-    property string smartFolder: ""
-    property var organizedGroup: null
+    property alias folder: browsing.folder
+    property alias filtering: browsing.filtering
+    property alias trackCriteria: browsing.criteria
+    property alias smartFolder: browsing.smartFolder
+    property alias organizedGroup: browsing.group
     readonly property bool selecting: selection !== null
     property var selection: null
     readonly property int selectionCount: selecting
@@ -31,18 +30,17 @@ Kirigami.ScrollablePage {
     readonly property int selectableCount: files.groups.length > 0
         ? files.groups.length : files.count + subfolders.length
     property string selectionError: ""
-    readonly property SmartTrackFolders smartFolders: tracks?.smartFolders ?? null
-    readonly property var savedSmartFolders: smartFolders?.names ?? []
-    readonly property bool supportedSmartFolder: !smartFolder
-        || (savedSmartFolders.includes(smartFolder) && smartFolders.isSupported(smartFolder))
-    property var organization: ({})
+    readonly property SmartTrackFolders smartFolders: browsing.smartFolders
+    readonly property var savedSmartFolders: browsing.savedSmartFolders
+    readonly property bool supportedSmartFolder: browsing.supportedSmartFolder
+    readonly property var organization: browsing.organization
     readonly property bool libraryRoot: compactLibrary && !folder && !filtering && !selecting
     readonly property bool noTrackRows: files.count === 0 && files.groups.length === 0
         && subfolders.length === 0 && smartFolderNames.length === 0
-    readonly property var subfolders: filtering ? []
-        : (tracks?.folders ?? []).filter(path => page.parentOf(path) === folder)
+    readonly property var subfolders: browsing.subfolders
     readonly property var smartFolderNames: !selecting && !filtering && !folder ? savedSmartFolders : []
-    readonly property bool locating: visible && mapLocation !== null && trackList.sortMode === Tracks.Nearest
+    readonly property TrackList trackList: browsing.list
+    readonly property bool locating: visible && mapLocation !== null && browsing.list.sortMode === Tracks.Nearest
     onLocatingChanged: {
         if (locating)
             mapLocation.startUpdates()
@@ -56,17 +54,6 @@ Kirigami.ScrollablePage {
         visible: text.length > 0
         Accessible.role: Accessible.AlertMessage
         Accessible.name: text
-    }
-
-    function updateOrganization() {
-        organization = smartFolder ? smartFolders?.organization(smartFolder) ?? {} : {}
-    }
-
-    onSmartFolderChanged: updateOrganization()
-    onSmartFoldersChanged: updateOrganization()
-    Connections {
-        target: page.smartFolders
-        function onChanged() { page.updateOrganization() }
     }
 
     function parentOf(path: string): string {
@@ -188,26 +175,6 @@ Kirigami.ScrollablePage {
         }
     }
 
-    function showResults(criteria: var, name: string) {
-        organizedGroup = null
-        trackCriteria = criteria
-        smartFolder = name
-        filtering = true
-        files.positionViewAtBeginning()
-    }
-
-    function closeResults() {
-        if (organizedGroup) {
-            organizedGroup = null
-            files.positionViewAtBeginning()
-            return
-        }
-        filtering = false
-        smartFolder = ""
-        trackCriteria = ({})
-        files.positionViewAtBeginning()
-    }
-
     title: selecting ? qsTr("Selected: %L1").arg(selectionCount)
         : organizedGroup ? organizedGroup.name
         : filtering ? smartFolder || qsTr("Track results") : folder ? basename(folder) : qsTr("Tracks")
@@ -223,9 +190,9 @@ Kirigami.ScrollablePage {
                 if (page.selecting)
                     page.finishSelection()
                 else if (page.filtering)
-                    page.closeResults()
+                    browsing.closeResults()
                 else if (page.folder.length > 0)
-                    page.folder = page.parentOf(page.folder)
+                    browsing.upFolder()
                 else
                     page.closeRequested()
             }
@@ -279,10 +246,10 @@ Kirigami.ScrollablePage {
                 error = qsTr("Check the track filter ranges and dates.")
                 return
             }
-            page.showResults(criteria, "")
+            browsing.showResults(criteria, "")
             close()
         }
-        onFolderSaved: name => page.showResults(page.smartFolders.criteria(name), name)
+        onFolderSaved: name => browsing.showResults(page.smartFolders.criteria(name), name)
     }
 
     TrackVisibilityDialog {
@@ -299,7 +266,7 @@ Kirigami.ScrollablePage {
         organization: page.organization
         organizationOptions: trackList.organizationOptions
         pageWidth: page.width
-        onOrganizationSaved: files.positionViewAtBeginning()
+        onOrganizationSaved: browsing.organizationSaved()
     }
 
     QQC.Dialog {
@@ -325,8 +292,7 @@ Kirigami.ScrollablePage {
                 objectName: "confirmDeleteSmartTrackFolder"
                 text: qsTr("Delete")
                 onClicked: {
-                    if (page.smartFolders.remove(page.smartFolder)) {
-                        page.closeResults()
+                    if (browsing.deleteSmartFolder()) {
                         removeSmartFolder.close()
                     }
                 }
@@ -620,18 +586,12 @@ Kirigami.ScrollablePage {
         folder: page.folder
     }
 
-    TrackList {
-        id: trackList
-        tracks: page.supportedSmartFolder ? page.tracks : null
-        folder: page.folder
-        smartFolder: page.smartFolder
-        searching: page.filtering
-        criteria: page.trackCriteria
-        organization: page.organization
-        group: page.organizedGroup?.key ?? ""
-        reference: sortMode === Tracks.Nearest && page.mapLocation
-            && page.mapLocation.coordinate.isValid
-            ? page.mapLocation.coordinate : QtPositioning.coordinate(page.mapCenter.y, page.mapCenter.x)
+    TrackBrowsingState {
+        id: browsing
+        tracks: page.tracks
+        mapLocation: page.mapLocation
+        mapCenter: page.mapCenter
+        onScrollToStart: files.positionViewAtBeginning()
     }
 
     ListView {
@@ -738,7 +698,7 @@ Kirigami.ScrollablePage {
                     objectName: "closeTrackResults"
                     visible: page.filtering
                     text: qsTr("Back")
-                    onClicked: page.closeResults()
+                    onClicked: browsing.closeResults()
                 }
                 QQC.ToolButton {
                     objectName: "deleteSmartTrackFolder"
@@ -828,7 +788,7 @@ Kirigami.ScrollablePage {
                     width: files.width
                     icon.name: "folder-saved-search"
                     text: qsTr("Smart folder: %1").arg(modelData)
-                    onClicked: page.showResults(page.smartFolders.criteria(modelData), modelData)
+                    onClicked: browsing.showResults(page.smartFolders.criteria(modelData), modelData)
                 }
             }
             Repeater {
@@ -849,8 +809,7 @@ Kirigami.ScrollablePage {
                         if (page.selecting) {
                             page.modifySelection("folders", modelData, false)
                         } else {
-                            page.folder = modelData
-                            files.positionViewAtBeginning()
+                            browsing.openFolder(modelData)
                         }
                     }
                     QQC.CheckBox {
@@ -906,8 +865,7 @@ Kirigami.ScrollablePage {
                         if (page.selecting) {
                             page.modifySelection("groups", modelData.key, false)
                         } else {
-                            page.organizedGroup = modelData
-                            files.positionViewAtBeginning()
+                            browsing.openGroup(modelData)
                         }
                     }
                     QQC.CheckBox {

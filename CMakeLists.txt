@@ -528,6 +528,7 @@ set(osmlin_qml_files
     qml/tracks/LiveMonitoringDialog.qml
     qml/tracks/RecordingDialog.qml
     qml/tracks/TrackActivityDialog.qml
+    qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackAnalysisPage.qml
     qml/tracks/BatchTrackAppearanceDialog.qml
     qml/tracks/TrackAppearanceChoice.qml
@@ -1238,6 +1239,8 @@ if(BUILD_TESTING)
         tests/mapview/articles/ArticleImageTest.h
         tests/mapview/search/PoiCatalogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTests.cpp
+        tests/mapview/tracks/browsing/SmartTrackBrowsingTests.cpp
+        tests/mapview/tracks/browsing/SmartTrackBrowsingTest.h
         tests/mapview/tracks/grouping/NearestTrackCitiesTests.cpp
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackChartTests.cpp
@@ -1324,6 +1327,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(help-gui help)
+    add_map_gui_suite(smart-track-browsing-gui tracks)
     add_map_gui_suite(route-overview routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(profile-archive-gui backup)
