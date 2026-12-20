@@ -1,3 +1,4 @@
+#include "grouping/NearestTrackCities.h"
 #include "TrackList.h"
 #include "TrackFilters.h"
 #include "TrackActivity.h"
@@ -110,8 +111,8 @@ QVariantMap TrackList::filterValues() const
     QStringList cities{QString()}, colors{QString()}, widths{QString()};
     if (tracks()) {
         for (const auto &track : tracks()->m_tracks) {
-            if (tracks()->m_nearestCities.contains(track.analysisStart)) {
-                const auto city = tracks()->m_nearestCities.value(track.analysisStart);
+            if (tracks()->m_nearestCities->contains(track.analysisStart)) {
+                const auto city = tracks()->m_nearestCities->value(track.analysisStart);
                 if (!cities.contains(city))
                     cities.append(city);
             }
@@ -327,7 +328,7 @@ TrackList::Group TrackList::groupFor(const Tracks::Track &track) const
         return label.isEmpty() ? Group{QStringLiteral("-"), tr("None")} : Group{track.activity, label};
     }
     if (type == u"NEAREST_CITY") {
-        const auto city = tracks()->m_nearestCities.value(track.analysisStart);
+        const auto city = tracks()->m_nearestCities->value(track.analysisStart);
         return city.isEmpty() ? Group{QStringLiteral("-"), tr("None")} : Group{city, city};
     }
     if (type == u"YEAR_OF_CREATION" || type == u"MONTH_AND_YEAR") {
@@ -422,8 +423,8 @@ bool TrackList::filterAcceptsRow(int row, const QModelIndex &) const
         parameters.creationTime = created;
         parameters.hasCreationTime = created > 0;
         parameters.hasMaximumAltitude = hasElevation;
-        parameters.cityKnown = !track.analysisStart.isValid() || tracks()->m_nearestCities.contains(track.analysisStart);
-        parameters.city = tracks()->m_nearestCities.value(track.analysisStart);
+        parameters.cityKnown = !track.analysisStart.isValid() || tracks()->m_nearestCities->contains(track.analysisStart);
+        parameters.city = tracks()->m_nearestCities->value(track.analysisStart);
         const auto color = track.appearance.value(QStringLiteral("color")).toString();
         const auto parsedColor = QColor::fromString(color);
         parameters.color = parsedColor.isValid()

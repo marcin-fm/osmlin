@@ -21,13 +21,13 @@
 #include "export/TrackExport.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
+#include "grouping/NearestTrackCities.h"
 #include "route-publication/TrackRoutePublication.h"
 
 #include "route-info/RouteInfoSegments.h"
 #include "ElevationAnalysis.h"
 
 #include <OsmAndCore/GpxDocument.h>
-#include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 
 double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
@@ -38,7 +38,6 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <QBuffer>
 #include <QColor>
 #include <QCryptographicHash>
-#include <QtConcurrentRun>
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
@@ -158,15 +157,14 @@ Tracks::Tracks(const QString &directory, QObject *parent)
             selection.setValue(QStringLiteral("quickActionBackup"), backup);
     });
     loadLibrary();
-    connect(&m_cityWorker, &QFutureWatcherBase::finished, this, [this] {
-        const bool current = !m_cityQuery->isAborted();
-        m_cityQuery.reset();
-        if (current) {
-            m_nearestCities.insert(m_cityWorker.result());
-            emit nearestCitiesChanged();
+    m_nearestCities = std::make_unique<NearestTrackCities>(this, [this] {
+        QSet<QGeoCoordinate> coordinates;
+        for (const auto &track : m_tracks) {
+            if (track.analysisStart.isValid())
+                coordinates.insert(track.analysisStart);
         }
-        resolveNearestCities();
-    });
+        return coordinates;
+    }, [this] { emit nearestCitiesChanged(); });
     connect(this, &Tracks::rowsInserted, this, &Tracks::resolveNearestCities);
     connect(this, &Tracks::modelReset, this, &Tracks::resolveNearestCities);
     connect(this, &Tracks::dataChanged, this, &Tracks::resolveNearestCities);
@@ -203,45 +201,22 @@ QVariantMap Tracks::routeChart(const OsmAnd::GpxDocument *document)
 Tracks::~Tracks()
 {
     m_slopeDisplay.reset();
-    if (m_cityQuery)
-        m_cityQuery->abort();
-    m_cityWorker.waitForFinished();
+    m_nearestCities.reset();
 }
 
 void Tracks::setMapCollection(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection)
 {
-    if (m_mapCollection == collection)
-        return;
-    if (m_cityQuery)
-        m_cityQuery->abort();
-    m_mapCollection = collection;
-    if (!m_nearestCities.isEmpty()) {
-        m_nearestCities.clear();
-        emit nearestCitiesChanged();
-    }
-    resolveNearestCities();
+    m_nearestCities->setMapCollection(collection);
 }
 
 void Tracks::requestNearestCities()
 {
-    m_nearestCitiesRequested = true;
-    resolveNearestCities();
+    m_nearestCities->request();
 }
 
 void Tracks::resolveNearestCities()
 {
-    if (!m_nearestCitiesRequested || !m_mapCollection || m_cityQuery)
-        return;
-    QSet<QGeoCoordinate> missing;
-    for (const auto &track : m_tracks) {
-        if (track.analysisStart.isValid() && !m_nearestCities.contains(track.analysisStart))
-            missing.insert(track.analysisStart);
-    }
-    if (missing.isEmpty())
-        return;
-    m_cityQuery = std::make_shared<OsmAnd::SimpleQueryController>();
-    m_cityWorker.setFuture(QtConcurrent::run(TrackOrganization::nearestCities, m_mapCollection,
-                                              std::move(missing), m_cityQuery));
+    m_nearestCities->resolve();
 }
 
 int Tracks::rowCount(const QModelIndex &parent) const

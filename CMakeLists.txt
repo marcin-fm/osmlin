@@ -380,6 +380,7 @@ set(osmlin_shared_sources
     src/tracks/TrackList.h
     src/tracks/TrackOrganization.cpp
     src/tracks/grouping/TrackOrganizationPolicy.cpp
+    src/tracks/grouping/NearestTrackCities.cpp src/tracks/grouping/NearestTrackCities.h
     src/tracks/TrackOrganization.h
     src/tracks/TrackFilters.cpp
     src/tracks/TrackFilters.h
@@ -1237,6 +1238,7 @@ if(BUILD_TESTING)
         tests/mapview/articles/ArticleImageTest.h
         tests/mapview/search/PoiCatalogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTests.cpp
+        tests/mapview/tracks/grouping/NearestTrackCitiesTests.cpp
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackChartTests.cpp
         tests/mapview/tracks/TrackChartTouchTests.cpp

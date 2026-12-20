@@ -179,63 +179,6 @@ void MapViewTest::groupsTracksByMeasuredValues()
     }
 }
 
-void MapViewTest::groupsTracksByNearestCity()
-{
-    const auto path = qEnvironmentVariable("OSMLIN_TEST_MONACO");
-    if (path.isEmpty())
-        QSKIP("Set OSMLIN_TEST_MONACO to a standard Monaco OBF.");
-    using MapDownloadFixtures::writeFile;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.filePath("tracks"));
-    const auto nearby = directory.filePath("Near.gpx");
-    const auto remote = directory.filePath("Far.gpx");
-    const auto marker = directory.filePath("Marker.gpx");
-    QVERIFY(writeFile(nearby, R"(<gpx><trk><trkseg><trkpt lat="43.738" lon="7.419"/>
-        <trkpt lat="43.739" lon="7.420"/></trkseg></trk></gpx>)"));
-    QVERIFY(writeFile(remote, R"(<gpx><trk><trkseg><trkpt lat="43.738" lon="5.419"/>
-        <trkpt lat="43.739" lon="5.420"/></trkseg></trk></gpx>)"));
-    QVERIFY(writeFile(marker, R"(<gpx><wpt lat="43.738" lon="7.419"><name>Marker</name></wpt></gpx>)"));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(nearby)));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(remote)));
-
-    TrackList list;
-    list.setTracks(&tracks);
-    list.setSearching(true);
-    list.setOrganization({{"type", "NEAREST_CITY"}});
-    QAbstractItemModelTester tester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest);
-    QCOMPARE(list.groups().size(), 1);
-    QCOMPARE(list.groups().constFirst().toMap().value("key").toString(), QStringLiteral("-"));
-
-    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
-    collection->addFile(path);
-    tracks.setMapCollection(collection);
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(marker)));
-    QTRY_COMPARE(list.groups().size(), 2);
-    list.setGroup(QStringLiteral("Monaco"));
-    QCOMPARE(list.fileNames(), QStringList{"Near.gpx"});
-    list.setGroup(QStringLiteral("-"));
-    auto unknown = list.fileNames();
-    unknown.sort();
-    QCOMPARE(unknown, (QStringList{"Far.gpx", "Marker.gpx"}));
-
-    tracks.setMapCollection({});
-    list.setGroup(QStringLiteral("Monaco"));
-    QVERIFY(list.fileNames().isEmpty());
-    list.setGroup({});
-    QCOMPARE(list.groups().size(), 1);
-    QCOMPARE(list.groups().constFirst().toMap().value("count").toInt(), 3);
-
-    // Replacing an index while a query is in flight must not publish the old city.
-    tracks.setMapCollection(collection);
-    tracks.setMapCollection(std::make_shared<OsmAnd::ObfsCollection>());
-    list.setGroup(QStringLiteral("Monaco"));
-    QTest::qWait(100);
-    QVERIFY(list.fileNames().isEmpty());
-    tracks.setMapCollection(collection);
-    QTRY_COMPARE(list.fileNames(), QStringList{"Near.gpx"});
-}
-
 void MapViewTest::sortsSmartFolderGroups()
 {
     using namespace MapDownloadFixtures;

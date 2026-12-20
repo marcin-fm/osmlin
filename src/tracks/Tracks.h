@@ -5,7 +5,6 @@
 #include "route-info/RouteInfoRange.h"
 
 #include <QAbstractListModel>
-#include <QFutureWatcher>
 #include <QGeoRectangle>
 #include <QHash>
 #include <QMap>
@@ -22,9 +21,10 @@
 class QSettings;
 class FilteredTrackDisplay;
 class TrackSlopeDisplay;
+class NearestTrackCities;
 class GpxTrackLoader;
 
-namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
+namespace OsmAnd { class GpxDocument; class IObfsCollection; }
 
 class Tracks : public QAbstractListModel
 {
@@ -295,11 +295,7 @@ private:
     QString m_error;
     SortMode m_sortMode = LastModified;
     QMap<QString, SortMode> m_folderSortModes;
-    std::shared_ptr<const OsmAnd::IObfsCollection> m_mapCollection;
-    std::shared_ptr<OsmAnd::SimpleQueryController> m_cityQuery;
-    QFutureWatcher<QHash<QGeoCoordinate, QString>> m_cityWorker;
-    QHash<QGeoCoordinate, QString> m_nearestCities;
-    bool m_nearestCitiesRequested = false;
+    std::unique_ptr<NearestTrackCities> m_nearestCities;
     std::unique_ptr<FilteredTrackDisplay> m_filteredDisplay;
     std::function<void()> m_filteredCopyPublishTestHook;
     bool m_publishingFilter = false;
