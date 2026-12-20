@@ -2,9 +2,8 @@
 
 #include "Tracks.h"
 #include "library/GpxTrackLoader.h"
+#include "library/TrackLibraryPublication.h"
 #include "library/FilteredTrackCopy.h"
-#include "library/TrackFileCopy.h"
-#include "KmlImport.h"
 #include "TrackWaypoints.h"
 #include "library/GpxEdit.h"
 #include "library/TrackSegmentEditor.h"
@@ -18,7 +17,6 @@
 #include "appearance/TrackAppearancePolicy.h"
 #include "appearance/TrackPaletteFiles.h"
 #include "appearance/TrackPathName.h"
-#include "export/TrackExport.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
 #include "grouping/NearestTrackCities.h"
@@ -51,7 +49,6 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <QSaveFile>
 #include <QSettings>
 #include <QSet>
-#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QThreadPool>
 #include <QXmlStreamReader>
@@ -1040,56 +1037,16 @@ bool Tracks::importGpx(const QUrl &file, const QString &destination)
 bool Tracks::importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved,
                                     QString *importedFile)
 {
-    const auto source = file.toLocalFile();
-    const auto suffix = QFileInfo(source).suffix().toLower();
-    const bool convert = suffix == u"kml" || suffix == u"kmz";
-    std::optional<QTemporaryDir> converted;
-    auto input = source;
-    if (convert) {
-        const auto document = KmlImport::load(source);
-        converted.emplace();
-        if (!document || !converted->isValid()) {
-            setError(tr("Could not import the KML or KMZ file."));
-            return false;
-        }
-        input = converted->filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".gpx"));
-        if (!document->saveTo(input, QStringLiteral("osmlin"))) {
-            setError(tr("Could not import the KML or KMZ file."));
-            return false;
-        }
-    }
-    auto track = GpxTrackLoader::load(input);
-    if (!hasContent(track)) {
-        setError(tr("The GPX file contains no valid waypoints or track geometry."));
+    auto result = TrackLibraryPublication::importFile(*this, file, destination, sourceTime);
+    if (!result.error.isEmpty()) {
+        setError(result.error);
         return false;
     }
-    const auto path = folderPath(destination);
-    if (path.isEmpty() || !QDir().mkpath(path)) {
-        setError(tr("Could not create the tracks directory."));
-        return false;
-    }
-    const QDir folder(path);
-    const auto base = QFileInfo(track.file).completeBaseName();
-    track.file = base + QStringLiteral(".gpx");
-    for (int copy = 2; folder.exists(track.file) || QFileInfo(folder.filePath(track.file)).isSymLink(); ++copy)
-        track.file = QStringLiteral("%1 (%2).gpx").arg(base).arg(copy);
-
-    if (!TrackFileCopy::publish(input, folder.filePath(track.file))) {
-        setError(tr("Could not copy the GPX file into the tracks directory."));
-        return false;
-    }
-
-    if (sourceTime > 0) {
-        QFile restored(folder.filePath(track.file));
-        timeSaved = restored.open(QIODevice::ReadOnly)
-            && restored.setFileTime(QDateTime::fromMSecsSinceEpoch(sourceTime), QFileDevice::FileModificationTime);
-    }
-    track.name = QFileInfo(track.file).completeBaseName();
-    track.modified = QFileInfo(folder.filePath(track.file)).lastModified().toMSecsSinceEpoch();
-    track.file = childPath(destination, track.file);
+    if (result.timeAttempted)
+        timeSaved = result.timeSaved;
     if (importedFile)
-        *importedFile = track.file;
-    addTrack(std::move(track));
+        *importedFile = result.track.file;
+    addTrack(std::move(result.track));
     return true;
 }
 
@@ -1105,31 +1062,9 @@ bool Tracks::exportBackupGpx(const QString &fileName, const QUrl &destination)
 
 bool Tracks::exportGpx(const QString &fileName, const QUrl &destination, bool basicAppearanceInMetadata)
 {
-    const int row = rowForFile(fileName);
-    if (row < 0 || !destination.isLocalFile()) {
-        setError(tr("Choose a saved track and a local file."));
-        return false;
-    }
-    const auto &track = m_tracks.at(row);
-    const auto source = managedFilePath(track.file);
-    const auto target = destination.toLocalFile();
-    const auto canonicalTarget = QFileInfo(target).canonicalFilePath();
-    if (!canonicalTarget.isEmpty() && canonicalTarget == QFileInfo(source).canonicalFilePath()) {
-        setError(tr("Choose a different file for the exported track."));
-        return false;
-    }
-    const auto overrides = TrackExport::overrides(track.appearance, track.importedAppearance,
-                                                  basicAppearanceInMetadata);
-    const bool exported = !source.isEmpty()
-        && (overrides.isEmpty() && track.splitOverride.isEmpty()
-            ? TrackFileCopy::publish(source, target)
-            : TrackExport::writeStyledGpx(source, target, overrides, track.splitOverride));
-    if (!exported) {
-        setError(tr("Could not export the GPX track."));
-        return false;
-    }
-    setError({});
-    return true;
+    const auto error = TrackLibraryPublication::exportFile(*this, fileName, destination, basicAppearanceInMetadata);
+    setError(error);
+    return error.isEmpty();
 }
 
 bool Tracks::removeTrack(int row)

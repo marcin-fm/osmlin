@@ -10,11 +10,43 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <unistd.h>
 
 void MapViewTest::importsKmlAndKmzTracks()
 {
+    {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto source = directory.filePath(QStringLiteral("source.gpx"));
+        QVERIFY(MapDownloadFixtures::writeFile(source, QByteArrayLiteral(
+            "<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"1\" lon=\"2\"/></gpx>")));
+        const auto root = directory.filePath(QStringLiteral("tracks"));
+        Tracks tracks(root);
+        QVERIFY(QDir().mkpath(root));
+        QCOMPARE(::symlink("missing", QFile::encodeName(root + QStringLiteral("/source.gpx")).constData()), 0);
+        bool timeSaved = false;
+        QString imported;
+        const qint64 sourceTime = 1600000000000;
+        QSignalSpy inserted(&tracks, &QAbstractItemModel::rowsInserted);
+        QVERIFY(tracks.importGpxWithSourceTime(QUrl::fromLocalFile(source), {}, sourceTime, timeSaved, &imported));
+        QVERIFY(timeSaved);
+        QCOMPARE(imported, QStringLiteral("source (2).gpx"));
+        QCOMPARE(QFileInfo(root + u'/' + imported).lastModified().toMSecsSinceEpoch(), sourceTime);
+        QCOMPARE(inserted.size(), 1);
+        QCOMPARE(tracks.rowForFile(imported), 0);
+
+        timeSaved = true;
+        imported = QStringLiteral("unchanged");
+        QVERIFY(!tracks.importGpxWithSourceTime(QUrl::fromLocalFile(directory.filePath("missing.gpx")),
+                                               QStringLiteral("../invalid"), sourceTime, timeSaved, &imported));
+        QCOMPARE(tracks.error(), QStringLiteral("The GPX file contains no valid waypoints or track geometry."));
+        QVERIFY(timeSaved);
+        QCOMPARE(imported, QStringLiteral("unchanged"));
+        QCOMPARE(inserted.size(), 1);
+    }
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QByteArray kml = R"(<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:g="http://www.google.com/kml/ext/2.2">

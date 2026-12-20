@@ -214,6 +214,7 @@ private:
     friend class FilteredTrackCopy;
     friend class TrackSegmentEditor;
     friend class TrackRoutePublication;
+    friend class TrackLibraryPublication;
     friend class TrackList;
     friend class PlaceBackup;
     friend class LocalBackupImport;
