@@ -104,6 +104,21 @@ void MapViewTest::rollsBackTrackFolderRelocation()
     QVERIFY(tracks.rowForFile("Old/Nested/River.gpx") >= 0);
     QCOMPARE(tracks.folderSortMode("Old/Nested"), Tracks::DurationAscending);
     QVERIFY(tracks.folders().contains("Old/Nested"));
+
+    QStringList events;
+    connect(&tracks, &Tracks::trackRemoved, &tracks, [&](const QString &file) {
+        events.append("removed:" + file);
+    });
+    connect(&tracks, &Tracks::errorChanged, &tracks, [&] { events.append("error"); });
+    connect(&tracks, &Tracks::visibilityChanged, &tracks, [&] { events.append("visibility"); });
+    connect(&tracks, &Tracks::foldersChanged, &tracks, [&] { events.append("folders"); });
+    // The failed save leaves the same error in place; deletion still publishes.
+    QVERIFY(!tracks.removeFolder("Old"));
+    QCOMPARE(events, (QStringList{"removed:Old/Nested/River.gpx", "visibility", "folders"}));
+    QVERIFY(!tracks.error().isEmpty());
+    QVERIFY(!root.exists("Old"));
+    QCOMPARE(tracks.rowForFile("Old/Nested/River.gpx"), -1);
+    QVERIFY(!tracks.folders().contains("Old"));
 }
 
 void MapViewTest::publishesTrackFolderWhenRollbackFails()

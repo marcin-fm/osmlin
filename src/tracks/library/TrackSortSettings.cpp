@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "tracks/Tracks.h"
+#include "TrackFolderLifecycle.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -38,21 +39,12 @@ void Tracks::loadSortSettings(const QSettings &selection)
     const auto mode = decodeSortMode(selection.value(sortModeKey).toByteArray(), SortScope::Tracks);
     if (mode)
         m_sortMode = *mode;
-    const auto folderModes = selection.value(QStringLiteral("folderSortModes")).toMap();
-    for (auto it = folderModes.cbegin(); it != folderModes.cend(); ++it) {
-        const auto folderMode = decodeSortMode(it.value().toByteArray(), SortScope::Tracks);
-        if (folderMode)
-            m_folderSortModes.insert(it.key(), *folderMode);
-    }
+    m_folderLifecycle->loadSortSettings(selection);
 }
 
 void Tracks::writeFolderSortSettings(QSettings &selection) const
 {
-    QVariantMap folderSortModes;
-    const auto sortEnum = QMetaEnum::fromType<SortMode>();
-    for (auto it = m_folderSortModes.cbegin(); it != m_folderSortModes.cend(); ++it)
-        folderSortModes.insert(it.key(), QString::fromLatin1(sortEnum.valueToKey(it.value())));
-    selection.setValue(QStringLiteral("folderSortModes"), folderSortModes);
+    m_folderLifecycle->writeSortSettings(selection);
 }
 
 bool Tracks::setSortMode(SortMode mode)
@@ -83,45 +75,17 @@ bool Tracks::setSortMode(SortMode mode)
 
 Tracks::SortMode Tracks::folderSortMode(const QString &folder) const
 {
-    return folder.isEmpty() ? sortMode() : m_folderSortModes.value(folder, defaultSortMode(folder, SortScope::Tracks));
+    return folder.isEmpty() ? sortMode() : m_folderLifecycle->sortMode(folder);
 }
 
 bool Tracks::setFolderSortMode(const QString &folder, SortMode mode)
 {
-    if (folder.isEmpty())
-        return setSortMode(mode);
-    if (folderPath(folder).isEmpty() || !isSortModeAllowed(mode, SortScope::Tracks)) {
-        setError(tr("Choose an existing track folder and sort order."));
-        return false;
-    }
-    const auto saved = m_folderSortModes;
-    m_folderSortModes.insert(folder, mode);
-    return commitFolderSortModes(saved);
+    return folder.isEmpty() ? setSortMode(mode) : m_folderLifecycle->setSortMode(folder, mode);
 }
 
 bool Tracks::setSubfolderSortMode(const QString &folder, SortMode mode)
 {
-    if (!isSortModeAllowed(mode, SortScope::Tracks) || (!folder.isEmpty() && folderPath(folder).isEmpty())) {
-        setError(tr("Choose an existing track folder and sort order."));
-        return false;
-    }
-    const auto saved = m_folderSortModes;
-    for (const auto &child : std::as_const(m_folders)) {
-        if (folder.isEmpty() || child.startsWith(folder + u'/'))
-            m_folderSortModes.insert(child, mode);
-    }
-    return commitFolderSortModes(saved);
-}
-
-bool Tracks::commitFolderSortModes(const QMap<QString, SortMode> &saved)
-{
-    saveSettings();
-    if (!m_error.isEmpty()) {
-        m_folderSortModes = saved;
-        return false;
-    }
-    emit sortModeChanged();
-    return true;
+    return m_folderLifecycle->setSubfolderSortMode(folder, mode);
 }
 
 bool Tracks::isSortModeAllowed(SortMode mode, SortScope scope)

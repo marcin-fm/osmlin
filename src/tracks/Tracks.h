@@ -23,6 +23,7 @@ class FilteredTrackDisplay;
 class TrackSlopeDisplay;
 class NearestTrackCities;
 class GpxTrackLoader;
+class TrackFolderLifecycle;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; }
 
@@ -211,6 +212,7 @@ signals:
 
 private:
     friend class GpxTrackLoader;
+    friend class TrackFolderLifecycle;
     friend class FilteredTrackCopy;
     friend class TrackSegmentEditor;
     friend class TrackRoutePublication;
@@ -264,7 +266,6 @@ private:
     QString folderPath(const QString &folder) const;
     QString managedFilePath(const QString &fileName) const;
     bool exportGpx(const QString &fileName, const QUrl &destination, bool basicAppearanceInMetadata);
-    bool relocateFolder(const QString &folder, const QString &parent, const QString &name);
     bool relocateTrack(int row, const QString &fileName, bool replace = false);
     bool ensureFolder(const QString &folder, QStringList &created);
     bool removeEmptyFolder(const QString &folder);
@@ -275,7 +276,6 @@ private:
     bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
-    bool commitFolderSortModes(const QMap<QString, SortMode> &saved);
     QStringList absentBackupTracks() const;
     static void retainBackupPaths(const QSettings &selection, const QString &key,
                                   const QStringList &absent, QStringList &paths);
@@ -289,13 +289,12 @@ private:
 
     QString m_directory;
     SmartTrackFolders m_smartFolders;
-    QStringList m_folders;
     QList<Track> m_tracks;
     // Invalidate on path changes and row shifts before notifying observers.
     mutable std::optional<QHash<QString, int>> m_rowsByFile;
     QString m_error;
     SortMode m_sortMode = LastModified;
-    QMap<QString, SortMode> m_folderSortModes;
+    std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
     std::unique_ptr<NearestTrackCities> m_nearestCities;
     std::unique_ptr<FilteredTrackDisplay> m_filteredDisplay;
     std::function<void()> m_filteredCopyPublishTestHook;

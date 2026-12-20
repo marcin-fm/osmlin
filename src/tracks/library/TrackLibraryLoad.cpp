@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "GpxTrackLoader.h"
+#include "TrackFolderLifecycle.h"
 #include "tracks/TrackFilter.h"
 #include "tracks/appearance/TrackAppearancePolicy.h"
 #include "tracks/appearance/TrackPathName.h"
@@ -60,25 +61,15 @@ void Tracks::loadLibrary()
     const QSettings selection(folder.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
     loadSortSettings(selection);
     const SavedSelection saved(selection);
-    QStringList directories{QString()};
-    if (!QFileInfo(folder.absolutePath()).isSymLink()) {
-        for (qsizetype index = 0; index < directories.size(); ++index) {
-            const auto relative = directories.at(index);
-            const QDir current(folder.filePath(relative));
-            for (const auto &name : current.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
-                if (validPathName(name))
-                    directories.append(childPath(relative, name));
-            }
-            for (const auto &name : current.entryList({QStringLiteral("*.gpx")}, QDir::Files | QDir::NoSymLinks,
-                                                       QDir::Name)) {
-                const auto file = childPath(relative, name);
-                auto track = saved.load(folder.filePath(file), file, SavedSelection::Startup);
-                if (hasContent(track))
-                    m_tracks.append(std::move(track));
-            }
+    m_folderLifecycle->discover([&](const QString &relative, const QDir &current) {
+        for (const auto &name : current.entryList({QStringLiteral("*.gpx")}, QDir::Files | QDir::NoSymLinks,
+                                                   QDir::Name)) {
+            const auto file = childPath(relative, name);
+            auto track = saved.load(folder.filePath(file), file, SavedSelection::Startup);
+            if (hasContent(track))
+                m_tracks.append(std::move(track));
         }
-    }
-    m_folders = directories.mid(1);
+    });
 }
 
 void Tracks::refreshDownloadedTrack(const QUrl &file)

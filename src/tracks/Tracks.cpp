@@ -2,6 +2,7 @@
 
 #include "Tracks.h"
 #include "library/GpxTrackLoader.h"
+#include "library/TrackFolderLifecycle.h"
 #include "library/TrackLibraryPublication.h"
 #include "library/FilteredTrackCopy.h"
 #include "TrackWaypoints.h"
@@ -61,29 +62,14 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <limits>
 #include <optional>
 #include <utility>
-#include <fcntl.h>
-#include <linux/fs.h>
-#include <sys/syscall.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 using TrackRenderGeometry::appendSegments;
-using TrackPathName::validPathName;
 using TrackPathName::parentFolder;
 using TrackPathName::childPath;
 using TrackPathName::trackStem;
 using TrackAppearancePolicy::validatedSplit;
 
 namespace {
-// A destination created after validation must survive the rename, including an empty directory.
-bool renameWithoutReplacement(const QString &source, const QString &destination)
-{
-    const auto from = QFile::encodeName(source);
-    const auto to = QFile::encodeName(destination);
-    return syscall(SYS_renameat2, AT_FDCWD, from.constData(), AT_FDCWD, to.constData(),
-                   RENAME_NOREPLACE) == 0;
-}
-
 using Gpx = OsmAnd::GpxDocument;
 const auto splitTypeKey = QStringLiteral("type");
 const auto splitIntervalKey = QStringLiteral("interval");
@@ -102,6 +88,19 @@ Tracks::Tracks(const QString &directory, QObject *parent)
     : QAbstractListModel(parent), m_directory(directory),
       m_smartFolders(QDir(directory).filePath(QStringLiteral("smart-folders.json")))
 {
+    m_folderLifecycle = std::make_unique<TrackFolderLifecycle>(m_directory, m_tracks, m_rowsByFile,
+        TrackFolderLifecycle::Dependencies{
+            [this](const QString &error) { setError(error); },
+            [this] { return m_error; },
+            [this] { saveSettings(); },
+            [this](int row) { removeEntry(row); },
+            [this](const QMap<QString, QString> &paths) {
+                emit tracksRelocated(paths);
+                emit dataChanged(index(0), index(rowCount() - 1), {FileName});
+            },
+            [this] { emit foldersChanged(); },
+            [this] { emit sortModeChanged(); },
+            [this] { emit visibilityChanged(); }});
     m_filteredDisplay = std::make_unique<FilteredTrackDisplay>();
     m_slopeDisplay = std::make_unique<TrackSlopeDisplay>();
     m_slopeDisplay->inputs = [this] {
@@ -240,116 +239,17 @@ QString Tracks::error() const
 
 bool Tracks::renameFolder(const QString &folder, const QString &name)
 {
-    return relocateFolder(folder, parentFolder(folder), name.trimmed());
+    return m_folderLifecycle->rename(folder, name);
 }
 
 bool Tracks::moveFolder(const QString &folder, const QString &destination)
 {
-    return relocateFolder(folder, destination, folder.section(u'/', -1));
-}
-
-bool Tracks::relocateFolder(const QString &folder, const QString &parent, const QString &name)
-{
-    const auto path = folderPath(folder);
-    const auto parentPath = folderPath(parent);
-    const auto oldPrefix = folder + u'/';
-    if (folder.isEmpty() || path.isEmpty() || parentPath.isEmpty() || !validPathName(name)
-        || parent == folder || parent.startsWith(oldPrefix)) {
-        setError(tr("Choose a valid name and a destination outside this folder."));
-        return false;
-    }
-    const auto replacement = childPath(parent, name);
-    if (replacement == folder) {
-        setError({});
-        return true;
-    }
-    const auto targetPath = QDir(parentPath).filePath(name);
-    if (!renameWithoutReplacement(path, targetPath)) {
-        setError(tr("Could not move the folder. The destination name may already be in use."));
-        return false;
-    }
-
-    const auto previousModes = m_folderSortModes;
-    const auto newPrefix = replacement + u'/';
-    const auto belongsTo = [](const QString &entry, const QString &root, const QString &prefix) {
-        return entry == root || entry.startsWith(prefix);
-    };
-    const auto relocate = [](const QString &entry, const QString &from, const QString &to) {
-        return to + entry.mid(from.size());
-    };
-    for (auto &entry : m_folders) {
-        if (belongsTo(entry, folder, oldPrefix))
-            entry = relocate(entry, folder, replacement);
-    }
-    for (const auto &entry : m_folderSortModes.keys()) {
-        if (belongsTo(entry, folder, oldPrefix))
-            m_folderSortModes.insert(relocate(entry, folder, replacement), m_folderSortModes.take(entry));
-    }
-    QMap<QString, QString> renamed;
-    for (auto &track : m_tracks) {
-        if (track.file.startsWith(oldPrefix)) {
-            const auto oldFile = std::exchange(track.file, relocate(track.file, folder, replacement));
-            renamed.insert(oldFile, track.file);
-        }
-    }
-    m_rowsByFile.reset();
-    saveSettings();
-    const bool settingsSaved = m_error.isEmpty();
-    if (!settingsSaved && renameWithoutReplacement(targetPath, path)) {
-        for (auto &entry : m_folders) {
-            if (belongsTo(entry, replacement, newPrefix))
-                entry = relocate(entry, replacement, folder);
-        }
-        m_folderSortModes = previousModes;
-        for (auto &track : m_tracks) {
-            if (track.file.startsWith(newPrefix))
-                track.file = relocate(track.file, replacement, folder);
-        }
-        m_rowsByFile.reset();
-        return false;
-    }
-    // On rollback failure, publish the actual filesystem state as on success.
-    if (!renamed.isEmpty()) {
-        emit tracksRelocated(renamed);
-        emit dataChanged(index(0), index(rowCount() - 1), {FileName});
-    }
-    emit foldersChanged();
-    emit sortModeChanged();
-    return settingsSaved;
+    return m_folderLifecycle->move(folder, destination);
 }
 
 bool Tracks::removeFolder(const QString &folder)
 {
-    const auto path = folderPath(folder);
-    if (folder.isEmpty() || path.isEmpty()) {
-        setError(tr("Choose an existing track folder."));
-        return false;
-    }
-    const bool removed = QDir(path).removeRecursively();
-    const auto prefix = folder + u'/';
-    bool tracksRemoved = false;
-    for (int row = rowCount() - 1; row >= 0; --row) {
-        const auto &file = m_tracks.at(row).file;
-        if (file.startsWith(prefix) && managedFilePath(file).isEmpty()) {
-            removeEntry(row);
-            tracksRemoved = true;
-        }
-    }
-    m_folders.removeIf([&](const QString &entry) {
-        if ((entry == folder || entry.startsWith(prefix)) && folderPath(entry).isEmpty()) {
-            m_folderSortModes.remove(entry);
-            return true;
-        }
-        return false;
-    });
-    saveSettings();
-    const bool settingsSaved = m_error.isEmpty();
-    if (!removed)
-        setError(tr("Some files could not be deleted from the track folder."));
-    if (tracksRemoved)
-        emit visibilityChanged();
-    emit foldersChanged();
-    return removed && settingsSaved;
+    return m_folderLifecycle->remove(folder);
 }
 
 void Tracks::refreshFilteredDisplay()

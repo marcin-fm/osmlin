@@ -355,6 +355,7 @@ set(osmlin_shared_sources
     src/tracks/library/GpxTrackLoader.h
     src/tracks/library/TrackSegmentEditor.cpp
     src/tracks/library/TrackSegmentEditor.h
+    src/tracks/library/TrackFolderLifecycle.cpp src/tracks/library/TrackFolderLifecycle.h
     src/tracks/library/TrackFolders.cpp
     src/tracks/library/TrackSortSettings.cpp
     src/tracks/library/TrackSelection.cpp
