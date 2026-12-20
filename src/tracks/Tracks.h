@@ -211,6 +211,7 @@ signals:
 
 private:
     friend class GpxTrackLoader;
+    friend class FilteredTrackCopy;
     friend class TrackSegmentEditor;
     friend class TrackRoutePublication;
     friend class TrackList;

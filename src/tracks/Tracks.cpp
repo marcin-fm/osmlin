@@ -2,6 +2,7 @@
 
 #include "Tracks.h"
 #include "library/GpxTrackLoader.h"
+#include "library/FilteredTrackCopy.h"
 #include "library/TrackFileCopy.h"
 #include "KmlImport.h"
 #include "TrackWaypoints.h"
@@ -577,73 +578,38 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
         return false;
     }
 
-    const auto result = TrackFilter::apply(*source, *parsed);
-    if (result.retainedPoints == 0) {
-        setError(tr("No track points match the filter."));
-        return false;
-    }
-    static const QString osmandPrefix = QStringLiteral("osmand");
-    const QSet<QString> filterTags{
-        QStringLiteral("smoothing_threshold"), QStringLiteral("min_filter_speed"),
-        QStringLiteral("max_filter_speed"), QStringLiteral("min_filter_altitude"),
-        QStringLiteral("max_filter_altitude"), QStringLiteral("max_filter_hdop")
-    };
-    auto &extensions = result.document->extensions;
-    extensions.erase(std::remove_if(extensions.begin(), extensions.end(), [&filterTags](const auto &extension) {
-        return filterTags.contains(extension->name) && extension->prefix == osmandPrefix;
-    }), extensions.end());
-    QMap<QString, QString> filterExtensions{
-        {QStringLiteral("smoothing_threshold"), QString::number(parsed->smoothingMeters)}
-    };
-    const auto addRange = [&filterExtensions](const QString &minimumTag, const QString &maximumTag,
-                                               const std::optional<TrackFilter::Range> &range) {
-        if (range) {
-            filterExtensions.insert(minimumTag, QString::number(range->minimum, 'g', 17));
-            filterExtensions.insert(maximumTag, QString::number(range->maximum, 'g', 17));
-        }
-    };
-    addRange(QStringLiteral("min_filter_speed"), QStringLiteral("max_filter_speed"), parsed->speed);
-    addRange(QStringLiteral("min_filter_altitude"), QStringLiteral("max_filter_altitude"), parsed->altitude);
-    if (parsed->maximumHdop)
-        filterExtensions.insert(QStringLiteral("max_filter_hdop"),
-                                QString::number(*parsed->maximumHdop, 'g', 17));
-    for (auto it = filterExtensions.cbegin(); it != filterExtensions.cend(); ++it) {
-        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-        extension->prefix = QStringLiteral("osmand");
-        extension->name = it.key();
-        extension->value = it.value();
-        // addExtension removes all extensions sharing this local name, including
-        // unrelated vendor namespaces; append after removing only stale osmand tags.
-        extensions.append(extension);
-    }
     const auto relative = childPath(destination, stem + QStringLiteral(".gpx"));
     const auto path = QDir(m_directory).filePath(relative);
-    const auto nameError = filteredTrackNameError(fileName, name, destination);
-    if (!nameError.isEmpty()) {
-        setError(nameError);
+    QString nameError;
+    auto published = FilteredTrackCopy::publish(*source, *parsed, path, [&] {
+        nameError = filteredTrackNameError(fileName, name, destination);
+        return nameError.isEmpty();
+    }, m_filteredCopyPublishTestHook);
+    if (published.error != FilteredTrackCopy::Error::None) {
+        switch (published.error) {
+        case FilteredTrackCopy::Error::NoMatchingPoints:
+            setError(tr("No track points match the filter."));
+            break;
+        case FilteredTrackCopy::Error::TooFewPoints:
+            setError(tr("Too few track points remain to save a GPX track."));
+            break;
+        case FilteredTrackCopy::Error::InvalidDestination:
+            setError(nameError);
+            break;
+        case FilteredTrackCopy::Error::DestinationExists: {
+            const auto error = filteredTrackNameError(fileName, name, destination);
+            setError(error.isEmpty() ? tr("Could not save the GPX track.") : error);
+            break;
+        }
+        case FilteredTrackCopy::Error::CouldNotSave:
+            setError(tr("Could not save the GPX track."));
+            break;
+        case FilteredTrackCopy::Error::None:
+            break;
+        }
         return false;
     }
-    QTemporaryFile staging(QFileInfo(path).dir().filePath(QStringLiteral(".osmlin-filtered-XXXXXX")));
-    if (!staging.open() || !result.document->saveTo(staging, path, QStringLiteral("osmlin"))
-        || !staging.flush()) {
-        setError(tr("Could not save the GPX track."));
-        return false;
-    }
-
-    auto track = GpxTrackLoader::load(staging.fileName());
-    if (!hasContent(track)) {
-        setError(tr("Too few track points remain to save a GPX track."));
-        return false;
-    }
-    if (m_filteredCopyPublishTestHook)
-        m_filteredCopyPublishTestHook();
-    staging.setAutoRemove(false);
-    if (!renameWithoutReplacement(staging.fileName(), path)) {
-        QFile::remove(staging.fileName());
-        const auto error = filteredTrackNameError(fileName, name, destination);
-        setError(error.isEmpty() ? tr("Could not save the GPX track.") : error);
-        return false;
-    }
+    auto track = std::move(published.track);
     track.file = relative;
     track.name = stem;
     track.shown = false;

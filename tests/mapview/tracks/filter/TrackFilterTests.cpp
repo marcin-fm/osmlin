@@ -785,6 +785,10 @@ void MapViewTest::savesFilteredTrackCopy()
     tracks.m_filteredCopyPublishTestHook = {};
     QCOMPARE(tracks.rowCount(), 1);
     QVERIFY(!tracks.error().isEmpty());
+    QVERIFY(QDir(path).entryList({QStringLiteral(".osmlin-filtered-*")},
+                                QDir::Files | QDir::Hidden).isEmpty());
+    QVERIFY(QDir(path).entryList({QStringLiteral(".osmlin-filtered-*")},
+                                QDir::Files | QDir::Hidden).isEmpty());
     QVERIFY(competingCopy.open(QIODevice::ReadOnly));
     QCOMPARE(competingCopy.readAll(), competingBytes);
     competingCopy.close();
@@ -907,6 +911,10 @@ void MapViewTest::savesFilteredTrackCopy()
     QVERIFY(!tracks.saveFilteredTrack(rootCopy, QStringLiteral("same-folder"), {}, nested));
     tracks.m_filteredCopyPublishTestHook = {};
     QCOMPARE(tracks.error(), QStringLiteral("A track with that name already exists."));
+    QVERIFY(QDir(path).entryList({QStringLiteral(".osmlin-filtered-*")},
+                                QDir::Files | QDir::Hidden).isEmpty());
+    QVERIFY(QDir(path).entryList({QStringLiteral(".osmlin-filtered-*")},
+                                QDir::Files | QDir::Hidden).isEmpty());
     QVERIFY(competingNestedCopy.open(QIODevice::ReadOnly));
     QCOMPARE(competingNestedCopy.readAll(), competingBytes);
     competingNestedCopy.close();
@@ -915,4 +923,24 @@ void MapViewTest::savesFilteredTrackCopy()
     Tracks reopenedFolders(path);
     QVERIFY(reopenedFolders.rowForFile(nestedFile) >= 0);
     QVERIFY(reopenedFolders.rowForFile(nestedCopy) >= 0);
+
+    QTemporaryDir settingsFailureDirectory;
+    QVERIFY(settingsFailureDirectory.isValid());
+    const auto settingsFailurePath = settingsFailureDirectory.filePath(QStringLiteral("tracks"));
+    Tracks settingsFailureTracks(settingsFailurePath);
+    QVERIFY(importFixture(settingsFailureDirectory, settingsFailureTracks));
+    const auto settingsPath = QDir(settingsFailurePath).filePath(QStringLiteral("selection.ini"));
+    if (QFileInfo::exists(settingsPath))
+        QVERIFY(QFile::remove(settingsPath));
+    QVERIFY(QDir().mkdir(settingsPath));
+    QSignalSpy countChanged(&settingsFailureTracks, &Tracks::countChanged);
+    const auto settingsFailureCopy = QStringLiteral("published before settings failure.gpx");
+    QVERIFY(settingsFailureTracks.saveFilteredTrack(QStringLiteral("morning.gpx"),
+                                                     QStringLiteral("published before settings failure"), {}));
+    QCOMPARE(settingsFailureTracks.rowCount(), 2);
+    QCOMPARE(countChanged.count(), 1);
+    QCOMPARE(settingsFailureTracks.error(), QStringLiteral("Could not save track settings."));
+    QVERIFY(QFileInfo::exists(QDir(settingsFailurePath).filePath(settingsFailureCopy)));
+    QVERIFY(QDir(settingsFailurePath).entryList({QStringLiteral(".osmlin-filtered-*")},
+                                                QDir::Files | QDir::Hidden).isEmpty());
 }
