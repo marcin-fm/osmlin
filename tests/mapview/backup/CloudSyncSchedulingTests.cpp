@@ -42,52 +42,52 @@ void MapViewTest::schedulesCloudSyncOnResume()
                                         Q_ARG(Qt::ApplicationState, Qt::ApplicationActive));
     };
     QVERIFY(active());
-    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
     cloud.begin(QStringLiteral("test@example.org"), true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     QVERIFY(active());
-    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
     cloud.setAutoSync(true);
-    cloud.m_syncTimer.start(3600000);
+    cloud.m_schedule.m_syncTimer.start(3600000);
     QVERIFY(active());
-    QVERIFY(cloud.m_resumeTimer.remainingTime() > 19000);
-    QVERIFY(cloud.m_resumeTimer.remainingTime() <= 21000);
+    QVERIFY(cloud.m_schedule.m_resumeTimer.remainingTime() > 19000);
+    QVERIFY(cloud.m_schedule.m_resumeTimer.remainingTime() <= 21000);
     QVERIFY(active());
-    QVERIFY(cloud.m_resumeTimer.remainingTime() <= 21000);
+    QVERIFY(cloud.m_schedule.m_resumeTimer.remainingTime() <= 21000);
     // Simulate an attempt after activation, just before the callback.
     settings.setValue(cloud.syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
-    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
-    QVERIFY(cloud.m_syncTimer.remainingTime() > 55000);
-    QVERIFY(cloud.m_syncTimer.remainingTime() <= 61000);
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_schedule.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() > 55000);
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() <= 61000);
     settings.setValue(cloud.syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch() - 120000);
-    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
-    QVERIFY(cloud.m_syncTimer.remainingTime() <= 1000);
-    cloud.m_syncTimer.start(3600000);
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_schedule.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() <= 1000);
+    cloud.m_schedule.m_syncTimer.start(3600000);
     settings.setValue(cloud.syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
-    cloud.m_resumeTimer.start(1);
-    QTRY_VERIFY(!cloud.m_resumeTimer.isActive());
-    QVERIFY(cloud.m_syncTimer.remainingTime() > 55000);
-    QVERIFY(cloud.m_syncTimer.remainingTime() <= 61000);
-    cloud.m_syncTimer.start(5000);
+    cloud.m_schedule.m_resumeTimer.start(1);
+    QTRY_VERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() > 55000);
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() <= 61000);
+    cloud.m_schedule.m_syncTimer.start(5000);
     settings.setValue(cloud.syncKey() + "/lastAttempt", std::numeric_limits<qint64>::max());
-    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
-    QVERIFY(cloud.m_syncTimer.remainingTime() <= 5250);
-    cloud.m_syncTimer.start(3600000);
-    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
-    QVERIFY(cloud.m_syncTimer.remainingTime() > 55000);
-    QVERIFY(cloud.m_syncTimer.remainingTime() <= 61000);
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_schedule.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() <= 5250);
+    cloud.m_schedule.m_syncTimer.start(3600000);
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_schedule.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() > 55000);
+    QVERIFY(cloud.m_schedule.m_syncTimer.remainingTime() <= 61000);
     cloud.setAutoSync(false);
-    QVERIFY(!cloud.m_resumeTimer.isActive());
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     QVERIFY(active());
-    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
     cloud.setAutoSync(true);
     QVERIFY(active());
     cloud.signOut();
-    QVERIFY(!cloud.m_resumeTimer.isActive());
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     QVERIFY(active());
-    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
     QCOMPARE(server.requests.size(), 2);
 }
 
@@ -113,7 +113,7 @@ void MapViewTest::retriesCloudSyncAfterInitialListFailure()
     cloud.begin("disabled@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     cloud.signOut();
 
     const auto account = QCryptographicHash::hash("enabled@example.org", QCryptographicHash::Sha256).toHex();
@@ -121,19 +121,19 @@ void MapViewTest::retriesCloudSyncAfterInitialListFailure()
     cloud.begin("enabled@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(cloud.m_syncTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
     QCOMPARE(server.requests.size(), 4);
 
-    cloud.m_syncTimer.stop();
-    QVERIFY(QMetaObject::invokeMethod(&cloud.m_syncTimer, "timeout"));
+    cloud.m_schedule.m_syncTimer.stop();
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_schedule.m_syncTimer, "timeout"));
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
     QCOMPARE(server.requests.size(), 5);
     QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
     QVERIFY(cloud.lastSyncTime() > 0);
-    QVERIFY(cloud.m_syncTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
     cloud.setAutoSync(false);
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
 }
 
 void MapViewTest::manuallyRecoversCloudSyncAfterInitialHttpFailure()
@@ -158,7 +158,7 @@ void MapViewTest::manuallyRecoversCloudSyncAfterInitialHttpFailure()
     cloud.begin("enabled@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(cloud.m_syncTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
     QCOMPARE(server.requests.size(), 2);
 
     cloud.syncNow();
@@ -167,11 +167,11 @@ void MapViewTest::manuallyRecoversCloudSyncAfterInitialHttpFailure()
     QCOMPARE(server.requests.size(), 3);
     QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
     QVERIFY(cloud.lastSyncTime() > 0);
-    QVERIFY(cloud.m_syncTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
     cloud.signOut();
     QCOMPARE(cloud.state(), CloudBackup::SignedOut);
-    QVERIFY(!cloud.m_syncTimer.isActive());
-    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
     QCOMPARE(server.requests.size(), 3);
 }
 
@@ -198,21 +198,21 @@ void MapViewTest::preservesEarlierCloudTimerAndRecoversListFailure()
     QCOMPARE(server.requests.size(), 2);
 
     cloud.setAutoSync(true);
-    QVERIFY(cloud.m_syncTimer.isActive());
-    const auto initialInterval = cloud.m_syncTimer.interval();
-    const auto initialTimer = cloud.m_syncTimer.timerId();
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    const auto initialInterval = cloud.m_schedule.m_syncTimer.interval();
+    const auto initialTimer = cloud.m_schedule.m_syncTimer.timerId();
     cloud.setSyncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY"), true);
-    QVERIFY(cloud.m_syncTimer.isActive());
-    QCOMPARE(cloud.m_syncTimer.interval(), initialInterval);
-    QCOMPARE(cloud.m_syncTimer.timerId(), initialTimer);
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_schedule.m_syncTimer.interval(), initialInterval);
+    QCOMPARE(cloud.m_schedule.m_syncTimer.timerId(), initialTimer);
 
-    cloud.m_syncTimer.stop();
-    QVERIFY(QMetaObject::invokeMethod(&cloud.m_syncTimer, "timeout"));
+    cloud.m_schedule.m_syncTimer.stop();
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_schedule.m_syncTimer, "timeout"));
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 3);
     QVERIFY(!cloud.error().isEmpty());
-    QVERIFY(cloud.m_syncTimer.isActive());
-    QVERIFY(cloud.m_syncTimer.interval() > initialInterval);
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.interval() > initialInterval);
 
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
@@ -244,24 +244,24 @@ void MapViewTest::schedulesCloudSyncAfterTrackSettings()
 
     QVERIFY(tracks.setSplitOptions(0, "distance", 1000));
     QCOMPARE(changed.size(), 1);
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     cloud.setAutoSync(true);
-    cloud.m_syncTimer.stop();
+    cloud.m_schedule.m_syncTimer.stop();
     QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
     QCOMPARE(changed.size(), 2);
-    QVERIFY(cloud.m_syncTimer.isActive());
-    QCOMPARE(cloud.m_syncTimer.interval(), 60000);
-    cloud.m_syncTimer.stop();
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_schedule.m_syncTimer.interval(), 60000);
+    cloud.m_schedule.m_syncTimer.stop();
     QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
     QVERIFY(tracks.setSplitOptions(0, "distance", 1000));
     QVERIFY(tracks.setBatchAppearance({tracks.fileName(0)}, {{"width", "thin"}}));
     QCOMPARE(changed.size(), 2);
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     QVERIFY(tracks.setBatchAppearance({tracks.fileName(0)},
                                       {{"split", QVariantMap{{"type", "time"}, {"interval", 60}}}}));
     QCOMPARE(changed.size(), 3);
-    QVERIFY(cloud.m_syncTimer.isActive());
-    cloud.m_syncTimer.stop();
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    cloud.m_schedule.m_syncTimer.stop();
     QVERIFY(!tracks.setSplitOptions(0, "time", 0));
     QCOMPARE(changed.size(), 3);
     const auto selection = directory.filePath("tracks/selection.ini");
@@ -275,11 +275,11 @@ void MapViewTest::schedulesCloudSyncAfterTrackSettings()
     QCOMPARE(tracks.splitOptions(0), beforeSplit);
     QCOMPARE(tracks.appearance(0), beforeAppearance);
     QCOMPARE(changed.size(), 3);
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     QVERIFY(QDir().rmdir(selection));
     QVERIFY(tracks.setSplitOptions(0, "time", 120));
     QCOMPARE(changed.size(), 4);
-    QVERIFY(cloud.m_syncTimer.isActive());
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
     Tracks reopened(directory.filePath("tracks"));
     QCOMPARE(reopened.splitOptions(0), tracks.splitOptions(0));
 }
@@ -307,18 +307,18 @@ void MapViewTest::schedulesCloudSyncSoonAfterLocalChange()
     cloud.setAutoSync(true);
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy() && cloud.lastSyncTime() > 0);
-    QVERIFY(cloud.m_syncTimer.isActive());
-    QCOMPARE(cloud.m_syncTimer.interval(), 60 * 60 * 1000);
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_schedule.m_syncTimer.interval(), 60 * 60 * 1000);
 
     QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
-    QCOMPARE(cloud.m_syncTimer.interval(), 60 * 1000);
+    QCOMPARE(cloud.m_schedule.m_syncTimer.interval(), 60 * 1000);
 
-    cloud.m_syncTimer.start(5000);
+    cloud.m_schedule.m_syncTimer.start(5000);
     QVERIFY(favorites.add("Second", "Trips", {24.12, 56.95}));
-    QCOMPARE(cloud.m_syncTimer.interval(), 5000);
+    QCOMPARE(cloud.m_schedule.m_syncTimer.interval(), 5000);
 
     cloud.setAutoSync(false);
     QVERIFY(favorites.add("Third", "Trips", {24.13, 56.96}));
-    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
     QCOMPARE(server.requests.size(), 3);
 }

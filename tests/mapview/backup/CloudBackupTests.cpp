@@ -1636,7 +1636,7 @@ void MapViewTest::cloudTrackRestoreDoesNotRepeatSettingsNotification()
     cloud.begin("test@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     cloud.setAutoSync(true);
-    cloud.m_syncTimer.stop();
+    cloud.m_schedule.m_syncTimer.stop();
     QSignalSpy changed(&local, &PlaceBackup::cloudItemsChanged);
     QSignalSpy settingsChanged(&tracks, &Tracks::backupSettingsChanged);
     cloud.restore(cloud.files().first().toMap());
@@ -1646,8 +1646,8 @@ void MapViewTest::cloudTrackRestoreDoesNotRepeatSettingsNotification()
     QCOMPARE(tracks.appearance(0).value("width").toString(), QStringLiteral("thin"));
     QVERIFY(settingsChanged.size() > 0);
     QCOMPARE(changed.size(), 1); // The new local copy, not its imported metadata.
-    QVERIFY(cloud.m_syncTimer.isActive());
-    QCOMPARE(cloud.m_syncTimer.interval(), 60000);
+    QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_schedule.m_syncTimer.interval(), 60000);
 }
 
 

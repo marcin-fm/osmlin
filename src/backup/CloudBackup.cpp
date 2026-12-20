@@ -5,7 +5,6 @@
 #include "PlaceBackup.h"
 #include "CloudSyncBaseline.h"
 
-#include <QGuiApplication>
 #include <QHttpMultiPart>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -43,23 +42,14 @@ using CloudJsonFields::stringField;
 
 CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
     : m_settings(settings)
+    , m_schedule(settings, [this] { return m_state == SignedIn && autoSync(); },
+                 [this] { return syncKey(); }, [this] { syncNow(); })
     , m_endpoint(std::move(endpoint))
     , m_nativeDevice(settings.value(QStringLiteral("cloud/deviceId")).toString())
 {
     if (m_nativeDevice.isEmpty()) {
         m_nativeDevice = QUuid::createUuid().toString(QUuid::WithoutBraces);
         settings.setValue(QStringLiteral("cloud/deviceId"), m_nativeDevice);
-    }
-    m_syncTimer.setSingleShot(true);
-    connect(&m_syncTimer, &QTimer::timeout, this, &CloudBackup::syncNow);
-    m_resumeTimer.setSingleShot(true);
-    connect(&m_resumeTimer, &QTimer::timeout, this, &CloudBackup::scheduleSyncOnResume);
-    if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
-        connect(app, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-            if (state == Qt::ApplicationActive && m_state == SignedIn && autoSync()
-                && !m_resumeTimer.isActive())
-                m_resumeTimer.start(20000);
-        });
     }
 }
 
@@ -111,8 +101,7 @@ void CloudBackup::setAutoSync(bool enabled)
     if (autoSync())
         scheduleSync(20000);
     else {
-        m_syncTimer.stop();
-        m_resumeTimer.stop();
+        m_schedule.cancel();
         if (m_syncing && !m_uploading.name.isEmpty() && !m_conflictUploadStarted)
             m_uploadAutoSyncRevoked = true;
         m_retryReviewedUpload = false;
@@ -149,18 +138,7 @@ void CloudBackup::saveSyncPreference(const QString &key, bool enabled, const QSt
 
 void CloudBackup::scheduleSync(int delay)
 {
-    if (m_state == SignedIn && autoSync()
-        && (!m_syncTimer.isActive() || m_syncTimer.remainingTime() > delay))
-        m_syncTimer.start(delay);
-}
-
-void CloudBackup::scheduleSyncOnResume()
-{
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const qint64 last = m_settings.value(syncKey() + "/lastAttempt", 0).toLongLong();
-    // Clamp before subtraction: malformed or future timestamps must not overflow.
-    const qint64 elapsed = last <= 0 ? 60000 : last >= now ? 0 : qMin<qint64>(60000, now - last);
-    scheduleSync(int(60000 - elapsed));
+    m_schedule.schedule(delay);
 }
 
 void CloudBackup::syncNow()
@@ -171,7 +149,7 @@ void CloudBackup::syncNow()
         scheduleSync();
         return;
     }
-    m_syncTimer.stop();
+    m_schedule.stopSyncTimer();
     m_syncing = true;
     m_settings.setValue(syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
     listFiles(SyncList);
@@ -400,8 +378,7 @@ void CloudBackup::listFiles(Operation operation)
 
 void CloudBackup::signOut()
 {
-    m_syncTimer.stop();
-    m_resumeTimer.stop();
+    m_schedule.cancel();
     m_syncing = false;
     m_syncItems.clear();
     m_conflict.clear();
@@ -696,7 +673,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                 emit changed();
                 return;
             }
-            m_syncTimer.stop();
+            m_schedule.stopSyncTimer();
             m_retryReviewedUpload = false;
             m_uploadReview = {};
             m_resolvingConflict = false;
