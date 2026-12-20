@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import Osmlin
 
 Item {
     id: picker
@@ -10,9 +11,31 @@ Item {
     required property var profiles
     required property var planner
     required property var canonicalize
+    required property var mapView
+    required property var markers
+    required property var placeActions
 
     signal dismissPlaceRequested()
     signal selected(string action, int routeIndex)
+    signal notificationRequested(string message)
+
+    function executeSelection(selectedAction, index) {
+        if (selectedAction === "add.favorite" || selectedAction === "gpx.add") {
+            placeActions.create(selectedAction)
+            return
+        }
+        if (selectedAction === "add.marker") {
+            if (markers && !markers.add("", mapView.center))
+                notificationRequested(markers.error)
+            return
+        }
+        if (index > 0 && !planner.hasDestination && planner.state !== RoutePlanner.PickDestination)
+            mapView.routeToPlace(mapView.center)
+        else if (!planner.quickActionPoint(mapView.center, index))
+            notificationRequested(qsTranslate("Main", "This route cannot be changed right now."))
+    }
+
+    onSelected: (selectedAction, index) => executeSelection(selectedAction, index)
 
     function begin(actionId, manualLocation) {
         action = actionId

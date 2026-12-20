@@ -369,23 +369,6 @@ Kirigami.ApplicationWindow {
         pointPicker.apply()
     }
 
-    function executeNavigationPoint(action, index) {
-        if (action === "add.favorite" || action === "gpx.add") {
-            quickPlaceActions.create(action)
-            return
-        }
-        if (action === "add.marker") {
-            if (root.markers && !root.markers.add("", map.center))
-                root.showPassiveNotification(root.markers.error)
-            return
-        }
-        if (index > 0 && !map.routePlanner.hasDestination
-                && map.routePlanner.state !== RoutePlanner.PickDestination)
-            map.routeToPlace(map.center)
-        else if (!map.routePlanner.quickActionPoint(map.center, index))
-            root.showPassiveNotification(qsTr("This route cannot be changed right now."))
-    }
-
     RouteQuickActions {
         id: routeQuickActions
         planner: map.routePlanner
@@ -1925,8 +1908,11 @@ Kirigami.ApplicationWindow {
             profiles: root.profiles
             planner: map.routePlanner
             canonicalize: quickActionCatalog.canonicalize
+            mapView: map
+            markers: root.markers
+            placeActions: quickPlaceActions
             onDismissPlaceRequested: placePanel.dismiss()
-            onSelected: (action, routeIndex) => root.executeNavigationPoint(action, routeIndex)
+            onNotificationRequested: message => root.showPassiveNotification(message)
         }
 
         MapZoomPanel {
