@@ -439,6 +439,7 @@ set(osmlin_qml_files
     qml/media/MediaNoteSelection.qml
     qml/media/MediaNotesPage.qml
     qml/offline-maps/LiveUpdatesDialog.qml
+    qml/offline-maps/LocalMapSelectionController.qml
     qml/offline-maps/OfflineMapsPage.qml
     qml/controls/CompactTabButton.qml
     qml/places/AddFavoriteDialog.qml

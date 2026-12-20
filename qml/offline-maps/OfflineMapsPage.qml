@@ -15,9 +15,7 @@ Kirigami.ScrollablePage {
     property bool nearbyOffer: false
     property bool nearbyFallback: false
     property bool storageAvailable: false
-    property bool selectionMode: false
-    property var selectedMaps: []
-    property string batchResult: ""
+
     signal openMap(url file)
     signal openWeather(url file)
     signal closeRequested
@@ -32,39 +30,17 @@ Kirigami.ScrollablePage {
         downloads.download(archiveName)
     }
 
-    function setSelectionMode(enabled) {
-        selectionMode = enabled
-        selectedMaps = []
-    }
     function selectView(view: int) {
         if (view !== MapDownloads.AllMaps && firstRun && (nearbyOffer || nearbyFallback))
             browseAllRequested()
         if (view !== MapDownloads.LocalMaps)
-            setSelectionMode(false)
+            localSelection.setSelectionMode(false)
         downloads.view = view
     }
-    function selectedIndex(name, backedUp) {
-        return selectedMaps.findIndex(item => item.name === name && item.backedUp === backedUp)
-    }
-    function toggleSelection(name, backedUp) {
-        let items = selectedMaps.slice()
-        const index = selectedIndex(name, backedUp)
-        if (index < 0)
-            items.push({name: name, backedUp: backedUp})
-        else
-            items.splice(index, 1)
-        selectedMaps = items
-    }
-    function runBatch(operation) {
-        const targets = selectedMaps.filter(item => operation === MapDownloads.Delete
-            || item.backedUp === (operation === MapDownloads.Restore))
-        const result = downloads.changeLocalMaps(targets, operation)
-        selectedMaps = selectedMaps.filter(item => !result.succeeded.some(done =>
-            done.name === item.name && done.backedUp === item.backedUp))
-        batchResult = result.failures.length
-            ? qsTr("%1 succeeded; %2 failed:\n%3").arg(result.succeeded.length).arg(result.failures.length)
-                .arg(result.failures.map(item => item.name + ": " + item.error).join("\n"))
-            : qsTr("%n map(s) processed.", "", result.succeeded.length)
+
+    LocalMapSelectionController {
+        id: localSelection
+        downloads: page.downloads
     }
 
     readonly property bool compactCatalog: compactLayout && !firstRun
@@ -201,7 +177,7 @@ Kirigami.ScrollablePage {
 
         QQC.Switch {
             objectName: "automaticLiveUpdates"
-            visible: page.downloads.view === MapDownloads.LocalMaps && !page.selectionMode
+            visible: page.downloads.view === MapDownloads.LocalMaps && !localSelection.selectionMode
             text: qsTr("Automatic live updates")
             checked: page.downloads.automaticLiveUpdates
             onToggled: page.downloads.automaticLiveUpdates = checked
@@ -213,31 +189,31 @@ Kirigami.ScrollablePage {
             visible: page.downloads.view === MapDownloads.LocalMaps
             QQC.Button {
                 objectName: "selectLocalMapsButton"
-                text: page.selectionMode ? qsTr("Cancel selection") : qsTr("Select")
-                onClicked: page.setSelectionMode(!page.selectionMode)
+                text: localSelection.selectionMode ? qsTr("Cancel selection") : qsTr("Select")
+                onClicked: localSelection.setSelectionMode(!localSelection.selectionMode)
             }
             QQC.Label {
-                visible: page.selectionMode
-                text: qsTr("%1 selected").arg(page.selectedMaps.length)
+                visible: localSelection.selectionMode
+                text: qsTr("%1 selected").arg(localSelection.selectedMaps.length)
             }
             QQC.Button {
                 objectName: "batchBackupMapsButton"
-                visible: page.selectionMode
-                enabled: !page.downloads.activity.length && page.selectedMaps.some(item => !item.backedUp)
+                visible: localSelection.selectionMode
+                enabled: !page.downloads.activity.length && localSelection.selectedMaps.some(item => !item.backedUp)
                 text: qsTr("Back up")
-                onClicked: page.runBatch(MapDownloads.Backup)
+                onClicked: localSelection.runBatch(MapDownloads.Backup)
             }
             QQC.Button {
                 objectName: "batchRestoreMapsButton"
-                visible: page.selectionMode
-                enabled: !page.downloads.activity.length && page.selectedMaps.some(item => item.backedUp)
+                visible: localSelection.selectionMode
+                enabled: !page.downloads.activity.length && localSelection.selectedMaps.some(item => item.backedUp)
                 text: qsTr("Restore")
-                onClicked: page.runBatch(MapDownloads.Restore)
+                onClicked: localSelection.runBatch(MapDownloads.Restore)
             }
             QQC.Button {
                 objectName: "batchDeleteMapsButton"
-                visible: page.selectionMode
-                enabled: !page.downloads.activity.length && page.selectedMaps.length > 0
+                visible: localSelection.selectionMode
+                enabled: !page.downloads.activity.length && localSelection.selectedMaps.length > 0
                 text: qsTr("Delete")
                 onClicked: confirmBatchDelete.open()
             }
@@ -245,12 +221,12 @@ Kirigami.ScrollablePage {
         Kirigami.InlineMessage {
             objectName: "offlineBatchResult"
             Layout.fillWidth: true
-            visible: page.batchResult.length > 0
-            text: page.batchResult
+            visible: localSelection.batchResult.length > 0
+            text: localSelection.batchResult
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
             showCloseButton: true
-            onVisibleChanged: if (!visible) page.batchResult = ""
+            onVisibleChanged: if (!visible) localSelection.batchResult = ""
         }
 
         QQC.ComboBox {
@@ -507,9 +483,9 @@ Kirigami.ScrollablePage {
         modal: true
         title: qsTr("Delete selected maps?")
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
-        onAccepted: page.runBatch(MapDownloads.Delete)
+        onAccepted: localSelection.runBatch(MapDownloads.Delete)
         QQC.Label {
-            text: qsTr("Permanently delete %n selected map(s)?", "", page.selectedMaps.length)
+            text: qsTr("Permanently delete %n selected map(s)?", "", localSelection.selectedMaps.length)
         }
     }
 
@@ -681,10 +657,10 @@ Kirigami.ScrollablePage {
             const links = details.descriptionLinks || []
             if (details.regionId !== regionId || !links.some(link => link.url === destination)) {
                 itemDetails.close()
-                page.batchResult = qsTr("This link is no longer available.")
+                localSelection.batchResult = qsTr("This link is no longer available.")
             } else if (!Qt.openUrlExternally(destination)) {
                 itemDetails.close()
-                page.batchResult = qsTr("Could not open the link.")
+                localSelection.batchResult = qsTr("Could not open the link.")
             }
         }
         contentItem: QQC.Label {
@@ -751,8 +727,8 @@ Kirigami.ScrollablePage {
                     if (page.firstRun && page.nearbyFallback)
                         page.browseAllRequested()
                     page.downloads.enterRegion(selectedRegion)
-                } else if (managing && page.selectionMode)
-                    page.toggleSelection(fileName, backedUp)
+                } else if (managing && localSelection.selectionMode)
+                    localSelection.toggleSelection(fileName, backedUp)
                 else if (installed && fileName.toLowerCase().endsWith(".obf"))
                     page.openMap(localUrl)
                 else if (installed && fileName.toLowerCase().endsWith(".tifsqlite"))
@@ -764,10 +740,10 @@ Kirigami.ScrollablePage {
             contentItem: RowLayout {
                 QQC.CheckBox {
                     objectName: "localMapSelection"
-                    visible: row.managing && page.selectionMode
-                    checked: page.selectedIndex(row.fileName, row.backedUp) >= 0
+                    visible: row.managing && localSelection.selectionMode
+                    checked: localSelection.selectedIndex(row.fileName, row.backedUp) >= 0
                     Accessible.name: qsTr("Select %1").arg(row.mapTitle)
-                    onClicked: page.toggleSelection(row.fileName, row.backedUp)
+                    onClicked: localSelection.toggleSelection(row.fileName, row.backedUp)
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -775,7 +751,7 @@ Kirigami.ScrollablePage {
                     QQC.Button {
                         id: firstRunOpenMap
                         objectName: "openFirstRunLocalMap"
-                        visible: page.firstRun && row.managing && row.installed && !page.selectionMode
+                        visible: page.firstRun && row.managing && row.installed && !localSelection.selectionMode
                                  && row.fileName.toLowerCase().endsWith(".obf")
                         flat: true
                         text: qsTr("Open %1").arg(row.mapTitle)
@@ -820,7 +796,7 @@ Kirigami.ScrollablePage {
                     }
                     QQC.Button {
                         objectName: "updateLiveMapButton"
-                        visible: row.liveAvailable && !page.selectionMode
+                        visible: row.liveAvailable && !localSelection.selectionMode
                         enabled: !page.downloads.activity.length
                         flat: true
                         text: qsTr("Live updates")
@@ -849,7 +825,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Button {
                     objectName: "updateMapButton"
-                    visible: row.updateAvailable && !page.selectionMode
+                    visible: row.updateAvailable && !localSelection.selectionMode
                     enabled: !page.downloads.activity.length
                     text: row.sizeLabel.length ? qsTr("Update · %1").arg(row.sizeLabel) : qsTr("Update")
                     Accessible.name: qsTr("Update %1").arg(row.mapTitle)
@@ -858,7 +834,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Button {
                     objectName: "backupRestoreMapButton"
-                    visible: row.managing && !page.selectionMode
+                    visible: row.managing && !localSelection.selectionMode
                     enabled: !page.downloads.activity.length
                     text: row.backedUp ? qsTr("Restore") : qsTr("Back up")
                     Accessible.name: row.backedUp ? qsTr("Restore %1").arg(row.mapTitle)
@@ -868,7 +844,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Button {
                     objectName: "deleteMapButton"
-                    visible: row.managing && !page.selectionMode
+                    visible: row.managing && !localSelection.selectionMode
                     enabled: !page.downloads.activity.length
                     text: qsTr("Delete")
                     Accessible.name: qsTr("Delete %1").arg(row.mapTitle)
