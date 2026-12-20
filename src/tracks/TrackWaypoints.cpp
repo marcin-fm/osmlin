@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QColor>
 #include <QFile>
+#include <QGeoCoordinate>
 #include <QStringList>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
@@ -271,6 +272,43 @@ bool readSource(const QString &path, QByteArray &bytes)
     return input.error() == QFileDevice::NoError;
 }
 
+}
+
+TrackWaypoints::EditResult TrackWaypoints::edit(const QString &path, const QVariantMap &original,
+                                               const QVariantMap &replacement, bool lastGeometry)
+{
+    const auto point = [](const QVariantMap &data) {
+        return Point{data.value(QStringLiteral("location")).toPointF(),
+            data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
+            data.value(QStringLiteral("description")).toString(),
+            data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
+            data.value(QStringLiteral("background")).toString(), data.value(QStringLiteral("address")).toString()};
+    };
+    const auto previous = point(original);
+    auto next = point(replacement);
+    bool indexValid = false;
+    const int index = original.value(QStringLiteral("index")).toInt(&indexValid);
+    if (!original.isEmpty() && (!indexValid || index < 0
+        || !original.value(QStringLiteral("location")).canConvert<QPointF>()))
+        return EditResult::Changed;
+    if (replacement.isEmpty() && lastGeometry)
+        return EditResult::LastGeometry;
+    if (!replacement.isEmpty()) {
+        next.name = next.name.trimmed();
+        next.category = next.category.trimmed();
+        if (!next.color.isEmpty() && !QColor::fromString(next.color).isValid())
+            return EditResult::InvalidColor;
+        if (!replacement.value(QStringLiteral("location")).canConvert<QPointF>()
+            || !QGeoCoordinate(next.location.y(), next.location.x()).isValid())
+            return EditResult::InvalidLocation;
+    }
+    switch (write(path, index, original.isEmpty() ? nullptr : &previous,
+                  replacement.isEmpty() ? nullptr : &next)) {
+    case Result::Saved: return EditResult::Saved;
+    case Result::Changed: return EditResult::Changed;
+    case Result::Failed: return EditResult::Failed;
+    }
+    return EditResult::Failed;
 }
 
 TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, const Point *original,

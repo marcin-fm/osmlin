@@ -21,6 +21,13 @@ struct Point {
 
 using GpxEdit::Result;
 
+enum class EditResult { Saved, Changed, LastGeometry, InvalidColor, InvalidLocation, Failed };
+
+// Validate the caller's original and replacement, then publish only if the
+// source read by the writer still matches the file.
+EditResult edit(const QString &path, const QVariantMap &original, const QVariantMap &replacement,
+                bool lastGeometry);
+
 // A null original appends a point. A null replacement removes the original.
 Result write(const QString &path, int index, const Point *original, const Point *replacement);
 struct PointEdit {

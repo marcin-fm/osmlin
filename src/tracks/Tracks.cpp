@@ -876,41 +876,27 @@ bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, 
         return false;
     }
 
-    const auto previous = waypointPoint(original);
-    auto next = waypointPoint(replacement);
     const auto &track = m_tracks.at(row);
-    bool indexValid = false;
-    const int waypoint = original.value(QStringLiteral("index")).toInt(&indexValid);
-    if (!original.isEmpty() && (!indexValid || waypoint < 0
-        || !original.value(QStringLiteral("location")).canConvert<QPointF>())) {
+    const bool lastGeometry = track.waypoints.size() == 1
+        && track.segments.isEmpty() && !track.canJoinSegments;
+    switch (TrackWaypoints::edit(path, original, replacement, lastGeometry)) {
+    case TrackWaypoints::EditResult::Changed:
         setError(tr("The GPX waypoint has changed."));
         return false;
-    }
-    if (replacement.isEmpty() && track.waypoints.size() == 1
-        && track.segments.isEmpty() && !track.canJoinSegments) {
+    case TrackWaypoints::EditResult::LastGeometry:
         setError(tr("Delete the track to remove its only waypoint."));
         return false;
-    }
-    if (!replacement.isEmpty()) {
-        next.name = next.name.trimmed();
-        next.category = next.category.trimmed();
-        if (!next.color.isEmpty() && !QColor::fromString(next.color).isValid()) {
-            setError(tr("Enter a color such as #e6a530."));
-            return false;
-        }
-        if (!replacement.value(QStringLiteral("location")).canConvert<QPointF>()
-            || !QGeoCoordinate(next.location.y(), next.location.x()).isValid()) {
-            setError(tr("The waypoint location is invalid."));
-            return false;
-        }
-    }
-
-    const auto result = TrackWaypoints::write(path, waypoint, original.isEmpty() ? nullptr : &previous,
-                                              replacement.isEmpty() ? nullptr : &next);
-    if (result != TrackWaypoints::Result::Saved) {
-        setError(result == TrackWaypoints::Result::Changed ? tr("The GPX waypoint has changed.")
-                                                               : tr("Could not save the GPX track."));
+    case TrackWaypoints::EditResult::InvalidColor:
+        setError(tr("Enter a color such as #e6a530."));
         return false;
+    case TrackWaypoints::EditResult::InvalidLocation:
+        setError(tr("The waypoint location is invalid."));
+        return false;
+    case TrackWaypoints::EditResult::Failed:
+        setError(tr("Could not save the GPX track."));
+        return false;
+    case TrackWaypoints::EditResult::Saved:
+        break;
     }
 
     reloadAfterEdit(row, path);

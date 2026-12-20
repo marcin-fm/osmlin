@@ -401,8 +401,48 @@ void MapViewTest::backsUpLinkedGpxMarkers()
     }
 }
 
+static void reentersSavedWaypointEditOnErrorClear()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(trackName);
+    QVERIFY(writeFixture(path, source));
+    Tracks tracks(directory.path());
+    const auto original = trackWaypoints(tracks).first().toMap();
+    QVERIFY(!tracks.updateWaypoint(trackName, original, QStringLiteral("bad"), {}, {},
+                                   {{QStringLiteral("color"), QStringLiteral("invalid-color")}}));
+    QStringList events;
+    bool nested = false;
+    bool nestedResult = false;
+    QObject::connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        events << QStringLiteral("error");
+        if (!nested && tracks.error().isEmpty()) {
+            nested = true;
+            const auto current = trackWaypoints(tracks).first().toMap();
+            nestedResult = tracks.updateWaypoint(trackName, current, QStringLiteral("Nested"),
+                                                 QStringLiteral("Walk"), QStringLiteral("Nested description"));
+        }
+    });
+    QObject::connect(&tracks, &Tracks::dataChanged, &tracks, [&] { events << QStringLiteral("data"); });
+    QObject::connect(&tracks, &Tracks::waypointsChanged, &tracks, [&] { events << QStringLiteral("waypoints"); });
+    const auto modelIndex = tracks.index(0);
+    const auto identity = tracks.entryIdentity(0);
+    QVERIFY(tracks.updateWaypoint(trackName, original, QStringLiteral("Outer"),
+                                  QStringLiteral("Walk"), QStringLiteral("Outer description")));
+    QVERIFY(nestedResult);
+    QCOMPARE(events, QStringList({"error", "data", "waypoints", "data", "waypoints"}));
+    QCOMPARE(tracks.index(0), modelIndex);
+    QCOMPARE(tracks.entryIdentity(0), identity);
+    QCOMPARE(trackWaypoints(tracks).first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Nested"));
+    Tracks reopened(directory.path());
+    QCOMPARE(trackWaypoints(reopened).first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Nested"));
+}
+
 void MapViewTest::editsSavedTrackWaypoints()
 {
+    reentersSavedWaypointEditOnErrorClear();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(trackName);
