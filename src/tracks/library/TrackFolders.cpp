@@ -2,6 +2,12 @@
 
 #include "tracks/Tracks.h"
 #include "tracks/appearance/TrackPathName.h"
+#include "TrackFileCopy.h"
+
+#include <QTemporaryDir>
+#include <cstdio>
+#include <filesystem>
+#include <utility>
 
 #include <QDir>
 #include <QFileInfo>
@@ -14,6 +20,7 @@
 using TrackPathName::childPath;
 using TrackPathName::parentFolder;
 using TrackPathName::validPathName;
+using TrackPathName::trackStem;
 
 QStringList Tracks::folders() const
 {
@@ -178,5 +185,109 @@ bool Tracks::removeEmptyFolder(const QString &folder)
         return false;
     m_folders.removeAll(folder);
     emit foldersChanged();
+    return true;
+}
+
+QString Tracks::renameTrack(int row, const QString &name)
+{
+    if (row < 0 || row >= rowCount())
+        return {};
+    const auto stem = trackStem(name);
+    if (stem.isEmpty()) {
+        setError(tr("Enter a valid track name."));
+        return {};
+    }
+
+    const auto file = childPath(parentFolder(m_tracks.at(row).file), stem + QStringLiteral(".gpx"));
+    return relocateTrack(row, file) ? stem : QString();
+}
+
+bool Tracks::relocateTrack(int row, const QString &file, bool replace)
+{
+    auto &track = m_tracks[row];
+    if (track.file == file) {
+        setError({});
+        return true;
+    }
+    const QDir folder(m_directory);
+    const auto source = managedFilePath(track.file);
+    if (source.isEmpty() || folderPath(parentFolder(file)).isEmpty()) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+    const QFileInfo target(folder.filePath(file));
+    const bool replacing = target.exists() && replace && target.isFile() && !target.isSymLink();
+    if (!replacing && (target.exists() || target.isSymLink())) {
+        setError(tr("A track with that name already exists."));
+        return false;
+    }
+
+    std::optional<QTemporaryDir> replacementBackup;
+    QString backup;
+    const int replacedRow = replacing ? rowForFile(file) : -1;
+    if (replacing) {
+        replacementBackup.emplace(target.dir().filePath(QStringLiteral(".osmlin-replace-XXXXXX")));
+        backup = replacementBackup->filePath(target.fileName());
+        std::error_code error;
+        if (replacementBackup->isValid())
+            std::filesystem::create_hard_link(QFile::encodeName(target.absoluteFilePath()).constData(),
+                                              QFile::encodeName(backup).constData(), error);
+        if (!replacementBackup->isValid() || (error && !TrackFileCopy::publish(target.absoluteFilePath(), backup))) {
+            setError(tr("Could not preserve the track being replaced."));
+            return false;
+        }
+    }
+    const auto targetPath = target.absoluteFilePath();
+    const bool moved = replacing
+        ? std::rename(QFile::encodeName(source).constData(), QFile::encodeName(targetPath).constData()) == 0
+        : QFile::rename(source, targetPath);
+    if (!moved) {
+        setError(tr("Could not move the GPX track."));
+        return false;
+    }
+
+    const QUuid replacedIdentity = replacedRow >= 0 ? m_tracks.at(replacedRow).identity : QUuid();
+    if (replacedRow >= 0)
+        m_tracks[replacedRow].identity = QUuid();
+    const auto oldFile = std::exchange(track.file, file);
+    m_rowsByFile.reset();
+    track.name = target.completeBaseName();
+    if (!replacing && track.shown && track.appearance.isEmpty() && track.splitOverride.isEmpty()
+        && track.gpsFilter.isEmpty() && !track.joinSegments)
+        setError({});
+    else {
+        saveSettings(replacedRow);
+        if (!m_error.isEmpty()) {
+            const bool restoredSource = QFile::rename(targetPath, source);
+            if (restoredSource) {
+                track.file = oldFile;
+                m_rowsByFile.reset();
+                track.name = QFileInfo(source).completeBaseName();
+                if (!replacing || QFile::rename(backup, targetPath)) {
+                    if (replacedRow >= 0)
+                        m_tracks[replacedRow].identity = replacedIdentity;
+                    return false;
+                }
+            }
+            if (replacing) {
+                replacementBackup->setAutoRemove(false);
+                setError(tr("Could not save track settings. The previous track is preserved at %1.").arg(backup));
+                if (restoredSource) {
+                    if (replacedRow >= 0)
+                        removeEntry(replacedRow);
+                    emit visibilityChanged();
+                    return false;
+                }
+            }
+        }
+    }
+    if (replacedRow >= 0)
+        removeEntry(replacedRow);
+    const auto movedIndex = index(rowForFile(file));
+    if (movedIndex.isValid())
+        emit dataChanged(movedIndex, movedIndex);
+    emit tracksRelocated({{oldFile, file}});
+    if (replacing)
+        emit visibilityChanged();
     return true;
 }

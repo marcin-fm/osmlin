@@ -113,6 +113,10 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
         return;
     }
 
+    // This notification represents a download published at the same path,
+    // not an ordinary edit. Existing handles must not act on the replacement,
+    // even if its contents cannot be loaded.
+    m_tracks[row].identity = QUuid::createUuid();
     auto track = GpxTrackLoader::load(target.absoluteFilePath(), nullptr, nullptr, nullptr,
                                       m_tracks.at(row).joinSegments);
     if (!hasContent(track))

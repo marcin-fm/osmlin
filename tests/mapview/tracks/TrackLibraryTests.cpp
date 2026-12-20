@@ -307,8 +307,192 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
 }
 
 
+static void staleTrackAppearanceDoesNotChangeNextTrack()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("a.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    Tracks tracks(directory.path());
+    QCOMPARE(tracks.rowForFile("a.gpx"), 0);
+    QCOMPARE(tracks.rowForFile("b.gpx"), 1);
+    QVERIFY(tracks.setBatchAppearance({"a.gpx"}, {{"width", "bold"}, {"showArrows", true}}));
+    QVERIFY(tracks.setBatchAppearance({"b.gpx"}, {{"width", "thin"}, {"showArrows", false}}));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    openTrackAppearance(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));
+    QVERIFY(page);
+    QCOMPARE(page->property("trackRow").toInt(), 0);
+    const auto untouchedB = tracks.appearance(1);
+    QCOMPARE(tracks.appearance(0).value("showArrows").toBool(), true);
+    QVERIFY(tracks.addWaypoint("a.gpx", QPointF(0.0005, 0), "point", {}, {}));
+    auto *arrows = sceneItem(window->contentItem(), QStringLiteral("trackShowArrows"));
+    QVERIFY(arrows);
+    QVERIFY(CheckedTouch::tapControl(window, touch, arrows));
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("trackAppearanceScroll"));
+    QVERIFY(scroll);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveTrackAppearance"));
+    QTRY_VERIFY(save && save->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, save));
+    QTRY_VERIFY(!scroll->isVisible());
+    QCOMPARE(tracks.appearance(0).value("width").toString(), QStringLiteral("bold"));
+    QCOMPARE(tracks.appearance(0).value("showArrows").toBool(), false);
+    QCOMPARE(tracks.appearance(1), untouchedB);
+    Tracks reopenedAfterEdit(directory.path());
+    QCOMPARE(reopenedAfterEdit.appearance(reopenedAfterEdit.rowForFile("a.gpx"))
+                 .value("showArrows").toBool(), false);
+    auto *open = sceneItem(window->contentItem(), QStringLiteral("trackAppearance"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, open));
+    QTRY_VERIFY(scroll->isVisible());
+    QCOMPARE(tracks.appearance(0).value("showArrows").toBool(), false);
+    QVERIFY(CheckedTouch::tapControl(window, touch, arrows));
+    QVERIFY(tracks.removeTrack(0));
+    QCOMPARE(tracks.rowForFile("b.gpx"), 0);
+    const auto appearance = tracks.appearance(0);
+    QFile settings(directory.filePath("selection.ini"));
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    const auto settingsAfterDeletion = settings.readAll();
+    settings.close();
+    QFile survivor(directory.filePath("b.gpx"));
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    const auto bytes = survivor.readAll();
+    survivor.close();
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    QTRY_VERIFY(save && save->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, save));
+    QCOMPARE(tracks.appearance(0), appearance);
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    QCOMPARE(settings.readAll(), settingsAfterDeletion);
+    settings.close();
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    QCOMPARE(survivor.readAll(), bytes);
+    survivor.close();
+    Tracks reopened(directory.path());
+    QCOMPARE(reopened.appearance(reopened.rowForFile("b.gpx")), appearance);
+
+    // A notified same-path download is a new entry, even though its row is unchanged.
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!scroll->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, open));
+    QTRY_VERIFY(scroll->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, arrows));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(directory.filePath("b.gpx")));
+    const auto replacementAppearance = tracks.appearance(tracks.rowForFile("b.gpx"));
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    const auto settingsAfterReplacement = settings.readAll();
+    settings.close();
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    const auto replacementBytes = survivor.readAll();
+    survivor.close();
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    QTRY_VERIFY(save && save->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, save));
+    QCOMPARE(tracks.appearance(tracks.rowForFile("b.gpx")), replacementAppearance);
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    QCOMPARE(settings.readAll(), settingsAfterReplacement);
+    settings.close();
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    QCOMPARE(survivor.readAll(), replacementBytes);
+    survivor.close();
+    Tracks reopenedReplacement(directory.path());
+    QCOMPARE(reopenedReplacement.appearance(reopenedReplacement.rowForFile("b.gpx")), replacementAppearance);
+
+    // An unannounced external write cannot invalidate an identity the application still owns.
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!scroll->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, open));
+    QTRY_VERIFY(scroll->isVisible());
+    const bool oldArrows = tracks.appearance(0).value("showArrows").toBool();
+    QVERIFY(CheckedTouch::tapControl(window, touch, arrows));
+    const QByteArray externalGpx = gpx + "\n";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), externalGpx));
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    QTRY_VERIFY(save && save->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, save));
+    QTRY_VERIFY(!scroll->isVisible());
+    QCOMPARE(tracks.appearance(0).value("showArrows").toBool(), !oldArrows);
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    QCOMPARE(survivor.readAll(), externalGpx);
+    survivor.close();
+    Tracks reopenedExternal(directory.path());
+    QCOMPARE(reopenedExternal.appearance(reopenedExternal.rowForFile("b.gpx")), tracks.appearance(0));
+
+    // An unloadable notified replacement also invalidates the open dialog.
+    QVERIFY(CheckedTouch::tapControl(window, touch, open));
+    QTRY_VERIFY(scroll->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, arrows));
+    const auto oldIdentity = tracks.entryIdentity(0);
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), QByteArray("<gpx><broken")));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(directory.filePath("b.gpx")));
+    QCOMPARE(tracks.rowForIdentity(oldIdentity), -1);
+    const auto malformedAppearance = tracks.appearance(0);
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    const auto malformedSettings = settings.readAll();
+    settings.close();
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    QTRY_VERIFY(save && save->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, save));
+    QCOMPARE(tracks.appearance(0), malformedAppearance);
+    QVERIFY(settings.open(QIODevice::ReadOnly));
+    QCOMPARE(settings.readAll(), malformedSettings);
+    settings.close();
+    QVERIFY(survivor.open(QIODevice::ReadOnly));
+    QCOMPARE(survivor.readAll(), QByteArray("<gpx><broken"));
+}
+
+static void trackIdentityFollowsMovesAndRejectsReplacements()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("a.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const auto a = tracks.entryIdentity(tracks.rowForFile("a.gpx"));
+    const auto b = tracks.entryIdentity(tracks.rowForFile("b.gpx"));
+    QVERIFY(!a.isEmpty() && !b.isEmpty() && a != b);
+    QVERIFY(tracks.addWaypoint("a.gpx", QPointF(0.0005, 0), "point", {}, {}));
+    QCOMPARE(tracks.rowForIdentity(a), tracks.rowForFile("a.gpx"));
+    QCOMPARE(tracks.renameTrack(tracks.rowForIdentity(a), "renamed"), QStringLiteral("renamed"));
+    QVERIFY(tracks.createFolder({}, "folder"));
+    QVERIFY(tracks.moveTrack("renamed.gpx", "folder"));
+    QCOMPARE(tracks.rowForIdentity(a), tracks.rowForFile("folder/renamed.gpx"));
+    QVERIFY(tracks.setAppearanceForIdentity(a, {{"width", "bold"}}));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("b.gpx"), gpx));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(directory.filePath("b.gpx")));
+    QCOMPARE(tracks.rowForIdentity(b), -1);
+    QVERIFY(!tracks.setAppearanceForIdentity(b, {{"width", "bold"}}));
+    const auto replacement = tracks.entryIdentity(tracks.rowForFile("b.gpx"));
+    QVERIFY(!replacement.isEmpty() && replacement != b);
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("folder/b.gpx"), gpx));
+    Tracks replacing(directory.path());
+    const auto source = replacing.entryIdentity(replacing.rowForFile("folder/b.gpx"));
+    const auto target = replacing.entryIdentity(replacing.rowForFile("b.gpx"));
+    QVERIFY(replacing.moveTrack("folder/b.gpx", {}, Tracks::ReplaceTrack));
+    QCOMPARE(replacing.rowForIdentity(target), -1);
+    QCOMPARE(replacing.rowForIdentity(source), replacing.rowForFile("b.gpx"));
+}
+
 void MapViewTest::selectsRouteSurfaceWithTouch()
 {
+    staleTrackAppearanceDoesNotChangeNextTrack();
+    if (QTest::currentTestFailed())
+        return;
+    trackIdentityFollowsMovesAndRejectsReplacements();
+    if (QTest::currentTestFailed())
+        return;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><trk><trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/>

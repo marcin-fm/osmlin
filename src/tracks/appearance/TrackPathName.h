@@ -22,4 +22,12 @@ inline bool validPathName(const QString &name)
     return !name.isEmpty() && !name.startsWith(u'.') && !name.endsWith(u' ') && !illegal.match(name).hasMatch();
 }
 
+inline QString trackStem(const QString &name)
+{
+    auto stem = name.trimmed();
+    if (stem.endsWith(QStringLiteral(".gpx"), Qt::CaseInsensitive))
+        stem.chop(4);
+    return validPathName(stem) ? stem : QString();
+}
+
 }

@@ -38,6 +38,16 @@ bool Tracks::setAppearance(int row, const QString &color, const QString &width)
     return setGradientAppearance(row, color, width, {});
 }
 
+bool Tracks::setAppearanceForIdentity(const QString &identity, const QVariantMap &changes)
+{
+    const int row = rowForIdentity(identity);
+    if (row < 0 || rowForFile(m_tracks.at(row).file) != row) {
+        setError(tr("The selected track no longer exists."));
+        return false;
+    }
+    return setBatchAppearance({m_tracks.at(row).file}, changes);
+}
+
 bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &changes)
 {
     const auto validation = TrackAppearancePolicy::validateBatch(changes);

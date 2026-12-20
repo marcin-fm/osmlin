@@ -2,6 +2,23 @@
 
 #include "tracks/Tracks.h"
 
+QString Tracks::entryIdentity(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).identity.toString() : QString();
+}
+
+int Tracks::rowForIdentity(const QString &identity) const
+{
+    const QUuid token(identity);
+    if (token.isNull())
+        return -1;
+    for (int row = 0; row < rowCount(); ++row) {
+        if (m_tracks.at(row).identity == token)
+            return row;
+    }
+    return -1;
+}
+
 int Tracks::rowForFile(const QString &fileName) const
 {
     if (!m_rowsByFile) {
@@ -30,6 +47,8 @@ void Tracks::addTrack(Track track)
 
 void Tracks::removeLibraryRow(int row)
 {
+    // Invalidate before rowsAboutToBeRemoved observers can issue actions.
+    m_tracks[row].identity = QUuid();
     beginRemoveRows({}, row, row);
     m_tracks.removeAt(row);
     m_rowsByFile.reset();

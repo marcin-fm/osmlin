@@ -488,6 +488,7 @@ set(osmlin_qml_files
     qml/tracks/TrackAnalysisPage.qml
     qml/tracks/BatchTrackAppearanceDialog.qml
     qml/tracks/TrackAppearanceChoice.qml
+    qml/tracks/TrackAppearanceDialog.qml
     qml/tracks/TrackFilterDialog.qml
     qml/tracks/TrackGpsFilterDialog.qml
     qml/tracks/TrackFolderMoveDialog.qml

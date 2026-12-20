@@ -12,6 +12,7 @@
 #include <QPointF>
 #include <QSet>
 #include <QUrl>
+#include <QUuid>
 #include <QtQmlIntegration>
 
 #include <functional>
@@ -105,6 +106,8 @@ public:
     Q_INVOKABLE int existingRowForFile(const QString &fileName) const;
     QGeoCoordinate historyStartForFile(const QString &fileName) const;
     Q_INVOKABLE QString fileName(int row) const;
+    Q_INVOKABLE QString entryIdentity(int row) const;
+    Q_INVOKABLE int rowForIdentity(const QString &identity) const;
     QList<Waypoint> waypoints(int row) const;
     bool isShown(int row) const;
     QStringList shownFiles() const;
@@ -179,6 +182,7 @@ public:
     Q_INVOKABLE bool setAppearance(int row, const QString &color, const QString &width);
     Q_INVOKABLE bool setGradientAppearance(int row, const QString &color, const QString &width, const QString &coloring);
     Q_INVOKABLE bool setBatchAppearance(const QStringList &files, const QVariantMap &changes);
+    Q_INVOKABLE bool setAppearanceForIdentity(const QString &identity, const QVariantMap &changes);
     Q_INVOKABLE bool importGpx(const QUrl &file, const QString &destination = {});
     bool importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved,
                                  QString *importedFile = nullptr);
@@ -213,6 +217,7 @@ private:
     enum Role { Name = Qt::UserRole + 1, Shown, Start, FileName, Modified, Created, Distance, Duration };
 
     struct Track {
+        QUuid identity = QUuid::createUuid();
         QString file;
         QString name;
         QString activity;
