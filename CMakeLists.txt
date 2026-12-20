@@ -307,6 +307,10 @@ set(osmlin_shared_sources
     src/routing/RouteAnnouncements.h
     src/places/Favorites.cpp
     src/places/Favorites.h
+    src/places/FavoriteGpx.cpp
+    src/places/FavoriteGpx.h
+    src/places/FavoriteGroups.cpp
+    src/places/FavoriteGroups.h
     src/backup/PlaceBackup.cpp
     src/backup/PlaceBackup.h
     src/backup/LocalBackupExport.cpp
@@ -1065,6 +1069,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudServer.h
         tests/mapview/backup/ProfileArchiveGuiTest.h
         tests/mapview/places/FavoritesTests.cpp
+        tests/mapview/places/FavoriteGroupTransactionTests.cpp
         tests/mapview/places/FavoriteAppearanceTest.h
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h

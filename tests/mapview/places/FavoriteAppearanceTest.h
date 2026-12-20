@@ -9,4 +9,6 @@ class FavoriteAppearanceTest : public QObject
 private slots:
     void rejectsInvalidFavoriteAppearance_data();
     void rejectsInvalidFavoriteAppearance();
+    void favoriteGroupTransactionsPublishOnlyAfterSave();
+    void renameCallerIdentityDuringReset();
 };

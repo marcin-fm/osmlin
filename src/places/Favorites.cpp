@@ -1,6 +1,8 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "Favorites.h"
+#include "FavoriteGpx.h"
+#include "FavoriteGroups.h"
 #include "ParkingGpxCodec.h"
 
 #include <OsmAndCore/FavoriteLocationsCollection.h>
@@ -26,7 +28,10 @@
 
 namespace {
 using Document = OsmAnd::GpxDocument;
-const QColor defaultColor(0xe6, 0xa5, 0x30);
+using FavoriteGpx::copyDocument;
+using FavoriteGpx::copyPoint;
+using FavoriteGpx::editableFavorite;
+using FavoriteGpx::setExtension;
 const auto visitedDate = QStringLiteral("visited_date");
 const auto markerId = QStringLiteral("osmlin_marker_id");
 const auto markerGroupJournal = QStringLiteral("osmlin_marker_group_journal");
@@ -60,13 +65,6 @@ bool isSpecialPoint(const Document::WptPt &point, const QString &type)
     return declared.compare(type, Qt::CaseInsensitive) == 0
         || (declared.isEmpty() && point.type == personal
             && point.name.compare(type, Qt::CaseInsensitive) == 0);
-}
-
-bool editableFavorite(const Document::WptPt &point)
-{
-    return !isSpecialPoint(point, parkingType)
-        && !isSpecialPoint(point, QStringLiteral("home"))
-        && !isSpecialPoint(point, QStringLiteral("work"));
 }
 
 bool contains(const Document &document, const QString &name, const QString &group)
@@ -106,52 +104,6 @@ bool writeGpx(const Document &document, const QString &path)
     writer.setAutoFormatting(true);
     return document.saveTo(writer, QFileInfo(path).fileName(), QStringLiteral("osmlin"))
         && !writer.hasError() && file.commit();
-}
-
-std::shared_ptr<Document> copyDocument(const Document &source)
-{
-    auto copy = std::make_shared<Document>();
-    copy->version = source.version;
-    copy->creator = source.creator;
-    copy->metadata = source.metadata;
-    copy->points = source.points;
-    copy->pointsGroups = source.pointsGroups;
-    copy->extensions = source.extensions;
-    copy->attributes = source.attributes;
-    return copy;
-}
-
-std::shared_ptr<Document::WptPt> copyPoint(const Document::WptPt &source)
-{
-    auto point = std::make_shared<Document::WptPt>();
-    point->position = source.position;
-    point->name = source.name;
-    point->description = source.description;
-    point->elevation = source.elevation;
-    point->timestamp = source.timestamp;
-    point->comment = source.comment;
-    point->type = source.type;
-    point->links = source.links;
-    point->horizontalDilutionOfPrecision = source.horizontalDilutionOfPrecision;
-    point->verticalDilutionOfPrecision = source.verticalDilutionOfPrecision;
-    point->speed = source.speed;
-    point->heading = source.heading;
-    point->value = source.value;
-    point->attributes = source.attributes;
-    point->extensions = source.extensions;
-    return point;
-}
-
-void setExtension(Document::WptPt &point, const QString &name, const QString &value)
-{
-    if (value.isEmpty()) {
-        point.removeExtension(name);
-        return;
-    }
-    auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-    extension->name = name;
-    extension->value = value;
-    point.addExtension(extension);
 }
 
 QString applyAppearance(Document::WptPt &point, const QVariantMap &appearance)
@@ -230,13 +182,7 @@ QString Favorites::error() const
 
 QStringList Favorites::groups() const
 {
-    auto names = m_document->pointsGroups.keys();
-    for (const auto &point : m_document->points) {
-        if (!names.contains(point->type))
-            names.append(point->type);
-    }
-    names.sort(Qt::CaseInsensitive);
-    return names;
+    return FavoriteGroups::names(*m_document);
 }
 
 QAbstractItemModel *Favorites::grouped()
@@ -253,27 +199,22 @@ void Favorites::setSearchText(const QString &text)
 
 QColor Favorites::groupColor(const QString &group) const
 {
-    const auto entry = m_document->pointsGroups.value(group);
-    return entry != nullptr && entry->color != OsmAnd::ColorARGB()
-        ? QColor::fromRgba(entry->color.argb) : defaultColor;
+    return FavoriteGroups::color(*m_document, group);
 }
 
 QString Favorites::groupIcon(const QString &group) const
 {
-    const auto entry = m_document->pointsGroups.value(group);
-    return entry != nullptr ? entry->iconName : QString();
+    return FavoriteGroups::icon(*m_document, group);
 }
 
 QString Favorites::groupBackground(const QString &group) const
 {
-    const auto entry = m_document->pointsGroups.value(group);
-    return entry != nullptr && !entry->backgroundType.isEmpty() ? entry->backgroundType : defaultBackground;
+    return FavoriteGroups::background(*m_document, group);
 }
 
 bool Favorites::groupVisible(const QString &group) const
 {
-    const auto entry = m_document->pointsGroups.value(group);
-    return entry == nullptr || !entry->hidden;
+    return FavoriteGroups::visible(*m_document, group);
 }
 
 QVariant Favorites::specialLocation(const QString &type) const
@@ -950,98 +891,27 @@ bool Favorites::editGroupAppearance(const QString &group, const QString &name, c
                                      const QString &icon, const QString &background,
                                      bool visible, bool applyToExisting)
 {
-    const auto category = name.trimmed();
-    const auto names = groups();
-    const QColor appearance = QColor::fromString(color.trimmed());
-    const auto symbol = icon.trimmed();
-    const auto shape = background.trimmed();
-    if (!names.contains(group))
-        return fail(tr("The favorites group no longer exists."));
-    if (category != group && names.contains(category))
-        return fail(tr("A favorites group with that name already exists."));
-    if (!appearance.isValid())
-        return fail(tr("Enter a color such as #e6a530."));
-    if (!symbol.isEmpty() && symbol != groupIcon(group) && !iconName.match(symbol).hasMatch())
-        return fail(tr("Icon names may contain letters, numbers, and underscores."));
-    if (shape != groupBackground(group) && !shapes.contains(shape))
-        return fail(tr("Choose a supported marker shape."));
-
-    const auto previousColor = groupColor(group);
-    const auto previousIcon = groupIcon(group);
-    const auto previousShape = groupBackground(group);
-    const bool visibilityChanged = visible != groupVisible(group);
-    auto document = copyDocument(*m_document);
-    const auto original = document->pointsGroups.take(group);
-    auto updated = original != nullptr ? std::make_shared<Document::PointsGroup>(*original)
-                                       : std::make_shared<Document::PointsGroup>();
-    updated->name = category;
-    updated->color = OsmAnd::ColorARGB(appearance.rgba());
-    updated->iconName = symbol;
-    updated->backgroundType = shape;
-    updated->hidden = !visible;
-    updated->points.clear();
-    document->pointsGroups.insert(category, updated);
-
-    for (auto &point : document->points) {
-        if (point->type != group)
-            continue;
-        auto edited = copyPoint(*point);
-        edited->type = category;
-        if (visibilityChanged)
-            setExtension(*edited, QStringLiteral("hidden"), visible ? QString() : QStringLiteral("true"));
-        const auto values = point->getValues();
-        if (applyToExisting)
-            setExtension(*edited, colorKey, appearance.name(QColor::HexArgb));
-        else if (appearance != previousColor && values.value(colorKey).toString().isEmpty())
-            setExtension(*edited, colorKey, previousColor.name(QColor::HexArgb));
-        if (applyToExisting && !symbol.isEmpty())
-            setExtension(*edited, iconKey, symbol);
-        else if (symbol != previousIcon && values.value(iconKey).toString().isEmpty())
-            setExtension(*edited, iconKey, previousIcon.isEmpty() ? defaultIcon : previousIcon);
-        if (applyToExisting)
-            setExtension(*edited, backgroundKey, shape);
-        else if (shape != previousShape && values.value(backgroundKey).toString().isEmpty())
-            setExtension(*edited, backgroundKey, previousShape);
-        point = std::move(edited);
-    }
-    return category != group ? save(std::move(document), group, category) : save(std::move(document));
+    auto change = FavoriteGroups::edit(*m_document, group, name, color, icon, background,
+                                       visible, applyToExisting);
+    if (!change.document)
+        return fail(change.error);
+    return change.newName != group ? save(std::move(change.document), group, change.newName)
+                                   : save(std::move(change.document));
 }
 
 int Favorites::removableGroupCount(const QString &group) const
 {
-    return std::count_if(m_document->points.cbegin(), m_document->points.cend(), [&](const auto &point) {
-        return point->type == group && editableFavorite(*point);
-    });
+    return FavoriteGroups::removableCount(*m_document, group);
 }
 
 bool Favorites::removeGroup(const QString &group)
 {
-    if (!groups().contains(group))
-        return fail(tr("The favorites group no longer exists."));
-
-    auto document = copyDocument(*m_document);
-    const auto removed = document->points.removeIf([&](const auto &point) {
-        return point->type == group && editableFavorite(*point);
-    });
-    const bool hasSpecialPoints = std::any_of(document->points.cbegin(), document->points.cend(),
-                                              [&](const auto &point) { return point->type == group; });
-    if (!hasSpecialPoints)
-        document->pointsGroups.remove(group);
-    if (removed == 0 && hasSpecialPoints)
-        return fail(tr("This group only contains special places."));
-    if (!hasSpecialPoints) {
-        auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
-            document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
-        changes.append(QJsonArray{group, QJsonValue()});
-        document->removeExtension(markerGroupJournal);
-        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-        extension->name = markerGroupJournal;
-        extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
-        document->addExtension(extension);
-    }
-    if (!save(std::move(document)))
+    auto change = FavoriteGroups::remove(*m_document, group);
+    if (!change.document)
+        return fail(change.error);
+    if (!save(std::move(change.document)))
         return false;
-    if (!hasSpecialPoints)
+    if (change.removed)
         emit groupRemoved(group);
     return true;
 }
