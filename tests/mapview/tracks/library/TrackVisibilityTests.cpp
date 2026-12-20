@@ -16,8 +16,50 @@
 
 using namespace MapViewTestSupport;
 
+static void downloadedReplacementNotifiesIdentityChange()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("download.gpx");
+    const QByteArray first("<gpx version=\"1.1\"><trk><trkseg><trkpt lat=\"48\" lon=\"11\"/></trkseg></trk></gpx>");
+    const QByteArray replacement("<gpx version=\"1.1\"><trk><trkseg><trkpt lat=\"49\" lon=\"12\"/></trkseg></trk></gpx>");
+    QVERIFY(MapDownloadFixtures::writeFile(path, first));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("download.gpx");
+    QVERIFY(row >= 0);
+    auto selected = tracks.entryIdentity(row);
+    QVERIFY(!selected.isEmpty());
+    QSignalSpy changed(&tracks, &Tracks::dataChanged);
+    QList<int> selectedRows;
+    QList<QString> currentIdentities;
+    QObject observer;
+    QObject::connect(&tracks, &Tracks::dataChanged, &observer, [&] {
+        selectedRows.append(tracks.rowForIdentity(selected));
+        currentIdentities.append(tracks.entryIdentity(tracks.rowForFile("download.gpx")));
+    });
+
+    QVERIFY(MapDownloadFixtures::writeFile(path, QByteArray("not a GPX file")));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(selectedRows, QList<int>{-1});
+    QVERIFY(!currentIdentities.last().isEmpty());
+    QVERIFY(currentIdentities.last() != selected);
+    selected = currentIdentities.last();
+
+    QVERIFY(MapDownloadFixtures::writeFile(path, replacement));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(selectedRows, (QList<int>{-1, -1}));
+    QVERIFY(!currentIdentities.last().isEmpty());
+    QVERIFY(currentIdentities.last() != selected);
+    QCOMPARE(tracks.rowForIdentity(currentIdentities.last()), row);
+}
+
 void MapViewTest::refreshesDownloadedTrack()
 {
+    downloadedReplacementNotifiesIdentityChange();
+    if (QTest::currentTestFailed())
+        return;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto trackDirectory = directory.filePath(QStringLiteral("tracks"));

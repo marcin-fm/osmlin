@@ -119,8 +119,12 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
     m_tracks[row].identity = QUuid::createUuid();
     auto track = GpxTrackLoader::load(target.absoluteFilePath(), nullptr, nullptr, nullptr,
                                       m_tracks.at(row).joinSegments);
-    if (!hasContent(track))
+    if (!hasContent(track)) {
+        // The old handle is invalid even though the previous content remains.
+        // Notify after loading, with no row-dependent work after the signal.
+        emit dataChanged(index(row), index(row));
         return;
+    }
     m_tracks[row].replaceContent(std::move(track));
     emit dataChanged(index(row), index(row));
     emit visibilityChanged();
