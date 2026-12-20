@@ -6,6 +6,7 @@
 #include "online/OnlineRouteRequest.h"
 #include "offline-maps/MapCatalog.h"
 #include "provider/RouteProviderInternal.h"
+#include "provider/RouteProfileCatalog.h"
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/GpxDocument.h>
@@ -174,38 +175,6 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
 }
 
 QMutex routingFilesMutex;
-struct RoutingProfile {
-    const char *id;
-    const char *name;
-    const char *router;
-    const char *variant;
-    double speed;
-    int speedLimitProfile = RouteTypeRule::PROFILE_NONE;
-};
-
-// ApplicationMode and OsmandSettings define the profiles, routing modes and default speeds.
-const RoutingProfile routingProfiles[] = {
-    {"car", QT_TRANSLATE_NOOP("RouteProvider", "Car"), "car", "default", 12.5, RouteTypeRule::PROFILE_CAR},
-    {"bicycle", QT_TRANSLATE_NOOP("RouteProvider", "Bicycle"), "bicycle", "default", 2.77},
-    {"pedestrian", QT_TRANSLATE_NOOP("RouteProvider", "Walking"), "pedestrian", "default", 1.11},
-    {"public_transport", QT_TRANSLATE_NOOP("RouteProvider", "Public transport"), nullptr, "default", 10},
-    {"truck", QT_TRANSLATE_NOOP("RouteProvider", "Truck"), "car", "truck", 12.5, RouteTypeRule::PROFILE_TRUCK},
-    {"motorcycle", QT_TRANSLATE_NOOP("RouteProvider", "Motorcycle"), "car", "motorcycle", 12.5,
-     RouteTypeRule::PROFILE_CAR},
-    {"moped", QT_TRANSLATE_NOOP("RouteProvider", "Moped"), "moped", "default", 2.77},
-    {"train", QT_TRANSLATE_NOOP("RouteProvider", "Train"), "train", "default", 10},
-    {"boat", QT_TRANSLATE_NOOP("RouteProvider", "Boat"), "boat", "default", 1.38},
-    {"aircraft", QT_TRANSLATE_NOOP("RouteProvider", "Aircraft"), nullptr, "default", 200},
-    {"ski", QT_TRANSLATE_NOOP("RouteProvider", "Skiing"), "ski", "default", 1.38},
-    {"horse", QT_TRANSLATE_NOOP("RouteProvider", "Horseback riding"), "horsebackriding", "default", 1.66},
-};
-
-const RoutingProfile *findProfile(const QString &id)
-{
-    const auto entry = std::find_if(std::begin(routingProfiles), std::end(routingProfiles),
-                                    [&id](const auto &profile) { return id == QLatin1String(profile.id); });
-    return entry == std::end(routingProfiles) ? nullptr : entry;
-}
 
 std::time_t conditionalRoutingTime(const RouteProvider::Options &options)
 {
@@ -278,78 +247,24 @@ std::shared_ptr<RoutingConfigurationBuilder> loadRoutingProfiles(const std::opti
     return parseRoutingConfigurationFromXml(path.constData(), fileName.constData());
 }
 
-bool isDimension(const RoutingParameter &parameter)
-{
-    return parameter.type == RoutingParameterType::NUMERIC
-        && (parameter.id == "width" || parameter.id == "height" || parameter.id == "length"
-             || parameter.id == "weight");
-}
-
 std::shared_ptr<RouteSegmentPoint> findNearbySegment(const QPointF &point, const QString &profile)
 {
-    const auto definition = findProfile(profile);
+    const auto definition = RouteProfileCatalog::find(profile);
     const auto plugin = findPluginRouter(profile);
     if (!plugin && (!definition || !definition->router))
         return {};
-    const auto router = plugin ? plugin->nativeKey() : std::string(definition->router);
+    const auto router = RouteProfileCatalog::routerKey(profile);
     const auto builder = loadRoutingProfiles(plugin);
     if (!builder || builder->routers.find(router) == builder->routers.end())
         return {};
 
     MAP_STR_STR parameters;
     RoutePlannerFrontEnd planner;
+    const auto variant = RouteProfileCatalog::variant(profile);
     const auto context = planner.buildRoutingContext(builder->build(
-        definition && QLatin1String(definition->variant) != QLatin1String("default")
-            ? std::string(definition->variant) : router, 10, parameters));
+        variant != "default" ? variant : router, 10, parameters));
     const auto tap = point31(point);
     return findRouteSegment(tap.x, tap.y, context.get());
-}
-
-int speedProfile(const QString &profile)
-{
-    const auto definition = findProfile(profile);
-    return definition ? definition->speedLimitProfile : RouteTypeRule::PROFILE_NONE;
-}
-
-MAP_STR_STR routingParameters(GeneralRouter &router, const std::string &variant,
-                             const RouteProvider::Options &options)
-{
-    const auto definitions = router.getParametersList(variant);
-    QHash<QString, QString> choices;
-    for (const auto &parameter : definitions) {
-        if (parameter.type != RoutingParameterType::BOOLEAN || parameter.group.empty())
-            continue;
-        const auto group = QString::fromStdString(parameter.group);
-        const auto id = QString::fromStdString(parameter.id);
-        if (options.groups.value(group) == id)
-            choices.insert(group, id);
-    }
-
-    MAP_STR_STR parameters;
-    for (const auto &parameter : definitions) {
-        const auto id = QString::fromStdString(parameter.id);
-        if (parameter.type == RoutingParameterType::BOOLEAN) {
-            const auto group = QString::fromStdString(parameter.group);
-            const auto choice = choices.value(group);
-            const auto enabled = choice.isEmpty() ? options.switches.value(id, parameter.defaultBoolean) : choice == id;
-            // Android omits false booleans: rules test for the key's presence.
-            if (enabled)
-                parameters[parameter.id] = "true";
-        } else if (isDimension(parameter)) {
-            const auto value = options.dimensions.value(id, parameter.defaultNumeric);
-            parameters[parameter.id] = std::isfinite(value) && value >= 0
-                ? QString::number(value, 'f', 6).toStdString() : parameter.getDefaultString();
-        } else {
-            const auto selected = options.numericChoices.value(id).toStdString();
-            const bool valid = parameter.type == RoutingParameterType::NUMERIC
-                && !selected.empty() && std::any_of(parameter.possibleValues.begin(), parameter.possibleValues.end(),
-                    [&parameter, &selected](double value) { return parameter.getNumericValueAsString(value) == selected; });
-            parameters[parameter.id] = valid ? selected : parameter.getDefaultString();
-        }
-    }
-    if (variant != "default")
-        parameters["profile_" + variant] = "true";
-    return parameters;
 }
 
 // RouteExporter generates the track points and types needed by RouteImporter.
@@ -599,82 +514,38 @@ RouteProvider::Route prepareOnlineMatchedRoute(const RouteProvider::Route &match
 
 QVariantList RouteProvider::profiles()
 {
-    QVariantList result;
-    for (const auto &profile : routingProfiles) {
-        result.append(QVariantMap{
-            {QStringLiteral("id"), QString::fromLatin1(profile.id)},
-            {QStringLiteral("name"), QCoreApplication::translate("RouteProvider", profile.name)},
-            {QStringLiteral("offlineRouter"), profile.router != nullptr}
-        });
-    }
-    return result;
+    return RouteProfileCatalog::publicProfiles();
 }
 
 bool RouteProvider::supportsProfile(const QString &profile)
 {
-    return findProfile(profile) != nullptr || findPluginRouter(profile).has_value();
+    return RouteProfileCatalog::supports(profile);
 }
 
 bool RouteProvider::usesOfflineRouter(const QString &profile)
 {
-    const auto definition = findProfile(profile);
-    return (definition && definition->router) || findPluginRouter(profile).has_value();
+    return RouteProfileCatalog::usesOfflineRouter(profile);
 }
 
 bool RouteProvider::supportsFastRouting(const QString &profile)
 {
-    const auto definition = findProfile(profile);
-    if (!definition || !definition->router)
-        return false;
-    const QLatin1String router(definition->router);
-    return router == QLatin1String("car") || router == QLatin1String("bicycle");
+    return RouteProfileCatalog::supportsFastRouting(profile);
 }
 
 QList<RouteProvider::Parameter> RouteProvider::availableParameters(const QString &profile)
 {
-    const auto definition = findProfile(profile);
-    const auto plugin = findPluginRouter(profile);
-    if (!plugin && (!definition || (!definition->router && profile != transitProfile)))
+    if (!RouteProfileCatalog::hasRoutingParameters(profile))
         return {};
+    const auto plugin = findPluginRouter(profile);
     const auto builder = loadRoutingProfiles(plugin);
     if (!builder)
         return {};
-    const auto router = builder->routers.find(
-        plugin ? plugin->nativeKey() : definition->router ? definition->router : "public_transport");
-    if (router == builder->routers.end())
-        return {};
-    QList<Parameter> result;
-    for (const auto &parameter : router->second->getParametersList(plugin ? "default" : definition->variant)) {
-        Parameter option;
-        option.id = QString::fromStdString(parameter.id);
-        option.name = QString::fromStdString(parameter.name);
-        if (parameter.type == RoutingParameterType::BOOLEAN) {
-            option.group = QString::fromStdString(parameter.group);
-            option.enabledByDefault = parameter.defaultBoolean;
-        } else if (isDimension(parameter)) {
-            option.dimensionDefault = parameter.defaultNumeric;
-        } else if (parameter.type == RoutingParameterType::NUMERIC && !parameter.possibleValues.empty()) {
-            option.defaultChoice = QString::fromStdString(parameter.getDefaultString());
-            for (std::size_t i = 0; i < parameter.possibleValues.size(); ++i) {
-                const auto value = QString::fromStdString(parameter.getNumericValueAsString(parameter.possibleValues[i]));
-                auto label = i < parameter.possibleValueDescriptions.size()
-                    ? QString::fromStdString(parameter.possibleValueDescriptions[i]) : value;
-                if (label == QLatin1String("-"))
-                    label = QCoreApplication::translate("RouteProvider", "Not selected");
-                option.choices.append({value, label});
-            }
-        } else {
-            continue;
-        }
-        result.append(std::move(option));
-    }
-    return result;
+    return RouteProfileCatalog::availableParameters(profile, builder);
 }
 
 double RouteProvider::profileSpeed(const QString &profile)
 {
-    const auto definition = findProfile(profile);
-    return definition ? definition->speed : 1.11;
+    return RouteProfileCatalog::speed(profile);
 }
 
 void RouteProvider::Route::updateTerminalTunnelWarnings()
@@ -765,8 +636,8 @@ RouteProvider::RoadSpeed RouteProvider::nearbyRoadSpeed(const QList<QUrl> &maps,
     for (int i = 0; i < count; ++i)
         result.points.append(coordinate(road.getPoint31XTile(i), road.getPoint31YTile(i)));
     result.forwardBearing = qRadiansToDegrees(road.directionRoute(0, true));
-    result.forward = road.getMaximumSpeed(true, speedProfile(profile));
-    result.backward = road.getMaximumSpeed(false, speedProfile(profile));
+    result.forward = road.getMaximumSpeed(true, RouteProfileCatalog::speedLimitProfile(profile));
+    result.backward = road.getMaximumSpeed(false, RouteProfileCatalog::speedLimitProfile(profile));
     return result;
 }
 
@@ -815,7 +686,7 @@ void routeTransitWalks(QList<RouteProvider::TransitItinerary> &itineraries, Rout
     const auto pedestrian = profiles.routers.find("pedestrian");
     if (pedestrian == profiles.routers.end())
         return;
-    auto parameters = routingParameters(*pedestrian->second, "default", options);
+    auto parameters = RouteProfileCatalog::parameters(*pedestrian->second, "default", options);
     const auto departureTime = conditionalRoutingTime(options);
     struct CachedWalk {
         QPointF start;
@@ -876,7 +747,7 @@ RouteProvider::Route calculateTransit(const QList<QUrl> &maps, const QPointF &st
         return fail("Could not load the public transport routing profile.");
 
     const auto router = profiles->routers.at("public_transport");
-    const auto parameters = routingParameters(*router, "default", options);
+    const auto parameters = RouteProfileCatalog::parameters(*router, "default", options);
     auto config = std::make_shared<TransportRoutingConfiguration>(router, parameters);
     auto context = std::make_unique<TransportRoutingContext>(config);
     context->startLon = start.x();
@@ -974,14 +845,13 @@ static const char *prepareRoadRouter(const RoutingFiles &files, const QString &p
 {
     if (files.isEmpty())
         return "Open an offline map with routing data.";
-    const auto definition = findProfile(profile);
-    const auto plugin = findPluginRouter(profile);
-    if (!plugin && (!definition || !definition->router))
+    if (!RouteProfileCatalog::usesOfflineRouter(profile))
         return "The selected routing profile is unavailable.";
+    const auto plugin = findPluginRouter(profile);
     const auto builder = loadRoutingProfiles(plugin);
     if (!builder)
         return "Could not load offline routing profiles.";
-    const auto routerKey = plugin ? plugin->nativeKey() : std::string(definition->router);
+    const auto routerKey = RouteProfileCatalog::routerKey(profile);
     const auto router = builder->routers.find(routerKey);
     if (router == builder->routers.end())
         return "The selected routing profile is unavailable.";
@@ -990,7 +860,8 @@ static const char *prepareRoadRouter(const RoutingFiles &files, const QString &p
         builder->addImpassableRoad(road.id, point.x, point.y);
     }
 
-    prepared = {builder, routerKey, routingParameters(*router->second, plugin ? "default" : definition->variant, options)};
+    prepared = {builder, routerKey, RouteProfileCatalog::parameters(
+        *router->second, RouteProfileCatalog::variant(profile), options)};
     return nullptr;
 }
 
@@ -1148,7 +1019,8 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
                     route.roads.append({{segment->object->id, location,
                                          QString::fromStdString(segment->object->getName())},
                                         startPoint, route.points.size() - 1,
-                                        segment->object->getMaximumSpeed(last > first, speedProfile(profile)),
+                                            segment->object->getMaximumSpeed(
+                                                last > first, RouteProfileCatalog::speedLimitProfile(profile)),
                                         QString::fromStdString(segment->getRef("", false))});
                 }
             }
