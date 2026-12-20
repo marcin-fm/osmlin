@@ -1,89 +1,29 @@
 #include "routing/RoutePlanner.h"
-
-#include <QSettings>
-#include <QUuid>
-
-namespace {
-QString onlineDefaultUrl(const QString &provider)
-{
-    if (provider == QLatin1String("osrm")) return QStringLiteral("https://router.project-osrm.org/route/v1/");
-    if (provider == QLatin1String("graphhopper")) return QStringLiteral("https://graphhopper.com/api/1/route");
-    if (provider == QLatin1String("ors")) return QStringLiteral("https://api.openrouteservice.org/v2/directions/");
-    return {};
-}
-
-QString onlineDefaultVehicle(const QString &provider)
-{
-    return provider == QLatin1String("ors") ? QStringLiteral("driving-car") : QStringLiteral("car");
-}
-
-QString onlineSetting(const QSettings *settings, const QString &provider, const QString &name, const QString &profile)
-{
-    const auto instance = settings ? settings->value(QStringLiteral("routing/onlineSelected/") + provider + u'/' + profile).toString() : QString();
-    if (!instance.isEmpty())
-        return QStringLiteral("routing/onlineInstances/") + instance + u'/' + name;
-    if (provider == QLatin1String("osrm") && (name == QLatin1String("Url") || name == QLatin1String("Vehicle")))
-        return QStringLiteral("routing/osrm") + name + u'/' + profile;
-    return QStringLiteral("routing/online/") + provider + u'/' + name + u'/' + profile;
-}
-}
+#include "OnlineRoutingConfiguration.h"
 
 RouteProvider::Options RoutePlanner::optionsForProfile(const QString &profile) const
 {
-    auto options = m_routingOptions.value(profile);
-    const auto provider = m_settings ? m_settings->value(QStringLiteral("routing/provider/") + profile).toString() : QString();
-    if (provider == QLatin1String("osrm") || provider == QLatin1String("graphhopper")
-        || provider == QLatin1String("ors") || provider == QLatin1String("gpx")) {
-        options.onlineRouting = true;
-        options.onlineProvider = provider;
-        options.onlineUrl = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Url"), profile), onlineDefaultUrl(provider)).toString();
-        options.onlineVehicle = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Vehicle"), profile), onlineDefaultVehicle(provider)).toString();
-        options.onlineApiKey = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("ApiKey"), profile)).toString();
-        options.onlineGpxApproximate = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Approximate"), profile), false).toBool();
-        options.onlineGpxApproximationProfile = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("ApproximationProfile"), profile)).toString();
-        options.onlineGpxTimestamps = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Timestamps"), profile), false).toBool();
-        options.onlineGpxFallback = m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Fallback"), profile), false).toBool();
-    }
-    return options;
+    return OnlineRoutingConfiguration(m_settings, profile).apply(m_routingOptions.value(profile));
 }
 
 QString RoutePlanner::routingProvider() const
 {
-    return m_settings ? m_settings->value(QStringLiteral("routing/provider/") + m_profile,
-                                          QStringLiteral("offline")).toString() : QStringLiteral("offline");
+    return OnlineRoutingConfiguration(m_settings, m_profile).provider();
 }
 
 QStringList RoutePlanner::onlineRoutingInstances() const
 {
-    if (!m_settings || routingProvider() == QLatin1String("offline"))
-        return {};
-    return m_settings->value(QStringLiteral("routing/onlineIds/") + routingProvider()).toStringList();
+    return OnlineRoutingConfiguration(m_settings, m_profile).instances();
 }
 
 QString RoutePlanner::onlineRoutingInstance() const
 {
-    return m_settings ? m_settings->value(QStringLiteral("routing/onlineSelected/") + routingProvider() + u'/' + m_profile).toString() : QString();
+    return OnlineRoutingConfiguration(m_settings, m_profile).instance();
 }
 
-void RoutePlanner::setOnlineRoutingInstance(const QString &id)
+QString RoutePlanner::onlineRoutingNameForInstance(const QString &id) const
 {
-    if (m_guiding || m_guidancePaused || !m_settings || (!id.isEmpty() && !onlineRoutingInstances().contains(id)) || id == onlineRoutingInstance())
-        return;
-    m_settings->setValue(QStringLiteral("routing/onlineSelected/") + routingProvider() + u'/' + m_profile, id);
-    emit routingOptionsChanged();
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
-}
-
-void RoutePlanner::addOnlineRoutingInstance()
-{
-    if (m_guiding || m_guidancePaused || !m_settings || routingProvider() == QLatin1String("offline"))
-        return;
-    auto ids = onlineRoutingInstances();
-    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    ids.append(id);
-    m_settings->setValue(QStringLiteral("routing/onlineIds/") + routingProvider(), ids);
-    setOnlineRoutingInstance(id);
+    return OnlineRoutingConfiguration(m_settings, m_profile).instanceName(id);
 }
 
 QString RoutePlanner::onlineRoutingInstanceName() const
@@ -91,47 +31,44 @@ QString RoutePlanner::onlineRoutingInstanceName() const
     return onlineRoutingNameForInstance(onlineRoutingInstance());
 }
 
-QString RoutePlanner::onlineRoutingNameForInstance(const QString &id) const
+void RoutePlanner::setOnlineRoutingInstance(const QString &id)
 {
-    return m_settings && !id.isEmpty() ? m_settings->value(QStringLiteral("routing/onlineInstances/") + id + QStringLiteral("/Name"), id).toString() : QString();
-}
-
-void RoutePlanner::setOnlineRoutingInstanceName(const QString &name)
-{
-    const auto id = onlineRoutingInstance();
-    if (m_guiding || m_guidancePaused || !m_settings || id.isEmpty() || name.trimmed().isEmpty())
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).selectInstance(id))
         return;
-    m_settings->setValue(QStringLiteral("routing/onlineInstances/") + id + QStringLiteral("/Name"), name.trimmed());
-    emit routingOptionsChanged();
-}
-
-void RoutePlanner::removeOnlineRoutingInstance()
-{
-    const auto id = onlineRoutingInstance();
-    if (m_guiding || m_guidancePaused || !m_settings || id.isEmpty())
-        return;
-    auto ids = onlineRoutingInstances();
-    ids.removeAll(id);
-    m_settings->setValue(QStringLiteral("routing/onlineIds/") + routingProvider(), ids);
-    // Other profiles using this instance fall back to their preserved default.
-    m_settings->beginGroup(QStringLiteral("routing/onlineSelected/") + routingProvider());
-    for (const auto &profile : m_settings->childKeys())
-        if (m_settings->value(profile).toString() == id)
-            m_settings->remove(profile);
-    m_settings->endGroup();
-    m_settings->remove(QStringLiteral("routing/onlineInstances/") + id);
     emit routingOptionsChanged();
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();
 }
 
+void RoutePlanner::addOnlineRoutingInstance()
+{
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).addInstance())
+        return;
+    emit routingOptionsChanged();
+    if (m_state == Ready || m_state == Calculating || m_state == Failed)
+        calculate();
+}
+
+void RoutePlanner::removeOnlineRoutingInstance()
+{
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).removeInstance())
+        return;
+    emit routingOptionsChanged();
+    if (m_state == Ready || m_state == Calculating || m_state == Failed)
+        calculate();
+}
+
+void RoutePlanner::setOnlineRoutingInstanceName(const QString &name)
+{
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setInstanceName(name))
+        return;
+    emit routingOptionsChanged();
+}
+
 void RoutePlanner::setRoutingProvider(const QString &provider)
 {
-    if (m_guiding || m_guidancePaused || !m_settings || (provider != QStringLiteral("offline") && provider != QStringLiteral("osrm")
-        && provider != QStringLiteral("graphhopper") && provider != QStringLiteral("ors") && provider != QStringLiteral("gpx"))
-        || provider == routingProvider())
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setProvider(provider))
         return;
-    m_settings->setValue(QStringLiteral("routing/provider/") + m_profile, provider);
     emit routingOptionsChanged();
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();
@@ -139,54 +76,42 @@ void RoutePlanner::setRoutingProvider(const QString &provider)
 
 QString RoutePlanner::onlineRoutingUrl() const
 {
-    const auto provider = routingProvider();
-    return m_settings ? m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Url"), m_profile),
-        onlineDefaultUrl(provider)).toString() : QString();
+    return OnlineRoutingConfiguration(m_settings, m_profile).value(routingProvider(), QStringLiteral("Url"));
 }
 
 void RoutePlanner::setOnlineRoutingUrl(const QString &url)
 {
-    if (m_guiding || m_guidancePaused || !m_settings || url == onlineRoutingUrl())
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setValue(routingProvider(), QStringLiteral("Url"), url))
         return;
-    m_settings->setValue(onlineSetting(m_settings, routingProvider(), QStringLiteral("Url"), m_profile), url.trimmed());
     emit routingOptionsChanged();
-    if (routingProvider() != QStringLiteral("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
+    if (routingProvider() != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
 }
 
 QString RoutePlanner::onlineRoutingVehicle() const
 {
-    const auto provider = routingProvider();
-    return m_settings ? m_settings->value(onlineSetting(m_settings, provider, QStringLiteral("Vehicle"), m_profile),
-                                           onlineDefaultVehicle(provider)).toString() : QStringLiteral("car");
+    return OnlineRoutingConfiguration(m_settings, m_profile).value(routingProvider(), QStringLiteral("Vehicle"));
 }
 
 void RoutePlanner::setOnlineRoutingVehicle(const QString &vehicle)
 {
     const auto provider = routingProvider();
-    const QStringList vehicles = provider == QLatin1String("ors")
-        ? QStringList{"driving-car", "driving-hgv", "cycling-regular", "cycling-road", "cycling-mountain", "cycling-electric", "foot-walking", "foot-hiking", "wheelchair"}
-        : provider == QLatin1String("graphhopper")
-            ? QStringList{"car", "bike", "foot", "hike", "mtb", "racingbike", "scooter", "truck", "small_truck"}
-            : QStringList{"car", "bike", "foot"};
-    if (m_guiding || m_guidancePaused || !m_settings || !vehicles.contains(vehicle) || vehicle == onlineRoutingVehicle())
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setValue(provider, QStringLiteral("Vehicle"), vehicle))
         return;
-    m_settings->setValue(onlineSetting(m_settings, provider, QStringLiteral("Vehicle"), m_profile), vehicle);
     emit routingOptionsChanged();
-    if (provider != QStringLiteral("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
+    if (provider != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
 }
 
 QString RoutePlanner::onlineRoutingApiKey() const
 {
-    return m_settings ? m_settings->value(onlineSetting(m_settings, routingProvider(), QStringLiteral("ApiKey"), m_profile)).toString() : QString();
+    return OnlineRoutingConfiguration(m_settings, m_profile).value(routingProvider(), QStringLiteral("ApiKey"));
 }
 
 void RoutePlanner::setOnlineRoutingApiKey(const QString &key)
 {
-    if (m_guiding || m_guidancePaused || !m_settings || key == onlineRoutingApiKey())
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setValue(routingProvider(), QStringLiteral("ApiKey"), key))
         return;
-    m_settings->setValue(onlineSetting(m_settings, routingProvider(), QStringLiteral("ApiKey"), m_profile), key.trimmed());
     emit routingOptionsChanged();
     if (routingProvider() != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
@@ -194,11 +119,10 @@ void RoutePlanner::setOnlineRoutingApiKey(const QString &key)
 
 #define GPX_SETTING(Name, Field) \
 bool RoutePlanner::onlineGpx##Name() const { \
-    return m_settings && m_settings->value(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral(Field), m_profile), false).toBool(); \
+    return OnlineRoutingConfiguration(m_settings, m_profile).flag(QStringLiteral(Field)); \
 } \
 void RoutePlanner::setOnlineGpx##Name(bool value) { \
-    if (m_guiding || m_guidancePaused || !m_settings || onlineGpx##Name() == value) return; \
-    m_settings->setValue(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral(Field), m_profile), value); \
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setFlag(QStringLiteral(Field), value)) return; \
     emit routingOptionsChanged(); \
     if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed)) calculate(); \
 }
@@ -209,14 +133,13 @@ GPX_SETTING(Fallback, "Fallback")
 
 QString RoutePlanner::onlineGpxApproximationProfile() const
 {
-    return m_settings ? m_settings->value(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"), m_profile)).toString() : QString();
+    return OnlineRoutingConfiguration(m_settings, m_profile).value(QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"));
 }
 
 void RoutePlanner::setOnlineGpxApproximationProfile(const QString &value)
 {
-    if (m_guiding || m_guidancePaused || !m_settings || value == onlineGpxApproximationProfile())
+    if (m_guiding || m_guidancePaused || !OnlineRoutingConfiguration(m_settings, m_profile).setValue(QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"), value))
         return;
-    m_settings->setValue(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"), m_profile), value);
     emit routingOptionsChanged();
     if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();

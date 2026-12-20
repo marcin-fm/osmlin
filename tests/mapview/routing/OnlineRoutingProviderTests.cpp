@@ -420,6 +420,35 @@ void MapViewTest::onlineRoutingResponses()
 
 void MapViewTest::onlineRoutingEngines()
 {
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QSettings settings(directory.filePath(QStringLiteral("reentry.ini")), QSettings::IniFormat);
+        RoutePlanner planner;
+        planner.setSettings(settings);
+        planner.setRoutingProvider(QStringLiteral("graphhopper"));
+        int notifications = 0;
+        const auto connection = connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
+            ++notifications;
+            settings.setValue(QStringLiteral("routing/provider/car"), QStringLiteral("offline"));
+            planner.m_state = RoutePlanner::Ready;
+        });
+        QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
+        planner.setOnlineRoutingUrl(QStringLiteral("https://example.test/route"));
+        QCOMPARE(notifications, 1);
+        QCOMPARE(routes.size(), 0);
+        QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Url/car")).toString(),
+                 QStringLiteral("https://example.test/route"));
+
+        settings.setValue(QStringLiteral("routing/provider/car"), QStringLiteral("graphhopper"));
+        planner.m_state = RoutePlanner::Idle;
+        planner.setOnlineRoutingVehicle(QStringLiteral("bike"));
+        QCOMPARE(notifications, 2);
+        QCOMPARE(routes.size(), 1);
+        QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Vehicle/car")).toString(),
+                 QStringLiteral("bike"));
+        disconnect(connection);
+    }
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     {

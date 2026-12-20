@@ -284,6 +284,7 @@ set(osmlin_shared_sources
     src/routing/transit/RoutePlannerTransitView.cpp
     src/routing/options/AvoidedRoads.cpp
     src/routing/options/OnlineRoutingSettings.cpp
+    src/routing/options/OnlineRoutingConfiguration.cpp
     src/routing/RoutePlanner.h
     src/routing/calculation/RouteCalculationScheduler.h
     src/routing/options/RouteOptions.cpp
