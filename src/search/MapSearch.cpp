@@ -17,20 +17,16 @@
 #include "PoiTypePhrase.h"
 
 #include <OsmAndCore.h>
+#include <OsmAndCore/Data/Address.h>
 #include <OsmAndCore/Data/Amenity.h>
 #include "PoiAdditionalNames.h"
-#include <OsmAndCore/Data/Building.h>
 #include <OsmAndCore/Data/ObfAddressSectionInfo.h>
-#include <OsmAndCore/Data/Road.h>
-#include <OsmAndCore/Data/Street.h>
 #include <OsmAndCore/Data/StreetGroup.h>
 #include <OsmAndCore/ICoreResourcesProvider.h>
 #include <OsmAndCore/ObfDataInterface.h>
 #include <OsmAndCore/Search/AddressesByNameSearch.h>
 #include <OsmAndCore/Search/AmenitiesByNameSearch.h>
 #include <OsmAndCore/Search/AmenitiesInAreaSearch.h>
-#include <OsmAndCore/Search/ReverseGeocoder.h>
-#include <OsmAndCore/RoadLocator.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 
@@ -1048,52 +1044,7 @@ void MapSearch::lookupQuickActionAddress(const QPointF &location, int requestId)
 
 void MapSearch::lookupAddress(const QPointF &location, std::function<void(const QString &)> completion)
 {
-    const auto collection = m_collection;
-    const auto language = searchLanguage();
-    auto *watcher = new QFutureWatcher<QString>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [watcher, completion = std::move(completion)] {
-        const auto address = watcher->result();
-        watcher->deleteLater();
-        completion(address);
-    });
-    watcher->setFuture(QtConcurrent::run([collection, location, language] {
-        if (!collection || !std::isfinite(location.x()) || !std::isfinite(location.y())
-            || qAbs(location.x()) > 180 || qAbs(location.y()) > 90)
-            return QString();
-        OsmAnd::ReverseGeocoder geocoder(collection, std::make_shared<OsmAnd::RoadLocator>(collection));
-        OsmAnd::ReverseGeocoder::Criteria criteria;
-        criteria.latLon = OsmAnd::LatLon(location.y(), location.x());
-        const auto result = geocoder.performSearch(criteria);
-        if (!result)
-            return QString();
-        QStringList parts;
-        auto street = result->street ? result->street->getName(language, true) : result->streetName;
-        if (result->building) {
-            const auto building = result->buildingInterpolation.isEmpty()
-                ? result->building->getName(language, true) : result->buildingInterpolation;
-            if (!building.isEmpty())
-                street = (street + QLatin1Char(' ') + building).trimmed();
-        }
-        if (!street.isEmpty())
-            parts.append(street);
-        if (result->streetGroup) {
-            const auto city = result->streetGroup->getName(language, true);
-            if (!city.isEmpty())
-                parts.append(city);
-        }
-        if (parts.isEmpty() && result->road) {
-            const auto roadName = result->road->getName(language, true);
-            const auto roadRef = result->road->getRef(language, true);
-            if (!roadName.isEmpty())
-                parts.append(roadName);
-            if (!roadRef.isEmpty())
-                parts.append(roadRef);
-        }
-        auto address = parts.join(QStringLiteral(", "));
-        if (!address.isEmpty() && result->getDistance() > 100)
-            address = tr("Near %1").arg(address);
-        return address;
-    }));
+    AddressSearch::lookupAddress(this, location, m_collection, std::move(completion));
 }
 
 bool MapSearch::PoiQuery::matches(const OsmAnd::Amenity &place) const

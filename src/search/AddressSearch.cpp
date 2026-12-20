@@ -4,17 +4,25 @@
 
 #include <OsmAndCore/Data/Building.h>
 #include <OsmAndCore/Data/ObfAddressSectionInfo.h>
+#include <OsmAndCore/Data/Road.h>
 #include <OsmAndCore/Data/Street.h>
 #include <OsmAndCore/Data/StreetGroup.h>
 #include <OsmAndCore/IObfsCollection.h>
 #include <OsmAndCore/ObfDataInterface.h>
+#include <OsmAndCore/RoadLocator.h>
 #include <OsmAndCore/Search/AddressesByNameSearch.h>
+#include <OsmAndCore/Search/ReverseGeocoder.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 
+#include <QCoreApplication>
 #include <QFileInfo>
+#include <QFutureWatcher>
+#include <QLocale>
 #include <QSet>
+#include <QtConcurrentRun>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <vector>
 
@@ -312,5 +320,66 @@ void find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
             run();
         }
     }
+}
+
+namespace {
+QString reverseGeocodedAddress(const QPointF &location,
+                               const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
+                               const QString &language)
+{
+    if (!collection || !std::isfinite(location.x()) || !std::isfinite(location.y())
+        || qAbs(location.x()) > 180 || qAbs(location.y()) > 90)
+        return {};
+    OsmAnd::ReverseGeocoder geocoder(collection, std::make_shared<OsmAnd::RoadLocator>(collection));
+    OsmAnd::ReverseGeocoder::Criteria criteria;
+    criteria.latLon = OsmAnd::LatLon(location.y(), location.x());
+    const auto result = geocoder.performSearch(criteria);
+    if (!result)
+        return {};
+    QStringList parts;
+    auto street = result->street ? result->street->getName(language, true) : result->streetName;
+    if (result->building) {
+        const auto building = result->buildingInterpolation.isEmpty()
+            ? result->building->getName(language, true) : result->buildingInterpolation;
+        if (!building.isEmpty())
+            street = (street + QLatin1Char(' ') + building).trimmed();
+    }
+    if (!street.isEmpty())
+        parts.append(street);
+    if (result->streetGroup) {
+        const auto city = result->streetGroup->getName(language, true);
+        if (!city.isEmpty())
+            parts.append(city);
+    }
+    if (parts.isEmpty() && result->road) {
+        const auto roadName = result->road->getName(language, true);
+        const auto roadRef = result->road->getRef(language, true);
+        if (!roadName.isEmpty())
+            parts.append(roadName);
+        if (!roadRef.isEmpty())
+            parts.append(roadRef);
+    }
+    auto address = parts.join(QStringLiteral(", "));
+    if (!address.isEmpty() && result->getDistance() > 100)
+        address = QCoreApplication::translate("MapSearch", "Near %1").arg(address);
+    return address;
+}
+}
+
+void lookupAddress(QObject *owner, const QPointF &location,
+                   const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
+                   std::function<void(const QString &)> completion)
+{
+    const auto language = QLocale().bcp47Name().section(QLatin1Char('-'), 0, 0);
+    auto *watcher = new QFutureWatcher<QString>(owner);
+    QObject::connect(watcher, &QFutureWatcherBase::finished, owner,
+                     [watcher, completion = std::move(completion)] {
+        const auto address = watcher->result();
+        watcher->deleteLater();
+        completion(address);
+    });
+    watcher->setFuture(QtConcurrent::run([collection, location, language] {
+        return reverseGeocodedAddress(location, collection, language);
+    }));
 }
 }

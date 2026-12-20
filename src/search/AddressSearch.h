@@ -26,4 +26,8 @@ void find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
           const MapSearch::AddressSources &addressSources,
           const std::optional<MapSearch::LastCity> &lastCity, bool nearestCities,
           const std::shared_ptr<OsmAnd::SimpleQueryController> &controller, const Add &add);
+
+void lookupAddress(QObject *owner, const QPointF &location,
+                   const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
+                   std::function<void(const QString &)> completion);
 }
