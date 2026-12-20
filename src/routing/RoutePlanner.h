@@ -1,3 +1,4 @@
+#include "options/RecalculationPreferences.h"
 #pragma once
 
 #include "settings/ApplicationProfiles.h"
@@ -505,9 +506,7 @@ private:
     QSettings *m_settings = nullptr;
     mutable QHash<QString, QList<RouteProvider::Parameter>> m_availableParameters;
     QHash<QString, RouteProvider::Options> m_routingOptions;
-    QHash<QString, bool> m_offRouteRecalculation;
-    QHash<QString, bool> m_wrongDirectionRecalculation;
-    QHash<QString, double> m_routeRecalculationDistance;
+    RecalculationPreferences m_recalculationPreferences;
     VoicePreferences m_voicePreferences;
     QStringList m_voiceEngines;
     GpsObservation m_gpsObservation;

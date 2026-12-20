@@ -275,6 +275,8 @@ set(osmlin_shared_sources
     src/routing/recovery/NavigationRecovery.cpp
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
+    src/routing/options/RouteRecalculationPreferences.cpp
+    src/routing/options/RecalculationPreferences.h
     src/routing/links/RoutePlannerLinks.cpp
     src/routing/announcements/RoutePlannerAnnouncements.cpp
     src/routing/announcements/VoicePreferences.cpp
