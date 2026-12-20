@@ -402,6 +402,16 @@ void MediaNotesTest::placeActionsTouchCancel()
     QTest::qWait(500);
     beginHeldPinch(window, touch, origin);
     QTRY_VERIFY(pinch->property("active").toBool());
+    // Touch updates can be compressed until the next frame. Before injecting a
+    // cancel directly into the window, observe the final sample in both
+    // passive touch handlers rather than canceling with an update still queued.
+    const QPointF finalFirst = origin - QPoint(70, 0);
+    const QPointF finalSecond = origin + QPoint(70, 0);
+    QTRY_VERIFY((map->property("rulerFirst").toPointF() == finalFirst
+                 && map->property("rulerSecond").toPointF() == finalSecond)
+                || (map->property("rulerFirst").toPointF() == finalSecond
+                    && map->property("rulerSecond").toPointF() == finalFirst));
+    QVERIFY(pinch->property("active").toBool());
     QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
     QTRY_VERIFY(sheet->property("opened").toBool());
     QTouchEvent cancel(QEvent::TouchCancel, touch);
