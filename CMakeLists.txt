@@ -298,6 +298,8 @@ set(osmlin_shared_sources
     src/places/Favorites.h
     src/backup/PlaceBackup.cpp
     src/backup/PlaceBackup.h
+    src/backup/ResourceRestore.cpp
+    src/backup/ResourceRestore.h
     src/places/MapMarkers.cpp
     src/places/MapMarkers.h
     src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h

@@ -40,12 +40,19 @@ void MapViewTest::roundTripsBackupStyles()
     PlaceBackup target(targetFavorites, targetTracks);
     const auto targetDir = directory.filePath("target/rendering");
     target.setStyleDirectory(targetDir);
+    const auto metadataFile = directory.filePath("target/metadata.json");
+    const auto journalFile = metadataFile + QStringLiteral(".restore");
+    target.setMetadataFile(metadataFile);
+    // This is the journal path used by the resource restore. These checks prove
+    // successful import leaves no journal, but cannot observe transient creation.
+    QVERIFY(!QFileInfo::exists(journalFile));
     QVERIFY(!target.importSelected(archive, false, true, false));
     QVERIFY(!QFileInfo::exists(targetDir + "/custom.render.xml"));
     QVERIFY2(target.importSelected(archive, false, false, false, false, false, true), qPrintable(target.error()));
     QFile imported(targetDir + "/custom.render.xml");
     QVERIFY(imported.open(QIODevice::ReadOnly));
     QCOMPARE(imported.readAll(), style);
+    QVERIFY(!QFileInfo::exists(journalFile));
     QVERIFY(!target.importSelected(archive, false, false, false, false, false, true));
     QCOMPARE(imported.size(), style.size());
     const auto dependencies = directory.filePath("dependencies.osf");

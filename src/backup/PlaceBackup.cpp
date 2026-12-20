@@ -8,6 +8,7 @@
 #include "map/MapStyles.h"
 #include "offline-maps/MapCatalog.h"
 #include "OsfArchive.h"
+#include "ResourceRestore.h"
 #include "search/SearchHistory.h"
 #include "routing/RoutePlanner.h"
 #include "tracks/Tracks.h"
@@ -24,11 +25,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QSet>
 #include <QTemporaryDir>
-#include <QTemporaryFile>
 
 #include <algorithm>
 #include <utility>
@@ -97,28 +96,6 @@ QString fileDigest(const QString &path)
         return {};
     QCryptographicHash hash(QCryptographicHash::Sha256);
     return hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
-}
-
-bool installResource(const QString &source, const QString &target)
-{
-    QTemporaryFile temporary(QFileInfo(target).absolutePath() + QStringLiteral("/.osf-resource-XXXXXX"));
-    if (!temporary.open())
-        return false;
-    QFile input(source);
-    if (!input.open(QIODevice::ReadOnly))
-        return false;
-    while (!input.atEnd()) {
-        const auto bytes = input.read(1024 * 1024);
-        if (bytes.isEmpty() || temporary.write(bytes) != bytes.size())
-            return false;
-    }
-    if (!temporary.flush())
-        return false;
-    temporary.close();
-    if (!temporary.rename(target))
-        return false;
-    temporary.setAutoRemove(false);
-    return true;
 }
 
 bool stageEntries(const QString &path, const QTemporaryDir &staging, QList<BackupEntry> &entries)
@@ -190,35 +167,7 @@ PlaceBackup::PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfil
 
 bool PlaceBackup::recoverResources(const QString &journal, const QString &mapDirectory, const QString &styleDirectory)
 {
-    if (QFileInfo(journal).isSymLink())
-        return false;
-    if (!QFileInfo::exists(journal))
-        return true;
-    QJsonObject data;
-    if (!readMetadata(journal, data) || data.value(QStringLiteral("version")).toInt() != 1
-        || !data.value(QStringLiteral("resources")).isArray())
-        return false;
-    for (const auto &value : data.value(QStringLiteral("resources")).toArray()) {
-        const auto item = value.toObject();
-        const auto kind = item.value(QStringLiteral("kind")).toString();
-        const auto name = item.value(QStringLiteral("name")).toString();
-        const auto digest = item.value(QStringLiteral("sha256")).toString();
-        const auto dir = kind == u"map" ? mapDirectory : kind == u"style" ? styleDirectory : QString();
-        if (dir.isEmpty() || QFileInfo(dir).isSymLink() || name.isEmpty() || name == u"." || name == u".."
-            || name.contains(u'/') || name.contains(u'\\') || digest.size() != 64)
-            return false;
-        const QFileInfo target(QDir(dir).filePath(name));
-        if (target.isSymLink() || (target.exists() && (!target.isFile() || fileDigest(target.filePath()) != digest)))
-            return false;
-    }
-    for (const auto &value : data.value(QStringLiteral("resources")).toArray()) {
-        const auto item = value.toObject();
-        const auto dir = item.value(QStringLiteral("kind")).toString() == u"map" ? mapDirectory : styleDirectory;
-        const auto path = QDir(dir).filePath(item.value(QStringLiteral("name")).toString());
-        if (QFileInfo::exists(path) && !QFile::remove(path))
-            return false;
-    }
-    return QFile::remove(journal);
+    return ResourceRestore::recover(journal, mapDirectory, styleDirectory);
 }
 
 QVariantList PlaceBackup::cloudItems() const
@@ -1020,26 +969,20 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
     if ((!maps.isEmpty() || !styles.isEmpty()) && !resourceOnly)
         return finish(tr("Restore map resources separately from other categories to protect existing data."));
     const auto journal = m_metadataFile.isEmpty() ? QString() : m_metadataFile + QStringLiteral(".restore");
-    bool journalActive = false;
-    if (resourceOnly && (!maps.isEmpty() || !styles.isEmpty()) && !journal.isEmpty()) {
-        if (QFileInfo(journal).isSymLink() || QFileInfo::exists(journal))
+    ResourceRestore resourceRestore(journal, m_mapDirectory, m_styleDirectory);
+    QList<QPair<QString, QString>> styleJournalEntries;
+    QList<QPair<QString, QString>> mapJournalEntries;
+    for (const auto &entry : std::as_const(styles))
+        styleJournalEntries.append({entry.stagedPath, QFileInfo(entry.path).fileName()});
+    for (const auto &entry : std::as_const(maps))
+        mapJournalEntries.append({entry.stagedPath, QFileInfo(entry.path).fileName()});
+    if (resourceOnly && (!maps.isEmpty() || !styles.isEmpty())) {
+        const auto started = resourceRestore.begin(styleJournalEntries, mapJournalEntries);
+        if (started == ResourceRestore::BeginResult::RecoveryRequired)
             return finish(tr("An interrupted resource restore requires recovery."));
-        QJsonArray resources;
-        for (const auto &entry : std::as_const(styles))
-            resources.append(QJsonObject{{"kind", "style"}, {"name", QFileInfo(entry.path).fileName()},
-                                         {"sha256", fileDigest(entry.stagedPath)}});
-        for (const auto &entry : std::as_const(maps))
-            resources.append(QJsonObject{{"kind", "map"}, {"name", QFileInfo(entry.path).fileName()},
-                                         {"sha256", fileDigest(entry.stagedPath)}});
-        for (const auto &resource : std::as_const(resources)) {
-            if (resource.toObject().value(QStringLiteral("sha256")).toString().size() != 64)
-                return finish(tr("Could not prepare resource recovery."));
-        }
-        if (!writeMetadata(journal, QJsonObject{{"version", 1}, {"resources", resources}}))
+        if (started == ResourceRestore::BeginResult::Failed)
             return finish(tr("Could not prepare resource recovery."));
-        journalActive = true;
     }
-    QStringList installedMaps;
     auto *smartFolders = m_tracks.smartFolders();
     const auto originalFolders = smartFolders->m_folders;
     const auto originalHistory = m_searchHistory ? m_searchHistory->m_entries : QList<SearchHistory::Entry>{};
@@ -1054,10 +997,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
         if (metadataWritten)
             removed = (metadataExisted ? writeMetadata(m_metadataFile, originalMetadata)
                                        : QFile::remove(m_metadataFile)) && removed;
-        for (const auto &file : std::as_const(installedMaps))
-            removed = QFile::remove(file) && removed;
-        for (const auto &file : std::as_const(installedStyles))
-            removed = QFile::remove(file) && removed;
+        removed = resourceRestore.rollback() && removed;
         while (m_tracks.rowCount() > firstTrack) {
             if (!m_tracks.removeTrack(m_tracks.rowCount() - 1)) {
                 removed = false;
@@ -1072,29 +1012,25 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             removed = m_searchHistory->save(originalHistory) && removed;
         if (restoredNavigationHistory)
             removed = m_navigationHistory->save(originalNavigationHistory) && removed;
-        if (removed && journalActive)
-            removed = QFile::remove(journal);
+        if (removed)
+            removed = resourceRestore.finishRollback();
         return removed;
     };
     if (!styles.isEmpty() && !QDir().mkpath(m_styleDirectory))
         return finish(rollback() ? tr("Could not create the map styles directory.")
                                  : tr("Import stopped. Some changes could not be rolled back."));
     for (const auto &entry : std::as_const(styles)) {
-        const auto target = QDir(m_styleDirectory).filePath(QFileInfo(entry.path).fileName());
-        if (!installResource(entry.stagedPath, target))
+        if (!resourceRestore.installStyle(entry.stagedPath, QFileInfo(entry.path).fileName()))
             return finish(rollback() ? tr("Could not save map styles.")
                                      : tr("Import stopped. Some changes could not be rolled back."));
-        installedStyles.append(target);
     }
     if (!maps.isEmpty() && !QDir().mkpath(m_mapDirectory))
         return finish(rollback() ? tr("Could not create the offline map directory.")
                                  : tr("Import stopped. Some changes could not be rolled back."));
     for (const auto &entry : std::as_const(maps)) {
-        const auto target = QDir(m_mapDirectory).filePath(QFileInfo(entry.path).fileName());
-        if (!installResource(entry.stagedPath, target))
+        if (!resourceRestore.installMap(entry.stagedPath, QFileInfo(entry.path).fileName()))
             return finish(rollback() ? tr("Could not save offline map %1.").arg(entry.path)
                                      : tr("Import stopped. Some changes could not be rolled back."));
-        installedMaps.append(target);
     }
     for (const auto &entry : std::as_const(tracks)) {
         const auto relative = entry.path.startsWith(tracksPrefix) ? entry.path.mid(tracksPrefix.size()) : QString();
@@ -1147,7 +1083,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
     }
     if (!profiles.isEmpty())
         m_profiles->addProfiles(profiles);
-    if (journalActive && !QFile::remove(journal))
+    if (!resourceRestore.complete())
         return finish(tr("Could not complete resource recovery journal; restart to recover."));
     if (!unsupported.isEmpty()) {
         auto ignored = QStringList(unsupported.cbegin(), unsupported.cend());
