@@ -36,6 +36,7 @@ signals:
 private:
     friend class PlaceBackup;
     friend class LocalBackupExport;
+    friend class LocalBackupImport;
     friend class Tracks;
     struct Folder {
         std::optional<QVariantMap> criteria;

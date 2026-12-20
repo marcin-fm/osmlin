@@ -176,6 +176,7 @@ signals:
 private:
     friend class PlaceBackup;
     friend class LocalBackupExport;
+    friend class LocalBackupImport;
     ProfileArchive::Profile activeProfileForBackup() const;
     QString importProfileArchive(const QUrl &file, bool skipConflicts);
     void addProfiles(const QList<ProfileArchive::Profile> &profiles, const QString &owner = {}, bool skipConflicts = false);

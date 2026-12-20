@@ -63,6 +63,7 @@ signals:
 
 private:
     friend class PlaceBackup;
+    friend class LocalBackupImport;
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, RequiresSource, TrackFile };
 
     struct Entry {

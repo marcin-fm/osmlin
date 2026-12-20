@@ -216,6 +216,7 @@ private:
     friend class TrackRoutePublication;
     friend class TrackList;
     friend class PlaceBackup;
+    friend class LocalBackupImport;
     friend class MapViewTest;
     enum Role { Name = Qt::UserRole + 1, Shown, Start, FileName, Modified, Created, Distance, Duration };
 
