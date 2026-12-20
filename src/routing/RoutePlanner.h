@@ -12,7 +12,7 @@
 #include "RouteProximity.h"
 
 #include "calculation/RouteCalculationScheduler.h"
-#include <QElapsedTimer>
+#include "calculation/RerouteLifecycle.h"
 #include <QFutureWatcher>
 #include <QHash>
 #include <QJsonArray>
@@ -476,7 +476,6 @@ private:
     qsizetype m_rerouteStopOffset = 0;
     bool m_destinationSet = false;
     bool m_waitingForLinkedRouteFix = false;
-    qsizetype m_requestedStopOffset = 0;
     State m_state = Idle;
     QString m_profile = QStringLiteral("car");
     QString m_selectedApplicationProfile;
@@ -519,15 +518,13 @@ private:
     bool m_guiding = false;
     quint64 m_guidanceGeneration = 0;
     bool m_guidancePaused = false;
-    bool m_rerouting = false;
+    RerouteLifecycle m_reroute;
     QGeoPositionInfo m_latestFix;
     QGeoPositionInfo m_progressFix;
     RouteProgress::Update m_latestProgress;
     RouteProgress::Update m_latestMeasuredProgress;
     qsizetype m_routeEdge = -1;
     QPointer<ApplicationProfiles> m_applicationProfiles;
-    QElapsedTimer m_rerouteFinished;
-    int m_rerouteWait = 0;
     RouteCalculationScheduler m_calculation;
     QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
     bool m_roadLookupPending = false;

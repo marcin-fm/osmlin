@@ -896,24 +896,24 @@ void MapViewTest::spacesRecalculationAnnouncements()
         stale.m_state = RoutePlanner::Ready;
         stale.startGuidance();
         stale.m_latestFix = QGeoPositionInfo({0.005, 0}, QDateTime::currentDateTimeUtc());
-        stale.m_requestedStopOffset = 0;
+        stale.m_reroute.m_requestedStops = 0;
         stale.m_passedStops = 1;
-        stale.m_rerouteWait = 4500;
-        stale.m_rerouteFinished.start();
+        stale.m_reroute.m_wait = 4500;
+        stale.m_reroute.m_finished.start();
         QSignalSpy errors(&stale, &RoutePlanner::rerouteFailed);
         auto result = stale.m_route;
         if (failed)
             result.error = QStringLiteral("obsolete error");
         stale.finishReroute(result);
-        QCOMPARE(stale.m_rerouteWait, 0);
-        QVERIFY(!stale.m_rerouteFinished.isValid());
+        QCOMPARE(stale.m_reroute.m_wait, 0);
+        QVERIFY(!stale.m_reroute.m_finished.isValid());
         QVERIFY(errors.isEmpty());
-        stale.m_requestedStopOffset = stale.m_passedStops;
+        stale.m_reroute.m_requestedStops = stale.m_passedStops;
         RouteProvider::Route currentFailure;
         currentFailure.error = QStringLiteral("current error");
         stale.finishReroute(currentFailure);
-        QCOMPARE(stale.m_rerouteWait, 3000);
-        QVERIFY(stale.m_rerouteFinished.isValid());
+        QCOMPARE(stale.m_reroute.m_wait, 3000);
+        QVERIFY(stale.m_reroute.m_finished.isValid());
         QCOMPARE(errors.size(), 1);
     }
     RoutePlanner planner;
@@ -963,11 +963,11 @@ void MapViewTest::spacesRecalculationAnnouncements()
     QCOMPARE(failures.size(), 1);
     QCOMPARE(failures.last().first().toString(), failed.error);
     QCOMPARE(planner.points(), original);
-    planner.m_requestedStopOffset = planner.m_passedStops + 1;
+    planner.m_reroute.m_requestedStops = planner.m_passedStops + 1;
     planner.finishReroute(failed);
     QCOMPARE(failures.size(), 1);
     QCOMPARE(planner.points(), original);
-    planner.m_requestedStopOffset = planner.m_passedStops;
+    planner.m_reroute.m_requestedStops = planner.m_passedStops;
     planner.finishReroute(failed);
     QCOMPARE(failures.size(), 2);
     QCOMPARE(planner.points(), original);
@@ -2082,7 +2082,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     canceled.m_calculation.m_busy = true;
-    canceled.m_rerouting = true;
+    canceled.m_reroute.m_active = true;
     canceled.m_calculation.m_worker.setFuture(pending.future());
     canceled.clear();
     QCOMPARE(canceled.m_calculation.m_completion, RouteCalculationScheduler::Completion::Discard);

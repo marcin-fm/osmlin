@@ -449,7 +449,7 @@ void MapViewTest::speaksNamedRouteTurns()
         // complete stop list. The old stop must not enter the association.
         associatedPlanner.m_stops = {{-0.01, 0}, {0.002, 0}};
         associatedPlanner.m_passedStops = 1;
-        associatedPlanner.m_requestedStopOffset = 1;
+        associatedPlanner.m_reroute.m_requestedStops = 1;
         const auto rerouted = associatedPlanner.m_route;
         associatedPlanner.finishReroute(rerouted);
         QCOMPARE(associatedPlanner.m_rerouteStopOffset, 1);

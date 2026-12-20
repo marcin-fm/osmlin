@@ -276,6 +276,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/calculation/RerouteLifecycle.cpp
     src/routing/quick-actions/RouteQuickAction.cpp
     src/routing/quick-actions/RouteQuickAction.h
     src/routing/gps/GpsObservation.cpp
@@ -920,6 +921,15 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-gps-observation-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME gps-observation COMMAND osmlin-gps-observation-test)
     set_tests_properties(gps-observation PROPERTIES LABELS "unit;feature:routing;qt-test")
+
+    add_executable(osmlin-reroute-lifecycle-test tests/routing/RerouteLifecycleTest.cpp
+        src/routing/calculation/RerouteLifecycle.cpp
+        src/routing/calculation/RouteCalculationScheduler.cpp
+        src/routing/calculation/RouteCalculationScheduler.h)
+    target_include_directories(osmlin-reroute-lifecycle-test PRIVATE src)
+    target_link_libraries(osmlin-reroute-lifecycle-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME reroute-lifecycle COMMAND osmlin-reroute-lifecycle-test)
+    set_tests_properties(reroute-lifecycle PROPERTIES LABELS "unit;feature:routing;qt-test")
 
     add_executable(osmlin-navigation-display-test tests/routing/NavigationDisplayPreferencesTest.cpp
         src/routing/options/NavigationDisplayPreferences.cpp)

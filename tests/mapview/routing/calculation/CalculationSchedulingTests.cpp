@@ -47,7 +47,7 @@ void MapViewTest::distinguishesPausedAndClearedQueuedCalculations()
         planner.m_calculation.m_busy = true;
         using Completion = RouteCalculationScheduler::Completion;
         planner.m_calculation.m_completion = Completion::Replace;
-        planner.m_rerouting = true;
+        planner.m_reroute.m_active = true;
         planner.m_guiding = true;
         planner.m_calculation.m_worker.setFuture(pending.future());
         if (clear)

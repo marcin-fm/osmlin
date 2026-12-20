@@ -199,7 +199,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
             }
             m_arrivalBeforeRecalculation.reset();
         }
-        if (m_rerouting) {
+        if (m_reroute.active()) {
             finishReroute(result);
             return;
         }
@@ -305,7 +305,7 @@ QString RoutePlanner::guidanceText(const RouteProgress::Update &progress) const
 {
     if (progress.arrived)
         return tr("You have arrived.");
-    if (m_rerouting)
+    if (m_reroute.active())
         return tr("Recalculating route…");
     if (progress.turnAround && m_profile != RouteProvider::aircraftProfile)
         return tr("Make a U-turn when possible.");
@@ -467,7 +467,7 @@ QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool
     if (snapped)
         *snapped = false;
     const auto *progress = progressForFix(fix);
-    if (!snapToRoad() || !progress || progress->offRoute || m_rerouting
+    if (!snapToRoad() || !progress || progress->offRoute || m_reroute.active()
         || progress->matchedEdge + 1 >= m_route.points.size())
         return fix;
     const auto projected = RouteProjection::ontoSegment(fix.coordinate(),
@@ -1084,8 +1084,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     m_deviationRepeatAfter = 0;
     emit stopSpeaking();
     m_passedStops = m_rerouteStopOffset;
-    m_rerouteWait = 0;
-    m_rerouteFinished.invalidate();
+    m_reroute.resetRetry();
     m_guiding = !paused;
     m_guidancePaused = paused;
     saveNavigation();
@@ -1108,10 +1107,7 @@ void RoutePlanner::pauseGuidance()
     m_guiding = false;
     m_guidancePaused = true;
     m_guidanceCalculation.pause();
-    if (m_rerouting) {
-        m_rerouting = false;
-        m_calculation.discardCurrent();
-    }
+    m_reroute.cancel(m_calculation);
     if (!m_navigation.isEmpty()) {
         m_navigation.clear();
         emit navigationChanged();
@@ -1150,10 +1146,7 @@ void RoutePlanner::stopGuidance()
     m_guidancePaused = false;
     setRouteEdge(-1);
     emit stopSpeaking();
-    if (m_rerouting) {
-        m_rerouting = false;
-        m_calculation.discardCurrent();
-    }
+    m_reroute.cancel(m_calculation);
     m_guidance.clear();
     if (!m_navigation.isEmpty()) {
         m_navigation.clear();
@@ -1281,7 +1274,7 @@ bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QG
 
 QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
 {
-    if (!m_guiding || m_rerouting)
+    if (!m_guiding || m_reroute.active())
         return {};
     return m_progress.estimateInTunnel(m_latestFix, m_latestMeasuredProgress, m_route, elapsedMs);
 }
@@ -1386,10 +1379,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     }
     if (progress.arrived) {
         clearNavigation();
-        if (m_rerouting) {
-            m_rerouting = false;
-            m_calculation.discardCurrent();
-        }
+        m_reroute.cancel(m_calculation);
         m_guiding = false;
         if (m_passedStops > 0) {
             m_stops = m_stops.sliced(std::min(m_passedStops, m_stops.size()));
@@ -1401,20 +1391,16 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
         emit stopSpeaking();
         if (!publicTransport() && (m_destinationSet || followingTrack()))
             setArrivalPending(true);
-    } else if (!estimated && !m_rerouting && ((progress.offRoute && offRouteRecalculation())
-               || (progress.wrongDirection && wrongDirectionRecalculation()
-                   && m_profile != RouteProvider::aircraftProfile))) {
-        if (!m_calculation.busy()
-            && (!m_rerouteFinished.isValid() || m_rerouteFinished.hasExpired(m_rerouteWait))) {
-            const auto location = fix.coordinate();
-            m_rerouting = true;
-            startCalculation({location.longitude(), location.latitude()});
-        }
+    } else if (m_reroute.begin(estimated, progress.offRoute, offRouteRecalculation(),
+                               progress.wrongDirection, wrongDirectionRecalculation(),
+                               m_profile == RouteProvider::aircraftProfile, m_calculation)) {
+        const auto location = fix.coordinate();
+        startCalculation({location.longitude(), location.latitude()});
     }
     const auto guidance = guidanceText(progress);
     if (!estimated)
         m_announcements.observeRouteFollowing(fix.timestamp().toMSecsSinceEpoch(),
-            !progress.arrived && !progress.offRoute && !progress.wrongDirection && !m_rerouting);
+            !progress.arrived && !progress.offRoute && !progress.wrongDirection && !m_reroute.active());
     if (!arrivals.isEmpty()) {
         const auto text = arrivals.join(QLatin1Char(' '));
         if (voiceProvider().startsWith(QLatin1String("recorded:")))
@@ -1425,7 +1411,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     if (!estimated && !progress.arrived)
         announceDeviation(progress, fix.timestamp().toMSecsSinceEpoch());
     if (progress.turnAround && !progress.arrived && !m_turnAroundAnnounced
-        && m_profile != RouteProvider::aircraftProfile && !m_rerouting
+        && m_profile != RouteProvider::aircraftProfile && !m_reroute.active()
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
         m_turnAroundAnnounced = true;
         emit stopSpeaking();
@@ -1434,7 +1420,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
         m_turnAroundAnnounced = false;
     }
     if (m_passedStops == previousPassedStops && !progress.arrived && !progress.offRoute
-        && !progress.wrongDirection && !progress.turnAround && !m_rerouting) {
+        && !progress.wrongDirection && !progress.turnAround && !m_reroute.active()) {
         announce(progress, fix);
         announceWarnings(progress, fix);
         if (!estimated)
@@ -1465,7 +1451,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
         [this] { return fastProfile(); }
     };
     auto navigation = NavigationPresentation::build(
-        m_route, progress, fix, m_guiding, m_rerouting,
+        m_route, progress, fix, m_guiding, m_reroute.active(),
         m_track.document && m_track.document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
     if (m_navigation != navigation) {
         m_navigation = std::move(navigation);
@@ -1494,30 +1480,22 @@ void RoutePlanner::repeatDirection()
 
 void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
-    m_rerouting = false;
-    if (m_requestedStopOffset != m_passedStops) {
-        // The intermediate targets changed during this calculation. Its
-        // backoff does not apply to a request for the remaining targets.
-        m_rerouteWait = 0;
-        m_rerouteFinished.invalidate();
+    const auto guidanceGeneration = m_guidanceGeneration;
+    const auto completion = m_reroute.complete(m_passedStops, m_calculation.generation());
+    if (completion.obsolete) {
+        // A changed target list must not inherit the obsolete request's delay.
         updatePosition(m_latestFix);
         return;
     }
     if (route.error.isEmpty() && route.points.size() < 2)
         route.error = tr("Empty route calculated.");
-    const QString failure = m_requestedStopOffset == m_passedStops ? route.error : QString();
-    const auto guidanceGeneration = m_guidanceGeneration;
-    const auto calculationGeneration = m_calculation.generation();
-    const auto requestedStopOffset = m_requestedStopOffset;
-    // RouteRecalculationHelper spaces repeated location-only requests by 3–120 seconds.
-    m_rerouteWait = std::clamp(m_rerouteWait * 3 / 2, 3000, 120000);
-    m_rerouteFinished.start();
-    if (route.error.isEmpty() && m_requestedStopOffset == m_passedStops) {
+    const QString failure = route.error;
+    if (route.error.isEmpty() && m_reroute.requestedStops() == m_passedStops) {
         const bool againstMovement = routeAgainstMovement(route, m_latestFix);
         if (againstMovement)
-            m_rerouteWait = 3000;
+            m_reroute.againstMovement();
         m_route = std::move(route);
-        m_rerouteStopOffset = m_requestedStopOffset;
+        m_rerouteStopOffset = m_reroute.requestedStops();
         m_progress.reset(m_route, m_stops.sliced(std::min(m_rerouteStopOffset, m_stops.size())));
         m_latestProgress = {};
         m_latestMeasuredProgress = {};
@@ -1533,8 +1511,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
     }
     updatePosition(m_latestFix);
     if (!failure.isEmpty() && m_guiding && m_guidanceGeneration == guidanceGeneration
-        && m_calculation.generation() == calculationGeneration
-        && m_requestedStopOffset == requestedStopOffset && m_passedStops == requestedStopOffset)
+        && m_reroute.mayReport(completion, m_passedStops, m_calculation.generation()))
         emit rerouteFailed(failure);
 }
 
@@ -1888,19 +1865,19 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
 {
     const auto factory = [this, start] {
         auto options = optionsForProfile(m_profile);
-        m_requestedStopOffset = m_rerouting ? m_passedStops : 0;
+        m_reroute.captureRequest(m_passedStops);
         if (followingTrack()) {
-            const RouteProvider::TrackApproach approach{m_rerouting ? m_latestFix : m_trackStart,
-                                                        (m_rerouting || m_guidanceCalculation.resuming()) ? m_trackRemaining : -1,
+            const RouteProvider::TrackApproach approach{m_reroute.active() ? m_latestFix : m_trackStart,
+                                                        (m_reroute.active() || m_guidanceCalculation.resuming()) ? m_trackRemaining : -1,
                                                         m_trackFromBeginning, m_trackRouteConnections};
             if (m_destinationSet)
                 return QtConcurrent::run(RouteProvider::followTrackWithTargets, m_track, m_maps, m_profile,
                                          approach, std::move(options), m_end,
-                                         m_stops.sliced(m_requestedStopOffset));
+                                         m_stops.sliced(m_reroute.requestedStops()));
             return QtConcurrent::run(RouteProvider::followTrack, m_track, m_maps, m_profile,
                                      approach, std::move(options));
         }
-        auto stops = publicTransport() ? QList<QPointF>() : m_stops.sliced(m_requestedStopOffset);
+        auto stops = publicTransport() ? QList<QPointF>() : m_stops.sliced(m_reroute.requestedStops());
         auto walkingOptions = publicTransport() ? optionsForProfile(QStringLiteral("pedestrian")) : RouteProvider::Options();
         return QtConcurrent::run(RouteProvider::calculate, m_maps, start, m_end, m_profile,
                                  std::move(stops), std::move(options), std::move(walkingOptions));
