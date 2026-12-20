@@ -585,6 +585,23 @@ set(osmlin_shared_headers ${osmlin_shared_sources})
 list(FILTER osmlin_shared_headers INCLUDE REGEX "\\.h$")
 set(osmlin_shared_implementation ${osmlin_shared_sources})
 list(FILTER osmlin_shared_implementation EXCLUDE REGEX "\\.h$")
+# Coordinate parsing and formatting are shared production behavior used by
+# MapSearch, profile settings, and the coordinate grid. Keep them in one
+# explicit library so focused parser checks need not compile unrelated shared
+# application objects. MapSearch remains the adapter exercised by the existing
+# coordinate-search suite.
+set(osmlin_coordinate_rules_sources
+    src/desktop/GeoLink.cpp
+    src/search/CoordinateQueryParser.cpp
+    src/search/CoordinateFormats.cpp
+    src/search/ProjectedCoordinates.cpp)
+foreach(source IN LISTS osmlin_coordinate_rules_sources)
+    list(REMOVE_ITEM osmlin_shared_implementation "${source}")
+endforeach()
+add_library(osmlin-coordinate-rules STATIC ${osmlin_coordinate_rules_sources})
+target_include_directories(osmlin-coordinate-rules PUBLIC src)
+target_link_libraries(osmlin-coordinate-rules PUBLIC
+    Qt6::Core Qt6::Positioning OsmAndCore_shared GeographicLib_STATIC)
 add_library(osmlin-shared-objects OBJECT ${osmlin_shared_implementation})
 set_target_properties(osmlin-shared-objects PROPERTIES AUTOMOC OFF)
 target_include_directories(osmlin-shared-objects PRIVATE src)
@@ -628,6 +645,7 @@ qt_add_translations(osmlin
     RESOURCE_PREFIX "/i18n"
 )
 target_include_directories(osmlin PRIVATE src)
+target_link_libraries(osmlin PRIVATE osmlin-coordinate-rules)
 set(map_styles_dir "${OSMAND_ROOT}/resources/rendering_styles")
 set(map_styles
     contourlines.addon.render.xml
@@ -815,7 +833,15 @@ if(BUILD_TESTING)
         Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning
         Qt6::Sensors Qt6::Sql Qt6::Bluetooth Qt6::DBus Qt6::Multimedia Qt6::TextToSpeech
         Qt6::Test LibArchive::LibArchive OsmAndCore_shared ZLIB::ZLIB)
+    target_link_libraries(osmlin-coordinate-search-test PRIVATE osmlin-coordinate-rules)
     add_test(NAME coordinate-search COMMAND osmlin-coordinate-search-test)
+
+    qt_add_executable(osmlin-coordinate-query-rules-test
+        tests/search/CoordinateQueryRulesTest.cpp)
+    target_link_libraries(osmlin-coordinate-query-rules-test PRIVATE
+        Qt6::Test osmlin-coordinate-rules)
+    add_test(NAME coordinate-query-rules COMMAND osmlin-coordinate-query-rules-test)
+    set_tests_properties(coordinate-query-rules PROPERTIES LABELS "unit;feature:search;qt-test")
 
     add_executable(osmlin-route-info-test tests/tracks/RouteInfoClassifierTest.cpp
         src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
@@ -1224,6 +1250,7 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-map-test PRIVATE src tests)
     osmlin_add_common_resources(osmlin-map-test)
     target_link_libraries(osmlin-map-test PRIVATE
+        osmlin-coordinate-rules
         osmlin-map-catalog-reader
         osmlin-astronomy-engine
         KF6::ColorScheme
