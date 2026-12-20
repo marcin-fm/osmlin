@@ -1274,78 +1274,20 @@ Kirigami.ApplicationWindow {
     Component {
         id: trackOverviewPage
 
-        TrackOverviewPage {
-            id: overview
-            property var travelContext: null
+        SavedTrackOverview {
             tracks: root.tracks
             osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
             profiles: root.profiles
             mapAvailable: map.mapName.length > 0
             navigationActive: map.routePlanner.guiding
-            onCloseRequested: root.pageStack.layers.pop()
-            onAnalysisRequested: analysis => root.pageStack.layers.push(trackAnalysisPage, {
-                analysis,
-                trackRow: overview.trackRow
-            })
-            onShowOnMap: {
-                const identity = overview.entryIdentity
-                const travelContext = overview.travelContext
-                const layers = root.pageStack.layers
-                const selectedPage = overview
-                if (layers.currentItem !== selectedPage || root.tracks.rowForIdentity(identity) < 0)
-                    return
-                placePanel.dismiss()
-                if (!selectedPage || layers.currentItem !== selectedPage)
-                    return
-                const row = root.tracks.rowForIdentity(identity)
-                if (row < 0)
-                    return
-                map.showTrack(row)
-                articleReturn.travelContext = travelContext
-                root.pageStack.layers.clear()
-            }
-            onDirectionsRequested: (segment, route) => {
-                if (!map.followTrack(trackRow, segment, route)) {
-                    root.showPassiveNotification(qsTr("Could not open the GPX track."))
-                    return
-                }
-                placePanel.dismiss()
-                map.showTrack(trackRow)
-                root.pageStack.layers.clear()
-            }
-            onEditRequested: (segment, route) => {
-                if (!measurementPanel.loadTrack(overview.trackRow, segment, route)) {
-                    root.showPassiveNotification(qsTr("This GPX track has no points to edit."))
-                    return
-                }
-                root.pageStack.layers.clear()
-            }
-            onWaypointChosen: (fileName, waypoint) => {
-                root.pageStack.layers.clear()
-                map.showPlace(waypoint.location)
-                placePanel.show(waypoint.location, waypoint.name, waypoint.description, false)
-                placePanel.waypointFile = fileName
-                placePanel.trackWaypoint = waypoint
-            }
-            onIntervalChosen: (location, title, description) => {
-                root.tracks.setShown(trackRow, true)
-                root.showSavedPlace(location, title, description, false)
-            }
-        }
-    }
-
-    Component {
-        id: trackAnalysisPage
-
-        TrackAnalysisPage {
-            required property int trackRow
-            profiles: root.profiles
-            mapAvailable: map.mapAvailable
-            onCloseRequested: root.pageStack.layers.pop()
-            onShowPointOnMap: (location, detail) => {
-                root.tracks.setShown(trackRow, true)
-                root.showSavedPlace(location, qsTr("Track point"), detail, false)
-            }
+            layers: root.pageStack.layers
+            mapView: map
+            placePanel: placePanel
+            measurementPanel: measurementPanel
+            onTravelContextSelected: context => articleReturn.travelContext = context
+            onNotificationRequested: message => root.showPassiveNotification(message)
+            onSavedPlaceRequested: (location, title, detail) =>
+                root.showSavedPlace(location, title, detail, false)
         }
     }
 
