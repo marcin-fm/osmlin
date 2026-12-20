@@ -25,6 +25,14 @@ Item {
         layers.push(osmNotesPage, { noteId: id })
     }
 
+    function openSelectedNote(id) {
+        const note = notes?.details(id)
+        if (!note || note.id === undefined)
+            return
+        dismissRequested()
+        openNote(id)
+    }
+
     function newNote(location) {
         newOsmNote.showFor(location)
     }

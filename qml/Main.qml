@@ -1726,13 +1726,7 @@ Kirigami.ApplicationWindow {
                 placePanel.trackWaypoint = waypoint
             }
             onMediaNoteSelected: id => media.openNote(id)
-            onOsmNoteSelected: id => {
-                const note = root.osmNotes?.details(id)
-                if (!note || note.id === undefined)
-                    return
-                placePanel.dismiss()
-                osmEditing.openNote(id)
-            }
+            onOsmNoteSelected: id => osmEditing.openSelectedNote(id)
             onPoiSelected: (location, name, category, wikipedia, osmPoi) => {
                 placePanel.show(location, name, category, false)
                 placePanel.wikipedia = wikipedia

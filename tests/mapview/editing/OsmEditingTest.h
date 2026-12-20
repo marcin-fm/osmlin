@@ -9,6 +9,7 @@ class OsmEditingTest : public QObject
 private slots:
     void clearsNearbyOsmNotesWhenMapCloses();
     void clearsNearbyOsmNotesWhenProviderIsDetached();
+    void opensSelectedOsmNoteOnlyWhenAvailable();
     void draftsOsmNotesWithTouch();
     void persistsAndExportsOsmPoiDrafts();
     void publishesOsmPoiDrafts();

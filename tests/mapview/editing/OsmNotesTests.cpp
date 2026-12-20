@@ -53,6 +53,54 @@ bool showsDraftPinAt(const QImage &frame, const QSize &windowSize, const QPoint 
 }
 }
 
+void OsmEditingTest::opensSelectedOsmNoteOnlyWhenAvailable()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings);
+    QVERIFY(notes.saveDraft(QStringLiteral("-2"), QPointF(24.1, 56.9), QStringLiteral("CREATE"),
+                            QStringLiteral("A missing crossing")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(map && panel && stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    map->mapPointSelected(QPointF(24.2, 56.8));
+    QTRY_VERIFY(panel->isVisible());
+    QSignalSpy closed(panel, SIGNAL(closed()));
+    QVERIFY(closed.isValid());
+
+    map->osmNoteSelected(QStringLiteral("missing"));
+    QCOMPARE(closed.size(), 0);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(layers->property("depth").toInt(), 1);
+    QVERIFY(window->setProperty("osmNotes", QVariant::fromValue(static_cast<OsmNotes *>(nullptr))));
+    map->osmNoteSelected(QStringLiteral("-2"));
+    QCOMPARE(closed.size(), 0);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(layers->property("depth").toInt(), 1);
+    QVERIFY(window->setProperty("osmNotes", QVariant::fromValue(&notes)));
+
+    int depthWhenClosed = -1;
+    connect(panel, &QQuickItem::visibleChanged, this, [&] {
+        if (!panel->isVisible())
+            depthWhenClosed = layers->property("depth").toInt();
+    });
+    map->osmNoteSelected(QStringLiteral("-2"));
+    QCOMPARE(closed.size(), 1);
+    QCOMPARE(depthWhenClosed, 1);
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    QQuickItem *page = nullptr;
+    QTRY_VERIFY((page = sceneItem(window->contentItem(), QStringLiteral("osmNotesPage"))) && page->isVisible());
+    QCOMPARE(page->property("noteId").toString(), QStringLiteral("-2"));
+}
+
 void OsmEditingTest::draftsOsmNotesWithTouch()
 {
     const QTemporaryDir directory;
