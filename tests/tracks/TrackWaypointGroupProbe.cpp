@@ -56,12 +56,38 @@ bool preservesOtherExtension(const QByteArray &output)
 class TrackWaypointGroupTest : public QObject {
     Q_OBJECT
 private slots:
+    void plansGroupEditWithoutChangingUnselectedPoints();
     void preservesNamespacedExtensionsOnRename();
     void rejectsStaleGpxBeforeReplacement();
     void createsGroupWithoutExtensions();
     void serializesGroupsInContainers_data();
     void serializesGroupsInContainers();
 };
+
+void TrackWaypointGroupTest::plansGroupEditWithoutChangingUnselectedPoints()
+{
+    using namespace TrackWaypoints;
+    const QVariantMap point{{QStringLiteral("index"), 4}, {QStringLiteral("category"), QStringLiteral("Walk")},
+                            {QStringLiteral("name"), QStringLiteral("River")},
+                            {QStringLiteral("color"), QStringLiteral("#112233")}};
+    GroupEdit edit;
+    QCOMPARE(planGroupEdit(QStringLiteral("Walk"), {{QStringLiteral("category"), QStringLiteral(" Hike ")},
+             {QStringLiteral("color"), QStringLiteral("#abcdef")}},
+             {QStringLiteral("Walk")}, {point}, edit), GroupPlanResult::Ready);
+    QCOMPARE(edit.name, QStringLiteral("Hike"));
+    QCOMPARE(edit.points.size(), 1);
+    QCOMPARE(edit.points.value(4).original.color, QStringLiteral("#112233"));
+    QCOMPARE(edit.points.value(4).replacement.color, QStringLiteral("#abcdef"));
+    QCOMPARE(planGroupEdit(QStringLiteral("Walk"), {{QStringLiteral("category"), QStringLiteral("Hike")}},
+                           {QStringLiteral("Walk"), QStringLiteral("Hike")}, {point}, edit),
+             GroupPlanResult::DuplicateName);
+    QCOMPARE(planGroupEdit(QStringLiteral("Walk"), {{QStringLiteral("color"), QStringLiteral("bad-color")}},
+                           {QStringLiteral("Walk")}, {point}, edit), GroupPlanResult::InvalidColor);
+    QCOMPARE(planGroupEdit(QStringLiteral("Walk"), {{QStringLiteral("color"), QStringLiteral("#abcdef")},
+             {QStringLiteral("updatePointsAppearance"), false}}, {QStringLiteral("Walk")}, {point}, edit),
+             GroupPlanResult::Ready);
+    QCOMPARE(edit.points.value(4).replacement.color, QStringLiteral("#112233"));
+}
 
 void TrackWaypointGroupTest::rejectsStaleGpxBeforeReplacement()
 {

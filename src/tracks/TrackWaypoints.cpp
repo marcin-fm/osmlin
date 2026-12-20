@@ -501,3 +501,51 @@ TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const
     if (reader.hasError() || writer.hasError()) return Result::Failed;
     return GpxEdit::replace(path, source, result);
 }
+
+namespace {
+TrackWaypoints::Point waypointPoint(const QVariantMap &data)
+{
+    return {data.value(QStringLiteral("location")).toPointF(),
+            data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
+            data.value(QStringLiteral("description")).toString(),
+            data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
+            data.value(QStringLiteral("background")).toString(), data.value(QStringLiteral("address")).toString()};
+}
+
+}
+
+TrackWaypoints::GroupPlanResult TrackWaypoints::planGroupEdit(
+    const QString &group, const QVariantMap &changes, const QStringList &categories,
+    const QVariantList &items, GroupEdit &edit)
+{
+    const auto newGroup = changes.contains(QStringLiteral("category"))
+        ? changes.value(QStringLiteral("category")).toString().trimmed() : group;
+    const bool updatePointsAppearance = changes.value(QStringLiteral("updatePointsAppearance"), true).toBool();
+    if (newGroup != group && categories.contains(newGroup))
+        return GroupPlanResult::DuplicateName;
+    edit = GroupEdit{group, newGroup, {}, {}};
+    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")}) {
+        if (changes.contains(key))
+            edit.appearance.insert(key, changes.value(key));
+    }
+    const auto color = edit.appearance.value(QStringLiteral("color")).toString();
+    if (!color.isEmpty() && !QColor::fromString(color).isValid())
+        return GroupPlanResult::InvalidColor;
+    for (const auto &item : items) {
+        const auto data = item.toMap();
+        if (data.value(QStringLiteral("category")).toString() != group) continue;
+        const int pointIndex = data.value(QStringLiteral("index")).toInt();
+        const auto original = waypointPoint(data);
+        auto point = original;
+        point.category = newGroup;
+        if (updatePointsAppearance) {
+            point.color = edit.appearance.value(QStringLiteral("color"), point.color).toString();
+            point.icon = edit.appearance.value(QStringLiteral("icon"), point.icon).toString();
+            point.background = edit.appearance.value(QStringLiteral("background"), point.background).toString();
+        }
+        if (!point.color.isEmpty() && !QColor::fromString(point.color).isValid())
+            return GroupPlanResult::InvalidColor;
+        edit.points.insert(pointIndex, PointEdit{original, std::move(point)});
+    }
+    return GroupPlanResult::Ready;
+}

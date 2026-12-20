@@ -7,6 +7,10 @@
 #include <QMap>
 #include <QVariantMap>
 
+#include <memory>
+
+namespace OsmAnd { class GpxDocument; }
+
 namespace TrackWaypoints {
 struct Point {
     QPointF location;
@@ -41,6 +45,18 @@ struct GroupEdit {
     QVariantMap appearance;
     QMap<int, PointEdit> points;
 };
+
+enum class GroupPlanResult { Ready, DuplicateName, InvalidColor };
+GroupPlanResult planGroupEdit(const QString &group, const QVariantMap &changes,
+                              const QStringList &categories, const QVariantList &items, GroupEdit &edit);
+
+enum class VisitResult { Saved, Missing, Changed, DirectoryFailed, SaveFailed };
+struct VisitUpdate {
+    VisitResult result;
+    std::shared_ptr<OsmAnd::GpxDocument> document;
+};
+VisitUpdate setVisitedAt(const QString &directory, const QString &path, int index,
+                         const QString &name, const QString &category, const QPointF &location, qint64 visitedAt);
 
 Result writeGroupEdit(const QString &path, const GroupEdit &edit);
 Result setGroupHidden(const QString &path, const QString &group, bool hidden);

@@ -54,7 +54,6 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QThreadPool>
-#include <QTimeZone>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
@@ -79,15 +78,6 @@ using TrackPathName::trackStem;
 using TrackAppearancePolicy::validatedSplit;
 
 namespace {
-TrackWaypoints::Point waypointPoint(const QVariantMap &data)
-{
-    return {data.value(QStringLiteral("location")).toPointF(),
-            data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
-            data.value(QStringLiteral("description")).toString(),
-            data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
-            data.value(QStringLiteral("background")).toString(), data.value(QStringLiteral("address")).toString()};
-}
-
 // A destination created after validation must survive the rename, including an empty directory.
 bool renameWithoutReplacement(const QString &source, const QString &destination)
 {
@@ -98,7 +88,6 @@ bool renameWithoutReplacement(const QString &source, const QString &destination)
 }
 
 using Gpx = OsmAnd::GpxDocument;
-const auto visitedDate = QStringLiteral("visited_date");
 const auto splitTypeKey = QStringLiteral("type");
 const auto splitIntervalKey = QStringLiteral("interval");
 const auto distanceSplit = QStringLiteral("distance");
@@ -626,35 +615,30 @@ bool Tracks::setWaypointVisitedAt(int row, int waypoint, qint64 visitedAt)
     if (match == track.waypoints.end())
         return false;
     const auto path = managedFilePath(track.file);
-    const auto gpx = path.isEmpty() ? nullptr : Gpx::loadFrom(path);
-    if (!gpx || waypoint >= gpx->points.size()) {
+    const auto update = TrackWaypoints::setVisitedAt(m_directory, path, waypoint, match->name,
+                                                     match->category, match->location, visitedAt);
+    switch (update.result) {
+    case TrackWaypoints::VisitResult::Missing:
         setError(tr("The GPX waypoint no longer exists."));
         return false;
-    }
-    auto &point = gpx->points[waypoint];
-    // The native GPX writer rounds coordinates to seven decimal places.
-    constexpr double coordinateTolerance = 0.00000005 + 1e-12;
-    if (point->name != match->name || point->type != match->category
-        || std::abs(point->position.longitude - match->location.x()) > coordinateTolerance
-        || std::abs(point->position.latitude - match->location.y()) > coordinateTolerance) {
+    case TrackWaypoints::VisitResult::Changed:
         setError(tr("The GPX waypoint has changed."));
         return false;
-    }
-    point->removeExtension(visitedDate);
-    if (visitedAt) {
-        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-        extension->name = visitedDate;
-        extension->value = QDateTime::fromMSecsSinceEpoch(visitedAt, QTimeZone::UTC).toString(Qt::ISODateWithMs);
-        point->addExtension(extension);
-    }
-    if (!writeGpx(*gpx, path))
+    case TrackWaypoints::VisitResult::DirectoryFailed:
+        setError(tr("Could not create the tracks directory."));
         return false;
+    case TrackWaypoints::VisitResult::SaveFailed:
+        setError(tr("Could not save the GPX track."));
+        return false;
+    case TrackWaypoints::VisitResult::Saved:
+        break;
+    }
     match->passed = visitedAt != 0;
     match->visitedAt = visitedAt;
     const QFileInfo info(path);
     track.modified = info.lastModified().toMSecsSinceEpoch();
     track.fileSize = info.size();
-    track.created = GpxTrackLoader::creationTime(*gpx);
+    track.created = GpxTrackLoader::creationTime(*update.document);
     setError({});
     emit dataChanged(index(row), index(row));
     emit waypointsChanged();
@@ -754,42 +738,20 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
     const auto path = managedFilePath(fileName);
     if (row < 0 || path.isEmpty() || changes.isEmpty()) return false;
     const auto &track = m_tracks.at(row);
-    const auto items = track.overview.value(QStringLiteral("waypoints")).toList();
-    const auto newGroup = changes.contains(QStringLiteral("category"))
-        ? changes.value(QStringLiteral("category")).toString().trimmed() : group;
-    const bool updatePointsAppearance = changes.value(QStringLiteral("updatePointsAppearance"), true).toBool();
-    if (newGroup != group && std::any_of(track.waypoints.cbegin(), track.waypoints.cend(),
-                                         [&](const Waypoint &point) { return point.category == newGroup; })) {
+    QStringList categories;
+    for (const auto &point : track.waypoints)
+        categories.append(point.category);
+    TrackWaypoints::GroupEdit edit;
+    switch (TrackWaypoints::planGroupEdit(group, changes, categories,
+                                          track.overview.value(QStringLiteral("waypoints")).toList(), edit)) {
+    case TrackWaypoints::GroupPlanResult::DuplicateName:
         setError(tr("A waypoint group with this name already exists."));
         return false;
-    }
-    TrackWaypoints::GroupEdit edit{group, newGroup, {}, {}};
-    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")}) {
-        if (changes.contains(key))
-            edit.appearance.insert(key, changes.value(key));
-    }
-    const auto color = edit.appearance.value(QStringLiteral("color")).toString();
-    if (!color.isEmpty() && !QColor::fromString(color).isValid()) {
+    case TrackWaypoints::GroupPlanResult::InvalidColor:
         setError(tr("Enter a color such as #e6a530."));
         return false;
-    }
-    for (const auto &item : items) {
-        const auto data = item.toMap();
-        if (data.value(QStringLiteral("category")).toString() != group) continue;
-        const int pointIndex = data.value(QStringLiteral("index")).toInt();
-        const auto original = waypointPoint(data);
-        auto point = original;
-        point.category = newGroup;
-        if (updatePointsAppearance) {
-            point.color = edit.appearance.value(QStringLiteral("color"), point.color).toString();
-            point.icon = edit.appearance.value(QStringLiteral("icon"), point.icon).toString();
-            point.background = edit.appearance.value(QStringLiteral("background"), point.background).toString();
-        }
-        if (!point.color.isEmpty() && !QColor::fromString(point.color).isValid()) {
-            setError(tr("Enter a color such as #e6a530."));
-            return false;
-        }
-        edit.points.insert(pointIndex, TrackWaypoints::PointEdit{original, std::move(point)});
+    case TrackWaypoints::GroupPlanResult::Ready:
+        break;
     }
     const auto result = TrackWaypoints::writeGroupEdit(path, edit);
     if (result != TrackWaypoints::Result::Saved) {
