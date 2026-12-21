@@ -261,6 +261,8 @@ set(osmlin_shared_sources
     src/routing/provider/RouteProfileCatalog.cpp
     src/routing/provider/RouteProfileCatalog.h
     src/routing/provider/RouteProviderSupport.cpp
+    src/routing/provider/RouteGpxExporter.cpp
+    src/routing/provider/RouteGpxExporter.h
     src/routing/provider/GpxTrackRoute.cpp
     src/routing/RouteProvider.h
     src/routing/plugins/PluginRouterRegistry.cpp
