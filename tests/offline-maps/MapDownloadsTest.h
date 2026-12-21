@@ -126,6 +126,12 @@ private slots:
     void liveInventoryDiscoversPatchesAndTracksTimestamps();
     void stopsLiveSeriesIfAnyPatchFails();
     void checksDueLiveMapsAfterRestart();
+    void scheduleSignalCanDeletePreferencesOwner();
+    void scheduleSignalCanDeleteDueOwner();
+    void scheduleSignalCanDeleteFinishingOwner();
+    void scheduleSignalCanDeleteOwnerDuringTransferCompletion();
+    void dueScheduleSignalCanReplaceSettings();
+    void scheduleSignalCanChangePreferencesAgain();
     void normalizesMalformedLivePreferencesPerRegion();
     void weeklyInitialScheduleSurvivesRestart();
     void manualWeeklyCheckPreservesPendingAlarm();

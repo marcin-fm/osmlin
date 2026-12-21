@@ -1,6 +1,12 @@
 [
   {
     "kind": "file",
+    "path": "src/offline-maps/MapDownloads.cpp",
+    "max": 1171,
+    "reason": "Guard synchronous schedule notification against host deletion in finish until live scheduler ownership is extracted."
+  },
+  {
+    "kind": "file",
     "path": "tests/mapview/routing/GuidanceTests.cpp",
     "max": 2105,
     "reason": "Keep the guided restart and nonguiding explicit-start checkpoint assertions with the existing GPX loop and reverse-destination scenarios in the MapViewTest friend fixture, pending a cohesive guidance suite migration."

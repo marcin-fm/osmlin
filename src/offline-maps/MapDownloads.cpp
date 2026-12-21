@@ -1144,6 +1144,7 @@ void MapDownloads::finish(QString error, bool transfer)
     m_progress = -1;
     const auto check = std::exchange(m_liveCheck, {});
     m_liveScheduled = false;
+    QPointer<MapDownloads> guard(this);
     if (m_settings && !check.isEmpty()) {
         const auto preferences = livePreferences(check);
         const auto now = QDateTime::currentDateTime();
@@ -1152,10 +1153,11 @@ void MapDownloads::finish(QString error, bool transfer)
             m_settings->setValue(check + u"/lastSuccessful", now);
         const auto next = LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(check), successful);
         writeLiveSchedule(check, next);
+        if (!guard)
+            return;
     }
     if (!recoverySaved)
         qWarning().noquote() << tr("Could not save download recovery state.");
-    QPointer<MapDownloads> guard(this);
     if (transfer && !m_transfer.cancelled() && !m_liveOneShot) {
         emit transferFinished(m_error);
         if (!guard)

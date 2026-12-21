@@ -4,8 +4,11 @@
 #include <QDateTime>
 #include <QDataStream>
 #include <QFile>
+#include <QPointer>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
@@ -47,6 +50,179 @@ bool writeWeeklySettings(QIODevice &device, const QSettings::SettingsMap &map)
     ++acceptedWeeklySettingsWrites;
     return true;
 }
+}
+
+void MapDownloadsTest::scheduleSignalCanDeletePreferencesOwner()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    auto *downloads = new MapDownloads(directory.path(), {}, {}, {});
+    downloads->setSettings(settings);
+    QPointer<MapDownloads> guard(downloads);
+    int signalCount = 0;
+    connect(downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        ++signalCount;
+        delete downloads;
+    });
+    downloads->setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Daily, LiveUpdateSchedule::Morning, false);
+    QVERIFY(!guard);
+    QCOMPARE(signalCount, 1);
+    QCOMPARE(settings.value(QStringLiteral("liveUpdates/monaco_europe/frequency")).toInt(), int(LiveUpdateSchedule::Daily));
+}
+
+void MapDownloadsTest::scheduleSignalCanDeleteDueOwner()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("liveUpdates/monaco_europe/frequency"), int(LiveUpdateSchedule::Daily));
+    settings.setValue(QStringLiteral("liveUpdates/monaco_europe/wifiOnly"), true);
+    auto *downloads = new MapDownloads(directory.path(), {}, {}, {});
+    downloads->setSettings(settings);
+    downloads->setWifiConnectionProvider([] { return false; });
+    QPointer<MapDownloads> guard(downloads);
+    int signalCount = 0;
+    connect(downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        ++signalCount;
+        delete downloads;
+    });
+    downloads->runDueLiveUpdatesOnce();
+    QTRY_VERIFY(!guard);
+    QCOMPARE(signalCount, 1);
+    QCOMPARE(settings.value(QStringLiteral("liveUpdates/monaco_europe/retries")).toInt(), 1);
+}
+
+void MapDownloadsTest::scheduleSignalCanDeleteFinishingOwner()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    auto *downloads = new MapDownloads(directory.path(), {}, {}, {});
+    downloads->setSettings(settings);
+    QPointer<MapDownloads> guard(downloads);
+    int signalCount = 0;
+    connect(downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        ++signalCount;
+        delete downloads;
+    });
+    downloads->updateLive(fileName);
+    QVERIFY(!guard);
+    QCOMPARE(signalCount, 1);
+}
+
+void MapDownloadsTest::scheduleSignalCanDeleteOwnerDuringTransferCompletion()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    const auto patch = liveObf("Monaco_europe", mapTimestamp + 60000);
+    const auto compressed = archiveBytes("patch.obf", patch, true);
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates>" + liveIndexEntry("Monaco_europe", "24_01_01",
+        compressed.size(), patch.size(), mapTimestamp + 60000) + "</updates>"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Daily));
+    settings.setValue(key + u"wifiOnly", true);
+    settings.setValue(key + u"next", QDateTime::currentDateTime().addSecs(-60));
+    const auto url = QUrl::fromLocalFile(feed);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QUrl endpoint(QStringLiteral("http://127.0.0.1:%1/download").arg(server.serverPort()));
+    auto *downloads = new MapDownloads(directory.path(), url, endpoint, url);
+    QPointer<MapDownloads> guard(downloads);
+    downloads->setWifiConnectionProvider([] { return true; });
+    QStringList events;
+    connect(downloads, &MapDownloads::transferFinished, this, [&](const QString &) {
+        events.append(QStringLiteral("transferFinished"));
+    });
+    connect(downloads, &MapDownloads::stateChanged, this, [&] {
+        events.append(QStringLiteral("stateChanged"));
+    });
+    connect(downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        events.append(QStringLiteral("scheduleChanged"));
+        delete downloads;
+        events.append(QStringLiteral("destroyed"));
+    });
+    downloads->setSettings(settings);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->canReadLine());
+    const auto request = socket->readLine().trimmed();
+    QVERIFY(request.startsWith("GET /download?"));
+    QVERIFY(request.contains("aosmc=yes"));
+    QVERIFY(guard);
+    QVERIFY(!downloads->activity().isEmpty());
+    QVERIFY(!events.contains(QStringLiteral("scheduleChanged")));
+    socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->disconnectFromHost();
+    QTRY_VERIFY(!guard);
+    QCOMPARE(events.last(), QStringLiteral("destroyed"));
+    QCOMPARE(events.count(QStringLiteral("scheduleChanged")), 1);
+    QVERIFY(!events.contains(QStringLiteral("transferFinished")));
+    QCOMPARE(settings.value(key + u"retries").toInt(), 1);
+    QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("live/Monaco_europe_24_01_01.live.obf"))));
+}
+
+void MapDownloadsTest::dueScheduleSignalCanReplaceSettings()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    const auto second = QStringLiteral("France_europe.obf");
+    QVERIFY(writeFile(directory.filePath(second), mapBytes));
+    QSettings first(directory.filePath(QStringLiteral("first.ini")), QSettings::IniFormat);
+    QSettings replacement(directory.filePath(QStringLiteral("replacement.ini")), QSettings::IniFormat);
+    for (auto *settings : {&first, &replacement}) {
+        for (const auto &region : {QStringLiteral("france_europe"), QStringLiteral("monaco_europe")}) {
+            const auto key = QStringLiteral("liveUpdates/") + region + u'/';
+            settings->setValue(key + u"frequency", int(LiveUpdateSchedule::Daily));
+            settings->setValue(key + u"wifiOnly", true);
+        }
+    }
+    MapDownloads downloads(directory.path(), {}, {}, {});
+    downloads.setSettings(first);
+    downloads.setWifiConnectionProvider([] { return false; });
+    int signalCount = 0;
+    connect(&downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        if (++signalCount == 1)
+            downloads.setSettings(replacement);
+    });
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(signalCount, 2);
+    const auto firstRetries = first.value(QStringLiteral("liveUpdates/france_europe/retries")).toInt()
+        + first.value(QStringLiteral("liveUpdates/monaco_europe/retries")).toInt();
+    const auto replacementRetries = replacement.value(QStringLiteral("liveUpdates/france_europe/retries")).toInt()
+        + replacement.value(QStringLiteral("liveUpdates/monaco_europe/retries")).toInt();
+    QCOMPARE(firstRetries, 1);
+    QCOMPARE(replacementRetries, 1);
+}
+
+void MapDownloadsTest::scheduleSignalCanChangePreferencesAgain()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), {}, {}, {});
+    downloads.setSettings(settings);
+    QList<int> frequencies;
+    connect(&downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        frequencies.append(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("frequency")).toInt());
+        if (frequencies.size() == 1)
+            downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Night, false);
+    });
+    downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Daily, LiveUpdateSchedule::Morning, false);
+    QCOMPARE(frequencies, (QList<int>{int(LiveUpdateSchedule::Daily), int(LiveUpdateSchedule::Weekly)}));
+    QCOMPARE(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("frequency")).toInt(),
+             int(LiveUpdateSchedule::Weekly));
+    QCOMPARE(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("timeOfDay")).toInt(),
+             int(LiveUpdateSchedule::Night));
 }
 
 void MapDownloadsTest::checksDueLiveMapsAfterRestart()

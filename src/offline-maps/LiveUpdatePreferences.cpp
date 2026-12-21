@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QPointer>
 #include <QSettings>
 #include <QTimeZone>
 #include <QUrl>
@@ -83,6 +84,7 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
     m_settings->setValue(key + u"/frequency", int(preferences.frequency));
     m_settings->setValue(key + u"/timeOfDay", int(preferences.timeOfDay));
     m_settings->setValue(key + u"/wifiOnly", preferences.wifiOnly);
+    QPointer<MapDownloads> guard(this);
     if (preferences.frequency != previous.frequency || preferences.timeOfDay != previous.timeOfDay) {
         const auto now = QDateTime::currentDateTime();
         const auto oldSchedule = readLiveSchedule(key);
@@ -95,6 +97,8 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
         // still needs the same checked persistence and retry as schedule edits.
         syncLiveSchedule();
     }
+    if (!guard)
+        return;
     m_liveTimer.start(0);
 }
 
@@ -165,7 +169,10 @@ void MapDownloads::checkDueLiveUpdates()
         if (due.isValid() && due > now)
             continue;
         if (preferences.wifiOnly && !(m_wifiConnected ? m_wifiConnected() : NetworkConnection::connectedByWifi())) {
+            QPointer<MapDownloads> guard(this);
             writeLiveSchedule(key, LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(key), false));
+            if (!guard)
+                return;
             continue;
         }
         m_liveScheduled = true;
