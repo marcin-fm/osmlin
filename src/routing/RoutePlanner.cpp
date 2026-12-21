@@ -108,7 +108,7 @@ bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionI
 }
 
 RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
-    m_calculation(this)
+    m_calculation(this), m_avoidedRoads(this, avoidedRoadsContext())
 {
     m_gpsObservation.connectLossClock(this, [this] {
             return m_guiding && !m_simulatedNavigation && !m_gpsObservation.tunnelEstimateActive()
@@ -124,17 +124,6 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
     connect(this, &RoutePlanner::routeChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::canAvoidRoadChanged);
-    connect(&m_roadLookup, &QFutureWatcherBase::finished, this, [this] {
-        QScopedValueRollback completing(m_completingRoadLookup, true);
-        m_roadLookupPending = false;
-        emit canAvoidRoadChanged();
-        if (m_discardRoadLookup || !canAvoidRoad())
-            return;
-        if (const auto road = m_roadLookup.result())
-            addAvoidedRoad(*road);
-        else
-            emit roadAvoidanceFailed(tr("No routable road was found near this point."));
-    });
     connect(&m_calculation, &RouteCalculationScheduler::replacementRequested, this, &RoutePlanner::calculate);
     connect(&m_calculation, &RouteCalculationScheduler::resultReady, this, [this](const RouteProvider::Route &result) {
         if (m_arrivalBeforeRecalculation) {
@@ -208,7 +197,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
 
 RoutePlanner::~RoutePlanner()
 {
-    m_roadLookup.waitForFinished();
+    m_avoidedRoads.waitForFinished();
     m_calculation.waitForFinished();
 }
 
@@ -372,7 +361,7 @@ void RoutePlanner::setProfile(const QString &profile)
     }
     if (m_profile == profile)
         return;
-    m_discardRoadLookup = true;
+    m_avoidedRoads.discardLookup();
     m_profile = profile;
     emit profileChanged();
     emit autoZoomScaleChanged();
@@ -1029,7 +1018,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     resetGpsObservation();
     m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch();
     setArrivalPending(false);
-    m_discardRoadLookup = true;
+    m_avoidedRoads.discardLookup();
     m_progress.reset(m_route, m_stops.sliced(std::min(m_rerouteStopOffset, m_stops.size())));
     m_latestFix = {};
     m_progressFix = {};
@@ -1478,7 +1467,7 @@ void RoutePlanner::setMaps(const QList<QUrl> &maps)
 {
     if (m_maps == maps)
         return;
-    m_discardRoadLookup = true;
+    m_avoidedRoads.discardLookup();
     const bool coverageRemoved = std::any_of(m_maps.cbegin(), m_maps.cend(), [&maps](const auto &oldMap) {
         return !maps.contains(oldMap);
     });

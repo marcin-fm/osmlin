@@ -3,7 +3,9 @@
 
 RouteProvider::Options RoutePlanner::optionsForProfile(const QString &profile) const
 {
-    return OnlineRoutingConfiguration(m_settings, profile).apply(m_routingOptions.value(profile));
+    auto options = m_routingOptions.value(profile);
+    options.avoidedRoads = m_avoidedRoads.roads(profile);
+    return OnlineRoutingConfiguration(m_settings, profile).apply(options);
 }
 
 QString RoutePlanner::routingProvider() const

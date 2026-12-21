@@ -76,19 +76,5 @@ void RoutePlanner::loadRoutingOptions(QSettings &settings)
             m_routingOptions[profile].considerTemporaryLimitations = settings.value(profile).toBool();
     }
     settings.endGroup();
-    settings.beginGroup(QStringLiteral("routing/avoidedRoads"));
-    for (const auto &profile : settings.childKeys()) {
-        for (const auto &value : settings.value(profile).toList()) {
-            const auto row = value.toMap();
-            bool idValid = false;
-            const auto id = row.value(QStringLiteral("id")).toLongLong(&idValid);
-            const auto location = row.value(QStringLiteral("location"));
-            const auto point = location.toPointF();
-            if (idValid && location.canConvert<QPointF>() && QGeoCoordinate(point.y(), point.x()).isValid()) {
-                m_routingOptions[profile].avoidedRoads.append(
-                    {id, point, row.value(QStringLiteral("name")).toString()});
-            }
-        }
-    }
-    settings.endGroup();
+    m_avoidedRoads.load(settings);
 }

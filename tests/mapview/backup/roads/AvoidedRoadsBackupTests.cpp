@@ -33,9 +33,9 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     const auto input = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"imported","appModeKey":"car"}]})").object().value("items").toArray();
     QPromise<std::optional<RouteProvider::Road>> promise;
     promise.start();
-    planner.m_roadLookupPending = true;
-    planner.m_discardRoadLookup = false;
-    planner.m_roadLookup.setFuture(promise.future());
+    planner.m_avoidedRoads.m_roadLookupPending = true;
+    planner.m_avoidedRoads.m_discardRoadLookup = false;
+    planner.m_avoidedRoads.m_roadLookup.setFuture(promise.future());
     int calls = 0;
     bool restored = true;
     const auto connection = QObject::connect(&planner, &RoutePlanner::canAvoidRoadChanged, &planner, [&] {
@@ -66,9 +66,9 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     changingProfile.setMaps({QUrl::fromLocalFile(directory.filePath("fixture.obf"))});
     QPromise<std::optional<RouteProvider::Road>> secondPromise;
     secondPromise.start();
-    changingProfile.m_roadLookupPending = true;
-    changingProfile.m_discardRoadLookup = false;
-    changingProfile.m_roadLookup.setFuture(secondPromise.future());
+    changingProfile.m_avoidedRoads.m_roadLookupPending = true;
+    changingProfile.m_avoidedRoads.m_discardRoadLookup = false;
+    changingProfile.m_avoidedRoads.m_roadLookup.setFuture(secondPromise.future());
     int profileCallbacks = 0;
     const auto profileConnection = QObject::connect(&changingProfile, &RoutePlanner::canAvoidRoadChanged,
         &changingProfile, [&] {
@@ -86,6 +86,28 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     QCOMPARE(secondSettings.value("unrelated").toString(), QStringLiteral("sentinel"));
     QVERIFY2(changingProfile.restoreAvoidedRoads(input, skipped, error), qPrintable(error));
     QCOMPARE(changingProfile.avoidedRoadsForBackup().size(), 1);
+
+    QSettings mapSettings(directory.filePath("map.ini"), QSettings::IniFormat);
+    RoutePlanner changingMap;
+    changingMap.setSettings(mapSettings);
+    changingMap.setMaps({QUrl::fromLocalFile(directory.filePath("fixture.obf"))});
+    QPromise<std::optional<RouteProvider::Road>> mapPromise;
+    mapPromise.start();
+    changingMap.m_avoidedRoads.m_roadLookupPending = true;
+    changingMap.m_avoidedRoads.m_discardRoadLookup = false;
+    changingMap.m_avoidedRoads.m_roadLookup.setFuture(mapPromise.future());
+    int mapCallbacks = 0;
+    const auto mapConnection = QObject::connect(&changingMap, &RoutePlanner::canAvoidRoadChanged,
+        &changingMap, [&] {
+            if (mapCallbacks++ == 0)
+                changingMap.setMaps({QUrl::fromLocalFile(directory.filePath("other.obf"))});
+        });
+    mapPromise.addResult(RouteProvider::Road{789, QPointF(24.2, 56.8), QStringLiteral("stale")});
+    mapPromise.finish();
+    QTRY_VERIFY(mapCallbacks > 0);
+    QObject::disconnect(mapConnection);
+    QVERIFY(changingMap.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(!mapSettings.contains("routing/avoidedRoads/car"));
 }
 
 
@@ -129,20 +151,20 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QVERIFY(reportedError);
     QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
     QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
-    planner.m_roadLookupPending = true;
+    planner.m_avoidedRoads.m_roadLookupPending = true;
     QStringList pendingSkipped;
     QString pendingError;
-    RoutePlanner::AvoidedRoadsPlan pendingPlan;
-    QVERIFY(!planner.planAvoidedRoads(input, pendingSkipped, pendingError, pendingPlan));
+    AvoidedRoads::Plan pendingPlan;
+    QVERIFY(!planner.m_avoidedRoads.plan(input, pendingSkipped, pendingError, pendingPlan));
     QVERIFY(!pendingError.isEmpty());
     QVERIFY(!planner.restoreAvoidedRoads(input, pendingSkipped, pendingError));
     QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
     QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
-    planner.m_roadLookupPending = false;
-    RoutePlanner::AvoidedRoadsPlan plan;
+    planner.m_avoidedRoads.m_roadLookupPending = false;
+    AvoidedRoads::Plan plan;
     QStringList skipped;
     QString planError;
-    QVERIFY(planner.planAvoidedRoads(input, skipped, planError, plan));
+    QVERIFY(planner.m_avoidedRoads.plan(input, skipped, planError, plan));
     QCOMPARE(plan.updates.size(), 2);
     QVERIFY(plan.absent.contains(QStringLiteral("routing/avoidedRoads/car")));
     QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
@@ -212,10 +234,16 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QVERIFY(backup.result().contains("custom"));
     QVERIFY(backup.result().contains("directional"));
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
-    RoutePlanner::AvoidedRoadsPlan secondPlan;
+    const auto carSnapshot = planner.optionsForProfile(QStringLiteral("car"));
+    const auto bicycleSnapshot = planner.optionsForProfile(QStringLiteral("bicycle"));
+    QCOMPARE(carSnapshot.avoidedRoads.size(), 1);
+    QCOMPARE(bicycleSnapshot.avoidedRoads.size(), 1);
+    QCOMPARE(carSnapshot.avoidedRoads.first().id, qint64(123));
+    QCOMPARE(bicycleSnapshot.avoidedRoads.first().id, qint64(456));
+    AvoidedRoads::Plan secondPlan;
     QStringList secondSkipped;
     QString secondError;
-    QVERIFY(planner.planAvoidedRoads(nestedRoad, secondSkipped, secondError, secondPlan));
+    QVERIFY(planner.m_avoidedRoads.plan(nestedRoad, secondSkipped, secondError, secondPlan));
     const auto carKey = QStringLiteral("routing/avoidedRoads/car");
     QCOMPARE(secondPlan.originals.value(carKey), settings.value(carKey));
     QCOMPARE(secondPlan.updates.value(carKey).size(), 2);
@@ -297,6 +325,8 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
     QVERIFY(planner.restoreAvoidedRoads(nestedRoad, secondSkipped, secondError));
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 3);
+    QCOMPARE(carSnapshot.avoidedRoads.size(), 1);
+    QCOMPARE(planner.optionsForProfile(QStringLiteral("car")).avoidedRoads.size(), 2);
     RoutePlanner finalReopened;
     finalReopened.setSettings(settings);
     QCOMPARE(finalReopened.avoidedRoadsForBackup().size(), 3);

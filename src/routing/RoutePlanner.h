@@ -1,4 +1,5 @@
 #include "options/RecalculationPreferences.h"
+#include "options/AvoidedRoads.h"
 #pragma once
 
 #include "settings/ApplicationProfiles.h"
@@ -417,17 +418,10 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    AvoidedRoads::Context avoidedRoadsContext();
     void loadRoutingOptions(QSettings &settings);
     void reconcileApplicationRoutingProfile(const QString &preferred = {});
     std::function<QString(const QString &)> m_maneuverRenderer;
-    struct AvoidedRoadsPlan {
-        QMap<QString, QList<RouteProvider::Road>> additions;
-        QMap<QString, QVariant> originals;
-        QMap<QString, QVariantList> updates;
-        QSet<QString> absent;
-    };
-    bool planAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error,
-                          AvoidedRoadsPlan &plan) const;
     bool canEditRouteTargets() const;
     friend class MapViewTest;
     QString formatDistance(double distance) const;
@@ -448,8 +442,6 @@ private:
     const QList<RouteProvider::Parameter> &availableParameters() const;
     void applyLinkedRoutingParameters(const NavigationLink &link);
     void routingOptionChanged(const QString &category, const QString &id, const QVariant &override);
-    void addAvoidedRoad(const RouteProvider::Road &road);
-    void saveAvoidedRoads();
     void saveNavigation();
     void initializeGuidance(bool paused, bool restarting = true);
     void clearNavigation();
@@ -526,9 +518,5 @@ private:
     qsizetype m_routeEdge = -1;
     QPointer<ApplicationProfiles> m_applicationProfiles;
     RouteCalculationScheduler m_calculation;
-    QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
-    bool m_roadLookupPending = false;
-    bool m_completingRoadLookup = false;
-    bool m_discardRoadLookup = false;
-    bool m_changingAvoidedRoads = false;
+    AvoidedRoads m_avoidedRoads;
 };
