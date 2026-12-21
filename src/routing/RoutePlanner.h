@@ -8,6 +8,7 @@
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
 #include "RouteProgress.h"
+#include "provider/TrackApproachState.h"
 #include "stop-edit/StopEditTransaction.h"
 #include "recovery/NavigationRecovery.h"
 #include "RouteProximity.h"
@@ -481,8 +482,7 @@ private:
     NavigationRecovery::Session m_recovery;
     using GuidanceCalculation = NavigationRecovery::GuidanceCalculation;
     GuidanceCalculation m_guidanceCalculation;
-    QGeoPositionInfo m_trackStart;
-    double m_trackRemaining = -1;
+    TrackApproachState m_trackApproach;
     bool m_trackFromBeginning = false;
     bool m_trackRouteConnections = true;
     bool m_trackRecalculateReverse = true;

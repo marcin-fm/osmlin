@@ -133,7 +133,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
                 m_route = std::move(previous.route);
                 m_routeChoices = std::move(previous.alternatives);
                 m_start = previous.start;
-                m_trackStart = previous.trackStart;
+                m_trackApproach.replaceStart(previous.trackStart);
                 const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
                 m_stops = std::move(previous.stops);
                 m_guidanceCalculation.rollbackArrival();
@@ -894,8 +894,8 @@ void RoutePlanner::saveNavigation()
         saved.insert(QStringLiteral("fromBeginning"), m_trackFromBeginning);
         saved.insert(QStringLiteral("routeConnections"), m_trackRouteConnections);
         saved.insert(QStringLiteral("connectRoutePointsStraight"), m_track.connectRoutePointsStraight);
-        if (m_trackRemaining >= 0 && std::isfinite(m_trackRemaining))
-            saved.insert(QStringLiteral("remaining"), m_trackRemaining);
+        if (const auto remaining = m_trackApproach.savedRemaining())
+            saved.insert(QStringLiteral("remaining"), *remaining);
     } else if (!m_destinationSet) {
         clearNavigation();
         return;
@@ -958,11 +958,9 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
                 m_stops.append(stop.toPointF());
             emit stopsChanged();
         }
-        m_trackStart = fix;
+        m_trackApproach.replaceStart(fix);
         m_trackFile = file;
-        bool remainingOk = false;
-        const auto remaining = saved.value(QStringLiteral("remaining")).toDouble(&remainingOk);
-        m_trackRemaining = remainingOk && std::isfinite(remaining) && remaining >= 0 ? remaining : -1;
+        m_trackApproach.restoreRemaining(saved.value(QStringLiteral("remaining")));
         emit trackSelectionChanged();
         emit trackChanged();
         emit trackConnectRoutePointsStraightChanged();
@@ -1024,7 +1022,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     m_progressFix = {};
     m_latestProgress = {};
     m_latestMeasuredProgress = {};
-    m_trackRemaining = m_route.distance;
+    m_trackApproach.checkpoint(m_route.distance);
     m_announcements.reset();
     m_announcements.resetSpeedWarning();
     m_announcements.resetRecalculation();
@@ -1129,10 +1127,10 @@ void RoutePlanner::recalculateAfterArrival()
         return;
     m_arrivalError.clear();
     m_arrivalBeforeRecalculation = ArrivalRecalculationSnapshot{
-        m_route, m_routeChoices, m_start, m_trackStart, m_stops};
+        m_route, m_routeChoices, m_start, m_trackApproach.start(), m_stops};
     setArrivalPending(false);
     if (followingTrack())
-        m_trackStart = m_latestFix;
+        m_trackApproach.replaceStart(m_latestFix);
     else
         m_start = {m_latestFix.coordinate().longitude(), m_latestFix.coordinate().latitude()};
     if (m_passedStops > 0) {
@@ -1212,7 +1210,7 @@ bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QG
     if (publicTransport())
         setProfile(QStringLiteral("pedestrian"));
     m_track = std::move(selection);
-    m_trackStart = fix;
+    m_trackApproach.replaceStart(fix);
     emit trackSelectionChanged();
     emit trackChanged();
     emit trackConnectRoutePointsStraightChanged();
@@ -1294,7 +1292,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
             // segment may otherwise resume far behind the last position.  An
             // estimated fix must never replace the last measured checkpoint.
             if (!estimated) {
-                m_trackRemaining = progress.remaining;
+                m_trackApproach.checkpoint(progress.remaining);
                 saveNavigation();
             }
         }
@@ -1594,13 +1592,12 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         if (action == 0) {
             m_start = point;
             if (followingTrack()) {
-                m_trackStart = QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc());
-                m_trackRemaining = -1;
+                m_trackApproach.restartFrom(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
             }
         } else {
             m_start = {m_latestFix.coordinate().longitude(), m_latestFix.coordinate().latitude()};
             if (followingTrack())
-                m_trackStart = m_latestFix;
+                m_trackApproach.replaceStart(m_latestFix);
             if (action == 1)
                 m_end = point;
             else
@@ -1621,7 +1618,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         } else {
             m_start = point;
             if (followingTrack())
-                m_trackStart = QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc());
+                m_trackApproach.replaceStart(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
             if (m_destinationSet)
                 calculate();
             else
@@ -1680,7 +1677,7 @@ bool RoutePlanner::quickActionRemoveNext()
         m_rerouteStopOffset = 0;
         m_start = {m_latestFix.coordinate().longitude(), m_latestFix.coordinate().latitude()};
         if (followingTrack())
-            m_trackStart = m_latestFix;
+            m_trackApproach.replaceStart(m_latestFix);
         saveNavigation();
         m_guidanceCalculation.retarget(m_guidancePaused);
     }
@@ -1747,8 +1744,7 @@ void RoutePlanner::clear()
     if (followingTrack()) {
         m_track = {};
         m_trackFile.clear();
-        m_trackStart = {};
-        m_trackRemaining = -1;
+        m_trackApproach.clear();
         emit trackSelectionChanged();
         emit trackChanged();
     }
@@ -1811,9 +1807,9 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
         auto options = optionsForProfile(m_profile);
         m_reroute.captureRequest(m_passedStops);
         if (followingTrack()) {
-            const RouteProvider::TrackApproach approach{m_reroute.active() ? m_latestFix : m_trackStart,
-                                                        (m_reroute.active() || m_guidanceCalculation.resuming()) ? m_trackRemaining : -1,
-                                                        m_trackFromBeginning, m_trackRouteConnections};
+            const auto approach = m_trackApproach.approach(m_latestFix, m_reroute.active(),
+                                                            m_guidanceCalculation.resuming(),
+                                                            m_trackFromBeginning, m_trackRouteConnections);
             if (m_destinationSet)
                 return QtConcurrent::run(RouteProvider::followTrackWithTargets, m_track, m_maps, m_profile,
                                          approach, std::move(options), m_end,

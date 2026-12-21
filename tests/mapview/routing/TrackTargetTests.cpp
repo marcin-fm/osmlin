@@ -9,10 +9,62 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <limits>
+
 namespace {
 const auto activeRoute = QStringLiteral("navigation/activeRoute");
 const QByteArray trackGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
     <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
+}
+
+void TrackTargetTest::trackApproachModesAndStartChanges()
+{
+    TrackApproachState state;
+    const QGeoPositionInfo start(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
+    const QGeoPositionInfo latest(QGeoCoordinate(3, 4), QDateTime::currentDateTimeUtc());
+    state.replaceStart(start);
+    state.checkpoint(123);
+    const auto ordinary = state.approach(latest, false, false, true, false);
+    QCOMPARE(ordinary.position, start);
+    QCOMPARE(ordinary.previousDistanceToFinish, -1.0);
+    QVERIFY(ordinary.fromBeginning);
+    QVERIFY(!ordinary.routeConnections);
+    const auto resuming = state.approach(latest, false, true, false, true);
+    QCOMPARE(resuming.position, start);
+    QCOMPARE(resuming.previousDistanceToFinish, 123.0);
+    const auto rerouting = state.approach(latest, true, false, false, true);
+    QCOMPARE(rerouting.position, latest);
+    QCOMPARE(rerouting.previousDistanceToFinish, 123.0);
+    state.replaceStart(latest);
+    QCOMPARE(state.remaining(), 123.0);
+    state.restartFrom(start);
+    QCOMPARE(state.start(), start);
+    QCOMPARE(state.remaining(), -1.0);
+    state.checkpoint(99);
+    state.clear();
+    QVERIFY(!state.start().isValid());
+    QCOMPARE(state.remaining(), -1.0);
+    QCOMPARE(rerouting.previousDistanceToFinish, 123.0); // returned approach is a copy
+}
+
+void TrackTargetTest::trackApproachSavedCheckpoint()
+{
+    TrackApproachState state;
+    for (const QVariant &invalid : {QVariant(), QVariant(QStringLiteral("not a number")),
+                                    QVariant(-1.0), QVariant(std::numeric_limits<double>::infinity()),
+                                    QVariant(std::numeric_limits<double>::quiet_NaN())}) {
+        state.restoreRemaining(invalid);
+        QCOMPARE(state.remaining(), -1.0);
+        QVERIFY(!state.savedRemaining());
+    }
+    state.restoreRemaining(0.0);
+    QVERIFY(state.savedRemaining());
+    QCOMPARE(*state.savedRemaining(), 0.0);
+    state.restoreRemaining(42.5);
+    QVERIFY(state.savedRemaining());
+    QCOMPARE(*state.savedRemaining(), 42.5);
+    state.checkpoint(std::numeric_limits<double>::infinity());
+    QVERIFY(!state.savedRemaining());
 }
 
 void TrackTargetTest::quickActionSignalOrderForPendingStart()

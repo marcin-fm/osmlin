@@ -1,6 +1,12 @@
 [
   {
     "kind": "file",
+    "path": "tests/mapview/routing/GuidanceTests.cpp",
+    "max": 2105,
+    "reason": "Keep the guided restart and nonguiding explicit-start checkpoint assertions with the existing GPX loop and reverse-destination scenarios in the MapViewTest friend fixture, pending a cohesive guidance suite migration."
+  },
+  {
+    "kind": "file",
     "path": "src/search/MapSearch.cpp",
     "max": 1660,
     "reason": "Keep query-generation checks beside synchronous search publication and debounce sequencing until the search workflow has a reviewed ownership split."

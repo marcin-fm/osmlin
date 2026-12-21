@@ -294,6 +294,8 @@ set(osmlin_shared_sources
     src/routing/options/NavigationDisplayPreferences.cpp
     src/routing/options/NavigationDisplayPreferences.h
     src/routing/recovery/NavigationRecovery.cpp
+    src/routing/provider/TrackApproachState.cpp
+    src/routing/provider/TrackApproachState.h
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
     src/routing/options/RouteRecalculationPreferences.cpp

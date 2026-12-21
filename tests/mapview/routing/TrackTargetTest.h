@@ -7,6 +7,8 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void trackApproachModesAndStartChanges();
+    void trackApproachSavedCheckpoint();
     void restoresTrackNavigationTargets();
     void rejectsMalformedSavedTrackStop();
     void quickActionSignalOrderForPendingStart();
