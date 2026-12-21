@@ -166,9 +166,30 @@ Kirigami.ApplicationWindow {
         onStopMeasurementRequested: root.stopMeasurement()
         onRecordingRequested: recordingDialog.open()
         onMyPlacesRequested: root.openMyPlaces(root.myPlacesTab)
-        onSearchRequested: root.pageStack.layers.push(searchPage)
+        onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
         onRouteRequested: routeAction.trigger()
         onNotificationRequested: message => root.showPassiveNotification(message)
+    }
+    MapSearchWorkflow {
+        id: mapSearchWorkflow
+        mapView: map
+        placePanel: placePanel
+        profiles: root.profiles
+        history: root.searchHistory
+        navigationHistory: root.navigationHistory
+        tracks: root.tracks
+        compactLayout: !root.globalDrawer.isMenu
+        onCloseRequested: root.pageStack.layers.pop()
+        onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
+            trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
+            title: name
+        })
+        onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite,
+                        historyPoi, coordinateResult, navigationAddress, zoom) => {
+            root.pageStack.layers.pop()
+            mapSearchWorkflow.commitPlace(location, title, detail, wikipedia, osmPoi, historical,
+                                          address, favorite, historyPoi, coordinateResult, navigationAddress, zoom)
+        }
     }
     ArticleReturnWorkflow {
         id: articleReturn
@@ -972,43 +993,7 @@ Kirigami.ApplicationWindow {
         icon.name: root.globalDrawer.isMenu ? "edit-find" : ""
         shortcut: StandardKey.Find
         enabled: root.pageStack.layers.depth === 1
-        onTriggered: root.pageStack.layers.push(searchPage)
-    }
-
-    Component {
-        id: searchPage
-
-        SearchPage {
-            search: map.search
-            compactLayout: !root.globalDrawer.isMenu
-            profiles: root.profiles
-            history: root.searchHistory
-            navigationHistory: root.navigationHistory
-            tracks: root.tracks
-            historyMapCenter: map.center
-            historyLocation: map.location
-            onCloseRequested: root.pageStack.layers.pop()
-            onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
-                title: name
-            })
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) => {
-                root.pageStack.layers.pop()
-                placePanel.show(location, title, detail, favorite)
-                placePanel.placeAddress = address
-                placePanel.navigationAddress = navigationAddress
-                placePanel.wikipedia = wikipedia
-                placePanel.osmPoi = osmPoi
-                placePanel.historical = historical
-                map.showLinkedPlace(location, zoom)
-                if (!historical) {
-                    if (historyPoi && Object.keys(historyPoi).length)
-                        root.searchHistory?.recordPoi(title, detail, location, historyPoi)
-                    else
-                        root.searchHistory?.record(title, detail, location)
-                }
-            }
-        }
+        onTriggered: root.pageStack.layers.push(mapSearchWorkflow.page)
     }
 
     Kirigami.Action {
@@ -1033,11 +1018,11 @@ Kirigami.ApplicationWindow {
             nearbyFavorites: root.favorites?.nearby(map.markerSortReference(), root.profiles?.dashboardOptions.favoriteRows ?? 5) ?? []
             canSearch: map.mapName.length > 0
             onCloseRequested: root.pageStack.layers.pop()
-            onSearchRequested: root.pageStack.layers.replace(searchPage)
+            onSearchRequested: root.pageStack.layers.replace(mapSearchWorkflow.page)
             onHistoryRequested: {
                 map.search.browseAddresses(MapSearch.Everywhere)
                 map.search.query = ""
-                root.pageStack.layers.replace(searchPage)
+                root.pageStack.layers.replace(mapSearchWorkflow.page)
             }
             onFavoritesRequested: {
                 root.pageStack.layers.pop()
@@ -2039,7 +2024,7 @@ Kirigami.ApplicationWindow {
                 map.search.browseAddresses(MapSearch.Everywhere)
                 map.search.query = ""
                 map.search.selectCategory("parking")
-                root.pageStack.layers.push(searchPage)
+                root.pageStack.layers.push(mapSearchWorkflow.page)
             }
         }
 
@@ -2090,7 +2075,7 @@ Kirigami.ApplicationWindow {
                 map.search.browseAddresses(MapSearch.Everywhere)
                 map.search.query = ""
                 dismiss()
-                root.pageStack.layers.push(searchPage, { nearbyOrigin: coordinates })
+                root.pageStack.layers.push(mapSearchWorkflow.page, { nearbyOrigin: coordinates })
             }
             onCopyRequested: formatted => map.copyCoordinates(location, formatted)
             onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
