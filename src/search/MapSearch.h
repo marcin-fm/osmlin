@@ -5,11 +5,9 @@
 #include "routing/RouteProximity.h"
 
 #include <QAbstractListModel>
-#include <QFutureWatcher>
 #include <QMap>
 #include <QPointF>
 #include <QPointer>
-#include <QTimer>
 #include <QVariant>
 #include <QtQmlIntegration>
 
@@ -22,6 +20,7 @@ class QSettings;
 class Favorites;
 class SearchHistory;
 class PoiFilterStore;
+class SearchLifecycle;
 Q_MOC_INCLUDE("search/SearchHistory.h")
 
 namespace OsmAnd {
@@ -201,6 +200,7 @@ signals:
 
 private:
     friend class MapViewTest;
+    friend class SearchLifecycle;
 
     using Origin = SearchOriginSessions::Origin;
 
@@ -213,18 +213,14 @@ private:
     void enterAddressSources(AddressSources sources);
     bool coordinatesAllowed() const;
     void queueSearch(bool openingLastCity = false, bool preserveResults = false);
-    void startSearch();
-    void setBusy(bool busy);
     Origin searchOrigin() const;
     void refreshSearchOrigin(const Origin &previous, const Origin &current);
     void setResults(QList<Result> results, const Origin &origin);
     QList<Result> favoriteResults() const;
     QList<Result> localResults() const;
 
-    QTimer m_debounce;
-    QFutureWatcher<QList<Result>> m_worker;
+    std::unique_ptr<SearchLifecycle> m_lifecycle;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;
-    std::shared_ptr<OsmAnd::SimpleQueryController> m_controller;
     QList<Result> m_results;
     QString m_query;
     QString m_category;
@@ -237,13 +233,8 @@ private:
     QList<AddressSources> m_addressPath;
     QSettings *m_settings = nullptr;
     std::optional<LastCity> m_lastCity;
-    bool m_openingLastCity = false;
     QPointF m_mapCenter;
     SearchOriginSessions m_originSessions;
-    Origin m_runningOrigin;
     Origin m_resultOrigin;
-    bool m_queued = false;
-    quint64 m_queryGeneration = 0;
-    bool m_busy = false;
     int m_radiusLevel = 1;
 };

@@ -210,6 +210,7 @@ set(osmlin_shared_sources
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp
+    src/search/lifecycle/SearchLifecycle.cpp
     src/search/origin/SearchOriginSessions.cpp
     src/search/origin/SearchOriginSessions.h
     src/search/poi-interpretation/PoiInterpretation.cpp
@@ -225,6 +226,7 @@ set(osmlin_shared_sources
     src/search/AddressSearch.cpp
     src/search/AddressSearch.h
     src/search/MapSearch.h
+    src/search/lifecycle/SearchLifecycle.h
     src/search/CoordinateQueryParser.cpp
     src/search/CoordinateQueryParser.h
     src/search/CoordinateFormats.cpp

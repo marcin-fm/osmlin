@@ -3,6 +3,7 @@
 #include "search/filters/PoiCatalog.h"
 #include "search/filters/PoiFilterStore.h"
 #include "MapSearch.h"
+#include "lifecycle/SearchLifecycle.h"
 #include "places/PlaceSearch.h"
 #include "AddressSearch.h"
 #include "places/Favorites.h"
@@ -48,16 +49,6 @@
 
 namespace {
 using AddressSearch::regionFor;
-
-MapSearch::Result coordinateResult(const QPointF &point, int zoom = 0)
-{
-    MapSearch::Result result{QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 6)
-                                .arg(point.x(), 0, 'f', 6),
-                            MapSearch::tr("Coordinates"), point, 0, true};
-    result.source = MapSearch::Result::Source::Coordinate;
-    result.preferredZoom = zoom;
-    return result;
-}
 
 QString searchLanguage()
 {
@@ -221,51 +212,18 @@ QString MapSearch::structuredHouseIdentity(const QString &street, const QString 
 }
 
 MapSearch::MapSearch(QObject *parent)
-    : QAbstractListModel(parent), m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules())),
+    : QAbstractListModel(parent), m_lifecycle(std::make_unique<SearchLifecycle>(*this)),
+      m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules())),
       m_originSessions([this] { return m_mapCenter; },
                        [this](const Origin &previous, const Origin &current) { refreshSearchOrigin(previous, current); })
 {
     connect(m_filterStore.get(), &PoiFilterStore::errorChanged, this, &MapSearch::filterErrorChanged);
     connect(m_filterStore.get(), &PoiFilterStore::recentChanged, this, &MapSearch::categoriesChanged);
-    m_debounce.setSingleShot(true);
-    m_debounce.setInterval(250);
-    connect(&m_debounce, &QTimer::timeout, this, &MapSearch::startSearch);
-    connect(&m_worker, &QFutureWatcherBase::finished, this, [this] {
-        const bool finishedCurrentQuery = !m_controller->isAborted();
-        m_controller.reset();
-        if (finishedCurrentQuery) {
-            if (m_openingLastCity) {
-                const auto results = m_worker.result();
-                if (!results.isEmpty()) {
-                    enterAddressSources(results.constFirst().addressSources);
-                } else {
-                    browseAddresses(City);
-                    setQuery(m_lastCity->name);
-                }
-                return;
-            }
-            const auto generation = m_queryGeneration;
-            auto results = m_worker.result();
-            if (results.isEmpty() || results.constFirst().source != Result::Source::Coordinate) {
-                auto local = localResults();
-                local.append(results);
-                results = std::move(local);
-            }
-            setResults(std::move(results), m_runningOrigin);
-            if (generation != m_queryGeneration)
-                return;
-            setBusy(false);
-        }
-        if (m_queued && !m_debounce.isActive())
-            startSearch();
-    });
 }
 
 MapSearch::~MapSearch()
 {
-    if (m_controller)
-        m_controller->abort();
-    m_worker.waitForFinished();
+    m_lifecycle.reset();
 }
 
 int MapSearch::rowCount(const QModelIndex &parent) const
@@ -379,7 +337,7 @@ QString MapSearch::incompleteLatitude(const QString &text) const
 
 bool MapSearch::busy() const
 {
-    return m_busy;
+    return m_lifecycle->busy();
 }
 
 int MapSearch::searchRadius() const
@@ -397,7 +355,7 @@ bool MapSearch::canSearchMore() const
         && (m_addressMode == Postcode ? querySize > 0 : querySize >= 2)
         && !(coordinatesAllowed() && PlusCodeLocalitySearch::parse(m_query, m_mapCenter))
         && !CoordinateQueryParser::parseWithCenter(m_query, m_mapCenter);
-    return m_collection && (!m_category.isEmpty() || namedSearch) && !m_busy && m_radiusLevel < 7;
+    return m_collection && (!m_category.isEmpty() || namedSearch) && !m_lifecycle->busy() && m_radiusLevel < 7;
 }
 
 void MapSearch::searchMore()
@@ -979,7 +937,7 @@ void MapSearch::searchAround(QObject *owner, const QPointF &origin, bool mapCent
 void MapSearch::refreshSearchOrigin(const Origin &previous, const Origin &current)
 {
     resetSearchRadius();
-    queueSearch(m_openingLastCity, true);
+    queueSearch(m_lifecycle->openingLastCity(), true);
     if (previous.mapCenter != current.mapCenter)
         emit searchOriginChanged();
 }
@@ -1162,88 +1120,7 @@ bool MapSearch::coordinatesAllowed() const
 
 void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
 {
-    const auto generation = ++m_queryGeneration;
-    m_openingLastCity = openingLastCity;
-    if (m_controller)
-        m_controller->abort();
-    // SearchLocationAndUrlAPI gives a complete coordinate priority over names.
-    const bool allowCoordinates = coordinatesAllowed();
-    const auto locality = allowCoordinates ? PlusCodeLocalitySearch::parse(m_query, m_mapCenter) : std::nullopt;
-    const bool lookUpLocality = locality && !locality->name.isEmpty() && m_collection;
-    std::optional<CoordinateQueryParser::CoordinateTarget> target;
-    if (locality && !lookUpLocality)
-        target = CoordinateQueryParser::CoordinateTarget{locality->fallback};
-    else if (!locality && allowCoordinates)
-        target = CoordinateQueryParser::parseWithCenter(m_query, m_mapCenter);
-    if (target) {
-        m_queued = false;
-        m_debounce.stop();
-        setResults({coordinateResult(target->location, target->zoom)}, searchOrigin());
-        if (generation != m_queryGeneration)
-            return;
-        setBusy(false);
-        return;
-    }
-    const auto querySize = m_query.trimmed().size();
-    m_queued = !m_favoriteGroup && m_collection
-        && (!m_category.isEmpty() || !m_addressPath.isEmpty() || m_addressMode == Address
-        || m_addressMode == City || (m_addressMode == Postcode ? querySize > 0 : querySize >= 2));
-    if (!preserveResults || !m_queued)
-        setResults(lookUpLocality ? QList<Result>{} : localResults(), searchOrigin());
-    if (generation != m_queryGeneration)
-        return;
-    setBusy(m_queued);
-    if (generation != m_queryGeneration)
-        return;
-    if (m_queued)
-        m_debounce.start();
-    else
-        m_debounce.stop();
-}
-
-void MapSearch::startSearch()
-{
-    if (m_controller || !m_queued)
-        return;
-    m_queued = false;
-    m_runningOrigin = searchOrigin();
-    if (coordinatesAllowed()) {
-        if (const auto locality = PlusCodeLocalitySearch::parse(m_query, m_mapCenter)) {
-            m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
-            m_worker.setFuture(QtConcurrent::run(PlusCodeLocalitySearch::findLocation, m_collection, *locality,
-                                                 m_mapCenter, searchLanguage(), m_controller));
-            return;
-        }
-    }
-    PoiCategories categoryFilter;
-    QString savedName;
-    PoiConditions conditions;
-    if (!m_category.isEmpty()) {
-        const auto filter = poiQuery(m_category);
-        if (!filter) {
-            setBusy(false);
-            return;
-        }
-        categoryFilter = filter->categories;
-        savedName = filter->name;
-        conditions = filter->conditions;
-    }
-    m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
-    const auto scope = m_addressPath.isEmpty() ? AddressSources{} : m_addressPath.constLast();
-    const bool endsWithWordSeparator = !m_query.isEmpty()
-        && (m_query.back().isSpace() || m_query.back() == QLatin1Char(',') || m_query.back() == QLatin1Char(';'));
-    m_worker.setFuture(QtConcurrent::run(PlaceSearch::find, m_collection, m_query.simplified(), m_runningOrigin.point,
-         searchLanguage(), categoryFilter, savedName, conditions, searchRadius(), m_addressMode, scope,
-         m_openingLastCity ? m_lastCity : std::nullopt, endsWithWordSeparator, m_controller));
-}
-
-void MapSearch::setBusy(bool busy)
-{
-    if (m_busy == busy)
-        return;
-    m_busy = busy;
-    emit busyChanged();
-    emit searchRadiusChanged();
+    m_lifecycle->queue(openingLastCity, preserveResults);
 }
 
 void MapSearch::setResults(QList<Result> results, const Origin &origin)
