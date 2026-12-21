@@ -285,6 +285,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
     src/routing/calculation/RerouteLifecycle.cpp
+    src/routing/provider/TrackReverseDestination.cpp
+    src/routing/provider/TrackReverseDestination.h
     src/routing/quick-actions/RouteQuickAction.cpp
     src/routing/quick-actions/RouteQuickAction.h
     src/routing/gps/GpsObservation.cpp
