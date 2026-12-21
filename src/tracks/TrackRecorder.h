@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Tracks.h"
-#include "ElevationAnalysis.h"
+#include "recording/RecordingMetrics.h"
 
 #include <QGeoPositionInfo>
 #include <QLockFile>
@@ -55,11 +55,7 @@ public:
     enum State { Idle, Recording, Paused };
     Q_ENUM(State)
 
-    struct CyclingSample {
-        std::optional<double> speed;
-        std::optional<double> cadence;
-        std::optional<double> distance;
-    };
+    using CyclingSample = RecordingMetrics::CyclingSample;
 
     TrackRecorder(Tracks &tracks, MapLocation &location, const QString &databasePath,
                   QSettings *settings = nullptr, const ApplicationProfiles *profiles = nullptr,
@@ -72,21 +68,21 @@ public:
     bool canSave() const;
     bool shown() const { return m_shown; }
     void setShown(bool shown);
-    double distance() const { return m_distance; }
-    double duration() const { return m_durationMs / 1000.0; }
-    double maximumSpeed() const { return m_maximumSpeed; }
-    double tripAverageSpeed() const;
-    double movingTime() const { return m_movingTimeMs / 1000.0; }
-    double ascent() const { return m_ascent; }
-    double descent() const { return m_descent; }
-    int lastUphillSlope() const { return m_lastUphillSlope.percent(); }
-    int lastDownhillSlope() const { return m_lastDownhillSlope.percent(); }
-    double lastUphillMovingTime() const { return m_lastUphillSlope.movingTimeMs / 1000.0; }
-    double lastDownhillMovingTime() const { return m_lastDownhillSlope.movingTimeMs / 1000.0; }
-    double lastUphillAverageSpeed() const { return m_lastUphillSlope.averageSpeed(); }
-    double lastDownhillAverageSpeed() const { return m_lastDownhillSlope.averageSpeed(); }
-    double lastUphillMaximumSpeed() const { return m_lastUphillSlope.maxSpeed; }
-    double lastDownhillMaximumSpeed() const { return m_lastDownhillSlope.maxSpeed; }
+    double distance() const { return m_metrics.distance(); }
+    double duration() const { return m_metrics.duration(); }
+    double maximumSpeed() const { return m_metrics.maximumSpeed(); }
+    double tripAverageSpeed() const { return m_metrics.tripAverageSpeed(); }
+    double movingTime() const { return m_metrics.movingTime(); }
+    double ascent() const { return m_metrics.ascent(); }
+    double descent() const { return m_metrics.descent(); }
+    int lastUphillSlope() const { return m_metrics.uphill().percent(); }
+    int lastDownhillSlope() const { return m_metrics.downhill().percent(); }
+    double lastUphillMovingTime() const { return m_metrics.uphill().movingTimeMs / 1000.0; }
+    double lastDownhillMovingTime() const { return m_metrics.downhill().movingTimeMs / 1000.0; }
+    double lastUphillAverageSpeed() const { return m_metrics.uphill().averageSpeed(); }
+    double lastDownhillAverageSpeed() const { return m_metrics.downhill().averageSpeed(); }
+    double lastUphillMaximumSpeed() const { return m_metrics.uphill().maxSpeed; }
+    double lastDownhillMaximumSpeed() const { return m_metrics.downhill().maxSpeed; }
     bool segmentPending() const { return m_segmentPending; }
     int interval() const { return m_interval; }
     int minimumDistance() const { return m_minimumDistance; }
@@ -127,11 +123,7 @@ signals:
     void errorChanged();
 
 private:
-    struct RecordedFix {
-        QGeoPositionInfo position;
-        std::optional<int> heartRate;
-        CyclingSample cycling;
-    };
+    using RecordedFix = RecordingMetrics::RecordedFix;
 
     struct RecordedWaypoint {
         qint64 id;
@@ -145,15 +137,8 @@ private:
         QString background;
         QString address;
     };
-    struct ElevationSample {
-        QPointF location;
-        double elevation;
-    };
-
     void startDraft(const QDateTime &time);
     void recordFix(const QGeoPositionInfo &fix);
-    void appendFix(const QGeoPositionInfo &fix, std::optional<int> heartRate,
-                   const CyclingSample &cycling, bool newSegment);
     void saveOptions(bool saveActivity = false);
     void restoreOptions();
     void restoreDraft();
@@ -171,27 +156,14 @@ private:
     std::function<CyclingSample()> m_cycling;
     QLockFile m_lock;
     QSqlDatabase m_database;
-    QList<QList<RecordedFix>> m_segments;
+    RecordingMetrics m_metrics;
     QList<RecordedWaypoint> m_waypoints;
     QString m_trackName;
     QString m_fileStem;
     QString m_error;
     QString m_activity;
-    int m_pointCount = 0;
     bool m_shown = true;
     bool m_autoSplit = true;
-    double m_distance = 0;
-    double m_maximumSpeed = 0;
-    double m_ascent = 0;
-    double m_descent = 0;
-    double m_completedAscent = 0;
-    double m_completedDescent = 0;
-    QList<ElevationSample> m_elevationSection;
-    ElevationAnalysis::Slope m_lastUphillSlope;
-    ElevationAnalysis::Slope m_lastDownhillSlope;
-    qint64 m_durationMs = 0;
-    qint64 m_movingTimeMs = 0;
-    bool m_hasRecordedSpeed = false;
     int m_interval = 5;
     int m_minimumDistance = 0;
     int m_maximumAccuracy = 50;

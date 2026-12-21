@@ -414,6 +414,8 @@ set(osmlin_shared_sources
     src/tracks/AndroidTrackFilters.h
     src/tracks/TrackRecorder.cpp
     src/tracks/TrackRecorder.h
+    src/tracks/recording/RecordingMetrics.cpp
+    src/tracks/recording/RecordingMetrics.h
     src/tracks/LiveMonitoring.cpp
     src/tracks/LiveMonitoring.h
     src/widgets/DeviceBattery.cpp

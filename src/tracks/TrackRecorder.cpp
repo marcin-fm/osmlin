@@ -4,7 +4,6 @@
 #include "settings/ApplicationProfiles.h"
 #include "location/MapLocation.h"
 #include "TrackActivity.h"
-#include "ElevationAnalysis.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
@@ -163,7 +162,7 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
     connect(&m_location, &MapLocation::recordingFix, this, &TrackRecorder::recordFix);
     connect(&m_location, &MapLocation::updatesStopped, this, &TrackRecorder::pause);
     connect(&m_location, &MapLocation::suspending, this, [this] {
-        if (m_state == Recording && m_pointCount && !m_segmentPending && !startNewSegment())
+        if (m_state == Recording && m_metrics.pointCount() && !m_segmentPending && !startNewSegment())
             pause();
     });
 }
@@ -183,12 +182,12 @@ TrackRecorder::State TrackRecorder::state() const
 
 int TrackRecorder::pointCount() const
 {
-    return m_pointCount;
+    return m_metrics.pointCount();
 }
 
 bool TrackRecorder::canSave() const
 {
-    return m_pointCount > 0 || !m_waypoints.isEmpty();
+    return m_metrics.pointCount() > 0 || !m_waypoints.isEmpty();
 }
 
 QString TrackRecorder::error() const
@@ -199,7 +198,7 @@ QString TrackRecorder::error() const
 QList<QGeoPositionInfo> TrackRecorder::recordedPositions() const
 {
     QList<QGeoPositionInfo> result;
-    for (const auto &segment : m_segments)
+    for (const auto &segment : m_metrics.segments())
         for (const auto &fix : segment)
             result.append(fix.position);
     return result;
@@ -210,7 +209,7 @@ QList<Tracks::Segment> TrackRecorder::visibleSegments() const
     QList<Tracks::Segment> result;
     if (!m_shown)
         return result;
-    for (const auto &fixes : m_segments) {
+    for (const auto &fixes : m_metrics.segments()) {
         if (fixes.size() < 2)
             continue;
         Tracks::Segment segment{{}, 0, {}};
@@ -366,7 +365,7 @@ bool TrackRecorder::removeWaypoint(qint64 id)
         return false;
     }
     m_waypoints.erase(point);
-    if (m_waypoints.isEmpty() && m_pointCount == 0) {
+    if (m_waypoints.isEmpty() && m_metrics.pointCount() == 0) {
         m_trackName.clear();
         m_fileStem.clear();
         if (m_state == Paused)
@@ -384,12 +383,12 @@ void TrackRecorder::start()
         return;
     // Android starts a new segment whenever recording is resumed. Persist the
     // boundary before accepting fixes so it also survives another interruption.
-    if (m_state == Paused && m_pointCount && !m_segmentPending && !startNewSegment())
+    if (m_state == Paused && m_metrics.pointCount() && !m_segmentPending && !startNewSegment())
         return;
     setError({});
     setState(Recording);
     if (!m_location.startUpdates())
-        setState(m_pointCount || !m_waypoints.isEmpty() ? Paused : Idle);
+        setState(m_metrics.pointCount() || !m_waypoints.isEmpty() ? Paused : Idle);
 }
 
 void TrackRecorder::pause()
@@ -400,7 +399,7 @@ void TrackRecorder::pause()
 
 bool TrackRecorder::startNewSegment()
 {
-    if (!m_pointCount || m_state == Idle || m_segmentPending)
+    if (!m_metrics.pointCount() || m_state == Idle || m_segmentPending)
         return false;
     if (!m_database.transaction()) {
         setError(tr("Could not start a new segment."));
@@ -408,7 +407,7 @@ bool TrackRecorder::startNewSegment()
     }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("INSERT OR REPLACE INTO explicit_breaks (after_fix, marker_time) VALUES (?, ?)"));
-    query.addBindValue(m_segments.constLast().constLast().position.timestamp().toMSecsSinceEpoch());
+    query.addBindValue(m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch());
     query.addBindValue(QDateTime::currentMSecsSinceEpoch());
     if (!query.exec()) {
         m_database.rollback();
@@ -416,7 +415,7 @@ bool TrackRecorder::startNewSegment()
         return false;
     }
     query.prepare(QStringLiteral("INSERT OR REPLACE INTO segment_break VALUES (1, ?)"));
-    query.addBindValue(m_segments.constLast().constLast().position.timestamp().toMSecsSinceEpoch());
+    query.addBindValue(m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch());
     if (!query.exec() || !m_database.commit()) {
         m_database.rollback();
         setError(tr("Could not start a new segment."));
@@ -551,9 +550,9 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
     const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto coordinate = fix.coordinate();
     const auto time = recordedFix.timestamp().toMSecsSinceEpoch();
-    bool newSegment = m_segments.isEmpty() || m_segmentPending;
-    if (!m_segments.isEmpty()) {
-        const auto &last = m_segments.constLast().constLast().position;
+    bool newSegment = m_metrics.segments().isEmpty() || m_segmentPending;
+    if (!m_metrics.segments().isEmpty()) {
+        const auto &last = m_metrics.segments().constLast().constLast().position;
         const auto elapsed = last.timestamp().msecsTo(recordedFix.timestamp());
         if (elapsed <= 0)
             return;
@@ -581,7 +580,7 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
         " sensor_speed, sensor_cadence, sensor_distance, boundary_known)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"));
     query.addBindValue(time);
-    query.addBindValue(m_segments.size() - (newSegment ? 0 : 1));
+    query.addBindValue(m_metrics.segments().size() - (newSegment ? 0 : 1));
     query.addBindValue(coordinate.latitude());
     query.addBindValue(coordinate.longitude());
     query.addBindValue(std::isfinite(coordinate.altitude()) ? QVariant(coordinate.altitude()) : QVariant());
@@ -597,7 +596,7 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
         setState(Paused);
         return;
     }
-    appendFix(recordedFix, heartRate, cycling, newSegment);
+    m_metrics.append(recordedFix, heartRate, cycling, newSegment);
     m_segmentPending = false;
     emit pointsChanged();
 }
@@ -608,101 +607,6 @@ void TrackRecorder::startDraft(const QDateTime &time)
         m_trackName = time.toLocalTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
         m_fileStem = m_trackName + u'_' + QUuid::createUuid().toString(QUuid::Id128).left(12);
     }
-}
-
-double TrackRecorder::tripAverageSpeed() const
-{
-    if (m_segments.isEmpty())
-        return 0;
-    const auto elapsed = m_segments.first().first().position.timestamp().msecsTo(
-        m_segments.last().last().position.timestamp());
-    return elapsed > 0 ? m_distance * 1000 / elapsed : 0;
-}
-
-void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> heartRate,
-                              const CyclingSample &cycling, bool newSegment)
-{
-    const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
-    if (std::isfinite(speed) && speed > 0)
-        m_maximumSpeed = std::max(m_maximumSpeed, speed);
-    if (std::isfinite(speed) && speed > 0)
-        m_hasRecordedSpeed = true;
-    if (newSegment) {
-        const auto [gain, loss] = ElevationAnalysis::differences(m_elevationSection);
-        m_completedAscent += gain;
-        m_completedDescent += loss;
-        m_elevationSection.clear();
-        m_segments.append(QList<RecordedFix>());
-    } else {
-        const auto &last = m_segments.constLast().constLast().position;
-        const auto distance = last.coordinate().distanceTo(fix.coordinate());
-        const auto elapsed = last.timestamp().msecsTo(fix.timestamp());
-        m_distance += distance;
-        m_durationMs += elapsed;
-        const bool movingSpeed = (std::isfinite(speed) && speed > 0)
-            || (!m_hasRecordedSpeed && (!std::isfinite(speed) || speed == 0) && elapsed > 0 && distance > 0);
-        if (movingSpeed && elapsed > 0 && distance > elapsed / 10000.0)
-            m_movingTimeMs += elapsed;
-    }
-    m_segments.last().append({fix, heartRate, cycling});
-    const auto coordinate = fix.coordinate();
-    const double altitude = coordinate.altitude();
-    m_elevationSection.append({{coordinate.longitude(), coordinate.latitude()},
-                               std::isfinite(altitude) ? altitude : qQNaN()});
-    const auto [gain, loss] = ElevationAnalysis::differences(m_elevationSection);
-    m_ascent = std::max(m_ascent, m_completedAscent + gain);
-    m_descent = std::max(m_descent, m_completedDescent + loss);
-    const auto [uphill, downhill] = ElevationAnalysis::lastSlopes(m_elevationSection);
-    const auto updateSlope = [this](ElevationAnalysis::Slope &old, ElevationAnalysis::Slope value) {
-        if (!value.valid)
-            return;
-        const auto &fixes = m_segments.constLast();
-        bool hasRecordedSpeed = false;
-        for (const auto &segment : m_segments) {
-            for (qsizetype i = 0; i < segment.size(); ++i) {
-                const auto &position = segment.at(i).position;
-                double speed = position.attribute(QGeoPositionInfo::GroundSpeed);
-                if (!std::isfinite(speed) || speed < 0)
-                    speed = 0;
-                if (speed > 0)
-                    hasRecordedSpeed = true;
-                else if (!hasRecordedSpeed && i > 0) {
-                    const auto &previous = segment.at(i - 1).position;
-                    const auto elapsed = previous.timestamp().msecsTo(position.timestamp());
-                    if (elapsed > 0)
-                        speed = previous.coordinate().distanceTo(position.coordinate()) * 1000 / elapsed;
-                }
-                if (&segment == &fixes && i >= value.start && i <= value.end)
-                    value.maxSpeed = std::max(value.maxSpeed, speed);
-            }
-        }
-        for (auto i = value.start + 1; i <= value.end; ++i) {
-            const auto &previous = fixes.at(i - 1).position;
-            const auto &current = fixes.at(i).position;
-            const qint64 elapsed = std::max(qint64(0), previous.timestamp().msecsTo(current.timestamp()));
-            const auto seconds = elapsed / 1000;
-            if (seconds <= 0)
-                continue;
-            const double distance = previous.coordinate().distanceTo(current.coordinate());
-            double speed = current.attribute(QGeoPositionInfo::GroundSpeed);
-            if (!std::isfinite(speed) || speed == 0)
-                speed = distance / seconds;
-            if (speed > 0 && distance > elapsed / 10000.0)
-                value.movingTimeMs += elapsed;
-        }
-        value.start += m_pointCount - m_elevationSection.size() + 1;
-        if (!old.valid || value.start > old.start)
-            old = value;
-        else if (value.start == old.start) {
-            old.elevation = std::max(old.elevation, value.elevation);
-            old.distance = std::max(old.distance, value.distance);
-            old.movingTimeMs = std::max(old.movingTimeMs, value.movingTimeMs);
-            old.maxSpeed = std::max(old.maxSpeed, value.maxSpeed);
-        }
-    };
-    updateSlope(m_lastUphillSlope, uphill);
-    updateSlope(m_lastDownhillSlope, downhill);
-    ++m_pointCount;
 }
 
 void TrackRecorder::restoreDraft()
@@ -739,8 +643,8 @@ void TrackRecorder::restoreDraft()
                     *entry.second = value;
             }
         }
-        appendFix(fix, heartRate > 0 && heartRate <= 65535 ? std::optional<int>(heartRate) : std::nullopt,
-                  cycling, segment != previousSegment);
+        m_metrics.append(fix, heartRate > 0 && heartRate <= 65535 ? std::optional<int>(heartRate) : std::nullopt,
+                         cycling, segment != previousSegment);
         previousSegment = segment;
     }
     if (query.lastError().isValid()) {
@@ -748,14 +652,14 @@ void TrackRecorder::restoreDraft()
         m_database.close();
         return;
     }
-    if (m_pointCount) {
+    if (m_metrics.pointCount()) {
         if (!query.exec(QStringLiteral("SELECT time FROM segment_break WHERE id = 1"))) {
             setError(tr("Could not recover the recording segment."));
             m_database.close();
             return;
         }
         m_segmentPending = query.next() && query.value(0).toLongLong()
-            == m_segments.constLast().constLast().position.timestamp().toMSecsSinceEpoch();
+            == m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch();
         if (query.lastError().isValid()) {
             setError(tr("Could not recover the recording segment."));
             m_database.close();
@@ -787,7 +691,7 @@ void TrackRecorder::restoreDraft()
         m_database.close();
         return;
     }
-    if (m_pointCount || !m_waypoints.isEmpty())
+    if (m_metrics.pointCount() || !m_waypoints.isEmpty())
         setState(Paused);
 }
 
@@ -832,7 +736,7 @@ bool TrackRecorder::saveDraft()
         return false;
     }
     qint64 previousSegment = -1;
-    for (const auto &fixes : std::as_const(m_segments)) {
+    for (const auto &fixes : m_metrics.segments()) {
         for (const auto &sample : fixes) {
             if (!boundaries.next()
                 || boundaries.value(0).toLongLong() != sample.position.timestamp().toMSecsSinceEpoch()) {
@@ -993,21 +897,10 @@ bool TrackRecorder::clearDraft(State nextState)
 
 void TrackRecorder::resetDraftData()
 {
-    m_segments.clear();
+    m_metrics.clear();
     m_waypoints.clear();
     m_trackName.clear();
     m_fileStem.clear();
-    m_pointCount = 0;
-    m_durationMs = 0;
-    m_distance = 0;
-    m_maximumSpeed = 0;
-    m_ascent = m_descent = 0;
-    m_completedAscent = m_completedDescent = 0;
-    m_elevationSection.clear();
-    m_lastUphillSlope = {};
-    m_lastDownhillSlope = {};
-    m_movingTimeMs = 0;
-    m_hasRecordedSpeed = false;
     m_segmentPending = false;
 }
 
