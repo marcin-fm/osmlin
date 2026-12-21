@@ -22,6 +22,7 @@
 #include "TrackOrganization.h"
 #include "grouping/NearestTrackCities.h"
 #include "route-publication/TrackRoutePublication.h"
+#include "recording-publication/TrackRecordingPublication.h"
 
 #include "route-info/RouteInfoSegments.h"
 #include "ElevationAnalysis.h"
@@ -34,12 +35,12 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
     return OsmAnd::Utilities::distance(a.x(), a.y(), b.x(), b.y());
 }
 
-#include <QBuffer>
 #include <QColor>
 #include <QCryptographicHash>
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
+#include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -47,13 +48,9 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <QMap>
 #include <QLocale>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QSettings>
 #include <QSet>
-#include <QTemporaryFile>
 #include <QThreadPool>
-#include <QXmlStreamReader>
-#include <QXmlStreamWriter>
 
 #include <algorithm>
 #include <cmath>
@@ -1011,62 +1008,22 @@ void Tracks::removeEntry(int row)
 bool Tracks::saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName,
                            const QList<QPair<QString, QString>> &rawLinks)
 {
-    const auto path = QDir(m_directory).filePath(fileName);
-    if (rawLinks.isEmpty()) {
-        if (!writeGpx(document, path))
-            return false;
-    } else {
-        QByteArray xml;
-        QBuffer buffer(&xml);
-        if (!buffer.open(QIODevice::WriteOnly)
-            || !document.saveTo(buffer, path, QStringLiteral("osmlin"))) {
-            setError(tr("Could not save the GPX track."));
-            return false;
-        }
-        buffer.close();
-        for (const auto &[marker, raw] : rawLinks) {
-            QString escaped;
-            QXmlStreamWriter writer(&escaped);
-            writer.writeStartElement(QStringLiteral("x"));
-            writer.writeAttribute(QStringLiteral("href"), raw);
-            writer.writeEndElement();
-            const auto first = escaped.indexOf(u'"');
-            const auto last = escaped.lastIndexOf(u'"');
-            const auto key = QByteArray(" href=\"") + marker.toUtf8() + '"';
-            const auto offset = xml.indexOf(key);
-            if (writer.hasError() || first < 0 || last <= first || offset < 0
-                || xml.indexOf(key, offset + key.size()) >= 0) {
-                setError(tr("Could not save the GPX track."));
-                return false;
-            }
-            auto attribute = escaped.mid(first + 1, last - first - 1);
-            // XML parsers normalize literal attribute whitespace; character
-            // references are needed to retain the original waypoint name.
-            attribute.replace(u'\t', QStringLiteral("&#9;"));
-            attribute.replace(u'\n', QStringLiteral("&#10;"));
-            attribute.replace(u'\r', QStringLiteral("&#13;"));
-            xml.replace(offset, key.size(), QByteArray(" href=\"") + attribute.toUtf8() + '"');
-        }
-        QXmlStreamReader reader(xml);
-        while (!reader.atEnd())
-            reader.readNext();
-        if (reader.hasError() || !QDir().mkpath(m_directory)) {
-            setError(tr("Could not save the GPX track."));
-            return false;
-        }
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(xml) != xml.size() || !file.commit()) {
-            setError(tr("Could not save the GPX track."));
-            return false;
-        }
-    }
     const int existing = rowForFile(fileName);
     const bool joined = existing >= 0 && m_tracks.at(existing).joinSegments;
-    auto track = GpxTrackLoader::load(path, nullptr, nullptr, nullptr, joined);
-    if (!hasContent(track)) {
+    auto published = TrackRecordingPublication::publish(document, fileName, m_directory, joined, rawLinks);
+    if (published.error == QStringLiteral("directory")) {
+        setError(tr("Could not create the tracks directory."));
+        return false;
+    }
+    if (published.error == QStringLiteral("reload")) {
         setError(tr("Could not read the recorded GPX track."));
         return false;
     }
+    if (!published.error.isEmpty()) {
+        setError(tr("Could not save the GPX track."));
+        return false;
+    }
+    auto track = std::move(published.track);
     // A restart after publishing the GPX can leave the SQLite draft pending.
     if (existing >= 0) {
         const int row = existing;
@@ -1158,32 +1115,24 @@ int Tracks::saveGeneratedTrack(OsmAnd::GpxDocument &document, const QString &nam
     document.metadata = std::make_shared<Gpx::Metadata>();
     document.metadata->name = QFileInfo(fileName).completeBaseName();
     const auto path = folder.filePath(fileName);
-    if (!writeGpx(document, path))
+    auto published = TrackRecordingPublication::publish(document, fileName, m_directory, false, {});
+    if (published.error == QStringLiteral("directory")) {
+        setError(tr("Could not create the tracks directory."));
         return -1;
-
-    auto track = GpxTrackLoader::load(path);
-    if (!hasContent(track)) {
+    }
+    if (published.error == QStringLiteral("reload")) {
         setError(tr("Could not read the saved GPX track."));
         return -1;
     }
+    if (!published.error.isEmpty()) {
+        setError(tr("Could not save the GPX track."));
+        return -1;
+    }
+
+    auto track = std::move(published.track);
     const int row = rowCount();
     addTrack(std::move(track));
     return row;
-}
-
-bool Tracks::writeGpx(const OsmAnd::GpxDocument &document, const QString &path)
-{
-    if (!QDir().mkpath(m_directory)) {
-        setError(tr("Could not create the tracks directory."));
-        return false;
-    }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || !document.saveTo(file, path, QStringLiteral("osmlin"))
-        || !file.commit()) {
-        setError(tr("Could not save the GPX track."));
-        return false;
-    }
-    return true;
 }
 
 void Tracks::setError(const QString &error)

@@ -216,6 +216,7 @@ private:
     friend class FilteredTrackCopy;
     friend class TrackSegmentEditor;
     friend class TrackRoutePublication;
+    friend class TrackRecordingPublication;
     friend class TrackLibraryPublication;
     friend class TrackList;
     friend class PlaceBackup;
@@ -273,7 +274,6 @@ private:
     void removeLibraryRow(int row);
     bool editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement);
     void reloadAfterEdit(int row, const QString &path);
-    bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
     QStringList absentBackupTracks() const;

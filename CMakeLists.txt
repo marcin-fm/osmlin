@@ -357,6 +357,8 @@ set(osmlin_shared_sources
     src/tracks/library/TrackRows.cpp
     src/tracks/route-publication/TrackRoutePublication.cpp
     src/tracks/route-publication/TrackRoutePublication.h
+    src/tracks/recording-publication/TrackRecordingPublication.cpp
+    src/tracks/recording-publication/TrackRecordingPublication.h
     src/tracks/library/GpxTrackLoader.cpp
     src/tracks/library/TrackLibraryPublication.cpp src/tracks/library/TrackLibraryPublication.h
     src/tracks/library/GpxTrackLoader.h
