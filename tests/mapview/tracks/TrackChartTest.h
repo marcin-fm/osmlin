@@ -8,6 +8,8 @@ class TrackChartTest : public QObject
 
 private slots:
     void routeElevationChartAndMissingData();
+    void segmentAnalysisRejectsStaleAndInvalidChoices();
+    void routeAnalysisPreservesRetainedCoordinates();
     void analyzesTrackSections();
     void analyzesTrackElevationGaps();
     void analyzesTrackJoinedClockCorrection();

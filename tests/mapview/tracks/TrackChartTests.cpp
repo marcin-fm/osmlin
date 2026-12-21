@@ -3,8 +3,12 @@
 
 #include "TrackChartTest.h"
 #include "tracks/Tracks.h"
+#include "tracks/analysis/TrackAnalysis.h"
+#include "tracks/analysis/TrackAnalysisService.h"
+#include "tracks/rendering/TrackRenderGeometry.h"
 
 #include <QDateTime>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -34,9 +38,111 @@ bool importGpx(Tracks &tracks, const QTemporaryDir &directory, const QString &na
 
 } // namespace
 
+void TrackChartTest::routeAnalysisPreservesRetainedCoordinates()
+{
+    using Gpx = OsmAnd::GpxDocument;
+    const auto point = [](double latitude, double longitude, double elevation) {
+        auto result = std::make_shared<Gpx::WptPt>();
+        result->position = {latitude, longitude};
+        result->elevation = elevation;
+        return result;
+    };
+    auto first = std::make_shared<Gpx::TrkSegment>();
+    first->points = {point(1, 1, 10), point(1, 1.0000000000005, 20),
+                     point(1, 1.01, 30), point(91, 2, 40),
+                     point(2, 2, 50), point(2, 2.01, 60)};
+    auto second = std::make_shared<Gpx::TrkSegment>();
+    second->points = {point(3, 3, 70), point(3, 3.01, 80)};
+    QVERIFY(first->points[0]->position.longitude != first->points[1]->position.longitude);
+    QVERIFY(QPointF(1, 1) == QPointF(1.0000000000005, 1));
+
+    Gpx document;
+    auto track = std::make_shared<Gpx::Track>();
+    track->segments = {first, second};
+    document.tracks = {track};
+
+    // This is the original route-chart analysis path, including malformed
+    // coordinate breaks and a fresh path for each segment.
+    TrackAnalysis reference;
+    reference.collectSamples = true;
+    QList<Tracks::Segment> geometry;
+    for (const auto &segment : track->segments)
+        TrackRenderGeometry::appendSegments(geometry, reference, segment->points, 0, {});
+    auto expected = reference.chart();
+    expected.insert(QStringLiteral("speed"), QVariantList{});
+    expected.insert(QStringLiteral("elapsed"), 0);
+    const auto actual = TrackAnalysisService::routeChart(&document);
+    QCOMPARE(actual, expected);
+    QVERIFY(actual.value(QStringLiteral("distance")).toDouble()
+            == expected.value(QStringLiteral("distance")).toDouble());
+    const auto sections = actual.value(QStringLiteral("elevation")).toList();
+    QCOMPARE(sections.size(), 3);
+    QCOMPARE(sections.first().toList().size(), 3);
+    QCOMPARE(sections.at(1).toList().size(), 2);
+    QCOMPARE(sections.at(2).toList().size(), 2);
+
+    // Prove the fixture distinguishes advancing to the fuzzy-equal point.
+    TrackAnalysis naive;
+    naive.collectSamples = true;
+    naive.startSection();
+    QPointF previous(qQNaN(), qQNaN());
+    for (int i = 0; i < 3; ++i) {
+        const auto &p = first->points[i];
+        naive.add(*p, previous);
+        previous = QPointF(p->position.longitude, p->position.latitude);
+    }
+    TrackAnalysis retained;
+    retained.collectSamples = true;
+    QList<Tracks::Segment> firstGeometry;
+    TrackRenderGeometry::appendSegments(firstGeometry, retained, first->points.mid(0, 3), 0, {});
+    QVERIFY(naive.chart().value(QStringLiteral("distance")).toDouble()
+            != retained.chart().value(QStringLiteral("distance")).toDouble());
+}
+
+void TrackChartTest::segmentAnalysisRejectsStaleAndInvalidChoices()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray source = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>10</ele></trkpt></trkseg></trk>
+        <trk><trkseg><trkpt lat="1" lon="1"><ele>30</ele><time>2026-12-01T00:00:00Z</time></trkpt>
+        <trkpt lat="1" lon="1.001"><ele>40</ele><time>2026-12-01T00:01:00Z</time></trkpt>
+        </trkseg></trk></gpx>)";
+    const auto path = directory.filePath(QStringLiteral("track.gpx"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(source), source.size());
+    file.close();
+    const auto revision = QCryptographicHash::hash(source, QCryptographicHash::Sha256).toHex();
+    const QVariantMap choice{{QStringLiteral("segment"), 1}, {QStringLiteral("revision"), revision}};
+    const auto chart = TrackAnalysisService::segmentChart(path, choice);
+    QCOMPARE(chart.value(QStringLiteral("elapsed")).toDouble(), 60.0);
+    const auto samples = chart.value(QStringLiteral("elevation")).toList().first().toList();
+    QCOMPARE(samples.first().toMap().value(QStringLiteral("value")).toDouble(), 30.0);
+    QCOMPARE(samples.last().toMap().value(QStringLiteral("value")).toDouble(), 40.0);
+    QCOMPARE(TrackAnalysisService::segmentIntervals(path, choice, QStringLiteral("time"), 30)
+                 .value(QStringLiteral("rows")).toList().size(), 2);
+    QVERIFY(TrackAnalysisService::segmentIntervals(path, choice, QStringLiteral("time"), 0).isEmpty());
+    QVERIFY(TrackAnalysisService::segmentIntervals(path, choice, QStringLiteral("no_split"), 0).isEmpty());
+    auto invalid = choice;
+    invalid.insert(QStringLiteral("segment"), 2);
+    QVERIFY(TrackAnalysisService::segmentChart(path, invalid).isEmpty());
+    invalid.insert(QStringLiteral("segment"), -1);
+    QVERIFY(TrackAnalysisService::segmentChart(path, invalid).isEmpty());
+    invalid = choice;
+    invalid.remove(QStringLiteral("revision"));
+    QVERIFY(TrackAnalysisService::segmentChart(path, invalid).isEmpty());
+    QVERIFY(TrackAnalysisService::segmentChart(path + QStringLiteral(".missing"), choice).isEmpty());
+    QVERIFY(file.open(QIODevice::Append));
+    QCOMPARE(file.write("\n"), qint64(1));
+    file.close();
+    QVERIFY(TrackAnalysisService::segmentChart(path, choice).isEmpty());
+    QVERIFY(TrackAnalysisService::segmentIntervals(path, choice, QStringLiteral("time"), 30).isEmpty());
+}
+
 void TrackChartTest::routeElevationChartAndMissingData()
 {
-    QVERIFY(Tracks::routeChart(nullptr).isEmpty());
+    QVERIFY(TrackAnalysisService::routeChart(nullptr).isEmpty());
     OsmAnd::GpxDocument document;
     auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
     auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
@@ -47,10 +153,10 @@ void TrackChartTest::routeElevationChartAndMissingData()
     segment->points = {first, second};
     track->segments.append(segment);
     document.tracks.append(track);
-    QVERIFY(Tracks::routeChart(&document).isEmpty());
+    QVERIFY(TrackAnalysisService::routeChart(&document).isEmpty());
     first->elevation = 10;
     second->elevation = 30;
-    const auto chart = Tracks::routeChart(&document);
+    const auto chart = TrackAnalysisService::routeChart(&document);
     const auto sections = chart.value(QStringLiteral("elevation")).toList();
     QCOMPARE(sections.size(), 1);
     const auto samples = sections.first().toList();
@@ -67,7 +173,7 @@ void TrackChartTest::routeElevationChartAndMissingData()
     second->timestamp = startTime.addSecs(60);
     first->speed = 4.0;
     second->speed = 5.0;
-    const auto timedChart = Tracks::routeChart(&document);
+    const auto timedChart = TrackAnalysisService::routeChart(&document);
     QVERIFY(!timedChart.value(QStringLiteral("elevation")).toList().isEmpty());
     QCOMPARE(timedChart.value(QStringLiteral("speed")), QVariant(QVariantList{}));
     QCOMPARE(timedChart.value(QStringLiteral("elapsed")), QVariant(0));

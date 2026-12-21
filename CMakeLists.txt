@@ -378,6 +378,7 @@ set(osmlin_shared_sources
     src/tracks/export/TrackExport.cpp src/tracks/export/TrackExport.h
     src/tracks/analysis/TrackIntervals.cpp src/tracks/analysis/TrackIntervals.h
     src/tracks/analysis/TrackAnalysis.cpp src/tracks/analysis/TrackAnalysis.h
+    src/tracks/analysis/TrackAnalysisService.cpp src/tracks/analysis/TrackAnalysisService.h
     src/tracks/analysis/TrackChart.cpp src/tracks/analysis/TrackChart.h
     src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h

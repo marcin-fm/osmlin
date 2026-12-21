@@ -12,8 +12,8 @@
 #include "presentation/RouteDuration.h"
 #include "presentation/RouteOverview.h"
 #include "presentation/NavigationPresentation.h"
-
 #include "tracks/Tracks.h"
+#include "tracks/analysis/TrackAnalysisService.h"
 
 #include <QLocale>
 #include <QJsonArray>
@@ -257,7 +257,7 @@ QVariantMap RoutePlanner::elevationChart() const
 {
     if (m_state != Ready || !m_route.error.isEmpty() || publicTransport())
         return {};
-    return Tracks::routeChart(m_route.gpx.get());
+    return TrackAnalysisService::routeChart(m_route.gpx.get());
 }
 
 ApplicationProfiles *RoutePlanner::applicationProfiles() const

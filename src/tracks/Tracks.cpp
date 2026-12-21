@@ -10,11 +10,9 @@
 #include "library/TrackSegmentEditor.h"
 #include "TrackFilter.h"
 #include "rendering/FilteredTrackDisplay.h"
-#include "rendering/TrackRenderGeometry.h"
 #include "rendering/TrackRenderAppearance.h"
 #include "rendering/TrackSlopeDisplay.h"
-#include "analysis/TrackAnalysis.h"
-#include "analysis/TrackIntervals.h"
+#include "analysis/TrackAnalysisService.h"
 #include "appearance/TrackAppearancePolicy.h"
 #include "appearance/TrackPaletteFiles.h"
 #include "appearance/TrackPathName.h"
@@ -36,11 +34,9 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 }
 
 #include <QColor>
-#include <QCryptographicHash>
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
-#include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -60,7 +56,6 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <optional>
 #include <utility>
 
-using TrackRenderGeometry::appendSegments;
 using TrackPathName::parentFolder;
 using TrackPathName::childPath;
 using TrackPathName::trackStem;
@@ -69,10 +64,6 @@ using TrackAppearancePolicy::validatedSplit;
 namespace {
 using Gpx = OsmAnd::GpxDocument;
 const auto splitTypeKey = QStringLiteral("type");
-const auto splitIntervalKey = QStringLiteral("interval");
-const auto distanceSplit = QStringLiteral("distance");
-const auto timeSplit = QStringLiteral("time");
-const auto slopeSplit = QStringLiteral("uphill_downhill");
 const auto noSplit = QStringLiteral("no_split");
 
 
@@ -159,25 +150,6 @@ Tracks::Tracks(const QString &directory, QObject *parent)
             refreshFilteredDisplay();
     });
     refreshFilteredDisplay();
-}
-
-QVariantMap Tracks::routeChart(const OsmAnd::GpxDocument *document)
-{
-    if (!document)
-        return {};
-    TrackAnalysis analysis;
-    analysis.collectSamples = true;
-    QList<Segment> segments;
-    for (const auto &track : document->tracks) {
-        for (const auto &segment : track->segments)
-            appendSegments(segments, analysis, segment->points, 0, {});
-    }
-    auto chart = analysis.chart();
-    if (chart.value(QStringLiteral("elevation")).toList().isEmpty())
-        return {};
-    chart.insert(QStringLiteral("speed"), QVariantList{});
-    chart.insert(QStringLiteral("elapsed"), 0);
-    return chart;
 }
 
 Tracks::~Tracks()
@@ -787,58 +759,15 @@ QVariantMap Tracks::chart(int row) const
     return chart;
 }
 
-namespace {
-QVariantMap analyzeSegment(const QString &path, const QVariantMap &choice, const QVariantMap *split)
-{
-    bool valid = false;
-    const int selected = choice.value(QStringLiteral("segment")).toInt(&valid);
-    const auto revision = choice.value(QStringLiteral("revision")).toByteArray();
-    QFile input(path);
-    if (!valid || selected < 0 || revision.isEmpty() || !input.open(QIODevice::ReadOnly))
-        return {};
-    const auto source = input.readAll();
-    if (input.error() != QFileDevice::NoError
-        || QCryptographicHash::hash(source, QCryptographicHash::Sha256).toHex() != revision)
-        return {};
-    QBuffer buffer;
-    buffer.setData(source);
-    if (!buffer.open(QIODevice::ReadOnly))
-        return {};
-    const auto document = OsmAnd::GpxDocument::loadFrom(buffer);
-    if (!document)
-        return {};
-    int index = 0;
-    for (const auto &track : document->tracks) {
-        for (const auto &segment : track->segments) {
-            if (index++ != selected)
-                continue;
-            TrackAnalysis analysis;
-            analysis.collectSamples = true;
-            QList<Tracks::Segment> segments;
-            appendSegments(segments, analysis, segment->points, 0, {});
-            if (!split)
-                return analysis.chart();
-            const auto type = split->value(splitTypeKey).toString();
-            return type == slopeSplit ? TrackIntervals::slopeIntervals(analysis.sections)
-                : TrackIntervals::intervals(analysis.sections, split->value(splitIntervalKey).toDouble(), type == distanceSplit);
-        }
-    }
-    return {};
-}
-}
-
 QVariantMap Tracks::segmentChart(int row, const QVariantMap &choice) const
 {
-    return analyzeSegment(managedFilePath(fileName(row)), choice, nullptr);
+    return TrackAnalysisService::segmentChart(managedFilePath(fileName(row)), choice);
 }
 
 QVariantMap Tracks::segmentIntervals(int row, const QVariantMap &choice,
                                      const QString &type, double interval) const
 {
-    const auto options = validatedSplit(type, interval);
-    if (options.isEmpty() || type == noSplit)
-        return {};
-    return analyzeSegment(managedFilePath(fileName(row)), choice, &options);
+    return TrackAnalysisService::segmentIntervals(managedFilePath(fileName(row)), choice, type, interval);
 }
 
 QVariantMap Tracks::splitOptions(int row) const

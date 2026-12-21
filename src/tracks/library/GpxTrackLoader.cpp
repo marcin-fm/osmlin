@@ -3,7 +3,7 @@
 #include "GpxTrackLoader.h"
 #include "tracks/TrackActivity.h"
 #include "tracks/analysis/TrackAnalysis.h"
-#include "tracks/analysis/TrackIntervals.h"
+#include "tracks/analysis/TrackAnalysisService.h"
 #include "tracks/appearance/GpxAppearanceImport.h"
 #include "tracks/rendering/TrackRenderGeometry.h"
 #include "tracks/route-info/RouteInfoSegments.h"
@@ -24,10 +24,6 @@ using TrackRenderGeometry::gpxColor;
 namespace {
 const auto creationDate = QStringLiteral("creation_date");
 const auto visitedDate = QStringLiteral("visited_date");
-const auto splitTypeKey = QStringLiteral("type");
-const auto splitIntervalKey = QStringLiteral("interval");
-const auto distanceSplit = QStringLiteral("distance");
-const auto slopeSplit = QStringLiteral("uphill_downhill");
 
 qint64 lastPointTime(const QList<OsmAnd::Ref<Gpx::WptPt>> &points)
 {
@@ -291,9 +287,7 @@ Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
     if (chart)
         *chart = analysis.chart();
     if (intervals) {
-        const auto type = split->value(splitTypeKey).toString();
-        *intervals = type == slopeSplit ? TrackIntervals::slopeIntervals(analysis.sections)
-            : TrackIntervals::intervals(analysis.sections, split->value(splitIntervalKey).toDouble(), type == distanceSplit);
+        *intervals = TrackAnalysisService::intervals(analysis, *split);
     }
     return result;
 }

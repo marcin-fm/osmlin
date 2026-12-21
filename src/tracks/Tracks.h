@@ -136,7 +136,6 @@ public:
     static bool canImportGpx(const QString &path);
     void refreshDownloadedTrack(const QUrl &file);
     static bool isValidWidth(const QString &width);
-    static QVariantMap routeChart(const OsmAnd::GpxDocument *document);
 
     SortMode sortMode() const { return m_sortMode; }
     Q_INVOKABLE bool setSortMode(SortMode mode);
