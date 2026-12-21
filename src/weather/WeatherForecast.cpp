@@ -9,11 +9,14 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QPointF>
+#include <QPointer>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QtConcurrentRun>
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 WeatherForecast::WeatherForecast(QSettings &settings, QObject *parent)
     : WeatherForecast(settings, QString(), {}, parent, nullptr)
@@ -31,8 +34,10 @@ WeatherForecast::WeatherForecast(QSettings &settings, const QString &downloadDir
                                   std::function<qint64()> clock)
     : QObject(parent), m_settings(settings), m_profiles(profiles),
       m_downloadDirectory(downloadDirectory), m_webClient(std::move(webClient)),
-      m_wifiConnected(wifiConnected ? std::move(wifiConnected) : NetworkConnection::connectedByWifi),
-      m_clock(clock ? std::move(clock) : QDateTime::currentMSecsSinceEpoch)
+      m_wifiConnected(std::make_shared<std::function<bool()>>(
+          wifiConnected ? std::move(wifiConnected) : NetworkConnection::connectedByWifi)),
+      m_clock(std::make_shared<std::function<qint64()>>(
+          clock ? std::move(clock) : QDateTime::currentMSecsSinceEpoch))
 {
     m_playback.setInterval(1000);
     m_refreshTimer.start(60 * 1000);
@@ -75,11 +80,15 @@ WeatherForecast::WeatherForecast(QSettings &settings, const QString &downloadDir
     if (!legacyRegion.isEmpty() && !currentEntry.isEmpty())
         path = currentEntry.value(QStringLiteral("path")).toString();
     connect(&m_import, &QFutureWatcher<Forecast>::finished, this, [this] {
+        QPointer<WeatherForecast> guard(this);
         auto forecast = m_import.result();
         const auto oldPath = m_settings.value(QStringLiteral("weather/file")).toString();
         const auto oldRegion = m_regionId;
-        const auto time = m_download ? m_clock()
+        const auto clock = m_clock;
+        const auto time = m_download ? (*clock)()
                                      : m_settings.value(QStringLiteral("weather/time")).toLongLong();
+        if (!guard)
+            return;
         auto entry = m_installedRegions.value(m_requestedRegion).toMap();
         const auto replacedPath = entry.value(QStringLiteral("path")).toString();
         // Different models and geographic coverage must never be mixed.
@@ -180,7 +189,7 @@ WeatherForecast::~WeatherForecast()
 {
     cancelDownload();
     m_import.waitForFinished();
-    if (m_download)
+    if (m_download && !m_downloadPending)
         removeManagedFile(m_import.result().path);
 }
 
@@ -202,7 +211,11 @@ QString WeatherForecast::downloadSummary() const
 
 bool WeatherForecast::stale() const
 {
-    return !m_forecast.times.isEmpty() && m_forecast.times.constLast() < m_clock();
+    if (m_forecast.times.isEmpty())
+        return false;
+    const auto last = m_forecast.times.constLast();
+    const auto clock = m_clock;
+    return last < (*clock)();
 }
 
 bool WeatherForecast::ecmwfSelected() const
@@ -473,10 +486,13 @@ std::function<QString(const QString &)> WeatherForecast::beginCatalogReplacement
     if (!file.isLocalFile() || m_forecast.path.isEmpty()
         || QFileInfo(file.toLocalFile()).absoluteFilePath() != QFileInfo(m_forecast.path).absoluteFilePath())
         return {};
-    if (busy())
+    if (busy() || m_starting)
         return [](const QString &) { return tr("Wait for the weather forecast to finish loading before updating it."); };
     m_busy = true;
+    QPointer<WeatherForecast> guard(this);
     emit busyChanged();
+    if (!guard)
+        return [](const QString &) { return tr("The weather forecast is no longer available."); };
     const bool ecmwf = m_forecast.ecmwf;
     const int requested = m_forecast.requestedTimes;
     m_catalogReplacement = std::make_shared<Forecast>();
@@ -573,8 +589,11 @@ bool WeatherForecast::openRegion(const QString &id)
 
 bool WeatherForecast::startImport(const QUrl &file, bool ecmwf, int requestedTimes, const QString &region)
 {
-    if (busy())
+    if (busy() || m_starting)
         return false;
+    m_starting = true;
+    QPointer<WeatherForecast> guard(this);
+    const auto release = qScopeGuard([guard] { if (guard) guard->m_starting = false; });
     const QFileInfo info(file.toLocalFile());
     if (!info.isFile() || !info.isReadable()
         || info.suffix().compare(QStringLiteral("tifsqlite"), Qt::CaseInsensitive) != 0) {
@@ -582,6 +601,8 @@ bool WeatherForecast::startImport(const QUrl &file, bool ecmwf, int requestedTim
         return false;
     }
     setError({});
+    if (!guard)
+        return false;
     m_requestedRegion = region;
     m_busy = true;
     const auto path = info.canonicalFilePath();
@@ -656,39 +677,103 @@ void WeatherForecast::setRegionUpdateOption(const QString &key, const QVariant &
         m_settings.setValue(QStringLiteral("weatherRegions/installed"), m_installedRegions);
     }
     m_settings.sync();
+    QPointer<WeatherForecast> guard(this);
     emit updatesChanged();
+    if (!guard)
+        return;
     refreshRegionIfDue();
 }
 
 void WeatherForecast::refreshRegionIfDue()
 {
-    if (busy())
+    if (busy() || m_starting || m_scanning)
         return;
+    m_scanning = true;
+    QPointer<WeatherForecast> guard(this);
+    const auto releaseScan = qScopeGuard([guard] { if (guard) guard->m_scanning = false; });
     constexpr qint64 intervals[] = {0, 12, 24, 168};
-    const qint64 now = m_clock();
-    for (auto it = m_installedRegions.cbegin(); it != m_installedRegions.cend(); ++it) {
-        const auto entry = it.value().toMap();
+    const auto clock = m_clock;
+    const qint64 now = (*clock)();
+    if (!guard || busy() || m_starting)
+        return;
+    const auto ids = m_installedRegions.keys();
+    for (const auto &id : ids) {
+        const auto currentEntry = [this, &id]() -> std::optional<QVariantMap> {
+            const auto it = m_installedRegions.constFind(id);
+            if (it == m_installedRegions.cend())
+                return std::nullopt;
+            return it.value().toMap();
+        };
+        auto candidate = currentEntry();
+        if (!candidate)
+            continue;
+        auto entry = *candidate;
         const auto interval = regionUpdateInterval(entry);
         const auto last = entry.value(QStringLiteral("lastRefresh")).toLongLong();
-        if (interval == Manual || now < m_retryRefreshAfter.value(it.key())
-            || (last > 0 && last <= now && now - last < intervals[interval] * 3600000)
-            || (regionWifiOnly(entry) && !m_wifiConnected()))
+        if (interval == Manual || now < m_retryRefreshAfter.value(id)
+            || (last > 0 && last <= now && now - last < intervals[interval] * 3600000))
             continue;
-        m_retryRefreshAfter.insert(it.key(), now + 15 * 60 * 1000);
-        if (startDownload(it.key(), entry.value(QStringLiteral("bounds")).toList(),
+
+        const bool requiredWifi = regionWifiOnly(entry);
+        const auto wifiConnected = m_wifiConnected;
+        const bool connected = !requiredWifi || (*wifiConnected)();
+        if (!guard)
+            return;
+        if (busy() || m_starting)
+            return;
+        candidate = currentEntry();
+        if (!candidate)
+            continue;
+        entry = *candidate;
+        const auto currentInterval = regionUpdateInterval(entry);
+        const auto currentLast = entry.value(QStringLiteral("lastRefresh")).toLongLong();
+        if (currentInterval == Manual || now < m_retryRefreshAfter.value(id)
+            || (currentLast > 0 && currentLast <= now
+                && now - currentLast < intervals[currentInterval] * 3600000)
+            || regionWifiOnly(entry) != requiredWifi
+            || (requiredWifi && !connected))
+            continue;
+
+        // A selected attempt reserves its retry even if a callback supersedes it.
+        m_retryRefreshAfter.insert(id, now + 15 * 60 * 1000);
+        const bool started = startDownload(id, entry.value(QStringLiteral("bounds")).toList(),
                           entry.value(QStringLiteral("ecmwf")).toBool(),
-                          entry.value(QStringLiteral("title")).toString(), true))
+                          entry.value(QStringLiteral("title")).toString(), true, now);
+        if (!guard || started || busy() || m_starting)
             return;
     }
 }
 
 bool WeatherForecast::startDownload(const QString &region, const QVariantList &bounds, bool ecmwf,
-                                    const QString &title, bool automatic)
+                                    const QString &title, bool automatic, qint64 refreshTime)
 {
-    if (busy())
+    if (busy() || m_starting)
         return false;
-    if (!region.isEmpty() && regionWifiOnly(m_installedRegions.value(region).toMap())
-        && !m_wifiConnected()) {
+    m_starting = true;
+    QPointer<WeatherForecast> guard(this);
+    const auto release = qScopeGuard([guard] { if (guard) guard->m_starting = false; });
+    const auto originalEntry = m_installedRegions.value(region).toMap();
+    const bool requiredWifi = !region.isEmpty() && regionWifiOnly(originalEntry);
+    const auto stillEligible = [&] {
+        if (!automatic)
+            return true;
+        // Defer rather than starting with metadata captured before reentry.
+        const auto it = m_installedRegions.constFind(region);
+        if (it == m_installedRegions.cend() || it.value().toMap() != originalEntry)
+            return false;
+        const auto interval = regionUpdateInterval(originalEntry);
+        constexpr qint64 intervals[] = {0, 12, 24, 168};
+        const auto last = originalEntry.value(QStringLiteral("lastRefresh")).toLongLong();
+        return interval != Manual && regionWifiOnly(originalEntry) == requiredWifi
+            && !(last > 0 && last <= refreshTime && refreshTime - last < intervals[interval] * 3600000);
+    };
+    if (!stillEligible())
+        return false;
+    const auto wifiConnected = m_wifiConnected;
+    const bool connected = !requiredWifi || (*wifiConnected)();
+    if (!guard || !stillEligible())
+        return false;
+    if (!connected) {
         setError(tr("Connect to Wi-Fi to download a regional forecast."));
         return false;
     }
@@ -714,15 +799,33 @@ bool WeatherForecast::startDownload(const QString &region, const QVariantList &b
         return false;
     }
     setError({});
+    if (!guard || !stillEligible())
+        return false;
     m_requestedRegion = region;
     m_requestedTitle = title;
     m_requestedBounds = region.isEmpty() ? QVariantList{} : bounds;
     m_backgroundRefresh = automatic && region != m_regionId;
     m_download = std::make_shared<std::atomic_bool>(false);
     m_busy = true;
+    m_downloadPending = true;
     const auto client = m_webClient ? m_webClient : WeatherForecastStorage::createWebClient();
+    const auto clock = m_clock;
+    const auto now = (*clock)();
+    if (!guard)
+        return false;
+    if (!stillEligible()) {
+        m_download.reset();
+        m_requestedRegion.clear();
+        m_requestedTitle.clear();
+        m_requestedBounds.clear();
+        m_backgroundRefresh = false;
+        m_busy = false;
+        m_downloadPending = false;
+        return false;
+    }
     m_import.setFuture(QtConcurrent::run(&WeatherForecastStorage::fetch, rectangles, ecmwf, m_downloadDirectory,
-                                        client, m_download, m_clock()));
+                                        client, m_download, now));
+    m_downloadPending = false;
     emit busyChanged();
     return true;
 }

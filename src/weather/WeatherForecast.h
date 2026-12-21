@@ -147,7 +147,7 @@ private:
     bool regionWifiOnly(const QVariantMap &entry) const;
     void setRegionUpdateOption(const QString &key, const QVariant &value);
     bool startDownload(const QString &region, const QVariantList &bounds, bool ecmwf, const QString &title = {},
-                       bool automatic = false);
+                       bool automatic = false, qint64 refreshTime = 0);
     bool startImport(const QUrl &file, bool ecmwf, int requestedTimes, const QString &region = {});
     void removeManagedFile(const QString &path) const;
     void applyUnits();
@@ -162,8 +162,8 @@ private:
     ApplicationProfiles *m_profiles = nullptr;
     QString m_downloadDirectory;
     std::shared_ptr<const OsmAnd::IWebClient> m_webClient;
-    std::function<bool()> m_wifiConnected;
-    std::function<qint64()> m_clock;
+    std::shared_ptr<std::function<bool()>> m_wifiConnected;
+    std::shared_ptr<std::function<qint64()>> m_clock;
     std::shared_ptr<std::atomic_bool> m_download;
     QFutureWatcher<Forecast> m_import;
     QTimer m_playback;
@@ -181,5 +181,8 @@ private:
     int m_selectedTime = 0;
     Band m_band = Off;
     bool m_busy = false;
+    bool m_starting = false;
+    bool m_scanning = false;
+    bool m_downloadPending = false;
     QString m_error;
 };
