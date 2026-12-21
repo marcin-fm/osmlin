@@ -182,6 +182,168 @@ void MapViewTest::waitsForLinkedRouteStart()
     QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_safety")));
 }
 
+void MapViewTest::linkedRoutePublishesReentrantOptionChangesInOrder()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("bicycle"));
+    planner.setRoutingDimension(QStringLiteral("width"), 2.5);
+    planner.setRoutingSwitch(QStringLiteral("short_way"), true);
+
+    NavigationLink link;
+    link.profile = QStringLiteral("bicycle");
+    link.end = QGeoCoordinate(56.923128, 24.169659);
+    link.parameters = {{QStringLiteral("width"), QStringLiteral("1.5")},
+                       {QStringLiteral("short_way"), QStringLiteral("true")},
+                       {QStringLiteral("width"), QStringLiteral("2.0")}};
+    const auto widthKey = QStringLiteral("routing/dimensions/bicycle/width");
+    const auto switchKey = QStringLiteral("routing/switches/bicycle/short_way");
+    QStringList events;
+    bool reentered = false;
+    QObject::connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
+        const auto options = planner.optionsForProfile(QStringLiteral("bicycle"));
+        events.append(QStringLiteral("%1/%2/%3/%4")
+                          .arg(options.dimensions.value(QStringLiteral("width"), 0))
+                          .arg(options.switches.value(QStringLiteral("short_way"), false))
+                          .arg(settings.value(widthKey).toDouble())
+                          .arg(settings.contains(switchKey)));
+        if (!reentered) {
+            reentered = true;
+            planner.setRoutingDimension(QStringLiteral("width"), 3.0);
+        }
+    });
+
+    planner.beginLinkedRoute(link, {});
+    QCOMPARE(events, QStringList({QStringLiteral("1.5/0/1.5/0"),
+                                  QStringLiteral("3/0/3/0"),
+                                  QStringLiteral("2/1/2/1"),
+                                  QStringLiteral("2/1/2/1")}));
+    QCOMPARE(planner.optionsForProfile(QStringLiteral("bicycle")).dimensions.value(QStringLiteral("width")), 2.0);
+    QCOMPARE(settings.value(widthKey).toDouble(), 2.0);
+    QCOMPARE(settings.value(switchKey), QVariant(true));
+}
+
+void MapViewTest::linkedRouteContinuesAfterSettingsReload()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings original(directory.filePath(QStringLiteral("original.ini")), QSettings::IniFormat);
+    QSettings replacement(directory.filePath(QStringLiteral("replacement.ini")), QSettings::IniFormat);
+    const auto widthKey = QStringLiteral("routing/dimensions/bicycle/width");
+    const auto switchKey = QStringLiteral("routing/switches/bicycle/short_way");
+    replacement.setValue(widthKey, 4.0);
+    for (int i = 0; i < 80; ++i)
+        replacement.setValue(QStringLiteral("routing/dimensions/reloaded_%1/width").arg(i), i + 10.0);
+    RoutePlanner planner;
+    planner.setSettings(original);
+    planner.setProfile(QStringLiteral("bicycle"));
+    planner.setRoutingSwitch(QStringLiteral("short_way"), true);
+
+    NavigationLink link;
+    link.profile = QStringLiteral("bicycle");
+    link.end = QGeoCoordinate(56.923128, 24.169659);
+    link.parameters = {{QStringLiteral("width"), QStringLiteral("1.5")},
+                       {QStringLiteral("short_way"), QStringLiteral("true")},
+                       {QStringLiteral("width"), QStringLiteral("2.0")}};
+    QStringList events;
+    bool reentered = false;
+    QObject::connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
+        const auto options = planner.optionsForProfile(QStringLiteral("bicycle"));
+        events.append(QStringLiteral("%1/%2/%3/%4")
+                          .arg(options.dimensions.value(QStringLiteral("width"), 0))
+                          .arg(options.switches.value(QStringLiteral("short_way"), false))
+                          .arg(replacement.value(widthKey).toDouble())
+                          .arg(replacement.contains(switchKey)));
+        if (!reentered) {
+            reentered = true;
+            QCOMPARE(planner.m_routingOptions.size(), 1);
+            QVERIFY(planner.m_routingOptions.contains(QStringLiteral("bicycle")));
+            planner.setSettings(replacement);
+            QCOMPARE(planner.m_routingOptions.size(), 81);
+            for (int i = 0; i < 80; ++i) {
+                const auto profile = QStringLiteral("reloaded_%1").arg(i);
+                QVERIFY(planner.m_routingOptions.contains(profile));
+                QCOMPARE(planner.optionsForProfile(profile).dimensions.value(QStringLiteral("width")), i + 10.0);
+            }
+        }
+    });
+
+    planner.beginLinkedRoute(link, {});
+    QCOMPARE(events, QStringList({QStringLiteral("1.5/0/4/0"), QStringLiteral("4/0/4/0"),
+                                  QStringLiteral("2/1/2/1"), QStringLiteral("2/1/2/1")}));
+    QCOMPARE(original.value(widthKey).toDouble(), 1.5);
+    QVERIFY(!original.contains(switchKey));
+    QCOMPARE(replacement.value(widthKey).toDouble(), 2.0);
+    QCOMPARE(replacement.value(switchKey), QVariant(true));
+    QCOMPARE(planner.optionsForProfile(QStringLiteral("bicycle")).switches.value(QStringLiteral("short_way")), true);
+    QCOMPARE(planner.m_routingOptions.size(), 81);
+    for (int i = 0; i < 80; ++i) {
+        const auto profile = QStringLiteral("reloaded_%1").arg(i);
+        QCOMPARE(planner.optionsForProfile(profile).dimensions.value(QStringLiteral("width")), i + 10.0);
+        QCOMPARE(replacement.value(QStringLiteral("routing/dimensions/%1/width").arg(profile)).toDouble(), i + 10.0);
+    }
+}
+
+void MapViewTest::linkedRouteUsesProfileChangedDuringOptionNotification()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("bicycle"));
+    NavigationLink link;
+    link.profile = QStringLiteral("bicycle");
+    link.end = QGeoCoordinate(56.923128, 24.169659);
+    link.parameters = {{QStringLiteral("width"), QStringLiteral("1.5")},
+                       {QStringLiteral("height_obstacles"), QStringLiteral("false")}};
+    QStringList profiles;
+    bool reentered = false;
+    QObject::connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
+        profiles.append(planner.profile());
+        if (!reentered) {
+            reentered = true;
+            QVERIFY(planner.m_availableParameters.contains(QStringLiteral("bicycle")));
+            QVERIFY(!planner.m_availableParameters.contains(QStringLiteral("pedestrian")));
+            bool bicycleElevationFound = false;
+            for (const auto &parameter : planner.m_availableParameters.value(QStringLiteral("bicycle"))) {
+                if (parameter.id == QLatin1String("height_obstacles")) {
+                    bicycleElevationFound = true;
+                    QVERIFY(!parameter.enabledByDefault);
+                }
+            }
+            QVERIFY(bicycleElevationFound);
+            planner.setProfile(QStringLiteral("pedestrian"));
+            QVERIFY(!planner.m_availableParameters.contains(QStringLiteral("pedestrian")));
+            const auto rows = planner.routingOptions();
+            QVERIFY(!rows.isEmpty());
+            QVERIFY(planner.m_availableParameters.contains(QStringLiteral("pedestrian")));
+            bool pedestrianElevationFound = false;
+            for (const auto &parameter : planner.m_availableParameters.value(QStringLiteral("pedestrian"))) {
+                if (parameter.id == QLatin1String("height_obstacles")) {
+                    pedestrianElevationFound = true;
+                    QVERIFY(parameter.enabledByDefault);
+                }
+            }
+            QVERIFY(pedestrianElevationFound);
+        }
+    });
+
+    planner.beginLinkedRoute(link, {});
+    QCOMPARE(profiles, QStringList({QStringLiteral("bicycle"), QStringLiteral("pedestrian"),
+                                    QStringLiteral("pedestrian")}));
+    QCOMPARE(planner.profile(), QStringLiteral("pedestrian"));
+    QCOMPARE(planner.optionsForProfile(QStringLiteral("bicycle")).dimensions.value(QStringLiteral("width")), 1.5);
+    QVERIFY(!planner.optionsForProfile(QStringLiteral("bicycle")).switches.contains(QStringLiteral("height_obstacles")));
+    QCOMPARE(planner.optionsForProfile(QStringLiteral("pedestrian")).switches.value(QStringLiteral("height_obstacles"), true), false);
+    QCOMPARE(settings.value(QStringLiteral("routing/dimensions/bicycle/width")).toDouble(), 1.5);
+    QCOMPARE(settings.value(QStringLiteral("routing/switches/pedestrian/height_obstacles")), QVariant(false));
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/height_obstacles")));
+}
+
 void MapViewTest::opensNavigationLinkOnPhone()
 {
     SearchMapWindow phone;

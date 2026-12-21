@@ -35,6 +35,9 @@ private slots:
     void completesSouthernPartialCoordinateWithTouch();
     void opensGeoLinksOnPhone();
     void waitsForLinkedRouteStart();
+    void linkedRoutePublishesReentrantOptionChangesInOrder();
+    void linkedRouteContinuesAfterSettingsReload();
+    void linkedRouteUsesProfileChangedDuringOptionNotification();
     void opensNavigationLinkOnPhone();
     void searchesFavoritesWithTouch();
     void searchesPoiCategoriesWithTouch();

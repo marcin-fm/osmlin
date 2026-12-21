@@ -38,15 +38,16 @@ void RoutePlanner::beginLinkedRoute(const NavigationLink &link, const QGeoPositi
 
 void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
 {
-    const auto &parameters = availableParameters();
-    if (link.parameters.isEmpty() || parameters.isEmpty())
+    if (link.parameters.isEmpty() || availableParameters().isEmpty())
         return;
 
-    auto &options = m_routingOptions[m_profile];
-    options.switches.clear();
-    options.groups.clear();
-    options.dimensions.clear();
-    options.numericChoices.clear();
+    {
+        auto &options = m_routingOptions[m_profile];
+        options.switches.clear();
+        options.groups.clear();
+        options.dimensions.clear();
+        options.numericChoices.clear();
+    }
     if (m_settings) {
         for (const auto &category : {QStringLiteral("switches"), QStringLiteral("groups"),
                                     QStringLiteral("dimensions"), QStringLiteral("numericChoices")})
@@ -56,6 +57,9 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
     for (const auto &[id, value] : link.parameters) {
         if (id == link.profile)
             continue;
+        // A setter can synchronously change the profile or reload the options.
+        // Resolve each parameter against the live profile after that callback.
+        const auto parameters = availableParameters();
         const auto parameter = std::find_if(parameters.cbegin(), parameters.cend(),
                                             [&id](const auto &entry) { return entry.id == id; });
         if (parameter == parameters.cend())
@@ -69,6 +73,7 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
             setRoutingChoice(id, value);
         } else {
             const bool enabled = value != QLatin1String("false");
+            auto &options = m_routingOptions[m_profile];
             if (enabled == parameter->enabledByDefault)
                 options.switches.remove(id);
             else
