@@ -210,6 +210,8 @@ set(osmlin_shared_sources
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp
+    src/search/origin/SearchOriginSessions.cpp
+    src/search/origin/SearchOriginSessions.h
     src/search/poi-interpretation/PoiInterpretation.cpp
     src/search/poi-interpretation/PoiInterpretation.h
     src/search/places/PlaceSearch.cpp
@@ -924,6 +926,13 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-gps-observation-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME gps-observation COMMAND osmlin-gps-observation-test)
     set_tests_properties(gps-observation PROPERTIES LABELS "unit;feature:routing;qt-test")
+
+    add_executable(osmlin-search-origin-sessions-test tests/search/SearchOriginSessionsTest.cpp
+        src/search/origin/SearchOriginSessions.cpp src/search/origin/SearchOriginSessions.h)
+    target_include_directories(osmlin-search-origin-sessions-test PRIVATE src)
+    target_link_libraries(osmlin-search-origin-sessions-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME search-origin-sessions COMMAND osmlin-search-origin-sessions-test)
+    set_tests_properties(search-origin-sessions PROPERTIES LABELS "unit;feature:search;qt-test")
 
     add_executable(osmlin-reroute-lifecycle-test tests/routing/RerouteLifecycleTest.cpp
         src/routing/calculation/RerouteLifecycle.cpp

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PoiConditions.h"
+#include "origin/SearchOriginSessions.h"
 #include "routing/RouteProximity.h"
 
 #include <QAbstractListModel>
@@ -176,7 +177,7 @@ public:
     void setCenter(const QPointF &center);
     Q_INVOKABLE void beginOriginSession(QObject *owner, const QPointF &origin, bool mapCenter);
     Q_INVOKABLE void searchAround(QObject *owner, const QPointF &origin, bool mapCenter);
-    bool searchUsesMapCenter() const { return m_originSessions.isEmpty() || m_originSessions.last().origin.mapCenter; }
+    bool searchUsesMapCenter() const { return m_originSessions.active().mapCenter; }
     QPointF resultOrigin() const { return m_resultOrigin.point; }
     bool resultUsesMapCenter() const { return m_resultOrigin.mapCenter; }
     void setFavorites(Favorites *favorites);
@@ -201,15 +202,7 @@ signals:
 private:
     friend class MapViewTest;
 
-    struct Origin {
-        QPointF point;
-        bool mapCenter = true;
-        bool operator==(const Origin &other) const { return point == other.point && mapCenter == other.mapCenter; }
-    };
-    struct OriginSession {
-        QObject *owner;
-        Origin origin;
-    };
+    using Origin = SearchOriginSessions::Origin;
 
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
                 CoordinateResult, NavigationAddress };
@@ -223,8 +216,7 @@ private:
     void startSearch();
     void setBusy(bool busy);
     Origin searchOrigin() const;
-    void endOriginSession(QObject *owner);
-    void refreshSearchOrigin(const Origin &previous);
+    void refreshSearchOrigin(const Origin &previous, const Origin &current);
     void setResults(QList<Result> results, const Origin &origin);
     QList<Result> favoriteResults() const;
     QList<Result> localResults() const;
@@ -247,7 +239,7 @@ private:
     std::optional<LastCity> m_lastCity;
     bool m_openingLastCity = false;
     QPointF m_mapCenter;
-    QList<OriginSession> m_originSessions;
+    SearchOriginSessions m_originSessions;
     Origin m_runningOrigin;
     Origin m_resultOrigin;
     bool m_queued = false;

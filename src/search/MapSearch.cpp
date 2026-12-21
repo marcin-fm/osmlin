@@ -220,7 +220,10 @@ QString MapSearch::structuredHouseIdentity(const QString &street, const QString 
     return tr("%1 %2, %3").arg(street, number, settlement);
 }
 
-MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent), m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules()))
+MapSearch::MapSearch(QObject *parent)
+    : QAbstractListModel(parent), m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules())),
+      m_originSessions([this] { return m_mapCenter; },
+                       [this](const Origin &previous, const Origin &current) { refreshSearchOrigin(previous, current); })
 {
     connect(m_filterStore.get(), &PoiFilterStore::errorChanged, this, &MapSearch::filterErrorChanged);
     connect(m_filterStore.get(), &PoiFilterStore::recentChanged, this, &MapSearch::categoriesChanged);
@@ -960,42 +963,21 @@ void MapSearch::setCenter(const QPointF &center)
 
 MapSearch::Origin MapSearch::searchOrigin() const
 {
-    return m_originSessions.isEmpty() ? Origin{m_mapCenter, true} : m_originSessions.last().origin;
+    return m_originSessions.active();
 }
 
 void MapSearch::beginOriginSession(QObject *owner, const QPointF &origin, bool mapCenter)
 {
-    if (!owner || std::any_of(m_originSessions.cbegin(), m_originSessions.cend(),
-            [owner](const auto &session) { return session.owner == owner; }))
-        return;
-    const auto previous = searchOrigin();
-    connect(owner, &QObject::destroyed, this, [this, owner] { endOriginSession(owner); });
-    m_originSessions.append({owner, {origin, mapCenter}});
-    refreshSearchOrigin(previous);
-}
-
-void MapSearch::endOriginSession(QObject *owner)
-{
-    const auto previous = searchOrigin();
-    const auto removed = m_originSessions.removeIf([owner](const auto &session) { return session.owner == owner; });
-    if (removed)
-        refreshSearchOrigin(previous);
+    m_originSessions.begin(owner, origin, mapCenter);
 }
 
 void MapSearch::searchAround(QObject *owner, const QPointF &origin, bool mapCenter)
 {
-    if (m_originSessions.isEmpty() || m_originSessions.last().owner != owner)
-        return;
-    const auto previous = searchOrigin();
-    m_originSessions.last().origin = {origin, mapCenter};
-    refreshSearchOrigin(previous);
+    m_originSessions.update(owner, origin, mapCenter);
 }
 
-void MapSearch::refreshSearchOrigin(const Origin &previous)
+void MapSearch::refreshSearchOrigin(const Origin &previous, const Origin &current)
 {
-    const auto current = searchOrigin();
-    if (current == previous)
-        return;
     resetSearchRadius();
     queueSearch(m_openingLastCity, true);
     if (previous.mapCenter != current.mapCenter)
