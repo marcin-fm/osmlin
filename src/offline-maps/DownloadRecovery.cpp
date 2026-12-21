@@ -168,7 +168,7 @@ bool MapDownloads::validateRecoveryOwner(const MapCatalog::Entry &entry)
                            && owners.value(id).toString() == recoveryOwner(entry, m_endpoint)))
         return true;
 
-    m_duplicateApprovedId.clear();
+    m_consent.clearDuplicate();
     m_error = tr("The original download source is unavailable. Discard this recovery entry and select the item again.");
     emit stateChanged();
     return false;
@@ -188,7 +188,7 @@ bool MapDownloads::beginDownloadRecovery(const MapCatalog::Entry &entry)
         ids.append(id);
     owners.insert(id, owner);
     if (!saveRecoverableDownloads(ids, owners)) {
-        m_duplicateApprovedId.clear();
+        m_consent.clearDuplicate();
         m_error = tr("Could not save download recovery state.");
         emit stateChanged();
         return false;

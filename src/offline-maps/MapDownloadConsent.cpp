@@ -8,7 +8,7 @@
 
 bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &updates)
 {
-    if (revision == m_catalogRevision && updates == m_updates)
+    if (!m_consent.batchChanged(revision, updates, m_catalogRevision, m_updates))
         return false;
     m_error = tr("The available updates changed. Review them and try Update all again.");
     emit stateChanged();
@@ -17,27 +17,18 @@ bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &upd
 
 bool MapDownloads::rejectChangedManualCatalog(quint64 revision)
 {
-    if (!revision || revision == m_catalogRevision)
+    if (!m_consent.manualCatalogChanged(revision, m_catalogRevision))
         return false;
-    m_duplicateApprovedId.clear();
     m_error = tr("The catalog changed. Select the map again.");
     emit stateChanged();
     return true;
 }
 
-quint64 MapDownloads::nextConsentPresentation()
-{
-    ++m_nextConsentPresentation;
-    if (!m_nextConsentPresentation)
-        ++m_nextConsentPresentation;
-    return m_nextConsentPresentation;
-}
-
 bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision, bool *promptIssued)
 {
-    if (m_pendingMeteredDownload)
+    if (m_consent.meteredPending())
         return true;
-    if (m_meteredDownloadConfirmed)
+    if (m_consent.meteredConfirmed())
         return false;
     const bool metered = m_meteredConnection ? m_meteredConnection()
         : (!m_endpoint.isLocalFile() && m_endpoint.host() != QLatin1String("127.0.0.1")
@@ -46,27 +37,21 @@ bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 ca
         return true;
     if (!metered)
         return false;
-    m_pendingMeteredDownload = std::move(resume);
-    m_pendingMeteredRevision = catalogRevision;
-    m_pendingMeteredPresentation = nextConsentPresentation();
+    const auto presentation = m_consent.requestMetered(std::move(resume), catalogRevision);
     if (promptIssued)
         *promptIssued = true;
-    emit meteredDownloadConfirmationRequested(m_pendingMeteredPresentation);
+    emit meteredDownloadConfirmationRequested(presentation);
     return true;
 }
 
 void MapDownloads::confirmMeteredDownload(quint64 presentation, bool accepted)
 {
-    if (!presentation || presentation != m_pendingMeteredPresentation)
-        return;
-    auto resume = std::exchange(m_pendingMeteredDownload, {});
-    const auto revision = std::exchange(m_pendingMeteredRevision, 0);
-    m_pendingMeteredPresentation = 0;
+    auto [resume, revision] = m_consent.takeMetered(presentation);
     if (accepted && resume && !rejectChangedManualCatalog(revision)) {
-        m_meteredDownloadConfirmed = true;
+        m_consent.confirmMetered();
         resume();
     } else if (resume) {
-        m_duplicateApprovedId.clear();
+        m_consent.clearDuplicate();
     }
     if (resume && m_liveOneShot && m_activity.isEmpty())
         m_liveTimer.start(0);
@@ -74,29 +59,22 @@ void MapDownloads::confirmMeteredDownload(quint64 presentation, bool accepted)
 
 bool MapDownloads::downloadConfirmationPending() const
 {
-    return !m_pendingLowSpaceDownload.isEmpty() || m_pendingLowSpaceBatch || !m_duplicatePendingId.isEmpty();
+    return m_consent.confirmationPending();
 }
 
 void MapDownloads::confirmLowSpaceDownload(quint64 presentation, bool accepted)
 {
-    if (!presentation || presentation != m_pendingLowSpacePresentation)
-        return;
-    const auto id = std::exchange(m_pendingLowSpaceDownload, {});
-    const auto revision = std::exchange(m_pendingLowSpaceRevision, 0);
-    m_pendingLowSpacePresentation = 0;
-    const bool batch = std::exchange(m_pendingLowSpaceBatch, false);
-    const auto batchRevision = std::exchange(m_pendingBatchCatalogRevision, 0);
-    const auto batchUpdates = std::exchange(m_pendingBatchUpdates, {});
+    const auto [id, revision, batch, batchRevision, batchUpdates] = m_consent.takeLowSpace(presentation);
     if (accepted && !id.isEmpty() && !rejectChangedManualCatalog(revision)) {
-        m_approvedLowSpaceDownload = id;
+        m_consent.approveLowSpace(id);
         download(id);
-        m_approvedLowSpaceDownload.clear();
+        m_consent.clearLowSpace();
     } else if (accepted && batch && !rejectChangedBatch(batchRevision, batchUpdates)) {
-        m_approvedLowSpaceBatch = true;
+        m_consent.approveLowSpaceBatch(true);
         updateAll();
-        m_approvedLowSpaceBatch = false;
+        m_consent.approveLowSpaceBatch(false);
     } else if (!id.isEmpty()) {
-        m_duplicateApprovedId.clear();
+        m_consent.clearDuplicate();
     }
     if ((!id.isEmpty() || batch) && m_liveOneShot && m_activity.isEmpty())
         m_liveTimer.start(0);
@@ -118,23 +96,19 @@ bool MapDownloads::hasDuplicateMap(const MapCatalog::Entry &entry) const
 
 void MapDownloads::confirmDuplicateMap(quint64 presentation, bool accepted)
 {
-    if (!presentation || presentation != m_duplicatePendingPresentation)
-        return;
-    const auto id = std::exchange(m_duplicatePendingId, {});
-    const auto revision = std::exchange(m_duplicatePendingRevision, 0);
-    m_duplicatePendingPresentation = 0;
+    const auto [id, revision] = m_consent.takeDuplicate(presentation);
     if (id.isEmpty())
         return;
     if (accepted && revision != m_catalogRevision) {
-        m_duplicateApprovedId.clear();
+        m_consent.clearDuplicate();
         m_error = tr("The catalog changed. Select the map again.");
         emit stateChanged();
         if (m_liveOneShot && m_activity.isEmpty())
             m_liveTimer.start(0);
         return;
     }
-    if (accepted && m_activity.isEmpty() && !downloadConfirmationPending() && !m_pendingMeteredDownload) {
-        m_duplicateApprovedId = id;
+    if (accepted && m_activity.isEmpty() && !downloadConfirmationPending() && !m_consent.meteredPending()) {
+        m_consent.approveDuplicate(id);
         download(id);
     }
     if (m_liveOneShot && m_activity.isEmpty())

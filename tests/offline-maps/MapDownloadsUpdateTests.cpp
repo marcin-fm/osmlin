@@ -552,6 +552,50 @@ void MapDownloadsTest::updateAllRejectsChangedDeferredBatch()
     }
 }
 
+void MapDownloadsTest::meteredConsentPersistsAndChangedBatchResets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\" containerSize=\"100\" contentSize=\"100\"/>"
+        "<region type=\"map\" name=\"France_2.obf.zip\" containerSize=\"100\" contentSize=\"100\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    downloads.setMeteredConnectionProvider([] { return true; });
+    int spaceChecks = 0;
+    downloads.setAvailableSpaceProvider([&](const QString &) {
+        ++spaceChecks;
+        return qint64(0);
+    });
+    downloads.refresh();
+    QTRY_COMPARE(downloads.updateCount(), 1);
+    QSignalSpy prompts(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+
+    // A changed deferred batch revokes the approval made immediately before resuming.
+    downloads.updateAll();
+    QCOMPARE(prompts.size(), 1);
+    MapCatalog::Entry plugin;
+    plugin.fileName = QStringLiteral("unrelated.gpx");
+    plugin.regionId = QStringLiteral("plugin:other/region");
+    plugin.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.gpx")));
+    plugin.type = MapCatalog::Type::Gpx;
+    downloads.setPluginCatalog(QStringLiteral("other"), {{}, {plugin}});
+    downloads.confirmMeteredDownload(prompts.first().first().toULongLong(), true);
+    QVERIFY(downloads.error().contains(QStringLiteral("changed")));
+
+    downloads.download(archiveName);
+    QCOMPARE(prompts.size(), 2); // Batch reset requires a fresh approval.
+    downloads.confirmMeteredDownload(prompts.last().first().toULongLong(), true);
+    QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
+    const auto checksBeforeSecond = spaceChecks;
+    downloads.download(QStringLiteral("France_2.obf.zip"));
+    QCOMPARE(prompts.size(), 2); // Approval persists for a later download.
+    QVERIFY(spaceChecks > checksBeforeSecond);
+    QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
+}
+
 void MapDownloadsTest::updateAllStopsAfterPluginCatalogChangesDuringTransfer()
 {
     QTemporaryDir directory;

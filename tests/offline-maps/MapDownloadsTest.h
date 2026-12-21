@@ -51,6 +51,12 @@ private slots:
     void duplicateMapKeepBoth_data();
     void duplicateMapKeepBoth();
     void retryReportsPendingMeteredConfirmation();
+    void consentTransactionRejectsStalePresentations();
+    void meteredConsentPersistsAndChangedBatchResets();
+    void localMapActionsRespectPendingConsent_data();
+    void localMapActionsRespectPendingConsent();
+    void staleConsentCloseDoesNotConsumeReentrantPrompt_data();
+    void staleConsentCloseDoesNotConsumeReentrantPrompt();
     void retryKeepsOriginalPluginVoiceOwner();
     void retryRejectsChangedPluginSourceAfterRestart();
     void retryRejectsChangedPluginSourceDuringMeteredPrompt();

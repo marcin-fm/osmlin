@@ -14,6 +14,178 @@ using MapDownloadFixtures::archiveBytes;
 using MapDownloadFixtures::writeFile;
 using OfflineMapsTestFixtures::mapBytes;
 
+namespace {
+void replaceUnrelatedCatalog(MapDownloads &downloads, const QString &path)
+{
+    MapCatalog::Entry plugin;
+    plugin.fileName = QStringLiteral("unrelated.gpx");
+    plugin.regionId = QStringLiteral("plugin:other/region");
+    plugin.sourceUrl = QUrl::fromLocalFile(path);
+    plugin.type = MapCatalog::Type::Gpx;
+    downloads.setPluginCatalog(QStringLiteral("other"), {{}, {plugin}});
+}
+}
+
+void MapDownloadsTest::consentTransactionRejectsStalePresentations()
+{
+    DownloadConsentTransaction consent;
+    const auto metered = consent.requestMetered([] {}, 7);
+    QVERIFY(consent.meteredPending());
+    QVERIFY(!consent.confirmationPending()); // Local operations exclude metered prompts.
+    auto takenMetered = consent.takeMetered(metered);
+    QVERIFY(takenMetered.resume);
+    QCOMPARE(takenMetered.revision, quint64(7));
+    consent.confirmMetered();
+    const auto nextMetered = consent.requestMetered([] {}, 8);
+    QVERIFY(!consent.takeMetered(metered).resume);
+    QVERIFY(consent.meteredPending());
+    QVERIFY(consent.meteredConfirmed());
+    QVERIFY(consent.takeMetered(nextMetered).resume);
+    consent.resetMetered();
+    QVERIFY(!consent.meteredConfirmed());
+
+    const auto first = consent.requestLowSpace(QStringLiteral("a"), 9);
+    QVERIFY(consent.confirmationPending());
+    QCOMPARE(consent.takeLowSpace(first).id, QStringLiteral("a"));
+    const QSet<QString> updates{QStringLiteral("b")};
+    const auto second = consent.requestLowSpaceBatch(10, updates);
+    QVERIFY(consent.takeLowSpace(first).id.isEmpty());
+    QVERIFY(consent.confirmationPending());
+    const auto batch = consent.takeLowSpace(second);
+    QVERIFY(batch.batch);
+    QCOMPARE(batch.batchRevision, quint64(10));
+    QCOMPARE(batch.updates, updates);
+    QVERIFY(!consent.confirmationPending());
+
+    const auto duplicate = consent.requestDuplicate(QStringLiteral("a"), 11);
+    QCOMPARE(consent.takeDuplicate(duplicate).id, QStringLiteral("a"));
+    const auto nextDuplicate = consent.requestDuplicate(QStringLiteral("b"), 12);
+    QVERIFY(consent.takeDuplicate(duplicate).id.isEmpty());
+    QVERIFY(consent.confirmationPending());
+    QCOMPARE(consent.takeDuplicate(nextDuplicate).revision, quint64(12));
+    consent.approveDuplicate(QStringLiteral("b"));
+    QVERIFY(consent.consumeDuplicate(QStringLiteral("b")));
+    QVERIFY(!consent.consumeDuplicate(QStringLiteral("b")));
+    consent.approveDuplicate(QStringLiteral("b"));
+    QVERIFY(!consent.manualCatalogChanged(0, 12));
+    QVERIFY(consent.duplicateApproved(QStringLiteral("b")));
+    QVERIFY(consent.manualCatalogChanged(11, 12));
+    QVERIFY(!consent.duplicateApproved(QStringLiteral("b")));
+    QVERIFY(!consent.batchChanged(10, updates, 10, updates));
+    QVERIFY(consent.batchChanged(10, updates, 10, {}));
+    QVERIFY(consent.batchChanged(10, updates, 11, updates));
+}
+
+void MapDownloadsTest::localMapActionsRespectPendingConsent_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::newRow("metered-allows-local") << 0;
+    QTest::newRow("duplicate-blocks-local") << 1;
+    QTest::newRow("low-space-blocks-local") << 2;
+}
+
+void MapDownloadsTest::localMapActionsRespectPendingConsent()
+{
+    QFETCH(int, kind);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" "
+        "contentSize=\"100\" containerSize=\"100\"/></osmand_regions>", true)));
+    const auto localPath = directory.filePath(QStringLiteral("Local.obf"));
+    QVERIFY(writeFile(localPath, "local"));
+    if (kind == 1)
+        QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.road.obf")), "counterpart"));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    downloads.setMeteredConnectionProvider([kind] { return kind == 0; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(1024 * 1024); });
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QSignalSpy metered(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+    QSignalSpy duplicate(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
+    QSignalSpy lowSpace(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested);
+    downloads.download(QStringLiteral("Monaco_europe_2.obf.zip"));
+    QCOMPARE(metered.size(), kind == 0 ? 1 : 0);
+    QCOMPARE(duplicate.size(), kind == 1 ? 1 : 0);
+    QCOMPARE(lowSpace.size(), kind == 2 ? 1 : 0);
+    downloads.changeLocalMap(QStringLiteral("Local.obf"), false, MapDownloads::Backup);
+    QCOMPARE(QFile::exists(localPath), kind != 0);
+    QCOMPARE(QFile::exists(directory.filePath(QStringLiteral("backup/Local.obf"))), kind == 0);
+}
+
+void MapDownloadsTest::staleConsentCloseDoesNotConsumeReentrantPrompt_data()
+{
+    QTest::addColumn<bool>("metered");
+    QTest::newRow("metered") << true;
+    QTest::newRow("low-space") << false;
+}
+
+void MapDownloadsTest::staleConsentCloseDoesNotConsumeReentrantPrompt()
+{
+    QFETCH(bool, metered);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" contentSize=\"100\" containerSize=\"100\"/>"
+        "<region type=\"map\" name=\"France_2.obf.zip\" contentSize=\"100\" containerSize=\"100\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    downloads.setMeteredConnectionProvider([metered] { return metered; });
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    bool reenter = false;
+    bool failOuterStart = false;
+    downloads.setAvailableSpaceProvider([&](const QString &) {
+        if (failOuterStart) {
+            failOuterStart = false;
+            return qint64(0);
+        }
+        if (reenter && !metered) {
+            reenter = false;
+            downloads.download(QStringLiteral("France_2.obf.zip"));
+            failOuterStart = true;
+        }
+        return qint64(1024 * 1024);
+    });
+    QSignalSpy prompts(&downloads, metered ? &MapDownloads::meteredDownloadConfirmationRequested
+                                           : &MapDownloads::lowSpaceDownloadConfirmationRequested);
+    connect(&downloads, &MapDownloads::stateChanged, &downloads, [&] {
+        if (metered && reenter && downloads.error().contains(QStringLiteral("catalog changed"))) {
+            reenter = false;
+            downloads.download(QStringLiteral("France_2.obf.zip"));
+        }
+    }, Qt::DirectConnection);
+    downloads.download(QStringLiteral("Monaco_europe_2.obf.zip"));
+    QCOMPARE(prompts.size(), 1);
+    const auto first = prompts.first().first().toULongLong();
+    if (metered)
+        replaceUnrelatedCatalog(downloads, directory.filePath(QStringLiteral("other.gpx")));
+    reenter = true;
+    if (metered)
+        downloads.confirmMeteredDownload(first, true);
+    else
+        downloads.confirmLowSpaceDownload(first, true);
+    QCOMPARE(prompts.size(), 2);
+    QVERIFY(downloads.activity().isEmpty());
+    if (!metered)
+        QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
+    const auto second = prompts.last().first().toULongLong();
+    QVERIFY(first != second);
+    if (metered)
+        downloads.confirmMeteredDownload(first, false);
+    else
+        downloads.confirmLowSpaceDownload(first, false);
+    downloads.download(QStringLiteral("France_2.obf.zip"));
+    QCOMPARE(prompts.size(), 2); // The newer prompt still excludes another request.
+    if (metered)
+        downloads.confirmMeteredDownload(second, false);
+    else
+        downloads.confirmLowSpaceDownload(second, false);
+    downloads.download(QStringLiteral("France_2.obf.zip"));
+    QCOMPARE(prompts.size(), 3);
+}
+
 void MapDownloadsTest::duplicateMapKeepBoth_data()
 {
     QTest::addColumn<bool>("downloadRoad");

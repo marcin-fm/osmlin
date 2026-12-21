@@ -2,6 +2,7 @@
 
 #include "LiveUpdateSchedule.h"
 #include "LiveMapInventory.h"
+#include "consent/DownloadConsentTransaction.h"
 #include "local-operations/LocalMapOperations.h"
 #include "MapCatalog.h"
 #include "MapRegionBrowser.h"
@@ -289,7 +290,6 @@ private:
     bool rejectChangedManualCatalog(quint64 revision);
     bool rejectChangedBatch(quint64 revision, const QSet<QString> &updates);
     bool downloadConfirmationPending() const;
-    quint64 nextConsentPresentation();
     bool hasDuplicateMap(const MapCatalog::Entry &entry) const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
     bool startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
@@ -316,24 +316,8 @@ private:
     std::function<qint64(const QString &)> m_availableSpace;
     std::function<bool()> m_wifiConnected;
     std::function<bool()> m_meteredConnection;
-    std::function<void()> m_pendingMeteredDownload;
-    quint64 m_pendingMeteredPresentation = 0;
-    quint64 m_nextConsentPresentation = 0;
-    quint64 m_pendingMeteredRevision = 0;
-    bool m_meteredDownloadConfirmed = false;
-    QString m_pendingLowSpaceDownload;
-    quint64 m_pendingLowSpacePresentation = 0;
-    quint64 m_pendingLowSpaceRevision = 0;
-    QString m_approvedLowSpaceDownload;
-    bool m_pendingLowSpaceBatch = false;
-    quint64 m_pendingBatchCatalogRevision = 0;
-    QSet<QString> m_pendingBatchUpdates;
+    DownloadConsentTransaction m_consent;
     quint64 m_catalogRevision = 1;
-    bool m_approvedLowSpaceBatch = false;
-    QString m_duplicatePendingId;
-    quint64 m_duplicatePendingPresentation = 0;
-    quint64 m_duplicatePendingRevision = 0;
-    QString m_duplicateApprovedId;
     QTimer m_liveTimer;
     QSettings *m_settings = nullptr;
     QList<MapCatalog::Entry> m_entries;

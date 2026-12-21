@@ -942,26 +942,22 @@ void MapDownloads::download(const QString &archiveName)
 
 bool MapDownloads::downloadInternal(const QString &archiveName)
 {
-    if (!m_activity.isEmpty() || downloadConfirmationPending() || m_pendingMeteredDownload)
+    if (!m_activity.isEmpty() || downloadConfirmationPending() || m_consent.meteredPending())
         return false;
     const auto [entry, ambiguous] = MapCatalog::findEntry(m_entries, archiveName);
     if (!entry || entry->deprecated) {
-        if (m_duplicateApprovedId == archiveName)
-            m_duplicateApprovedId.clear();
+        m_consent.clearDuplicateIf(archiveName);
         return false;
     }
     if (ambiguous) {
-        if (m_duplicateApprovedId == archiveName)
-            m_duplicateApprovedId.clear();
+        m_consent.clearDuplicateIf(archiveName);
         m_error = tr("This download matches multiple catalog items. Refresh the catalog and select it again.");
         emit stateChanged();
         return false;
     }
-    if (m_duplicateApprovedId != archiveName && hasDuplicateMap(*entry)) {
-        m_duplicatePendingId = archiveName;
-        m_duplicatePendingRevision = m_catalogRevision;
-        m_duplicatePendingPresentation = nextConsentPresentation();
-        emit duplicateMapConfirmationRequested(m_duplicatePendingPresentation);
+    if (!m_consent.duplicateApproved(archiveName) && hasDuplicateMap(*entry)) {
+        const auto presentation = m_consent.requestDuplicate(archiveName, m_catalogRevision);
+        emit duplicateMapConfirmationRequested(presentation);
         return true;
     }
     const auto selectedEntry = *entry;
@@ -980,22 +976,20 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
         return false;
     constexpr qint64 reserve = 10 * 1024 * 1024;
     if (available >= required && available - required < reserve && (compressed || expanded)
-        && m_approvedLowSpaceDownload != archiveName) {
-        m_pendingLowSpaceDownload = archiveName;
-        m_pendingLowSpaceRevision = revision;
-        m_pendingLowSpacePresentation = nextConsentPresentation();
-        emit lowSpaceDownloadConfirmationRequested(m_pendingLowSpacePresentation);
+        && !m_consent.lowSpaceApproved(archiveName)) {
+        const auto presentation = m_consent.requestLowSpace(archiveName, revision);
+        emit lowSpaceDownloadConfirmationRequested(presentation);
         return true;
     }
     if (!beginDownloadRecovery(selectedEntry))
         return false;
-    const bool keepBoth = std::exchange(m_duplicateApprovedId, {}) == archiveName;
+    const bool keepBoth = m_consent.consumeDuplicate(archiveName);
     return startDownload(selectedEntry, keepBoth, revision);
 }
 
 void MapDownloads::updateAll()
 {
-    if (!m_activity.isEmpty() || downloadConfirmationPending() || m_pendingMeteredDownload)
+    if (!m_activity.isEmpty() || downloadConfirmationPending() || m_consent.meteredPending())
         return;
     const auto revision = m_catalogRevision;
     const auto updates = m_updates;
@@ -1008,7 +1002,7 @@ void MapDownloads::updateAll()
         return;
     if (deferMeteredDownload([this, revision, updates] {
             if (rejectChangedBatch(revision, updates)) {
-                m_meteredDownloadConfirmed = false;
+                m_consent.resetMetered();
                 return;
             }
             updateAll();
@@ -1042,12 +1036,9 @@ void MapDownloads::updateAll()
     }
     constexpr qint64 reserve = 10 * 1024 * 1024;
     if (available >= 0 && peak > 0 && static_cast<long double>(available) - peak < reserve
-        && !m_approvedLowSpaceBatch) {
-        m_pendingLowSpaceBatch = true;
-        m_pendingBatchCatalogRevision = revision;
-        m_pendingBatchUpdates = updates;
-        m_pendingLowSpacePresentation = nextConsentPresentation();
-        emit lowSpaceDownloadConfirmationRequested(m_pendingLowSpacePresentation);
+        && !m_consent.lowSpaceBatchApproved()) {
+        const auto presentation = m_consent.requestLowSpaceBatch(revision, updates);
+        emit lowSpaceDownloadConfirmationRequested(presentation);
         return;
     }
     m_transfer.startQueue(std::move(queue), revision);

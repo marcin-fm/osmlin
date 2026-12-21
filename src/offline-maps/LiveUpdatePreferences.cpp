@@ -152,7 +152,7 @@ void MapDownloads::checkDueLiveUpdates()
         m_liveTimer.start(60000);
     if (m_liveSchedulePending)
         syncLiveSchedule();
-    if (!m_activity.isEmpty() || m_pendingMeteredDownload || downloadConfirmationPending())
+    if (!m_activity.isEmpty() || m_consent.meteredPending() || downloadConfirmationPending())
         return;
     const auto now = QDateTime::currentDateTime();
     const auto files = automaticLiveUpdates() ? localFiles(QDir(m_directory)) : QStringList();
