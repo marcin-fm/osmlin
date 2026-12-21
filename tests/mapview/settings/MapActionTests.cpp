@@ -875,6 +875,7 @@ void MapActionTest::quickActionOptionsWithTouch()
     revealControl(survey());
     QTRY_VERIFY(!flick->property("moving").toBool() && ui.touchTargetReady(survey())
                 && visibleInClips(survey()) && survey()->property("checked").toBool());
+    const auto surveyYWithSelectedRow = survey()->y();
     QSignalSpy clicked(survey(), SIGNAL(clicked()));
     QVERIFY(clicked.isValid());
     ui.tap(survey());
@@ -883,7 +884,12 @@ void MapActionTest::quickActionOptionsWithTouch()
     ApplicationProfiles reloaded(ui.settings);
     QCOMPARE(reloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none"}));
     QVERIFY(reloaded.mapQuickActionShowsDialog("mapstyle.change"));
-    QTRY_VERIFY(ui.touchTargetReady(survey()) && !survey()->property("checked").toBool());
+    // Removing the selected Survey row above the checkbox changes its layout.
+    // Wait until that removal has moved the checkbox before aiming the next tap.
+    QTRY_VERIFY(!ui.item("quickActionOptionUp-mapoverlay.change-online:Survey"));
+    QTRY_VERIFY(survey() && survey()->y() < surveyYWithSelectedRow);
+    QTRY_VERIFY(ui.touchTargetReady(survey()) && visibleInClips(survey())
+                && !survey()->property("checked").toBool());
     QSignalSpy rechecked(survey(), SIGNAL(clicked()));
     QVERIFY(rechecked.isValid());
     ui.tap(survey());
