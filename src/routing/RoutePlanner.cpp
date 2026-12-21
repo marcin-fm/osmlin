@@ -12,6 +12,7 @@
 #include "presentation/RouteDuration.h"
 #include "presentation/RouteOverview.h"
 #include "presentation/NavigationPresentation.h"
+#include "presentation/DirectionsPdfExport.h"
 #include "provider/TrackReverseDestination.h"
 
 #include "tracks/Tracks.h"
@@ -20,12 +21,9 @@
 #include <QLocale>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QPdfWriter>
-#include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QSet>
 #include <QSettings>
-#include <QTextDocument>
 #include <QThread>
 #include <QUuid>
 #include <QtConcurrentRun>
@@ -1149,33 +1147,8 @@ bool RoutePlanner::saveTrack(Tracks *tracks, const QString &name, bool shown)
 bool RoutePlanner::exportDirections(const QUrl &file) const
 {
     const auto directions = steps();
-    if (!file.isLocalFile() || publicTransport() || directions.isEmpty())
-        return false;
-
-    QSaveFile output(file.toLocalFile());
-    if (!output.open(QIODevice::WriteOnly))
-        return false;
-
-    const auto title = tr("Route directions");
-    QString html = QStringLiteral("<h1>%1</h1><p>%2</p><ol>")
-        .arg(title.toHtmlEscaped(), summary().toHtmlEscaped());
-    for (const auto &direction : directions) {
-        const auto step = direction.toMap();
-        html += QStringLiteral("<li><p><strong>%1</strong><br>%2</p></li>")
-            .arg(step.value(QStringLiteral("instruction")).toString().toHtmlEscaped(),
-                 step.value(QStringLiteral("description")).toString().toHtmlEscaped());
-    }
-    html += QStringLiteral("</ol>");
-
-    {
-        QPdfWriter pdf(&output);
-        pdf.setTitle(title);
-        pdf.setCreator(QStringLiteral("osmlin"));
-        QTextDocument document;
-        document.setHtml(html);
-        document.print(&pdf);
-    }
-    return output.error() == QFileDevice::NoError && output.size() > 0 && output.commit();
+    return DirectionsPdfExport::save(file, directions, [this] { return publicTransport(); },
+                                   [this] { return summary(); });
 }
 
 bool RoutePlanner::followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix)

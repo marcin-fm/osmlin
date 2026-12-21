@@ -37,7 +37,7 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
         || base.host().isEmpty() || !base.userInfo().isEmpty() || base.hasFragment()
         || (base.hasQuery() && provider != QLatin1String("gpx")
             && provider != QLatin1String("graphhopper")))
-        return fail(translated("Invalid online routing URL."));
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Invalid online routing URL.")));
 
     const auto vehicle = options.onlineVehicle;
     const QStringList vehicles = provider == QLatin1String("ors")
@@ -46,10 +46,10 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
             ? QStringList{"car", "bike", "foot", "hike", "mtb", "racingbike", "scooter", "truck", "small_truck"}
             : QStringList{"car", "bike", "foot"};
     if (provider != QLatin1String("gpx") && !vehicles.contains(vehicle))
-        return fail(translated("Invalid online routing vehicle."));
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Invalid online routing vehicle.")));
     if (provider != QLatin1String("osrm") && provider != QLatin1String("graphhopper")
         && provider != QLatin1String("ors") && provider != QLatin1String("gpx"))
-        return fail(translated("Unknown online routing provider."));
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Unknown online routing provider.")));
 
     QList<QPointF> waypoints{start};
     waypoints.append(stops);
@@ -59,7 +59,7 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
     QStringList coordinates;
     for (const auto &point : waypoints) {
         if (!QGeoCoordinate(point.y(), point.x()).isValid())
-            return fail(translated("Invalid route coordinate."));
+            return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Invalid route coordinate.")));
         if (provider == QLatin1String("ors"))
             requestPoints.append(QJsonArray{point.x(), point.y()});
         else if (provider == QLatin1String("osrm"))
@@ -112,8 +112,8 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
     const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     delete reply;
     if (networkError != QNetworkReply::NoError)
-        return fail(translated("Online routing failed: %1").arg(networkMessage));
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Online routing failed: %1")).arg(networkMessage));
     if (httpStatus < 200 || httpStatus >= 300)
-        return fail(translated("Online routing failed (HTTP %1).").arg(httpStatus));
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Online routing failed (HTTP %1).")).arg(httpStatus));
     return {payload, {}};
 }

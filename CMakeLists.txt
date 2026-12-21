@@ -310,6 +310,8 @@ set(osmlin_shared_sources
     src/routing/presentation/RouteDuration.h
     src/routing/presentation/RouteOverview.cpp
     src/routing/presentation/RouteOverview.h
+    src/routing/presentation/DirectionsPdfExport.cpp
+    src/routing/presentation/DirectionsPdfExport.h
     src/routing/presentation/NavigationPresentation.cpp
     src/routing/presentation/NavigationPresentation.h
     src/routing/transit/RoutePlannerTransitView.cpp
@@ -658,6 +660,9 @@ set(osmlin_shared_headers ${osmlin_shared_sources})
 list(FILTER osmlin_shared_headers INCLUDE REGEX "\\.h$")
 set(osmlin_shared_implementation ${osmlin_shared_sources})
 list(FILTER osmlin_shared_implementation EXCLUDE REGEX "\\.h$")
+# The PDF export's translated title must be visible to the Qt 6.5 lupdate
+# target, which scans the executable's sources rather than object libraries.
+list(REMOVE_ITEM osmlin_shared_implementation src/routing/presentation/DirectionsPdfExport.cpp)
 # Coordinate parsing and formatting are shared production behavior used by
 # MapSearch, profile settings, and the coordinate grid. Keep them in one
 # explicit library so focused parser checks need not compile unrelated shared
@@ -691,6 +696,7 @@ qt_add_executable(osmlin
     src/desktop/PhonePalette.h
     src/desktop/LaunchFile.h
     src/desktop/BackgroundNotifications.cpp src/desktop/BackgroundNotifications.h
+    src/routing/presentation/DirectionsPdfExport.cpp
     ${osmlin_shared_headers}
     $<TARGET_OBJECTS:osmlin-shared-objects>
 )
@@ -713,7 +719,15 @@ list(REMOVE_DUPLICATES osmlin_qml_registration_includes)
 set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/osmlin_qmltyperegistrations.cpp"
     APPEND PROPERTY INCLUDE_DIRECTORIES ${osmlin_qml_registration_includes})
 
+# Qt 6.7+ otherwise discovers test and upstream dependency targets as well.
+# Include first-party production targets; Qt 6.5/6.6 scan osmlin itself.
+set(osmlin_translation_targets)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
+    set(osmlin_translation_targets SOURCE_TARGETS osmlin osmlin-shared-objects
+        osmlin-coordinate-rules osmlin-map-catalog-reader)
+endif()
 qt_add_translations(osmlin
+    ${osmlin_translation_targets}
     TS_FILES translations/osmlin_fr.ts translations/osmlin_de.ts translations/osmlin_ar.ts
     RESOURCE_PREFIX "/i18n"
 )
@@ -896,6 +910,7 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp
+        src/routing/presentation/DirectionsPdfExport.cpp
         ${osmlin_shared_headers}
         $<TARGET_OBJECTS:osmlin-shared-objects>
     )
@@ -936,6 +951,14 @@ if(BUILD_TESTING)
     add_dependencies(osmlin-route-line-style-test OsmAndCore_ResourcesBundle_shared)
     add_test(NAME route-line-style COMMAND osmlin-route-line-style-test)
     set_tests_properties(route-line-style PROPERTIES LABELS "unit;feature:routing;qt-test")
+
+    add_executable(osmlin-directions-pdf-export-test tests/routing/DirectionsPdfExportTest.cpp
+        src/routing/presentation/DirectionsPdfExport.cpp)
+    target_include_directories(osmlin-directions-pdf-export-test PRIVATE src)
+    target_link_libraries(osmlin-directions-pdf-export-test PRIVATE Qt6::Gui Qt6::Test)
+    add_test(NAME directions-pdf-export COMMAND osmlin-directions-pdf-export-test)
+    set_tests_properties(directions-pdf-export PROPERTIES
+        LABELS "unit;feature:routing;qt-test" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(osmlin-gps-observation-test tests/routing/GpsObservationTest.cpp
         src/routing/gps/GpsObservation.cpp)
@@ -1121,6 +1144,7 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-ais-receiver-test PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
     add_test(NAME ais-receiver COMMAND osmlin-ais-receiver-test)
     add_executable(osmlin-map-test
+        src/routing/presentation/DirectionsPdfExport.cpp
         src/desktop/PhonePalette.h
         tests/MapViewTest.cpp
         tests/MapViewTest.h
