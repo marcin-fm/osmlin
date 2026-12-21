@@ -9,9 +9,7 @@
 #include "library/GpxEdit.h"
 #include "library/TrackSegmentEditor.h"
 #include "TrackFilter.h"
-#include "rendering/FilteredTrackDisplay.h"
-#include "rendering/TrackRenderAppearance.h"
-#include "rendering/TrackSlopeDisplay.h"
+#include "rendering/TrackDisplayCoordinator.h"
 #include "analysis/TrackAnalysisService.h"
 #include "appearance/TrackAppearancePolicy.h"
 #include "appearance/TrackPaletteFiles.h"
@@ -89,32 +87,15 @@ Tracks::Tracks(const QString &directory, QObject *parent)
             [this] { emit foldersChanged(); },
             [this] { emit sortModeChanged(); },
             [this] { emit visibilityChanged(); }});
-    m_filteredDisplay = std::make_unique<FilteredTrackDisplay>();
-    m_slopeDisplay = std::make_unique<TrackSlopeDisplay>();
-    m_slopeDisplay->inputs = [this] {
-        TrackSlopeDisplay::Requests requests;
+    m_display = std::make_unique<TrackDisplayCoordinator>(m_directory, [this] {
+        TrackDisplayCoordinator::Snapshot snapshot;
         for (const auto &track : m_tracks) {
-            if (!track.shown || track.appearance.value(QStringLiteral("coloring")).toString() != u"slope")
+            if (!track.shown)
                 continue;
-            const auto &segments = track.gpsFilter.isEmpty() || !m_filteredDisplay->results().contains(track.file)
-                ? track.segments : m_filteredDisplay->results().value(track.file);
-            auto &inputs = requests[track.file];
-            for (const auto &segment : segments)
-                inputs.append({segment.points, segment.elevations});
+            snapshot.append({track.file, track.segments, track.gpsFilter, track.appearance, track.joinSegments});
         }
-        return requests;
-    };
-    m_slopeDisplay->publish = [this] {
-        m_publishingFilter = true;
-        emit visibilityChanged();
-        m_publishingFilter = false;
-    };
-    m_filteredDisplay->publish = [this] {
-        refreshSlopeDisplay();
-        m_publishingFilter = true;
-        emit visibilityChanged();
-        m_publishingFilter = false;
-    };
+        return snapshot;
+    }, [this] { emit visibilityChanged(); });
     connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
         QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
         auto backup = selection.value(QStringLiteral("quickActionBackup")).toStringList();
@@ -146,7 +127,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
     connect(this, &Tracks::rowsRemoved, this, &Tracks::refreshFilteredDisplay);
     connect(this, &Tracks::tracksRelocated, this, &Tracks::refreshFilteredDisplay);
     connect(this, &Tracks::visibilityChanged, this, [this] {
-        if (!m_publishingFilter)
+        if (!m_display->publishing())
             refreshFilteredDisplay();
     });
     refreshFilteredDisplay();
@@ -154,7 +135,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
 
 Tracks::~Tracks()
 {
-    m_slopeDisplay.reset();
+    m_display->stopSlope();
     m_nearestCities.reset();
 }
 
@@ -223,43 +204,17 @@ bool Tracks::removeFolder(const QString &folder)
 
 void Tracks::refreshFilteredDisplay()
 {
-    QList<FilteredTrackDisplay::Request> requests;
-    for (const auto &track : m_tracks)
-        if (track.shown && !track.gpsFilter.isEmpty())
-            requests.append({track.file, track.gpsFilter, track.joinSegments});
-    const bool hadFilteredSegments = m_filteredDisplay->refresh(m_directory, requests);
-    refreshSlopeDisplay();
-    if (hadFilteredSegments) {
-        m_publishingFilter = true;
-        emit visibilityChanged();
-        m_publishingFilter = false;
-    }
-    m_filteredDisplay->start();
+    m_display->refresh();
 }
 
 void Tracks::refreshSlopeDisplay()
 {
-    m_slopeDisplay->refresh();
+    m_display->refreshSlope();
 }
 
 QList<Tracks::Segment> Tracks::visibleSegments() const
 {
-    QList<Segment> segments;
-    for (const auto &track : m_tracks) {
-        if (!track.shown)
-            continue;
-        const auto &displaySegments = track.gpsFilter.isEmpty() || !m_filteredDisplay->results().contains(track.file)
-            ? track.segments : m_filteredDisplay->results().value(track.file);
-        const auto coloring = track.appearance.value(QStringLiteral("coloring")).toString();
-        const auto paletteName = track.appearance.value(QStringLiteral("gradientPalette")).toString();
-        const auto palette = TrackPaletteFiles::load(
-            QDir(m_directory).filePath(QStringLiteral("../color-palette")), coloring, paletteName);
-        const auto &slopes = m_slopeDisplay->results();
-        const auto it = slopes.constFind(track.file);
-        segments.append(TrackRenderAppearance::apply(displaySegments, track.appearance, palette,
-                                                       it == slopes.cend() ? nullptr : &it.value()));
-    }
-    return segments;
+    return m_display->visibleSegments();
 }
 
 QList<Tracks::WaypointPin> Tracks::visibleWaypointPins() const
@@ -344,9 +299,7 @@ bool Tracks::setGpsFilterSettings(const QString &fileName, const QVariantMap &op
         return false;
     }
     refreshFilteredDisplay();
-    m_publishingFilter = true;
-    emit visibilityChanged();
-    m_publishingFilter = false;
+    m_display->publishVisibility();
     return true;
 }
 

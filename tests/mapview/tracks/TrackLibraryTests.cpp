@@ -555,7 +555,7 @@ static void staleTrackAppearanceDoesNotChangeNextTrack()
                                   MainWindowReady::ActiveMaximized);
     QVERIFY(window);
     auto *touch = QTest::createTouchDevice();
-    openTrackAppearance(window, touch);
+    openTrackAppearance(window, touch, QStringLiteral("a.gpx"));
     if (QTest::currentTestFailed())
         return;
     auto *page = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));

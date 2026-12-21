@@ -19,8 +19,7 @@
 #include <optional>
 
 class QSettings;
-class FilteredTrackDisplay;
-class TrackSlopeDisplay;
+class TrackDisplayCoordinator;
 class NearestTrackCities;
 class GpxTrackLoader;
 class TrackFolderLifecycle;
@@ -295,8 +294,6 @@ private:
     SortMode m_sortMode = LastModified;
     std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
     std::unique_ptr<NearestTrackCities> m_nearestCities;
-    std::unique_ptr<FilteredTrackDisplay> m_filteredDisplay;
+    std::unique_ptr<TrackDisplayCoordinator> m_display;
     std::function<void()> m_filteredCopyPublishTestHook;
-    bool m_publishingFilter = false;
-    std::unique_ptr<TrackSlopeDisplay> m_slopeDisplay;
 };

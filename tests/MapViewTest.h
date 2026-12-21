@@ -353,6 +353,7 @@ private slots:
     void preservesImportedGpsFilterExtensions();
     void preservesSavedCopyGpsExtensionsInXml();
     void filtersDisplayedTrackWithoutStaleResults();
+    void filterVisibilityReentrantHide();
     void savesFilteredTrackCopy();
     void filtersTrackWithTouch();
     void setsIndividualAndSelectedTrackActivityWithTouch();

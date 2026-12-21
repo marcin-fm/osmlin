@@ -389,6 +389,7 @@ set(osmlin_shared_sources
     src/tracks/analysis/TrackSlopeIntervals.cpp src/tracks/analysis/TrackIntervalsLimits.h
     src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
     src/tracks/rendering/TrackSlopeDisplay.cpp src/tracks/rendering/TrackSlopeDisplay.h
+    src/tracks/rendering/TrackDisplayCoordinator.cpp src/tracks/rendering/TrackDisplayCoordinator.h
     src/tracks/rendering/TrackRenderAppearance.cpp src/tracks/rendering/TrackRenderAppearance.h
     src/tracks/rendering/TrackRenderer.h
     src/tracks/Tracks.h
