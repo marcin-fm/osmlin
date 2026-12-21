@@ -62,7 +62,7 @@ set(osmlin_shared_sources
     src/map/render-support/PinLayerOwner.cpp src/map/render-support/PinLayerOwner.h
     src/map/navigation/NavigationCamera.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
     src/map/ruler/MapViewRuler.cpp
-    src/map/routing/MapViewLinkedSpeed.cpp
+    src/map/routing/MapViewLinkedSpeed.cpp src/map/routing/LinkedRoadSpeed.cpp src/map/routing/LinkedRoadSpeed.h
     src/map/routing/MapViewRouteLayers.cpp
     src/map/routing/MapViewMeasurement.cpp
     src/map/routing/MapViewSimulation.cpp src/map/routing/LocationSimulation.cpp src/map/routing/LocationSimulation.h

@@ -1,88 +1,46 @@
 #include "map/MapView.h"
+#include "map/routing/LinkedRoadSpeed.h"
 
-#include "routing/RouteProvider.h"
-#include "settings/UnitFormatter.h"
-
-#include <QGeoPositionInfo>
-#include <QtConcurrentRun>
-
-#include <cmath>
+void MapView::initializeLinkedRoadSpeed()
+{
+    m_linkedRoadSpeed = std::make_unique<LinkedRoadSpeed>([this] {
+        const auto navigation = m_routePlanner.navigation();
+        LinkedRoadSpeed::Inputs input;
+        input.maps = m_openedMaps;
+        input.following = m_location && m_location->following();
+        if (m_location)
+            input.fix = m_location->fix();
+        input.guiding = m_routePlanner.guiding();
+        input.publicTransport = m_routePlanner.publicTransport();
+        input.alwaysShow = m_routePlanner.alwaysShowSpeedLimit();
+        input.useLinkedRoad = navigation.value(QStringLiteral("maximumSpeedUseLinkedRoad")).toBool();
+        input.routeSpeed = navigation.value(QStringLiteral("maximumSpeed")).toDouble();
+        input.profile = m_routePlanner.profile();
+        input.speedUnit = m_routePlanner.speedUnit();
+        input.fastProfile = m_routePlanner.fastProfile();
+        return input;
+    });
+    connect(m_linkedRoadSpeed.get(), &LinkedRoadSpeed::linkedLabelChanged, this, &MapView::linkedSpeedLimitChanged);
+    connect(m_linkedRoadSpeed.get(), &LinkedRoadSpeed::widgetLabelChanged, this, &MapView::maximumSpeedWidgetChanged);
+    connect(m_linkedRoadSpeed.get(), &LinkedRoadSpeed::widgetEnabledChanged, this, &MapView::maximumSpeedWidgetEnabledChanged);
+}
 
 QString MapView::linkedSpeedLimit() const
 {
-    return m_linkedSpeedLimit;
+    return m_linkedRoadSpeed->linkedLabel();
+}
+
+bool MapView::maximumSpeedWidgetEnabled() const
+{
+    return m_linkedRoadSpeed->widgetEnabled();
+}
+
+QString MapView::maximumSpeedWidget() const
+{
+    return m_linkedRoadSpeed->widgetLabel();
 }
 
 void MapView::setMaximumSpeedWidgetEnabled(bool enabled)
 {
-    if (m_maximumSpeedWidgetEnabled == enabled)
-        return;
-    m_maximumSpeedWidgetEnabled = enabled;
-    emit maximumSpeedWidgetEnabledChanged();
-    refreshLinkedSpeedLimit();
-}
-
-void MapView::resetLinkedRoad()
-{
-    m_discardLinkedRoad = true;
-    m_linkedRoad = {};
-    m_linkedRoadQuery = {};
-    refreshLinkedSpeedLimit();
-}
-
-void MapView::refreshLinkedSpeedLimit()
-{
-    QString label;
-    QString widgetLabel;
-    double roadSpeed = 0;
-    const auto navigation = m_routePlanner.navigation();
-    const bool following = m_location && m_location->following();
-    const bool useRoad = following && (!m_routePlanner.guiding()
-        || navigation.value(QStringLiteral("maximumSpeedUseLinkedRoad")).toBool());
-    const bool showAlert = following && m_routePlanner.alwaysShowSpeedLimit() && !m_routePlanner.guiding();
-    if (useRoad && (showAlert || m_maximumSpeedWidgetEnabled)
-        && !m_routePlanner.publicTransport() && !m_openedMaps.isEmpty()) {
-        const auto fix = m_location->fix();
-        if (fix.isValid() && !(fix.attribute(QGeoPositionInfo::HorizontalAccuracy) > 50)) {
-            const auto coordinate = fix.coordinate();
-            const QPointF point(coordinate.longitude(), coordinate.latitude());
-            const bool nearLastRequest = m_linkedRoadQuery.isValid() && m_linkedRoadQuery.distanceTo(coordinate) < 10;
-            const auto distance = m_linkedRoad.distanceTo(point);
-            if (!nearLastRequest && distance > 15 && !m_linkedRoadWorker.isRunning()) {
-                m_discardLinkedRoad = false;
-                m_linkedRoadQuery = coordinate;
-                m_linkedRoadWorker.setFuture(QtConcurrent::run(RouteProvider::nearbyRoadSpeed,
-                                                             m_openedMaps, point, m_routePlanner.profile()));
-            }
-            if (distance < 70) {
-                const auto speed = m_linkedRoad.forBearing(fix.attribute(QGeoPositionInfo::Direction));
-                roadSpeed = speed;
-                if (speed == 40)
-                    label = tr("No limit");
-                else if (speed > 0)
-                    label = UnitFormatter::speedLimit(speed, m_routePlanner.speedUnit(), true);
-            }
-        }
-    }
-    if (!showAlert)
-        label.clear();
-    if (roadSpeed == 40)
-        widgetLabel = tr("No limit");
-    else if (roadSpeed > 0 && std::isfinite(roadSpeed))
-        widgetLabel = UnitFormatter::speed(roadSpeed, m_routePlanner.speedUnit(), m_routePlanner.fastProfile());
-    if (!useRoad && m_routePlanner.guiding()) {
-        const double speed = navigation.value(QStringLiteral("maximumSpeed")).toDouble();
-        if (speed == 40)
-            widgetLabel = tr("No limit");
-        else if (speed > 0)
-            widgetLabel = UnitFormatter::speed(speed, m_routePlanner.speedUnit(), m_routePlanner.fastProfile());
-    }
-    if (label != m_linkedSpeedLimit) {
-        m_linkedSpeedLimit = label;
-        emit linkedSpeedLimitChanged();
-    }
-    if (widgetLabel != m_maximumSpeedWidget) {
-        m_maximumSpeedWidget = widgetLabel;
-        emit maximumSpeedWidgetChanged();
-    }
+    m_linkedRoadSpeed->setWidgetEnabled(enabled);
 }

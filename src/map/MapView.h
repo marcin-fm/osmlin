@@ -39,6 +39,7 @@
 
 class MapDownloads;
 class LocationSimulation;
+class LinkedRoadSpeed;
 class MeasureRoute;
 class RasterSourceSelection;
 class OnlineRasterSources;
@@ -434,9 +435,9 @@ public:
     Q_INVOKABLE void cancelWikipediaLookup();
     bool transitLineVisible() const;
     QString linkedSpeedLimit() const;
-    bool maximumSpeedWidgetEnabled() const { return m_maximumSpeedWidgetEnabled; }
+    bool maximumSpeedWidgetEnabled() const;
     void setMaximumSpeedWidgetEnabled(bool enabled);
-    QString maximumSpeedWidget() const { return m_maximumSpeedWidget; }
+    QString maximumSpeedWidget() const;
     Q_INVOKABLE void showTransitLine(int index);
     Q_INVOKABLE void clearTransitLine();
     Q_INVOKABLE bool followTrack(int row, int segment, int route);
@@ -559,6 +560,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void initializeLinkedRoadSpeed();
     void updateCompassHeading(double heading);
     friend class MapViewRenderer;
     friend class MapViewTest;
@@ -622,8 +624,6 @@ private:
     void followSpeed();
     void pauseAutoZoom();
     void resetAutoZoom();
-    void refreshLinkedSpeedLimit();
-    void resetLinkedRoad();
     void refreshFavoriteLocations();
     void refreshTracks();
     void refreshTrackWaypoints();
@@ -686,13 +686,7 @@ private:
     QPointer<MapLocation> m_location;
     quint64 m_locationRevision = 0;
     QPointer<WeatherForecast> m_weather;
-    QFutureWatcher<RouteProvider::RoadSpeed> m_linkedRoadWorker;
-    RouteProvider::RoadSpeed m_linkedRoad;
-    QGeoCoordinate m_linkedRoadQuery;
-    QString m_linkedSpeedLimit;
-    QString m_maximumSpeedWidget;
-    bool m_maximumSpeedWidgetEnabled = false;
-    bool m_discardLinkedRoad = false;
+    std::unique_ptr<LinkedRoadSpeed> m_linkedRoadSpeed;
     std::unique_ptr<LocationSimulation> m_locationSimulation;
     QPointer<MapMarkers> m_markers;
     QPointer<OsmNotes> m_osmNotes;

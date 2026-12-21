@@ -4,6 +4,7 @@
 #include "PositionedOptionTouch.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
+#include "map/routing/LinkedRoadSpeed.h"
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"
 #include "settings/ApplicationProfiles.h"
@@ -12,10 +13,12 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
+#include <memory>
 
 using namespace MapViewTestSupport;
 using CheckedTouch::tapControl;
@@ -194,6 +197,83 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QVERIFY(!restored.alwaysShowSpeedLimit());
 }
 
+static void preservesReentrantLinkedSpeedPublication()
+{
+    LinkedRoadSpeed::Inputs input;
+    input.maps = {QUrl(QStringLiteral("file:///map.obf"))};
+    input.fix = QGeoPositionInfo(QGeoCoordinate(56.92, 24.165), QDateTime::currentDateTimeUtc());
+    input.following = true;
+    input.alwaysShow = true;
+    const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 0, 40, 40};
+    LinkedRoadSpeed owner([&] { return input; }, [road](const auto &, const auto &, const auto &) { return road; });
+    QStringList events;
+    QObject::connect(&owner, &LinkedRoadSpeed::linkedLabelChanged, &owner, [&] {
+        events << QStringLiteral("linked:") + owner.linkedLabel();
+        if (!owner.linkedLabel().isEmpty()) {
+            input.guiding = true;
+            input.routeSpeed = 10;
+            owner.refresh();
+        }
+    });
+    QObject::connect(&owner, &LinkedRoadSpeed::widgetLabelChanged, &owner, [&] {
+        events << QStringLiteral("widget:") + owner.widgetLabel();
+    });
+    owner.setWidgetEnabled(true);
+    QTRY_COMPARE(events.size(), 4);
+    QCOMPARE(events.at(0), QStringLiteral("linked:No limit"));
+    QCOMPARE(events.at(1), QStringLiteral("linked:"));
+    QCOMPARE(events.at(2), QStringLiteral("widget:") + UnitFormatter::speed(10, input.speedUnit, false));
+    QCOMPARE(events.at(3), QStringLiteral("widget:No limit"));
+    QCOMPARE(owner.widgetLabel(), QStringLiteral("No limit"));
+}
+
+static void discardsResetLinkedSpeedLookup()
+{
+    struct Control {
+        QSemaphore entered;
+        QSemaphore release;
+        QSemaphore replacement;
+        QList<QUrl> maps;
+        QPointF point;
+        QString profile;
+    };
+    const auto control = std::make_shared<Control>();
+    LinkedRoadSpeed::Inputs input;
+    input.maps = {QUrl(QStringLiteral("file:///old.obf"))};
+    input.fix = QGeoPositionInfo(QGeoCoordinate(56.92, 24.165), QDateTime::currentDateTimeUtc());
+    input.following = true;
+    input.alwaysShow = true;
+    input.profile = QStringLiteral("old");
+    const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 0, 40, 40};
+    LinkedRoadSpeed owner([&] { return input; }, [control, road](const auto &maps, const auto &point, const auto &profile) {
+        if (profile == QStringLiteral("old")) {
+            control->entered.release();
+            control->release.tryAcquire(1, 5000);
+            return road;
+        }
+        control->maps = maps;
+        control->point = point;
+        control->profile = profile;
+        control->replacement.release();
+        return RouteProvider::RoadSpeed{};
+    });
+    QSignalSpy labels(&owner, &LinkedRoadSpeed::linkedLabelChanged);
+    owner.refresh();
+    const bool entered = control->entered.tryAcquire(1, 5000);
+    input.profile = QStringLiteral("new");
+    input.maps = {QUrl(QStringLiteral("file:///new.obf"))};
+    owner.reset();
+    control->release.release();
+    QVERIFY(entered);
+    QTRY_VERIFY_WITH_TIMEOUT(control->replacement.available() > 0, 5000);
+    QVERIFY(control->replacement.tryAcquire());
+    QCOMPARE(control->maps, input.maps);
+    QCOMPARE(control->point, QPointF(24.165, 56.92));
+    QCOMPARE(control->profile, QStringLiteral("new"));
+    QCOMPARE(labels.size(), 0);
+    QCOMPARE(owner.linkedLabel(), QString());
+}
+
 void MapViewTest::selectsLinkedRoadSpeedByBearing()
 {
     const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 350, 50.0 / 3.6, 30.0 / 3.6};
@@ -202,6 +282,8 @@ void MapViewTest::selectsLinkedRoadSpeedByBearing()
     QCOMPARE(road.forBearing(-1), 50.0 / 3.6);
     QVERIFY(road.distanceTo({24.165, 56.92}) < 1);
     QVERIFY(road.distanceTo({24.165, 56.93}) > 70);
+    preservesReentrantLinkedSpeedPublication();
+    discardsResetLinkedSpeedLookup();
 }
 
 void MapViewTest::showsLinkedRoadSpeedOnPhone()

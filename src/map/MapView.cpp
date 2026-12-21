@@ -5,6 +5,7 @@
 #include "render-support/MapViewRendererFactory.h"
 
 #include "map/routing/LocationSimulation.h"
+#include "map/routing/LinkedRoadSpeed.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
 #include "poi/MapPoiOverlayRenderer.h"
@@ -136,12 +137,8 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
     m_rulerTimer.setSingleShot(true);
     m_rulerTimer.setInterval(4000);
     connect(&m_rulerTimer, &QTimer::timeout, this, &MapView::clearRuler);
-    connect(&m_linkedRoadWorker, &QFutureWatcherBase::finished, this, [this] {
-        if (!m_discardLinkedRoad)
-            m_linkedRoad = m_linkedRoadWorker.result();
-        refreshLinkedSpeedLimit();
-    });
-    connect(&m_routePlanner, &RoutePlanner::profileChanged, this, &MapView::resetLinkedRoad);
+    initializeLinkedRoadSpeed();
+    connect(&m_routePlanner, &RoutePlanner::profileChanged, this, [this] { m_linkedRoadSpeed->reset(); });
     connect(&m_routePlanner, &RoutePlanner::autoZoomScaleChanged, this, &MapView::resetAutoZoom);
     connect(&m_routePlanner, &RoutePlanner::snapToRoadChanged, this, [this] {
         if (m_location && m_location->following() && m_location->fix().isValid()) {
@@ -150,10 +147,10 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         }
         update();
     });
-    connect(&m_routePlanner, &RoutePlanner::alwaysShowSpeedLimitChanged, this, &MapView::refreshLinkedSpeedLimit);
-    connect(&m_routePlanner, &RoutePlanner::unitsChanged, this, &MapView::refreshLinkedSpeedLimit);
-    connect(&m_routePlanner, &RoutePlanner::navigationChanged, this, &MapView::refreshLinkedSpeedLimit);
-    connect(&m_routePlanner, &RoutePlanner::guidanceChanged, this, &MapView::refreshLinkedSpeedLimit);
+    connect(&m_routePlanner, &RoutePlanner::alwaysShowSpeedLimitChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
+    connect(&m_routePlanner, &RoutePlanner::unitsChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
+    connect(&m_routePlanner, &RoutePlanner::navigationChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
+    connect(&m_routePlanner, &RoutePlanner::guidanceChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
     connect(&m_routePlanner, &RoutePlanner::gpsLocationLost, this, [this] {
         if (m_location)
             m_location->clearLostFix();
@@ -175,7 +172,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
             m_navigationCamera->stopFollowingTimer();
             m_locationSimulation->guidanceChanged();
         }
-        refreshLinkedSpeedLimit();
+        m_linkedRoadSpeed->refresh();
         update();
     });
     connect(&m_routePlanner, &RoutePlanner::guidanceResumed, this, [this] {
@@ -216,7 +213,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
 MapView::~MapView()
 {
     cancelWikipediaLookup();
-    m_linkedRoadWorker.waitForFinished();
+    m_linkedRoadSpeed->waitForFinished();
     for (auto *watcher : std::as_const(m_wikipediaWorkers))
         watcher->waitForFinished();
     for (auto *watcher : std::as_const(m_stopWorkers))
@@ -670,14 +667,14 @@ void MapView::setLocation(MapLocation *location)
             scheduleRadiusExpiry();
             followBearing();
             followSpeed();
-            refreshLinkedSpeedLimit();
+            m_linkedRoadSpeed->refresh();
             update();
         });
         connect(m_location, &MapLocation::followingChanged, this, &MapView::followBearing);
         connect(m_location, &MapLocation::followingChanged, this, [this] {
             m_navigationCamera->followingChanged();
         });
-        connect(m_location, &MapLocation::followingChanged, this, &MapView::refreshLinkedSpeedLimit);
+        connect(m_location, &MapLocation::followingChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
         connect(m_location, &MapLocation::centerRequested, this,
                 [this](const QGeoCoordinate &coordinate, float minimumZoom) {
             if (m_gestureActive)
@@ -695,14 +692,14 @@ void MapView::setLocation(MapLocation *location)
             stopTunnelEstimate();
             resetAutoZoom();
             m_locationSimulation->locationDestroyed();
-            resetLinkedRoad();
+            m_linkedRoadSpeed->reset();
             if (effectivePalette() == Automatic)
                 refreshPalette();
             update();
             emit locationChanged();
         });
     }
-    resetLinkedRoad();
+    m_linkedRoadSpeed->reset();
     if (effectivePalette() == Automatic)
         refreshPalette();
     update();
@@ -862,7 +859,7 @@ void MapView::reportMap(const QString &name, const QString &error, const QList<Q
         emit openedMapsChanged();
     }
     if (collection || name.isEmpty())
-        resetLinkedRoad();
+        m_linkedRoadSpeed->reset();
     if (wasLoading)
         emit mapsLoadingChanged();
 }
