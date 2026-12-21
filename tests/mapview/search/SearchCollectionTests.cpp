@@ -1,15 +1,22 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "map/MapView.h"
 #include "search/MapSearch.h"
 #include "search/lifecycle/SearchLifecycle.h"
 
+#include <QDeadlineTimer>
+#include <QEvent>
 #include <QPromise>
+#include <QSemaphore>
 #include <QSignalSpy>
+#include <QThread>
+#include <QtConcurrentRun>
 #include <QtTest>
 
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
+#include <atomic>
 #include <memory>
 
 namespace {
@@ -223,4 +230,98 @@ void MapViewTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
     QVERIFY(completion.m_lifecycle->m_queued);
     QVERIFY(completion.m_lifecycle->m_debounce.isActive());
     QTRY_VERIFY(!completion.busy());
+}
+
+void MapViewTest::defersSearchOwnerDestructionAfterNotification_data()
+{
+    QTest::addColumn<bool>("busyNotification");
+    QTest::newRow("model-reset") << false;
+    QTest::newRow("busy") << true;
+}
+
+void MapViewTest::defersSearchOwnerDestructionAfterNotification()
+{
+    QFETCH(bool, busyNotification);
+    auto owner = std::make_unique<MapView>();
+    auto *search = owner->search();
+    search->setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    QPointer<MapView> guard(owner.get());
+    QObject observer;
+    int publications = 0;
+    bool requestedDeletion = false;
+    const auto requestDeletion = [&] {
+        ++publications;
+        if (!requestedDeletion) {
+            requestedDeletion = true;
+            owner->deleteLater();
+        }
+    };
+    if (busyNotification)
+        connect(search, &MapSearch::busyChanged, &observer, requestDeletion, Qt::DirectConnection);
+    else
+        connect(search, &QAbstractItemModel::modelReset, &observer, requestDeletion, Qt::DirectConnection);
+
+    search->setQuery(busyNotification ? QStringLiteral("unmatched deferred deletion")
+                                      : QStringLiteral("0, 0"));
+    QVERIFY(requestedDeletion);
+    QVERIFY(guard);
+    const int beforeDeletion = publications;
+    owner.release(); // The deferred-delete event now owns the destruction.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(guard.isNull());
+    QTest::qWait(350);
+    QCOMPARE(publications, beforeDeletion);
+}
+
+void MapViewTest::abortsSearchWorkerWhenOwnerIsDestroyed()
+{
+    auto owner = std::make_unique<MapView>();
+    auto *search = owner->search();
+    auto controller = std::make_shared<OsmAnd::SimpleQueryController>();
+    auto started = std::make_shared<QSemaphore>();
+    auto observedAbort = std::make_shared<std::atomic<bool>>(false);
+    search->m_lifecycle->m_controller = controller;
+    search->m_lifecycle->m_worker.setFuture(QtConcurrent::run([controller, started, observedAbort] {
+        started->release();
+        QDeadlineTimer deadline(3000);
+        while (!controller->isAborted() && !deadline.hasExpired())
+            QThread::msleep(1);
+        observedAbort->store(controller->isAborted());
+        return QList<MapSearch::Result>{{QStringLiteral("must not publish"), {}, {0, 0}, 0, true}};
+    }));
+    QObject observer;
+    int resets = 0;
+    int completions = 0;
+    connect(search, &QAbstractItemModel::modelReset, &observer, [&] { ++resets; });
+    connect(&search->m_lifecycle->m_worker, &QFutureWatcherBase::finished, &observer, [&] { ++completions; });
+    const bool workerStarted = started->tryAcquire(1, 2000);
+    QPointer<MapView> guard(owner.get());
+    owner.reset();
+    QVERIFY(workerStarted);
+    QVERIFY(guard.isNull());
+    QVERIFY(controller->isAborted());
+    QVERIFY(observedAbort->load());
+    QCoreApplication::processEvents();
+    QCOMPARE(resets, 0);
+    QCOMPARE(completions, 0);
+}
+
+void MapViewTest::cancelsSearchDebounceWhenOwnerIsDestroyed()
+{
+    auto owner = std::make_unique<MapView>();
+    auto *search = owner->search();
+    search->setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    search->setQuery(QStringLiteral("unmatched pending debounce"));
+    QVERIFY(search->busy());
+    QVERIFY(search->m_lifecycle->m_queued);
+    QVERIFY(search->m_lifecycle->m_debounce.isActive());
+    QObject observer;
+    int publications = 0;
+    connect(search, &MapSearch::busyChanged, &observer, [&] { ++publications; });
+    connect(search, &QAbstractItemModel::modelReset, &observer, [&] { ++publications; });
+    QPointer<MapView> guard(owner.get());
+    owner.reset();
+    QVERIFY(guard.isNull());
+    QTest::qWait(350);
+    QCOMPARE(publications, 0);
 }

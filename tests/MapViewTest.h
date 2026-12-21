@@ -24,6 +24,10 @@ private slots:
     void searchesPlusCodeLocalitiesInObf();
     void discardsSearchResultsFromReplacedCollection();
     void keepsReplacementSearchBusyWhenCollectionChangesDuringReset();
+    void defersSearchOwnerDestructionAfterNotification_data();
+    void defersSearchOwnerDestructionAfterNotification();
+    void abortsSearchWorkerWhenOwnerIsDestroyed();
+    void cancelsSearchDebounceWhenOwnerIsDestroyed();
     void searchesNamedPointsOfInterest();
     void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();
