@@ -483,6 +483,7 @@ set(osmlin_qml_files
     qml/media/MediaNotesUi.qml
     qml/media/MediaNoteSelection.qml
     qml/media/MediaNotesPage.qml
+    qml/media/MediaNoteViewer.qml
     qml/offline-maps/LiveUpdatesDialog.qml
     qml/offline-maps/LocalMapSelectionController.qml
     qml/offline-maps/CatalogDetailsDialog.qml

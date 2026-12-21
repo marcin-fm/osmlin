@@ -15,7 +15,7 @@ Kirigami.ScrollablePage {
     required property MediaNotes mediaNotes
     required property point sortReference
     property var favorites
-    property string noteId: ""
+    property alias noteId: mediaViewer.noteId
     property alias selecting: mediaSelection.selecting
     property alias selectedIds: mediaSelection.selectedIds
     property alias selectionNotes: mediaSelection.selectionNotes
@@ -40,37 +40,21 @@ Kirigami.ScrollablePage {
         }
         return ordered
     }
-    readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
-        ? visibleNotes : mediaNotes.notes
-    readonly property int viewerIndex: viewerNotes.findIndex(item => item.id === noteId)
     function longPressNote(id) {
         mediaSelection.toggle(id)
     }
     function exitSelection() {
         mediaSelection.exit()
     }
-    readonly property var note: {
-        // Keep the detail view current after a refresh.
-        const items = mediaNotes.notes
-        return noteId.length ? items.find(item => item.id === noteId) : undefined
-    }
-    property var attachedFavorites: []
+    readonly property alias note: mediaViewer.note
+    readonly property alias attachedFavorites: mediaViewer.attachedFavorites
 
-    function updateAttachments() {
-        attachedFavorites = favorites && note ? mediaNotes.attachedFavorites(noteId) : []
-    }
-
-    onNoteChanged: updateAttachments()
-    onFavoritesChanged: {
-        favoriteSummaries = favorites ? favorites.mediaAttachmentSummaries() : ({})
-        updateAttachments()
-    }
+    onFavoritesChanged: favoriteSummaries = favorites ? favorites.mediaAttachmentSummaries() : ({})
 
     Connections {
         target: page.favorites ?? null
         function onLocationsChanged() {
             page.favoriteSummaries = page.favorites ? page.favorites.mediaAttachmentSummaries() : ({})
-            page.updateAttachments()
         }
     }
 
@@ -167,27 +151,6 @@ Kirigami.ScrollablePage {
             }
         }
     }
-    MediaPlayer {
-        id: player
-        objectName: "mediaNotePlayer"
-        property string durationNoteId: ""
-        onSourceChanged: durationNoteId = ""
-        onMediaStatusChanged: {
-            if ((mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferingMedia
-                    || mediaStatus === MediaPlayer.BufferedMedia || mediaStatus === MediaPlayer.StalledMedia
-                    || mediaStatus === MediaPlayer.EndOfMedia)
-                    && source.toString() === page.mediaNotes.localUrl(page.noteId).toString())
-                durationNoteId = page.noteId
-            else if (mediaStatus === MediaPlayer.LoadingMedia || mediaStatus === MediaPlayer.InvalidMedia
-                     || mediaStatus === MediaPlayer.NoMedia)
-                durationNoteId = ""
-        }
-        audioOutput: AudioOutput {}
-        videoOutput: videoPreview
-        source: page.visible && page.note && page.note.type !== "Photo"
-            ? page.mediaNotes.localUrl(page.noteId) : ""
-    }
-
     QQC.Dialog {
         id: attachDialog
         objectName: "attachMediaFavoriteDialog"
@@ -347,7 +310,7 @@ Kirigami.ScrollablePage {
                 objectName: "confirmMediaNoteDelete"
                 text: qsTr("Delete")
                 onClicked: {
-                    player.stop()
+                    mediaViewer.stopPlayback()
                     if (page.mediaNotes.removeNote(page.noteId))
                         page.noteId = ""
                     deleteDialog.close()
@@ -427,382 +390,27 @@ Kirigami.ScrollablePage {
                 : page.selectionDeleteError || page.mediaNotes.error
         }
 
-        ColumnLayout {
+        MediaNoteViewer {
+            id: mediaViewer
             Layout.fillWidth: true
             visible: page.noteId.length > 0
-
-            Kirigami.Heading {
-                id: nameDetail
-                objectName: "mediaNoteName"
-                Layout.fillWidth: true
-                level: 2
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                readonly property string detailValue: page.note?.title ?? ""
-                text: detailValue || qsTr("Note unavailable")
-                TapHandler {
-                    enabled: nameDetail.detailValue.length > 0
-                    onLongPressed: page.mediaNotes.copyDetail(nameDetail.detailValue)
-                }
+            mediaNotes: page.mediaNotes
+            favorites: page.favorites
+            visibleNotes: page.visibleNotes
+            fallbackNotes: page.mediaNotes.notes
+            pageVisible: page.visible
+            onMapRequested: location => page.mapRequested(location)
+            onRenameRequested: (id, fromViewer) => renameDialog.openFor(id, fromViewer)
+            onDeleteRequested: deleteDialog.open()
+            onAttachRequested: attachDialog.open()
+            onDetachRequested: (mediaId, favorite) => {
+                detachDialog.mediaId = mediaId
+                detachDialog.favorite = favorite
+                detachDialog.open()
             }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: page.viewerNotes.length > 1 && page.viewerIndex >= 0
-
-                QQC.Button {
-                    objectName: "previousMediaNote"
-                    text: qsTr("Previous")
-                    enabled: page.viewerIndex > 0
-                    onClicked: page.noteId = page.viewerNotes[page.viewerIndex - 1].id
-                }
-                QQC.Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("%1 of %2").arg(page.viewerIndex + 1).arg(page.viewerNotes.length)
-                }
-                QQC.Button {
-                    objectName: "nextMediaNote"
-                    text: qsTr("Next")
-                    enabled: page.viewerIndex + 1 < page.viewerNotes.length
-                    onClicked: page.noteId = page.viewerNotes[page.viewerIndex + 1].id
-                }
-            }
-            QQC.Label {
-                objectName: "mediaNoteCreated"
-                id: createdDetail
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                readonly property string detailValue: page.note
-                    ? page.note.created.toLocaleString(Qt.locale(), Locale.ShortFormat) : ""
-                text: detailValue.length ? qsTr("Created: %1").arg(detailValue) : ""
-                TapHandler {
-                    onLongPressed: page.mediaNotes.copyDetail(createdDetail.detailValue)
-                }
-            }
-            QQC.Label {
-                objectName: "mediaNoteDetails"
-                id: formatDetail
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                readonly property string detailValue: page.note?.format ?? ""
-                visible: detailValue.length > 0
-                text: visible ? qsTr("Format: %1").arg(detailValue) : ""
-                TapHandler {
-                    onLongPressed: page.mediaNotes.copyDetail(formatDetail.detailValue)
-                }
-            }
-            QQC.Label {
-                id: sizeDetail
-                objectName: "mediaNoteSize"
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                readonly property string detailValue: page.note && page.note.size > 0
-                    ? Qt.locale().formattedDataSize(page.note.size) : ""
-                visible: detailValue.length > 0
-                text: visible ? qsTr("Size: %1").arg(detailValue) : ""
-                TapHandler {
-                    onLongPressed: page.mediaNotes.copyDetail(sizeDetail.detailValue)
-                }
-            }
-            QQC.Button {
-                objectName: "mediaNoteLocation"
-                Layout.fillWidth: true
-                visible: page.note?.hasLocation ?? false
-                text: visible ? qsTr("Latitude: %1, Longitude: %2")
-                    .arg(page.note.location.y.toFixed(5)).arg(page.note.location.x.toFixed(5)) : ""
-                onClicked: page.mapRequested(page.note.location)
-            }
-            Item {
-                id: photoViewport
-                objectName: "mediaPhotoViewport"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
-                visible: page.note?.type === "Photo"
-                clip: true
-                property real zoom: 1
-                property real panX: 0
-                property real panY: 0
-                readonly property real maxPanX: Math.max(0, (photoPreview.paintedWidth * zoom - width) / 2)
-                readonly property real maxPanY: Math.max(0, (photoPreview.paintedHeight * zoom - height) / 2)
-                function clampPan() {
-                    panX = Math.max(-maxPanX, Math.min(maxPanX, panX))
-                    panY = Math.max(-maxPanY, Math.min(maxPanY, panY))
-                }
-                NumberAnimation {
-                    id: zoomAnimation
-                    objectName: "mediaPhotoZoomAnimation"
-                    target: photoViewport
-                    property: "zoom"
-                    duration: 400
-                    easing.type: Easing.InOutSine
-                    property real startZoom
-                    property real startX
-                    property real startY
-                    property real endX
-                    property real endY
-                    onRunningChanged: if (!running) photoViewport.clampPan()
-                }
-                onZoomChanged: {
-                    if (zoomAnimation.running) {
-                        const fraction = (zoom - zoomAnimation.startZoom)
-                            / (zoomAnimation.to - zoomAnimation.startZoom)
-                        panX = zoomAnimation.startX + fraction * (zoomAnimation.endX - zoomAnimation.startX)
-                        panY = zoomAnimation.startY + fraction * (zoomAnimation.endY - zoomAnimation.startY)
-                        clampPan()
-                    }
-                }
-                onMaxPanXChanged: clampPan()
-                onMaxPanYChanged: clampPan()
-                Connections {
-                    target: page
-                    function onNoteIdChanged() {
-                        zoomAnimation.stop()
-                        photoViewport.zoom = 1
-                        photoViewport.panX = 0
-                        photoViewport.panY = 0
-                    }
-                }
-                Image {
-                    id: photoPreview
-                    objectName: "mediaNotePhotoPreview"
-                    anchors.fill: parent
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    cache: false
-                    scale: photoViewport.zoom
-                    transform: Translate { x: photoViewport.panX; y: photoViewport.panY }
-                    source: photoViewport.visible ? page.mediaNotes.localUrl(page.noteId) : ""
-                }
-                PinchHandler {
-                    target: null
-                    enabled: photoPreview.status === Image.Ready
-                    grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
-                    property real startZoom: 1
-                    onActiveChanged: if (active) {
-                        zoomAnimation.stop()
-                        startZoom = photoViewport.zoom
-                    }
-                    onUpdated: photoViewport.zoom = Math.max(1, Math.min(3, startZoom * activeScale))
-                }
-                TapHandler {
-                    enabled: photoPreview.status === Image.Ready
-                    onDoubleTapped: function(point) {
-                        zoomAnimation.stop()
-                        zoomAnimation.startZoom = photoViewport.zoom
-                        zoomAnimation.startX = photoViewport.panX
-                        zoomAnimation.startY = photoViewport.panY
-                        if (photoViewport.zoom !== 1) {
-                            zoomAnimation.to = 1
-                            zoomAnimation.endX = 0
-                            zoomAnimation.endY = 0
-                        } else {
-                            const ratio = 3 / photoViewport.zoom
-                            zoomAnimation.to = 3
-                            zoomAnimation.endX = (photoViewport.width / 2 - point.position.x + photoViewport.panX) * ratio
-                            zoomAnimation.endY = (photoViewport.height / 2 - point.position.y + photoViewport.panY) * ratio
-                        }
-                        zoomAnimation.start()
-                    }
-                }
-                DragHandler {
-                    target: null
-                    enabled: photoPreview.status === Image.Ready && photoViewport.zoom > 1
-                    grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
-                    property real startX: 0
-                    property real startY: 0
-                    onActiveChanged: if (active) {
-                        zoomAnimation.stop()
-                        startX = photoViewport.panX
-                        startY = photoViewport.panY
-                    }
-                    onTranslationChanged: {
-                        photoViewport.panX = startX + translation.x
-                        photoViewport.panY = startY + translation.y
-                        photoViewport.clampPan()
-                    }
-                }
-            }
-            Kirigami.InlineMessage {
-                objectName: "mediaPhotoError"
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                visible: photoViewport.visible && photoPreview.status === Image.Error
-                text: qsTr("Could not display this photo.")
-            }
-            QQC.Label {
-                objectName: "mediaNoteResolution"
-                id: resolutionDetail
-                Layout.fillWidth: true
-                readonly property var resolution: photoPreview.visible && photoPreview.status === Image.Ready
-                    ? photoPreview.sourceSize : videoPreview.visible && player.durationNoteId === page.noteId
-                    ? player.metaData.value(MediaMetaData.Resolution) : undefined
-                visible: !!resolution && resolution.width > 0 && resolution.height > 0
-                readonly property string detailValue: visible
-                    ? "%1 × %2".arg(resolution.width).arg(resolution.height) : ""
-                text: detailValue.length ? qsTr("Resolution: %1").arg(detailValue) : ""
-                TapHandler {
-                    onLongPressed: page.mediaNotes.copyDetail(resolutionDetail.detailValue)
-                }
-            }
-            VideoOutput {
-                id: videoPreview
-                objectName: "mediaNoteVideoPreview"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
-                fillMode: VideoOutput.PreserveAspectFit
-                visible: page.note?.type === "Video"
-            }
-            QQC.Label {
-                id: durationDetail
-                objectName: "mediaNoteDuration"
-                Layout.fillWidth: true
-                readonly property var durationValue: page.note && page.note.type !== "Photo"
-                    && player.durationNoteId === page.noteId
-                    ? player.metaData.value(MediaMetaData.Duration) : undefined
-                readonly property string detailValue: page.mediaNotes.formatDuration(durationValue)
-                visible: detailValue.length > 0
-                text: visible ? qsTr("Duration: %1").arg(detailValue) : ""
-                TapHandler {
-                    onLongPressed: {
-                        if (durationDetail.visible && durationDetail.detailValue.length > 0)
-                            page.mediaNotes.copyDetail(durationDetail.detailValue)
-                    }
-                }
-            }
-            QQC.Button {
-                objectName: "openMediaNote"
-                visible: page.note !== undefined
-                text: page.note?.type !== "Photo"
-                    ? (player.playbackState === MediaPlayer.PlayingState ? qsTr("Pause") : qsTr("Play"))
-                    : qsTr("Open file")
-                icon.name: page.note?.icon ?? ""
-                onClicked: {
-                    if (page.note?.type === "Photo") {
-                        page.mediaNotes.openFile(page.noteId)
-                    } else if (player.playbackState === MediaPlayer.PlayingState) {
-                        player.pause()
-                    } else if (player.source.toString().length > 0) {
-                        player.play()
-                    }
-                }
-            }
-            QQC.Slider {
-                objectName: "mediaNoteSeek"
-                Layout.fillWidth: true
-                visible: page.note !== undefined && page.note.type !== "Photo"
-                enabled: player.seekable && player.duration > 0
-                from: 0
-                to: Math.max(1, player.duration)
-                value: player.position
-                onMoved: player.position = value
-                Accessible.name: qsTr("Seek media")
-            }
-            QQC.Label {
-                objectName: "mediaNotePlaybackTime"
-                visible: page.note !== undefined && page.note.type !== "Photo"
-                text: {
-                    function clock(ms) {
-                        const seconds = Math.floor(ms / 1000)
-                        return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
-                    }
-                    return clock(player.position) + " / " + clock(player.duration)
-                }
-            }
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                visible: player.error !== MediaPlayer.NoError && player.source.toString().length > 0
-                objectName: "mediaPlaybackError"
-                text: player.errorString
-            }
-            QQC.Button {
-                objectName: "saveMediaNoteCopy"
-                visible: page.note !== undefined
-                text: qsTr("Save a copy…")
-                icon.name: "document-save-as"
-                onClicked: {
-                    const source = page.mediaNotes.localUrl(page.noteId)
-                    if (!source.toString().length)
-                        return
-                    saveCopyPicker.selectedFile = source
-                    saveCopyPicker.open()
-                }
-            }
-            QQC.Button {
-                objectName: "shareMediaNote"
-                visible: page.note !== undefined
-                text: qsTr("Share by email…")
-                onClicked: page.mediaNotes.shareNotes([page.noteId])
-            }
-            QQC.Button {
-                objectName: "attachMediaFavorite"
-                visible: page.note !== undefined
-                text: qsTr("Attach to favorite…")
-                enabled: !!page.favorites
-                onClicked: attachDialog.open()
-            }
-            QQC.Button {
-                text: qsTr("Attach to track")
-                enabled: false
-                visible: page.note !== undefined
-            }
-            QQC.Button {
-                objectName: "renameMediaNote"
-                visible: page.note !== undefined
-                text: qsTr("Rename")
-                icon.name: "edit-rename"
-                onClicked: renameDialog.openFor(page.noteId, true)
-            }
-            QQC.Button {
-                objectName: "deleteMediaNote"
-                visible: page.note !== undefined
-                text: qsTr("Delete")
-                icon.name: "edit-delete"
-                onClicked: deleteDialog.open()
-            }
-            QQC.Button {
-                objectName: "showMediaNoteOnMap"
-                visible: page.note?.hasLocation ?? false
-                text: qsTr("Show on map")
-                icon.name: "map-globe"
-                onClicked: page.mapRequested(page.note.location)
-            }
-            Kirigami.Heading {
-                Layout.fillWidth: true
-                level: 3
-                visible: page.attachedFavorites.length > 0
-                text: qsTr("Attached to")
-            }
-            Repeater {
-                model: page.attachedFavorites
-                delegate: RowLayout {
-                    id: attachment
-                    required property var modelData
-                    Layout.fillWidth: true
-                    QQC.Button {
-                        objectName: "mediaAttachedFavorite"
-                        Layout.fillWidth: true
-                        text: attachment.modelData.group
-                            ? qsTr("%1 · %2").arg(attachment.modelData.name).arg(attachment.modelData.group)
-                            : attachment.modelData.name
-                        onClicked: page.mapRequested(attachment.modelData.location)
-                    }
-                    QQC.Button {
-                        objectName: "detachMediaFavorite"
-                        text: qsTr("Detach")
-                        Accessible.name: qsTr("Detach from %1").arg(attachment.modelData.name)
-                        onClicked: {
-                            detachDialog.mediaId = page.noteId
-                            detachDialog.favorite = attachment.modelData
-                            detachDialog.open()
-                        }
-                    }
-                }
-            }
-            QQC.Button {
-                objectName: "showAllMediaNotes"
-                text: qsTr("All notes")
-                onClicked: page.noteId = ""
+            onSaveCopyRequested: source => {
+                saveCopyPicker.selectedFile = source
+                saveCopyPicker.open()
             }
         }
 
@@ -1021,7 +629,7 @@ Kirigami.ScrollablePage {
                                         if (page.mediaNotes.localUrl(modelData.id).toString().length > 0) {
                                             page.noteId = modelData.id
                                             if (modelData.type === "Audio")
-                                                player.play()
+                                                mediaViewer.play()
                                         }
                                     }
                                 }
