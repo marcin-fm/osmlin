@@ -6,6 +6,50 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+void MapDownloadsTest::localOrderPolicyMapsCatalogTypesAndSortModes()
+{
+    using MapCatalog::Type;
+    using LocalMapOrder::Group;
+    QCOMPARE(LocalMapOrder::groupFor(Type::Standard), Group::Standard);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Roads), Group::Roads);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Contours), Group::Terrain);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Hillshade), Group::Terrain);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Slope), Group::Terrain);
+    QCOMPARE(LocalMapOrder::groupFor(Type::GeoTiff), Group::Terrain);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Depth), Group::Nautical);
+    QCOMPARE(LocalMapOrder::groupFor(Type::DepthContour), Group::Nautical);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Wikipedia), Group::Travel);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Travel), Group::Travel);
+    QCOMPARE(LocalMapOrder::groupFor(Type::StarMap), Group::Stars);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Font), Group::Fonts);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Sqlite), Group::Online);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Gpx), Group::Tracks);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Weather), Group::Weather);
+    QCOMPARE(LocalMapOrder::groupFor(Type::Voice), Group::Voices);
+
+    QVERIFY(LocalMapOrder::precedes(false, Type::Standard, 1, "Zulu",
+                                    false, Type::Roads, 100, "Alpha", LocalMapOrder::Sort::LargestFirst));
+    QVERIFY(LocalMapOrder::precedes(false, Type::Standard, 1, "Zulu",
+                                    true, Type::Standard, 100, "Alpha", LocalMapOrder::Sort::LargestFirst));
+    QVERIFY(LocalMapOrder::precedes(false, Type::Standard, 8, "Beta",
+                                    false, Type::Standard, 7, "Zulu", LocalMapOrder::Sort::LargestFirst));
+    QVERIFY(LocalMapOrder::precedes(false, Type::Standard, 7, "Alpha",
+                                    false, Type::Standard, 7, "Beta", LocalMapOrder::Sort::Name));
+    QVERIFY(LocalMapOrder::precedes(false, Type::Standard, 7, "Zulu",
+                                    false, Type::Standard, 7, "Beta", LocalMapOrder::Sort::NameDescending));
+    QVERIFY(!LocalMapOrder::precedes(true, Type::Standard, 999, "Zulu",
+                                     false, Type::Roads, 1, "Alpha", LocalMapOrder::Sort::Name));
+}
+
+void MapDownloadsTest::localOrderPolicyKeepsCaseInsensitiveTiesEquivalent()
+{
+    using MapCatalog::Type;
+    QVERIFY(!LocalMapOrder::precedes(false, Type::Standard, 1, "Alpha",
+                                     false, Type::Standard, 1, "alpha", LocalMapOrder::Sort::Name));
+    QVERIFY(!LocalMapOrder::precedes(false, Type::Standard, 1, "alpha",
+                                     false, Type::Standard, 1, "Alpha", LocalMapOrder::Sort::NameDescending));
+}
+
 void MapDownloadsTest::localRowsUseFirstMatchingCatalogEntry()
 {
     using namespace MapDownloadFixtures;

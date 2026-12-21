@@ -110,6 +110,8 @@ private slots:
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
     void localRowsUseFirstMatchingCatalogEntry();
+    void localOrderPolicyMapsCatalogTypesAndSortModes();
+    void localOrderPolicyKeepsCaseInsensitiveTiesEquivalent();
     void preservesInstalledPluginSource();
     void preservesBackedUpVoiceOwner_data();
     void preservesBackedUpVoiceOwner();

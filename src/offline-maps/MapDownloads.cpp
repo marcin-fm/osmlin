@@ -56,29 +56,6 @@ QString existingStoragePath(const QString &path)
     return directory;
 }
 
-enum LocalGroup { UnknownGroup = -1, StandardGroup, RoadsGroup, TerrainGroup, NauticalGroup,
-                  TravelGroup, StarsGroup, FontsGroup, OnlineGroup, TracksGroup, WeatherGroup, VoicesGroup };
-
-LocalGroup localGroup(MapCatalog::Type type)
-{
-    switch (type) {
-    case MapCatalog::Type::Standard: return StandardGroup;
-    case MapCatalog::Type::Roads: return RoadsGroup;
-    case MapCatalog::Type::Contours: case MapCatalog::Type::Hillshade:
-    case MapCatalog::Type::Slope: case MapCatalog::Type::GeoTiff: return TerrainGroup;
-    case MapCatalog::Type::Depth: case MapCatalog::Type::DepthContour: return NauticalGroup;
-    case MapCatalog::Type::Wikipedia: case MapCatalog::Type::Travel: return TravelGroup;
-    case MapCatalog::Type::StarMap: return StarsGroup;
-    case MapCatalog::Type::Font: return FontsGroup;
-    case MapCatalog::Type::Sqlite: return OnlineGroup;
-    case MapCatalog::Type::Gpx: return TracksGroup;
-    case MapCatalog::Type::Weather: return WeatherGroup;
-    case MapCatalog::Type::Voice: return VoicesGroup;
-    }
-    return UnknownGroup;
-}
-
-
 }
 
 QStringList MapDownloads::localFiles(const QDir &directory)
@@ -262,19 +239,19 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
     }
     case LocalGroup: {
         QString group;
-        switch (localGroup(entry.type)) {
-        case StandardGroup: group = tr("Standard maps"); break;
-        case RoadsGroup: group = tr("Roads only"); break;
-        case TerrainGroup: group = tr("Terrain"); break;
-        case NauticalGroup: group = tr("Nautical maps"); break;
-        case TravelGroup: group = tr("Wikipedia and travel maps"); break;
-        case StarsGroup: group = tr("Star maps"); break;
-        case FontsGroup: group = tr("Fonts"); break;
-        case OnlineGroup: group = tr("Online maps"); break;
-        case TracksGroup: group = tr("GPX tracks"); break;
-        case WeatherGroup: group = tr("Weather forecasts"); break;
-        case VoicesGroup: group = tr("Recorded voices"); break;
-        case UnknownGroup: break;
+        switch (LocalMapOrder::groupFor(entry.type)) {
+        case LocalMapOrder::Group::Standard: group = tr("Standard maps"); break;
+        case LocalMapOrder::Group::Roads: group = tr("Roads only"); break;
+        case LocalMapOrder::Group::Terrain: group = tr("Terrain"); break;
+        case LocalMapOrder::Group::Nautical: group = tr("Nautical maps"); break;
+        case LocalMapOrder::Group::Travel: group = tr("Wikipedia and travel maps"); break;
+        case LocalMapOrder::Group::Stars: group = tr("Star maps"); break;
+        case LocalMapOrder::Group::Fonts: group = tr("Fonts"); break;
+        case LocalMapOrder::Group::Online: group = tr("Online maps"); break;
+        case LocalMapOrder::Group::Tracks: group = tr("GPX tracks"); break;
+        case LocalMapOrder::Group::Weather: group = tr("Weather forecasts"); break;
+        case LocalMapOrder::Group::Voices: group = tr("Recorded voices"); break;
+        case LocalMapOrder::Group::Unknown: break;
         }
         return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
     }
@@ -677,17 +654,10 @@ void MapDownloads::updateRows()
             row.localSize = file.isFile() ? file.size() : -1;
         }
         std::stable_sort(m_rows.begin(), m_rows.end(), [&](const Row &a, const Row &b) {
-            if (a.backedUp != b.backedUp)
-                return !a.backedUp;
-            auto left = localGroup(a.entry.type), right = localGroup(b.entry.type);
-            if (left == UnknownGroup) left = StarsGroup;
-            if (right == UnknownGroup) right = StarsGroup;
-            if (left != right)
-                return left < right;
-            if (m_localSort == LargestFirst && a.localSize != b.localSize)
-                return a.localSize > b.localSize;
-            const auto comparison = a.entry.title.compare(b.entry.title, Qt::CaseInsensitive);
-            return m_localSort == NameDescending ? comparison > 0 : comparison < 0;
+            return LocalMapOrder::precedes(
+                a.backedUp, a.entry.type, a.localSize, a.entry.title,
+                b.backedUp, b.entry.type, b.localSize, b.entry.title,
+                static_cast<LocalMapOrder::Sort>(m_localSort));
         });
     }
     endResetModel();
