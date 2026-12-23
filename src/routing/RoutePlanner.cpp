@@ -16,6 +16,7 @@
 #include "presentation/NavigationPresentation.h"
 #include "presentation/DirectionsPdfExport.h"
 #include "provider/TrackReverseDestination.h"
+#include "calculation/SimulationSpeedPolicy.h"
 
 #include "tracks/Tracks.h"
 #include "tracks/analysis/TrackAnalysisService.h"
@@ -428,23 +429,12 @@ double RoutePlanner::distanceToRoutePoint(qsizetype point) const
 
 QList<double> RoutePlanner::simulationSpeeds() const
 {
-    QList<double> speeds;
-    speeds.reserve(std::max<qsizetype>(0, m_route.points.size() - 1));
-    const double fallback = RouteProvider::profileSpeed(m_profile);
-    for (qsizetype edge = 0; edge + 1 < m_route.points.size(); ++edge) {
-        double speed = fallback;
-        const double time = m_route.edgeTimes.value(edge);
-        if (time > 0) {
-            const auto first = m_route.points.at(edge);
-            const auto second = m_route.points.at(edge + 1);
-            speed = geoCoordinate(first).distanceTo(geoCoordinate(second)) / time;
-        }
-        const double limit = m_route.maximumSpeedAt(edge);
-        if (limit > 0 && limit < 40.0)
-            speed = std::min(speed, limit);
-        speeds.append(speed);
-    }
-    return speeds;
+    QList<double> speedLimits;
+    speedLimits.reserve(std::max<qsizetype>(0, m_route.points.size() - 1));
+    for (qsizetype edge = 0; edge + 1 < m_route.points.size(); ++edge)
+        speedLimits.append(m_route.maximumSpeedAt(edge));
+    return SimulationSpeedPolicy::edgeSpeeds(m_route.points, m_route.edgeTimes, speedLimits,
+                                               RouteProvider::profileSpeed(m_profile));
 }
 
 QList<qsizetype> RoutePlanner::simulationTrafficLights() const

@@ -291,6 +291,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/calculation/SimulationSpeedPolicy.cpp
+    src/routing/calculation/SimulationSpeedPolicy.h
     src/routing/calculation/RerouteDirectionPolicy.cpp
     src/routing/calculation/RerouteDirectionPolicy.h
     src/routing/calculation/RerouteLifecycle.cpp
@@ -1125,6 +1127,14 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-route-movement-direction-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME route-movement-direction COMMAND osmlin-route-movement-direction-test)
     set_tests_properties(route-movement-direction PROPERTIES LABELS "qt-test;feature:routing")
+    add_executable(osmlin-simulation-speed-policy-test
+        tests/routing/SimulationSpeedPolicyTest.cpp
+        src/routing/calculation/SimulationSpeedPolicy.cpp src/routing/calculation/SimulationSpeedPolicy.h
+        src/routing/RouteProvider.h src/routing/RouteAlarm.h)
+    target_include_directories(osmlin-simulation-speed-policy-test PRIVATE src)
+    target_link_libraries(osmlin-simulation-speed-policy-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME simulation-speed-policy COMMAND osmlin-simulation-speed-policy-test)
+    set_tests_properties(simulation-speed-policy PROPERTIES LABELS "qt-test;feature:routing")
     add_executable(osmlin-map-location-device-contract-test
         tests/mapview/location/MapLocationDeviceContractTests.cpp
         tests/mapview/location/TestPositionSource.cpp
