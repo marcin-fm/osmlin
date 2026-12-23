@@ -32,6 +32,7 @@
 #include "backup/CloudBackup.h"
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
+#include "desktop/MapCoreSession.h"
 #include "imagery/StreetImageryLayer.h"
 #include "backup/PlaceBackup.h"
 #include "plugins/PluginPackages.h"
@@ -73,9 +74,6 @@
 #include <QWindow>
 #include <QAccessible>
 #include <QUrl>
-
-#include <OsmAndCore.h>
-#include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
 
 namespace {
 
@@ -304,23 +302,9 @@ int main(int argc, char **argv)
             return EXIT_FAILURE;
     }
 
-    const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
-        QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
-    MapView::configureTerrainProjections();
-    // The core scans recursively. Give it only active fonts, not the backup
-    // directory or unrelated files below the map storage root.
-    QTemporaryDir activeFonts;
-    if (!activeFonts.isValid())
-        return EXIT_FAILURE;
-    const QDir mapsDirectory(QDir(storage.dataPath()).filePath(QStringLiteral("maps")));
-    const auto fonts = mapsDirectory.entryInfoList({QStringLiteral("*.otf")},
-                                                   QDir::Files | QDir::NoSymLinks);
-    for (const auto &font : fonts) {
-        if (!QFile::copy(font.absoluteFilePath(), QDir(activeFonts.path()).filePath(font.fileName())))
-            return EXIT_FAILURE;
-    }
-    const auto fontDirectory = QFile::encodeName(activeFonts.path());
-    if (!OsmAnd::InitializeCore(resources, fontDirectory.constData()))
+    const MapCoreSession core(
+        QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE), storage.dataPath());
+    if (!core.isInitialized())
         return EXIT_FAILURE;
 
     if (liveUpdateOnly) {
@@ -343,7 +327,6 @@ int main(int argc, char **argv)
             downloads.runDueLiveUpdatesOnce();
             app.exec();
         }
-        OsmAnd::ReleaseCore();
         return result;
     }
 
@@ -829,7 +812,6 @@ int main(int argc, char **argv)
         }
     }
 
-    OsmAnd::ReleaseCore();
     if (ranGui) {
         settings.remove(runStartKey);
         settings.sync();

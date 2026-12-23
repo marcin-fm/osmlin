@@ -146,6 +146,8 @@ set(osmlin_shared_sources
     src/routing/MeasureRoute.h
     src/map/MapSession.cpp
     src/map/MapSession.h
+    src/desktop/MapCoreSession.cpp
+    src/desktop/MapCoreSession.h
     src/plugins/BundledPlugins.cpp
     src/plugins/BundledPlugins.h
     src/backup/OsfArchive.cpp
