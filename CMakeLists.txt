@@ -226,6 +226,8 @@ set(osmlin_shared_sources
     src/search/category-suggestions/PoiCategorySuggestions.h
     src/search/filters/PoiFilterStore.cpp
     src/search/filters/PoiFilterStore.h
+    src/search/filters/PluginPoiFilters.cpp
+    src/search/filters/PluginPoiFilters.h
     src/search/PlusCodeLocality.cpp
     src/search/PlusCodeLocality.h
     src/search/AddressSearch.cpp

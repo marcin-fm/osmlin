@@ -2,6 +2,7 @@
 
 #include "search/filters/PoiCatalog.h"
 #include "search/filters/PoiFilterStore.h"
+#include "search/filters/PluginPoiFilters.h"
 #include "MapSearch.h"
 #include "lifecycle/SearchLifecycle.h"
 #include "places/PlaceSearch.h"
@@ -214,6 +215,7 @@ QString MapSearch::structuredHouseIdentity(const QString &street, const QString 
 MapSearch::MapSearch(QObject *parent)
     : QAbstractListModel(parent), m_lifecycle(std::make_unique<SearchLifecycle>(*this)),
       m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules())),
+      m_pluginFilters(std::make_unique<PluginPoiFilters>(poiFilterRules(), poiCatalog().rules.conditions)),
       m_originSessions([this] { return m_mapCenter; },
                        [this](const Origin &previous, const Origin &current) { refreshSearchOrigin(previous, current); })
 {
@@ -393,7 +395,7 @@ QVariantList MapSearch::categories() const
         result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title},
                                   {QStringLiteral("custom"), true},
                                   {QStringLiteral("overlayIcon"), poiOverlayIcon(entry.key())}});
-    for (const auto &filters : m_pluginFilters) {
+    for (const auto &filters : m_pluginFilters->owners()) {
         for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry)
             result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title},
                                       {QStringLiteral("overlayIcon"), poiOverlayIcon(entry.key())}});
@@ -579,91 +581,14 @@ QVariantMap MapSearch::customFilter(const QString &id) const
 }
 
 std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilters(const QString &owner,
-                                                                                 const QJsonArray &items)
+                                                                                   const QJsonArray &items)
 {
-    // Android derives these tokens from the current locale's resource strings.
-    // Keep recognizing them for locales without an osmlin translation catalog.
-    const struct {
-        QLocale::Language language;
-        const char *openNow;
-        const char *openAlways;
-    } androidTokens[] = {
-        {QLocale::Spanish, "abierto_ahora", "abierto_24/7"},
-        {QLocale::Italian, "aperto_adesso", "aperto_24/7"},
-        {QLocale::Polish, "otwarte_teraz", "otwarte_24/7"},
-        {QLocale::Czech, "otevřeno_nyní", "otevřeno_non-stop"},
-        {QLocale::Swedish, "öppna", "öppet_24/7"},
-        {QLocale::Finnish, "avoinna_nyt", "avoinna_24/7"},
-        {QLocale::Dutch, "nu_geopend", "24/7_geopend"},
-    };
-    auto openToken = QCoreApplication::translate("PluginPoiTokens", "Open now").toLower().replace(u' ', u'_');
-    auto alwaysToken = QCoreApplication::translate("PluginPoiTokens", "Open 24/7").toLower().replace(u' ', u'_');
-    const auto language = QLocale().language();
-    for (const auto &tokens : androidTokens) {
-        if (tokens.language == language) {
-            openToken = QString::fromUtf8(tokens.openNow);
-            alwaysToken = QString::fromUtf8(tokens.openAlways);
-            break;
-        }
-    }
-    // Both Android Portuguese resource variants use the same open-now token.
-    // Their 24-hour tokens differ by territory and need separate handling.
-    if (language == QLocale::Portuguese)
-        openToken = QStringLiteral("aberto_agora");
-
-    QMap<QString, CustomFilter> filters;
-    for (const auto &value : items) {
-        const auto item = value.toObject();
-        const auto id = item.value(QStringLiteral("filterId")).toString();
-        const auto title = item.value(QStringLiteral("name")).toString().simplified();
-        const auto key = QStringLiteral("plugin:%1/%2").arg(owner, id);
-        if (id.isEmpty() || id.size() > 256 || title.isEmpty() || filters.contains(key))
-            continue;
-        const auto accepted = QJsonDocument::fromJson(item.value(QStringLiteral("acceptedTypes")).toString().toUtf8());
-        const auto categories = poiFilterRules().validatedCategories(accepted.object().toVariantMap());
-        if (categories.isEmpty())
-            continue;
-        PoiConditions conditions;
-        QStringList nameWords;
-        const auto available = poiFilterRules().availableConditionGroups(categories);
-        const auto words = item.value(QStringLiteral("filterByName")).toString().simplified().split(u' ', Qt::SkipEmptyParts);
-        for (const auto &word : words) {
-            if (word.compare(QLatin1String("open_now"), Qt::CaseInsensitive) == 0
-                || word.compare(openToken, Qt::CaseInsensitive) == 0)
-                conditions.openNow = true;
-            else if (word.compare(QLatin1String("open_24/7"), Qt::CaseInsensitive) == 0
-                     || word.compare(alwaysToken, Qt::CaseInsensitive) == 0)
-                conditions.openAlways = true;
-            else {
-                // Android's stable additional key spelling replaces underscores
-                // with colons. Only consume unambiguous, applicable keys.
-                QList<QPair<QString, PoiCondition>> matches;
-                for (const auto &group : available) {
-                    for (const auto &condition : poiCatalog().rules.conditions.value(group)) {
-                        auto token = condition.key;
-                        token.replace(u'_', u':');
-                        if (word.contains(u':') && word.compare(token, Qt::CaseInsensitive) == 0)
-                            matches.append({group, condition});
-                    }
-                }
-                if (matches.size() == 1)
-                    conditions.groups[matches.first().first].append(matches.first().second);
-                else
-                    nameWords.append(word);
-            }
-        }
-        filters.insert(key, {title, nameWords.join(u' '), categories, conditions});
-    }
-    return filters;
+    return PluginPoiFilters(poiFilterRules(), poiCatalog().rules.conditions).read(owner, items);
 }
 
 void MapSearch::setPluginFilters(const QString &owner, QMap<QString, CustomFilter> filters)
 {
-    const bool active = m_pluginFilters.value(owner).contains(m_category);
-    if (filters.isEmpty())
-        m_pluginFilters.remove(owner);
-    else
-        m_pluginFilters.insert(owner, std::move(filters));
+    const bool active = m_pluginFilters->replace(owner, std::move(filters), m_category);
     if (active) {
         if (poiQuery(m_category))
             queueSearch();
@@ -1005,11 +930,8 @@ std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) 
     const auto custom = m_filterStore->filters().constFind(category);
     if (custom != m_filterStore->filters().cend())
         return PoiQuery{m_collection, custom->categories, custom->name, searchLanguage(), custom->conditions};
-    for (const auto &filters : m_pluginFilters) {
-        const auto filter = filters.constFind(category);
-        if (filter != filters.cend())
-            return PoiQuery{m_collection, filter->categories, filter->name, searchLanguage(), filter->conditions};
-    }
+    if (const auto *filter = m_pluginFilters->find(category))
+        return PoiQuery{m_collection, filter->categories, filter->name, searchLanguage(), filter->conditions};
 
     const auto &filters = poiCatalog().filters;
     const auto selected = std::find_if(filters.cbegin(), filters.cend(),
@@ -1090,7 +1012,7 @@ QList<MapSearch::Result> MapSearch::localResults() const
             }
         };
         appendMatchingFilters(m_filterStore->filters());
-        for (const auto &filters : m_pluginFilters)
+        for (const auto &filters : m_pluginFilters->owners())
             appendMatchingFilters(filters);
         const QLocale locale;
         for (const auto &entry : poiCatalog().filters) {

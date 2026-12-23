@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PoiConditions.h"
+#include "filters/PluginPoiFilters.h"
 #include "origin/SearchOriginSessions.h"
 #include "routing/RouteProximity.h"
 
@@ -52,15 +53,10 @@ class MapSearch : public QAbstractListModel
 
 public:
     static QString structuredHouseIdentity(const QString &street, const QString &number, const QString &settlement);
-    struct CustomFilter {
-        QString title;
-        QString name;
-        QHash<QString, QStringList> categories;
-        PoiConditions conditions;
-    };
+    using CustomFilter = PluginPoiFilter;
 
     static std::optional<QMap<QString, CustomFilter>> readPluginFilters(const QString &owner,
-                                                                       const QJsonArray &items);
+                                                                        const QJsonArray &items);
     void setPluginFilters(const QString &owner, QMap<QString, CustomFilter> filters);
 
     enum AddressMode { Everywhere, Address, City, Postcode };
@@ -228,7 +224,7 @@ private:
     std::optional<QString> m_favoriteGroup;
     QString m_favoriteGroupQuery;
     std::unique_ptr<PoiFilterStore> m_filterStore;
-    QMap<QString, QMap<QString, CustomFilter>> m_pluginFilters;
+    std::unique_ptr<PluginPoiFilters> m_pluginFilters;
     AddressMode m_addressMode = Everywhere;
     QList<AddressSources> m_addressPath;
     QSettings *m_settings = nullptr;
