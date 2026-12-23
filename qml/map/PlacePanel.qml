@@ -295,41 +295,9 @@ QQC.Pane {
         }
     }
 
-    QQC.Dialog {
+    InsertPlaceRouteStopDialog {
         id: insertStopDialog
-        objectName: "insertStopDialog"
-        title: qsTr("Add destination")
-        modal: true
-        width: Math.min(QQC.Overlay.overlay.width - 2 * Kirigami.Units.largeSpacing,
-                        Kirigami.Units.gridUnit * 24)
-        standardButtons: QQC.Dialog.Cancel
-        property point selectedLocation
-        contentItem: ColumnLayout {
-            QQC.Button {
-                objectName: "insertFirstStop"
-                text: qsTr("Add as first intermediate destination")
-                onClicked: {
-                    panel.routeStopPositionRequested(insertStopDialog.selectedLocation, 0)
-                    insertStopDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "insertLastStop"
-                text: qsTr("Add as last intermediate destination")
-                onClicked: {
-                    panel.routeStopPositionRequested(insertStopDialog.selectedLocation, 1)
-                    insertStopDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "insertSubsequentDestination"
-                text: qsTr("Keep and add destination")
-                onClicked: {
-                    panel.routeStopPositionRequested(insertStopDialog.selectedLocation, 2)
-                    insertStopDialog.close()
-                }
-            }
-        }
+        onPositionRequested: (location, position) => panel.routeStopPositionRequested(location, position)
     }
 
     component PlaceAction: QQC.Action {
@@ -390,10 +358,7 @@ QQC.Pane {
         text: qsTr("Add route stop")
         icon.name: "routeplanning"
         available: panel.routeStopsAvailable
-        onTriggered: {
-            insertStopDialog.selectedLocation = panel.location
-            insertStopDialog.open()
-        }
+        onTriggered: insertStopDialog.openFor(panel.location)
     }
     PlaceAction {
         id: parking
