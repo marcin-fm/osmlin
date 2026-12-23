@@ -60,6 +60,35 @@ void applyChartChoice(QQuickWindow *window, QPointingDevice *touch, const char *
     QTRY_VERIFY(sheet && !sheet->property("visible").toBool());
 }
 
+void cancelChartChoice(QQuickWindow *window, QPointingDevice *touch, const char *selector, const char *choice)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const char *name) {
+        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
+        const auto point = sceneCenter(item(name));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(selector);
+    if (QTest::currentTestFailed())
+        return;
+    QPointer<QObject> sheet = window->findChild<QObject *>(QStringLiteral("trackChartAxisSheet"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet && sheet->property("opened").toBool());
+    tap(choice);
+    if (QTest::currentTestFailed())
+        return;
+    QPointer<QQuickItem> selectedChoice = item(choice);
+    QVERIFY(selectedChoice);
+    QTRY_VERIFY(selectedChoice && selectedChoice->property("checked").toBool());
+    tap("cancelTrackChartAxes");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(sheet && !sheet->property("visible").toBool());
+}
+
 } // namespace
 
 void MapViewTest::clearsLiveRouteChartSelection()
@@ -191,6 +220,12 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     auto *analysisPage = item("trackAnalysisPage");
     const auto savedAnalysis = analysisPage->property("analysis");
     QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("trailing.gpx")))));
+    const auto originalMetric = analysisPage->property("metric");
+    cancelChartChoice(window, touch, "chooseTrackChartMetrics", "trackChartMetric-slope");
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(analysisPage->property("metric"), originalMetric);
+    QVERIFY(!analysisPage->property("combined").toBool());
     const auto chooseAxis = [&](const char *choice) {
         applyChartChoice(window, touch, "chooseTrackChartAxis", {choice});
     };

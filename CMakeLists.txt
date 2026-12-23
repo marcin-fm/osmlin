@@ -585,6 +585,7 @@ set(osmlin_qml_files
     qml/tracks/TrackActivityDialog.qml
     qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackAnalysisPage.qml
+    qml/tracks/TrackChartOptionsSheet.qml
     qml/tracks/BatchTrackAppearanceDialog.qml
     qml/tracks/TrackAppearanceChoice.qml
     qml/tracks/TrackAppearanceDialog.qml
