@@ -560,6 +560,7 @@ set(osmlin_qml_files
     qml/search/QuickPlaceActions.qml
     qml/search/MapSearchWorkflow.qml
     qml/search/SearchPage.qml
+    qml/search/SearchHistoryState.qml
     qml/sensors/DeviceIntegrations.qml
     qml/sensors/HeartRateSensorPage.qml
     qml/sensors/Obd2AdapterPage.qml
@@ -1329,6 +1330,7 @@ if(BUILD_TESTING)
         tests/mapview/search/PoiCategoryTests.cpp
         tests/mapview/search/SearchHistoryTests.cpp
         tests/mapview/search/SearchHistoryTouchTests.cpp
+        tests/mapview/search/SearchHistorySelectionTests.cpp
         tests/mapview/search/PoiModalTouchTests.cpp
         tests/mapview/search/CoordinateSearchTests.cpp
         tests/mapview/search/SearchCollectionTests.cpp

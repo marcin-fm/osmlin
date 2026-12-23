@@ -94,12 +94,14 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QVariant resolvedCategory;
     const QVariant resolvedAddress = QVariantMap{{QStringLiteral("historyResolvedAddress"), true},
                                                  {QStringLiteral("historyPointType"), QStringLiteral("location")}};
-    QVERIFY(QMetaObject::invokeMethod(searchPage, "historyCategoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
+    auto *historyState = searchPage->findChild<QObject *>(QStringLiteral("searchHistoryState"));
+    QVERIFY(historyState);
+    QVERIFY(QMetaObject::invokeMethod(historyState, "categoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
                                       Q_ARG(QVariant, resolvedAddress)));
     QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
-    const auto historyLabel = [searchPage](const QVariantMap &row) {
+    const auto historyLabel = [historyState](const QVariantMap &row) {
         QVariant result;
-        if (!QMetaObject::invokeMethod(searchPage, "historyCategoryName", Q_RETURN_ARG(QVariant, result),
+        if (!QMetaObject::invokeMethod(historyState, "categoryName", Q_RETURN_ARG(QVariant, result),
                                        Q_ARG(QVariant, row)))
             return QStringLiteral("<invoke failed>");
         return result.toString();

@@ -35,95 +35,22 @@ Kirigami.ScrollablePage {
         && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
     readonly property bool showingHistory: history !== null && tabs.currentIndex === 2
         && !search.favoriteScope.length && !search.query.trim().length
-    property int historyRevision: 0
-    property string historyFilter: ""
-    property var historySelectedCategories: []
-    property int historySourceFilter: 0
-    property int historySortMode: 0
-    function cancelHistorySelection() {
-        selectingHistory = false
-        selectedHistoryRows = []
-    }
-    onHistorySortModeChanged: cancelHistorySelection()
-    onHistorySourceFilterChanged: cancelHistorySelection()
-    onHistoryFilterChanged: cancelHistorySelection()
-    onHistorySelectedCategoriesChanged: cancelHistorySelection()
-    property bool selectingHistory: false
-    property var selectedHistoryRows: []
-    onShowingHistoryChanged: {
-        if (!showingHistory)
-            cancelHistorySelection()
-        else
-            refreshCombinedHistory()
+    SearchHistoryState {
+        id: historyState
+        search: page.search
+        history: page.history
+        navigationHistory: page.navigationHistory
+        tracks: page.tracks
+        showingHistory: page.showingHistory
+        selectingRoutePoint: page.selectingRoutePoint
+        deviceCoordinate: page.deviceCoordinate
+        mapCoordinate: page.mapCoordinate
     }
     readonly property var matchingHistory: {
-        const revision = historyRevision
+        const revision = historyState.revision
         return history && tabs.currentIndex !== 1 && search.addressMode === MapSearch.Everywhere
             && !search.favoriteScope.length && search.query.trim().length
             ? history.matchingWithNavigation(search.query, navigationHistory, !search.category.length) : []
-    }
-    function historyCategoryName(row) {
-        const key = search.historyPoiCategory(row.historyPoiCategoryKey, row.historyPoiSubtypeKey)
-        if (key.length)
-            return search.historyPoiCategoryTitle(key)
-        if (row.historyResolvedAddress)
-            return qsTr("Address")
-        switch (row.historyPointType) {
-        case "address": return qsTr("Address")
-        case "poi": case "poi_type": case "custom_poi_filter": return qsTr("POI")
-        case "favorite": return qsTr("Favorite")
-        case "gpx": case "gpx_file": return qsTr("GPX track")
-        case "location": return qsTr("Location")
-        case "map_marker": return qsTr("Map marker")
-        case "marker": return qsTr("Marker")
-        case "bug": return qsTr("OSM bug")
-        case "photonote": return qsTr("Photo")
-        case "destination": return qsTr("Destination")
-        case "videonote": return qsTr("Video")
-        case "world_region_show_on_map": return qsTr("Regions")
-        case "wpt": return qsTr("Waypoint")
-        default: return ""
-        }
-    }
-    readonly property var categoryHistory: {
-        const revision = historyRevision
-        const rows = !history ? [] : historySortMode === 0
-            ? history.filteredHistory(navigationHistory, historyFilter)
-            : history.historyByDistance(navigationHistory, historyFilter,
-                historySortMode === 1 ? deviceCoordinate ?? QtPositioning.coordinate() : mapCoordinate, tracks)
-        return rows.filter(row => !(history?.enabled ?? false) || !(navigationHistory?.enabled ?? false)
-                           || historySourceFilter === 0 || row.historyNavigation === (historySourceFilter === 2))
-    }
-    readonly property var historyCategories: {
-        const counts = new Map()
-        for (const row of categoryHistory) {
-            const name = historyCategoryName(row)
-            if (name.length)
-                counts.set(name, (counts.get(name) ?? 0) + 1)
-        }
-        return Array.from(counts.keys()).sort((a, b) => counts.get(b) - counts.get(a))
-    }
-    onHistoryCategoriesChanged: {
-        const remaining = historySelectedCategories.filter(name => historyCategories.includes(name))
-        if (remaining.length !== historySelectedCategories.length)
-            historySelectedCategories = remaining
-    }
-    readonly property var combinedHistory: historySelectedCategories.length
-        ? categoryHistory.filter(row => historySelectedCategories.includes(historyCategoryName(row))) : categoryHistory
-    onCombinedHistoryChanged: {
-        refreshCombinedHistory()
-        if (selectingHistory)
-            cancelHistorySelection()
-    }
-    readonly property bool anyHistoryEnabled: (history?.enabled ?? false) || (navigationHistory?.enabled ?? false)
-
-    function updateHistorySourceFromSettings() {
-        const searchEnabled = history?.enabled ?? false
-        const navigationEnabled = navigationHistory?.enabled ?? false
-        if (!searchEnabled)
-            historySourceFilter = navigationEnabled ? 2 : 0
-        else if (!navigationEnabled)
-            historySourceFilter = 1
     }
 
     Component.onCompleted: {
@@ -134,31 +61,9 @@ Kirigami.ScrollablePage {
         search.beginOriginSession(page, nearbyOrigin !== null ? nearbyOrigin
             : useMapCenter ? historyMapCenter
             : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), nearbyOrigin !== null || useMapCenter)
-        updateHistorySourceFromSettings()
+        historyState.updateSourceFromSettings()
     }
 
-    function accessHistoryEntry(navigation, token) {
-        if (selectingRoutePoint && !navigation)
-            return
-        const source = navigation ? navigationHistory : history
-        if (source && token)
-            source.accessEntry(token)
-    }
-
-    function removeHistoryRows(selected) {
-        const searchRows = []
-        const navigationRows = []
-        for (const index of selected) {
-            const entry = combinedHistory[index]
-            if (entry)
-                (entry.historyNavigation ? navigationRows : searchRows).push(entry.historySourceRow)
-        }
-        // Each store commits independently; retain and display either store's error.
-        if (searchRows.length)
-            history.removeSelected(searchRows)
-        if (navigationRows.length && navigationHistory)
-            navigationHistory.removeSelected(navigationRows)
-    }
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite, var historyPoi, bool coordinateResult, string navigationAddress, int zoom)
     signal closeRequested
     signal historyTrackChosen(int row, string name)
@@ -184,33 +89,6 @@ Kirigami.ScrollablePage {
             wrapMode: Text.WordWrap
             width: Math.min(page.width - 80, Kirigami.Units.gridUnit * 22)
         }
-    }
-
-    function historySourceChanged(enabledChanged: bool) {
-        historyRevision++
-        if (enabledChanged)
-            updateHistorySourceFromSettings()
-        cancelHistorySelection()
-    }
-
-    Connections {
-        target: page.history
-        function onModelReset() { page.historySourceChanged(false) }
-        function onEnabledChanged() { page.historySourceChanged(true) }
-    }
-
-    Connections {
-        target: page.navigationHistory
-        function onModelReset() { page.historySourceChanged(false) }
-        function onEnabledChanged() { page.historySourceChanged(true) }
-    }
-
-    Connections {
-        target: page.tracks
-        function onModelReset() { page.historyRevision++ }
-        function onRowsInserted() { page.historyRevision++ }
-        function onRowsRemoved() { page.historyRevision++ }
-        function onDataChanged() { page.historyRevision++ }
     }
 
 title: qsTr("Search offline maps")
@@ -300,8 +178,8 @@ title: qsTr("Search offline maps")
             visible: page.showingHistory
             Layout.fillWidth: true
             placeholderText: qsTr("Search history")
-            text: page.historyFilter
-            onTextEdited: page.historyFilter = text
+            text: historyState.filter
+            onTextEdited: historyState.filter = text
         }
         RowLayout {
             Layout.fillWidth: true
@@ -620,25 +498,25 @@ title: qsTr("Search offline maps")
         }
 
         RowLayout {
-            visible: page.showingHistory && page.combinedHistory.length > 0
+            visible: page.showingHistory && historyState.combined.length > 0
             QQC.Button {
                 objectName: "selectSearchHistory"
-                text: page.selectingHistory ? qsTr("Cancel") : qsTr("Select")
+                text: historyState.selecting ? qsTr("Cancel") : qsTr("Select")
                 onClicked: {
-                    page.selectingHistory = !page.selectingHistory
-                    page.selectedHistoryRows = []
+                    historyState.selecting = !historyState.selecting
+                    historyState.selectedRows = []
                 }
             }
             QQC.Button {
                 objectName: "selectAllSearchHistory"
-                visible: page.selectingHistory
+                visible: historyState.selecting
                 text: qsTr("Select all")
-                onClicked: page.selectedHistoryRows = Array.from({length: page.combinedHistory.length}, (_, i) => i)
+                onClicked: historyState.selectedRows = Array.from({length: historyState.combined.length}, (_, i) => i)
             }
             QQC.Button {
                 objectName: "deleteSelectedSearchHistory"
-                visible: page.selectingHistory
-                enabled: page.selectedHistoryRows.length > 0
+                visible: historyState.selecting
+                enabled: historyState.selectedRows.length > 0
                 text: qsTr("Delete selected")
                 onClicked: deleteSelectedHistory.open()
             }
@@ -654,11 +532,11 @@ title: qsTr("Search offline maps")
                 objectName: "searchHistorySourceChoice-" + index
                 width: ListView.view.width
                 text: modelData
-                highlighted: parent && index === page.historySourceFilter
+                highlighted: parent && index === historyState.sourceFilter
             }
-            currentIndex: enabled ? page.historySourceFilter
+            currentIndex: enabled ? historyState.sourceFilter
                                   : (page.navigationHistory?.enabled ? 2 : page.history?.enabled ? 1 : 0)
-            onActivated: index => page.historySourceFilter = index
+            onActivated: index => historyState.sourceFilter = index
             Accessible.name: qsTr("History source")
         }
         QQC.ComboBox {
@@ -672,27 +550,27 @@ title: qsTr("Search offline maps")
                 width: ListView.view.width
                 text: modelData
             }
-            currentIndex: page.historySortMode
-            onActivated: index => page.historySortMode = index
+            currentIndex: historyState.sortMode
+            onActivated: index => historyState.sortMode = index
             Accessible.name: qsTr("Sort history")
         }
         Flow {
             objectName: "searchHistoryCategory"
-            visible: page.showingHistory && page.historyCategories.length > 0
+            visible: page.showingHistory && historyState.categories.length > 0
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
             Repeater {
-                model: page.historyCategories
+                model: historyState.categories
                 delegate: QQC.Button {
                     required property int index
                     required property string modelData
                     objectName: "searchHistoryCategoryChoice-" + index
                     text: modelData
                     checkable: true
-                    checked: page.historySelectedCategories.includes(modelData)
+                    checked: historyState.selectedCategories.includes(modelData)
                     onClicked: {
-                        const selected = page.historySelectedCategories
-                        page.historySelectedCategories = checked
+                        const selected = historyState.selectedCategories
+                        historyState.selectedCategories = checked
                             ? selected.concat([modelData]) : selected.filter(name => name !== modelData)
                     }
                 }
@@ -734,7 +612,7 @@ title: qsTr("Search offline maps")
         title: qsTr("Delete selected history?")
         modal: true
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
-        onAccepted: page.removeHistoryRows(page.selectedHistoryRows)
+        onAccepted: historyState.removeRows(historyState.selectedRows)
         QQC.Label { text: qsTr("Remove the selected places from history?") }
     }
 
@@ -743,7 +621,7 @@ title: qsTr("Search offline maps")
         objectName: "searchResults"
 
         model: page.choosingCategory ? categoryRows : placeRows
-        section.property: page.showingHistory && page.historySortMode === 0 ? "historySection" : ""
+        section.property: page.showingHistory && historyState.sortMode === 0 ? "historySection" : ""
         section.delegate: QQC.Label {
             required property string section
             width: list.width
@@ -798,7 +676,7 @@ title: qsTr("Search offline maps")
                             page.openHistorySource(modelData.trackFile ?? "")
                         else {
                             const entry = modelData
-                            page.accessHistoryEntry(entry.historyNavigation, entry.historyEntryToken)
+                            historyState.accessEntry(entry.historyNavigation, entry.historyEntryToken)
                             page.placeChosen(entry.location, entry.title,
                                              entry.detail, false, entry.historyPoiDetails ?? ({}), true, "", false, ({}), false,
                                              entry.historyPointType === "address" ? (entry.historyAddressName ?? "") : "", 0)
@@ -850,7 +728,7 @@ title: qsTr("Search offline maps")
                 && !(page.search.canSearchMore && !page.choosingCategory && !page.showingHistory)
             icon.name: page.showingHistory ? "document-open-recent" : "edit-find"
             text: page.showingHistory
-                ? (page.anyHistoryEnabled ? qsTr("No history") : qsTr("History is disabled"))
+                ? (historyState.anyEnabled ? qsTr("No history") : qsTr("History is disabled"))
                 : page.search.category.length ? qsTr("No places in this category nearby")
                 : page.search.addressScope.length ? qsTr("No matching addresses")
                 : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length
@@ -859,7 +737,7 @@ title: qsTr("Search offline maps")
                     ? qsTr("No nearby cities or towns")
                 : page.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
             explanation: page.showingHistory
-                ? (page.anyHistoryEnabled ? qsTr("Places you open from search or navigation will appear here.")
+                ? (historyState.anyEnabled ? qsTr("Places you open from search or navigation will appear here.")
                                         : qsTr("Turn on recording in History settings to see past places."))
                 : page.search.category.length ? qsTr("Move the map closer to where you want to search.")
                 : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length ? ""
@@ -869,17 +747,9 @@ title: qsTr("Search offline maps")
         }
     }
 
-    ListModel { id: combinedHistoryModel }
-
-    function refreshCombinedHistory() {
-        if (!showingHistory) return
-        combinedHistoryModel.clear()
-        combinedHistoryModel.append(combinedHistory)
-    }
-
     DelegateModel {
         id: placeRows
-        model: page.showingHistory ? combinedHistoryModel : page.search
+        model: page.showingHistory ? historyState.model : page.search
         delegate: resultDelegate
     }
 
@@ -928,12 +798,12 @@ title: qsTr("Search offline maps")
             Accessible.description: [placeDetail, historyAlternateName, resultDistance].filter(s => s.length).join(", ")
             Accessible.onPressAction: row.clicked()
             onClicked: {
-                if (page.showingHistory && page.selectingHistory) {
-                    const rows = page.selectedHistoryRows.slice()
+                if (page.showingHistory && historyState.selecting) {
+                    const rows = historyState.selectedRows.slice()
                     const position = rows.indexOf(index)
                     if (position < 0) rows.push(index)
                     else rows.splice(position, 1)
-                    page.selectedHistoryRows = rows
+                    historyState.selectedRows = rows
                 } else if (page.showingHistory && (model.historyRequiresSource ?? false)) {
                     page.openHistorySource(model.historyTrackFile ?? "")
                 } else if (canEnterCategory) {
@@ -951,7 +821,7 @@ title: qsTr("Search offline maps")
                         const title = placeTitle
                         const detail = placeDetail
                         const poiDetails = model.historyPoiDetails ?? ({})
-                        page.accessHistoryEntry(model.historyNavigation, model.historyEntryToken)
+                        historyState.accessEntry(model.historyNavigation, model.historyEntryToken)
                         page.placeChosen(location, title, detail, false, poiDetails, true, "", false, ({}), false,
                                          model.historyPointType === "address" ? (model.historyAddressName ?? "") : "", 0)
                     } else {
@@ -966,8 +836,8 @@ title: qsTr("Search offline maps")
             contentItem: RowLayout {
                 QQC.CheckBox {
                     objectName: "selectSearchHistoryEntry"
-                    visible: page.showingHistory && page.selectingHistory
-                    checked: page.selectedHistoryRows.indexOf(row.index) >= 0
+                    visible: page.showingHistory && historyState.selecting
+                    checked: historyState.selectedRows.indexOf(row.index) >= 0
                     onClicked: row.clicked()
                 }
                 ColumnLayout {
@@ -996,12 +866,12 @@ title: qsTr("Search offline maps")
                 }
                 QQC.ToolButton {
                     objectName: "removeSearchHistoryEntry"
-                    visible: page.showingHistory && !page.selectingHistory
+                    visible: page.showingHistory && !historyState.selecting
                     icon.name: "edit-delete"
                     text: qsTr("Remove")
                     Accessible.name: qsTr("Remove %1 from history").arg(row.placeTitle)
                     display: QQC.AbstractButton.TextBesideIcon
-                    onClicked: page.removeHistoryRows([row.index])
+                    onClicked: historyState.removeRows([row.index])
                 }
                 Kirigami.Icon {
                     visible: row.canEnterAddress || row.canEnterGroup || row.canEnterCategory

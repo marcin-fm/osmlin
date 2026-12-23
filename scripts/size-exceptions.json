@@ -26,8 +26,8 @@
   {
     "kind": "file",
     "path": "tests/MapViewTest.h",
-    "max": 519,
-    "reason": "Navigation serialization and scheduler reentry, stale track confirmation, track display notification reentry, Search owner teardown and linked-route reentry cases and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
+    "max": 521,
+    "reason": "Navigation serialization and scheduler reentry, stale track confirmation, track display notification reentry, Search history selection and owner teardown, linked-route reentry cases and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
   },
   {
     "kind": "file",

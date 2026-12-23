@@ -54,6 +54,8 @@ private slots:
     void accessesExactSearchHistoryEntry();
     void rejectsReentrantSearchHistoryWrites();
     void reopensSearchHistoryWithTouch();
+    void activatesHistoryAcrossSynchronousReset();
+    void cancelsAndDeletesMixedHistorySelection();
     void browsesOfflineAddressesWithTouch();
     void searchesFullOfflineAddressWithTouch();
     void recordsTypedRouteAddressWithTouch();
