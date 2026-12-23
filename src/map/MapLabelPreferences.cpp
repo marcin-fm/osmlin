@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QLocale>
+#include <QSettings>
 
 #include <algorithm>
 
@@ -40,6 +41,26 @@ QVariantList MapLabelPreferences::languages()
 bool MapLabelPreferences::supports(const QString &language)
 {
     return language.isEmpty() || language == QStringLiteral("en") || languageIds().contains(language);
+}
+
+MapLabelPreferences MapLabelPreferences::load(QSettings &settings, const QString &profile,
+                                               bool &transliterationConfigured)
+{
+    auto language = settings.value(QStringLiteral("map/appearance/") + profile
+                                   + QStringLiteral("/labelLanguage")).toString();
+    if (!supports(language))
+        language.clear();
+    const auto transliterateKey = QStringLiteral("map/transliterateLabels");
+    transliterationConfigured = settings.contains(transliterateKey);
+    return {language, settings.value(transliterateKey, language == QLatin1String("en")).toBool(),
+            settings.value(QStringLiteral("map/showLocalLabels"), false).toBool()};
+}
+
+void MapLabelPreferences::save(QSettings &settings, const QString &profile) const
+{
+    settings.setValue(QStringLiteral("map/appearance/") + profile + QStringLiteral("/labelLanguage"), language);
+    settings.setValue(QStringLiteral("map/transliterateLabels"), transliterate);
+    settings.setValue(QStringLiteral("map/showLocalLabels"), showLocal);
 }
 
 QString MapLabelPreferences::languageName(const QString &language)

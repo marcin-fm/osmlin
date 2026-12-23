@@ -19,8 +19,37 @@
 
 using namespace MapViewTestSupport;
 
+static void restoresMapLabelPreferenceSettings()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("labels.ini")), QSettings::IniFormat);
+    bool configured = true;
+    settings.setValue(QStringLiteral("map/appearance/default/labelLanguage"), QStringLiteral("en"));
+    auto labels = MapLabelPreferences::load(settings, QStringLiteral("default"), configured);
+    QCOMPARE(labels.language, QStringLiteral("en"));
+    QVERIFY(labels.transliterate);
+    QVERIFY(!labels.showLocal);
+    QVERIFY(!configured);
+
+    MapLabelPreferences{QStringLiteral("fr"), false, true}.save(settings, QStringLiteral("pedestrian"));
+    settings.setValue(QStringLiteral("map/appearance/default/labelLanguage"), QStringLiteral("invalid"));
+    labels = MapLabelPreferences::load(settings, QStringLiteral("default"), configured);
+    QVERIFY(labels.language.isEmpty());
+    QVERIFY(!labels.transliterate);
+    QVERIFY(labels.showLocal);
+    QVERIFY(configured);
+    labels = MapLabelPreferences::load(settings, QStringLiteral("pedestrian"), configured);
+    QCOMPARE(labels.language, QStringLiteral("fr"));
+    QVERIFY(!labels.transliterate);
+    QVERIFY(labels.showLocal);
+}
+
 void MapViewTest::selectsMapLabelPreferences()
 {
+    restoresMapLabelPreferenceSettings();
+    if (QTest::currentTestFailed())
+        return;
     using Preference = OsmAnd::MapPresentationEnvironment::LanguagePreference;
     constexpr int detail = MapLabelPreferences::DetailedMapZoom;
     const auto style = MapStyles::bundled()->getResolvedStyleByName(QStringLiteral("default"));

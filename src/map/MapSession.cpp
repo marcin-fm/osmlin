@@ -89,24 +89,18 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_settings.setValue(key + QStringLiteral("magnifier"), m_map.mapMagnifier());
         m_settings.setValue(key + QStringLiteral("textScale"), m_map.mapTextScale());
     });
-    const auto restoreLabels = [this, appearanceKey] {
-        auto language = m_settings.value(appearanceKey() + QStringLiteral("labelLanguage")).toString();
-        if (!MapLabelPreferences::supports(language))
-            language.clear();
-        const auto transliterateKey = QStringLiteral("map/transliterateLabels");
-        m_map.restoreMapLabelPreferences({
-            language,
-            m_settings.value(transliterateKey, language == QLatin1String("en")).toBool(),
-            m_settings.value(QStringLiteral("map/showLocalLabels"), false).toBool()
-        }, m_settings.contains(transliterateKey));
+    const auto restoreLabels = [this, profiles] {
+        bool configured = false;
+        const auto labels = MapLabelPreferences::load(
+            m_settings, profiles ? profiles->active() : QStringLiteral("default"), configured);
+        m_map.restoreMapLabelPreferences(labels, configured);
     };
     restoreLabels();
     if (profiles)
         connect(profiles, &ApplicationProfiles::activeChanged, this, restoreLabels);
-    connect(&m_map, &MapView::mapLabelPreferencesApplied, this, [this, appearanceKey] {
-        m_settings.setValue(appearanceKey() + QStringLiteral("labelLanguage"), m_map.mapLabelLanguage());
-        m_settings.setValue(QStringLiteral("map/transliterateLabels"), m_map.transliterateMapLabels());
-        m_settings.setValue(QStringLiteral("map/showLocalLabels"), m_map.showLocalMapLabels());
+    connect(&m_map, &MapView::mapLabelPreferencesApplied, this, [this, profiles] {
+        MapLabelPreferences{m_map.mapLabelLanguage(), m_map.transliterateMapLabels(), m_map.showLocalMapLabels()}
+            .save(m_settings, profiles ? profiles->active() : QStringLiteral("default"));
     });
     const auto restoreRouteLayers = [this, appearanceKey] {
         m_map.restoreRouteLayers(m_settings.value(appearanceKey() + QStringLiteral("routeLayers")).toMap());
