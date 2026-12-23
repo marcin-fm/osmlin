@@ -808,7 +808,7 @@ Kirigami.ApplicationWindow {
             onCloseRequested: root.pageStack.layers.pop()
             onConfigureWidgetsRequested: root.pageStack.layers.push(widgetsPage)
             onConfigureQuickActionsRequested: root.pageStack.layers.push(quickActionsPage)
-            onRoutingOptionsRequested: root.pageStack.layers.push(routeOptionsPage)
+            onRoutingOptionsRequested: root.pageStack.layers.push(routeSettingsWorkflow.optionsPage)
             onCoordinateFormatsRequested: root.pageStack.layers.push(coordinateFormatsPage)
             onScreenControlRequested: durations => root.pageStack.layers.push(screenControlPage, { durations })
             onImportProfilesRequested: profileBackupDialogs.openImport()
@@ -1377,78 +1377,18 @@ Kirigami.ApplicationWindow {
         onRouteSaved: name => root.showPassiveNotification(qsTr("Route saved as %1").arg(name))
     }
 
-    Component {
-        id: routePlacesPage
-        RoutePlacesPage {
-            routePlaces: root.routePlaces
-            onPlaceChosen: (location, title, detail, favorite) => root.showSavedPlace(location, title, detail, favorite)
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    RouteSettingsSheet {
-        id: routeSettingsSheet
+    RouteSettingsWorkflow {
+        id: routeSettingsWorkflow
+        pageStack: root.pageStack.layers
         mapView: map
-        routePlacesAvailable: root.routePlaces !== null
+        routePlaces: root.routePlaces
         tracksAvailable: root.tracks !== null
         simulationAvailable: root.location !== null
-        onNavigationSettingsRequested: section => {
-            close()
-            root.pageStack.layers.push(routeOptionsPage, { initialSection: section })
-        }
-        onSimulationSettingsRequested: {
-            close()
-            root.pageStack.layers.push(simulationSettingsPage)
-        }
-        onAvoidedRoadsRequested: {
-            close()
-            root.pageStack.layers.push(avoidedRoadsPage)
-        }
-        onRoutePlacesRequested: {
-            close()
-            root.pageStack.layers.push(routePlacesPage)
-        }
-        onTracksRequested: {
-            close()
-            tracksAction.trigger()
-        }
-    }
-
-    Component {
-        id: simulationSettingsPage
-        SimulationSettingsPage {
-            mapView: map
-            speedUnit: root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    Component {
-        id: routeOptionsPage
-
-        RouteOptionsPage {
-            mapView: map
-            routePlaces: root.routePlaces
-            locationAvailable: root.location !== null
-            compactLayout: !root.globalDrawer.isMenu
-            onCloseRequested: root.pageStack.layers.pop()
-            onRoutePlacesRequested: root.pageStack.layers.push(routePlacesPage)
-            onAvoidedRoadsRequested: root.pageStack.layers.push(avoidedRoadsPage)
-        }
-    }
-
-    Component {
-        id: avoidedRoadsPage
-
-        AvoidedRoadsPage {
-            planner: map.routePlanner
-            compactLayout: !root.globalDrawer.isMenu
-            onCloseRequested: root.pageStack.layers.pop()
-            onShowPlaceRequested: location => {
-                root.pageStack.layers.clear()
-                map.showPlace(location)
-            }
-        }
+        speedUnit: root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
+        compactLayout: !root.globalDrawer.isMenu
+        onTracksRequested: tracksAction.trigger()
+        onPlaceChosen: (location, title, detail, favorite) =>
+            root.showSavedPlace(location, title, detail, favorite)
     }
 
     RoutePointWorkflow {
@@ -1527,7 +1467,7 @@ Kirigami.ApplicationWindow {
             id: map
             anchors.fill: parent
             focus: true
-            enabled: !routeSettingsSheet.blocksMapInput
+            enabled: !routeSettingsWorkflow.blocksMapInput
             Accessible.role: root.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
             Accessible.name: qsTr("Map")
             Accessible.description: root.navigationInfo?.enabled
@@ -2014,9 +1954,9 @@ Kirigami.ApplicationWindow {
             onEditRoutePointRequested: point => routePointWorkflow.openChooser(point, true)
             onOptionsRequested: {
                 if (page.compactMapChrome)
-                    routeSettingsSheet.open()
+                    routeSettingsWorkflow.open()
                 else
-                    root.pageStack.layers.push(routeOptionsPage)
+                    root.pageStack.layers.push(routeSettingsWorkflow.optionsPage)
             }
             onShowTransitRequested: map.showTransitRoute()
             onFindParkingRequested: {
