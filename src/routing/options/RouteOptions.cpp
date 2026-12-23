@@ -82,101 +82,29 @@ void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
 {
     if (m_guiding || m_guidancePaused)
         return;
-    const auto &options = availableParameters();
-    const auto option = std::find_if(options.cbegin(), options.cend(),
-        [&id](const auto &entry) {
-            return entry.id == id && entry.group.isEmpty() && !entry.dimensionDefault && entry.choices.isEmpty();
-        });
-    if (option == options.cend())
-        return;
-    auto &overrides = m_routingOptions[m_profile].switches;
-    if (enabled == overrides.value(id, option->enabledByDefault))
-        return;
-
-    if (enabled == option->enabledByDefault)
-        overrides.remove(id);
-    else
-        overrides.insert(id, enabled);
-    routingOptionChanged(QStringLiteral("switches"), id,
-                         enabled == option->enabledByDefault ? QVariant() : QVariant(enabled));
+    if (m_routingOptions.setSwitch(m_profile, id, enabled, m_settings))
+        routingOptionChanged();
 }
 
 void RoutePlanner::setRoutingChoice(const QString &group, const QString &id)
 {
-    if (m_guiding || m_guidancePaused || group.isEmpty())
+    if (m_guiding || m_guidancePaused)
         return;
-    const auto &parameters = availableParameters();
-    const auto numeric = std::find_if(parameters.cbegin(), parameters.cend(), [&group](const auto &entry) {
-        return entry.id == group && !entry.choices.isEmpty();
-    });
-    if (numeric != parameters.cend()) {
-        const auto valid = std::any_of(numeric->choices.cbegin(), numeric->choices.cend(),
-                                      [&id](const auto &choice) { return choice.id == id; });
-        if (!valid)
-            return;
-        auto &values = m_routingOptions[m_profile].numericChoices;
-        const bool useDefault = id == numeric->defaultChoice;
-        if (useDefault) {
-            if (!values.remove(group))
-                return;
-        } else {
-            if (values.value(group) == id)
-                return;
-            values.insert(group, id);
-        }
-        routingOptionChanged(QStringLiteral("numericChoices"), group, useDefault ? QVariant() : QVariant(id));
-        return;
-    }
-    const auto option = std::find_if(parameters.cbegin(), parameters.cend(),
-        [&group, &id](const auto &entry) { return entry.group == group && entry.id == id; });
-    if (option == parameters.cend())
-        return;
-    auto &options = m_routingOptions[m_profile];
-    auto &groups = options.groups;
-    const auto saved = groups.value(group);
-    bool clearedSwitches = false;
-    for (const auto &parameter : parameters) {
-        if (parameter.group == group && options.switches.remove(parameter.id)) {
-            clearedSwitches = true;
-            if (m_settings)
-                m_settings->remove(QStringLiteral("routing/switches/%1/%2").arg(m_profile, parameter.id));
-        }
-    }
-    if (!clearedSwitches && (saved == id || (saved.isEmpty() && option->enabledByDefault)))
-        return;
-    if (option->enabledByDefault)
-        groups.remove(group);
-    else
-        groups.insert(group, id);
-    routingOptionChanged(QStringLiteral("groups"), group, groups.value(group).isEmpty() ? QVariant() : QVariant(id));
+    if (m_routingOptions.setChoice(m_profile, group, id, m_settings))
+        routingOptionChanged();
 }
 
 void RoutePlanner::setRoutingDimension(const QString &id, double value)
 {
-    if (m_guiding || m_guidancePaused || !std::isfinite(value) || value < 0)
+    if (m_guiding || m_guidancePaused)
         return;
-    const auto &parameters = availableParameters();
-    const auto option = std::find_if(parameters.cbegin(), parameters.cend(),
-        [&id](const auto &entry) { return entry.id == id && entry.dimensionDefault.has_value(); });
-    if (option == parameters.cend())
-        return;
-    const auto defaultValue = *option->dimensionDefault;
-    auto &dimensions = m_routingOptions[m_profile].dimensions;
-    if (dimensions.value(id, defaultValue) == value)
-        return;
-    if (value == defaultValue)
-        dimensions.remove(id);
-    else
-        dimensions.insert(id, value);
-    routingOptionChanged(QStringLiteral("dimensions"), id, value == defaultValue ? QVariant() : QVariant(value));
+    if (m_routingOptions.setDimension(m_profile, id, value, m_settings))
+        routingOptionChanged();
 }
 
 const QList<RouteProvider::Parameter> &RoutePlanner::availableParameters() const
 {
-    auto options = m_availableParameters.constFind(m_profile);
-    if (options == m_availableParameters.cend())
-        options = m_availableParameters.insert(m_profile, RouteProvider::availableParameters(m_profile));
-    return options.value();
+    return m_routingOptions.parameters(m_profile);
 }
 
 RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
@@ -186,15 +114,10 @@ RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
 
 void RoutePlanner::setCalculationMethod(CalculationMethod method)
 {
-    if (m_guiding || m_guidancePaused || !supportsFastRouting() || method < Automatic || method > FastOnly
-        || method == calculationMethod())
+    if (m_guiding || m_guidancePaused)
         return;
-    m_routingOptions[m_profile].calculationMethod = static_cast<RouteProvider::CalculationMethod>(method);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("routing/calculationMethod/") + m_profile, int(method));
-    emit routingOptionsChanged();
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
+    if (m_routingOptions.setCalculationMethod(m_profile, static_cast<RouteProvider::CalculationMethod>(method), m_settings))
+        routingOptionChanged();
 }
 
 bool RoutePlanner::considerTemporaryLimitations() const
@@ -204,25 +127,14 @@ bool RoutePlanner::considerTemporaryLimitations() const
 
 void RoutePlanner::setConsiderTemporaryLimitations(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || !usesOfflineRouter() || enabled == considerTemporaryLimitations())
+    if (m_guiding || m_guidancePaused)
         return;
-    m_routingOptions[m_profile].considerTemporaryLimitations = enabled;
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("routing/considerTemporaryLimitations/") + m_profile, enabled);
-    emit routingOptionsChanged();
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
+    if (m_routingOptions.setTemporaryLimitations(m_profile, enabled, m_settings))
+        routingOptionChanged();
 }
 
-void RoutePlanner::routingOptionChanged(const QString &category, const QString &id, const QVariant &override)
+void RoutePlanner::routingOptionChanged()
 {
-    if (m_settings) {
-        const auto key = QStringLiteral("routing/") + category + QLatin1Char('/') + m_profile + QLatin1Char('/') + id;
-        if (override.isValid())
-            m_settings->setValue(key, override);
-        else
-            m_settings->remove(key);
-    }
     emit routingOptionsChanged();
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();

@@ -41,18 +41,7 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
     if (link.parameters.isEmpty() || availableParameters().isEmpty())
         return;
 
-    {
-        auto &options = m_routingOptions[m_profile];
-        options.switches.clear();
-        options.groups.clear();
-        options.dimensions.clear();
-        options.numericChoices.clear();
-    }
-    if (m_settings) {
-        for (const auto &category : {QStringLiteral("switches"), QStringLiteral("groups"),
-                                    QStringLiteral("dimensions"), QStringLiteral("numericChoices")})
-            m_settings->remove(QStringLiteral("routing/%1/%2").arg(category, m_profile));
-    }
+    m_routingOptions.clearLinkedOverrides(m_profile, m_settings);
 
     for (const auto &[id, value] : link.parameters) {
         if (id == link.profile)
@@ -73,15 +62,7 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
             setRoutingChoice(id, value);
         } else {
             const bool enabled = value != QLatin1String("false");
-            auto &options = m_routingOptions[m_profile];
-            if (enabled == parameter->enabledByDefault)
-                options.switches.remove(id);
-            else
-                options.switches.insert(id, enabled);
-            if (m_settings && options.switches.contains(id))
-                m_settings->setValue(QStringLiteral("routing/switches/%1/%2").arg(m_profile, id), enabled);
-            else if (m_settings)
-                m_settings->remove(QStringLiteral("routing/switches/%1/%2").arg(m_profile, id));
+            m_routingOptions.setLinkedSwitch(m_profile, *parameter, enabled, m_settings);
         }
     }
     emit routingOptionsChanged();

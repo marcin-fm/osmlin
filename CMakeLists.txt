@@ -321,6 +321,8 @@ set(osmlin_shared_sources
     src/routing/RoutePlanner.h
     src/routing/calculation/RouteCalculationScheduler.h
     src/routing/options/RouteOptions.cpp
+    src/routing/options/RoutingOptionStore.cpp
+    src/routing/options/RoutingOptionStore.h
     src/routing/stop-edit/StopEditTransaction.cpp
     src/routing/stop-edit/RouteStopEditing.cpp
     src/routing/stop-edit/StopEditTransaction.h

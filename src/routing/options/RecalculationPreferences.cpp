@@ -3,8 +3,6 @@
 #include <QGeoCoordinate>
 #include <QSettings>
 
-#include <type_traits>
-
 bool RoutePlanner::offRouteRecalculation() const
 {
     return m_recalculationPreferences.offRoute(m_profile);
@@ -40,41 +38,7 @@ void RoutePlanner::setRouteRecalculationDistance(double distance)
 
 void RoutePlanner::loadRoutingOptions(QSettings &settings)
 {
-    m_routingOptions.clear();
     m_recalculationPreferences.load(settings);
-    const auto readOptions = [&](const QString &category, auto member) {
-        settings.beginGroup(QStringLiteral("routing/") + category);
-        for (const auto &profile : settings.childGroups()) {
-            settings.beginGroup(profile);
-            auto &values = m_routingOptions[profile].*member;
-            using Value = typename std::decay_t<decltype(values)>::mapped_type;
-            for (const auto &id : settings.childKeys()) {
-                const auto value = settings.value(id);
-                if (value.canConvert<Value>())
-                    values.insert(id, value.value<Value>());
-            }
-            settings.endGroup();
-        }
-        settings.endGroup();
-    };
-    readOptions(QStringLiteral("switches"), &RouteProvider::Options::switches);
-    readOptions(QStringLiteral("groups"), &RouteProvider::Options::groups);
-    readOptions(QStringLiteral("dimensions"), &RouteProvider::Options::dimensions);
-    readOptions(QStringLiteral("numericChoices"), &RouteProvider::Options::numericChoices);
-    settings.beginGroup(QStringLiteral("routing/calculationMethod"));
-    for (const auto &profile : settings.childKeys()) {
-        bool valid = false;
-        const int method = settings.value(profile).toInt(&valid);
-        if (valid && method >= RoutePlanner::Automatic && method <= RoutePlanner::FastOnly
-            && RouteProvider::supportsFastRouting(profile))
-            m_routingOptions[profile].calculationMethod = static_cast<RouteProvider::CalculationMethod>(method);
-    }
-    settings.endGroup();
-    settings.beginGroup(QStringLiteral("routing/considerTemporaryLimitations"));
-    for (const auto &profile : settings.childKeys()) {
-        if (RouteProvider::usesOfflineRouter(profile))
-            m_routingOptions[profile].considerTemporaryLimitations = settings.value(profile).toBool();
-    }
-    settings.endGroup();
+    m_routingOptions.load(settings);
     m_avoidedRoads.load(settings);
 }

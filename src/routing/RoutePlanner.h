@@ -1,4 +1,5 @@
 #include "options/RecalculationPreferences.h"
+#include "options/RoutingOptionStore.h"
 #include "options/AvoidedRoads.h"
 #pragma once
 
@@ -442,7 +443,7 @@ private:
     void setRouteEdge(qsizetype edge);
     const QList<RouteProvider::Parameter> &availableParameters() const;
     void applyLinkedRoutingParameters(const NavigationLink &link);
-    void routingOptionChanged(const QString &category, const QString &id, const QVariant &override);
+    void routingOptionChanged();
     void saveNavigation();
     void initializeGuidance(bool paused, bool restarting = true);
     void clearNavigation();
@@ -495,8 +496,7 @@ private:
     QSet<qsizetype> m_seenAlarms;
     QHash<RouteProvider::AlarmType, QPair<qsizetype, qint64>> m_recentAlarms;
     QSettings *m_settings = nullptr;
-    mutable QHash<QString, QList<RouteProvider::Parameter>> m_availableParameters;
-    QHash<QString, RouteProvider::Options> m_routingOptions;
+    RoutingOptionStore m_routingOptions;
     RecalculationPreferences m_recalculationPreferences;
     VoicePreferences m_voicePreferences;
     QStringList m_voiceEngines;
