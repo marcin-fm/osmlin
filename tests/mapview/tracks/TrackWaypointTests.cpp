@@ -166,6 +166,20 @@ void MapViewTest::selectsAisTargetWithTouch()
     QTest::touchEvent(window, touch).release(0, center, window);
     QTRY_COMPARE(selected.size(), 1);
     QCOMPARE(selected.first().at(1).toMap().value(QStringLiteral("mmsi")), target.details.value(QStringLiteral("mmsi")));
+    auto *placePanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QTRY_VERIFY(placePanel && placePanel->isVisible());
+    const auto aisDetails = selected.first().at(1).toMap();
+    const auto aisName = aisDetails.value(QStringLiteral("name")).toString();
+    QCOMPARE(sceneItem(placePanel, QStringLiteral("placeName"))->property("text").toString(),
+             aisName.isEmpty()
+                 ? QStringLiteral("AIS object with MMSI %1").arg(aisDetails.value(QStringLiteral("mmsi")).toString())
+                 : aisName);
+    auto expectedDescription = QStringLiteral("MMSI: %1").arg(aisDetails.value(QStringLiteral("mmsi")).toString());
+    if (aisDetails.contains(QStringLiteral("speed")))
+        expectedDescription += QStringLiteral("\nSpeed: %1 kn").arg(aisDetails.value(QStringLiteral("speed")).toString());
+    if (aisDetails.contains(QStringLiteral("course")))
+        expectedDescription += QStringLiteral("\nCourse: %1°").arg(aisDetails.value(QStringLiteral("course")).toString());
+    QCOMPARE(placePanel->property("detail").toString(), expectedDescription);
     QVERIFY(plugins.setEnabled(pluginId, false));
     QTRY_VERIFY(!receiver.enabled());
     QVERIFY(!action->property("visible").toBool());
@@ -801,6 +815,11 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
 
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QTRY_VERIFY(panel && panel->isVisible());
+    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
+             QStringLiteral("Bridge"));
+    QCOMPARE(panel->property("waypointFile").toString(), trackName);
+    QCOMPARE(panel->property("trackWaypoint").toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Bridge"));
     openPlaceActions(window, touch);
     if (QTest::currentTestFailed())
         return;

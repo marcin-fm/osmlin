@@ -1,5 +1,11 @@
 [
   {
+    "kind": "file",
+    "path": "qml/map/PlacePanel.qml",
+    "max": 1111,
+    "reason": "Own map, AIS, POI, waypoint and search selection state transitions beside the place details presentation; Main and MapSearchWorkflow retain wiring and navigation."
+  },
+  {
     "kind": "directory",
     "path": "src/offline-maps",
     "max": 22,

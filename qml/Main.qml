@@ -1579,27 +1579,12 @@ Kirigami.ApplicationWindow {
             }
 
             onMapPointSelected: location => placePanel.show(location, "", "", false)
-            onAisTargetSelected: (location, details) => {
-                const name = details.name || qsTr("AIS object with MMSI %1").arg(details.mmsi)
-                let description = qsTr("MMSI: %1").arg(details.mmsi)
-                if (details.speed !== undefined)
-                    description += "\n" + qsTr("Speed: %1 kn").arg(details.speed)
-                if (details.course !== undefined)
-                    description += "\n" + qsTr("Course: %1°").arg(details.course)
-                placePanel.show(location, name, description, false)
-            }
-            onTrackWaypointSelected: (fileName, waypoint) => {
-                placePanel.show(waypoint.location, waypoint.name, waypoint.description, false)
-                placePanel.waypointFile = fileName
-                placePanel.trackWaypoint = waypoint
-            }
+            onAisTargetSelected: (location, details) => placePanel.selectAisTarget(location, details)
+            onTrackWaypointSelected: (fileName, waypoint) => placePanel.selectTrackWaypoint(fileName, waypoint)
             onMediaNoteSelected: id => media.openNote(id)
             onOsmNoteSelected: id => osmEditing.openSelectedNote(id)
-            onPoiSelected: (location, name, category, wikipedia, osmPoi) => {
-                placePanel.show(location, name, category, false)
-                placePanel.wikipedia = wikipedia
-                placePanel.osmPoi = osmPoi
-            }
+            onPoiSelected: (location, name, category, wikipedia, osmPoi) =>
+                placePanel.selectPoi(location, name, category, wikipedia, osmPoi)
             onTransitStopSelected: (location, name, id) => {
                 placePanel.dismiss()
                 root.pageStack.layers.push(transportStopPage, {location, stopName: name, stopId: id})

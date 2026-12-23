@@ -22,12 +22,8 @@ QtObject {
 
     function commitPlace(location, title, detail, wikipedia, osmPoi, historical,
                          address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) {
-        placePanel.show(location, title, detail, favorite)
-        placePanel.placeAddress = address
-        placePanel.navigationAddress = navigationAddress
-        placePanel.wikipedia = wikipedia
-        placePanel.osmPoi = osmPoi
-        placePanel.historical = historical
+        placePanel.selectSearchPlace(location, title, detail, favorite, address, navigationAddress,
+                                     wikipedia, osmPoi, historical)
         mapView.showLinkedPlace(location, zoom)
         if (!historical) {
             if (historyPoi && Object.keys(historyPoi).length)
