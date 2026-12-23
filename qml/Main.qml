@@ -1028,7 +1028,7 @@ Kirigami.ApplicationWindow {
                 root.pageStack.layers.pop()
                 root.openMyPlaces(0)
             }
-            onRouteDetailsRequested: root.pageStack.layers.replace(directionsPage)
+            onRouteDetailsRequested: root.pageStack.layers.replace(directionsWorkflow.page)
             onRouteStopsRequested: root.pageStack.layers.replace(routePointWorkflow.stopsPage)
             onRouteWaypointChosen: (location, title) => root.showSavedPlace(location, title, "", false)
             onPluginsRequested: {
@@ -1314,67 +1314,16 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Component {
-        id: directionsPage
-
-        RouteDirectionsPage {
-            planner: map.routePlanner
-            tracksAvailable: root.tracks !== null
-            onElevationRequested: root.pageStack.layers.push(routeElevationPage)
-            onMapRequested: {
-                if (map.routePlanner.publicTransport)
-                    map.showTransitRoute()
-                root.pageStack.layers.pop()
-            }
-            onExportRequested: directionsExport.open()
-            onSaveRequested: saveRouteDialog.openForName(root.tracks.suggestedRouteName())
-            onPlaceRequested: location => {
-                map.showPlace(location)
-                root.pageStack.layers.pop()
-            }
-            onLegRequested: index => {
-                map.showTransitLeg(index)
-                root.pageStack.layers.pop()
-            }
-            onManeuverRequested: (location, caption) => {
-                map.showRouteManeuver(location, caption)
-                root.pageStack.layers.pop()
-            }
-        }
-    }
-
-    Component {
-        id: routeElevationPage
-        TrackAnalysisPage {
-            objectName: "routeElevationPage"
-            routeMode: true
-            analysis: map.routePlanner.elevationChart
-            profiles: root.profiles
-            mapAvailable: map.mapAvailable
-            onCloseRequested: root.pageStack.layers.pop()
-            onShowPointOnMap: (location, detail) =>
-                root.showSavedPlace(location, qsTr("Route point"), detail, false)
-        }
-    }
-
-    FileDialog {
-        id: directionsExport
-        objectName: "directionsExport"
-        title: qsTr("Save directions as PDF")
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("PDF files (*.pdf)")]
-        defaultSuffix: "pdf"
-        onAccepted: {
-            if (!map.routePlanner.exportDirections(selectedFile))
-                root.showPassiveNotification(qsTr("Could not save route directions."))
-        }
-    }
-
-    SaveRouteDialog {
-        id: saveRouteDialog
-        planner: map.routePlanner
+    DirectionsWorkflow {
+        id: directionsWorkflow
+        pageStack: root.pageStack.layers
+        mapView: map
+        dialogParent: root.contentItem
         tracks: root.tracks
-        onRouteSaved: name => root.showPassiveNotification(qsTr("Route saved as %1").arg(name))
+        profiles: root.profiles
+        onPlaceChosen: (location, title, detail, favorite) =>
+            root.showSavedPlace(location, title, detail, favorite)
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     RouteSettingsWorkflow {
@@ -1933,7 +1882,7 @@ Kirigami.ApplicationWindow {
             onDirectionsRequested: {
                 if (map.routePlanner.publicTransport && map.transitLineVisible)
                     map.showTransitRoute()
-                root.pageStack.layers.push(directionsPage)
+                root.pageStack.layers.push(directionsWorkflow.page)
             }
             onStopsRequested: root.pageStack.layers.push(routePointWorkflow.stopsPage)
             onEditRoutePointRequested: point => routePointWorkflow.openChooser(point, true)

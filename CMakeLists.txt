@@ -550,6 +550,7 @@ set(osmlin_qml_files
     qml/routing/RoutePlacesPage.qml
     qml/routing/RouteSettingsSheet.qml
     qml/routing/planning/RouteSettingsWorkflow.qml
+    qml/routing/planning/DirectionsWorkflow.qml
     qml/routing/RouteStopsPage.qml
     qml/routing/planning/InsertPlaceRouteStopDialog.qml
     qml/routing/SaveRouteDialog.qml
