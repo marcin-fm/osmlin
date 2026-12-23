@@ -211,6 +211,9 @@ struct TrackSelection {
     bool reverse = false;
     bool connectRoutePointsStraight = false;
     bool recalculateReverseRoute = true;
+
+    bool usesRoutePoints() const;
+    bool hasSavedRoute() const;
 };
 
 struct TrackApproach {

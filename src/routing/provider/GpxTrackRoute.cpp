@@ -98,6 +98,38 @@ struct ExtractedTrack {
     bool valid = false;
 };
 
+}
+
+bool RouteProvider::TrackSelection::usesRoutePoints() const
+{
+    if (!document)
+        return false;
+    if (route >= 0)
+        return true;
+    if (segment >= 0)
+        return false;
+    for (const auto &track : document->tracks)
+        for (const auto &trackSegment : track->segments)
+            if (!trackSegment->points.isEmpty())
+                return false;
+    return !document->routes.isEmpty();
+}
+
+bool RouteProvider::TrackSelection::hasSavedRoute() const
+{
+    if (!document || route >= 0 || document->creator != QStringLiteral("OsmAndRouterV2"))
+        return false;
+    int index = 0;
+    for (const auto &track : document->tracks)
+        for (const auto &trackSegment : track->segments) {
+            if ((segment < 0 || segment == index) && !trackSegment->routeSegments.isEmpty())
+                return true;
+            ++index;
+        }
+    return false;
+}
+
+namespace {
 ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection)
 {
     ExtractedTrack result;

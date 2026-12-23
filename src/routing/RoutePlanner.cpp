@@ -2,6 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "RoutePlanner.h"
+
 #include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
 #include "calculation/RerouteDirectionPolicy.h"
@@ -744,32 +745,12 @@ bool RoutePlanner::followingTrack() const
 
 bool RoutePlanner::trackUsesRoutePoints() const
 {
-    if (!m_track.document)
-        return false;
-    if (m_track.route >= 0)
-        return true;
-    if (m_track.segment >= 0)
-        return false;
-    for (const auto &track : m_track.document->tracks)
-        for (const auto &segment : track->segments)
-            if (!segment->points.isEmpty())
-                return false;
-    return !m_track.document->routes.isEmpty();
+    return m_track.usesRoutePoints();
 }
 
 bool RoutePlanner::trackHasSavedRoute() const
 {
-    if (!m_track.document || m_track.route >= 0
-        || m_track.document->creator != QStringLiteral("OsmAndRouterV2"))
-        return false;
-    int index = 0;
-    for (const auto &track : m_track.document->tracks)
-        for (const auto &segment : track->segments) {
-            if ((m_track.segment < 0 || m_track.segment == index) && !segment->routeSegments.isEmpty())
-                return true;
-            ++index;
-        }
-    return false;
+    return m_track.hasSavedRoute();
 }
 
 void RoutePlanner::setTrackRecalculateReverse(bool enabled)

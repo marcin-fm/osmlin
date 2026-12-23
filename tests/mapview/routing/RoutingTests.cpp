@@ -34,7 +34,7 @@ void MapViewTest::routesOffline()
 {
     const QPointF start(24.159547, 56.92607);
     const QPointF end(24.169659, 56.923128);
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const auto fixture = testMap();
     const auto route = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"));
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
     QVERIFY(route.distance > 500 && route.distance < 5000);
@@ -75,6 +75,15 @@ void MapViewTest::routesOffline()
     }
     document->routes.append(gpxRoute);
     const auto throughGpxRoute = RouteProvider::followTrack({document}, {fixture}, QStringLiteral("car"));
+    RouteProvider::TrackSelection routeSelection{document};
+    QVERIFY(routeSelection.usesRoutePoints());
+    QVERIFY(!routeSelection.hasSavedRoute());
+    routeSelection.route = 0;
+    QVERIFY(routeSelection.usesRoutePoints());
+    routeSelection.route = -1;
+    routeSelection.segment = 0;
+    QVERIFY(!routeSelection.usesRoutePoints());
+    routeSelection.segment = -1;
     QVERIFY2(throughGpxRoute.error.isEmpty(), qPrintable(throughGpxRoute.error));
     QCOMPARE(throughGpxRoute.points, via.points);
     QVERIFY(throughGpxRoute.stopIndices.isEmpty());
@@ -501,6 +510,15 @@ void MapViewTest::routesOffline()
     track->segments.append(segment);
     attached->tracks.append(track);
     RouteProvider::TrackSelection reversedAttached{attached};
+    QVERIFY(reversedAttached.hasSavedRoute());
+    reversedAttached.segment = 1;
+    QVERIFY(!reversedAttached.hasSavedRoute());
+    reversedAttached.segment = 0;
+    QVERIFY(reversedAttached.hasSavedRoute());
+    reversedAttached.segment = -1;
+    segment->points.append(std::make_shared<OsmAnd::GpxDocument::WptPt>());
+    QVERIFY(!reversedAttached.usesRoutePoints());
+    segment->points = gpxRoute->points;
     reversedAttached.reverse = true;
     const auto recalculated = RouteProvider::followTrack(reversedAttached, {fixture}, QStringLiteral("car"));
     QVERIFY2(recalculated.error.isEmpty(), qPrintable(recalculated.error));
