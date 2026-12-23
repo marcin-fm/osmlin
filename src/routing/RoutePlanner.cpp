@@ -184,7 +184,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
                     m_guidancePaused = false;
                     emit guidanceChanged();
                 }
-                if (m_settings && m_settings->contains(QStringLiteral("navigation/activeRoute"))) {
+                if (m_settings && m_settings->contains(NavigationRecovery::activeRouteKey)) {
                     m_recovery.calculationFailed(m_route.error);
                     emit resumePendingChanged();
                 }
@@ -694,7 +694,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     m_settings = &settings;
     if (m_applicationProfiles)
         reconcileApplicationRoutingProfile(settings.value(QStringLiteral("routing/selectedApplicationProfile")).toString());
-    m_recovery.load(settings.contains(QStringLiteral("navigation/activeRoute")));
+    m_recovery.load(settings.contains(NavigationRecovery::activeRouteKey));
     emit resumePendingChanged();
     m_trackFromBeginning = settings.value(QStringLiteral("routing/gpxPassWholeRoute"), false).toBool();
     m_trackRouteConnections = settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
@@ -869,45 +869,40 @@ bool RoutePlanner::canSaveTrack() const
 void RoutePlanner::clearNavigation()
 {
     if (m_settings)
-        m_settings->remove(QStringLiteral("navigation/activeRoute"));
+        m_settings->remove(NavigationRecovery::activeRouteKey);
 }
 
 void RoutePlanner::saveNavigation()
 {
     if (!m_settings || (!m_guiding && !m_guidancePaused))
         return;
-    QVariantMap saved{{QStringLiteral("profile"), m_profile},
-                      {QStringLiteral("paused"), m_guidancePaused}};
-    if (followingTrack()) {
-        if (m_trackFile.isEmpty()) {
-            clearNavigation();
-            return;
-        }
-        saved.insert(QStringLiteral("track"), m_trackFile);
+    NavigationRecovery::SavedNavigation state;
+    state.profile = m_profile;
+    state.paused = m_guidancePaused;
+    state.followingTrack = followingTrack();
+    if (state.followingTrack) {
+        state.trackFile = m_trackFile;
+        state.segment = m_track.segment;
+        state.route = m_track.route;
+        state.reverse = m_track.reverse;
+        state.fromBeginning = m_trackFromBeginning;
+        state.routeConnections = m_trackRouteConnections;
+        state.connectRoutePointsStraight = m_track.connectRoutePointsStraight;
+        state.remaining = m_trackApproach.savedRemaining();
         if (!m_destinationSet && !m_route.points.isEmpty())
-            saved.insert(QStringLiteral("destination"), m_route.points.constLast());
-        saved.insert(QStringLiteral("segment"), m_track.segment);
-        saved.insert(QStringLiteral("route"), m_track.route);
-        saved.insert(QStringLiteral("reverse"), m_track.reverse);
-        saved.insert(QStringLiteral("fromBeginning"), m_trackFromBeginning);
-        saved.insert(QStringLiteral("routeConnections"), m_trackRouteConnections);
-        saved.insert(QStringLiteral("connectRoutePointsStraight"), m_track.connectRoutePointsStraight);
-        if (const auto remaining = m_trackApproach.savedRemaining())
-            saved.insert(QStringLiteral("remaining"), *remaining);
-    } else if (!m_destinationSet) {
+            state.trackDestination = m_route.points.constLast();
+    }
+    if (m_destinationSet) {
+        state.destination = m_end;
+        for (qsizetype i = m_passedStops; i < m_stops.size(); ++i)
+            state.stops.append(m_stops.at(i));
+    }
+    const auto saved = NavigationRecovery::serialize(state);
+    if (!saved) {
         clearNavigation();
         return;
     }
-    if (m_destinationSet) {
-        saved.insert(QStringLiteral("destination"), m_end);
-        if (followingTrack())
-            saved.insert(QStringLiteral("trackTargets"), true);
-        QVariantList stops;
-        for (qsizetype i = m_passedStops; i < m_stops.size(); ++i)
-            stops.append(m_stops.at(i));
-        saved.insert(QStringLiteral("stops"), stops);
-    }
-    m_settings->setValue(QStringLiteral("navigation/activeRoute"), saved);
+    m_settings->setValue(NavigationRecovery::activeRouteKey, *saved);
     m_settings->sync();
 }
 
@@ -916,7 +911,7 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     if (!m_recovery.pending() || !m_settings)
         return;
     m_recovery.remember(tracks, fix);
-    const auto saved = m_settings->value(QStringLiteral("navigation/activeRoute")).toMap();
+    const auto saved = m_settings->value(NavigationRecovery::activeRouteKey).toMap();
     auto assessment = NavigationRecovery::assess(saved, tracks, fix, !m_maps.isEmpty());
     const auto profile = saved.value(QStringLiteral("profile")).toString();
     const auto file = saved.value(QStringLiteral("track")).toString();
@@ -935,7 +930,7 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
         return;
     clear();
     setProfile(profile);
-    m_settings->setValue(QStringLiteral("navigation/activeRoute"), saved);
+    m_settings->setValue(NavigationRecovery::activeRouteKey, saved);
     m_settings->sync();
     m_guidanceCalculation.restore(saved.value(QStringLiteral("paused")).toBool());
     if (document) {

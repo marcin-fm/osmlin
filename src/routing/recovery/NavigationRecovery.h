@@ -2,13 +2,37 @@
 
 #include <QGeoPositionInfo>
 #include <QVariantMap>
+#include <QPointF>
 #include <memory>
 #include <functional>
+#include <optional>
 
 namespace OsmAnd { class GpxDocument; }
 class Tracks;
 
 namespace NavigationRecovery {
+
+inline const QString activeRouteKey = QStringLiteral("navigation/activeRoute");
+
+struct SavedNavigation {
+    QString profile;
+    bool paused = false;
+    bool followingTrack = false;
+    QString trackFile;
+    int segment = -1;
+    int route = -1;
+    bool reverse = false;
+    bool fromBeginning = false;
+    bool routeConnections = false;
+    bool connectRoutePointsStraight = false;
+    std::optional<double> remaining;
+    std::optional<QPointF> trackDestination;
+    std::optional<QPointF> destination;
+    QList<QPointF> stops;
+};
+
+// No value means that an active session cannot be persisted and should be removed.
+std::optional<QVariantMap> serialize(const SavedNavigation &state);
 
 enum class Problem { None, Invalid, TrackUnavailable, WaitingForLocation, TrackCannotOpen, OfflineMapsUnavailable };
 

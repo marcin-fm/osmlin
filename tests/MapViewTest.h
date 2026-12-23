@@ -100,6 +100,7 @@ private slots:
     void loadsNavigationDisplayAfterResumeSignal();
     void resumesActiveNavigation();
     void savedNavigationTouch();
+    void serializesSavedNavigation();
     void arrivalParkingTouch();
     void pausesAndResumesNavigationWithTouch();
     void rejectsInvalidNavigationResume();

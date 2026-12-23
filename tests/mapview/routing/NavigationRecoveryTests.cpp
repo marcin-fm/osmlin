@@ -12,6 +12,80 @@
 #include <QUrl>
 #include <QtTest>
 
+void MapViewTest::serializesSavedNavigation()
+{
+    using namespace NavigationRecovery;
+    SavedNavigation state;
+    state.profile = QStringLiteral("aircraft");
+    QVERIFY(!serialize(state));
+    state.destination = QPointF(3, 4);
+    state.stops = {QPointF(1, 2)};
+    const QVariantMap ordinary{{QStringLiteral("profile"), QStringLiteral("aircraft")},
+        {QStringLiteral("paused"), false}, {QStringLiteral("destination"), QPointF(3, 4)},
+        {QStringLiteral("stops"), QVariantList{QPointF(1, 2)}}};
+    QCOMPARE(*serialize(state), ordinary);
+    state.followingTrack = true;
+    QVERIFY(!serialize(state));
+    state.trackFile = QStringLiteral("route.gpx");
+    state.segment = 2;
+    state.route = -1;
+    state.reverse = true;
+    state.fromBeginning = true;
+    state.routeConnections = false;
+    state.connectRoutePointsStraight = true;
+    state.remaining = 12.5;
+    state.paused = true;
+    auto expected = ordinary;
+    expected[QStringLiteral("paused")] = true;
+    expected.insert(QStringLiteral("track"), QStringLiteral("route.gpx"));
+    expected.insert(QStringLiteral("segment"), 2);
+    expected.insert(QStringLiteral("route"), -1);
+    expected.insert(QStringLiteral("reverse"), true);
+    expected.insert(QStringLiteral("fromBeginning"), true);
+    expected.insert(QStringLiteral("routeConnections"), false);
+    expected.insert(QStringLiteral("connectRoutePointsStraight"), true);
+    expected.insert(QStringLiteral("remaining"), 12.5);
+    expected.insert(QStringLiteral("trackTargets"), true);
+    QCOMPARE(*serialize(state), expected);
+    state.destination.reset();
+    state.trackDestination = QPointF(9, 8);
+    state.remaining.reset();
+    expected.remove(QStringLiteral("trackTargets"));
+    expected.remove(QStringLiteral("stops"));
+    expected.remove(QStringLiteral("remaining"));
+    expected[QStringLiteral("destination")] = QPointF(9, 8);
+    QCOMPARE(*serialize(state), expected);
+    state.trackDestination.reset();
+    expected.remove(QStringLiteral("destination"));
+    QCOMPARE(*serialize(state), expected);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.m_profile = QStringLiteral("aircraft");
+    planner.m_end = QPointF(3, 4);
+    planner.m_destinationSet = true;
+    planner.m_stops = {QPointF(0, 0), QPointF(1, 2)};
+    planner.m_passedStops = 1;
+    settings.setValue(activeRouteKey, QStringLiteral("unchanged"));
+    planner.saveNavigation();
+    QCOMPARE(settings.value(activeRouteKey).toString(), QStringLiteral("unchanged"));
+    planner.m_guiding = true;
+    planner.saveNavigation();
+    QCOMPARE(settings.value(activeRouteKey).toMap(), ordinary);
+    QSettings reopened(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    QCOMPARE(reopened.value(activeRouteKey).toMap(), ordinary);
+    planner.m_guiding = false;
+    planner.m_guidancePaused = true;
+    planner.saveNavigation();
+    QCOMPARE(settings.value(activeRouteKey).toMap().value(QStringLiteral("paused")), QVariant(true));
+    planner.m_destinationSet = false;
+    planner.saveNavigation();
+    QVERIFY(!settings.contains(activeRouteKey));
+}
+
 void MapViewTest::resumesActiveNavigation()
 {
     QTemporaryDir directory;

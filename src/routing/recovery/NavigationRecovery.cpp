@@ -8,6 +8,39 @@
 
 namespace NavigationRecovery {
 
+std::optional<QVariantMap> serialize(const SavedNavigation &state)
+{
+    QVariantMap saved{{QStringLiteral("profile"), state.profile},
+                      {QStringLiteral("paused"), state.paused}};
+    if (state.followingTrack) {
+        if (state.trackFile.isEmpty())
+            return std::nullopt;
+        saved.insert(QStringLiteral("track"), state.trackFile);
+        if (!state.destination && state.trackDestination)
+            saved.insert(QStringLiteral("destination"), *state.trackDestination);
+        saved.insert(QStringLiteral("segment"), state.segment);
+        saved.insert(QStringLiteral("route"), state.route);
+        saved.insert(QStringLiteral("reverse"), state.reverse);
+        saved.insert(QStringLiteral("fromBeginning"), state.fromBeginning);
+        saved.insert(QStringLiteral("routeConnections"), state.routeConnections);
+        saved.insert(QStringLiteral("connectRoutePointsStraight"), state.connectRoutePointsStraight);
+        if (state.remaining)
+            saved.insert(QStringLiteral("remaining"), *state.remaining);
+    } else if (!state.destination) {
+        return std::nullopt;
+    }
+    if (state.destination) {
+        saved.insert(QStringLiteral("destination"), *state.destination);
+        if (state.followingTrack)
+            saved.insert(QStringLiteral("trackTargets"), true);
+        QVariantList stops;
+        for (const auto &stop : state.stops)
+            stops.append(stop);
+        saved.insert(QStringLiteral("stops"), stops);
+    }
+    return saved;
+}
+
 void Session::load(bool pending)
 {
     m_pending = pending;
