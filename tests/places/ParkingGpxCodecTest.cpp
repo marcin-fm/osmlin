@@ -1,4 +1,5 @@
 #include "places/ParkingGpxCodec.h"
+#include "places/ParkingReminderIcs.h"
 
 #include <QCoreApplication>
 
@@ -24,5 +25,20 @@ int main(int argc, char **argv)
     extensions.insert(QStringLiteral("calendar_event"), QStringLiteral("false"));
     if (ParkingGpxCodec::pickup(extensions).isValid() || ParkingGpxCodec::calendarEvent(extensions))
         return 5;
+
+    const auto started = QDateTime::fromString(QStringLiteral("2026-10-27T02:05:33Z"), Qt::ISODate);
+    const auto event = ParkingReminderIcs::encode(
+        started, QDateTime::fromString(pickup, Qt::ISODate), QPointF(9.52099, 47.13821),
+        QStringLiteral("Pick up, car; safely\\soon\nnow"),
+        QDateTime::fromString(QStringLiteral("2026-10-27T01:00:00Z"), Qt::ISODate));
+    const QByteArray expected = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//osmlin//Parking//EN\r\n"
+        "BEGIN:VEVENT\r\nUID:264693c36c5db548a26ea18d3939f309@osmlin\r\n"
+        "DTSTAMP:20261027T010000Z\r\nDTSTART:20261027T030533Z\r\nDTEND:20261027T040533Z\r\n"
+        "GEO:47.1382100;9.5209900\r\nSUMMARY:Pick up\\, car\\; safely\\\\soon\\nnow\r\n"
+        "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0S\r\n"
+        "DESCRIPTION:Pick up\\, car\\; safely\\\\soon\\nnow\r\n"
+        "END:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    if (event != expected)
+        return 6;
     return 0;
 }

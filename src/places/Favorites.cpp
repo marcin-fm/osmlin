@@ -4,12 +4,12 @@
 #include "FavoriteGpx.h"
 #include "FavoriteGroups.h"
 #include "ParkingGpxCodec.h"
+#include "ParkingReminderIcs.h"
 
 #include <OsmAndCore/FavoriteLocationsCollection.h>
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/IFavoriteLocation.h>
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QDateTime>
 #include <QFileInfo>
@@ -277,25 +277,9 @@ bool Favorites::exportParkingReminder(const QUrl &file)
     if (path.isEmpty() || QFileInfo(path).suffix().compare(QStringLiteral("ics"), Qt::CaseInsensitive) != 0)
         return fail(tr("Choose a local calendar file with the .ics extension."));
 
-    const auto toCalendarTime = [](const QDateTime &date) {
-        return date.toUTC().toString(QStringLiteral("yyyyMMdd'T'HHmmss'Z'")).toLatin1();
-    };
     const auto location = position.value(QStringLiteral("location")).toPointF();
-    const auto coordinates = QByteArray::number(location.y(), 'f', 7) + ';'
-        + QByteArray::number(location.x(), 'f', 7);
-    const auto uid = QCryptographicHash::hash(
-        QByteArray::number(started.toMSecsSinceEpoch()) + ':' + toCalendarTime(pickup) + ':' + coordinates,
-        QCryptographicHash::Sha256).toHex().left(32) + "@osmlin";
-    auto summary = tr("Pick up the car").toUtf8();
-    summary.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;")
-        .replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n");
-    const QByteArray event = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//osmlin//Parking//EN\r\n"
-        "BEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:" + toCalendarTime(QDateTime::currentDateTimeUtc())
-        + "\r\nDTSTART:" + toCalendarTime(pickup)
-        + "\r\nDTEND:" + toCalendarTime(pickup.addSecs(3600))
-        + "\r\nGEO:" + coordinates + "\r\nSUMMARY:" + summary
-        + "\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0S\r\nDESCRIPTION:" + summary
-        + "\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    const auto event = ParkingReminderIcs::encode(
+        started, pickup, location, tr("Pick up the car"), QDateTime::currentDateTimeUtc());
 
     QSaveFile output(path);
     if (!output.open(QIODevice::WriteOnly) || output.write(event) != event.size() || !output.commit())

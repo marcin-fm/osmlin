@@ -353,6 +353,8 @@ set(osmlin_shared_sources
     src/routing/RouteAnnouncements.cpp
     src/routing/RouteAnnouncements.h
     src/places/Favorites.cpp
+    src/places/ParkingReminderIcs.cpp
+    src/places/ParkingReminderIcs.h
     src/places/Favorites.h
     src/places/FavoriteGpx.cpp
     src/places/FavoriteGpx.h
@@ -1585,7 +1587,9 @@ if(BUILD_TESTING)
     add_test(NAME profile-archive COMMAND osmlin-profile-archive-test)
     set_tests_properties(profile-archive PROPERTIES LABELS "unit;feature:backup;qt-test")
 
-    qt_add_executable(osmlin-parking-gpx-test tests/places/ParkingGpxCodecTest.cpp)
+    qt_add_executable(osmlin-parking-gpx-test
+        tests/places/ParkingGpxCodecTest.cpp
+        src/places/ParkingReminderIcs.cpp)
     target_include_directories(osmlin-parking-gpx-test PRIVATE src)
     target_link_libraries(osmlin-parking-gpx-test PRIVATE Qt6::Core)
     add_test(NAME parking-gpx COMMAND osmlin-parking-gpx-test)
