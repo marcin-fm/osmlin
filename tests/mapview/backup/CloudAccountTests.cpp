@@ -43,6 +43,32 @@ void MapViewTest::rejectsMalformedCloudRegistrationError()
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(cloud.error().isEmpty());
     QCOMPARE(server.requests.size(), 3);
+
+    QSettings reentrantSettings(directory.filePath(QStringLiteral("reentrant.ini")), QSettings::IniFormat);
+    CloudServer reentrantServer;
+    QVERIFY(reentrantServer.listen(QHostAddress::LocalHost));
+    reentrantServer.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+
+    CloudBackup reentrant(reentrantSettings, reentrantServer.endpoint());
+    bool restarted = false;
+    connect(&reentrant, &CloudBackup::changed, &reentrant, [&] {
+        if (restarted || !reentrant.busy())
+            return;
+        restarted = true;
+        reentrant.signOut();
+        reentrant.begin(QStringLiteral("replacement@example.org"), true);
+    });
+    reentrant.begin(QStringLiteral("cancelled@example.org"), true);
+    QTRY_VERIFY(reentrant.state() == CloudBackup::SignedIn && !reentrant.busy());
+    QCOMPARE(reentrant.email(), QStringLiteral("replacement@example.org"));
+    QCOMPARE(reentrantServer.requests.size(), 2);
+    QCOMPARE(reentrantServer.requests.at(0).path, QStringLiteral("/userdata/device-register"));
+    QCOMPARE(reentrantServer.requests.at(0).fields.queryItemValue(QStringLiteral("email")),
+             QStringLiteral("replacement%40example.org"));
+    QCOMPARE(reentrantServer.requests.at(1).path, QStringLiteral("/userdata/list-files"));
 }
 
 void MapViewTest::reportsCloudAccountServiceErrors()

@@ -5,7 +5,6 @@
 #include "PlaceBackup.h"
 #include "CloudSyncBaseline.h"
 
-#include <QHttpMultiPart>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDataStream>
@@ -388,12 +387,7 @@ void CloudBackup::signOut()
     m_resolvingCloud = false;
     m_retryReviewedUpload = false;
     m_uploadReview = {};
-    if (auto *reply = std::exchange(m_reply, nullptr)) {
-        reply->disconnect(this);
-        reply->abort();
-        reply->deleteLater();
-    }
-    m_response.clear();
+    m_request.cancel();
     m_device.clear();
     m_token.clear();
     m_email.clear();
@@ -609,42 +603,11 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         request.setRawHeader("Accept-Encoding", "deflate, gzip");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(30000);
-    if (get) {
-        m_reply = m_network.get(request);
-    } else if (gzip.isEmpty()) {
-        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded;charset=UTF-8"));
-        m_reply = m_network.post(request, encoded);
-    } else {
-        const auto name = QUrlQuery(url).queryItemValue(QStringLiteral("name"), QUrl::FullyDecoded);
-        auto filename = name.toUtf8();
-        filename.replace('"', "%22");
-        auto *multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
-        QHttpPart part;
-        part.setRawHeader("Content-Disposition", "form-data; name=\"file\"; filename=\"" + filename + ".gz\"");
-        part.setRawHeader("Content-Type", "application/octet-stream");
-        part.setBody(gzip);
-        multipart->append(part);
-        m_reply = m_network.post(request, multipart);
-        multipart->setParent(m_reply);
-    }
-    if (!afterChange) {
-        m_error.clear();
-        m_result.clear();
-    }
-    m_response.clear();
-    m_reply->setReadBufferSize(64 * 1024);
     const auto limit = (operation == DownloadFile || operation == ConflictCloudDownload) ? CloudGpx::downloadLimit
         : operation == DownloadInfo ? CloudGpx::appearanceLimit : get ? inventoryLimit : accountLimit;
-    connect(m_reply, &QNetworkReply::readyRead, this, [this, limit] {
-        m_response += m_reply->readAll();
-        if (m_response.size() > limit)
-            m_reply->abort();
-    });
-    connect(m_reply, &QNetworkReply::finished, this, [this, operation, limit] {
-        auto *reply = std::exchange(m_reply, nullptr);
-        m_response += reply->readAll();
-        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const auto networkError = reply->error();
+    const auto completion = [this, operation, limit](CloudHttpRequest::Result result) {
+        const auto status = result.status;
+        const auto networkError = result.error;
         const bool ok = networkError == QNetworkReply::NoError;
         const bool deletion = operation == DeleteVersion || operation == RestoreTrash
             || operation == TrashFile || operation == TrashInfo;
@@ -654,8 +617,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             || (networkError >= QNetworkReply::ContentAccessDenied
                 && networkError <= QNetworkReply::UnknownContentError)
             || networkError >= QNetworkReply::InternalServerError;
-        auto response = std::exchange(m_response, {});
-        reply->deleteLater();
+        auto response = std::move(result.body);
         const bool downloaded = status == 200 && ok && response.size() <= limit;
         if (operation == ConflictCloudDownload) {
             m_resolvingCloud = false;
@@ -722,7 +684,20 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         // A successful HTTP header does not establish that the reply finished.
         const auto completedStatus = !ok && status >= 200 && status < 300 ? 0 : status;
         complete(operation, completedStatus, body);
-    });
+    };
+    if (get) {
+        m_request.get(request, limit, completion);
+    } else if (gzip.isEmpty()) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded;charset=UTF-8"));
+        m_request.post(request, encoded, limit, completion);
+    } else {
+        const auto name = QUrlQuery(url).queryItemValue(QStringLiteral("name"), QUrl::FullyDecoded);
+        m_request.upload(request, name, gzip, limit, completion);
+    }
+    if (!afterChange) {
+        m_error.clear();
+        m_result.clear();
+    }
     emit changed();
 }
 

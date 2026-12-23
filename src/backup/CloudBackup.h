@@ -2,10 +2,10 @@
 
 #include "cloud/CloudInventory.h"
 #include "cloud/CloudRestore.h"
+#include "cloud/CloudHttpRequest.h"
 #include "cloud/CloudSyncSchedule.h"
 
 #include <QList>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QPair>
 #include <QPointer>
@@ -49,7 +49,7 @@ public:
     QString error() const { return m_error; }
     QString preferenceError() const { return m_preferenceError; }
     QString result() const { return m_result; }
-    bool busy() const { return m_reply != nullptr; }
+    bool busy() const { return m_request.busy(); }
     QVariantList files() const { return m_inventory.files(); }
     qint64 lastBackupTime() const { return m_inventory.lastBackupTime(); }
 
@@ -148,9 +148,7 @@ private:
     bool m_resolvingCloud = false;
     QVariantMap m_conflict;
     QUrl m_endpoint;
-    QNetworkAccessManager m_network;
-    QNetworkReply *m_reply = nullptr;
-    QByteArray m_response;
+    CloudHttpRequest m_request;
     QString m_nativeDevice;
     QString m_device;
     QString m_token;
