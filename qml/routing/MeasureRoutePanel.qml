@@ -19,7 +19,7 @@ QQC.Pane {
     property string inputMode: "append"
     readonly property bool inserting: inputMode === "before" || inputMode === "after"
     property bool insertedInMode: false
-    readonly property bool editPointsOpen: optionsDialog.visible
+    readonly property bool editPointsOpen: optionsDialog.visible || reorderDialog.visible
     onInputModeChanged: insertedInMode = false
 
     signal closeRequested

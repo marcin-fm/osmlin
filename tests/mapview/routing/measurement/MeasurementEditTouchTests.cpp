@@ -43,8 +43,9 @@ void MapViewTest::preventsMeasurementEditDialogMapDrag()
     startMeasurement(engine, window, map, measurement);
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(measurement->append({24.159, 56.926}));
-    QVERIFY(measurement->append({24.160, 56.926}));
+    for (int i = 0; i < 32; ++i)
+        QVERIFY(measurement->append({24.159 + i * .001, 56.926}));
+    measurement->setSelectedIndex(0);
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -71,8 +72,26 @@ void MapViewTest::preventsMeasurementEditDialogMapDrag()
     QTest::qWait(300);
     QCOMPARE(map->center(), center);
     QVERIFY(dialog->property("opened").toBool());
+    QVERIFY(tapMeasurementControl(window, touch, "measurementReorderPoints"));
+    auto *reorder = window->findChild<QObject *>(QStringLiteral("measurementReorderDialog"));
+    auto *list = item("measurementReorderList");
+    QVERIFY(reorder && list);
+    QTRY_VERIFY(reorder->property("opened").toBool());
+    QTRY_VERIFY(list->property("atYBeginning").toBool());
+    auto *row = item("measurementReorderPoint-1");
+    QVERIFY(row);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row));
+    QTRY_COMPARE(measurement->selectedIndex(), 1);
+    const auto listCenter = sceneCenter(list);
+    const auto beforeScroll = list->property("contentY").toReal();
+    const auto beforeMap = map->center();
+    swipe(listCenter + QPoint(0, 100), listCenter - QPoint(0, 100));
+    QTest::qWait(300);
+    QCOMPARE(map->center(), beforeMap);
+    QTRY_VERIFY(list->property("contentY").toReal() > beforeScroll);
+    QVERIFY(reorder->property("opened").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!reorder->property("visible").toBool());
     const auto prior = map->center();
     swipe(QPoint(180, 240), QPoint(300, 240));
     QTRY_VERIFY(map->center() != prior);
