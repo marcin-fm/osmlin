@@ -322,44 +322,10 @@ void TrackList::setGroup(const QString &key)
 
 TrackList::Group TrackList::groupFor(const Tracks::Track &track) const
 {
-    const auto type = m_organization.value(QStringLiteral("type")).toString();
-    if (type == u"ACTIVITY") {
-        const auto label = TrackActivity::label(track.activity);
-        return label.isEmpty() ? Group{QStringLiteral("-"), tr("None")} : Group{track.activity, label};
-    }
-    if (type == u"NEAREST_CITY") {
-        const auto city = tracks()->m_nearestCities->value(track.analysisStart);
-        return city.isEmpty() ? Group{QStringLiteral("-"), tr("None")} : Group{city, city};
-    }
-    if (type == u"YEAR_OF_CREATION" || type == u"MONTH_AND_YEAR") {
-        const auto timestamp = track.created > 0 ? track.created : track.modified;
-        const auto date = QDateTime::fromMSecsSinceEpoch(timestamp).date();
-        const auto start = QDate(date.year(), type == u"YEAR_OF_CREATION" ? 1 : date.month(), 1);
-        if (!start.isValid())
-            return {QStringLiteral("-"), tr("No date")};
-        const auto label = type == u"YEAR_OF_CREATION" ? QString::number(start.year())
-            : QLocale().toString(start, QStringLiteral("MMMM yyyy"));
-        return {start.toString(Qt::ISODate), label, double(start.toJulianDay())};
-    }
-    const auto *range = TrackOrganization::range(type);
-    if (!range)
-        return {};
-
-    double value = track.overview.value(QString::fromLatin1(range->field)).toDouble();
-    if (type == u"DURATION")
-        value *= 1000;
-    if (type == u"MAX_ALTITUDE")
-        value = std::max(-100.0, value);
-    const double step = m_organization.value(QStringLiteral("stepSize")).toDouble();
-    const double start = std::floor(value / step) * step;
-    const double end = start + step;
-    if (!std::isfinite(start) || !std::isfinite(end) || end <= start)
-        return {};
-    const QLocale locale;
-    return {QString::number(start, 'g', 17), tr("%1–%2 %3").arg(
-        locale.toString(start * range->displayScale, 'g', 8),
-        locale.toString(end * range->displayScale, 'g', 8),
-        TrackOrganization::unitLabel(*range)), start};
+    const auto city = m_organization.value(QStringLiteral("type")).toString() == u"NEAREST_CITY"
+        ? tracks()->m_nearestCities->value(track.analysisStart) : QString();
+    return TrackOrganization::groupFor(m_organization, track.activity, city, track.created,
+                                       track.modified, track.overview);
 }
 
 QVariantList TrackList::organizationOptions() const

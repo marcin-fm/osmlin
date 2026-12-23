@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "TrackOrganization.h"
+#include "TrackActivity.h"
 
 #include <OsmAndCore/Data/Amenity.h>
 #include <OsmAndCore/Data/ObfInfo.h>
@@ -12,6 +13,9 @@
 #include <OsmAndCore/Utilities.h>
 
 #include <QHash>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QLocale>
 #include <QtMath>
 
 #include <algorithm>
@@ -84,6 +88,47 @@ QList<Settlement> addressSettlements(const std::shared_ptr<const OsmAnd::ObfRead
     }, controller);
     return result;
 }
+}
+
+TrackOrganization::Group TrackOrganization::groupFor(const QVariantMap &organization,
+                                                       const QString &activity, const QString &city,
+                                                       qint64 created, qint64 modified,
+                                                       const QVariantMap &overview)
+{
+    const auto type = organization.value(QStringLiteral("type")).toString();
+    if (type == u"ACTIVITY") {
+        const auto label = TrackActivity::label(activity);
+        return label.isEmpty() ? Group{QStringLiteral("-"), QCoreApplication::translate("TrackList", "None")} : Group{activity, label};
+    }
+    if (type == u"NEAREST_CITY")
+        return city.isEmpty() ? Group{QStringLiteral("-"), QCoreApplication::translate("TrackList", "None")} : Group{city, city};
+    if (type == u"YEAR_OF_CREATION" || type == u"MONTH_AND_YEAR") {
+        const auto date = QDateTime::fromMSecsSinceEpoch(created > 0 ? created : modified).date();
+        const auto start = QDate(date.year(), type == u"YEAR_OF_CREATION" ? 1 : date.month(), 1);
+        if (!start.isValid())
+            return {QStringLiteral("-"), QCoreApplication::translate("TrackList", "No date")};
+        const auto label = type == u"YEAR_OF_CREATION" ? QString::number(start.year())
+            : QLocale().toString(start, QStringLiteral("MMMM yyyy"));
+        return {start.toString(Qt::ISODate), label, double(start.toJulianDay())};
+    }
+    const auto *selectedRange = range(type);
+    if (!selectedRange)
+        return {};
+    double value = overview.value(QString::fromLatin1(selectedRange->field)).toDouble();
+    if (type == u"DURATION")
+        value *= 1000;
+    if (type == u"MAX_ALTITUDE")
+        value = std::max(-100.0, value);
+    const double step = organization.value(QStringLiteral("stepSize")).toDouble();
+    const double start = std::floor(value / step) * step;
+    const double end = start + step;
+    if (!std::isfinite(start) || !std::isfinite(end) || end <= start)
+        return {};
+    const QLocale locale;
+    return {QString::number(start, 'g', 17), QCoreApplication::translate("TrackList", "%1–%2 %3").arg(
+        locale.toString(start * selectedRange->displayScale, 'g', 8),
+        locale.toString(end * selectedRange->displayScale, 'g', 8),
+        unitLabel(*selectedRange)), start};
 }
 
 QHash<QGeoCoordinate, QString> TrackOrganization::nearestCities(

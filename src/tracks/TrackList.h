@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TrackOrganization.h"
+
 #include "Tracks.h"
 
 #include <QCollator>
@@ -78,12 +80,7 @@ protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 
 private:
-    struct Group {
-        QString key;
-        QString name;
-        double order = 0;
-        int count = 0;
-    };
+    using Group = TrackOrganization::Group;
     Group groupFor(const Tracks::Track &track) const;
     Tracks::SortScope sortScope() const;
 

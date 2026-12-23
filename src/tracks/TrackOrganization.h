@@ -22,6 +22,15 @@ struct Range {
     double defaultStep;  // In display units.
 };
 
+struct Group {
+    QString key;
+    QString name;
+    double order = 0;
+    int count = 0;
+};
+
+Group groupFor(const QVariantMap &organization, const QString &activity, const QString &city,
+               qint64 created, qint64 modified, const QVariantMap &overview);
 const Range *range(const QString &type);
 QString unitLabel(const Range &range);
 QVariantList options();

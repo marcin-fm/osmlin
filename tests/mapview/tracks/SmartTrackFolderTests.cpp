@@ -60,7 +60,9 @@ void MapViewTest::organizesSmartFolderTracks()
     QCOMPARE(list.groups().first().toMap().value("key").toString(), QStringLiteral("hiking"));
     list.setGroup("hiking");
     QCOMPARE(list.fileNames(), QStringList{"River.gpx"});
+    QCOMPARE(list.groups().size(), 0);
     list.setGroup({});
+    QCOMPARE(list.groups().size(), 2);
     list.setOrganization({{"type", "MONTH_AND_YEAR"}});
     QCOMPARE(list.groups().last().toMap().value("key").toString(), QStringLiteral("2024-06-01"));
     list.setOrganization({{"type", "YEAR_OF_CREATION"}});
@@ -76,6 +78,9 @@ void MapViewTest::organizesSmartFolderTracks()
     QCOMPARE(list.groups().size(), 1);
     QCOMPARE(list.groups().first().toMap().value("key").toString(), QStringLiteral("1000"));
     list.setOrganization({{"type", "LENGTH"}, {"stepSize", 0}});
+    QVERIFY(list.groups().isEmpty());
+    QCOMPARE(list.fileNames(), QStringList{"River.gpx"});
+    list.setOrganization({{"type", "UNKNOWN"}});
     QVERIFY(list.groups().isEmpty());
     QCOMPARE(list.fileNames(), QStringList{"River.gpx"});
 
