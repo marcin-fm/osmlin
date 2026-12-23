@@ -899,6 +899,14 @@ if(BUILD_TESTING)
     add_test(NAME poi-filter-rules COMMAND osmlin-poi-filter-test)
     set_tests_properties(poi-filter-rules PROPERTIES LABELS "unit;feature:search;qt-test")
 
+    add_executable(osmlin-plugin-poi-filter-test tests/search/filters/PluginPoiFiltersTest.cpp
+        src/search/filters/PluginPoiFilters.cpp
+        src/search/filters/PoiFilterRules.cpp)
+    target_include_directories(osmlin-plugin-poi-filter-test PRIVATE src)
+    target_link_libraries(osmlin-plugin-poi-filter-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME plugin-poi-filters COMMAND osmlin-plugin-poi-filter-test)
+    set_tests_properties(plugin-poi-filters PROPERTIES LABELS "unit;feature:search;qt-test")
+
     add_executable(osmlin-weather-contours-test tests/weather/WeatherContoursTest.cpp
         src/weather/WeatherContours.cpp)
     target_include_directories(osmlin-weather-contours-test PRIVATE src)
