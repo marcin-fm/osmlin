@@ -1,5 +1,11 @@
 [
   {
+    "kind": "directory",
+    "path": "src/offline-maps",
+    "max": 22,
+    "reason": "Add a cohesive installed-map inventory owner alongside existing offline-map domain owners."
+  },
+  {
     "kind": "file",
     "path": "src/offline-maps/MapDownloads.cpp",
     "max": 1171,

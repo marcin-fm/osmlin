@@ -224,7 +224,7 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
         return entry.downloadSize > 0 ? QLocale().formattedDataSize(entry.downloadSize) : QString();
     case LocalSize:
         return row.localSize >= 0 ? QLocale().formattedDataSize(row.localSize) : QString();
-    case UpdateAvailable: return !row.backedUp && m_updates.contains(entry.fileName);
+    case UpdateAvailable: return !row.backedUp && m_installedInventory.updates().contains(entry.fileName);
     case FileName: return entry.fileName;
     case BackedUp: return row.backedUp;
     case TypeLabel: return entry.type == MapCatalog::Type::Standard ? QString() : MapCatalog::typeLabel(entry.type);
@@ -283,7 +283,7 @@ qreal MapDownloads::progress() const { return m_progress; }
 bool MapDownloads::canCancel() const { return m_transfer.canCancel(); }
 MapDownloads::View MapDownloads::view() const { return m_view; }
 int MapDownloads::catalogType() const { return int(m_catalogType); }
-int MapDownloads::updateCount() const { return m_updates.size(); }
+int MapDownloads::updateCount() const { return m_installedInventory.updates().size(); }
 int MapDownloads::drawerUpdateCount() const { return m_drawerUpdateCount; }
 QString MapDownloads::regionTitle() const
 {
@@ -419,7 +419,7 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
             {QStringLiteral("installedSize"), item->installedSize > 0 ? QLocale().formattedDataSize(item->installedSize) : QString()},
             {QStringLiteral("timestamp"), item->timestamp > 0 ? QDateTime::fromMSecsSinceEpoch(item->timestamp) : QDateTime()},
             {QStringLiteral("installed"), QFileInfo::exists(path)},
-            {QStringLiteral("updateAvailable"), m_updates.contains(item->fileName)},
+            {QStringLiteral("updateAvailable"), m_installedInventory.updates().contains(item->fileName)},
             {QStringLiteral("localUrl"), QFileInfo::exists(path) ? QUrl::fromLocalFile(path) : QUrl()}};
 }
 
@@ -485,7 +485,8 @@ QList<MapDownloads::DownloadedRegion> MapDownloads::downloadedRegions() const
     };
     const QDir directory(m_directory);
     for (const auto &name : localFiles(directory))
-        append(name, m_updates.contains(name) ? DownloadedRegion::UpdateAvailable : DownloadedRegion::Installed);
+        append(name, m_installedInventory.updates().contains(name)
+                         ? DownloadedRegion::UpdateAvailable : DownloadedRegion::Installed);
     for (const auto &name : localFiles(QDir(directory.filePath(backupFolder))))
         append(name, DownloadedRegion::BackedUp);
     return regions;
@@ -643,7 +644,7 @@ void MapDownloads::updateRows()
         : MapRegionBrowser::ViewMode::Other;
     const auto catalog = m_regionBrowser.catalogRows(
         m_catalogType, viewMode, supportsRegionBrowsing(),
-        m_filter, m_updates, m_entries, QDir(m_directory),
+        m_filter, m_installedInventory.updates(), m_entries, QDir(m_directory),
         [this](auto &entry) { restoreInstalledSource(entry); });
     m_rows = catalog.rows;
     if (m_view == LocalMaps) {
@@ -747,42 +748,18 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
 void MapDownloads::checkInstalledMaps()
 {
     QPointer<MapDownloads> guard(this);
-    const auto previousCount = m_updates.size();
-    QSet<QString> activeUpdates;
-    m_updates.clear();
-    for (const auto &entry : m_entries) {
-        if (entry.deprecated || entry.timestamp <= 0)
-            continue;
-        const QFileInfo activeFile(localPath(entry));
-        const auto installed = (entry.type == MapCatalog::Type::StarMap || entry.type == MapCatalog::Type::Font
-                                || entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
-                                  || entry.type == MapCatalog::Type::Sqlite || entry.type == MapCatalog::Type::GeoTiff
-                                    || entry.type == MapCatalog::Type::Gpx || entry.type == MapCatalog::Type::Weather
-                                    || entry.type == MapCatalog::Type::Voice)
-            ? (activeFile.isFile() ? activeFile.lastModified().toMSecsSinceEpoch() : 0)
-            : MapCatalog::installedTimestamp(localPath(entry));
-        const QFileInfo backupFile(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName));
-        const auto backup = backupFile.isFile() ? backupFile.lastModified().toMSecsSinceEpoch() : 0;
-        // Android compares both active and backup index dates at UTC-minute
-        // precision. A matching backup already has this catalog version.
-        if ((installed > 0 || backup > 0) && installed / 60000 != entry.timestamp / 60000
-            && (backup <= 0 || backup / 60000 != entry.timestamp / 60000)) {
-            m_updates.insert(entry.fileName);
-            // Plugin catalog entries carry a direct download URL. The drawer
-            // counts active updates only from the primary network catalog.
-            if (m_catalogFromNetwork && installed > 0 && entry.sourceUrl.isEmpty())
-                activeUpdates.insert(entry.fileName);
-        }
-    }
+    const auto change = m_installedInventory.refresh(
+        m_entries, QDir(m_directory), m_catalogFromNetwork,
+        [this](const auto &entry) { return localPath(entry); });
     updateRows();
     if (!guard)
         return;
-    if (m_updates.size() != previousCount) {
+    if (m_installedInventory.updates().size() != change.previousUpdateCount) {
         emit updateCountChanged();
         if (!guard)
             return;
     }
-    setDrawerUpdateCount(activeUpdates.size());
+    setDrawerUpdateCount(change.activeNetworkUpdateCount);
     if (!guard)
         return;
     if (!m_regionBoundaries.isEmpty())
@@ -992,10 +969,10 @@ void MapDownloads::updateAll()
     if (!m_activity.isEmpty() || downloadConfirmationPending() || m_consent.meteredPending())
         return;
     const auto revision = m_catalogRevision;
-    const auto updates = m_updates;
+    const auto updates = m_installedInventory.updates();
     QList<MapCatalog::Entry> queue;
     for (const auto &entry : m_entries) {
-        if (m_updates.contains(entry.fileName))
+        if (m_installedInventory.updates().contains(entry.fileName))
             queue.append(entry);
     }
     if (queue.isEmpty())

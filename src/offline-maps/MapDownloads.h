@@ -2,6 +2,7 @@
 
 #include "LiveUpdateSchedule.h"
 #include "LiveMapInventory.h"
+#include "InstalledMapInventory.h"
 #include "consent/DownloadConsentTransaction.h"
 #include "local-operations/LocalMapOperations.h"
 #include "MapCatalog.h"
@@ -331,7 +332,7 @@ private:
     bool m_catalogFromNetwork = false;
     int m_drawerUpdateCount = 0;
     LiveMapInventory m_liveMaps;
-    QSet<QString> m_updates;
+    InstalledMapInventory m_installedInventory;
     MapCatalog::Entry m_installing;
     QString m_filter;
     QString m_error;

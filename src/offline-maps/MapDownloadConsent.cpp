@@ -8,7 +8,7 @@
 
 bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &updates)
 {
-    if (!m_consent.batchChanged(revision, updates, m_catalogRevision, m_updates))
+    if (!m_consent.batchChanged(revision, updates, m_catalogRevision, m_installedInventory.updates()))
         return false;
     m_error = tr("The available updates changed. Review them and try Update all again.");
     emit stateChanged();
