@@ -702,6 +702,7 @@ target_compile_definitions(osmlin-shared-objects PRIVATE
 
 qt_add_executable(osmlin
     src/main.cpp
+    src/desktop/DesktopActivation.cpp src/desktop/DesktopActivation.h
     src/desktop/PhonePalette.h
     src/desktop/LaunchFile.h
     src/desktop/BackgroundNotifications.cpp src/desktop/BackgroundNotifications.h

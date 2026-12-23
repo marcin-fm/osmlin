@@ -9,6 +9,7 @@
 #include "places/Favorites.h"
 #include "routing/places/RoutePlaces.h"
 #include "desktop/GeoLink.h"
+#include "desktop/DesktopActivation.h"
 #include "desktop/LaunchFile.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
@@ -54,7 +55,6 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QEventLoop>
-#include <QLockFile>
 #include <QProcess>
 #include <QSettings>
 #include <QDBusConnection>
@@ -73,12 +73,6 @@
 #include <QWindow>
 #include <QAccessible>
 #include <QUrl>
-#include <QLocalServer>
-#include <QLocalSocket>
-#include <QCryptographicHash>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QTimer>
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
@@ -278,42 +272,13 @@ int main(int argc, char **argv)
     }
 
     QSettings settings;
-    const auto configDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    if (!QDir().mkpath(configDir)) {
-        qCritical("Cannot create the application configuration directory.");
+    DesktopActivation activation(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    const auto activationResult = activation.start(!liveUpdateOnly,
+        !liveUpdateOnly && !parser.isSet(downloadFixtureOption), activationArguments, requested, activationToken);
+    if (activationResult == DesktopActivation::StartResult::Forwarded)
+        return EXIT_SUCCESS;
+    if (activationResult == DesktopActivation::StartResult::Failed)
         return EXIT_FAILURE;
-    }
-    QLockFile instanceLock(QDir(configDir).filePath(QStringLiteral("storage.lock")));
-    const auto socketName = QStringLiteral("osmlin-") + QString::fromLatin1(
-        QCryptographicHash::hash(QFileInfo(configDir).canonicalFilePath().toUtf8(),
-                                 QCryptographicHash::Sha256).toHex());
-    if (!instanceLock.tryLock()) {
-        if (!liveUpdateOnly && !parser.isSet(downloadFixtureOption)) {
-            QLocalSocket socket;
-            socket.connectToServer(socketName);
-            if (socket.waitForConnected(5000)) {
-                QJsonArray payload;
-                payload.append(QJsonArray::fromStringList(activationArguments));
-                payload.append(QJsonArray::fromStringList(requested));
-                payload.append(QString::fromUtf8(activationToken));
-                socket.write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
-                if (socket.waitForBytesWritten(5000) && socket.waitForReadyRead(30000)
-                    && socket.readAll() == "ok\n")
-                    return EXIT_SUCCESS;
-            }
-        }
-        qCritical("Another osmlin instance is using the data directory.");
-        return EXIT_FAILURE;
-    }
-    QLocalServer activationServer;
-    if (!liveUpdateOnly) {
-        activationServer.setSocketOptions(QLocalServer::UserAccessOption);
-        QLocalServer::removeServer(socketName);
-        if (!activationServer.listen(socketName)) {
-            qCritical("Cannot create the private activation endpoint.");
-            return EXIT_FAILURE;
-        }
-    }
     StorageLocation storage(settings, QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     if (storage.pending() || !storage.available()) {
         if (liveUpdateOnly) {
@@ -845,49 +810,15 @@ int main(int argc, char **argv)
                 }
                 };
                 dispatch(false);
-                const auto acceptActivations = [&] {
-                    while (auto *client = activationServer.nextPendingConnection()) {
-                        client->setParent(&engine);
-                        QTimer::singleShot(5000, client, &QLocalSocket::disconnectFromServer);
-                        QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
-                        QObject::connect(client, &QLocalSocket::readyRead, client, [&, client] {
-                            if (client->bytesAvailable() > 1024 * 1024) {
-                                client->disconnectFromServer();
-                                return;
-                            }
-                            if (!client->canReadLine())
-                                return;
-                            const auto document = QJsonDocument::fromJson(client->readLine());
-                            const auto payload = document.array();
-                            bool valid = document.isArray() && payload.size() == 3
-                                && payload.at(0).isArray() && payload.at(1).isArray()
-                                && payload.at(2).isString();
-                            QStringList args, actions;
-                            if (valid) {
-                                for (const auto &v : payload.at(0).toArray()) {
-                                    valid = valid && v.isString();
-                                    args.append(v.toString());
-                                }
-                                for (const auto &v : payload.at(1).toArray()) {
-                                    valid = valid && v.isString();
-                                    actions.append(v.toString());
-                                }
-                            }
-                            valid = valid && actions.size() <= 1
-                                && (actions.isEmpty() || shortcuts.contains(actions.first()));
-                            if (valid && parseInputs(args)) {
-                                requested = actions;
-                                dispatch(true, payload.at(2).toString().toUtf8());
-                                client->write("ok\n");
-                            } else {
-                                client->write("error\n");
-                            }
-                            client->disconnectFromServer();
-                        });
-                    }
-                };
-                QObject::connect(&activationServer, &QLocalServer::newConnection, &engine, acceptActivations);
-                acceptActivations();
+                activation.setReady(&engine, [&](const QStringList &args, const QStringList &actions,
+                                                 const QByteArray &token) {
+                    if (actions.size() > 1 || (!actions.isEmpty() && !shortcuts.contains(actions.first()))
+                        || !parseInputs(args))
+                        return false;
+                    requested = actions;
+                    dispatch(true, token);
+                    return true;
+                });
                 settings.setValue(runStartKey, QDateTime::currentDateTimeUtc());
                 settings.sync();
                 ranGui = true;
@@ -911,8 +842,7 @@ int main(int argc, char **argv)
             qCritical("Could not save settings before restarting. Open osmlin again to retry.");
             return EXIT_FAILURE;
         }
-        activationServer.close();
-        instanceLock.unlock();
+        activation.release();
         if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {})) {
             qCritical("Could not restart osmlin. Open it again to copy the selected storage.");
             return EXIT_FAILURE;

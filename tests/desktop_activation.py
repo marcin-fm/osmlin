@@ -19,6 +19,8 @@ with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLI
     gpx.write_text('<?xml version="1.0"?><gpx version="1.1" creator="test" '
                    'xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Activation</name>'
                    '<trkseg><trkpt lat="48" lon="11"/></trkseg></trk></gpx>')
+    relative = root / "relative.gpx"
+    relative.write_text(gpx.read_text())
     kml_text = ('<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><name>Cabin</name>'
                 '<Point><coordinates>11,48</coordinates></Point></Placemark></kml>')
     kml = root / "incoming-kml.kml"
@@ -45,8 +47,11 @@ with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLI
             result = launch(*args)
             assert result.returncode == 0, (args, result.stderr.decode(errors="replace"))
             assert owner.poll() is None
+        result = subprocess.run([app, relative.name], cwd=root, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=40)
+        assert result.returncode == 0, result.stderr.decode(errors="replace")
         deadline = time.monotonic() + 10
-        expected = {"incoming.gpx", "incoming-kml.gpx", "incoming-kmz.gpx"}
+        expected = {"incoming.gpx", "incoming-kml.gpx", "incoming-kmz.gpx", "relative.gpx"}
 
         def imported_names():
             return {file.name for file in (root / "data").rglob("*.gpx")}

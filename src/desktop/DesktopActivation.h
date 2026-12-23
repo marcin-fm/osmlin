@@ -1,0 +1,31 @@
+#pragma once
+
+#include <QLocalServer>
+#include <QLockFile>
+#include <QStringList>
+
+#include <functional>
+
+class QObject;
+
+// Owns the storage lock and the private, per-configuration activation endpoint.
+class DesktopActivation
+{
+public:
+    enum class StartResult { Owner, Forwarded, Failed };
+    using Handler = std::function<bool(const QStringList &, const QStringList &, const QByteArray &)>;
+
+    explicit DesktopActivation(const QString &configDir);
+    StartResult start(bool graphical, bool canForward, const QStringList &arguments,
+                      const QStringList &actions, const QByteArray &token);
+    void setReady(QObject *context, Handler handler);
+    void release();
+
+private:
+    void accept(QObject *context, const Handler &handler);
+
+    QString m_configDir;
+    QString m_socketName;
+    QLockFile m_lock;
+    QLocalServer m_server;
+};
