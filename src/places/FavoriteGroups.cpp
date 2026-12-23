@@ -136,6 +136,34 @@ int FavoriteGroups::removableCount(const Document &document, const QString &grou
     });
 }
 
+QList<QPair<QString, QString>> FavoriteGroups::changes(const Document &document)
+{
+    QList<QPair<QString, QString>> result;
+    const auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
+        document.getValues().value(markerGroupJournal).toString().toLatin1())).array();
+    for (const auto &value : changes) {
+        const auto change = value.toArray();
+        if (change.size() == 2 && change.at(0).isString()
+            && (change.at(1).isString() || change.at(1).isNull()))
+            result.append(QPair<QString, QString>{change.at(0).toString(),
+                change.at(1).isNull() ? QString() : change.at(1).toString()});
+    }
+    return result;
+}
+
+void FavoriteGroups::recordChange(Document &document, const QString &oldName,
+                                  const std::optional<QString> &newName)
+{
+    auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
+        document.getValues().value(markerGroupJournal).toString().toLatin1())).array();
+    changes.append(QJsonArray{oldName, newName ? QJsonValue(*newName) : QJsonValue()});
+    document.removeExtension(markerGroupJournal);
+    auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    extension->name = markerGroupJournal;
+    extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
+    document.addExtension(extension);
+}
+
 FavoriteGroups::Change FavoriteGroups::remove(const Document &source, const QString &group)
 {
     if (!names(source).contains(group))
@@ -151,15 +179,7 @@ FavoriteGroups::Change FavoriteGroups::remove(const Document &source, const QStr
         document->pointsGroups.remove(group);
     if (removed == 0 && hasSpecialPoints)
         return failure(Favorites::tr("This group only contains special places."));
-    if (!hasSpecialPoints) {
-        auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
-            document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
-        changes.append(QJsonArray{group, QJsonValue()});
-        document->removeExtension(markerGroupJournal);
-        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-        extension->name = markerGroupJournal;
-        extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
-        document->addExtension(extension);
-    }
+    if (!hasSpecialPoints)
+        recordChange(*document, group, std::nullopt);
     return {std::move(document), {}, {}, {}, !hasSpecialPoints};
 }

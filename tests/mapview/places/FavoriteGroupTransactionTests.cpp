@@ -40,6 +40,7 @@ void FavoriteAppearanceTest::favoriteGroupTransactionsPublishOnlyAfterSave()
                                  QStringLiteral("#123abc"), false, false));
     QCOMPARE(events, QStringList({QStringLiteral("renamed"), QStringLiteral("locations")}));
     QCOMPARE(favorites.markerGroupChanges().size(), 1);
+    QCOMPARE(favorites.markerGroupChanges().at(0), qMakePair(QStringLiteral("Trips"), QStringLiteral("Walks")));
     Favorites reopened(path);
     QCOMPARE(reopened.groups(), QStringList{QStringLiteral("Walks")});
     QVERIFY(!reopened.groupVisible(QStringLiteral("Walks")));
@@ -48,6 +49,7 @@ void FavoriteAppearanceTest::favoriteGroupTransactionsPublishOnlyAfterSave()
     QVERIFY(favorites.removeGroup(QStringLiteral("Walks")));
     QCOMPARE(events, QStringList({QStringLiteral("locations"), QStringLiteral("removed")}));
     QCOMPARE(favorites.markerGroupChanges().size(), 2);
+    QCOMPARE(favorites.markerGroupChanges().at(1), qMakePair(QStringLiteral("Walks"), QString()));
     Favorites empty(path);
     QVERIFY(empty.groups().isEmpty());
 }

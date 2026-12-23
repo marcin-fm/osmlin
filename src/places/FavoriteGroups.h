@@ -4,6 +4,7 @@
 #include <QStringList>
 
 #include <memory>
+#include <optional>
 
 namespace OsmAnd {
 class GpxDocument;
@@ -27,6 +28,9 @@ public:
     static QString background(const OsmAnd::GpxDocument &document, const QString &group);
     static bool visible(const OsmAnd::GpxDocument &document, const QString &group);
     static int removableCount(const OsmAnd::GpxDocument &document, const QString &group);
+    static QList<QPair<QString, QString>> changes(const OsmAnd::GpxDocument &document);
+    static void recordChange(OsmAnd::GpxDocument &document, const QString &oldName,
+                             const std::optional<QString> &newName);
     static Change edit(const OsmAnd::GpxDocument &document, const QString &group, const QString &name,
                        const QString &color, const QString &icon, const QString &background,
                        bool visible, bool applyToExisting);

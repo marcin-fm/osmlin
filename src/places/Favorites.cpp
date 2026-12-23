@@ -34,7 +34,6 @@ using FavoriteGpx::editableFavorite;
 using FavoriteGpx::setExtension;
 const auto visitedDate = QStringLiteral("visited_date");
 const auto markerId = QStringLiteral("osmlin_marker_id");
-const auto markerGroupJournal = QStringLiteral("osmlin_marker_group_journal");
 const auto pickupDate = QStringLiteral("pickup_date");
 const auto pointType = QStringLiteral("point_type");
 const auto addressKey = QStringLiteral("address");
@@ -920,16 +919,8 @@ bool Favorites::save(std::shared_ptr<Document> document, const QString &renamedG
 {
     if (m_loadFailed)
         return fail(tr("Could not read the saved favorites."));
-    if (renamedGroup != newGroup) {
-        auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
-            document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
-        changes.append(QJsonArray{renamedGroup, newGroup});
-        document->removeExtension(markerGroupJournal);
-        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-        extension->name = markerGroupJournal;
-        extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
-        document->addExtension(extension);
-    }
+    if (renamedGroup != newGroup)
+        FavoriteGroups::recordChange(*document, renamedGroup, newGroup);
     assignMarkerIds(*document);
     const QFileInfo target(m_path);
     if (!QDir().mkpath(target.absolutePath()))
@@ -950,16 +941,7 @@ bool Favorites::save(std::shared_ptr<Document> document, const QString &renamedG
 
 QList<QPair<QString, QString>> Favorites::markerGroupChanges() const
 {
-    QList<QPair<QString, QString>> result;
-    const auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
-        m_document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
-    for (const auto &value : changes) {
-        const auto change = value.toArray();
-        if (change.size() == 2 && change.at(0).isString()
-            && (change.at(1).isString() || change.at(1).isNull()))
-            result.append({change.at(0).toString(), change.at(1).isNull() ? QString() : change.at(1).toString()});
-    }
-    return result;
+    return FavoriteGroups::changes(*m_document);
 }
 
 bool Favorites::fail(const QString &message)
