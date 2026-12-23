@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LiveUpdateSchedule.h"
+#include "live-updates/LiveUpdateController.h"
 #include "LiveMapInventory.h"
 #include "InstalledMapInventory.h"
 #include "consent/DownloadConsentTransaction.h"
@@ -178,7 +178,7 @@ public:
     Q_INVOKABLE void backRegion();
     void setSettings(QSettings &settings);
     void runDueLiveUpdatesOnce();
-    bool dueLiveUpdatesFailed() const { return m_liveOneShotFailed || m_liveSchedulePending; }
+    bool dueLiveUpdatesFailed() const { return m_liveController.failed(); }
     // Returns available bytes at the install directory, or -1 when unavailable.
     void setAvailableSpaceProvider(std::function<qint64(const QString &)> provider);
     void setWifiConnectionProvider(std::function<bool()> provider);
@@ -278,12 +278,6 @@ private:
     qint64 liveDataTimestamp(const QString &baseMap, const QString &region) const;
     LocalMapOperations localMapOperations();
     void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation, bool gpxChanged);
-    QString liveSettingsKey(const QString &baseMap) const;
-    LiveUpdateSchedule::Preferences livePreferences(const QString &key) const;
-    LiveUpdateSchedule::Check readLiveSchedule(const QString &key) const;
-    void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
-    void syncLiveSchedule();
-    void checkDueLiveUpdates();
     bool deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision = 0,
                               bool *promptIssued = nullptr);
     // True only when this call issues a confirmation or starts a transfer.
@@ -319,7 +313,7 @@ private:
     std::function<bool()> m_meteredConnection;
     DownloadConsentTransaction m_consent;
     quint64 m_catalogRevision = 1;
-    QTimer m_liveTimer;
+    LiveUpdateController m_liveController;
     QSettings *m_settings = nullptr;
     QList<MapCatalog::Entry> m_entries;
     QList<MapCatalog::Entry> m_officialEntries;
@@ -337,14 +331,8 @@ private:
     QString m_filter;
     QString m_error;
     QString m_activity;
-    QString m_liveCheck;
     QStringList m_updateErrors;
     qreal m_progress = -1;
-    bool m_liveScheduled = false;
-    bool m_liveOneShot = false;
-    bool m_liveOneShotFailed = false;
-    bool m_liveSchedulePending = false;
-    bool m_liveScheduleNotifyQueued = false;
     bool m_recoverableActive = false;
     QString m_activeRecoveryId;
     View m_view = AllMaps;

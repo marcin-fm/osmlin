@@ -53,8 +53,8 @@ void MapDownloads::confirmMeteredDownload(quint64 presentation, bool accepted)
     } else if (resume) {
         m_consent.clearDuplicate();
     }
-    if (resume && m_liveOneShot && m_activity.isEmpty())
-        m_liveTimer.start(0);
+    if (resume && m_liveController.oneShot() && m_activity.isEmpty())
+        m_liveController.wake();
 }
 
 bool MapDownloads::downloadConfirmationPending() const
@@ -76,8 +76,8 @@ void MapDownloads::confirmLowSpaceDownload(quint64 presentation, bool accepted)
     } else if (!id.isEmpty()) {
         m_consent.clearDuplicate();
     }
-    if ((!id.isEmpty() || batch) && m_liveOneShot && m_activity.isEmpty())
-        m_liveTimer.start(0);
+    if ((!id.isEmpty() || batch) && m_liveController.oneShot() && m_activity.isEmpty())
+        m_liveController.wake();
 }
 
 bool MapDownloads::hasDuplicateMap(const MapCatalog::Entry &entry) const
@@ -103,14 +103,14 @@ void MapDownloads::confirmDuplicateMap(quint64 presentation, bool accepted)
         m_consent.clearDuplicate();
         m_error = tr("The catalog changed. Select the map again.");
         emit stateChanged();
-        if (m_liveOneShot && m_activity.isEmpty())
-            m_liveTimer.start(0);
+        if (m_liveController.oneShot() && m_activity.isEmpty())
+            m_liveController.wake();
         return;
     }
     if (accepted && m_activity.isEmpty() && !downloadConfirmationPending() && !m_consent.meteredPending()) {
         m_consent.approveDuplicate(id);
         download(id);
     }
-    if (m_liveOneShot && m_activity.isEmpty())
-        m_liveTimer.start(0);
+    if (m_liveController.oneShot() && m_activity.isEmpty())
+        m_liveController.wake();
 }

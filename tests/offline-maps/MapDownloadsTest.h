@@ -132,6 +132,9 @@ private slots:
     void scheduleSignalCanDeleteOwnerDuringTransferCompletion();
     void dueScheduleSignalCanReplaceSettings();
     void scheduleSignalCanChangePreferencesAgain();
+    void transferCompletionScheduleReentry_data();
+    void transferCompletionScheduleReentry();
+    void pendingOneShotSuppressesTransferCompletionCallback();
     void normalizesMalformedLivePreferencesPerRegion();
     void weeklyInitialScheduleSurvivesRestart();
     void manualWeeklyCheckPreservesPendingAlarm();

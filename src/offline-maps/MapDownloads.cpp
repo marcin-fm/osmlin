@@ -105,6 +105,18 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
           [this](QString error) { finishDownload(std::move(error)); },
           [this](const MapCatalog::Entry &entry, quint64 revision) { startDownload(entry, false, revision); },
           [this] { finish({}, true); }
+      }),
+      m_liveController({
+          [this] { return localFiles(QDir(m_directory)); },
+          [this](const QString &file) { return QFileInfo(QDir(m_directory).filePath(file)).isFile(); },
+          [this](const QString &file, const QString &region) { return liveDataTimestamp(file, region); },
+          [this] { return !m_activity.isEmpty() || m_consent.meteredPending() || downloadConfirmationPending(); },
+          [this] { return m_wifiConnected ? m_wifiConnected() : NetworkConnection::connectedByWifi(); },
+          [this](const QString &file) { updateLive(file); },
+          [this] { emit automaticLiveUpdatesChanged(); },
+          [this] { emit liveUpdateScheduleChanged(); },
+          [this] { emit stateChanged(); },
+          [this] { emit dueLiveUpdatesFinished(); }
       })
 {
     const auto configured = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
@@ -123,8 +135,6 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
         emit regionChanged();
         emit downloadedRegionsChanged();
     });
-    m_liveTimer.setSingleShot(true);
-    connect(&m_liveTimer, &QTimer::timeout, this, &MapDownloads::checkDueLiveUpdates);
     updateRows();
     refreshLiveMaps();
 }
@@ -272,7 +282,7 @@ QHash<int, QByteArray> MapDownloads::roleNames() const
 QString MapDownloads::filter() const { return m_filter; }
 QString MapDownloads::error() const
 {
-    const auto persistenceError = m_liveSchedulePending
+    const auto persistenceError = m_liveController.pending()
         ? tr("Could not save the live update schedule.") : QString();
     if (m_error.isEmpty())
         return persistenceError;
@@ -782,6 +792,7 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    m_liveController.setSettings(&settings);
     if (!m_pluginCatalogs.isEmpty())
         rebuildCatalog();
     bool validSort = false;
@@ -802,7 +813,7 @@ void MapDownloads::setSettings(QSettings &settings)
         checkInstalledMaps();
     if (localSortChangedOnLoad)
         emit localSortChanged();
-    m_liveTimer.start(0);
+    m_liveController.wake();
 }
 
 void MapDownloads::setAvailableSpaceProvider(std::function<qint64(const QString &)> provider)
@@ -832,10 +843,10 @@ void MapDownloads::updateLive(const QString &baseMap)
     const auto region = MapCatalog::liveRegion(baseMap);
     if (region.isEmpty())
         return;
-    if (!m_liveScheduled && deferMeteredDownload([this, baseMap] { updateLive(baseMap); }))
+    if (!m_liveController.scheduled() && deferMeteredDownload([this, baseMap] { updateLive(baseMap); }))
         return;
     m_transfer.resetCancellation();
-    m_liveCheck = liveSettingsKey(baseMap);
+    m_liveController.begin(baseMap);
     const auto since = liveDataTimestamp(baseMap, region);
     if (since <= 0) {
         finish(tr("Install the base map before checking for live updates."));
@@ -1046,9 +1057,7 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     }
     // The connection can change while the live index or a preceding patch is
     // downloading. Manual checks deliberately bypass the Wi-Fi preference.
-    if (entry.incremental && m_liveScheduled && m_settings
-        && livePreferences(m_liveCheck).wifiOnly
-        && !(m_wifiConnected ? m_wifiConnected() : NetworkConnection::connectedByWifi())) {
+    if (entry.incremental && m_liveController.requiresWifi()) {
         m_installing = entry;
         m_transfer.finishEntry(tr("Live updates require a Wi-Fi connection."));
         return false;
@@ -1112,30 +1121,19 @@ void MapDownloads::finish(QString error, bool transfer)
         m_updateErrors.append(std::move(error));
     m_error = m_updateErrors.join(QLatin1Char('\n'));
     m_updateErrors.clear();
-    if (m_liveOneShot && m_liveScheduled && (!m_error.isEmpty() || m_transfer.cancelled())) {
-        m_liveOneShotFailed = true;
+    const bool successful = m_error.isEmpty() && !m_transfer.cancelled();
+    if (m_liveController.oneShot() && m_liveController.scheduled() && !successful)
         qWarning().noquote() << tr("Scheduled live update failed: %1").arg(m_error);
-    }
     const bool recoverySaved = finishDownloadRecovery();
     m_activity.clear();
     m_progress = -1;
-    const auto check = std::exchange(m_liveCheck, {});
-    m_liveScheduled = false;
     QPointer<MapDownloads> guard(this);
-    if (m_settings && !check.isEmpty()) {
-        const auto preferences = livePreferences(check);
-        const auto now = QDateTime::currentDateTime();
-        const auto successful = m_error.isEmpty() && !m_transfer.cancelled();
-        if (successful)
-            m_settings->setValue(check + u"/lastSuccessful", now);
-        const auto next = LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(check), successful);
-        writeLiveSchedule(check, next);
-        if (!guard)
-            return;
-    }
+    m_liveController.complete(successful);
+    if (!guard)
+        return;
     if (!recoverySaved)
         qWarning().noquote() << tr("Could not save download recovery state.");
-    if (transfer && !m_transfer.cancelled() && !m_liveOneShot) {
+    if (transfer && !m_transfer.cancelled() && !m_liveController.oneShot()) {
         emit transferFinished(m_error);
         if (!guard)
             return;
@@ -1143,6 +1141,14 @@ void MapDownloads::finish(QString error, bool transfer)
     emit stateChanged();
     if (!guard)
         return;
-    if (m_liveOneShot)
-        m_liveTimer.start(0);
+    m_liveController.wakeOneShot();
+}
+
+bool MapDownloads::automaticLiveUpdates() const { return m_liveController.automaticLiveUpdates(); }
+void MapDownloads::setAutomaticLiveUpdates(bool enabled) { m_liveController.setAutomaticLiveUpdates(enabled); }
+void MapDownloads::runDueLiveUpdatesOnce() { m_liveController.runDueLiveUpdatesOnce(); }
+QVariantMap MapDownloads::liveUpdatePreferences(const QString &baseMap) const { return m_liveController.liveUpdatePreferences(baseMap); }
+void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly)
+{
+    m_liveController.setLiveUpdatePreferences(baseMap, frequency, timeOfDay, wifiOnly);
 }

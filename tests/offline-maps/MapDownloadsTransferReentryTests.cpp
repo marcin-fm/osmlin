@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -13,9 +14,12 @@
 #include <QTest>
 
 using OfflineMapsTestFixtures::mapBytes;
+using OfflineMapsTestFixtures::fileName;
 using OfflineMapsTestFixtures::mapTimestamp;
 using OfflineMapsTestFixtures::mapWithDate;
 using MapDownloadFixtures::archiveBytes;
+using MapDownloadFixtures::liveIndexEntry;
+using MapDownloadFixtures::liveObf;
 using MapDownloadFixtures::writeFile;
 
 void MapDownloadsTest::transferReentryAndDeferredDestruction()
@@ -232,4 +236,119 @@ void MapDownloadsTest::startsTransferFromCompletion()
     QCOMPARE(installed.readAll(), body);
     QCOMPARE(QDir(directory.filePath(QStringLiteral("tracks"))).entryList(
                  {QStringLiteral(".map-*")}, QDir::Files | QDir::Hidden).size(), 0);
+}
+
+void MapDownloadsTest::transferCompletionScheduleReentry_data()
+{
+    QTest::addColumn<bool>("replaceSettings");
+    QTest::newRow("replace-settings") << true;
+    QTest::newRow("change-preferences") << false;
+}
+
+void MapDownloadsTest::transferCompletionScheduleReentry()
+{
+    QFETCH(bool, replaceSettings);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    const auto patch = liveObf("Monaco_europe", mapTimestamp + 60000);
+    const auto compressed = archiveBytes("patch.obf", patch, true);
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates>" + liveIndexEntry("Monaco_europe", "24_01_01",
+        compressed.size(), patch.size(), mapTimestamp + 60000) + "</updates>"));
+    QSettings first(directory.filePath(QStringLiteral("first.ini")), QSettings::IniFormat);
+    QSettings replacement(directory.filePath(QStringLiteral("replacement.ini")), QSettings::IniFormat);
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    for (auto *settings : {&first, &replacement}) {
+        settings->setValue(QStringLiteral("liveUpdates/enabled"), false);
+        settings->setValue(key + u"frequency", int(LiveUpdateSchedule::Daily));
+    }
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto url = QUrl::fromLocalFile(feed);
+    MapDownloads downloads(directory.path(), url,
+        QUrl(QStringLiteral("http://127.0.0.1:%1/download").arg(server.serverPort())), url);
+    downloads.setSettings(first);
+    downloads.setMeteredConnectionProvider([] { return false; });
+    QStringList events;
+    QList<int> observedRetries;
+    connect(&downloads, &MapDownloads::liveUpdateScheduleChanged, this, [&] {
+        events.append(QStringLiteral("schedule"));
+        observedRetries.append(first.value(key + u"retries").toInt());
+        if (events.count(QStringLiteral("schedule")) != 1)
+            return;
+        if (replaceSettings)
+            downloads.setSettings(replacement);
+        else
+            downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Night, false);
+    });
+    connect(&downloads, &MapDownloads::transferFinished, this, [&](const QString &) {
+        events.append(QStringLiteral("transfer"));
+    });
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    downloads.updateLive(fileName);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->canReadLine());
+    QVERIFY(socket->readLine().startsWith("GET /download?"));
+    socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->disconnectFromHost();
+    QTRY_VERIFY(events.contains(QStringLiteral("transfer")));
+    QCOMPARE(first.value(key + u"retries").toInt(), replaceSettings ? 1 : 0);
+    QCOMPARE(observedRetries, replaceSettings ? (QList<int>{1}) : (QList<int>{1, 0}));
+    QCOMPARE(replacement.value(key + u"retries").toInt(), 0);
+    QCOMPARE(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("frequency")).toInt(),
+             int(replaceSettings ? LiveUpdateSchedule::Daily : LiveUpdateSchedule::Weekly));
+    QCOMPARE(events, replaceSettings ? (QStringList{QStringLiteral("schedule"), QStringLiteral("transfer")})
+                                    : (QStringList{QStringLiteral("schedule"), QStringLiteral("schedule"),
+                                                   QStringLiteral("transfer")}));
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(events.count(QStringLiteral("transfer")), 1);
+}
+
+void MapDownloadsTest::pendingOneShotSuppressesTransferCompletionCallback()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MapDownloads::PluginCatalog catalog;
+    for (const auto &name : {QStringLiteral("first.gpx"), QStringLiteral("second.gpx")}) {
+        MapCatalog::Entry entry;
+        entry.fileName = name;
+        entry.title = name;
+        entry.type = MapCatalog::Type::Gpx;
+        entry.regionId = QStringLiteral("plugin:owner/") + name;
+        entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/%2").arg(server.serverPort()).arg(name));
+        catalog.entries.append(entry);
+    }
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    downloads.setSettings(settings);
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+    downloads.setPluginCatalog(QStringLiteral("owner"), catalog);
+    QStringList events;
+    connect(&downloads, &MapDownloads::transferFinished, this, [&](const QString &) {
+        events.append(QStringLiteral("transfer"));
+        downloads.download(catalog.entries.at(1).catalogId());
+    });
+    connect(&downloads, &MapDownloads::dueLiveUpdatesFinished, this, [&] {
+        events.append(QStringLiteral("one-shot"));
+    });
+    downloads.download(catalog.entries.at(0).catalogId());
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->canReadLine());
+    QCOMPARE(socket->readLine().trimmed(), QByteArrayLiteral("GET /first.gpx HTTP/1.1"));
+    downloads.runDueLiveUpdatesOnce();
+    QTest::qWait(50);
+    QVERIFY(events.isEmpty());
+    QVERIFY(!downloads.activity().isEmpty());
+    socket->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->disconnectFromHost();
+    QTRY_COMPARE(events, (QStringList{QStringLiteral("one-shot")}));
+    QVERIFY(downloads.activity().isEmpty());
+    QVERIFY(!server.hasPendingConnections());
 }

@@ -1,6 +1,5 @@
-#include "MapDownloads.h"
-
-#include "NetworkConnection.h"
+#include "LiveUpdateController.h"
+#include "../MapCatalog.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -11,38 +10,40 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <utility>
 
-QString MapDownloads::liveSettingsKey(const QString &baseMap) const
+QString LiveUpdateController::liveSettingsKey(const QString &baseMap) const
 {
     const auto region = MapCatalog::liveRegion(baseMap).toCaseFolded();
     return region.isEmpty() ? QString() : QStringLiteral("liveUpdates/") + QString::fromLatin1(QUrl::toPercentEncoding(region));
 }
 
-bool MapDownloads::automaticLiveUpdates() const
+bool LiveUpdateController::automaticLiveUpdates() const
 {
     return !m_settings || m_settings->value(QStringLiteral("liveUpdates/enabled"), true).toBool();
 }
 
-void MapDownloads::setAutomaticLiveUpdates(bool enabled)
+void LiveUpdateController::setAutomaticLiveUpdates(bool enabled)
 {
     if (!m_settings || automaticLiveUpdates() == enabled)
         return;
     m_settings->setValue(QStringLiteral("liveUpdates/enabled"), enabled);
-    emit automaticLiveUpdatesChanged();
-    if (enabled)
-        m_liveTimer.start(0);
+    QPointer<LiveUpdateController> guard(this);
+    m_dependencies.automaticChanged();
+    if (guard && enabled)
+        m_timer.start(0);
 }
 
-void MapDownloads::runDueLiveUpdatesOnce()
+void LiveUpdateController::runDueLiveUpdatesOnce()
 {
-    if (m_liveOneShot)
+    if (m_oneShot)
         return;
-    m_liveOneShotFailed = false;
-    m_liveOneShot = true;
-    m_liveTimer.start(0);
+    m_oneShotFailed = false;
+    m_oneShot = true;
+    m_timer.start(0);
 }
 
-LiveUpdateSchedule::Preferences MapDownloads::livePreferences(const QString &key) const
+LiveUpdateSchedule::Preferences LiveUpdateController::livePreferences(const QString &key) const
 {
     if (!m_settings || key.isEmpty())
         return {};
@@ -51,7 +52,7 @@ LiveUpdateSchedule::Preferences MapDownloads::livePreferences(const QString &key
         m_settings->value(key + u"/wifiOnly").toBool());
 }
 
-QVariantMap MapDownloads::liveUpdatePreferences(const QString &baseMap) const
+QVariantMap LiveUpdateController::liveUpdatePreferences(const QString &baseMap) const
 {
     const auto key = liveSettingsKey(baseMap);
     const auto preferences = livePreferences(key);
@@ -60,7 +61,7 @@ QVariantMap MapDownloads::liveUpdatePreferences(const QString &baseMap) const
     const auto nextCheck = preferences.frequency != LiveUpdateSchedule::Off
         ? LiveUpdateSchedule::nextAttempt(readLiveSchedule(key)) : QDateTime();
     const auto region = MapCatalog::liveRegion(baseMap);
-    const auto timestamp = region.isEmpty() ? 0 : liveDataTimestamp(baseMap, region);
+    const auto timestamp = region.isEmpty() ? 0 : m_dependencies.timestamp(baseMap, region);
     return {{QStringLiteral("frequency"), int(preferences.frequency)},
         {QStringLiteral("timeOfDay"), int(preferences.timeOfDay)},
         {QStringLiteral("wifiOnly"), preferences.wifiOnly},
@@ -70,10 +71,10 @@ QVariantMap MapDownloads::liveUpdatePreferences(const QString &baseMap) const
              ? QDateTime::fromMSecsSinceEpoch(timestamp, QTimeZone::UTC) : QDateTime()}};
 }
 
-void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly)
+void LiveUpdateController::setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly)
 {
     const auto key = liveSettingsKey(baseMap);
-    if (!m_settings || key.isEmpty() || !QFileInfo(QDir(m_directory).filePath(baseMap)).isFile())
+    if (!m_settings || key.isEmpty() || !m_dependencies.exists(baseMap))
         return;
     const auto preferences = LiveUpdateSchedule::readPreferences(frequency, timeOfDay, wifiOnly);
     const auto previous = livePreferences(key);
@@ -84,7 +85,7 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
     m_settings->setValue(key + u"/frequency", int(preferences.frequency));
     m_settings->setValue(key + u"/timeOfDay", int(preferences.timeOfDay));
     m_settings->setValue(key + u"/wifiOnly", preferences.wifiOnly);
-    QPointer<MapDownloads> guard(this);
+    QPointer<LiveUpdateController> guard(this);
     if (preferences.frequency != previous.frequency || preferences.timeOfDay != previous.timeOfDay) {
         const auto now = QDateTime::currentDateTime();
         const auto oldSchedule = readLiveSchedule(key);
@@ -99,10 +100,10 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
     }
     if (!guard)
         return;
-    m_liveTimer.start(0);
+    m_timer.start(0);
 }
 
-LiveUpdateSchedule::Check MapDownloads::readLiveSchedule(const QString &key) const
+LiveUpdateSchedule::Check LiveUpdateController::readLiveSchedule(const QString &key) const
 {
     return {m_settings->value(key + u"/next").toDateTime(), m_settings->value(key + u"/retry").toDateTime(),
             std::clamp(m_settings->value(key + u"/retries").toInt(), 0, 2),
@@ -110,7 +111,7 @@ LiveUpdateSchedule::Check MapDownloads::readLiveSchedule(const QString &key) con
             m_settings->value(key + u"/dailyScheduleGeneration").toInt() == 1};
 }
 
-void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule)
+void LiveUpdateController::writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule)
 {
     m_settings->setValue(key + u"/next", schedule.next);
     m_settings->setValue(key + u"/retry", schedule.retry);
@@ -124,10 +125,10 @@ void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedul
     else
         m_settings->remove(key + u"/dailyScheduleGeneration");
     syncLiveSchedule();
-    emit liveUpdateScheduleChanged();
+    m_dependencies.scheduleChanged();
 }
 
-void MapDownloads::syncLiveSchedule()
+void LiveUpdateController::syncLiveSchedule()
 {
     if (!m_settings)
         return;
@@ -138,28 +139,28 @@ void MapDownloads::syncLiveSchedule()
     attempt.setAtomicSyncRequired(m_settings->isAtomicSyncRequired());
     attempt.sync();
     const bool pending = attempt.status() != QSettings::NoError;
-    if (pending == m_liveSchedulePending)
+    if (pending == m_pending)
         return;
-    m_liveSchedulePending = pending;
-    if (!m_liveScheduleNotifyQueued) {
-        m_liveScheduleNotifyQueued = true;
+    m_pending = pending;
+    if (!m_notifyQueued) {
+        m_notifyQueued = true;
         QMetaObject::invokeMethod(this, [this] {
-            m_liveScheduleNotifyQueued = false;
-            emit stateChanged();
+            m_notifyQueued = false;
+            m_dependencies.stateChanged();
         }, Qt::QueuedConnection);
     }
 }
 
-void MapDownloads::checkDueLiveUpdates()
+void LiveUpdateController::checkDueLiveUpdates()
 {
-    if (!m_liveOneShot)
-        m_liveTimer.start(60000);
-    if (m_liveSchedulePending)
+    if (!m_oneShot)
+        m_timer.start(60000);
+    if (m_pending)
         syncLiveSchedule();
-    if (!m_activity.isEmpty() || m_consent.meteredPending() || downloadConfirmationPending())
+    if (m_dependencies.busy())
         return;
     const auto now = QDateTime::currentDateTime();
-    const auto files = automaticLiveUpdates() ? localFiles(QDir(m_directory)) : QStringList();
+    const auto files = automaticLiveUpdates() ? m_dependencies.files() : QStringList();
     for (const auto &file : files) {
         const auto key = liveSettingsKey(file);
         const auto preferences = livePreferences(key);
@@ -168,21 +169,54 @@ void MapDownloads::checkDueLiveUpdates()
         const auto due = LiveUpdateSchedule::nextAttempt(readLiveSchedule(key));
         if (due.isValid() && due > now)
             continue;
-        if (preferences.wifiOnly && !(m_wifiConnected ? m_wifiConnected() : NetworkConnection::connectedByWifi())) {
-            QPointer<MapDownloads> guard(this);
+        if (preferences.wifiOnly && !(m_dependencies.wifi())) {
+            QPointer<LiveUpdateController> guard(this);
             writeLiveSchedule(key, LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(key), false));
             if (!guard)
                 return;
             continue;
         }
-        m_liveScheduled = true;
-        updateLive(file);
+        m_scheduled = true;
+        m_dependencies.start(file);
         return;
     }
-    if (m_liveOneShot) {
-        m_liveOneShot = false;
+    if (m_oneShot) {
+        m_oneShot = false;
         if (m_settings)
             m_settings->sync();
-        emit dueLiveUpdatesFinished();
+        m_dependencies.finished();
+    }
+}
+
+LiveUpdateController::LiveUpdateController(Dependencies dependencies)
+    : m_dependencies(std::move(dependencies))
+{
+    m_timer.setSingleShot(true);
+    connect(&m_timer, &QTimer::timeout, this, &LiveUpdateController::checkDueLiveUpdates);
+}
+
+void LiveUpdateController::begin(const QString &baseMap)
+{
+    m_check = liveSettingsKey(baseMap);
+}
+
+bool LiveUpdateController::requiresWifi() const
+{
+    return m_scheduled && m_settings && livePreferences(m_check).wifiOnly && !m_dependencies.wifi();
+}
+
+void LiveUpdateController::complete(bool successful)
+{
+    if (m_oneShot && m_scheduled && !successful)
+        m_oneShotFailed = true;
+    const auto check = std::exchange(m_check, {});
+    m_scheduled = false;
+    if (m_settings && !check.isEmpty()) {
+        const auto preferences = livePreferences(check);
+        const auto now = QDateTime::currentDateTime();
+        if (successful)
+            m_settings->setValue(check + u"/lastSuccessful", now);
+        const auto next = LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(check), successful);
+        writeLiveSchedule(check, next);
     }
 }
