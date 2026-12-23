@@ -287,6 +287,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/calculation/RerouteDirectionPolicy.cpp
+    src/routing/calculation/RerouteDirectionPolicy.h
     src/routing/calculation/RerouteLifecycle.cpp
     src/routing/provider/TrackReverseDestination.cpp
     src/routing/provider/TrackReverseDestination.h
@@ -1097,6 +1099,14 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-route-progress-contract-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME route-progress-contract COMMAND osmlin-route-progress-contract-test)
     set_tests_properties(route-progress-contract PROPERTIES LABELS "qt-test;feature:routing")
+    add_executable(osmlin-route-movement-direction-test
+        tests/routing/RouteMovementDirectionTest.cpp
+        src/routing/calculation/RerouteDirectionPolicy.cpp src/routing/calculation/RerouteDirectionPolicy.h
+        src/routing/RouteProjection.h src/routing/RouteProvider.h src/routing/RouteAlarm.h)
+    target_include_directories(osmlin-route-movement-direction-test PRIVATE src)
+    target_link_libraries(osmlin-route-movement-direction-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME route-movement-direction COMMAND osmlin-route-movement-direction-test)
+    set_tests_properties(route-movement-direction PROPERTIES LABELS "qt-test;feature:routing")
     add_executable(osmlin-map-location-device-contract-test
         tests/mapview/location/MapLocationDeviceContractTests.cpp
         tests/mapview/location/TestPositionSource.cpp

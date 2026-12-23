@@ -4,6 +4,7 @@
 #include "RoutePlanner.h"
 #include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
+#include "calculation/RerouteDirectionPolicy.h"
 #include "RouteProjection.h"
 #include "recovery/NavigationRecovery.h"
 #include "options/SettingsProfileFlags.h"
@@ -58,49 +59,6 @@ void notifyRoutingProfileSettingsChanged(RoutePlanner &planner)
     emit planner.turnByTurnDirectionsChanged();
     emit planner.keepInformingChanged();
     emit planner.speakGpsStatusChanged();
-}
-
-bool routeAgainstMovement(const RouteProvider::Route &route, const QGeoPositionInfo &fix)
-{
-    const double bearing = fix.attribute(QGeoPositionInfo::Direction);
-    if (!std::isfinite(bearing) || route.points.size() < 2)
-        return false;
-
-    const auto location = fix.coordinate();
-    qsizetype bestEdge = 0;
-    double bestDistance = std::numeric_limits<double>::infinity();
-    const auto end = std::min<qsizetype>(15, route.points.size() - 1);
-    for (qsizetype edge = 0; edge < end; ++edge) {
-        const auto projection = RouteProjection::ontoSegment(location, route.points.at(edge),
-                                                             route.points.at(edge + 1)).coordinate;
-        const double distance = location.distanceTo(projection);
-        if (distance < bestDistance) {
-            bestEdge = edge;
-            bestDistance = distance;
-        }
-    }
-
-    const auto projection = RouteProjection::ontoSegment(location, route.points.at(bestEdge),
-                                                         route.points.at(bestEdge + 1)).coordinate;
-    auto from = projection;
-    auto ahead = geoCoordinate(route.points.at(bestEdge + 1));
-    double remaining = 100;
-    for (auto index = bestEdge + 1; index < route.points.size(); ++index) {
-        ahead = geoCoordinate(route.points.at(index));
-        const double length = from.distanceTo(ahead);
-        if (length >= remaining) {
-            ahead = from.atDistanceAndAzimuth(remaining, from.azimuthTo(ahead));
-            break;
-        }
-        remaining -= length;
-        from = ahead;
-    }
-
-    const auto against = [&](const QGeoCoordinate &point) {
-        return location.distanceTo(point) > 1
-            && std::abs(std::remainder(bearing - location.azimuthTo(point), 360.0)) > 90;
-    };
-    return against(geoCoordinate(route.points.at(bestEdge + 1))) && against(ahead);
 }
 
 }
@@ -1405,7 +1363,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
         route.error = tr("Empty route calculated.");
     const QString failure = route.error;
     if (route.error.isEmpty() && m_reroute.requestedStops() == m_passedStops) {
-        const bool againstMovement = routeAgainstMovement(route, m_latestFix);
+        const bool againstMovement = RerouteDirectionPolicy::isAgainstMovement(route, m_latestFix);
         if (againstMovement)
             m_reroute.againstMovement();
         m_route = std::move(route);
