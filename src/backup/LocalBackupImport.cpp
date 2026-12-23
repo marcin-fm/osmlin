@@ -2,6 +2,7 @@
 
 #include "LocalBackupImport.h"
 #include "BackupNaming.h"
+#include "BackupMetadata.h"
 #include "OsfArchive.h"
 #include "ResourceRestore.h"
 #include "settings/ApplicationProfiles.h"
@@ -20,7 +21,6 @@
 
 #include <QColor>
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -52,37 +52,6 @@ struct BackupEntry {
     QString width;
     QJsonObject metadata;
 };
-
-bool readMetadata(const QString &path, QJsonObject &metadata) {
-    if (path.isEmpty() || !QFileInfo::exists(path))
-        return true;
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxManifestBytes)
-        return false;
-    const auto json = QJsonDocument::fromJson(file.readAll());
-    if (!json.isObject())
-        return false;
-    metadata = json.object();
-    return true;
-}
-
-bool writeMetadata(const QString &path, const QJsonObject &metadata) {
-    if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath()))
-        return false;
-    const auto data = QJsonDocument(metadata).toJson(QJsonDocument::Compact);
-    if (data.size() > maxManifestBytes)
-        return false;
-    QSaveFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
-}
-
-QString fileDigest(const QString &path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    return hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
-}
 
 bool stageEntries(const QString &path, const QTemporaryDir &staging, QList<BackupEntry> &entries) {
     auto reader = openZip(path);
@@ -387,7 +356,7 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
     }
 
     QJsonObject metadata;
-    if (!readMetadata(m_dependencies.metadataFile, metadata))
+    if (!BackupMetadata::read(m_dependencies.metadataFile, metadata, true, maxManifestBytes))
         return finish(QCoreApplication::translate("PlaceBackup", "Could not read preserved backup metadata."));
     const auto originalMetadata = metadata;
     const bool metadataExisted = QFileInfo::exists(m_dependencies.metadataFile);
@@ -482,7 +451,7 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
     const auto rollback = [&] {
         bool removed = true;
         if (metadataWritten)
-            removed = (metadataExisted ? writeMetadata(m_dependencies.metadataFile, originalMetadata)
+            removed = (metadataExisted ? BackupMetadata::write(m_dependencies.metadataFile, originalMetadata, maxManifestBytes)
                                        : QFile::remove(m_dependencies.metadataFile)) && removed;
         removed = resourceRestore.rollback() && removed;
         while (m_dependencies.tracks.rowCount() > firstTrack) {
@@ -533,12 +502,12 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
             return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some tracks could not be rolled back."));
         }
         trackMetadata.insert(m_dependencies.tracks.fileName(m_dependencies.tracks.rowCount() - 1),
-                             QJsonObject{{QStringLiteral("sha256"), fileDigest(entry.stagedPath)},
+                             QJsonObject{{QStringLiteral("sha256"), BackupMetadata::fileDigest(entry.stagedPath)},
                                          {QStringLiteral("item"), entry.metadata}});
     }
     if (!m_dependencies.metadataFile.isEmpty() && (!preservedGlobal.isEmpty() || !tracks.isEmpty())) {
         metadata.insert(QStringLiteral("tracks"), trackMetadata);
-        if (!writeMetadata(m_dependencies.metadataFile, metadata))
+        if (!BackupMetadata::write(m_dependencies.metadataFile, metadata, maxManifestBytes))
             return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Could not save preserved backup metadata.")
                                      : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
         metadataWritten = true;

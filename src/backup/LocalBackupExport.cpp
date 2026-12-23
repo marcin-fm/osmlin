@@ -2,6 +2,7 @@
 
 #include "LocalBackupExport.h"
 #include "BackupNaming.h"
+#include "BackupMetadata.h"
 
 #include "OsfArchive.h"
 #include "settings/ApplicationProfiles.h"
@@ -14,7 +15,6 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -33,30 +33,6 @@ const auto favoritesType = QStringLiteral("FAVOURITES");
 const auto tracksPrefix = QStringLiteral("tracks/");
 const auto generalSettings = QStringLiteral("general_settings.json");
 const auto smartFolderPreference = QStringLiteral("track_filters_settings_pref");
-
-bool readMetadata(const QString &path, QJsonObject &metadata)
-{
-    if (path.isEmpty() || !QFileInfo::exists(path))
-        return true;
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxManifestBytes)
-        return false;
-    const auto json = QJsonDocument::fromJson(file.readAll());
-    if (!json.isObject())
-        return false;
-    metadata = json.object();
-    return true;
-}
-
-
-QString fileDigest(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    return hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
-}
 
 }
 
@@ -102,7 +78,7 @@ bool LocalBackupExport::writeArchive(const QStringList &files, bool favorites, b
     QJsonArray items;
     QStringList paths;
     QJsonObject metadata;
-    if (!readMetadata(m_dependencies.metadataFile, metadata))
+    if (!BackupMetadata::read(m_dependencies.metadataFile, metadata, true, maxManifestBytes))
         return finish(QCoreApplication::translate("PlaceBackup", "Could not read preserved backup metadata."));
     QSet<QString> mapPaths;
     const auto writeSharedItems = [&](const QJsonArray &entries, const QString &name,
@@ -262,7 +238,7 @@ bool LocalBackupExport::writeArchive(const QStringList &files, bool favorites, b
             return finish(m_dependencies.tracks.error());
         const auto appearance = m_dependencies.tracks.appearance(row);
         const auto stored = metadata.value(QStringLiteral("tracks")).toObject().value(name).toObject();
-        auto item = stored.value(QStringLiteral("sha256")).toString() == fileDigest(staging.filePath(path))
+        auto item = stored.value(QStringLiteral("sha256")).toString() == BackupMetadata::fileDigest(staging.filePath(path))
             ? stored.value(QStringLiteral("item")).toObject() : QJsonObject{};
         item.insert(QStringLiteral("type"), QStringLiteral("GPX"));
         item.insert(QStringLiteral("file"), u'/' + path);

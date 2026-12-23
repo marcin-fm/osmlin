@@ -150,6 +150,7 @@ set(osmlin_shared_sources
     src/plugins/BundledPlugins.h
     src/backup/OsfArchive.cpp
     src/backup/OsfArchive.h
+    src/backup/BackupMetadata.h
     src/plugins/PluginPackageDecoder.cpp
     src/plugins/PluginPackageInternal.h
     src/plugins/PluginPackages.cpp
