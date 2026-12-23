@@ -7,6 +7,10 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void dismissesPublishedRoutePoiSynchronously();
+    void replacesRouteSearchDuringBusyNotification();
+    void destroysRoutePlannerDuringBusyNotification();
+    void requeriesRoutePoiDuringPublication();
     void trackApproachModesAndStartChanges();
     void trackApproachSavedCheckpoint();
     void restoresTrackNavigationTargets();

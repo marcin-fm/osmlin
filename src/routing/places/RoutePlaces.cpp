@@ -61,7 +61,9 @@ RoutePlaces::RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Fav
             }
             m_poiMatches = m_poiWorker.result();
             publish();
-            setPoiBusy(false);
+            // Publication can synchronously queue the next generation.
+            if (!m_poiController)
+                setPoiBusy(false);
         } else {
             startPoiSearch();
         }

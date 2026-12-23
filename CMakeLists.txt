@@ -1228,6 +1228,7 @@ if(BUILD_TESTING)
         tests/mapview/help/HelpTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
+        tests/mapview/routing/places/RoutePlacesReentryTests.cpp
         tests/mapview/routing/RouteAlarmProfileTests.cpp
         tests/mapview/location/LocationTests.cpp
         tests/mapview/location/LocationFollowTests.cpp
