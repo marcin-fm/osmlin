@@ -1,9 +1,9 @@
 #include "RouteOverview.h"
 
 #include "RouteDuration.h"
-#include "routing/RoutePlanner.h"
 
 #include <algorithm>
+#include <QCoreApplication>
 
 namespace RoutePresentation
 {
@@ -11,12 +11,13 @@ QString summary(const RouteProvider::Route &route, const RouteProvider::TransitI
                 UnitFormatter::DistanceUnit unit)
 {
     if (itinerary)
-        return RoutePlanner::tr("%1 · %2 walking · %n transfer(s)", nullptr, itinerary->transfers)
+        return QCoreApplication::translate("RoutePlanner", "%1 · %2 walking · %n transfer(s)", nullptr,
+                                           itinerary->transfers)
             .arg(formatDuration(itinerary->duration), UnitFormatter::distance(itinerary->walkingDistance, unit));
     if (route.points.isEmpty())
         return {};
-    return RoutePlanner::tr("%1 · %2").arg(UnitFormatter::distance(route.distance, unit),
-                                            formatDuration(route.duration));
+    return QCoreApplication::translate("RoutePlanner", "%1 · %2")
+        .arg(UnitFormatter::distance(route.distance, unit), formatDuration(route.duration));
 }
 
 QVariantList steps(const RouteProvider::Route &route, UnitFormatter::DistanceUnit unit)
@@ -33,18 +34,22 @@ QVariantList steps(const RouteProvider::Route &route, UnitFormatter::DistanceUni
         for (auto edge = first; edge < last; ++edge)
             duration += route.edgeTimes.at(edge);
         const auto description = duration < 60
-            ? RoutePlanner::tr("%n sec", nullptr, qRound(duration)) : formatDuration(duration);
+            ? QCoreApplication::translate("RoutePlanner", "%n sec", nullptr, qRound(duration))
+            : formatDuration(duration);
         result.append(QVariantMap{
             {QStringLiteral("location"), step.location},
             {QStringLiteral("instruction"), step.instruction},
             {QStringLiteral("distance"), step.distance},
             {QStringLiteral("duration"), duration},
             {QStringLiteral("description"), step.distance > 0
-                ? RoutePlanner::tr("%1 · %2").arg(UnitFormatter::distance(step.distance, unit), description)
+                ? QCoreApplication::translate("RoutePlanner", "%1 · %2")
+                    .arg(UnitFormatter::distance(step.distance, unit), description)
                 : description},
-            {QStringLiteral("caption"), RoutePlanner::tr("%1 · %2").arg(step.instruction, description)}
+            {QStringLiteral("caption"), QCoreApplication::translate("RoutePlanner", "%1 · %2")
+                .arg(step.instruction, description)}
         });
     }
     return result;
 }
+
 }
