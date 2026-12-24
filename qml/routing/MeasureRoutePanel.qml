@@ -136,7 +136,7 @@ QQC.Pane {
                     if (panel.editor.approximationWarningNeeded)
                         snapWarning.open()
                     else
-                        panel.openRouting()
+                        routingDialog.openForCurrentState()
                 }
             }
             QQC.Button {
@@ -209,12 +209,6 @@ QQC.Pane {
     readonly property bool ready: !editor.calculating && !editor.routingError.length
                                   && !editor.approximating && !editor.approximationPreview
 
-    function openRouting() {
-        profile.currentIndex = profile.indexOfValue(panel.editor.routingProfile)
-        scope.currentIndex = panel.editor.points.length > 1 ? 1 : 0
-        routingDialog.open()
-    }
-
     function openApproximation() {
         approximationDialog.openForCurrentProfile()
     }
@@ -260,74 +254,10 @@ QQC.Pane {
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
     }
 
-    QQC.Dialog {
+    MeasurementRoutingDialog {
         id: routingDialog
-        objectName: "measurementRoutingDialog"
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
-        title: qsTr("Route between points")
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-
-        contentItem: ColumnLayout {
-            QQC.ComboBox {
-                id: profile
-                objectName: "measurementRouteProfile"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Routing profile")
-                textRole: "name"
-                valueRole: "id"
-                model: [{ name: qsTr("Straight line"), id: "" }].concat(
-                    panel.editor.routingProfiles.filter(profile => profile.offlineRouter))
-            }
-            QQC.ComboBox {
-                id: scope
-                objectName: "measurementRouteScope"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Apply to")
-                textRole: "label"
-                valueRole: "value"
-                model: {
-                    const choices = [
-                        { label: qsTr("New points"), value: MeasureRoute.NewPoints }
-                    ]
-                    if (panel.editor.points.length > 1)
-                        choices.push({ label: qsTr("Entire route"), value: MeasureRoute.EntireRoute })
-                    if (panel.editor.pointRoutingRestricted)
-                        return choices
-                    const hasIncomingLeg = panel.editor.hasLegAt(panel.editor.selectedIndex, true)
-                    const hasOutgoingLeg = panel.editor.hasLegAt(panel.editor.selectedIndex, false)
-                    if (hasIncomingLeg)
-                        choices.push({ label: qsTr("Before selected point"), value: MeasureRoute.BeforePoint })
-                    if (hasOutgoingLeg)
-                        choices.push({ label: qsTr("After selected point"), value: MeasureRoute.AfterPoint })
-                    if (hasIncomingLeg)
-                        choices.push({ label: qsTr("Previous leg only"), value: MeasureRoute.IncomingLeg })
-                    if (hasOutgoingLeg)
-                        choices.push({ label: qsTr("Next leg only"), value: MeasureRoute.OutgoingLeg })
-                    return choices
-                }
-            }
-            QQC.Button {
-                objectName: "recalculateMeasurementRoute"
-                Layout.fillWidth: true
-                text: qsTr("Recalculate route")
-                enabled: panel.editor.canRecalculate
-                onClicked: {
-                    panel.editor.recalculateAll()
-                    routingDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "applyMeasurementRouting"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Apply")
-                onClicked: {
-                    panel.editor.setRoutingProfile(profile.currentValue, scope.currentValue)
-                    routingDialog.close()
-                }
-            }
-        }
+        editor: panel.editor
+        panelWidth: panel.width
     }
 
     QQC.Dialog {

@@ -552,6 +552,7 @@ set(osmlin_qml_files
     qml/routing/MeasureRoutePanel.qml
     qml/routing/measurement/MeasurementSegmentDialog.qml
     qml/routing/measurement/MeasurementApproximationDialog.qml
+    qml/routing/measurement/MeasurementRoutingDialog.qml
     qml/routing/MeasureRouteSession.qml
     qml/routing/AvoidedRoadsPage.qml
     qml/routing/AccessibleLocationDialog.qml
