@@ -7,6 +7,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
+#include <QImage>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -498,4 +499,123 @@ void MediaNotesTest::placeActionsDragPinchHandoff()
     QTest::touchEvent(window, touch).release(0, first - QPoint(30, 0) + QPoint(0, 96), window);
     QTRY_VERIFY(!drag->property("active").toBool());
     map->setLocation(nullptr);
+}
+
+void MediaNotesTest::placeActionsDesktopChooserLifecycle()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1100},
+                                           {QStringLiteral("height"), 720}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
+    auto *chooser = window->findChild<QObject *>(QStringLiteral("placeActionChooser"));
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    auto *insertStopDialog = window->findChild<QObject *>(QStringLiteral("insertStopDialog"));
+    QVERIFY(map && panel && chooser && sheet && insertStopDialog);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+
+    auto *touch = QTest::createTouchDevice();
+    const QPoint position = sceneCenter(map) + QPoint(40, 35);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(panel->property("opened").toBool());
+    QVERIFY(!panel->property("compactLayout").toBool());
+
+    const QStringList expected{
+        QStringLiteral("saveWaypointAtPlace"), QStringLiteral("recordAudioNoteAtPlace"),
+        QStringLiteral("takePhotoNoteAtPlace"), QStringLiteral("recordVideoNoteAtPlace"),
+        QStringLiteral("addOsmNote"), QStringLiteral("editOsmPoi"),
+        QStringLiteral("deleteOsmPoi"), QStringLiteral("measureFromPlace"),
+        QStringLiteral("routeFromPlace"), QStringLiteral("searchNearbyPlace"),
+        QStringLiteral("addRouteStop"), QStringLiteral("avoidRoadAtPlace")};
+    QCOMPARE(chooser->property("desktopActionOrder").toString().split(','), expected);
+    QVERIFY(window->findChild<QObject *>(QStringLiteral("saveWaypointAtPlace")));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QTRY_VERIFY(sheet->property("activeFocus").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+
+    panel->setProperty("compactLayout", true);
+    QTRY_VERIFY(panel->property("compactLayout").toBool());
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QImage loadedGlyph;
+    QVERIFY2(loadedGlyph.load(QStringLiteral(":/qt/qml/Osmlin/place-waypoint.svg")),
+             "The bundled waypoint chooser glyph must be loadable");
+    QVERIFY(!loadedGlyph.isNull());
+    QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    auto *closeButton = window->findChild<QObject *>(QStringLiteral("closePlaceActions"));
+    QVERIFY(closeButton);
+    QVERIFY(QMetaObject::invokeMethod(closeButton, "click"));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+    QTRY_VERIFY(!insertStopDialog->property("opened").toBool());
+    panel->setProperty("compactLayout", false);
+    QTRY_VERIFY(!panel->property("compactLayout").toBool());
+
+    const auto replacement = QVariant::fromValue(QVariantMap{});
+    QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QPointF, QPointF(24.1601, 56.9265)),
+                                      Q_ARG(QString, QStringLiteral("replacement")),
+                                      Q_ARG(QString, QStringLiteral("replacement")),
+                                      Q_ARG(bool, false), Q_ARG(QVariant, replacement)));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+    QCOMPARE(panel->property("placeName").toString(), QStringLiteral("replacement"));
+    QCOMPARE(panel->property("location").toPointF(), QPointF(24.1601, 56.9265));
+
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    const int popupY = qRound(sheet->property("y").toReal());
+    QVERIFY(popupY > 0);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, popupY - 4));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QSignalSpy desktopSelectionClosed(sheet, SIGNAL(closed()));
+    QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QPointF, QPointF(24.1601, 56.9265)),
+                                      Q_ARG(QString, QStringLiteral("replacement")),
+                                      Q_ARG(QString, QStringLiteral("replacement")),
+                                      Q_ARG(bool, false), Q_ARG(QVariant, replacement)));
+    QTRY_VERIFY(panel->property("opened").toBool());
+    QCOMPARE(panel->property("placeName").toString(), QStringLiteral("replacement"));
+    QCOMPARE(panel->property("location").toPointF(), QPointF(24.1601, 56.9265));
+    QTRY_VERIFY(desktopSelectionClosed.count() > 0);
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+    QTRY_VERIFY(!insertStopDialog->property("opened").toBool());
+
+    QObject *routeStopAction = window->findChild<QObject *>(QStringLiteral("addRouteStop"));
+    QVERIFY(routeStopAction);
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+    QVERIFY(QMetaObject::invokeMethod(routeStopAction, "trigger"));
+    QTRY_VERIFY(insertStopDialog->property("opened").toBool());
+    QCOMPARE(insertStopDialog->property("selectedLocation").toPointF(),
+             panel->property("location").toPointF());
+    QSignalSpy routeStopRequested(chooser, SIGNAL(routeStopPositionRequested(QPointF,int)));
+    QVERIFY(QMetaObject::invokeMethod(insertStopDialog, "requestPosition", Q_ARG(int, 1)));
+    QCOMPARE(routeStopRequested.size(), 1);
+    QCOMPARE(routeStopRequested.takeFirst().at(0).toPointF(), panel->property("location").toPointF());
+    QTRY_VERIFY(!insertStopDialog->property("opened").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(routeStopAction, "trigger"));
+    QTRY_VERIFY(insertStopDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QPointF, QPointF(24.162, 56.928)),
+                                      Q_ARG(QString, QStringLiteral("next")),
+                                      Q_ARG(QString, QStringLiteral("next")),
+                                      Q_ARG(bool, false), Q_ARG(QVariant, replacement)));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+    QTRY_VERIFY(!insertStopDialog->property("opened").toBool());
+    QCOMPARE(panel->property("location").toPointF(), QPointF(24.162, 56.928));
 }

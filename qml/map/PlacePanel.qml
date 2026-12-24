@@ -51,7 +51,7 @@ QQC.Pane {
     property bool opened: false
     property bool detailsExpanded: false
     property bool fullDetails: false
-    readonly property alias actionsSheetVisible: actionsSheet.visible
+    readonly property alias actionsSheetVisible: placeActionChooser.chooserVisible
     readonly property bool partialDetails: compactLayout && detailsExpanded && !fullDetails
     readonly property bool fullDetailsVisible: detailsExpanded && !partialDetails
     property bool coordinatesExpanded: false
@@ -83,10 +83,10 @@ QQC.Pane {
         if (opened)
             parkingNow = Date.now()
         else
-            actionsSheet.close()
+            placeActionChooser.close()
     }
     onCompactLayoutChanged: {
-        actionsSheet.close()
+        placeActionChooser.close()
         detailsExpanded = false
     }
     onDetailsExpandedChanged: {
@@ -124,10 +124,9 @@ QQC.Pane {
         detailsExpanded = false
         coordinatesExpanded = false
         placeDetails.contentY = 0
-        actionsSheet.close()
+        placeActionChooser.close()
         shareDialog.close()
         contactDialog.close()
-        insertStopDialog.close()
         location = coordinates
         placeName = name
         placeAddress = ""
@@ -183,7 +182,7 @@ QQC.Pane {
             coordinatesExpanded = false
             shareDialog.close()
             contactDialog.close()
-            insertStopDialog.close()
+            placeActionChooser.close()
             opened = false
             closed()
         }
@@ -227,244 +226,40 @@ QQC.Pane {
         }
     }
 
-    InsertPlaceRouteStopDialog {
-        id: insertStopDialog
-        onPositionRequested: (location, position) => panel.routeStopPositionRequested(location, position)
-    }
-
-    component PlaceAction: QQC.Action {
-        property bool available: true
-        required property string glyph
-    }
-
-    PlaceAction {
-        id: from
-        objectName: "routeFromPlace"
-        glyph: "place-from.svg"
-        text: qsTr("Directions from")
-        icon.name: "go-up"
-        onTriggered: panel.directionsFromRequested()
-    }
-    PlaceAction {
-        id: nearby
-        objectName: "searchNearbyPlace"
-        glyph: ""
-        icon.name: "edit-find"
-        text: qsTr("Search nearby")
-        onTriggered: panel.searchNearbyRequested(panel.location)
-    }
-    PlaceAction {
-        id: waypoint
-        objectName: "saveWaypointAtPlace"
-        glyph: panel.trackWaypoint.index !== undefined || panel.trackWaypoint.id !== undefined
-            ? "place-edit.svg" : "place-waypoint.svg"
-        text: panel.trackWaypoint.index !== undefined || panel.trackWaypoint.id !== undefined
-            ? qsTr("Edit waypoint") : qsTr("Add waypoint")
-        icon.name: "pin"
-        available: panel.trackWaypoint.index !== undefined || panel.trackWaypoint.id !== undefined
-            || panel.trackWaypointsAvailable
-        onTriggered: panel.trackWaypointRequested()
-    }
-    PlaceAction {
-        id: measure
-        objectName: "measureFromPlace"
-        glyph: "place-measure.svg"
-        text: qsTr("Measure distance")
-        icon.name: "measure"
-        available: panel.measurementAvailable
-        onTriggered: panel.measureRequested()
-    }
-    PlaceAction {
-        id: avoid
-        objectName: "avoidRoadAtPlace"
-        glyph: "place-avoid.svg"
-        text: qsTr("Avoid this road")
-        icon.name: "dialog-warning"
-        available: panel.roadAvoidanceAvailable
-        onTriggered: panel.avoidRoadRequested()
-    }
-    PlaceAction {
-        id: stop
-        objectName: "addRouteStop"
-        glyph: "place-stop.svg"
-        text: qsTr("Add route stop")
-        icon.name: "routeplanning"
-        available: panel.routeStopsAvailable
-        onTriggered: insertStopDialog.openFor(panel.location)
-    }
-    PlaceAction {
-        id: parking
-        objectName: "parkingPlace"
-        glyph: "place-parking.svg"
-        text: panel.parkedHere ? qsTr("Remove parking") : qsTr("Set parking position")
-        icon.name: "flag"
-        available: panel.parkingAvailable
-        onTriggered: panel.parkingRequested()
-    }
-    PlaceAction {
-        id: audio
-        objectName: "recordAudioNoteAtPlace"
-        glyph: "place-audio.svg"
-        text: qsTr("Record audio note")
-        icon.name: "media-record"
-        available: panel.audioNoteAvailable
-        onTriggered: panel.audioNoteRequested()
-    }
-    PlaceAction {
-        id: photo
-        objectName: "takePhotoNoteAtPlace"
-        glyph: "place-photo.svg"
-        text: qsTr("Take photo note")
-        icon.name: "camera-photo"
-        available: panel.audioNoteAvailable
-        onTriggered: panel.photoNoteRequested()
-    }
-    PlaceAction {
-        id: video
-        objectName: "recordVideoNoteAtPlace"
-        glyph: "place-video.svg"
-        text: qsTr("Record video note")
-        icon.name: "camera-video"
-        available: panel.audioNoteAvailable
-        onTriggered: panel.videoNoteRequested()
-    }
-    PlaceAction {
-        id: note
-        objectName: "addOsmNote"
-        glyph: "place-note.svg"
-        text: qsTr("Open an OSM note")
-        icon.name: "document-new"
-        available: panel.osmNotesAvailable
-        onTriggered: panel.osmNoteRequested()
-    }
-    PlaceAction {
-        id: editPoi
-        objectName: "editOsmPoi"
-        glyph: "place-edit.svg"
-        text: panel.osmPoi.id ? qsTr("Edit POI") : qsTr("Add POI")
-        icon.name: "document-edit"
-        available: panel.osmPoiEditsAvailable && (!!panel.osmPoi.id || !panel.placeName.length)
-        onTriggered: panel.osmPoiRequested()
-    }
-    PlaceAction {
-        id: deletePoi
-        objectName: "deleteOsmPoi"
-        glyph: "place-delete.svg"
-        text: qsTr("Delete POI…")
-        icon.name: "edit-delete"
-        available: panel.osmPoiEditsAvailable && !!panel.osmPoi.id
-        onTriggered: panel.osmPoiDeletionRequested()
-    }
-
-    readonly property list<PlaceAction> secondaryActions: [from, nearby, waypoint, measure, avoid, stop,
-                                                          parking, audio, photo, video, note, editPoi, deletePoi]
-    readonly property list<PlaceAction> desktopActions: [waypoint, audio, photo, video, note, editPoi,
-                                                        deletePoi, measure, from, nearby, stop, avoid]
-
-    QQC.Popup {
-        id: actionsSheet
-        objectName: "placeActionsSheet"
-        parent: QQC.Overlay.overlay
-        y: parent.height - height
-        width: parent.width
-        padding: 0
-        modal: true
-        focus: true
-        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
-        onAboutToShow: actionScroll.contentY = 0
-
-        background: Rectangle {
-            color: Kirigami.Theme.backgroundColor
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 0
-
-            Flickable {
-                id: actionScroll
-                objectName: "placeActionsScroll"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(tiles.implicitHeight, actionsSheet.parent.height * 0.65)
-                clip: true
-                contentWidth: width
-                contentHeight: tiles.implicitHeight
-                flickableDirection: Flickable.VerticalFlick
-                boundsBehavior: Flickable.StopAtBounds
-                QQC.ScrollBar.vertical: QQC.ScrollBar {}
-
-                Grid {
-                    id: tiles
-                    width: actionScroll.width
-                    columns: 3
-                    layoutDirection: Qt.application.layoutDirection
-
-                    Repeater {
-                        model: panel.compactLayout ? panel.secondaryActions : null
-                        delegate: QQC.Button {
-                            id: tile
-                            required property PlaceAction modelData
-                            objectName: modelData.objectName
-                            visible: modelData.available
-                            text: modelData.text
-                            enabled: modelData.enabled
-                            flat: true
-                            width: tiles.width / tiles.columns
-                            height: Math.max(108, implicitContentHeight + topPadding + bottomPadding)
-                            padding: 8
-                            topPadding: 16
-                            bottomPadding: 16
-                            onClicked: {
-                                actionsSheet.close()
-                                modelData.trigger()
-                            }
-                            contentItem: ColumnLayout {
-                                spacing: 10
-                                Kirigami.Icon {
-                                    source: tile.modelData.glyph.length ? Qt.resolvedUrl(tile.modelData.glyph) : tile.modelData.icon.name
-                                    isMask: true
-                                    color: Qt.alpha(tile.palette.buttonText, 0.72)
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 24
-                                }
-                                QQC.Label {
-                                    text: tile.text
-                                    color: tile.palette.buttonText
-                                    font.pixelSize: 14
-                                    wrapMode: Text.Wrap
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.16)
-            }
-            QQC.Button {
-                id: closeActions
-                objectName: "closePlaceActions"
-                Layout.fillWidth: true
-                Layout.minimumHeight: 48
-                text: qsTr("Close")
-                flat: true
-                onClicked: actionsSheet.close()
-                contentItem: QQC.Label {
-                    text: closeActions.text.toLocaleUpperCase()
-                    color: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? "#ffae25" : "#915000"
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+    PlaceActionChooser {
+        id: placeActionChooser
+        compactLayout: panel.compactLayout
+        routeStopsAvailable: panel.routeStopsAvailable
+        roadAvoidanceAvailable: panel.roadAvoidanceAvailable
+        measurementAvailable: panel.measurementAvailable
+        parkingAvailable: panel.parkingAvailable
+        audioNoteAvailable: panel.audioNoteAvailable
+        trackWaypointsAvailable: panel.trackWaypointsAvailable
+        osmNotesAvailable: panel.osmNotesAvailable
+        osmPoiEditsAvailable: panel.osmPoiEditsAvailable
+        parkedHere: panel.parkedHere
+        trackWaypoint: panel.trackWaypoint
+        osmPoi: panel.osmPoi
+        placeName: panel.placeName
+        location: panel.location
+        onActionRequested: action => {
+            switch (action) {
+            case "directionsFrom": panel.directionsFromRequested(); break
+            case "searchNearby": panel.searchNearbyRequested(panel.location); break
+            case "trackWaypoint": panel.trackWaypointRequested(); break
+            case "measure": panel.measureRequested(); break
+            case "avoidRoad": panel.avoidRoadRequested(); break
+            case "parking": panel.parkingRequested(); break
+            case "audioNote": panel.audioNoteRequested(); break
+            case "photoNote": panel.photoNoteRequested(); break
+            case "videoNote": panel.videoNoteRequested(); break
+            case "osmNote": panel.osmNoteRequested(); break
+            case "osmPoi": panel.osmPoiRequested(); break
+            case "deleteOsmPoi": panel.osmPoiDeletionRequested(); break
             }
         }
+        onRouteStopPositionRequested: (location, position) =>
+                                          panel.routeStopPositionRequested(location, position)
     }
 
     component PlaceShortcut: QQC.Button {
@@ -734,7 +529,7 @@ QQC.Pane {
                 text: qsTr("Actions")
                 Accessible.name: text
                 glyph: "place-menu.svg"
-                onClicked: actionsSheet.open()
+                onClicked: placeActionChooser.open()
             }
         }
         Rectangle {
@@ -944,9 +739,9 @@ QQC.Pane {
             }
             QQC.Button {
                 objectName: panel.compactLayout ? "" : "parkingPlace"
-                action: panel.compactLayout ? null : parking
+            action: panel.compactLayout ? null : placeActionChooser.parkingAction
                 display: QQC.AbstractButton.TextOnly
-                visible: !panel.compactLayout && parking.available
+                visible: !panel.compactLayout && placeActionChooser.parkingAction.available
             }
             QQC.Button {
                 objectName: panel.compactLayout ? "" : "sharePlace"
@@ -988,9 +783,9 @@ QQC.Pane {
                 }
             }
             Repeater {
-                model: panel.compactLayout ? null : panel.desktopActions
+                model: panel.compactLayout ? null : placeActionChooser.desktopActions
                 delegate: QQC.Button {
-                    required property PlaceAction modelData
+                    required property var modelData
                     objectName: modelData.objectName
                     action: modelData
                     display: QQC.AbstractButton.TextOnly

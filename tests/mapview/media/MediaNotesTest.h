@@ -27,6 +27,7 @@ private slots:
     void placeActionsFreshSheetPinch();
     void placeActionsTouchCancel();
     void placeActionsDragPinchHandoff();
+    void placeActionsDesktopChooserLifecycle();
     void opensPhotoCaptureWithoutCamera();
     void opensVideoCaptureWithoutCamera();
     void autoplaysAudioLibraryRowWithTouch();
