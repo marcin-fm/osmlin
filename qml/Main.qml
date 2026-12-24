@@ -1347,8 +1347,6 @@ Kirigami.ApplicationWindow {
         id: page
         objectName: "mainMapPage"
         readonly property bool compactMapChrome: !root.globalDrawer.isMenu
-        readonly property bool hudAvailable: map.mapAvailable && map.error.length === 0
-            && !placePanel.visible && !root.measuring
         title: ""
         globalToolBarStyle: compactMapChrome ? Kirigami.ApplicationHeaderStyle.None
                                             : Kirigami.ApplicationHeaderStyle.ToolBar
@@ -1719,31 +1717,8 @@ Kirigami.ApplicationWindow {
             }
         }
 
-        CoordinateWidgetPanel {
-            id: coordinateWidgets
-            anchors.top: mapMessage.visible ? mapMessage.bottom : parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.topMargin: Kirigami.Units.largeSpacing
-            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-            visible: page.hudAvailable
-            profiles: root.profiles
-            mapView: map
-            location: root.location
-            onCoordinatesCopied: root.showPassiveNotification(qsTr("Copied to clipboard"))
-        }
-
         // Run after page/root setup; the panel can complete before its dependencies are ready.
-        Component.onCompleted: coordinateWidgets.startCoordinateUpdates()
-
-        RadiusRuler {
-            anchors.fill: map
-            buttonTopMargin: page.compactMapChrome ? 120 : Kirigami.Units.largeSpacing
-            mapView: map
-            profiles: root.profiles
-            location: root.location
-            visible: page.hudAvailable
-                && (root.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
-        }
+        Component.onCompleted: mapWidgetHud.startCoordinateUpdates()
 
         MapWidgetHud {
             id: mapWidgetHud
@@ -1760,7 +1735,7 @@ Kirigami.ApplicationWindow {
             recorder: root.recorder
             obd2Adapter: root.obd2Adapter
             orderedWidgets: root.orderedPanelWidgets
-            coordinates: coordinateWidgets
+            statusBottom: mapMessage.visible ? mapMessage.y + mapMessage.height : 0
             placeVisible: placePanel.visible
             measuring: root.measuring
             compact: page.compactMapChrome
@@ -1774,6 +1749,7 @@ Kirigami.ApplicationWindow {
             onMarkerModeToggleRequested: (widgetId, currentMode) =>
                 root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")
             onRecordingRequested: recordingDialog.open()
+            onCoordinatesCopied: root.showPassiveNotification(qsTr("Copied to clipboard"))
         }
 
         RoutePanel {

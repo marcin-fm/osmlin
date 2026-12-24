@@ -71,6 +71,13 @@ void MapViewTest::radiusRulerTouchAndState()
     auto *layer = item(QStringLiteral("radiusRulerLayer"));
     QVERIFY(layer->property("spacing").toDouble() > 0);
     QVERIFY(layer->property("roundedDistance").toDouble() > 0);
+    auto *measureAction = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(measureAction && QMetaObject::invokeMethod(measureAction, "trigger"));
+    QTRY_VERIFY(window->property("measuring").toBool());
+    QTRY_VERIFY(!layer->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
+    QTRY_VERIFY(!window->property("measuring").toBool());
+    QTRY_VERIFY(layer->isVisible());
     saveScreenshot(window, QStringLiteral("phone-radius-ruler-before-touch.png"));
     auto *mapPage = item(QStringLiteral("mainMapPage"));
     QVERIFY(mapPage);

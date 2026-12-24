@@ -21,7 +21,7 @@ Item {
     required property var recorder
     required property var obd2Adapter
     required property var orderedWidgets
-    required property Item coordinates
+    required property real statusBottom
     required property bool placeVisible
     required property bool measuring
     required property bool compact
@@ -35,11 +35,16 @@ Item {
     signal markerLocationRequested(var location)
     signal markerModeToggleRequested(string widgetId, string currentMode)
     signal recordingRequested()
+    signal coordinatesCopied()
+
+    function startCoordinateUpdates() {
+        coordinateWidgets.startCoordinateUpdates()
+    }
 
     readonly property bool available: mapView.mapAvailable && mapView.error.length === 0
         && !placeVisible && !measuring
-    readonly property bool coordinatesVisible: coordinates.visible && coordinates.height > 0
-    readonly property real rightStart: coordinatesVisible ? coordinates.y + coordinates.height : 0
+    readonly property bool coordinatesVisible: coordinateWidgets.visible && coordinateWidgets.height > 0
+    readonly property real rightStart: coordinatesVisible ? coordinateWidgets.y + coordinateWidgets.height : 0
     readonly property bool measureFrameRate: (rightDevice.visible && rightDevice.showsFrameRate)
         || (leftDevice.visible && leftDevice.showsFrameRate)
         || (topDevice.visible && topDevice.showsFrameRate)
@@ -48,6 +53,28 @@ Item {
         || (leftDevice.visible && leftDevice.showsCameraDistances)
         || (topDevice.visible && topDevice.showsCameraDistances)
         || (bottomDevice.visible && bottomDevice.showsCameraDistances)
+
+    CoordinateWidgetPanel {
+        id: coordinateWidgets
+        y: hud.statusBottom + Kirigami.Units.largeSpacing
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        visible: hud.available
+        profiles: hud.profiles
+        mapView: hud.mapView
+        location: hud.location
+        onCoordinatesCopied: hud.coordinatesCopied()
+    }
+
+    RadiusRuler {
+        anchors.fill: parent
+        buttonTopMargin: hud.compact ? 120 : Kirigami.Units.largeSpacing
+        mapView: hud.mapView
+        profiles: hud.profiles
+        location: hud.location
+        visible: hud.available
+            && (hud.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
+    }
 
     // Visible zero-height panels still contribute their top margin.
     MarkerWidgetPanel {
@@ -122,7 +149,7 @@ Item {
         id: topDevice
         placement: "top"
         anchors.horizontalCenter: parent.horizontalCenter
-        y: (hud.coordinatesVisible ? hud.coordinates.y + hud.coordinates.height : 0)
+        y: (hud.coordinatesVisible ? coordinateWidgets.y + coordinateWidgets.height : 0)
             + anchors.topMargin
         anchors.margins: Kirigami.Units.largeSpacing
     }

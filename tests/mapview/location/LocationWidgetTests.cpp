@@ -11,6 +11,8 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSensorBackend>
@@ -292,6 +294,101 @@ void LocationTest::showsLiveLocationWidgets()
     }));
 }
 
+void LocationTest::hudStatusAndOverlapTouch_data()
+{
+    QTest::addColumn<bool>("compact");
+    QTest::newRow("compact") << true;
+    QTest::newRow("desktop") << false;
+}
+
+void LocationTest::hudStatusAndOverlapTouch()
+{
+    QFETCH(bool, compact);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("hud.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("coordinates_map_center"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("radius_ruler"), true));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), compact ? 390 : 1280},
+                                 {QStringLiteral("height"), compact ? 720 : 800},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *control) {
+        return control && control->isVisible() && CheckedTouch::tapControl(window, touch, control);
+    };
+    auto *status = item("mapStatusMessage");
+    auto *coordinate = item("mapWidget-coordinates_map_center");
+    auto *ruler = item("mapWidget-radius_ruler");
+    QTRY_VERIFY(status && status->isVisible() && coordinate && coordinate->isVisible()
+                && ruler && ruler->isVisible());
+    QTRY_VERIFY(coordinate->mapToScene(QPointF()).y()
+                >= status->mapToScene(QPointF(0, status->height())).y());
+    QGuiApplication::clipboard()->clear();
+    QVERIFY(tap(coordinate));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), coordinate->property("text").toString());
+    QVERIFY(status->isVisible());
+    QVERIFY(tap(ruler));
+    QTRY_COMPARE(profiles.radiusRulerMode(), 1);
+    QVERIFY(status->isVisible());
+
+    auto *compass = item("mapCompass");
+    QVERIFY(compass && compass->isVisible());
+    auto *zoomPanel = item("mapZoomPanel");
+    auto *zoomIn = item("mapZoomIn");
+    QVERIFY(zoomPanel && zoomIn && zoomIn->isVisible());
+    QQmlExpression clearRight(qmlContext(zoomPanel), zoomPanel, QStringLiteral("anchors.right = undefined"));
+    clearRight.evaluate();
+    QVERIFY2(!clearRight.hasError(), qPrintable(clearRight.error().toString()));
+    auto *page = item("mainMapPage");
+    QVERIFY(page);
+    QCOMPARE(page->property("compactMapChrome").toBool(), compact);
+    if (compact) {
+        const auto compassPosition = compass->position();
+        compass->setPosition(compass->parentItem()->mapFromScene(ruler->mapToScene(QPointF())));
+        QVERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(compass))));
+        map->setOrientation(MapView::ManualRotation);
+        QSignalSpy rotationReset(map, &MapView::orientationChanged);
+        QVERIFY(tap(compass));
+        QTRY_COMPARE(rotationReset.count(), 1);
+        QCOMPARE(map->orientation(), MapView::ManualRotation);
+        QCOMPARE(profiles.radiusRulerMode(), 1);
+        compass->setPosition(compassPosition);
+    } else {
+        const auto compassOffset = compass->mapToItem(zoomPanel, QPointF());
+        zoomPanel->setPosition(zoomPanel->parentItem()->mapFromScene(ruler->mapToScene(QPointF())) - compassOffset);
+        QTRY_VERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(compass))));
+        map->setOrientation(MapView::ManualRotation);
+        QSignalSpy rotationReset(map, &MapView::orientationChanged);
+        QVERIFY(tap(compass));
+        QTRY_COMPARE(profiles.radiusRulerMode(), 2);
+        QCOMPARE(rotationReset.count(), 0);
+    }
+    const auto offset = zoomIn->mapToItem(zoomPanel, QPointF());
+    zoomPanel->setPosition(zoomPanel->parentItem()->mapFromScene(ruler->mapToScene(QPointF())) - offset);
+    QTRY_VERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(zoomIn))));
+    const auto oldZoom = map->zoom();
+    QVERIFY(tap(zoomIn));
+    QTRY_COMPARE(profiles.radiusRulerMode(), compact ? 2 : 0);
+    QCOMPARE(map->zoom(), oldZoom);
+    QVERIFY(status->isVisible());
+}
+
 void LocationTest::showsCoordinateWidgetsWithTouch()
 {
     const QTemporaryDir directory;
@@ -392,9 +489,33 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
     QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), centerText);
     QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), QStringLiteral("Searching for GPS…"));
     QVERIFY(!item("mapWidget-coordinates_current_location")->isEnabled());
+    auto *status = item("mapStatusMessage");
+    auto *centerButton = item("mapWidget-coordinates_map_center");
+    QVERIFY(status && centerButton);
+    QTRY_VERIFY(status->isVisible());
+    QTRY_VERIFY(centerButton->mapToScene(QPointF()).y()
+                >= status->mapToScene(QPointF(0, status->height())).y());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("radius_ruler"), true));
+    QTRY_VERIFY(item("radiusRulerLayer") && item("radiusRulerLayer")->isVisible());
+    QVERIFY(status->isVisible());
+    QVERIFY(tap("mapWidget-coordinates_map_center"));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), centerText);
+    QVERIFY(status->isVisible());
+    QVERIFY(tap("mapWidget-radius_ruler"));
+    QTRY_COMPARE(profiles.radiusRulerMode(), 1);
+    QVERIFY(status->isVisible());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("radius_ruler"), false));
     const QPointF fix(24.171577, 56.92507);
     source->report(fix, 120);
     const auto currentText = CoordinateFormats::format(ddd, fix);
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), currentText);
+    auto *measureAction = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(measureAction && QMetaObject::invokeMethod(measureAction, "trigger"));
+    QTRY_VERIFY(window->property("measuring").toBool());
+    QTRY_VERIFY(widgetText("mapWidget-coordinates_map_center").isEmpty());
+    QTRY_VERIFY(widgetText("mapWidget-coordinates_current_location").isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
+    QTRY_VERIFY(!window->property("measuring").toBool());
     QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), currentText);
     saveScreenshot(window, QStringLiteral("phone-coordinate-widgets.png"));
     QVERIFY(tap("mapWidget-coordinates_map_center"));

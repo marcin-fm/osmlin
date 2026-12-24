@@ -23,6 +23,8 @@ private slots:
     void autoFollowReentrantLocationDestruction();
     void arrivalDistanceProfilesAndThresholds();
     void showsCoordinateWidgetsWithTouch();
+    void hudStatusAndOverlapTouch_data();
+    void hudStatusAndOverlapTouch();
     void showsLiveLocationWidgets();
     void showsSatelliteStatusWithTouch();
     void orientsMapWithTouchAndBearing();
