@@ -1117,21 +1117,30 @@ Kirigami.ApplicationWindow {
             ? [dashboardAction, searchAction, routeAction, myPlacesAction, configureMapAction]
             : [searchAction, routeAction, myPlacesAction, configureMapAction]
 
-        CompactMapActions {
-            compactMapChrome: page.compactMapChrome
+        MapChromeLayout {
+            id: mapChromeLayout
+            compact: page.compactMapChrome
             layerDepth: root.pageStack.layers.depth
-            placeVisible: placePanel.visible
-            routeVisible: routePanel.visible
             measuring: root.measuring
+            placeVisible: placePanel.visible
+            placeDetailsExpanded: placePanel.detailsExpanded
+            routeVisible: routePanel.visible
+            pageHeight: page.height
+            placePanelY: placePanel.y
+            routePanelY: routePanel.y
+            zoomPanelHeight: mapZoomPanel.height
+            edgeSpacing: Kirigami.Units.largeSpacing
+        }
+
+        CompactMapActions {
+            actionsVisible: mapChromeLayout.compactActionsVisible
             nightColors: map.nightColors
             routeAction: routeAction
             onMenuRequested: root.globalDrawer.open()
         }
 
         CompactMapTopActions {
-            compactMapChrome: page.compactMapChrome
-            layerDepth: root.pageStack.layers.depth
-            placeDetailsExpanded: placePanel.detailsExpanded
+            actionsVisible: mapChromeLayout.topActionsVisible
             nightColors: map.nightColors
             configureMapIcon: root.globalDrawer.titleIcon
             activeProfileColor: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
@@ -1305,15 +1314,13 @@ Kirigami.ApplicationWindow {
             id: mapZoomPanel
             anchors.right: parent.right
             anchors.rightMargin: Kirigami.Units.largeSpacing
-            y: Math.max(Kirigami.Units.largeSpacing,
-                        (placePanel.visible ? placePanel.y : routePanel.visible ? routePanel.y : parent.height)
-                        - height - Kirigami.Units.largeSpacing)
+            y: mapChromeLayout.zoomPanelY
             mapView: map
             profiles: root.profiles
             location: root.location
             compact: page.compactMapChrome
             compassParent: page
-            compassAvailable: root.pageStack.layers.depth === 1 && !placePanel.detailsExpanded
+            compassAvailable: mapChromeLayout.compassAvailable
             placeVisible: placePanel.visible
             navigationInfoEnabled: root.navigationInfo?.enabled ?? false
             orientationModes: root.orientationModes

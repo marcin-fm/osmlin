@@ -5,9 +5,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 RowLayout {
-    required property bool compactMapChrome
-    required property int layerDepth
-    required property bool placeDetailsExpanded
+    required property bool actionsVisible
     required property bool nightColors
     required property var configureMapIcon
     required property color activeProfileColor
@@ -21,7 +19,7 @@ RowLayout {
     anchors.top: parent.top
     anchors.margins: Kirigami.Units.largeSpacing
     spacing: Kirigami.Units.largeSpacing
-    visible: compactMapChrome && layerDepth === 1 && !placeDetailsExpanded
+    visible: actionsVisible
     z: 40
 
     MapHudButton {

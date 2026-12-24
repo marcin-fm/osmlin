@@ -480,6 +480,7 @@ set(osmlin_qml_files
     qml/offline-maps/OfflineMapNavigation.qml
     qml/offline-maps/InstalledDownloadReactions.qml
     qml/Main.qml
+    qml/MapChromeLayout.qml
     qml/window/BackgroundCloseDialog.qml
     qml/window/BackgroundOperations.qml
     qml/articles/ArticleImageDelegate.qml

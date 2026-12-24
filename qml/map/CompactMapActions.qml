@@ -6,11 +6,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 RowLayout {
-    required property bool compactMapChrome
-    required property int layerDepth
-    required property bool placeVisible
-    required property bool routeVisible
-    required property bool measuring
+    required property bool actionsVisible
     required property bool nightColors
     required property var routeAction
 
@@ -21,8 +17,7 @@ RowLayout {
     anchors.bottom: parent.bottom
     anchors.margins: Kirigami.Units.largeSpacing
     spacing: Kirigami.Units.smallSpacing
-    visible: compactMapChrome && layerDepth === 1
-             && !placeVisible && !routeVisible && !measuring
+    visible: actionsVisible
     z: 40
 
     QQC.ToolButton {

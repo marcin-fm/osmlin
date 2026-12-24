@@ -1,0 +1,29 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+
+QtObject {
+    objectName: "mapChromeLayout"
+
+    required property bool compact
+    required property int layerDepth
+    required property bool measuring
+    required property bool placeVisible
+    required property bool placeDetailsExpanded
+    required property bool routeVisible
+    required property real pageHeight
+    required property real placePanelY
+    required property real routePanelY
+    required property real zoomPanelHeight
+    required property real edgeSpacing
+
+    readonly property bool compactActionsVisible: compact && layerDepth === 1
+        && !placeVisible && !routeVisible && !measuring
+    readonly property bool topActionsVisible: compact && layerDepth === 1
+        && !placeDetailsExpanded
+    readonly property bool compassAvailable: layerDepth === 1 && !placeDetailsExpanded
+    readonly property real unobstructedBottom: placeVisible ? placePanelY
+        : routeVisible ? routePanelY : pageHeight
+    readonly property real zoomPanelY: Math.max(edgeSpacing,
+        unobstructedBottom - zoomPanelHeight - edgeSpacing)
+}
