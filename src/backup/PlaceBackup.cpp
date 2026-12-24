@@ -24,6 +24,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QScopedValueRollback>
 #include <QSet>
 #include <QTemporaryDir>
@@ -114,7 +115,13 @@ bool PlaceBackup::importCloudHistory(const QByteArray &data, bool navigation)
     if (!json.object().value(QStringLiteral("items")).isArray())
         return finish(tr("The backup contains invalid history."));
     const auto entries = json.object().value(QStringLiteral("items")).toArray();
-    if (!history->importBackup(entries, true) || !history->importBackup(entries))
+    if (!history->importBackup(entries, true))
+        return finish(tr("Could not import history."));
+    QPointer<PlaceBackup> self(this);
+    const bool imported = history->importBackup(entries);
+    if (!self)
+        return false;
+    if (!imported)
         return finish(tr("Could not import history."));
     return finish({});
 }
@@ -130,8 +137,14 @@ bool PlaceBackup::replaceCloudFavorites(const QByteArray &data, const QString &g
         return finish(tr("Could not stage the cloud download."));
     file.close();
     const auto document = Gpx::loadFrom(path);
+    QPointer<PlaceBackup> self(this);
     emit cloudFavoritesStaged();
-    if (!m_favorites.replaceCloudGroup(document, group))
+    if (!self)
+        return false;
+    const bool replaced = m_favorites.replaceCloudGroup(document, group);
+    if (!self)
+        return false;
+    if (!replaced)
         return finish(m_favorites.error());
     return finish({});
 }

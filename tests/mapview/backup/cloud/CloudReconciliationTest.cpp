@@ -6,8 +6,14 @@
 #include "backup/PlaceBackup.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
+#include "search/SearchHistory.h"
 
 #include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -16,6 +22,62 @@
 
 using CloudBackupTestSupport::CloudServer;
 using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
+
+void CloudReconciliationTest::placeBackupDestroyedDuringRestore()
+{
+    const auto scenario = qEnvironmentVariable("OSMLIN_PLACE_RESTORE_LIFETIME");
+    if (scenario.isEmpty()) {
+        for (const auto *name : {"favorites-staged", "favorites-reset", "history-reset"}) {
+            QProcess child;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("OSMLIN_PLACE_RESTORE_LIFETIME", QString::fromLatin1(name));
+            child.setProcessEnvironment(environment);
+            child.setProcessChannelMode(QProcess::MergedChannels);
+            child.start(QCoreApplication::applicationFilePath(),
+                        {"--suite", "cloud-reconciliation-gui", "placeBackupDestroyedDuringRestore"});
+            QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
+            QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
+            const auto output = child.readAll();
+            QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
+        }
+        return;
+    }
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory history(directory.filePath("history.json"));
+    auto local = std::make_unique<PlaceBackup>(favorites, tracks);
+    if (scenario == "history-reset") {
+        local->setSearchHistory(&history);
+        connect(&history, &QAbstractItemModel::modelReset, &history, [&] { local.reset(); });
+        const QJsonObject entry{{"latitude", 1.0}, {"longitude", 2.0},
+            {"pointDescription", "location#Cloud"}, {"displayName", "Cloud"},
+            {"source", "SEARCH"}, {"lastAccessedTime", 1234}};
+        const auto data = QJsonDocument(QJsonObject{{"items", QJsonArray{entry}}}).toJson();
+        auto *target = local.get();
+        QVERIFY(!target->importCloudHistory(data, false));
+        QVERIFY(!local);
+        QCOMPARE(history.backupEntries().size(), 1);
+        SearchHistory reopened(directory.filePath("history.json"));
+        QCOMPARE(reopened.backupEntries().size(), 1);
+    } else {
+        QVERIFY(favorites.add("Local", "personal", {24.11, 56.94}));
+        if (scenario == "favorites-staged")
+            connect(local.get(), &PlaceBackup::cloudFavoritesStaged, &favorites, [&] { local.reset(); });
+        else
+            connect(&favorites, &QAbstractItemModel::modelReset, &favorites, [&] { local.reset(); });
+        const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud</name><type>personal</type></wpt></gpx>)";
+        auto *target = local.get();
+        QVERIFY(!target->replaceCloudFavorites(remote, "personal"));
+        QVERIFY(!local);
+        const int expected = scenario == "favorites-staged" ? 1 : 2;
+        QCOMPARE(favorites.rowCount(), expected);
+        Favorites reopened(directory.filePath("favorites.gpx"));
+        QCOMPARE(reopened.rowCount(), expected);
+    }
+}
 
 void CloudReconciliationTest::postUploadPreparation_data()
 {
