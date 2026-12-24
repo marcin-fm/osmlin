@@ -17,6 +17,10 @@ private slots:
     void arrivalRollbackDeletionDuringStopsNotification();
     void arrivalRollbackStartingGuidanceSupersedesPublication();
     void arrivalRollbackResumingGuidanceSupersedesPublication();
+    void arrivalRecalculationResumesSuccessfulRoute();
+    void arrivalRollbackRetainsQuickActionPurpose();
+    void arrivalRollbackRestoresFailedTrackContinuation();
+    void arrivalTransactionFollowsSchedulerReplacementAndDiscard();
     void dismissesPublishedRoutePoiSynchronously();
     void replacesRouteSearchDuringBusyNotification();
     void destroysRoutePlannerDuringBusyNotification();

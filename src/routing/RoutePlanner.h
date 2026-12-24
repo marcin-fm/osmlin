@@ -15,6 +15,7 @@
 #include "RouteProximity.h"
 
 #include "calculation/RouteCalculationScheduler.h"
+#include "calculation/ArrivalRecalculation.h"
 #include "calculation/RerouteLifecycle.h"
 #include <QHash>
 #include <QObject>
@@ -451,16 +452,8 @@ private:
     void setArrivalPending(bool pending);
 
     bool m_arrivalPending = false;
-    quint64 m_arrivalPublicationGeneration = 0;
     QString m_arrivalError;
-    struct ArrivalRecalculationSnapshot {
-        RouteProvider::Route route;
-        QList<RouteProvider::Route> alternatives;
-        QPointF start;
-        QGeoPositionInfo trackStart;
-        QList<QPointF> stops;
-    };
-    std::optional<ArrivalRecalculationSnapshot> m_arrivalBeforeRecalculation;
+    ArrivalRecalculation m_arrivalRecalculation;
     QList<QUrl> m_maps;
     QPointF m_start;
     QPointF m_end;

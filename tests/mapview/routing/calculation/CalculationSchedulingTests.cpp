@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/routing/TrackTargetTest.h"
 #include "routing/RoutePlanner.h"
 
 #include <QPromise>
@@ -98,4 +99,48 @@ void MapViewTest::coalescesRouteCalculationsAndRestartsOnCompletion()
     second.finish();
     QTRY_COMPARE_WITH_TIMEOUT(results, 1, 15000);
     QVERIFY(!scheduler.busy());
+}
+
+void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
+{
+    RouteCalculationScheduler scheduler;
+    ArrivalRecalculation arrival;
+    QPromise<RouteProvider::Route> first;
+    QPromise<RouteProvider::Route> replacement;
+    first.start();
+    replacement.start();
+    QVERIFY(arrival.begin(true, true, true, {}));
+    int published = 0;
+    connect(&scheduler, &RouteCalculationScheduler::replacementRequested, &scheduler, [&] {
+        scheduler.request([&] { return replacement.future(); });
+    });
+    connect(&scheduler, &RouteCalculationScheduler::resultReady, &scheduler,
+            [&](const RouteProvider::Route &result) {
+        ++published;
+        QCOMPARE(arrival.complete(!result.error.isEmpty()).outcome, ArrivalRecalculation::Outcome::Rollback);
+    });
+    scheduler.request([&] { return first.future(); });
+    scheduler.request([&] { return replacement.future(); });
+    RouteProvider::Route failed;
+    failed.error = QStringLiteral("failed");
+    first.addResult(failed);
+    first.finish();
+    QTRY_COMPARE_WITH_TIMEOUT(scheduler.generation(), quint64(2), 15000);
+    QCOMPARE(published, 0);
+    replacement.addResult(failed);
+    replacement.finish();
+    QTRY_COMPARE_WITH_TIMEOUT(published, 1, 15000);
+    QCOMPARE(arrival.complete(true).outcome, ArrivalRecalculation::Outcome::Ordinary);
+
+    QPromise<RouteProvider::Route> discarded;
+    discarded.start();
+    QVERIFY(arrival.begin(true, true, true, {}));
+    scheduler.request([&] { return discarded.future(); });
+    arrival.cancel();
+    scheduler.cancelPendingAndDiscard();
+    discarded.addResult(failed);
+    discarded.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(!scheduler.busy(), 15000);
+    QCOMPARE(published, 1);
+    QCOMPARE(arrival.complete(true).outcome, ArrivalRecalculation::Outcome::Ordinary);
 }

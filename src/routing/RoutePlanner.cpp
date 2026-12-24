@@ -84,38 +84,35 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::canAvoidRoadChanged);
     connect(&m_calculation, &RouteCalculationScheduler::replacementRequested, this, &RoutePlanner::calculate);
     connect(&m_calculation, &RouteCalculationScheduler::resultReady, this, [this](const RouteProvider::Route &result) {
-        if (m_arrivalBeforeRecalculation) {
-            if (!result.error.isEmpty()) {
-                auto previous = std::move(*m_arrivalBeforeRecalculation);
-                m_arrivalBeforeRecalculation.reset();
-                m_route = std::move(previous.route);
-                m_routeChoices = std::move(previous.alternatives);
-                m_start = previous.start;
-                m_trackApproach.replaceStart(previous.trackStart);
-                const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
-                m_stops = std::move(previous.stops);
-                m_guidanceCalculation.rollbackArrival();
-                m_arrivalError = result.error;
-                const auto generation = m_arrivalPublicationGeneration;
-                const auto guidanceGeneration = m_guidanceGeneration;
-                const QPointer<RoutePlanner> alive(this);
-                setState(Ready);
-                if (!alive || alive->m_arrivalPublicationGeneration != generation
-                    || alive->m_guidanceGeneration != guidanceGeneration)
-                    return;
-                emit routeChanged();
-                if (!alive || alive->m_arrivalPublicationGeneration != generation
-                    || alive->m_guidanceGeneration != guidanceGeneration)
-                    return;
-                if (stopsChangedDuringRecalculation)
-                    emit stopsChanged();
-                if (!alive || alive->m_arrivalPublicationGeneration != generation
-                    || alive->m_guidanceGeneration != guidanceGeneration)
-                    return;
-                setArrivalPending(true);
+        auto arrival = m_arrivalRecalculation.complete(!result.error.isEmpty());
+        if (arrival.outcome == ArrivalRecalculation::Outcome::Rollback) {
+            auto previous = std::move(*arrival.previous);
+            m_route = std::move(previous.route);
+            m_routeChoices = std::move(previous.alternatives);
+            m_start = previous.start;
+            m_trackApproach.replaceStart(previous.trackStart);
+            const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
+            m_stops = std::move(previous.stops);
+            m_guidanceCalculation.rollbackArrival();
+            m_arrivalError = result.error;
+            const auto generation = m_arrivalRecalculation.publicationGeneration();
+            const auto guidanceGeneration = m_guidanceGeneration;
+            const QPointer<RoutePlanner> alive(this);
+            setState(Ready);
+            if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
+                || alive->m_guidanceGeneration != guidanceGeneration)
                 return;
-            }
-            m_arrivalBeforeRecalculation.reset();
+            emit routeChanged();
+            if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
+                || alive->m_guidanceGeneration != guidanceGeneration)
+                return;
+            if (stopsChangedDuringRecalculation)
+                emit stopsChanged();
+            if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
+                || alive->m_guidanceGeneration != guidanceGeneration)
+                return;
+            setArrivalPending(true);
+            return;
         }
         if (m_reroute.active()) {
             finishReroute(result);
@@ -932,7 +929,7 @@ void RoutePlanner::startGuidance()
         return;
     }
 
-    ++m_arrivalPublicationGeneration;
+    m_arrivalRecalculation.invalidatePublication();
     m_guidancePaused = false;
     m_guiding = true;
     m_guidance = tr("Waiting for your location…");
@@ -997,10 +994,9 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
-    ++m_arrivalPublicationGeneration;
+    m_arrivalRecalculation.cancel();
     ++m_guidanceGeneration;
     resetGpsObservation();
-    m_arrivalBeforeRecalculation.reset();
     m_arrivalError.clear();
     setArrivalPending(false);
     m_recovery.cancel();
@@ -1049,18 +1045,18 @@ void RoutePlanner::finishArrival()
 
 void RoutePlanner::continueAfterArrival()
 {
-    ++m_arrivalPublicationGeneration;
+    m_arrivalRecalculation.invalidatePublication();
     m_arrivalError.clear();
     setArrivalPending(false);
 }
 
 void RoutePlanner::recalculateAfterArrival()
 {
-    if (!m_arrivalPending || (!m_destinationSet && !followingTrack()) || !m_progressSession.latestFix().isValid())
+    if (!m_arrivalRecalculation.begin(m_arrivalPending, m_destinationSet || followingTrack(),
+                                      m_progressSession.latestFix().isValid(),
+                                      {m_route, m_routeChoices, m_start, m_trackApproach.start(), m_stops}))
         return;
     m_arrivalError.clear();
-    m_arrivalBeforeRecalculation = ArrivalRecalculationSnapshot{
-        m_route, m_routeChoices, m_start, m_trackApproach.start(), m_stops};
     setArrivalPending(false);
     if (followingTrack())
         m_trackApproach.replaceStart(m_progressSession.latestFix());
@@ -1683,7 +1679,7 @@ void RoutePlanner::reverse()
 
 void RoutePlanner::calculate()
 {
-    ++m_arrivalPublicationGeneration;
+    m_arrivalRecalculation.invalidatePublication();
     if (!m_guidanceCalculation.resuming())
         stopGuidance();
     if (m_guidanceCalculation.quickAction() && !m_navigation.isEmpty()) {

@@ -223,6 +223,63 @@ void TrackTargetTest::arrivalRollbackResumingGuidanceSupersedesPublication()
     QVERIFY(!planner.arrivalPending());
 }
 
+void TrackTargetTest::arrivalRecalculationResumesSuccessfulRoute()
+{
+    RoutePlanner planner;
+    QVERIFY(reachArrival(planner));
+    QSignalSpy success(&planner, &RoutePlanner::routeCalculationSucceeded);
+    planner.recalculateAfterArrival();
+    QTRY_VERIFY(planner.guiding());
+    QCOMPARE(success.size(), 1);
+    QCOMPARE(planner.state(), RoutePlanner::Ready);
+    QVERIFY(!planner.arrivalPending());
+    QVERIFY(planner.arrivalError().isEmpty());
+}
+
+void TrackTargetTest::arrivalRollbackRetainsQuickActionPurpose()
+{
+    RoutePlanner planner;
+    QVERIFY(reachArrival(planner));
+    planner.m_guidanceCalculation.retarget(true);
+    planner.m_profile = QStringLiteral("car");
+    planner.recalculateAfterArrival();
+    QTRY_VERIFY(planner.arrivalPending());
+    QVERIFY(!planner.arrivalError().isEmpty());
+    QVERIFY(planner.m_guidanceCalculation.quickAction());
+    QVERIFY(!planner.m_guidanceCalculation.resuming());
+    QVERIFY(!planner.m_guidanceCalculation.paused());
+}
+
+void TrackTargetTest::arrivalRollbackRestoresFailedTrackContinuation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(directory.filePath(QStringLiteral("track.gpx")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
+    QCOMPARE(source.write(gpx), gpx.size());
+    source.close();
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    QVERIFY(planner.followTrack(&tracks, 0, 0, -1, fix));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.updatePosition(QGeoPositionInfo(QGeoCoordinate(0, 0.01995), QDateTime::currentDateTimeUtc()));
+    QVERIFY(planner.arrivalPending());
+    const auto previousPoints = planner.m_route.points;
+    const auto previousStart = planner.m_trackApproach.start();
+    planner.m_track.segment = 99;
+    planner.recalculateAfterArrival();
+    QTRY_VERIFY(planner.arrivalPending());
+    QVERIFY(!planner.arrivalError().isEmpty());
+    QCOMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.m_route.points, previousPoints);
+    QCOMPARE(planner.m_trackApproach.start(), previousStart);
+}
+
 void MapViewTest::serializesSavedNavigation()
 {
     using namespace NavigationRecovery;
