@@ -68,8 +68,7 @@ QtObject {
     }
 
     function trackVisibilityAction() {
-        return trackVisibility.quickAction(profiles?.trackQuickActionChoices ?? [],
-                                           profiles?.trackQuickActionAsk ?? false)
+        return trackVisibility.selectedQuickAction()
     }
 
     function runName(id) {
@@ -82,16 +81,9 @@ QtObject {
         if (id === "favorites.showhide")
             return profiles?.showFavorites ? qsTranslate("Main", "Hide favorites")
                                            : qsTranslate("Main", "Show favorites")
-        if (id === "gpx.showhide")
-            return (tracks?.shownFiles.length ?? 0) > 0 ? qsTranslate("Main", "Hide all tracks")
-                                                         : qsTranslate("Main", "Show all tracks")
-        if (id === "tracks.showhide") {
-            const action = trackVisibilityAction()
-            if (action.ask)
-                return qsTranslate("Main", "Select tracks on map")
-            return action.hide ? qsTranslate("Main", "Hide selected tracks")
-                               : qsTranslate("Main", "Show selected tracks")
-        }
+        const trackName = trackVisibility.quickActionName(id)
+        if (trackName !== undefined)
+            return trackName
         if (id === "nav.voice")
             return mapView.routePlanner.voiceMuted ? qsTranslate("Main", "Unmute voice guidance")
                                                    : qsTranslate("Main", "Mute voice guidance")

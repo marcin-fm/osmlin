@@ -280,6 +280,8 @@ Kirigami.ApplicationWindow {
             return
         if (mapControlActions.dispatch(action, id))
             return
+        if (quickTrackVisibility.dispatchQuickAction(action))
+            return
         switch (action) {
         case "search": searchAction.trigger(); break
         case "configureMap": configureMapAction.trigger(); break
@@ -289,14 +291,6 @@ Kirigami.ApplicationWindow {
                 routeAction.trigger()
             break
         case "favorites.showhide": if (root.profiles) root.profiles.showFavorites = !root.profiles.showFavorites; break
-        case "gpx.showhide": root.tracks?.toggleAllShown(); break
-        case "tracks.showhide": {
-            if (!root.tracks) break
-            const error = quickTrackVisibility.toggleQuickAction(quickActionCatalog.trackVisibilityAction())
-            if (error !== null)
-                root.showPassiveNotification(error)
-            break
-        }
         case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
         case "location.simulation":
             gpxSimulationQuickAction.run(simulationOptions)
@@ -346,6 +340,8 @@ Kirigami.ApplicationWindow {
         anchors.centerIn: parent
         tracks: root.tracks
         recorder: root.recorder
+        profiles: root.profiles
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     GpxSimulationQuickAction {

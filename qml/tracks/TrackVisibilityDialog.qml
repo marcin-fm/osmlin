@@ -12,6 +12,8 @@ QQC.Dialog {
 
     required property Tracks tracks
     property TrackRecorder recorder: null
+    property ApplicationProfiles profiles: null
+    signal notificationRequested(string message)
     property bool originalRecording: false
     property bool draftRecording: false
     property string scopeTitle
@@ -60,6 +62,40 @@ QQC.Dialog {
             return { ask: true }
         const shown = (tracks?.shownFiles ?? []).concat(recorder?.shown ? ["@current-recording"] : [])
         return { ask: false, existing, shown, hide: existing.every(file => shown.includes(file)) }
+    }
+
+    function selectedQuickAction(): var {
+        return quickAction(profiles?.trackQuickActionChoices ?? [],
+                           profiles?.trackQuickActionAsk ?? false)
+    }
+
+    function quickActionName(action: string): var {
+        if (action === "gpx.showhide")
+            return (tracks?.shownFiles.length ?? 0) > 0 ? qsTranslate("Main", "Hide all tracks")
+                                                         : qsTranslate("Main", "Show all tracks")
+        if (action === "tracks.showhide") {
+            const selected = selectedQuickAction()
+            if (selected.ask)
+                return qsTranslate("Main", "Select tracks on map")
+            return selected.hide ? qsTranslate("Main", "Hide selected tracks")
+                                 : qsTranslate("Main", "Show selected tracks")
+        }
+        return undefined
+    }
+
+    function dispatchQuickAction(action: string): bool {
+        if (action === "gpx.showhide") {
+            tracks?.toggleAllShown()
+            return true
+        }
+        if (action !== "tracks.showhide")
+            return false
+        if (tracks) {
+            const result = toggleQuickAction(selectedQuickAction())
+            if (result !== null)
+                notificationRequested(result)
+        }
+        return true
     }
 
     function toggleQuickAction(action: var): var {
