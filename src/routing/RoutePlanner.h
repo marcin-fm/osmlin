@@ -3,8 +3,8 @@
 #include "options/AvoidedRoads.h"
 #pragma once
 
-#include "settings/ApplicationProfiles.h"
 #include "NavigationZoom.h"
+#include "settings/UnitFormatter.h"
 #include "gps/GpsObservation.h"
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
@@ -16,13 +16,10 @@
 
 #include "calculation/RouteCalculationScheduler.h"
 #include "calculation/RerouteLifecycle.h"
-#include <QFutureWatcher>
 #include <QHash>
-#include <QJsonArray>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
-#include <QTimer>
 #include <QVariant>
 #include <QtQmlIntegration>
 
@@ -31,6 +28,8 @@
 
 class QSettings;
 class NavigationDisplayPreferences;
+class ApplicationProfiles;
+class QJsonArray;
 class Tracks;
 struct NavigationLink;
 
@@ -39,6 +38,7 @@ class RoutePlanner : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Use MapView.routePlanner")
+    Q_MOC_INCLUDE("settings/ApplicationProfiles.h")
     Q_PROPERTY(ApplicationProfiles *applicationProfiles READ applicationProfiles WRITE setApplicationProfiles
                NOTIFY applicationProfilesChanged FINAL)
     Q_PROPERTY(State state READ state NOTIFY stateChanged FINAL)

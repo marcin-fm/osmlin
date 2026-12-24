@@ -2,7 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "RoutePlanner.h"
-
+#include "settings/ApplicationProfiles.h"
 #include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
 #include "calculation/RerouteDirectionPolicy.h"
