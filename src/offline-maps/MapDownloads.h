@@ -9,6 +9,7 @@
 #include "MapCatalog.h"
 #include "MapRegionBrowser.h"
 #include "RegionBoundaryDownload.h"
+#include "region-coverage/RegionCoverage.h"
 #include "transfer/MapTransfer.h"
 
 #include <QAbstractListModel>
@@ -124,11 +125,7 @@ public:
 
     using Region = MapRegionBrowser::Region;
 
-    struct DownloadedRegion {
-        enum State { Installed, UpdateAvailable, BackedUp };
-        State state;
-        QList<QList<QPoint>> boundaries;
-    };
+    using DownloadedRegion = RegionCoverage::DownloadedRegion;
 
     struct PluginCatalog {
         QList<Region> regions;
@@ -320,7 +317,7 @@ private:
     MapRegionBrowser m_regionBrowser;
     QList<Region> m_officialRegions;
     QMap<QString, PluginCatalog> m_pluginCatalogs;
-    QHash<QString, QList<QList<QPoint>>> m_regionBoundaries;
+    RegionCoverage m_regionCoverage;
     bool m_catalogLoaded = false;
     bool m_catalogFromNetwork = false;
     int m_drawerUpdateCount = 0;

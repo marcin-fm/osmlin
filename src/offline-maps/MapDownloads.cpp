@@ -18,8 +18,6 @@
 #include <QTextDocument>
 #include <QTimeZone>
 
-#include <OsmAndCore/WorldRegion.h>
-#include <OsmAndCore/WorldRegions.h>
 
 #include <algorithm>
 #include <limits>
@@ -161,40 +159,9 @@ QVariantMap MapDownloads::storageSummary() const
 
 void MapDownloads::loadRegionBoundaries()
 {
-    QList<std::shared_ptr<const OsmAnd::WorldRegion>> regions;
-    const auto load = [&regions](const QString &path) {
-        regions.clear();
-        return QFileInfo(path).isFile()
-            && OsmAnd::WorldRegions(path).loadWorldRegions(&regions) && !regions.isEmpty();
-    };
-    m_regionBoundariesAvailable = load(m_regionBoundariesPath)
-        || (!m_explicitRegionBoundariesPath && load(m_packagedRegionsPath));
-    if (m_regionBoundariesAvailable) {
-        m_regionBrowser.regions.clear();
-        m_regionBoundaries.clear();
-        for (const auto &region : regions) {
-            const auto title = region->localizedNames.value(QLocale().name(),
-                region->localizedNames.value(QLocale().name().section(u'_', 0, 0), region->nativeName));
-            m_regionBrowser.regions.append({region->fullRegionName, region->parentRegionName,
-                              title.isEmpty() ? region->regionName : title, region->downloadName});
-            QList<QList<QPoint>> boundaries;
-            const auto appendBoundary = [&boundaries](const auto &polygon) {
-                if (polygon.size() < 3)
-                    return;
-                QList<QPoint> points;
-                points.reserve(polygon.size());
-                for (const auto &point : polygon)
-                    points.append(QPoint(point.x, point.y));
-                boundaries.append(std::move(points));
-            };
-            appendBoundary(region->polygon);
-            for (const auto &polygon : region->additionalPolygons)
-                appendBoundary(polygon);
-            m_regionBrowser.regions.last().boundaries = boundaries;
-            if (region->regionMap && !region->downloadName.isEmpty())
-                m_regionBoundaries[region->downloadName.toCaseFolded()].append(boundaries);
-        }
-    }
+    m_regionBoundariesAvailable = m_regionCoverage.load(
+        m_regionBoundariesPath, m_explicitRegionBoundariesPath, m_packagedRegionsPath,
+        m_regionBrowser.regions);
     m_officialRegions = m_regionBrowser.regions;
 }
 
@@ -478,28 +445,9 @@ QList<QUrl> MapDownloads::installedElevationFiles() const
 
 QList<MapDownloads::DownloadedRegion> MapDownloads::downloadedRegions() const
 {
-    QList<DownloadedRegion> regions;
-    if (m_regionBoundaries.isEmpty())
-        return regions;
-
-    QSet<QString> seen;
-    const auto append = [&](const QString &fileName, DownloadedRegion::State state) {
-        if (MapCatalog::fileType(fileName) != MapCatalog::Type::Standard)
-            return;
-        const auto key = MapCatalog::liveRegion(fileName).toCaseFolded();
-        const auto boundaries = m_regionBoundaries.constFind(key);
-        if (boundaries == m_regionBoundaries.cend() || boundaries->isEmpty() || seen.contains(key))
-            return;
-        seen.insert(key);
-        regions.append(DownloadedRegion{state, *boundaries});
-    };
     const QDir directory(m_directory);
-    for (const auto &name : localFiles(directory))
-        append(name, m_installedInventory.updates().contains(name)
-                         ? DownloadedRegion::UpdateAvailable : DownloadedRegion::Installed);
-    for (const auto &name : localFiles(QDir(directory.filePath(backupFolder))))
-        append(name, DownloadedRegion::BackedUp);
-    return regions;
+    return m_regionCoverage.project(localFiles(directory),
+        localFiles(QDir(directory.filePath(backupFolder))), m_installedInventory.updates());
 }
 
 void MapDownloads::refreshLiveMaps()
@@ -772,7 +720,7 @@ void MapDownloads::checkInstalledMaps()
     setDrawerUpdateCount(change.activeNetworkUpdateCount);
     if (!guard)
         return;
-    if (!m_regionBoundaries.isEmpty())
+    if (!m_regionCoverage.isEmpty())
         emit downloadedRegionsChanged();
 }
 

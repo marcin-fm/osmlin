@@ -586,6 +586,18 @@ void MapDownloadsTest::matchesDownloadedMapBoundaries()
     QVERIFY(!regions.first().boundaries.isEmpty());
     QVERIFY(regions.first().boundaries.first().size() >= 3);
 
+    RegionCoverage coverage;
+    QList<MapRegionBrowser::Region> browserRegions;
+    QVERIFY(coverage.load(qEnvironmentVariable("OSMLIN_REGIONS_FILE"), true, {}, browserRegions));
+    const auto duplicate = QStringLiteral("france_ile-de-france_europe.obf");
+    const auto projected = coverage.project({name, duplicate, QStringLiteral("Unknown.obf")},
+                                             {duplicate}, {name});
+    QCOMPARE(projected.size(), 1);
+    QCOMPARE(projected.first().state, RegionCoverage::DownloadedRegion::UpdateAvailable);
+    QCOMPARE(projected.first().boundaries, regions.first().boundaries);
+    QVERIFY(!coverage.load(directory.filePath(QStringLiteral("missing.ocbf")), true, {}, browserRegions));
+    QCOMPARE(coverage.project({}, {name}, {}).first().state, RegionCoverage::DownloadedRegion::BackedUp);
+
     QSignalSpy changed(&downloads, &MapDownloads::downloadedRegionsChanged);
     downloads.changeLocalMap(name, false, MapDownloads::Backup);
     QCOMPARE(changed.size(), 1);
