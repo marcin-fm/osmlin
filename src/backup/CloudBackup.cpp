@@ -80,6 +80,8 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
     saveSyncPreference(syncKey() + "/categories/" + type, enabled,
                        tr("Could not save the cloud backup category setting. Check storage before restarting."));
     if (!enabled) {
+        if (type == m_preparingCategory)
+            ++m_categoryConsentGeneration;
         if (m_syncing && !m_uploading.name.isEmpty() && type == m_uploading.type)
             m_uploadCategoryRevoked = true;
         m_retryReviewedUpload = false;
@@ -101,6 +103,7 @@ void CloudBackup::setAutoSync(bool enabled)
     if (autoSync())
         scheduleSync(20000);
     else {
+        ++m_consentGeneration;
         m_schedule.cancel();
         if (m_syncing && !m_uploading.name.isEmpty() && !m_conflictUploadStarted)
             m_uploadAutoSyncRevoked = true;
@@ -150,6 +153,7 @@ void CloudBackup::syncNow()
         return;
     }
     m_schedule.stopSyncTimer();
+    ++m_syncGeneration;
     m_syncing = true;
     m_settings.setValue(syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
     listFiles(SyncList);
@@ -214,7 +218,30 @@ void CloudBackup::nextSyncItem()
         const auto type = row.value("type").toString();
         if (!syncCategoryEnabled(type))
             continue;
-        const auto item = m_backup->prepareCloudItem(type, row.value("key").toString());
+        const auto generation = m_syncGeneration;
+        const auto consent = m_consentGeneration;
+        const auto categoryConsent = m_categoryConsentGeneration;
+        const auto previousCategory = m_preparingCategory;
+        m_preparingCategory = type;
+        const auto backup = m_backup;
+        const auto item = backup->prepareCloudItem(type, row.value("key").toString());
+        m_preparingCategory = previousCategory;
+        // Preparation emits resultChanged synchronously. An observer can
+        // revoke consent, sign out, or replace the backup before it returns.
+        // Never disturb a newer sync started by a reentrant observer.
+        if (generation != m_syncGeneration)
+            return;
+        if (consent != m_consentGeneration || categoryConsent != m_categoryConsentGeneration
+            || !m_syncing || !autoSync()
+            || m_state != SignedIn || m_backup != backup || !syncCategoryEnabled(type)) {
+            m_syncing = false;
+            m_syncItems.clear();
+            m_resolvingConflict = false;
+            m_conflictUploadStarted = false;
+            m_retryReviewedUpload = false;
+            m_uploadReview = {};
+            return;
+        }
         if (item.data.isEmpty()) {
             stopSync(m_backup->error());
             return;
@@ -378,6 +405,7 @@ void CloudBackup::listFiles(Operation operation)
 
 void CloudBackup::signOut()
 {
+    ++m_syncGeneration;
     m_schedule.cancel();
     m_syncing = false;
     m_syncItems.clear();
@@ -406,11 +434,13 @@ void CloudBackup::setLocalBackup(PlaceBackup &backup)
 {
     if (m_backup == &backup)
         return;
+    ++m_consentGeneration;
     if (m_backup)
         disconnect(m_backup, nullptr, this, nullptr);
     m_backup = &backup;
     connect(m_backup, &PlaceBackup::cloudItemsChanged, this, &CloudBackup::localItemsChanged);
     connect(m_backup, &PlaceBackup::cloudItemsChanged, this, [this] { scheduleSync(); });
+    scheduleSync();
     emit localItemsChanged();
 }
 

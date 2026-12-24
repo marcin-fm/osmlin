@@ -217,6 +217,13 @@ private slots:
     void revokesCloudConflictConsentOnDisable_data();
     void revokesCloudConflictConsentOnDisable();
     void retainsCloudConflictAfterUploadBegins();
+    void automaticCloudUploadStopsAfterPreparationSignsOut();
+    void automaticCloudUploadStopsAfterBackupReplacement();
+    void automaticCloudUploadStopsAfterPreparationRevokesConsent_data();
+    void automaticCloudUploadStopsAfterPreparationRevokesConsent();
+    void cloudConflictPreparationRevocationRequiresNewReview_data();
+    void cloudConflictPreparationRevocationRequiresNewReview();
+    void cloudPreparationUnrelatedCategoryDoesNotInterrupt();
     void persistsCloudConflictPauseBeforeRestore_data();
     void persistsCloudConflictPauseBeforeRestore();
     void cloudConflictPauseProcessRestart();

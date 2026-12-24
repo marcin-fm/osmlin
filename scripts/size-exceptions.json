@@ -43,9 +43,21 @@
   },
   {
     "kind": "file",
+    "path": "src/backup/CloudBackup.cpp",
+    "max": 1033,
+    "reason": "Keep synchronous preparation consent and sync-generation guards beside the existing automatic upload state machine until that ownership has a reviewed extraction."
+  },
+  {
+    "kind": "file",
+    "path": "tests/mapview/backup/CloudBackupTests.cpp",
+    "max": 1930,
+    "reason": "Keep distinct preparation reentry, replacement scheduling, category consent and conflict-review recovery scenarios with the existing loopback cloud backup tests pending a cohesive suite migration."
+  },
+  {
+    "kind": "file",
     "path": "tests/MapViewTest.h",
-    "max": 524,
-    "reason": "Navigation serialization and actual scheduler request reentry, stale track confirmation, track display notification reentry, Search history selection and owner teardown, linked-route reentry cases, embedded favorite route targeting, and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
+    "max": 531,
+    "reason": "Cloud preparation consent and lifecycle regressions, navigation serialization and actual scheduler request reentry, stale track confirmation, track display notification reentry, Search history selection and owner teardown, linked-route reentry cases, embedded favorite route targeting, and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
   },
   {
     "kind": "file",

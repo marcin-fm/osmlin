@@ -139,6 +139,10 @@ private:
     qint64 m_syncUploadedVersion = 0;
     qint64 m_syncUploadedInfoVersion = 0;
     bool m_syncing = false;
+    quint64 m_syncGeneration = 0;
+    quint64 m_consentGeneration = 0;
+    QString m_preparingCategory;
+    quint64 m_categoryConsentGeneration = 0;
     bool m_uploadCategoryRevoked = false;
     bool m_uploadAutoSyncRevoked = false;
     bool m_retryReviewedUpload = false;
