@@ -109,21 +109,11 @@ QQC.Pane {
     readonly property string coordinateSummary: profiles ? primaryCoordinates || "—"
         : qsTr("%1, %2").arg(location.y.toFixed(6)).arg(location.x.toFixed(6))
     readonly property bool canCopyCoordinates: !profiles || primaryCoordinates.length > 0
-    readonly property string shareLatitude: location.y.toFixed(5)
-    readonly property string shareLongitude: location.x.toFixed(5)
-    readonly property string shareGeoUrl: {
-        const coordinates = shareLatitude + "," + shareLongitude
-        let url = "geo:" + coordinates + "?z=" + mapZoom
-        if (placeName.trim().length)
-            url += "&q=" + encodeURIComponent(coordinates + "(" + placeName + ")")
-                .replace(/\(/g, "%28").replace(/\)/g, "%29")
-        return url
-    }
-    readonly property string shareMapUrl: "https://osmand.net/map?pin=" + shareLatitude + "," + shareLongitude
-                                           + "#" + mapZoom + "/" + shareLatitude + "/" + shareLongitude
-    readonly property string shareMessage: (placeName.length ? placeName + "\n" : "")
-                                          + (placeAddress.length && placeAddress !== placeName ? placeAddress + "\n" : "")
-                                          + qsTr("Location") + ": " + shareGeoUrl + "\n" + shareMapUrl
+    readonly property alias shareLatitude: shareDialog.shareLatitude
+    readonly property alias shareLongitude: shareDialog.shareLongitude
+    readonly property alias shareGeoUrl: shareDialog.shareGeoUrl
+    readonly property alias shareMapUrl: shareDialog.shareMapUrl
+    readonly property alias shareMessage: shareDialog.shareMessage
 
     function copyPrimaryCoordinates() {
         copyRequested(primaryCoordinateId === "builtin:ddd" ? "" : primaryCoordinates)
@@ -199,74 +189,16 @@ QQC.Pane {
         }
     }
 
-    QQC.Dialog {
+    PlaceShareDialog {
         id: shareDialog
-        objectName: "sharePlaceDialog"
-        title: qsTr("Share location")
-        modal: true
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(QQC.Overlay.overlay.width - 2 * Kirigami.Units.largeSpacing,
-                        Kirigami.Units.gridUnit * 24)
-        standardButtons: QQC.Dialog.Close
-        contentItem: ColumnLayout {
-            QQC.Label {
-                Layout.fillWidth: true
-                text: panel.shareMessage
-                wrapMode: Text.WrapAnywhere
-            }
-            QQC.Button {
-                objectName: "copyPlaceShareMessage"
-                text: qsTr("Copy message")
-                onClicked: {
-                    panel.copyRequested(panel.shareMessage)
-                    shareDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "copyPlaceName"
-                visible: panel.placeName.trim().length > 0
-                text: qsTr("Copy name")
-                onClicked: {
-                    panel.copyRequested(panel.placeName)
-                    shareDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "copyPlaceAddress"
-                visible: panel.placeAddress.trim().length > 0
-                text: qsTr("Copy address")
-                onClicked: {
-                    panel.copyRequested(panel.placeAddress)
-                    shareDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "copyPlaceShareCoordinates"
-                text: qsTr("Copy coordinates")
-                enabled: panel.canCopyCoordinates
-                onClicked: {
-                    panel.copyPrimaryCoordinates()
-                    shareDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "copyPlaceGeoLink"
-                text: qsTr("Copy geo link")
-                onClicked: {
-                    panel.copyRequested(panel.shareGeoUrl)
-                    shareDialog.close()
-                }
-            }
-            QQC.Button {
-                objectName: "copyPlaceMapLink"
-                text: qsTr("Copy map link")
-                onClicked: {
-                    panel.copyRequested(panel.shareMapUrl)
-                    shareDialog.close()
-                }
-            }
-        }
+        location: panel.location
+        placeName: panel.placeName
+        placeAddress: panel.placeAddress
+        mapZoom: panel.mapZoom
+        primaryCoordinateId: panel.primaryCoordinateId
+        primaryCoordinates: panel.primaryCoordinates
+        canCopyCoordinates: panel.canCopyCoordinates
+        onCopyRequested: formatted => panel.copyRequested(formatted)
     }
 
     QQC.Dialog {

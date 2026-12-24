@@ -519,6 +519,7 @@ set(osmlin_qml_files
     qml/map/MapRenderAttributesDialog.qml
     qml/map/TerrainSettingsDialog.qml
     qml/map/PlacePanel.qml
+    qml/map/PlaceShareDialog.qml
     qml/map/details/PoiDetails.qml
     qml/map/RadiusRuler.qml
     qml/map/gesture/MapGestureCoordinator.qml

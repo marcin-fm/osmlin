@@ -1,6 +1,12 @@
 [
   {
     "kind": "directory",
+    "path": "qml/map",
+    "max": 21,
+    "reason": "PlaceShareDialog is a cohesive map-place owner for share composition, copy actions and modal lifetime."
+  },
+  {
+    "kind": "directory",
     "path": "qml/tracks",
     "max": 21,
     "reason": "Keep the selection workflow with the track library while the existing track components await a cohesive directory migration."
