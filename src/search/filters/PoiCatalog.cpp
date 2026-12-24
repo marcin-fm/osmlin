@@ -123,7 +123,7 @@ PoiCatalog parsePoiCatalog(const QByteArray &data, const std::function<QString(Q
         const bool top = xml.attributes().value(u"top") == u"true";
         if (element == u"poi_category") {
             category = name;
-            result.registry.append({name, {}, {}});
+            result.registry.append(PoiCatalog::RegistryCategory{name, {}, {}});
             categoryGroups = groups({});
             filterGroups = categoryGroups;
             result.rules.excludedGroups.insert(category, attributes(u"excluded_poi_additional_category"));
@@ -139,10 +139,10 @@ PoiCatalog parsePoiCatalog(const QByteArray &data, const std::function<QString(Q
             filterGroups = groups(categoryGroups);
             if (top) {
                 filter = filters.size();
-                filters.append({name, title(name), {}});
+                filters.append(PoiFilter{name, title(name), {}});
             } else if (!category.isEmpty() && category != QStringLiteral("other")) {
                 searchableFilter = result.searchableFilters.size();
-                result.searchableFilters.append({poiFilterId(category, name), title(name), {}});
+                result.searchableFilters.append(PoiFilter{poiFilterId(category, name), title(name), {}});
             }
         } else if (element == u"poi_type" && !category.isEmpty()) {
             type = name;
