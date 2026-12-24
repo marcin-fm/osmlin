@@ -70,5 +70,17 @@
     "path": "src/map/render-support/MapViewRenderer.cpp",
     "max": 1100,
     "reason": "Temporary reviewed exception for the remaining renderer-thread owner: synchronize(), handleInput(), render() and publishViewport() share generation, input queue, viewport state, camera state and pending-frame flags; GL release/destruction must remain ordered with the weak frame callback and queued GUI publications. Pin snapshots/provider replacement are already isolated in PinLayerOwner. Keep exception pending focused stale-generation and callback-teardown tests before considering a narrower viewport/selection boundary."
+  },
+  {
+    "kind": "file",
+    "path": "src/tracks/Tracks.cpp",
+    "max": 1032,
+    "reason": "Revalidate the edited track UUID after synchronous errorChanged observers before emitting row-based dataChanged in waypoint edits; preserve waypointsChanged even when the edited row is removed."
+  },
+  {
+    "kind": "file",
+    "path": "tests/mapview/tracks/TrackWaypointTests.cpp",
+    "max": 1025,
+    "reason": "Keep real-model waypoint edit, removal, row-shift and signal-order reentry regressions together with existing waypoint editing coverage."
   }
 ]

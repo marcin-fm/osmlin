@@ -454,8 +454,115 @@ static void reentersSavedWaypointEditOnErrorClear()
              QStringLiteral("Nested"));
 }
 
+static void removesEditedTrackDuringErrorClear()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto firstPath = directory.filePath(QStringLiteral("First.gpx"));
+    const auto secondPath = directory.filePath(QStringLiteral("Second.gpx"));
+    QVERIFY(writeFixture(firstPath, source));
+    QVERIFY(writeFixture(secondPath, source));
+    Tracks tracks(directory.path());
+    QCOMPARE(tracks.count(), 2);
+    const int firstRow = tracks.rowForFile(QStringLiteral("First.gpx"));
+    const int secondRow = tracks.rowForFile(QStringLiteral("Second.gpx"));
+    QVERIFY(firstRow >= 0 && secondRow >= 0 && firstRow != secondRow);
+    QCOMPARE(firstRow, 0);
+    const auto firstIdentity = tracks.entryIdentity(firstRow);
+    const auto secondIdentity = tracks.entryIdentity(secondRow);
+    const auto original = tracks.overview(firstRow).value(QStringLiteral("waypoints")).toList().first().toMap();
+    QVERIFY(!tracks.updateWaypoint(QStringLiteral("First.gpx"), original, QStringLiteral("bad"), {}, {},
+                                   {{QStringLiteral("color"), QStringLiteral("invalid-color")}}));
+    QSignalSpy changed(&tracks, &Tracks::dataChanged);
+    bool removed = false;
+    QObject::connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        if (!removed && tracks.error().isEmpty()) {
+            removed = true;
+            QVERIFY(tracks.removeTrackForIdentity(firstIdentity));
+        }
+    });
+
+    QVERIFY(tracks.updateWaypoint(QStringLiteral("First.gpx"), original, QStringLiteral("Edited"),
+                                  QStringLiteral("Walk"), QStringLiteral("Edited description")));
+    QCOMPARE(tracks.count(), 1);
+    QCOMPARE(tracks.entryIdentity(0), secondIdentity);
+    QCOMPARE(changed.size(), 0);
+
+    QTemporaryDir visitDirectory;
+    QVERIFY(visitDirectory.isValid());
+    QVERIFY(writeFixture(visitDirectory.filePath(QStringLiteral("First.gpx")), source));
+    QVERIFY(writeFixture(visitDirectory.filePath(QStringLiteral("Second.gpx")), source));
+    Tracks visitTracks(visitDirectory.path());
+    QCOMPARE(visitTracks.rowForFile(QStringLiteral("First.gpx")), 0);
+    const auto visitIdentity = visitTracks.entryIdentity(0);
+    const int waypoint = visitTracks.waypoints(0).first().index;
+    QVERIFY(!visitTracks.updateWaypoint(QStringLiteral("First.gpx"),
+                                        visitTracks.overview(0).value(QStringLiteral("waypoints"))
+                                            .toList().first().toMap(),
+                                        QStringLiteral("bad"), {}, {},
+                                        {{QStringLiteral("color"), QStringLiteral("invalid-color")}}));
+    QSignalSpy visitChanged(&visitTracks, &Tracks::dataChanged);
+    QSignalSpy visitWaypointsChanged(&visitTracks, &Tracks::waypointsChanged);
+    QStringList visitEvents;
+    QObject::connect(&visitTracks, &Tracks::errorChanged, &visitTracks, [&] {
+        if (visitTracks.error().isEmpty()) {
+            visitEvents << QStringLiteral("error");
+            QVERIFY(visitTracks.removeTrackForIdentity(visitIdentity));
+        }
+    });
+    QObject::connect(&visitTracks, &Tracks::waypointsChanged, &visitTracks, [&] {
+        visitEvents << QStringLiteral("waypoints");
+    });
+    QVERIFY(visitTracks.setWaypointVisitedAt(0, waypoint, 1234));
+    QCOMPARE(visitTracks.count(), 1);
+    QCOMPARE(visitTracks.entryIdentity(0), visitTracks.entryIdentity(visitTracks.rowForFile(QStringLiteral("Second.gpx"))));
+    QCOMPARE(visitChanged.size(), 0);
+    QCOMPARE(visitWaypointsChanged.size(), 1);
+    QCOMPARE(visitEvents, QStringList({QStringLiteral("error"), QStringLiteral("waypoints")}));
+
+    QTemporaryDir moveDirectory;
+    QVERIFY(moveDirectory.isValid());
+    QVERIFY(writeFixture(moveDirectory.filePath(QStringLiteral("First.gpx")), source));
+    QVERIFY(writeFixture(moveDirectory.filePath(QStringLiteral("Second.gpx")), source));
+    Tracks moveTracks(moveDirectory.path());
+    const int movedRow = moveTracks.rowForFile(QStringLiteral("Second.gpx"));
+    QVERIFY(movedRow >= 0);
+    const auto movedIdentity = moveTracks.entryIdentity(movedRow);
+    const auto movedOriginal = moveTracks.overview(movedRow).value(QStringLiteral("waypoints"))
+                                   .toList().first().toMap();
+    QVERIFY(!moveTracks.updateWaypoint(QStringLiteral("Second.gpx"), movedOriginal,
+                                       QStringLiteral("bad"), {}, {},
+                                       {{QStringLiteral("color"), QStringLiteral("invalid-color")}}));
+    QSignalSpy movedChanged(&moveTracks, &Tracks::dataChanged);
+    QStringList movedEvents;
+    bool removedFirst = false;
+    QObject::connect(&moveTracks, &Tracks::errorChanged, &moveTracks, [&] {
+        if (moveTracks.error().isEmpty()) {
+            movedEvents << QStringLiteral("error");
+            if (removedFirst)
+                return;
+            removedFirst = true;
+            QVERIFY(moveTracks.removeTrackForIdentity(moveTracks.entryIdentity(
+                moveTracks.rowForFile(QStringLiteral("First.gpx")))));
+        }
+    });
+    QObject::connect(&moveTracks, &Tracks::dataChanged, &moveTracks, [&] {
+        movedEvents << QStringLiteral("data");
+    });
+    QVERIFY(moveTracks.updateWaypoint(QStringLiteral("Second.gpx"), movedOriginal,
+                                      QStringLiteral("Moved"), QStringLiteral("Walk"),
+                                      QStringLiteral("Moved description")));
+    QCOMPARE(moveTracks.count(), 1);
+    QCOMPARE(moveTracks.entryIdentity(0), movedIdentity);
+    QCOMPARE(movedChanged.size(), 1);
+    QCOMPARE(qvariant_cast<QModelIndex>(movedChanged.first().at(0)).row(), 0);
+    QCOMPARE(movedEvents, QStringList({QStringLiteral("error"), QStringLiteral("data")}));
+    return;
+}
+
 void MapViewTest::editsSavedTrackWaypoints()
 {
+    removesEditedTrackDuringErrorClear();
     reentersSavedWaypointEditOnErrorClear();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

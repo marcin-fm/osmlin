@@ -428,6 +428,7 @@ bool Tracks::setWaypointVisitedAt(int row, int waypoint, qint64 visitedAt)
     if (row < 0 || row >= rowCount())
         return false;
     auto &track = m_tracks[row];
+    const auto identity = track.identity;
     auto match = std::find_if(track.waypoints.begin(), track.waypoints.end(), [waypoint](const Waypoint &point) {
         return point.index == waypoint;
     });
@@ -459,7 +460,9 @@ bool Tracks::setWaypointVisitedAt(int row, int waypoint, qint64 visitedAt)
     track.fileSize = info.size();
     track.created = GpxTrackLoader::creationTime(*update.document);
     setError({});
-    emit dataChanged(index(row), index(row));
+    const int currentRow = rowForIdentity(identity.toString());
+    if (currentRow >= 0)
+        emit dataChanged(index(currentRow), index(currentRow));
     emit waypointsChanged();
     return true;
 }
@@ -525,9 +528,12 @@ void Tracks::Track::replaceContent(Track loaded)
 void Tracks::reloadAfterEdit(int row, const QString &path)
 {
     auto &track = m_tracks[row];
+    const auto identity = track.identity;
     track.replaceContent(GpxTrackLoader::load(path, nullptr, nullptr, nullptr, track.joinSegments));
     setError({});
-    emit dataChanged(index(row), index(row));
+    const int currentRow = rowForIdentity(identity.toString());
+    if (currentRow >= 0)
+        emit dataChanged(index(currentRow), index(currentRow));
 }
 
 bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &group, bool visible)
