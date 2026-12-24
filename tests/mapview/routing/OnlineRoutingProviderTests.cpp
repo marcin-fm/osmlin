@@ -28,6 +28,98 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::routeRequestSynchronousReentry()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("osrm"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
+    planner.m_start = {1, 2};
+    planner.m_end = {3, 4};
+    planner.m_stops = {{5, 6}, {7, 8}};
+    bool reentered = false;
+    connect(&planner, &RoutePlanner::routeChanged, &planner, [&] {
+        if (reentered)
+            return;
+        reentered = true;
+        planner.m_start = {11, 12};
+        planner.m_end = {13, 14};
+        planner.m_stops = {{15, 16}, {17, 18}};
+        planner.m_passedStops = 1;
+        planner.calculate();
+    });
+    planner.calculate();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->canReadLine());
+    const auto request = socket->readLine().split(' ');
+    QCOMPARE(request.size(), 3);
+    QCOMPARE(QUrl::fromEncoded(request.at(1)).path(),
+             QStringLiteral("/route/v1/car/11.000000,12.000000;15.000000,16.000000;17.000000,18.000000;13.000000,14.000000"));
+    socket->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->flush();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *replacement = server.nextPendingConnection();
+    QTRY_VERIFY(replacement->canReadLine());
+    QCOMPARE(QUrl::fromEncoded(replacement->readLine().split(' ').at(1)).path(),
+             QStringLiteral("/route/v1/car/11.000000,12.000000;15.000000,16.000000;17.000000,18.000000;13.000000,14.000000"));
+    replacement->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    replacement->flush();
+    QTRY_VERIFY(!planner.m_calculation.busy());
+}
+
+void MapViewTest::routeRequestReplacementAndClear()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("osrm"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
+    planner.m_start = {1, 2};
+    planner.m_end = {3, 4};
+    planner.m_stops = {{5, 6}};
+    planner.calculate();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *first = server.nextPendingConnection();
+    QTRY_VERIFY(first->canReadLine());
+    QCOMPARE(QUrl::fromEncoded(first->readLine().split(' ').at(1)).path(),
+             QStringLiteral("/route/v1/car/1.000000,2.000000;5.000000,6.000000;3.000000,4.000000"));
+    planner.m_start = {11, 12};
+    planner.m_end = {13, 14};
+    planner.calculate();
+    planner.m_start = {21, 22};
+    planner.m_end = {23, 24};
+    planner.calculate();
+    // Replacement has not started: subsequent live changes must be observed.
+    planner.m_start = {31, 32};
+    planner.m_end = {33, 34};
+    planner.m_stops = {{35, 36}, {37, 38}};
+    planner.m_passedStops = 1;
+    first->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    first->flush();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *replacement = server.nextPendingConnection();
+    QTRY_VERIFY(replacement->canReadLine());
+    QCOMPARE(QUrl::fromEncoded(replacement->readLine().split(' ').at(1)).path(),
+             QStringLiteral("/route/v1/car/31.000000,32.000000;35.000000,36.000000;37.000000,38.000000;33.000000,34.000000"));
+    planner.calculate();
+    planner.clear();
+    replacement->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    replacement->flush();
+    QTRY_VERIFY(!planner.m_calculation.busy());
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!server.hasPendingConnections());
+}
+
 void MapViewTest::onlineRoutingProvider()
 {
     QTemporaryDir directory;

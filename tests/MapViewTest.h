@@ -80,6 +80,8 @@ private slots:
     void editsTransportExclusionsWithTouch();
     void editsNumericRoutingChoicesWithTouch();
     void onlineRoutingProvider();
+    void routeRequestSynchronousReentry();
+    void routeRequestReplacementAndClear();
     void editsOnlineRoutingControlsWithFocus();
     void onlineRoutingEngines();
     void onlineRoutingResponses_data();
