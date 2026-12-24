@@ -224,6 +224,7 @@ private slots:
     void syncsCloudNavigationHistoryAfterRestart();
     void cloudNavigationSyncProcessRestart();
     void togglesCloudNavigationCategoryWithTouch();
+    void cloudNavigationHistory();
     void notifiesCloudHistoryChangesWithoutCountChange();
     void clearsCloudRetryConsentOnSignOut();
     void retriesPendingCloudUploadMatchingBaseline();
@@ -250,7 +251,6 @@ private slots:
     void cloudTrackRestoreDoesNotRepeatSettingsNotification();
     void cloudSyncProcessRestart();
     void cloudSearchHistory();
-    void cloudNavigationHistory();
     void uploadsCloudProfile();
     void exportsFavoritesFromPhone();
     void roundTripsAndroidPlaceBackup();

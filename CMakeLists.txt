@@ -1206,6 +1206,7 @@ if(BUILD_TESTING)
         tests/mapview/location/TestPositionSource.cpp
         tests/mapview/CheckedTouch.h
         tests/mapview/backup/CloudBackupTests.cpp
+        tests/mapview/backup/navigation/CloudNavigationHistoryTests.cpp
         tests/mapview/backup/CloudSyncSchedulingTests.cpp
         tests/mapview/backup/CloudBackupTestSupport.cpp
         tests/mapview/backup/CloudBackupTestSupport.h
