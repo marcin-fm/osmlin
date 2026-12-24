@@ -88,6 +88,14 @@ void MapViewTest::cleanup()
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && QByteArray(argv[1]) == "--verify-profile-settings") {
+        QCoreApplication app(argc, argv);
+        QSettings settings(QString::fromLocal8Bit(argv[2]), QSettings::IniFormat);
+        if (settings.value(QStringLiteral("unrelated/pending")).toString() != QStringLiteral("preserve me"))
+            return EXIT_FAILURE;
+        ApplicationProfiles profiles(settings);
+        return profiles.profiles().size() > 13 ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},

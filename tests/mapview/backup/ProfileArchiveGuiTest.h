@@ -12,6 +12,8 @@ private slots:
     void preservesConflictingProfileCopiesAfterReopen();
     void restoresRetainedUnitsWithoutOverridingLocalChoices();
     void rejectsInvalidProfileArchives();
+    void reportsValidProfileImportSettingsFailure();
+    void retriesProfileImportAfterSettingsRecovery();
     void suggestsActiveProfileExportFilename();
     void opensProfileImportWithTouch();
     void resolvesMixedProfileImportChoice_data();

@@ -457,7 +457,8 @@ QString ApplicationProfiles::importProfileArchive(const QUrl &file, bool skipCon
         return tr("Could not read the profile backup.");
     if (imported->isEmpty())
         return tr("This backup contains no app profiles.");
-    addProfiles(*imported, {}, skipConflicts);
+    if (!addProfiles(*imported, {}, skipConflicts, true))
+        return tr("Could not save the imported app profiles. Some profile settings may have been written.");
     return {};
 }
 
@@ -494,7 +495,8 @@ void ApplicationProfiles::setPluginProfiles(const QString &owner, const QList<Pr
     addProfiles(newProfiles, owner);
 }
 
-void ApplicationProfiles::addProfiles(const QList<ProfileArchive::Profile> &profiles, const QString &owner, bool skipConflicts)
+bool ApplicationProfiles::addProfiles(const QList<ProfileArchive::Profile> &profiles, const QString &owner, bool skipConflicts,
+                                      bool checkSave)
 {
     QSet<QString> ids, names;
     for (const auto &profile : this->profiles() + m_custom) {
@@ -554,7 +556,19 @@ void ApplicationProfiles::addProfiles(const QList<ProfileArchive::Profile> &prof
     }
     m_settings.setValue(QStringLiteral("profiles/custom"), m_custom);
     m_settings.setValue(QStringLiteral("profiles/available"), m_available);
+    bool saved = true;
+    if (checkSave) {
+        m_settings.sync();
+        // QSettings::status() is sticky. A second instance shares the pending
+        // file-backed keys and reports this sync attempt independently.
+        QSettings attempt(m_settings.fileName(), m_settings.format());
+        attempt.setFallbacksEnabled(m_settings.fallbacksEnabled());
+        attempt.setAtomicSyncRequired(m_settings.isAtomicSyncRequired());
+        attempt.sync();
+        saved = attempt.status() == QSettings::NoError;
+    }
     emit availabilityChanged();
+    return saved;
 }
 
 QString ApplicationProfiles::exportProfile(const QUrl &file) const

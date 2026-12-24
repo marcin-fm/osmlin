@@ -179,7 +179,8 @@ private:
     friend class LocalBackupImport;
     ProfileArchive::Profile activeProfileForBackup() const;
     QString importProfileArchive(const QUrl &file, bool skipConflicts);
-    void addProfiles(const QList<ProfileArchive::Profile> &profiles, const QString &owner = {}, bool skipConflicts = false);
+    bool addProfiles(const QList<ProfileArchive::Profile> &profiles, const QString &owner = {}, bool skipConflicts = false,
+                     bool checkSave = false);
     QVariantMap customProfile(const QString &id) const;
     bool validProfileName(const QString &name, const QString &exceptId = {}) const;
     bool hasProfile(const QString &id) const;

@@ -14,6 +14,7 @@
 #include <QQmlExpression>
 #include <QJsonArray>
 #include <QQuickWindow>
+#include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -479,6 +480,95 @@ void ProfileArchiveGuiTest::rejectsInvalidProfileArchives()
     QCOMPARE(reopened.active(), existingId);
     QCOMPARE(reopened.startup(), existingId);
     QCOMPARE(reopened.distanceUnit(), UnitFormatter::MilesYards);
+}
+
+void ProfileArchiveGuiTest::reportsValidProfileImportSettingsFailure()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("valid.osf"));
+    QVERIFY(writeProfiles(archive));
+
+    QSettings successfulSettings(directory.filePath(QStringLiteral("successful.ini")), QSettings::IniFormat);
+    ApplicationProfiles successful(successfulSettings);
+    QSignalSpy successfulChanges(&successful, &ApplicationProfiles::availabilityChanged);
+    QVERIFY(successful.importProfiles(QUrl::fromLocalFile(archive)).isEmpty());
+    QCOMPARE(successfulChanges.count(), 1);
+    QVERIFY(successful.profiles().size() > 13);
+    successfulSettings.sync();
+    QCOMPARE(successfulSettings.status(), QSettings::NoError);
+    QSettings successfulReopenedSettings(successfulSettings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles successfulReopened(successfulReopenedSettings);
+    QVERIFY(successfulReopened.profiles().size() > 13);
+
+    if (!QFileInfo(QStringLiteral("/sys")).isDir())
+        QSKIP("No read-only sysfs available.");
+    QSettings failedSettings(QStringLiteral("/sys/osmlin-profile-import-test/settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles failed(failedSettings);
+    const auto before = failed.profiles();
+    QSignalSpy failedChanges(&failed, &ApplicationProfiles::availabilityChanged);
+    const auto error = failed.importProfiles(QUrl::fromLocalFile(archive));
+    QCOMPARE(failedSettings.status(), QSettings::AccessError);
+    QVERIFY(!error.isEmpty());
+    QCOMPARE(failedChanges.count(), 1);
+    QVERIFY(failed.profiles().size() > before.size());
+
+    QSettings failedReopenedSettings(failedSettings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles failedReopened(failedReopenedSettings);
+    QCOMPARE(failedReopened.profiles(), failed.profiles());
+}
+
+void ProfileArchiveGuiTest::retriesProfileImportAfterSettingsRecovery()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("valid.osf"));
+    QVERIFY(writeProfiles(archive));
+    const auto blockedPath = directory.filePath(QStringLiteral("settings-parent"));
+    QFile blocker(blockedPath);
+    QVERIFY(blocker.open(QIODevice::WriteOnly));
+    blocker.write("not a directory");
+    blocker.close();
+    const auto settingsPath = blockedPath + QStringLiteral("/settings.ini");
+
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    settings.setValue(QStringLiteral("unrelated/pending"), QStringLiteral("preserve me"));
+    ApplicationProfiles profiles(settings);
+    QSignalSpy changes(&profiles, &ApplicationProfiles::availabilityChanged);
+    QVERIFY(!profiles.importProfiles(QUrl::fromLocalFile(archive)).isEmpty());
+    QCOMPARE(changes.count(), 1);
+    const auto afterFailure = profiles.profiles();
+    QVERIFY(afterFailure.size() > 13);
+    QVERIFY(settings.status() == QSettings::AccessError);
+
+    // A successful explicit sync after fixing the path flushes the failed
+    // attempt's pending keys; status on this instance remains sticky.
+    QVERIFY(QFile::remove(blockedPath));
+    QVERIFY(QDir().mkpath(QFileInfo(settingsPath).absolutePath()));
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::AccessError);
+    QSettings flushed(settingsPath, QSettings::IniFormat);
+    ApplicationProfiles flushedProfiles(flushed);
+    QCOMPARE(flushedProfiles.profiles(), afterFailure);
+
+    // Conflict-skipping retry with the repaired destination succeeds despite
+    // the original instance retaining its stale AccessError.
+    QVERIFY(profiles.importProfilesSkippingConflicts(QUrl::fromLocalFile(archive)).isEmpty());
+    QCOMPARE(changes.count(), 2);
+    QCOMPARE(profiles.profiles(), afterFailure);
+    QSettings reopened(settingsPath, QSettings::IniFormat);
+    QCOMPARE(reopened.value(QStringLiteral("unrelated/pending")).toString(), QStringLiteral("preserve me"));
+    ApplicationProfiles persisted(reopened);
+    QCOMPARE(persisted.profiles(), afterFailure);
+
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--verify-profile-settings"), settingsPath});
+    QVERIFY(child.waitForStarted());
+    QVERIFY(child.waitForFinished());
+    QCOMPARE(child.exitCode(), 0);
 }
 
 void ProfileArchiveGuiTest::suggestsActiveProfileExportFilename()
