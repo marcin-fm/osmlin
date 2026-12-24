@@ -13,6 +13,7 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "PositionedOptionTouch.h"
+#include "places/RoutePlacesTestSupport.h"
 
 #include <QGeoCoordinate>
 #include <OsmAndCore/Utilities.h>
@@ -32,91 +33,7 @@
 
 using namespace MapViewTestSupport;
 
-namespace {
-
-void appendEquatorialTrack(const std::shared_ptr<OsmAnd::GpxDocument::Track> &track,
-                           const std::shared_ptr<OsmAnd::GpxDocument::TrkSegment> &segment,
-                           std::initializer_list<double> longitudes)
-{
-    for (double longitude : longitudes) {
-        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-        point->position = {0, longitude};
-        segment->points.append(point);
-    }
-    track->segments.append(segment);
-}
-
-void verifyDismissalSurvivesUnchangedVisibility(RoutePlaces &places, void (RoutePlaces::*setVisibility)(bool),
-                                                const QString &title)
-{
-    places.dismiss(0);
-    QVERIFY(places.places().isEmpty());
-    QSignalSpy options(&places, &RoutePlaces::optionsChanged);
-    (places.*setVisibility)(true);
-    QVERIFY(places.places().isEmpty());
-    QCOMPARE(options.size(), 0);
-    (places.*setVisibility)(false);
-    (places.*setVisibility)(true);
-    QCOMPARE(places.places().size(), 1);
-    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), title);
-}
-
-struct RoutePlacesFixture
-{
-    explicit RoutePlacesFixture(QTemporaryDir &directory, const QString &profile = {})
-        : settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat)
-        , favorites(directory.filePath(QStringLiteral("favorites.gpx")))
-        , profiles(settings)
-        , places(settings, profiles, favorites)
-    {
-        planner.setSettings(settings);
-        if (!profile.isEmpty())
-            planner.setProfile(profile);
-        places.setPlanner(&planner);
-    }
-
-    void setEquatorialTrack(std::initializer_list<double> longitudes)
-    {
-        appendEquatorialTrack(track, segment, longitudes);
-        document->tracks.append(track);
-    }
-
-    void addRestAndFarWaypoints()
-    {
-        for (const auto &value : QList<QPair<QString, QPointF>>{
-                 {QStringLiteral("Rest"), {0.005, 0.0001}},
-                 {QStringLiteral("Far"), {0.005, 0.1}}}) {
-            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-            point->name = value.first;
-            point->position = {value.second.y(), value.second.x()};
-            document->points.append(point);
-        }
-    }
-
-    bool setCafeAndRestRoute()
-    {
-        places.setShowFavorites(true);
-        if (!favorites.add(QStringLiteral("Cafe"), {}, {0.005, -0.0001}))
-            return false;
-        setEquatorialTrack({0.0, 0.01, 0.02});
-        auto waypoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-        waypoint->name = QStringLiteral("Rest");
-        waypoint->position = {0.001, 0.005};
-        document->points.append(waypoint);
-        return true;
-    }
-
-    QSettings settings;
-    Favorites favorites;
-    ApplicationProfiles profiles;
-    RoutePlaces places;
-    RoutePlanner planner;
-    std::shared_ptr<OsmAnd::GpxDocument> document = std::make_shared<OsmAnd::GpxDocument>();
-    std::shared_ptr<OsmAnd::GpxDocument::Track> track = std::make_shared<OsmAnd::GpxDocument::Track>();
-    std::shared_ptr<OsmAnd::GpxDocument::TrkSegment> segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
-};
-
-} // namespace
+using namespace RoutePlacesTestSupport;
 
 void MapViewTest::showsFollowedTrackWaypoints()
 {
@@ -436,33 +353,6 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(restored.places().isEmpty());
 }
 
-void MapViewTest::handlesSparseFirstEdgeWaypointEligibility()
-{
-    const struct { double longitude; double speed; bool expected; } inputs[] = {
-        {0.0, 30, true},     // Before the waypoint on the sparse first edge.
-        {0.011, 30, false},  // Past the first edge, not just the waypoint.
-        {0.001, 10, false},  // Android measures to the current node (~1 km).
-    };
-    for (const auto &input : inputs) {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        RoutePlacesFixture route(directory);
-        route.setEquatorialTrack({0.0, 0.01, 0.02});
-        route.addRestAndFarWaypoints();
-        QVERIFY(route.planner.followTrack({route.document}, {}));
-        QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
-        route.planner.startGuidance();
-        QSignalSpy speech(&route.planner, &RoutePlanner::speak);
-        QGeoPositionInfo position({0, input.longitude}, QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
-        position.setAttribute(QGeoPositionInfo::GroundSpeed, input.speed);
-        route.planner.updatePosition(position);
-        const bool announced = std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-            return row.first().toString().contains(QStringLiteral("Approaching Rest"));
-        });
-        QCOMPARE(announced, input.expected);
-    }
-}
-
 void MapViewTest::clearsWaypointStateWhenPlannerDestroyed()
 {
     using Document = OsmAnd::GpxDocument;
@@ -504,93 +394,9 @@ void MapViewTest::clearsWaypointStateWhenPlannerDestroyed()
     QVERIFY(places.places().isEmpty());
 }
 
-void MapViewTest::announcesWaypointUsingAndroidPointDistance()
-{
-    using Document = OsmAnd::GpxDocument;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    RoutePlacesFixture route(directory);
-    for (double latitude : {0.0, 0.01, 0.02}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {latitude, 0};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
-    auto waypoint = std::make_shared<Document::WptPt>();
-    waypoint->name = QStringLiteral("Distance threshold");
-    waypoint->position = {0.01, 0};
-    route.document->points.append(waypoint);
-    QVERIFY(route.planner.followTrack({route.document}, {}));
-    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
-    route.planner.startGuidance();
-    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
-    double low = 0, high = 100;
-    for (int i = 0; i < 50; ++i) {
-        const double middle = (low + high) / 2;
-        if (route.planner.pointAnnouncementRadius(middle, 60) < 1000.5)
-            low = middle;
-        else
-            high = middle;
-    }
-    const QGeoCoordinate start(0.001, 0), end(0.01, 0);
-    QCOMPARE(int(start.distanceTo(end)), 1000);
-    QCOMPARE(int(OsmAnd::Utilities::distance(0, 0.001, 0, 0.01)), 1001);
-    const auto report = [&](double latitude, int seconds) {
-        QGeoPositionInfo fix({latitude, 0}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
-        fix.setAttribute(QGeoPositionInfo::GroundSpeed, high);
-        route.planner.updatePosition(fix);
-    };
-    const auto announced = [&] {
-        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-            return row.first().toString().contains(QStringLiteral("Distance threshold"));
-        });
-    };
-    report(0.001, 1);
-    QVERIFY(!announced());
-    report(0.00102, 2);
-    QVERIFY(announced());
-}
 
-void MapViewTest::roundsWaypointAnnouncementEdgesBeforeSumming()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    ApplicationProfiles profiles(settings);
-    RoutePlaces places(settings, profiles, favorites);
-    RoutePlanner planner;
-    planner.setSettings(settings);
-    planner.m_profile = QStringLiteral("pedestrian");
-    planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
-    planner.m_guiding = true;
-    planner.m_progressSession.measured().currentNode = 1;
-    places.setPlanner(&planner);
 
-    QSignalSpy speech(&planner, &RoutePlanner::speak);
-    const auto report = [&](double latitudeStep) {
-        QList<QPointF> points;
-        for (int i = 0; i <= 6; ++i)
-            points.append({0.0, i * latitudeStep});
-        planner.m_route.points = points;
-        emit planner.routeChanged();
-        places.m_waypointMatches = {{{QStringLiteral("Rest"), {}, points.last()}, 6, 0, false}};
-        const QGeoPositionInfo fix({latitudeStep, 0.0}, QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
-        emit planner.measuredRouteProgress(fix);
-    };
 
-    // At the equator these WGS84 edges are 16.48 m. Android rounds each
-    // to 16 m: four edges enter the 66 m threshold. The Qt sphere would
-    // round each to 17 m and omit this announcement.
-    report(0.000149);
-    QCOMPARE(speech.size(), 1);
-    QVERIFY(speech.first().first().toString().contains(QStringLiteral("Rest")));
-    speech.clear();
-    // A replacement with the same number of points must rebuild the distances.
-    report(0.000153);
-    QVERIFY(speech.isEmpty());
-}
 
 void MapViewTest::announcesPoiAtMatchedEdgeStart()
 {
@@ -1372,197 +1178,13 @@ void MapViewTest::recognizesRouteAlarms()
     QVERIFY(!RouteProvider::alarmName(AlarmType::Tunnel).isEmpty());
 }
 
-void MapViewTest::announcesWaypointAtWgs84Threshold()
-{
-    using Document = OsmAnd::GpxDocument;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    RoutePlacesFixture route(directory);
-    for (double latitude : {0.0, 0.001, 0.011, 0.012}) {
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {latitude, 0};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
-    auto waypoint = std::make_shared<Document::WptPt>();
-    waypoint->name = QStringLiteral("Threshold waypoint");
-    waypoint->position = {0.0115, 0};
-    route.document->points.append(waypoint);
-    QVERIFY(route.planner.followTrack({route.document}, {}));
-    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
-    route.planner.startGuidance();
-    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
-    // Choose a speed whose approach radius lies strictly between the two
-    // rounded edge distances, independently of profile arrival settings.
-    double low = 0, high = 100;
-    for (int i = 0; i < 50; ++i) {
-        const double middle = (low + high) / 2;
-        if (route.planner.pointAnnouncementRadius(middle, 60) < 1109)
-            low = middle;
-        else
-            high = middle;
-    }
-    QVERIFY(route.planner.pointAnnouncementRadius(high, 60) > 1106);
-    QVERIFY(route.planner.pointAnnouncementRadius(high, 60) < 1112);
-    QGeoPositionInfo fix({0.001, 0}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC));
-    fix.setAttribute(QGeoPositionInfo::GroundSpeed, high);
-    route.planner.updatePosition(fix);
-    const auto containsWaypoint = [&] {
-        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-            return row.first().toString().contains(QStringLiteral("Threshold waypoint"));
-        });
-    };
-    QVERIFY(containsWaypoint());
-}
 
-void MapViewTest::announcesSparseWaypointAtDeviationBoundary()
-{
-    using Document = OsmAnd::GpxDocument;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    RoutePlacesFixture route(directory, QStringLiteral("car"));
-    const QGeoCoordinate origin(0, 0);
-    const auto along = [&](double distance) { return origin.atDistanceAndAzimuth(distance, 90); };
-    for (double distance : {0.0, 2224.0, 3000.0}) {
-        const auto coordinate = along(distance);
-        auto point = std::make_shared<Document::WptPt>();
-        point->position = {coordinate.latitude(), coordinate.longitude()};
-        route.segment->points.append(point);
-    }
-    route.track->segments.append(route.segment);
-    route.document->tracks.append(route.track);
-    const auto coordinate = along(1800).atDistanceAndAzimuth(50, 0);
-    auto waypoint = std::make_shared<Document::WptPt>();
-    waypoint->name = QStringLiteral("Sparse waypoint");
-    waypoint->position = {coordinate.latitude(), coordinate.longitude()};
-    route.document->points.append(waypoint);
 
-    QVERIFY(route.planner.followTrack({route.document}, {}));
-    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
-    const auto matches = RouteProximity::find(route.planner.points(),
-        {{waypoint->name, {}, {coordinate.longitude(), coordinate.latitude()}}}, 100);
-    QCOMPARE(matches.size(), 1);
-    QCOMPARE(matches.first().routeIndex, 1);
-    const double deviation = matches.first().deviation;
-    QVERIFY(deviation > 40);
-    const double radius = route.planner.pointAnnouncementRadius(10, 60);
-    const double before = 2224 - radius - deviation - 20;
-    const double crossing = 2224 - radius - deviation / 2;
-    QVERIFY(before > 0);
-    QVERIFY(crossing < 1800);
-    const double rawDistance = along(crossing).distanceTo(along(2224));
-    QVERIFY(rawDistance > radius + 10);
-    QVERIFY(rawDistance - deviation < radius - 10);
 
-    route.planner.startGuidance();
-    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
-    const auto report = [&](double distance, int seconds) {
-        QGeoPositionInfo fix(along(distance), QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
-        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
-        route.planner.updatePosition(fix);
-    };
-    const auto announced = [&] {
-        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-            return row.first().toString().contains(QStringLiteral("Approaching Sparse waypoint"));
-        });
-    };
-    report(before, 20);
-    QCOMPARE(route.planner.routeEdge(), 0);
-    QVERIFY(!announced());
-    report(crossing, 21);
-    QVERIFY(announced());
-    speech.clear();
-    report(crossing + 1, 22);
-    QVERIFY(!announced());
-}
 
-void MapViewTest::announcesWaypointAfterPassingItsPositionOnSparseEdge()
-{
-    using Document = OsmAnd::GpxDocument;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    RoutePlacesFixture route(directory);
-    route.setEquatorialTrack({0.0, 0.02, 0.04});
-    auto waypoint = std::make_shared<Document::WptPt>();
-    waypoint->name = QStringLiteral("Long edge");
-    waypoint->position = {0, 0.006};
-    route.document->points.append(waypoint);
-    QVERIFY(route.planner.followTrack({route.document}, {}));
-    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
-    const auto matches = RouteProximity::find(route.planner.points(),
-        {{waypoint->name, {}, {0.006, 0}}}, 100);
-    QCOMPARE(matches.size(), 1);
-    QCOMPARE(matches.first().routeIndex, 1);
-    route.planner.startGuidance();
-    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
-    const auto report = [&](double longitude, int seconds) {
-        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
-        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
-        route.planner.updatePosition(fix);
-    };
-    const auto containsWaypoint = [&] {
-        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-            return row.first().toString().contains(QStringLiteral("Long edge"));
-        });
-    };
-    // Android associates this waypoint with the end of edge 0, route index 1
-    // (longitude .020), not the waypoint's projected longitude .006.
-    // Its announcement calculation asks for index 0 while currentRoute is 1:
-    // the indexed remainder is zero, so distance is to node 1, less deviation.
-    // At these fixes that is approximately 1668, 556, 545 and 111 metres.
-    report(0.005, 1);
-    QCOMPARE(route.planner.measuredRouteNode(), 1);
-    QVERIFY(!containsWaypoint());
-    report(0.015, 2);
-    QVERIFY(containsWaypoint());
-    QVERIFY(speech.last().first().toString().contains(QStringLiteral("Approaching Long edge")));
-    speech.clear();
-    report(0.0151, 3);
-    QVERIFY(!containsWaypoint());
-    report(0.019, 4);
-    QVERIFY(containsWaypoint());
-    QVERIFY(speech.last().first().toString().contains(QStringLiteral("reached Long edge")));
-}
 
-void MapViewTest::delaysWaypointOutsideScanRange()
-{
-    using Document = OsmAnd::GpxDocument;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    RoutePlacesFixture route(directory);
-    route.setEquatorialTrack({0.0, 0.001, 0.021, 0.04});
-    auto waypoint = std::make_shared<Document::WptPt>();
-    waypoint->name = QStringLiteral("Beyond scan");
-    waypoint->position = {0, 0.002};
-    route.document->points.append(waypoint);
 
-    QVERIFY(route.planner.followTrack({route.document}, {}));
-    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
-    route.planner.startGuidance();
-    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
-    const auto report = [&](double longitude, int seconds) {
-        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
-        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
-        route.planner.updatePosition(fix);
-    };
-    const auto containsWaypoint = [&] {
-        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-            return row.first().toString().contains(QStringLiteral("Beyond scan"));
-        });
-    };
 
-    // On the preceding edge the matched endpoint lies beyond the scan range,
-    // even though the next route node is close enough for an approach cue.
-    report(0.0005, 1);
-    QVERIFY(!containsWaypoint());
-    // The scan admits the waypoint on its matched edge, but the distance to
-    // the end node still controls when the cue plays.
-    report(0.0012, 2);
-    QVERIFY(!containsWaypoint());
-    report(0.019, 3);
-    QVERIFY(containsWaypoint());
-}
 
 void MapViewTest::findsFavoritesNearRoute()
 {
