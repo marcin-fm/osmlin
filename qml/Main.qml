@@ -405,6 +405,24 @@ Kirigami.ApplicationWindow {
         placePanel.show(location, title, detail, favorite)
     }
 
+    function chooseFavoriteRouteTarget(location, target) {
+        root.pageStack.layers.pop()
+        switch (target) {
+        case "start":
+            if (!map.routePlanner.quickActionPoint(location, 0))
+                map.routePlanner.beginFrom(location)
+            break
+        case "destination":
+            if (!map.routePlanner.quickActionPoint(location, 1)
+                    && !map.routePlanner.hasDestination)
+                map.routeToPlace(location)
+            break
+        case "intermediate":
+            map.routePlanner.addStop(location)
+            break
+        }
+    }
+
     function openGeoLink(target) {
         externalEntry.openGeoLink(target)
     }
@@ -1051,6 +1069,8 @@ Kirigami.ApplicationWindow {
             profiles: root.profiles
             mapLocation: root.location
             mapCenter: map.center
+            routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
+                && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
             selectedTab: root.myPlacesTab
             onTabChosen: tab => {
                 if (root.profiles)
@@ -1059,6 +1079,7 @@ Kirigami.ApplicationWindow {
                     root.myPlacesTab = tab
             }
             onCloseRequested: root.pageStack.layers.pop()
+            onRouteTargetRequested: (location, target) => root.chooseFavoriteRouteTarget(location, target)
             onPlaceChosen: (location, title, detail, address) => {
                 root.showSavedPlace(location, title, detail, true)
                 placePanel.placeAddress = address
@@ -1088,23 +1109,7 @@ Kirigami.ApplicationWindow {
             routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
                 && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
             onCloseRequested: root.pageStack.layers.pop()
-            onRouteTargetRequested: (location, target) => {
-                root.pageStack.layers.pop()
-                switch (target) {
-                case "start":
-                    if (!map.routePlanner.quickActionPoint(location, 0))
-                        map.routePlanner.beginFrom(location)
-                    break
-                case "destination":
-                    if (!map.routePlanner.quickActionPoint(location, 1)
-                            && !map.routePlanner.hasDestination)
-                        map.routeToPlace(location)
-                    break
-                case "intermediate":
-                    map.routePlanner.addStop(location)
-                    break
-                }
-            }
+            onRouteTargetRequested: (location, target) => root.chooseFavoriteRouteTarget(location, target)
             onPlaceChosen: (location, title, detail, address) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, true)

@@ -19,10 +19,12 @@ Kirigami.Page {
     property point mapCenter
     property int selectedTab: 0
     property bool compactLayout: false
+    property bool routeStopsAvailable: false
     readonly property int currentTab: compactLayout ? compactTabs.currentIndex : tabs.currentIndex
 
     signal tabChosen(int tab)
     signal placeChosen(point location, string title, string detail, string address)
+    signal routeTargetRequested(point location, string target)
     signal trackChosen(int row, string title)
     signal closeRequested
 
@@ -82,7 +84,9 @@ Kirigami.Page {
                 id: favoritesPage
                 favorites: page.favorites
                 compactLibrary: page.compactLayout
+                routeStopsAvailable: page.routeStopsAvailable
                 onPlaceChosen: (location, title, detail, address) => page.placeChosen(location, title, detail, address)
+                onRouteTargetRequested: (location, target) => page.routeTargetRequested(location, target)
                 onCloseRequested: page.closeRequested()
             }
 
