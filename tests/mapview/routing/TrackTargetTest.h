@@ -24,6 +24,10 @@ private slots:
     void ordinaryResultStopsAfterDeletion();
     void ordinaryResultPreservesReplacementIntent();
     void ordinaryResultNotificationOrder();
+    void supersededCalculationAdmission_data();
+    void supersededCalculationAdmission();
+    void deletedDuringCalculationAdmission_data();
+    void deletedDuringCalculationAdmission();
     void failedResultChangeDestinationSupersedesPublication();
     void quickActionInitializationSupersedesPublication();
     void quickActionInitializationDeletionStopsPublication();

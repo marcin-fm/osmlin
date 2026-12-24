@@ -5,7 +5,152 @@
 #include "routing/RoutePlanner.h"
 
 #include <QPromise>
+#include <QSettings>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QtTest>
+
+namespace {
+enum class AdmissionBoundary { ResumePending, State, Route, RouteEdge };
+}
+Q_DECLARE_METATYPE(AdmissionBoundary)
+
+void TrackTargetTest::supersededCalculationAdmission_data()
+{
+    QTest::addColumn<AdmissionBoundary>("boundary");
+    QTest::addColumn<bool>("replace");
+    QTest::addColumn<bool>("busy");
+    const struct { const char *name; AdmissionBoundary boundary; } boundaries[] = {
+        {"resume-pending", AdmissionBoundary::ResumePending},
+        {"calculating-state", AdmissionBoundary::State},
+        {"route", AdmissionBoundary::Route},
+        {"route-edge", AdmissionBoundary::RouteEdge},
+    };
+    for (const auto &entry : boundaries) {
+        for (bool replace : {false, true}) {
+            for (bool busy : {false, true}) {
+                const QByteArray name = QByteArray(entry.name) + (replace ? "-replace" : "-clear")
+                    + (busy ? "-busy" : "-idle");
+                QTest::newRow(name.constData()) << entry.boundary << replace << busy;
+            }
+        }
+    }
+}
+
+void TrackTargetTest::supersededCalculationAdmission()
+{
+    QFETCH(AdmissionBoundary, boundary);
+    QFETCH(bool, replace);
+    QFETCH(bool, busy);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("routing.ini"), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("osrm"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
+    planner.m_start = {1, 2};
+    planner.m_end = {3, 4};
+    if (boundary == AdmissionBoundary::RouteEdge) {
+        planner.m_guiding = true;
+        planner.m_routeEdge = 0;
+    }
+    QPromise<RouteProvider::Route> pending;
+    pending.start();
+    if (busy)
+        planner.m_calculation.request([&] { return pending.future(); });
+    bool reentered = false;
+    auto act = [&] {
+        if (reentered)
+            return;
+        reentered = true;
+        planner.clear();
+        if (replace) {
+            planner.m_start = {11, 12};
+            planner.m_end = {13, 14};
+            planner.calculate();
+        }
+    };
+    switch (boundary) {
+    case AdmissionBoundary::ResumePending:
+        connect(&planner, &RoutePlanner::resumePendingChanged, this, act);
+        break;
+    case AdmissionBoundary::State:
+        connect(&planner, &RoutePlanner::stateChanged, this, [&] {
+            if (planner.state() == RoutePlanner::Calculating)
+                act();
+        });
+        break;
+    case AdmissionBoundary::Route:
+        connect(&planner, &RoutePlanner::routeChanged, this, act);
+        break;
+    case AdmissionBoundary::RouteEdge:
+        connect(&planner, &RoutePlanner::routeEdgeChanged, this, act);
+        break;
+    }
+    planner.calculate();
+    QVERIFY(reentered);
+    if (busy) {
+        pending.addResult(RouteProvider::Route{});
+        pending.finish();
+    }
+    if (replace) {
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 15000);
+        auto *socket = server.nextPendingConnection();
+        QTRY_VERIFY_WITH_TIMEOUT(socket->canReadLine(), 15000);
+        QCOMPARE(QUrl::fromEncoded(socket->readLine().split(' ').at(1)).path(),
+                 QStringLiteral("/route/v1/car/11.000000,12.000000;13.000000,14.000000"));
+        socket->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        socket->flush();
+        QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Failed, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.busy(), 15000);
+        QVERIFY(!server.hasPendingConnections());
+    } else {
+        if (busy)
+            QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.busy(), 15000);
+        QTest::qWait(100);
+        QVERIFY(!server.hasPendingConnections());
+        QCOMPARE(planner.state(), RoutePlanner::Idle);
+    }
+    disconnect(&planner, nullptr, this, nullptr);
+}
+
+void TrackTargetTest::deletedDuringCalculationAdmission_data()
+{
+    QTest::addColumn<AdmissionBoundary>("boundary");
+    QTest::newRow("resume-pending") << AdmissionBoundary::ResumePending;
+    QTest::newRow("calculating-state") << AdmissionBoundary::State;
+    QTest::newRow("route") << AdmissionBoundary::Route;
+    QTest::newRow("route-edge") << AdmissionBoundary::RouteEdge;
+}
+
+void TrackTargetTest::deletedDuringCalculationAdmission()
+{
+    QFETCH(AdmissionBoundary, boundary);
+    QPointer<RoutePlanner> planner = new RoutePlanner;
+    auto destroy = [&] { delete planner.data(); };
+    switch (boundary) {
+    case AdmissionBoundary::ResumePending:
+        connect(planner, &RoutePlanner::resumePendingChanged, this, destroy);
+        break;
+    case AdmissionBoundary::State:
+        connect(planner, &RoutePlanner::stateChanged, this, destroy);
+        break;
+    case AdmissionBoundary::Route:
+        connect(planner, &RoutePlanner::routeChanged, this, destroy);
+        break;
+    case AdmissionBoundary::RouteEdge:
+        planner->m_guiding = true;
+        planner->m_routeEdge = 0;
+        connect(planner, &RoutePlanner::routeEdgeChanged, this, destroy);
+        break;
+    }
+    planner->calculate();
+    QVERIFY(!planner);
+}
 
 void TrackTargetTest::failedResultChangeDestinationSupersedesPublication()
 {
@@ -235,9 +380,10 @@ void MapViewTest::observesQueuedCalculationDuringStopGuidanceReentry()
     QTRY_VERIFY_WITH_TIMEOUT(reentered, 15000);
     QVERIFY(observedQueued);
     QVERIFY(observedIdle);
-    QCOMPARE(planner.m_calculation.m_generation, quint64(1));
+    QCOMPARE(planner.m_calculation.m_generation, quint64(0));
     QVERIFY(planner.m_calculation.m_completion != Completion::Replace);
     QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.m_busy, 15000);
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
 }
 
 void MapViewTest::distinguishesPausedAndClearedQueuedCalculations()

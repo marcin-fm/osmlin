@@ -1031,19 +1031,27 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
-    ++m_resultPublication;
+    const auto publication = ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     m_arrivalRecalculation.cancel();
     ++m_guidanceGeneration;
     resetGpsObservation();
     m_arrivalError.clear();
     setArrivalPending(false);
+    if (!current())
+        return;
     m_recovery.cancel();
     emit resumePendingChanged();
+    if (!current())
+        return;
     if (m_guidanceCalculation.resuming()) {
         m_guidanceCalculation = {};
         m_calculation.cancelPendingAndDiscard();
         if (m_state == Calculating)
             setState(Idle);
+        if (!current())
+            return;
     }
     clearNavigation();
     if ((m_guiding || m_guidancePaused) && m_passedStops > 0) {
@@ -1051,18 +1059,26 @@ void RoutePlanner::stopGuidance()
         m_passedStops = 0;
         m_rerouteStopOffset = 0;
         emit stopsChanged();
+        if (!current())
+            return;
     }
     if (!m_guiding && !m_guidancePaused && m_guidance.isEmpty())
         return;
     m_guiding = false;
     m_guidancePaused = false;
     setRouteEdge(-1);
+    if (!current())
+        return;
     emit stopSpeaking();
+    if (!current())
+        return;
     m_reroute.cancel(m_calculation);
     m_guidance.clear();
     if (!m_navigation.isEmpty()) {
         m_navigation.clear();
         emit navigationChanged();
+        if (!current())
+            return;
     }
     emit guidanceChanged();
 }
@@ -1726,19 +1742,31 @@ void RoutePlanner::reverse()
 
 void RoutePlanner::calculate()
 {
-    ++m_resultPublication;
+    const auto publication = ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
     m_arrivalRecalculation.invalidatePublication();
-    if (!m_guidanceCalculation.resuming())
+    const bool stop = !m_guidanceCalculation.resuming();
+    if (stop)
         stopGuidance();
+    const auto expected = publication + (stop ? 1 : 0);
+    const auto current = [&] { return alive && alive->m_resultPublication == expected; };
+    if (!current())
+        return;
     if (m_guidanceCalculation.quickAction() && !m_navigation.isEmpty()) {
         m_navigation.clear();
         emit navigationChanged();
+        if (!current())
+            return;
     }
     m_route = {};
     m_alarmIndex = {};
     m_routeChoices.clear();
     setState(Calculating);
+    if (!current())
+        return;
     emit routeChanged();
+    if (!current())
+        return;
     startCalculation(m_start, true);
 }
 
