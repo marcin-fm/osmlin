@@ -24,6 +24,7 @@
 #include <cmath>
 #include <utility>
 #include "RecordingSplit.h"
+#include "recording/RecordingAssembly.h"
 
 namespace {
 constexpr qint64 segmentGapMs = 180000;
@@ -710,24 +711,6 @@ bool TrackRecorder::saveAndContinue()
 
 bool TrackRecorder::saveDraft()
 {
-    QMap<QDate, std::shared_ptr<OsmAnd::GpxDocument>> documents;
-    const auto documentFor = [&](const QDateTime &time) {
-        const auto date = time.toLocalTime().date();
-        auto &document = documents[date];
-        if (!document) {
-            document = std::make_shared<OsmAnd::GpxDocument>();
-            document->metadata = std::make_shared<OsmAnd::GpxDocument::Metadata>();
-            document->metadata->name = m_trackName;
-            document->metadata->timestamp = time;
-            if (!m_activity.isEmpty()) {
-                auto activity = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-                activity->name = QStringLiteral("activity");
-                activity->value = m_activity;
-                document->metadata->addExtension(activity);
-            }
-        }
-        return document;
-    };
     QList<RecordingSplitEvent> events;
     QList<const RecordedFix *> allFixes;
     QSqlQuery boundaries(m_database);
@@ -762,99 +745,10 @@ bool TrackRecorder::saveDraft()
         setError(tr("Could not read recording boundaries."));
         return false;
     }
-    const auto groups = splitRecordedEvents(events, m_autoSplit);
-    for (const auto &group : groups) {
-        auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
-        track->name = m_trackName;
-        for (const auto &indices : group.segments) {
-            if (indices.isEmpty())
-                continue;
-            auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
-            for (const auto index : indices) {
-            const auto &sample = *allFixes.at(index);
-            const auto &fix = sample.position;
-            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-            const auto coordinate = fix.coordinate();
-            point->position = {coordinate.latitude(), coordinate.longitude()};
-            point->elevation = coordinate.altitude();
-            point->timestamp = fix.timestamp();
-            point->horizontalDilutionOfPrecision = fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-            point->speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
-            if (sample.heartRate || sample.cycling.cadence) {
-                auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-                extension->prefix = QStringLiteral("gpxtpx");
-                extension->name = QStringLiteral("TrackPointExtension");
-                const auto add = [&extension](const QString &name, const QString &value) {
-                    auto child = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-                    child->prefix = extension->prefix;
-                    child->name = name;
-                    child->value = value;
-                    extension->subextensions.append(child);
-                };
-                if (sample.heartRate)
-                    add(QStringLiteral("hr"), QString::number(*sample.heartRate));
-                if (sample.cycling.cadence)
-                    add(QStringLiteral("cad"), QString::number(*sample.cycling.cadence, 'g', 15));
-                point->addExtension(extension);
-            }
-            const auto addSensor = [&point](const QString &name, const std::optional<double> &value) {
-                if (!value)
-                    return;
-                auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-                extension->prefix = QStringLiteral("osmand");
-                extension->name = name;
-                extension->value = QString::number(*value, 'g', 15);
-                point->addExtension(extension);
-            };
-            addSensor(QStringLiteral("speed_sensor"), sample.cycling.speed);
-            addSensor(QStringLiteral("bike_distance_sensor"), sample.cycling.distance);
-            segment->points.append(point);
-        }
-            track->segments.append(segment);
-        }
-        if (!track->segments.isEmpty())
-            documentFor(QDateTime(group.date, QTime(0, 0), Qt::LocalTime))->tracks.append(track);
-    }
-    // SavingTrackHelper.collectDBPoints exports by date, independently of
-    // the in-memory waypoint list shown to the user.
-    auto exportedWaypoints = m_waypoints;
-    std::stable_sort(exportedWaypoints.begin(), exportedWaypoints.end(),
-                     [](const RecordedWaypoint &a, const RecordedWaypoint &b) {
-                         return a.time < b.time;
-                     });
-    QMap<QDate, QList<QPair<QString, QString>>> rawLinks;
-    for (const auto &saved : std::as_const(exportedWaypoints)) {
-        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-        point->position = {saved.location.y(), saved.location.x()};
-        point->timestamp = saved.time;
-        point->name = saved.name;
-        point->type = saved.category;
-        point->description = saved.description;
-        // SavingTrackHelper.collectDBPoints treats three-character extensions
-        // as links for recorded media waypoints and JOSM interoperability.
-        if (saved.name.size() > 4 && saved.name.at(saved.name.size() - 4) == u'.') {
-            auto link = std::make_shared<OsmAnd::GpxDocument::Link>();
-            const auto marker = QStringLiteral("osmlin-recorded-link-")
-                + QUuid::createUuid().toString(QUuid::Id128);
-            link->url = QUrl(marker);
-            point->links.append(link);
-            rawLinks[saved.time.toLocalTime().date()].append({marker, saved.name});
-        }
-        const auto addAppearance = [&point](const QString &name, const QString &value) {
-            if (value.isEmpty())
-                return;
-            auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-            extension->prefix = QStringLiteral("osmand");
-            extension->name = name;
-            extension->value = value;
-            point->addExtension(extension);
-        };
-        addAppearance(QStringLiteral("color"), saved.color);
-        addAppearance(QStringLiteral("icon"), saved.icon);
-        addAppearance(QStringLiteral("background"), saved.background);
-        addAppearance(QStringLiteral("address"), saved.address);
-        documentFor(saved.time)->points.append(point);
-    }
+    const auto assembled = RecordingAssembly::assemble(events, allFixes, m_waypoints,
+                                                        m_autoSplit, m_trackName, m_activity);
+    const auto &documents = assembled.documents;
+    const auto &rawLinks = assembled.rawLinks;
     for (auto it = documents.cbegin(); it != documents.cend(); ++it) {
         // The persisted per-draft UUID makes each dated path stable on retry.
         const QString fileName = m_fileStem + u'_' + it.key().toString(Qt::ISODate)

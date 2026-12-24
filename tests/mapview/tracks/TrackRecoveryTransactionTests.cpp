@@ -160,6 +160,36 @@ void TrackRecoveryTest::retriesDatedTrackPublication()
 
 }
 
+void TrackRecoveryTest::preservesPauseDuringDatedPublication()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(path);
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("draft.sqlite")));
+    QVERIFY(recorder.setOptions(0, 0, 0, 0));
+    recorder.start();
+    location.beginSimulation(MapLocation::SimulationSource::Gpx);
+    const auto now = QDateTime::currentDateTime();
+    const QDateTime earlier(now.date().addDays(-1), QTime(12, 0), QTimeZone::LocalTime);
+    location.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(56.9, 24.1), earlier));
+    location.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(56.95, 24.15), earlier.addSecs(1)));
+    location.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(57.0, 24.2), now));
+    QCOMPARE(recorder.pointCount(), 3);
+    int publications = 0;
+    connect(&tracks, &QAbstractItemModel::rowsInserted, &recorder, [&] {
+        ++publications;
+        if (publications == 1)
+            recorder.pause();
+    });
+    QVERIFY2(recorder.saveAndContinue(), qPrintable(recorder.error()));
+    QCOMPARE(publications, 2);
+    QCOMPARE(recorder.state(), TrackRecorder::Paused);
+    QCOMPARE(recorder.pointCount(), 0);
+    QCOMPARE(QDir(path).entryList({QStringLiteral("*.gpx")}, QDir::Files).size(), 2);
+}
+
 void TrackRecoveryTest::rollsBackDraftClearAfterPublication()
 {
     QTemporaryDir directory;

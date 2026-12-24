@@ -2,6 +2,7 @@
 
 #include "Tracks.h"
 #include "recording/RecordingMetrics.h"
+#include "recording/RecordingAssembly.h"
 
 #include <QGeoPositionInfo>
 #include <QLockFile>
@@ -125,18 +126,7 @@ signals:
 private:
     using RecordedFix = RecordingMetrics::RecordedFix;
 
-    struct RecordedWaypoint {
-        qint64 id;
-        QPointF location;
-        QDateTime time;
-        QString name;
-        QString category;
-        QString description;
-        QString color;
-        QString icon;
-        QString background;
-        QString address;
-    };
+    using RecordedWaypoint = RecordingAssembly::Waypoint;
     void startDraft(const QDateTime &time);
     void recordFix(const QGeoPositionInfo &fix);
     void saveOptions(bool saveActivity = false);

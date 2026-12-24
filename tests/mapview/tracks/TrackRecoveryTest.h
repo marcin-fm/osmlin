@@ -17,5 +17,6 @@ private slots:
     void recoversSingleFixTrack();
     void rollsBackFailedRecoveryBoundary();
     void retriesDatedTrackPublication();
+    void preservesPauseDuringDatedPublication();
     void rollsBackDraftClearAfterPublication();
 };
