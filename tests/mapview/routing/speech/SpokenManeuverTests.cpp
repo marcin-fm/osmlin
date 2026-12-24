@@ -185,7 +185,7 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.setAvailableVoiceEngines({provider});
         repeatPlanner.setVoiceProvider(provider);
         repeatPlanner.m_guiding = true;
-        repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        repeatPlanner.m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         repeatPlanner.m_turnAroundAnnounced = true;
         QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
         QSignalSpy speech(&repeatPlanner, &RoutePlanner::speak);
@@ -198,11 +198,11 @@ void MapViewTest::speaksNamedRouteTurns()
         QCOMPARE(recorded.first().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
                  QStringLiteral("make_ut_wp"));
         QCOMPARE(recorded.last(), recorded.first());
-        repeatPlanner.m_latestProgress.offRoute = true;
+        repeatPlanner.m_progressSession.latest().offRoute = true;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 2);
         QCOMPARE(speech.size(), 0);
-        repeatPlanner.m_latestProgress.offRoute = false;
+        repeatPlanner.m_progressSession.latest().offRoute = false;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 3);
         repeatPlanner.setVoiceMuted(true);
@@ -213,7 +213,7 @@ void MapViewTest::speaksNamedRouteTurns()
         QVERIFY(!repeatPlanner.voiceMuted());
         QCOMPARE(repeatPlanner.voiceProvider(), QStringLiteral("disabled"));
         QVERIFY(repeatPlanner.m_guiding);
-        QVERIFY(repeatPlanner.m_latestFix.isValid());
+        QVERIFY(repeatPlanner.m_progressSession.latestFix().isValid());
         QVERIFY(repeatPlanner.m_turnAroundAnnounced);
         QCOMPARE(speech.size(), 0);
         repeatPlanner.repeatDirection();
@@ -226,21 +226,21 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.setAvailableVoiceEngines({provider});
         repeatPlanner.setVoiceProvider(provider);
         repeatPlanner.m_guiding = true;
-        repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
-        repeatPlanner.m_latestFix.setAttribute(QGeoPositionInfo::GroundSpeed, 35.0);
+        repeatPlanner.m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        repeatPlanner.m_progressSession.latestFix().setAttribute(QGeoPositionInfo::GroundSpeed, 35.0);
         repeatPlanner.m_route.steps = {
             {QPointF(0.004, 0), QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")}
         };
-        repeatPlanner.m_latestProgress.spokenStep = 0;
-        repeatPlanner.m_latestProgress.spokenDistance = 400;
+        repeatPlanner.m_progressSession.latest().spokenStep = 0;
+        repeatPlanner.m_progressSession.latest().spokenDistance = 400;
 
         QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
         QSignalSpy speech(&repeatPlanner, &RoutePlanner::speak);
-        repeatPlanner.m_latestProgress.offRoute = true;
+        repeatPlanner.m_progressSession.latest().offRoute = true;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 0);
         QCOMPARE(speech.size(), 0);
-        repeatPlanner.m_latestProgress.offRoute = false;
+        repeatPlanner.m_progressSession.latest().offRoute = false;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 1);
         const auto firstRepeat = recorded.first();
@@ -252,7 +252,7 @@ void MapViewTest::speaksNamedRouteTurns()
         auto command = recorded.takeFirst().at(1).toList().first().toMap();
         QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("prepare_turn"));
 
-        repeatPlanner.announce(repeatPlanner.m_latestProgress, repeatPlanner.m_latestFix);
+        repeatPlanner.announce(repeatPlanner.m_progressSession.latest(), repeatPlanner.m_progressSession.latestFix());
         QCOMPARE(recorded.size(), 1);
         command = recorded.first().at(1).toList().first().toMap();
         QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
@@ -270,15 +270,15 @@ void MapViewTest::speaksNamedRouteTurns()
         };
         targetPlanner.m_route.steps[0].streetName = QStringLiteral("Straße");
         targetPlanner.m_route.stopIndices = {2};
-        targetPlanner.m_progress.reset(targetPlanner.m_route, {targetPlanner.m_route.points.at(2)});
+        targetPlanner.m_progressSession.matcher().reset(targetPlanner.m_route, {targetPlanner.m_route.points.at(2)});
         const auto provider = QStringLiteral("recorded:en_0.voice.zip");
         targetPlanner.setAvailableVoiceEngines({provider});
         targetPlanner.setVoiceProvider(provider);
         QGeoPositionInfo targetFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         targetFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-        const auto targetProgress = targetPlanner.m_progress.advance(targetFix, targetPlanner.m_route, 12);
-        QVERIFY(targetPlanner.m_progress.guidanceDirections().has_value());
-        const auto &guidance = *targetPlanner.m_progress.guidanceDirections();
+        const auto targetProgress = targetPlanner.m_progressSession.matcher().advance(targetFix, targetPlanner.m_route, 12);
+        QVERIFY(targetPlanner.m_progressSession.matcher().guidanceDirections().has_value());
+        const auto &guidance = *targetPlanner.m_progressSession.matcher().guidanceDirections();
         QCOMPARE(targetProgress.guidanceStep, 0);
         QCOMPARE(targetProgress.guidanceFollowingStep, guidance.stopDirections.first());
         QCOMPARE(guidance.directions.at(targetProgress.guidanceStep).turn, QStringLiteral("TL"));
@@ -327,10 +327,10 @@ void MapViewTest::speaksNamedRouteTurns()
             {{0.004, 0}, QStringLiteral("Turn left"), 444, 3, QStringLiteral("TL")}
         };
         associatedPlanner.m_route.stopIndices = {1};
-        associatedPlanner.m_progress.reset(associatedPlanner.m_route, {{0.002, 0}});
+        associatedPlanner.m_progressSession.matcher().reset(associatedPlanner.m_route, {{0.002, 0}});
         QGeoPositionInfo atStart(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         atStart.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-        auto associatedProgress = associatedPlanner.m_progress.advance(atStart, associatedPlanner.m_route, 12);
+        auto associatedProgress = associatedPlanner.m_progressSession.matcher().advance(atStart, associatedPlanner.m_route, 12);
         QCOMPARE(associatedProgress.immediateStep, 0);
         QCOMPARE(associatedProgress.spokenStep, 0);
         QCOMPARE(associatedProgress.guidanceStep, 0);
@@ -374,7 +374,7 @@ void MapViewTest::speaksNamedRouteTurns()
         prepareProgress.guidanceDistance = 1250;
         prepareProgress.guidanceFollowingStep = -1;
         auto closeFollowing = associatedProgress;
-        const auto &directions = associatedPlanner.m_progress.guidanceDirections()->directions;
+        const auto &directions = associatedPlanner.m_progressSession.matcher().guidanceDirections()->directions;
         QCOMPARE(directions.last().turn, QStringLiteral("TL"));
         closeFollowing.guidanceFollowingStep = directions.size() - 1;
         closeFollowing.guidanceFollowingDistance = 1;
@@ -453,18 +453,18 @@ void MapViewTest::speaksNamedRouteTurns()
         const auto rerouted = associatedPlanner.m_route;
         associatedPlanner.finishReroute(rerouted);
         QCOMPARE(associatedPlanner.m_rerouteStopOffset, 1);
-        QVERIFY(associatedPlanner.m_progress.guidanceDirections().has_value());
-        QCOMPARE(associatedPlanner.m_progress.guidanceDirections()->stopDirections.size(), 1);
-        const auto &associated = *associatedPlanner.m_progress.guidanceDirections();
+        QVERIFY(associatedPlanner.m_progressSession.matcher().guidanceDirections().has_value());
+        QCOMPARE(associatedPlanner.m_progressSession.matcher().guidanceDirections()->stopDirections.size(), 1);
+        const auto &associated = *associatedPlanner.m_progressSession.matcher().guidanceDirections();
         QCOMPARE(associated.directions.at(associated.stopDirections.first()).pointIndex, 1);
         QCOMPARE(associated.directions.at(associated.stopDirections.first()).turn, QStringLiteral("C"));
 
         // A mismatched route/stop count must not suppress or reindex normal speech.
-        associatedPlanner.m_progress.reset(associatedPlanner.m_route, {{0.002, 0}, {0.003, 0}});
-        QVERIFY(!associatedPlanner.m_progress.guidanceDirections());
+        associatedPlanner.m_progressSession.matcher().reset(associatedPlanner.m_route, {{0.002, 0}, {0.003, 0}});
+        QVERIFY(!associatedPlanner.m_progressSession.matcher().guidanceDirections());
         QGeoPositionInfo afterStop(QGeoCoordinate(0, 0.002), atStart.timestamp());
         afterStop.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-        const auto fallback = associatedPlanner.m_progress.advance(afterStop, associatedPlanner.m_route, 12);
+        const auto fallback = associatedPlanner.m_progressSession.matcher().advance(afterStop, associatedPlanner.m_route, 12);
         QCOMPARE(fallback.guidanceStep, -1);
         QCOMPARE(fallback.immediateStep, 0);
         associatedPlanner.m_announcements.reset();
@@ -513,12 +513,12 @@ void MapViewTest::speaksNamedRouteTurns()
         {{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
          QStringLiteral("Main Street"), QStringLiteral("A12"), QStringLiteral("24A")}
     };
-    planner.m_progress.reset(planner.m_route);
+    planner.m_progressSession.matcher().reset(planner.m_route);
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
     fix.setAttribute(QGeoPositionInfo::Direction, 90);
-    auto progress = planner.m_progress.advance(fix, planner.m_route, 12);
+    auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_route, 12);
     QCOMPARE(progress.spokenStep, 0);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);

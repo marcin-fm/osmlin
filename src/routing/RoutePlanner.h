@@ -8,7 +8,7 @@
 #include "gps/GpsObservation.h"
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
-#include "RouteProgress.h"
+#include "progress/RouteProgressSession.h"
 #include "provider/TrackApproachState.h"
 #include "stop-edit/StopEditTransaction.h"
 #include "recovery/NavigationRecovery.h"
@@ -221,7 +221,7 @@ public:
     const QList<RouteProvider::Alarm> &alarms() const;
     QSet<qsizetype> duplicateAlarmIndexes() const;
     qsizetype routeEdge() const { return m_routeEdge; }
-    qsizetype measuredRouteNode() const { return m_latestMeasuredProgress.currentNode; }
+    qsizetype measuredRouteNode() const { return m_progressSession.measured().currentNode; }
     double distanceToRoutePoint(qsizetype point) const;
     double pointAnnouncementRadius(double speed, int seconds) const;
     QList<double> simulationSpeeds() const;
@@ -487,7 +487,7 @@ private:
     bool m_trackFromBeginning = false;
     bool m_trackRouteConnections = true;
     bool m_trackRecalculateReverse = true;
-    RouteProgress m_progress;
+    RouteProgressSession m_progressSession;
     RouteAnnouncements m_announcements;
     qint64 m_deviationAnnouncedAt = 0;
     qint64 m_deviationRepeatAfter = 0;
@@ -511,10 +511,6 @@ private:
     quint64 m_guidanceGeneration = 0;
     bool m_guidancePaused = false;
     RerouteLifecycle m_reroute;
-    QGeoPositionInfo m_latestFix;
-    QGeoPositionInfo m_progressFix;
-    RouteProgress::Update m_latestProgress;
-    RouteProgress::Update m_latestMeasuredProgress;
     qsizetype m_routeEdge = -1;
     QPointer<ApplicationProfiles> m_applicationProfiles;
     RouteCalculationScheduler m_calculation;

@@ -357,6 +357,7 @@ set(osmlin_shared_sources
     src/routing/progress/IntermediateDirections.cpp
     src/routing/NavigationZoom.cpp
     src/routing/RouteProgress.h
+    src/routing/progress/RouteProgressSession.h
     src/tracks/TrackStartPointFinder.cpp
     src/tracks/TrackStartPointFinder.h
     src/routing/RouteSimulation.cpp
@@ -1125,7 +1126,7 @@ if(BUILD_TESTING)
     add_test(NAME ais-decoder COMMAND osmlin-ais-test)
     add_executable(osmlin-route-progress-contract-test
         tests/routing/RouteProgressContractTest.cpp
-        src/routing/RouteProgress.cpp src/routing/RouteProgress.h src/routing/RouteProjection.h
+        src/routing/RouteProgress.cpp src/routing/RouteProgress.h src/routing/progress/RouteProgressSession.h src/routing/RouteProjection.h
         src/routing/progress/IntermediateDirections.cpp src/routing/RouteProvider.h
         src/routing/RouteAlarm.h)
     target_include_directories(osmlin-route-progress-contract-test PRIVATE src)

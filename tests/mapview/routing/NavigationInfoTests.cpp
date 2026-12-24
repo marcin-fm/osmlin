@@ -331,13 +331,13 @@ void MapViewTest::vibratesWhenLeavingAccessibleHeading()
     planner.m_destinationSet = true;
     planner.m_state = RoutePlanner::Ready;
     planner.startGuidance();
-    planner.m_latestProgress.immediateStep = 0;
+    planner.m_progressSession.latest().immediateStep = 0;
     QCOMPARE(planner.accessibilityDirectionTarget(), QGeoCoordinate(0, 0.01));
     const auto previousCues = cues.size();
     info.updateHeading(90);
     info.updateHeading(180);
     QTRY_COMPARE(cues.size(), previousCues + 1);
-    planner.m_latestProgress.immediateStep = 1;
+    planner.m_progressSession.latest().immediateStep = 1;
     info.updateHeading(180);
     QCOMPARE(cues.size(), previousCues + 1);
     const auto nextBearing = location.fix().coordinate().azimuthTo(planner.accessibilityDirectionTarget());
@@ -668,8 +668,8 @@ void MapViewTest::tracksRouteProgress()
         planner.startGuidance();
         const auto firstFix = fix(0.00027, 0, 90);
         planner.updatePosition(firstFix);
-        QCOMPARE(planner.m_latestProgress.currentNode, qsizetype(0));
-        QVERIFY(planner.m_latestProgress.offRoute);
+        QCOMPARE(planner.m_progressSession.latest().currentNode, qsizetype(0));
+        QVERIFY(planner.m_progressSession.latest().offRoute);
         QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
 
         planner.setOffRouteRecalculation(true);
@@ -704,10 +704,10 @@ void MapViewTest::tracksRouteProgress()
         turnStop.m_route.points = {{0, 0}, {0.0045, 0}, {0.006, 0}};
         turnStop.m_route.steps = {{{0.0045, 0}, QStringLiteral("Turn left"), 500, 1, QStringLiteral("TL")}};
         turnStop.m_route.stopIndices = {1};
-        turnStop.m_progress.reset(turnStop.m_route, {{0.0045, 0}});
+        turnStop.m_progressSession.matcher().reset(turnStop.m_route, {{0.0045, 0}});
         QGeoPositionInfo moving(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         moving.setAttribute(QGeoPositionInfo::GroundSpeed, 25);
-        const auto atTurn = turnStop.m_progress.advance(moving, turnStop.m_route, 12);
+        const auto atTurn = turnStop.m_progressSession.matcher().advance(moving, turnStop.m_route, 12);
         QVERIFY(atTurn.guidanceIntermediate);
         QSignalSpy recordedTurn(&turnStop, &RoutePlanner::speakCommands);
         turnStop.announce(atTurn, moving);
@@ -749,10 +749,10 @@ void MapViewTest::tracksRouteProgress()
 
         // Unknown recorded maneuver falls back to complete text, including arrival.
         turnStop.m_route.steps[0].turn = QStringLiteral("unsupported");
-        turnStop.m_progress.reset(turnStop.m_route, {{0.0045, 0}});
+        turnStop.m_progressSession.matcher().reset(turnStop.m_route, {{0.0045, 0}});
         turnStop.m_announcements.reset();
         QSignalSpy fallbackSpeech(&turnStop, &RoutePlanner::speak);
-        turnStop.announce(turnStop.m_progress.advance(moving, turnStop.m_route, 12), moving);
+        turnStop.announce(turnStop.m_progressSession.matcher().advance(moving, turnStop.m_route, 12), moving);
         QCOMPARE(fallbackSpeech.size(), 1);
         QVERIFY(fallbackSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
     }
@@ -849,7 +849,7 @@ void MapViewTest::tracksRouteProgress()
         connect(&reentrant, &RoutePlanner::guidanceChanged, &reentrant, [&] { events << QStringLiteral("guidance"); });
         connect(&reentrant, &RoutePlanner::measuredRouteProgress, &reentrant, [&] {
             events << QStringLiteral("progress");
-            precomputedGuidance = reentrant.guidanceText(reentrant.m_latestProgress);
+            precomputedGuidance = reentrant.guidanceText(reentrant.m_progressSession.latest());
             if (pause)
                 reentrant.pauseGuidance();
             else
@@ -891,7 +891,7 @@ void MapViewTest::tracksRouteProgress()
             events << QStringLiteral("progress");
             if (!nested) {
                 nested = true;
-                outerRemaining = reentrant.m_latestProgress.remaining;
+                outerRemaining = reentrant.m_progressSession.latest().remaining;
                 reentrant.finishReroute(replacement);
                 nestedNavigation = reentrant.navigation();
             }
@@ -902,7 +902,7 @@ void MapViewTest::tracksRouteProgress()
         QCOMPARE(reentrant.navigation().value(QStringLiteral("instruction")).toString(),
                  QStringLiteral("Replacement turn"));
         QCOMPARE(routeEvents, QStringList({QStringLiteral("route")}));
-        QVERIFY(reentrant.m_latestProgress.remaining > outerRemaining);
+        QVERIFY(reentrant.m_progressSession.latest().remaining > outerRemaining);
         QCOMPARE(reentrant.navigation(), nestedNavigation);
     }
 }

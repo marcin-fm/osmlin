@@ -85,22 +85,22 @@ void MapViewTest::throttlesHazardWarningsAfterClockRollback()
     hazardClock.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1},
                                  {RouteProvider::AlarmType::Hazard, 2, 2},
                                  {RouteProvider::AlarmType::Hazard, 3, 3}};
-    hazardClock.m_progress.reset(hazardClock.m_route);
+    hazardClock.m_progressSession.matcher().reset(hazardClock.m_route);
     QSignalSpy hazardSpeech(&hazardClock, &RoutePlanner::speak);
     QGeoPositionInfo hazardFix({0, 0}, QDateTime::fromMSecsSinceEpoch(100000));
     hazardFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-    auto hazardProgress = hazardClock.m_progress.advance(hazardFix, hazardClock.m_route, 12);
+    auto hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_route, 12);
     hazardClock.announceWarnings(hazardProgress, hazardFix);
     QCOMPARE(hazardSpeech.size(), 1);
     hazardSpeech.clear();
     hazardFix.setCoordinate({0, 0.0026});
     hazardFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(10000));
-    hazardProgress = hazardClock.m_progress.advance(hazardFix, hazardClock.m_route, 12);
+    hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_route, 12);
     hazardClock.announceWarnings(hazardProgress, hazardFix);
     QVERIFY(hazardSpeech.isEmpty());
     hazardFix.setCoordinate({0, 0.0056});
     hazardFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(41000));
-    hazardProgress = hazardClock.m_progress.advance(hazardFix, hazardClock.m_route, 12);
+    hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_route, 12);
     hazardClock.announceWarnings(hazardProgress, hazardFix);
     QCOMPARE(hazardSpeech.size(), 1);
 }
@@ -117,13 +117,13 @@ void MapViewTest::filtersCameraAndRailCrossings()
     duplicates.m_route.alarms = {{Alarm::SpeedCamera, 1, 1}, {Alarm::RedLightCamera, 2, 2},
                                   {Alarm::RedLightCamera, 3, 3}, {Alarm::RailwayCrossing, 4, 4},
                                   {Alarm::RailwayCrossing, 5, 5}, {Alarm::RailwayCrossing, 6, 6}};
-    duplicates.m_progress.reset(duplicates.m_route);
+    duplicates.m_progressSession.matcher().reset(duplicates.m_route);
     QSignalSpy duplicateSpeech(&duplicates, &RoutePlanner::speak);
     auto duplicateFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
     duplicateFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
     for (double longitude : {0.0, 0.0007, 0.0018, 0.0028, 0.0036, 0.0043}) {
         duplicateFix.setCoordinate(QGeoCoordinate(0, longitude));
-        const auto progress = duplicates.m_progress.advance(duplicateFix, duplicates.m_route, 12);
+        const auto progress = duplicates.m_progressSession.matcher().advance(duplicateFix, duplicates.m_route, 12);
         duplicates.announceWarnings(progress, duplicateFix);
     }
     QStringList duplicateMessages;
@@ -154,21 +154,21 @@ void MapViewTest::waitsForTunnelEntrance()
     QGeoPositionInfo tunnelFix(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
     tunnelFix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
     tunnelPlanner.updatePosition(tunnelFix);
-    qInfo() << "Tunnel approach progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
-            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
-            << tunnelPlanner.m_latestMeasuredProgress.remaining
-            << tunnelPlanner.m_latestMeasuredProgress.arrived;
-    QCOMPARE(tunnelPlanner.m_latestMeasuredProgress.currentNode, 0);
+    qInfo() << "Tunnel approach progress:" << tunnelPlanner.m_progressSession.measured().currentNode
+            << tunnelPlanner.m_progressSession.measured().matchedEdge
+            << tunnelPlanner.m_progressSession.measured().remaining
+            << tunnelPlanner.m_progressSession.measured().arrived;
+    QCOMPARE(tunnelPlanner.m_progressSession.measured().currentNode, 0);
     QCOMPARE(tunnelSpeech.count(), 1);
     QVERIFY(tunnelSpeech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
     tunnelFix.setCoordinate(QGeoCoordinate(0, 0.0003));
     tunnelFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(101000));
     tunnelPlanner.updatePosition(tunnelFix);
-    qInfo() << "Tunnel before-entry progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
-            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
-            << tunnelPlanner.m_latestMeasuredProgress.remaining
-            << tunnelPlanner.m_latestMeasuredProgress.arrived;
-    QVERIFY(tunnelPlanner.m_latestMeasuredProgress.currentNode < 2);
+    qInfo() << "Tunnel before-entry progress:" << tunnelPlanner.m_progressSession.measured().currentNode
+            << tunnelPlanner.m_progressSession.measured().matchedEdge
+            << tunnelPlanner.m_progressSession.measured().remaining
+            << tunnelPlanner.m_progressSession.measured().arrived;
+    QVERIFY(tunnelPlanner.m_progressSession.measured().currentNode < 2);
     for (const auto &event : tunnelSpeech)
         QVERIFY2(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)),
                  qPrintable(event.first().toString()));
@@ -176,21 +176,21 @@ void MapViewTest::waitsForTunnelEntrance()
     tunnelFix.setCoordinate(QGeoCoordinate(0, 0.0007));
     tunnelFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(102000));
     tunnelPlanner.updatePosition(tunnelFix);
-    qInfo() << "Tunnel entry-node progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
-            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
-            << tunnelPlanner.m_latestMeasuredProgress.remaining
-            << tunnelPlanner.m_latestMeasuredProgress.arrived;
-    QCOMPARE(tunnelPlanner.m_latestMeasuredProgress.currentNode, 2);
+    qInfo() << "Tunnel entry-node progress:" << tunnelPlanner.m_progressSession.measured().currentNode
+            << tunnelPlanner.m_progressSession.measured().matchedEdge
+            << tunnelPlanner.m_progressSession.measured().remaining
+            << tunnelPlanner.m_progressSession.measured().arrived;
+    QCOMPARE(tunnelPlanner.m_progressSession.measured().currentNode, 2);
     QCOMPARE(tunnelSpeech.count(), 1);
     QVERIFY(tunnelSpeech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
     tunnelFix.setCoordinate(QGeoCoordinate(0, 0.0025));
     tunnelFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(103000));
     tunnelPlanner.updatePosition(tunnelFix);
-    qInfo() << "Tunnel exit progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
-            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
-            << tunnelPlanner.m_latestMeasuredProgress.remaining
-            << tunnelPlanner.m_latestMeasuredProgress.arrived;
-    QVERIFY(!tunnelPlanner.m_latestMeasuredProgress.arrived);
+    qInfo() << "Tunnel exit progress:" << tunnelPlanner.m_progressSession.measured().currentNode
+            << tunnelPlanner.m_progressSession.measured().matchedEdge
+            << tunnelPlanner.m_progressSession.measured().remaining
+            << tunnelPlanner.m_progressSession.measured().arrived;
+    QVERIFY(!tunnelPlanner.m_progressSession.measured().arrived);
     for (const auto &event : tunnelSpeech)
         QVERIFY2(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)),
                  qPrintable(event.first().toString()));
@@ -221,7 +221,7 @@ void MapViewTest::handlesTerminalTunnelWarnings()
     QGeoPositionInfo terminalFix(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
     terminalFix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
     terminal.updatePosition(terminalFix);
-    QCOMPARE(terminal.m_latestMeasuredProgress.currentNode, 0);
+    QCOMPARE(terminal.m_progressSession.measured().currentNode, 0);
     QCOMPARE(terminalSpeech.count(), 1);
     QVERIFY(terminalSpeech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
     terminalFix.setCoordinate(QGeoCoordinate(0, 0.0015));
@@ -238,7 +238,7 @@ void MapViewTest::handlesTerminalTunnelWarnings()
     lateTerminal.startGuidance();
     QSignalSpy lateTerminalSpeech(&lateTerminal, &RoutePlanner::speak);
     lateTerminal.updatePosition(terminalFix);
-    QVERIFY(lateTerminal.m_latestMeasuredProgress.currentNode > 2);
+    QVERIFY(lateTerminal.m_progressSession.measured().currentNode > 2);
     for (const auto &event : lateTerminalSpeech)
         QVERIFY(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
 }

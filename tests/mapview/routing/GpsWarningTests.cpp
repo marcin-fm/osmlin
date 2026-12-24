@@ -24,10 +24,10 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     newerInaccurate.setTimestamp(gpsFix.timestamp().addMSecs(1000));
     newerInaccurate.setCoordinate(QGeoCoordinate(0, 0.009));
     newerInaccurate.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 50.0);
-    const auto routingFix = gps.m_latestFix;
+    const auto routingFix = gps.m_progressSession.latestFix();
     const auto routeEdge = gps.m_routeEdge;
     gps.updatePosition(newerInaccurate);
-    QCOMPARE(gps.m_latestFix, routingFix);
+    QCOMPARE(gps.m_progressSession.latestFix(), routingFix);
     QCOMPARE(gps.m_routeEdge, routeEdge);
     QVERIFY(QMetaObject::invokeMethod(&gps.m_gpsObservation.m_timer, "timeout", Qt::DirectConnection));
     QVERIFY(!gps.m_gpsObservation.lost());
@@ -54,7 +54,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     // Clear the loss state without announcing recovery when no route remains.
     gps.m_gpsObservation.lossCheckExpired();
     QCOMPARE(gpsSpeech.takeFirst().first().toString(), QStringLiteral("GPS signal lost."));
-    gps.m_latestMeasuredProgress.remaining = 0;
+    gps.m_progressSession.measured().remaining = 0;
     gps.updatePosition(gpsFix);
     QVERIFY(!gps.m_gpsObservation.lost());
     QVERIFY(gpsSpeech.isEmpty());
@@ -70,7 +70,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     auto simulatedInaccurate = gpsFix;
     simulatedInaccurate.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 50.0);
     gps.updatePosition(simulatedInaccurate);
-    QCOMPARE(gps.m_latestFix, simulatedInaccurate);
+    QCOMPARE(gps.m_progressSession.latestFix(), simulatedInaccurate);
     QVERIFY(!gps.m_gpsObservation.lossCheckScheduled());
     gps.setSimulatedNavigation(false);
     gps.updatePosition(gpsFix);
@@ -79,7 +79,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     QVERIFY(!gps.m_gpsObservation.lossCheckScheduled());
     QVERIFY(!gps.m_gpsObservation.observedTime().isValid());
     gps.updatePosition(newerInaccurate);
-    QCOMPARE(gps.m_latestFix, gpsFix);
+    QCOMPARE(gps.m_progressSession.latestFix(), gpsFix);
     gps.startGuidance();
     QVERIFY(gps.m_gpsObservation.lossCheckScheduled());
     gps.resetGpsObservation();

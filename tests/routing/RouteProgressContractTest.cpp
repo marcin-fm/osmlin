@@ -1,4 +1,5 @@
 #include "routing/RouteProgress.h"
+#include "routing/progress/RouteProgressSession.h"
 
 #include <QDateTime>
 #include <QGeoPositionInfo>
@@ -19,6 +20,8 @@ private slots:
     void advancesGeometryAlongRouteAndArrives();
     void estimatesTunnelTurnGeometry();
     void estimatesTunnelBoundaryGeometry();
+    void keepsMeasuredAndEstimatedProgressSeparate();
+    void resetsSessionWithoutInvalidatingReferences();
 };
 
 static RouteProvider::Route geometryRoute()
@@ -47,6 +50,63 @@ static QGeoPositionInfo tunnelFix()
     result.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
     result.setAttribute(QGeoPositionInfo::Direction, 0);
     return result;
+}
+
+void RouteProgressContractTest::keepsMeasuredAndEstimatedProgressSeparate()
+{
+    const auto route = geometryRoute();
+    RouteProgressSession session;
+    session.initialize(route, {});
+    const auto measured = geometryFix(0.001, 0, 90);
+    const auto estimated = geometryFix(0.003, 0.003, 0);
+    session.advance(measured, false, route, 12, 0);
+    const auto measuredRemaining = session.measured().remaining;
+    const auto measuredNode = session.measured().currentNode;
+    session.advance(estimated, true, route, 12, 0);
+    QCOMPARE(session.latestFix(), measured);
+    QCOMPARE(session.progressFix(), estimated);
+    QCOMPARE(session.measured().remaining, measuredRemaining);
+    QCOMPARE(session.measured().currentNode, measuredNode);
+    QVERIFY(!session.latest().arrived);
+    QVERIFY(!session.latest().turnAround);
+    RouteProgressSession control;
+    control.initialize(route, {});
+    control.advance(measured, false, route, 12, 0);
+    const auto next = geometryFix(0.0015, 0, 90);
+    session.advance(next, false, route, 12, 0);
+    control.advance(next, false, route, 12, 0);
+    QCOMPARE(session.measured().remaining, control.measured().remaining);
+    QCOMPARE(session.measured().currentNode, control.measured().currentNode);
+}
+
+void RouteProgressContractTest::resetsSessionWithoutInvalidatingReferences()
+{
+    const auto route = geometryRoute();
+    RouteProgressSession session;
+    session.initialize(route, {});
+    const auto measured = geometryFix(0.001, 0, 90);
+    const auto estimated = geometryFix(0.002, 0, 90);
+    const auto &live = session.advance(measured, false, route, 12, 0);
+    const auto *address = &live;
+    session.advance(estimated, true, route, 12, 0);
+    QCOMPARE(&session.latest(), address);
+    QVERIFY(live.remaining != session.measured().remaining);
+    session.reroute(route, {});
+    QCOMPARE(&session.latest(), address);
+    QCOMPARE(live.remaining, 0.0);
+    QCOMPARE(session.latestFix(), measured);
+    QCOMPARE(session.progressFix(), estimated);
+    session.advance(session.latestFix(), false, route, 12, 0);
+    QCOMPARE(session.progressFix(), measured);
+    QCOMPARE(session.latestFix(), measured);
+    session.acceptFix(estimated);
+    QCOMPARE(session.latestFix(), estimated);
+    QCOMPARE(session.progressFix(), measured);
+    session.initialize(route, {});
+    QCOMPARE(&session.latest(), address);
+    QVERIFY(!session.latestFix().isValid());
+    QVERIFY(!session.progressFix().isValid());
+    QCOMPARE(session.measured().remaining, 0.0);
 }
 
 void RouteProgressContractTest::associatesIntermediateDirections()

@@ -757,7 +757,7 @@ void MapViewTest::roundsWaypointAnnouncementEdgesBeforeSumming()
     planner.m_profile = QStringLiteral("pedestrian");
     planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
     planner.m_guiding = true;
-    planner.m_latestMeasuredProgress.currentNode = 1;
+    planner.m_progressSession.measured().currentNode = 1;
     places.setPlanner(&planner);
 
     QSignalSpy speech(&planner, &RoutePlanner::speak);
@@ -797,7 +797,7 @@ void MapViewTest::announcesPoiAtMatchedEdgeStart()
     planner.m_profile = QStringLiteral("pedestrian");
     planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
     planner.m_guiding = true;
-    planner.m_latestMeasuredProgress.currentNode = 1;
+    planner.m_progressSession.measured().currentNode = 1;
     places.setPlanner(&planner);
     planner.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.021}, {0, 0.022}};
     emit planner.routeChanged();
@@ -822,7 +822,7 @@ void MapViewTest::announcesPoiAtMatchedEdgeStart()
     QCOMPARE(places.m_announcementStates.value(poiKey), 2);
 
     speech.clear();
-    planner.m_latestMeasuredProgress.currentNode = 2;
+    planner.m_progressSession.measured().currentNode = 2;
     emit planner.measuredRouteProgress(fix);
     QCOMPARE(places.m_announcementStates.value(poiKey), 2);
     QVERIFY(speech.isEmpty());

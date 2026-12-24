@@ -65,8 +65,8 @@ void MapViewTest::showsIntermediateWidgetsWithTouch()
     source->report({0.001, 0}, 1, 10, 90);
     QTRY_VERIFY(distance->isVisible() && time->isVisible());
     QCOMPARE(distance->property("text").toString(), planner->navigation().value(QStringLiteral("intermediateDistance")).toString());
-    QVERIFY(planner->m_latestProgress.remainingToStop > 210 && planner->m_latestProgress.remainingToStop < 230);
-    QVERIFY(std::abs(planner->m_latestProgress.secondsToStop - 40) < 1);
+    QVERIFY(planner->m_progressSession.latest().remainingToStop > 210 && planner->m_progressSession.latest().remainingToStop < 230);
+    QVERIFY(std::abs(planner->m_progressSession.latest().secondsToStop - 40) < 1);
     QVERIFY(!time->property("text").toString().isEmpty());
     QTRY_VERIFY(time->x() < distance->x());
     saveScreenshot(window, QStringLiteral("portrait-intermediate-widgets.png"));

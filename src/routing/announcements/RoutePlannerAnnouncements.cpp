@@ -45,8 +45,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
 {
     auto progress = originalProgress;
     const auto *directions = &m_route.steps;
-    if (progress.guidanceStep >= 0 && m_progress.guidanceDirections()) {
-        directions = &m_progress.guidanceDirections()->directions;
+    if (progress.guidanceStep >= 0 && m_progressSession.matcher().guidanceDirections()) {
+        directions = &m_progressSession.matcher().guidanceDirections()->directions;
         progress.spokenStep = progress.guidanceStep;
         progress.spokenDistance = progress.guidanceDistance;
         progress.followingStep = progress.guidanceFollowingStep;
@@ -78,8 +78,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         ? &directions->at(progress.followingStep) : nullptr;
     const bool followingIntermediate = prompt == RouteAnnouncements::Now && step
         && step->turn != QLatin1String("C") && progress.guidanceStep >= 0
-        && m_progress.guidanceDirections() && progress.followingStep >= 0
-        && m_progress.guidanceDirections()->stopDirections.contains(progress.followingStep)
+        && m_progressSession.matcher().guidanceDirections() && progress.followingStep >= 0
+        && m_progressSession.matcher().guidanceDirections()->stopDirections.contains(progress.followingStep)
         && directions->at(progress.followingStep).turn == QLatin1String("C")
         && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance / 1.2, 0, m_profile);
     const auto lastSpokenStep = step && std::none_of(directions->cbegin() + progress.spokenStep + 1,
@@ -412,7 +412,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         if (alarm.type == AlarmType::Tunnel && !alarm.terminalTunnel && alarm.first > progress.currentNode
             && alarm.last > progress.currentNode)
             continue;
-        const double distance = m_progress.distanceToPoint(progress, alarm.first);
+        const double distance = m_progressSession.matcher().distanceToPoint(progress, alarm.first);
         if (distance > longRadius)
             break;
         const bool shortWarning = alarm.type == AlarmType::TrafficCalming || alarm.type == AlarmType::Hazard;

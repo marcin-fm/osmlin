@@ -20,11 +20,11 @@ void MapViewTest::timesRecordedSpeedWarnings()
     speedPlanner.setSpokenWarning(RoutePlanner::SpeedLimit, true);
     speedPlanner.m_route.points = {{0, 0}, {0.005, 0}};
     speedPlanner.m_route.roads = {{{}, 0, 1, 50.0 / 3.6}};
-    speedPlanner.m_progress.reset(speedPlanner.m_route);
+    speedPlanner.m_progressSession.matcher().reset(speedPlanner.m_route);
     QSignalSpy speedCommands(&speedPlanner, &RoutePlanner::speakCommands);
     QGeoPositionInfo recordedSpeedFix(QGeoCoordinate(0, 0.001), QDateTime::fromMSecsSinceEpoch(100000));
     recordedSpeedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 70.0 / 3.6);
-    const auto recordedSpeedProgress = speedPlanner.m_progress.advance(recordedSpeedFix, speedPlanner.m_route, 12);
+    const auto recordedSpeedProgress = speedPlanner.m_progressSession.matcher().advance(recordedSpeedFix, speedPlanner.m_route, 12);
     speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
     QVERIFY(speedCommands.isEmpty());
     recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(105001));
@@ -130,11 +130,11 @@ void MapViewTest::changesSpeedWarningThresholdDuringGuidance()
     thresholdChange.setSpokenWarning(RoutePlanner::SpeedLimit, true);
     thresholdChange.m_route.points = {{0, 0}, {0.005, 0}};
     thresholdChange.m_route.roads = {{{}, 0, 1, 50.0 / 3.6}};
-    thresholdChange.m_progress.reset(thresholdChange.m_route);
+    thresholdChange.m_progressSession.matcher().reset(thresholdChange.m_route);
     QSignalSpy thresholdSpeech(&thresholdChange, &RoutePlanner::speak);
     QGeoPositionInfo thresholdFix({0, 0.001}, QDateTime::fromMSecsSinceEpoch(100000));
     thresholdFix.setAttribute(QGeoPositionInfo::GroundSpeed, 70.0 / 3.6);
-    const auto thresholdProgress = thresholdChange.m_progress.advance(thresholdFix, thresholdChange.m_route, 12);
+    const auto thresholdProgress = thresholdChange.m_progressSession.matcher().advance(thresholdFix, thresholdChange.m_route, 12);
     thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
     thresholdChange.setSpeedLimitTolerance(10);
     thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(106000));
