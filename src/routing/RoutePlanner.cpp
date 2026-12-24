@@ -6,7 +6,7 @@
 #include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
 #include "calculation/RerouteDirectionPolicy.h"
-#include "RouteProjection.h"
+#include "presentation/RouteDisplayPositionPolicy.h"
 #include "recovery/NavigationRecovery.h"
 #include "options/SettingsProfileFlags.h"
 #include "options/ApplicationRoutingSelection.h"
@@ -400,20 +400,15 @@ QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool
     if (snapped)
         *snapped = false;
     const auto *progress = progressForFix(fix);
-    if (!snapToRoad() || !progress || progress->offRoute || m_reroute.active()
-        || progress->matchedEdge + 1 >= m_route.points.size())
+    if (!snapToRoad() || !progress || progress->offRoute || m_reroute.active())
         return fix;
-    const auto projected = RouteProjection::ontoSegment(fix.coordinate(),
-        m_route.points.at(progress->matchedEdge), m_route.points.at(progress->matchedEdge + 1)).coordinate;
-    const auto accuracy = fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-    const double tolerance = accuracy > 0 ? 30 + accuracy : 60;
-    if (!projected.isValid() || fix.coordinate().distanceTo(projected) >= (fastProfile() ? tolerance : tolerance / 2))
+    const auto result = RouteDisplayPositionPolicy::snappedPosition(fix, m_route,
+                                                                     progress->matchedEdge, fastProfile());
+    if (!result)
         return fix;
-    auto result = fix;
-    result.setCoordinate(projected);
     if (snapped)
         *snapped = true;
-    return result;
+    return *result;
 }
 
 QString RoutePlanner::summary() const

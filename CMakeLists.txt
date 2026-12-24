@@ -308,6 +308,8 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/presentation/RouteDisplayPositionPolicy.cpp
+    src/routing/presentation/RouteDisplayPositionPolicy.h
     src/routing/calculation/SimulationSpeedPolicy.cpp
     src/routing/calculation/SimulationSpeedPolicy.h
     src/routing/calculation/RerouteDirectionPolicy.cpp
@@ -1172,6 +1174,14 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-route-movement-direction-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME route-movement-direction COMMAND osmlin-route-movement-direction-test)
     set_tests_properties(route-movement-direction PROPERTIES LABELS "qt-test;feature:routing")
+    add_executable(osmlin-route-display-position-policy-test
+        tests/routing/RouteDisplayPositionPolicyTest.cpp
+        src/routing/presentation/RouteDisplayPositionPolicy.cpp src/routing/presentation/RouteDisplayPositionPolicy.h
+        src/routing/RouteProjection.h src/routing/RouteProvider.h src/routing/RouteAlarm.h)
+    target_include_directories(osmlin-route-display-position-policy-test PRIVATE src)
+    target_link_libraries(osmlin-route-display-position-policy-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME route-display-position-policy COMMAND osmlin-route-display-position-policy-test)
+    set_tests_properties(route-display-position-policy PROPERTIES LABELS "qt-test;feature:routing")
     add_executable(osmlin-simulation-speed-policy-test
         tests/routing/SimulationSpeedPolicyTest.cpp
         src/routing/calculation/SimulationSpeedPolicy.cpp src/routing/calculation/SimulationSpeedPolicy.h
