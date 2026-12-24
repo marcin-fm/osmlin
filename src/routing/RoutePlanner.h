@@ -426,6 +426,7 @@ private:
     std::function<QString(const QString &)> m_maneuverRenderer;
     bool canEditRouteTargets() const;
     friend class MapViewTest;
+    friend class TrackTargetTest;
     QString formatDistance(double distance) const;
     QString guidanceText(const RouteProgress::Update &progress) const;
     void refreshUnits();
@@ -450,6 +451,7 @@ private:
     void setArrivalPending(bool pending);
 
     bool m_arrivalPending = false;
+    quint64 m_arrivalPublicationGeneration = 0;
     QString m_arrivalError;
     struct ArrivalRecalculationSnapshot {
         RouteProvider::Route route;

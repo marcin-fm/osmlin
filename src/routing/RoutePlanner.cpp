@@ -96,10 +96,22 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
                 m_stops = std::move(previous.stops);
                 m_guidanceCalculation.rollbackArrival();
                 m_arrivalError = result.error;
+                const auto generation = m_arrivalPublicationGeneration;
+                const auto guidanceGeneration = m_guidanceGeneration;
+                const QPointer<RoutePlanner> alive(this);
                 setState(Ready);
+                if (!alive || alive->m_arrivalPublicationGeneration != generation
+                    || alive->m_guidanceGeneration != guidanceGeneration)
+                    return;
                 emit routeChanged();
+                if (!alive || alive->m_arrivalPublicationGeneration != generation
+                    || alive->m_guidanceGeneration != guidanceGeneration)
+                    return;
                 if (stopsChangedDuringRecalculation)
                     emit stopsChanged();
+                if (!alive || alive->m_arrivalPublicationGeneration != generation
+                    || alive->m_guidanceGeneration != guidanceGeneration)
+                    return;
                 setArrivalPending(true);
                 return;
             }
@@ -920,6 +932,7 @@ void RoutePlanner::startGuidance()
         return;
     }
 
+    ++m_arrivalPublicationGeneration;
     m_guidancePaused = false;
     m_guiding = true;
     m_guidance = tr("Waiting for your location…");
@@ -984,6 +997,7 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
+    ++m_arrivalPublicationGeneration;
     ++m_guidanceGeneration;
     resetGpsObservation();
     m_arrivalBeforeRecalculation.reset();
@@ -1035,6 +1049,7 @@ void RoutePlanner::finishArrival()
 
 void RoutePlanner::continueAfterArrival()
 {
+    ++m_arrivalPublicationGeneration;
     m_arrivalError.clear();
     setArrivalPending(false);
 }
@@ -1668,6 +1683,7 @@ void RoutePlanner::reverse()
 
 void RoutePlanner::calculate()
 {
+    ++m_arrivalPublicationGeneration;
     if (!m_guidanceCalculation.resuming())
         stopGuidance();
     if (m_guidanceCalculation.quickAction() && !m_navigation.isEmpty()) {

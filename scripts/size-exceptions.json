@@ -1,5 +1,17 @@
 [
   {
+    "kind": "file",
+    "path": "src/routing/RoutePlanner.cpp",
+    "max": 1734,
+    "reason": "Guard arrival rollback publication after synchronous notifications against planner deletion and superseding guidance transitions."
+  },
+  {
+    "kind": "file",
+    "path": "src/routing/RoutePlanner.h",
+    "max": 520,
+    "reason": "Allow focused routing lifecycle tests to exercise failed-arrival calculation without introducing a production fault injection hook."
+  },
+  {
     "kind": "directory",
     "path": "qml/map",
     "max": 21,

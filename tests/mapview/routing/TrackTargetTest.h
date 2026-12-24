@@ -7,6 +7,16 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void arrivalRollbackClearSupersedesPublication();
+    void arrivalRollbackReplacementSupersedesPublication();
+    void arrivalRollbackDeletionStopsPublication();
+    void arrivalRollbackPublishesInOrder();
+    void arrivalRollbackDismissalSupersedesPublication();
+    void arrivalRollbackDeletionDuringRouteNotification();
+    void arrivalRollbackPublishesRestoredStopsInOrder();
+    void arrivalRollbackDeletionDuringStopsNotification();
+    void arrivalRollbackStartingGuidanceSupersedesPublication();
+    void arrivalRollbackResumingGuidanceSupersedesPublication();
     void dismissesPublishedRoutePoiSynchronously();
     void replacesRouteSearchDuringBusyNotification();
     void destroysRoutePlannerDuringBusyNotification();
