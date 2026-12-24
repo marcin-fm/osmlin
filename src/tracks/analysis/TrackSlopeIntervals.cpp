@@ -1,7 +1,7 @@
 #include "TrackIntervals.h"
 #include "TrackIntervalsLimits.h"
-#include "../ElevationAnalysis.h"
-#include "../Tracks.h"
+#include "ElevationAnalysis.h"
+#include "tracks/Tracks.h"
 
 #include <cmath>
 

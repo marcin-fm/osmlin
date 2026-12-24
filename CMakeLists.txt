@@ -718,6 +718,10 @@ target_link_libraries(osmlin-map-catalog-reader PUBLIC Qt6::Core LibArchive::Lib
 set(osmlin_shared_headers ${osmlin_shared_sources})
 list(FILTER osmlin_shared_headers INCLUDE REGEX "\\.h$")
 set(osmlin_shared_implementation ${osmlin_shared_sources})
+add_library(osmlin-elevation-analysis STATIC src/tracks/analysis/ElevationAnalysis.cpp)
+target_include_directories(osmlin-elevation-analysis PUBLIC src)
+target_link_libraries(osmlin-elevation-analysis PUBLIC Qt6::Core OsmAndCore_shared)
+
 list(FILTER osmlin_shared_implementation EXCLUDE REGEX "\\.h$")
 # The PDF export's translated title must be visible to the Qt 6.5 lupdate
 # target, which scans the executable's sources rather than object libraries.
@@ -743,7 +747,7 @@ add_library(osmlin-shared-objects OBJECT ${osmlin_shared_implementation})
 set_target_properties(osmlin-shared-objects PROPERTIES AUTOMOC OFF)
 target_include_directories(osmlin-shared-objects PRIVATE src)
 target_link_libraries(osmlin-shared-objects PRIVATE
-    osmlin-astronomy-engine
+    osmlin-astronomy-engine osmlin-elevation-analysis
     Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network
     Qt6::Positioning Qt6::Sensors Qt6::Sql Qt6::Bluetooth Qt6::DBus
     Qt6::Multimedia Qt6::TextToSpeech LibArchive::LibArchive OsmAndCore_shared ZLIB::ZLIB)
@@ -792,7 +796,9 @@ qt_add_translations(osmlin
     RESOURCE_PREFIX "/i18n"
 )
 target_include_directories(osmlin PRIVATE src)
-target_link_libraries(osmlin PRIVATE osmlin-coordinate-rules)
+target_link_libraries(osmlin PRIVATE
+    osmlin-coordinate-rules
+    osmlin-elevation-analysis)
 set(map_styles_dir "${OSMAND_ROOT}/resources/rendering_styles")
 set(map_styles
     contourlines.addon.render.xml
@@ -986,6 +992,7 @@ if(BUILD_TESTING)
     )
     target_include_directories(osmlin-coordinate-search-test PRIVATE src)
     target_link_libraries(osmlin-coordinate-search-test PRIVATE
+        osmlin-elevation-analysis
         osmlin-map-catalog-reader
         osmlin-astronomy-engine
         Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning
@@ -1065,6 +1072,15 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-track-slope-test PRIVATE src)
     target_link_libraries(osmlin-track-slope-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME track-slope COMMAND osmlin-track-slope-test)
+
+    add_executable(osmlin-elevation-analysis-test
+        tests/tracks/ElevationAnalysisTest.cpp
+        src/tracks/analysis/ElevationAnalysis.h)
+    target_include_directories(osmlin-elevation-analysis-test PRIVATE src)
+    target_link_libraries(osmlin-elevation-analysis-test PRIVATE
+        Qt6::Core Qt6::Test osmlin-elevation-analysis)
+    add_test(NAME elevation-analysis COMMAND osmlin-elevation-analysis-test)
+    set_tests_properties(elevation-analysis PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-track-3d-policy-test tests/tracks/Track3DPolicyTest.cpp src/map/Track3DPolicy.h)
     add_executable(osmlin-track-render-appearance-test tests/tracks/TrackRenderAppearanceTest.cpp
@@ -1492,6 +1508,7 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-map-test PRIVATE src tests)
     osmlin_add_common_resources(osmlin-map-test)
     target_link_libraries(osmlin-map-test PRIVATE
+        osmlin-elevation-analysis
         osmlin-coordinate-rules
         osmlin-map-catalog-reader
         osmlin-astronomy-engine

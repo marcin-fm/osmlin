@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tracks/ElevationAnalysis.h"
+#include "tracks/analysis/ElevationAnalysis.h"
 
 #include <QGeoPositionInfo>
 #include <optional>

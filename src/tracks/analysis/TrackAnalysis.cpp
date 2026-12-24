@@ -2,7 +2,7 @@
 
 #include "TrackAnalysis.h"
 #include "tracks/analysis/TrackChart.h"
-#include "tracks/ElevationAnalysis.h"
+#include "tracks/analysis/ElevationAnalysis.h"
 
 #include <GeographicLib/Geodesic.hpp>
 
