@@ -23,13 +23,12 @@ Kirigami.ScrollablePage {
     property alias trackCriteria: browsing.criteria
     property alias smartFolder: browsing.smartFolder
     property alias organizedGroup: browsing.group
-    readonly property bool selecting: selection !== null
-    property var selection: null
-    readonly property int selectionCount: selecting
-        ? selection.tracks.length + selection.folders.length + selection.groups.length : 0
+    readonly property bool selecting: selectionWorkflow.selecting
+    property alias selection: selectionWorkflow.selection
+    readonly property int selectionCount: selectionWorkflow.selectionCount
     readonly property int selectableCount: files.groups.length > 0
         ? files.groups.length : files.count + subfolders.length
-    property string selectionError: ""
+    property alias selectionError: selectionWorkflow.selectionError
     readonly property SmartTrackFolders smartFolders: browsing.smartFolders
     readonly property var savedSmartFolders: browsing.savedSmartFolders
     readonly property bool supportedSmartFolder: browsing.supportedSmartFolder
@@ -64,113 +63,19 @@ Kirigami.ScrollablePage {
         return path.substring(path.lastIndexOf("/") + 1)
     }
 
-    function startSelection() {
-        selectionError = ""
-        selection = { tracks: [], folders: [], groups: [] }
-    }
-
-    function modifySelection(kind: string, key: string, allowStart: bool) {
-        if (!selecting) {
-            if (!allowStart)
-                return
-            startSelection()
-        }
-        selectionError = ""
-        const next = Object.assign({}, selection)
-        const current = next[kind]
-        next[kind] = current.includes(key) ? current.filter(item => item !== key) : current.concat(key)
-        selection = next
-    }
-
-    function selectedFiles(): var {
-        const selected = selection
-        return selected.tracks.concat(tracks.filesInFolders(selected.folders),
-                                      trackList.filesInGroups(selected.groups))
-    }
-
-    function exportFiles(files: var, fromSelection: bool) {
-        selectionError = ""
-        if (files.length === 0) {
-            selectionError = qsTr("There are no tracks in the selection.")
-            return
-        }
-        exportSelection.sourceFiles = files.slice()
-        exportSelection.selectionSnapshot = fromSelection ? selection : null
-        exportSelection.open()
-    }
-
-    function toggleAll() {
-        if (selectionCount === selectableCount) {
-            startSelection()
-        } else {
-            selectionError = ""
-            selection = files.groups.length > 0
-                ? { tracks: [], folders: [], groups: files.groups.map(group => group.key) }
-                : { tracks: trackList.fileNames(), folders: subfolders, groups: [] }
-        }
-    }
-
-    function finishSelection() {
-        selectionError = ""
-        selection = null
-    }
-
-    function keepFailedOperations(remainingTracks: var, remainingFolders: var, remainingGroups: var, error: string) {
-        if (remainingTracks.length === 0 && remainingFolders.length === 0 && remainingGroups.length === 0) {
-            finishSelection()
-        } else {
-            selection = { tracks: remainingTracks, folders: remainingFolders, groups: remainingGroups }
-            selectionError = error
-        }
-    }
-
-    function deleteSelection() {
-        const selected = selection
-        const selectedTracks = new Set(selected.tracks.concat(trackList.filesInGroups(selected.groups)))
-        const failedFolders = []
-        const failedFiles = []
-        let error = ""
-        for (const folder of selected.folders) {
-            if (!tracks.removeFolder(folder) && tracks.folders.includes(folder)) {
-                failedFolders.push(folder)
-                error = tracks.error
-            }
-        }
-        for (const file of selectedTracks) {
-            if (selected.folders.some(folder => file.startsWith(folder + "/")) && tracks.rowForFile(file) < 0)
-                continue
-            if (!tracks.removeTrackFile(file)) {
-                failedFiles.push(file)
-                error = tracks.error
-            }
-        }
-        const failedGroups = selected.groups.filter(group => trackList.filesInGroups([group])
-            .some(file => failedFiles.includes(file)))
-        const groupedFiles = trackList.filesInGroups(failedGroups)
-        keepFailedOperations(failedFiles.filter(file => !groupedFiles.includes(file)),
-                             failedFolders, failedGroups, error)
-    }
-
     TrackActivityDialog {
         id: selectionActivity
         catalog: page.tracks.activityOptions()
         batch: true
         property var pendingFiles: []
         onChosen: activity => {
-            const failed = []
-            let failure = ""
-            for (const file of pendingFiles) {
-                if (!page.tracks.setActivity(file, activity)) {
-                    failed.push(file)
-                    failure = page.tracks.error
-                }
-            }
-            if (failed.length === 0) {
+            const result = selectionWorkflow.applyActivity(pendingFiles, activity)
+            if (result.files.length === 0) {
                 close()
-                page.finishSelection()
+                selectionWorkflow.finishSelection()
             } else {
-                pendingFiles = failed
-                error = failure
+                pendingFiles = result.files
+                error = result.error
             }
         }
     }
@@ -188,7 +93,7 @@ Kirigami.ScrollablePage {
             icon.name: "go-previous"
             onTriggered: {
                 if (page.selecting)
-                    page.finishSelection()
+                    selectionWorkflow.finishSelection()
                 else if (page.filtering)
                     browsing.closeResults()
                 else if (page.folder.length > 0)
@@ -223,7 +128,7 @@ Kirigami.ScrollablePage {
             text: qsTr("Select")
             icon.name: "edit-select"
             visible: !page.selecting && page.selectableCount > 0
-            onTriggered: page.startSelection()
+            onTriggered: selectionWorkflow.startSelection()
         }
     ]
 
@@ -382,7 +287,7 @@ Kirigami.ScrollablePage {
             trackList.filesInGroups(page.selection?.groups ?? []))
         onFolderMoved: newPath => page.folder = newPath
         onSelectionMoveFinished: (remainingTracks, remainingFolders, remainingGroups, error) =>
-            page.keepFailedOperations(remainingTracks, remainingFolders, remainingGroups, error)
+            selectionWorkflow.keepFailedOperations(remainingTracks, remainingFolders, remainingGroups, error)
         onListRefreshRequested: {
             if (!page.filtering)
                 Qt.callLater(files.positionViewAtBeginning)
@@ -440,7 +345,7 @@ Kirigami.ScrollablePage {
                 enabled: page.placeBackup !== null
                 onClicked: {
                     selectionMenu.close()
-                    page.exportFiles(page.selectedFiles(), true)
+                    selectionWorkflow.exportFiles(selectionWorkflow.selectedFiles(), true, exportSelection)
                 }
             }
             QQC.ItemDelegate {
@@ -450,7 +355,7 @@ Kirigami.ScrollablePage {
                 visible: page.osmGpxUpload?.account.available ?? false
                 onClicked: {
                     selectionMenu.close()
-                    const selected = page.selectedFiles()
+                    const selected = selectionWorkflow.selectedFiles()
                     if (selected.length > 0)
                         uploadSelection.choose(selected)
                     else
@@ -473,7 +378,7 @@ Kirigami.ScrollablePage {
                 text: qsTr("Change appearance…")
                 onClicked: {
                     selectionMenu.close()
-                    const selected = page.selectedFiles()
+                    const selected = selectionWorkflow.selectedFiles()
                     if (selected.length > 0) {
                         batchAppearance.start(selected)
                     } else {
@@ -487,7 +392,7 @@ Kirigami.ScrollablePage {
                 text: qsTr("Set activity…")
                 onClicked: {
                     selectionMenu.close()
-                    const selected = page.selectedFiles()
+                    const selected = selectionWorkflow.selectedFiles()
                     if (selected.length > 0) {
                         selectionActivity.pendingFiles = selected
                         selectionActivity.open()
@@ -513,7 +418,7 @@ Kirigami.ScrollablePage {
         tracks: page.tracks
         pageWidth: page.width
         pageHeight: page.height
-        onChangesSaved: page.finishSelection()
+        onChangesSaved: selectionWorkflow.finishSelection()
     }
 
     OsmGpxUploadDialog {
@@ -542,7 +447,7 @@ Kirigami.ScrollablePage {
                 text: qsTr("Delete")
                 onClicked: {
                     deleteSelectionDialog.close()
-                    page.deleteSelection()
+                    selectionWorkflow.deleteSelection()
                 }
             }
         }
@@ -569,14 +474,7 @@ Kirigami.ScrollablePage {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "osf"
         nameFilters: [qsTr("OsmAnd backup files (*.osf)")]
-        onAccepted: {
-            if (page.placeBackup.exportTracks(sourceFiles, selectedFile)) {
-                if (selectionSnapshot !== null && page.selection === selectionSnapshot)
-                    page.finishSelection()
-            } else {
-                page.selectionError = page.placeBackup.error
-            }
-        }
+        onAccepted: selectionWorkflow.exportAccepted(() => page.placeBackup, exportSelection)
     }
 
     TrackSortDialog {
@@ -584,6 +482,16 @@ Kirigami.ScrollablePage {
         sortList: trackList
         tracks: page.tracks
         folder: page.folder
+    }
+
+    TrackSelectionWorkflow {
+        id: selectionWorkflow
+        tracks: page.tracks
+        trackList: page.trackList
+        groups: files.groups
+        subfolders: page.subfolders
+        selectableCount: page.selectableCount
+
     }
 
     TrackBrowsingState {
@@ -651,7 +559,7 @@ Kirigami.ScrollablePage {
                     enabled: page.selectableCount > 0
                     checked: enabled && page.selectionCount === page.selectableCount
                     nextCheckState: () => checkState
-                    onClicked: page.toggleAll()
+                    onClicked: selectionWorkflow.toggleAll()
                 }
                 Item { Layout.fillWidth: true }
                 QQC.ToolButton {
@@ -659,11 +567,11 @@ Kirigami.ScrollablePage {
                     text: qsTr("Show on map")
                     enabled: page.selectionCount > 0
                     onClicked: {
-                        const selected = page.selectedFiles()
+                        const selected = selectionWorkflow.selectedFiles()
                         if (selected.length === 0)
                             page.selectionError = qsTr("There are no tracks in the selection.")
                         else if (page.tracks.showFiles(selected))
-                            page.finishSelection()
+                            selectionWorkflow.finishSelection()
                     }
                 }
                 QQC.ToolButton {
@@ -754,7 +662,7 @@ Kirigami.ScrollablePage {
                             objectName: "exportTrackFolderAction"
                             text: qsTr("Export folder…")
                             enabled: page.folder.length > 0 && page.placeBackup !== null
-                            onTriggered: page.exportFiles(page.tracks.filesInFolders([page.folder]), false)
+                            onTriggered: selectionWorkflow.exportFiles(page.tracks.filesInFolders([page.folder]), false, exportSelection)
                         }
                         QQC.MenuItem {
                             objectName: "deleteTrackFolderAction"
@@ -803,11 +711,11 @@ Kirigami.ScrollablePage {
                     rightPadding: page.selecting ? folderCheck.width + Kirigami.Units.largeSpacing : leftPadding
                     onPressAndHold: {
                         if (!page.selecting)
-                            page.modifySelection("folders", modelData, true)
+                            selectionWorkflow.modifySelection("folders", modelData, true)
                     }
                     onClicked: {
                         if (page.selecting) {
-                            page.modifySelection("folders", modelData, false)
+                            selectionWorkflow.modifySelection("folders", modelData, false)
                         } else {
                             browsing.openFolder(modelData)
                         }
@@ -821,7 +729,7 @@ Kirigami.ScrollablePage {
                         Accessible.name: qsTr("Folder: %1").arg(folderEntry.text)
                         checked: page.selection?.folders.includes(folderEntry.modelData) ?? false
                         nextCheckState: () => checkState
-                        onClicked: page.modifySelection("folders", folderEntry.modelData, false)
+                        onClicked: selectionWorkflow.modifySelection("folders", folderEntry.modelData, false)
                     }
                 }
             }
@@ -859,11 +767,11 @@ Kirigami.ScrollablePage {
                     rightPadding: page.selecting ? groupCheck.width + Kirigami.Units.largeSpacing : leftPadding
                     onPressAndHold: {
                         if (!page.selecting)
-                            page.modifySelection("groups", modelData.key, true)
+                            selectionWorkflow.modifySelection("groups", modelData.key, true)
                     }
                     onClicked: {
                         if (page.selecting) {
-                            page.modifySelection("groups", modelData.key, false)
+                            selectionWorkflow.modifySelection("groups", modelData.key, false)
                         } else {
                             browsing.openGroup(modelData)
                         }
@@ -877,7 +785,7 @@ Kirigami.ScrollablePage {
                         Accessible.name: qsTr("Group: %1").arg(groupEntry.text)
                         checked: page.selection?.groups.includes(groupEntry.modelData.key) ?? false
                         nextCheckState: () => checkState
-                        onClicked: page.modifySelection("groups", groupEntry.modelData.key, false)
+                        onClicked: selectionWorkflow.modifySelection("groups", groupEntry.modelData.key, false)
                     }
                 }
             }
@@ -915,11 +823,11 @@ Kirigami.ScrollablePage {
                 : visibilitySwitch.width + exportButton.width + moveButton.width) + Kirigami.Units.largeSpacing
             onPressAndHold: {
                 if (!page.selecting)
-                    page.modifySelection("tracks", fileName, true)
+                    selectionWorkflow.modifySelection("tracks", fileName, true)
             }
             onClicked: {
                 if (page.selecting) {
-                    page.modifySelection("tracks", fileName, false)
+                    selectionWorkflow.modifySelection("tracks", fileName, false)
                     return
                 }
                 const row = page.tracks.rowForFile(fileName)
@@ -936,7 +844,7 @@ Kirigami.ScrollablePage {
                 Accessible.name: qsTr("Track: %1").arg(entry.name)
                 checked: page.selection?.tracks.includes(entry.fileName) ?? false
                 nextCheckState: () => checkState
-                onClicked: page.modifySelection("tracks", entry.fileName, false)
+                onClicked: selectionWorkflow.modifySelection("tracks", entry.fileName, false)
             }
 
             QQC.Switch {

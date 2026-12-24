@@ -10,6 +10,9 @@
 #include <QDir>
 #include <QFile>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QJSValue>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -341,4 +344,75 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QTRY_VERIFY(!page->property("selecting").toBool());
     QVERIFY(tracks.folders().isEmpty());
     QCOMPARE(tracks.rowCount(), 0);
+
+    // Keep picker reentry at the end so its window teardown cannot interrupt
+    // the existing touch-driven move and delete sequence.
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder("Trips", "Spring"));
+    QVERIFY(tracks.importGpx(source));
+    QVERIFY(tracks.importGpx(source, "Trips/Spring"));
+    QVERIFY(trigger("selectTracksAction"));
+    QTRY_VERIFY(page->property("selecting").toBool());
+    QVERIFY(QMetaObject::invokeMethod(files, "forceLayout"));
+    QVERIFY(QMetaObject::invokeMethod(files, "positionViewAtBeginning"));
+    QVERIFY(tap("selectTrackFolder-Trips"));
+    QVERIFY(tap("selectTrack-River.gpx"));
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 2);
+    QVERIFY(tap("selectedTracksOptions"));
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *exportPicker = window->findChild<QObject *>(QStringLiteral("exportSelectedTracksPicker"));
+    QVERIFY(exportPicker);
+    QQmlContext exportContext(engine.rootContext());
+    exportContext.setContextProperty(QStringLiteral("testPage"), const_cast<QQuickItem *>(page));
+    exportContext.setContextProperty(QStringLiteral("testPicker"), exportPicker);
+    QQmlExpression connectChange(&exportContext, nullptr, QStringLiteral(
+        "(function() { const replace = function() { testPage.selection = "
+        "{ tracks: [], folders: ['Trips'], groups: [] }; }; "
+        "testPicker.sourceFilesChanged.connect(replace); return replace; })()"));
+    const auto replace = connectChange.evaluate().value<QJSValue>();
+    QVERIFY2(!connectChange.hasError(), qPrintable(connectChange.error().toString()));
+    QVERIFY(replace.isCallable());
+    exportContext.setContextProperty(QStringLiteral("replaceSelection"), QVariant::fromValue(replace));
+    QVERIFY(tap("exportSelectedTracks"));
+    QTRY_VERIFY(exportPicker->property("visible").toBool());
+    QCOMPARE(page->property("selectionCount").toInt(), 1);
+    const auto snapshot = exportPicker->property("selectionSnapshot").value<QJSValue>();
+    const auto currentSelection = page->property("selection").value<QJSValue>();
+    QVERIFY(snapshot.isObject());
+    QVERIFY(currentSelection.isObject());
+    QVERIFY(snapshot.strictlyEquals(currentSelection));
+    QCOMPARE(exportPicker->property("sourceFiles").toStringList(),
+             (QStringList{"River.gpx", "Trips/Spring/River.gpx"}));
+    QQmlExpression disconnectChange(&exportContext, nullptr,
+                                    QStringLiteral("testPicker.sourceFilesChanged.disconnect(replaceSelection)"));
+    disconnectChange.evaluate();
+    QVERIFY2(!disconnectChange.hasError(), qPrintable(disconnectChange.error().toString()));
+    const auto target = QUrl::fromLocalFile(directory.filePath(QStringLiteral("selection.osf")));
+    QVERIFY(exportPicker->setProperty("selectedFile", target));
+    bool exportNotified = false;
+    bool snapshotReset = false;
+    const auto exportConnection = connect(&backup, &PlaceBackup::resultChanged, window, [&] {
+        exportNotified = true;
+        snapshotReset = exportPicker->setProperty("selectionSnapshot", QVariant());
+    });
+    QVERIFY(QMetaObject::invokeMethod(exportPicker, "accepted"));
+    disconnect(exportConnection);
+    QVERIFY(exportNotified);
+    QVERIFY(snapshotReset);
+    QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
+    QVERIFY(QFile::exists(target.toLocalFile()));
+    QVERIFY(page->property("selecting").toBool());
+    QCOMPARE(page->property("selectionCount").toInt(), 1);
+    const auto selectedSource = directory.filePath(QStringLiteral("tracks/River.gpx"));
+    const auto parkedSource = selectedSource + QStringLiteral(".parked");
+    QVERIFY(QFile::rename(selectedSource, parkedSource));
+    QVERIFY(QMetaObject::invokeMethod(exportPicker, "accepted"));
+    QVERIFY(QFile::rename(parkedSource, selectedSource));
+    QVERIFY(!backup.error().isEmpty());
+    QCOMPARE(page->property("selectionError").toString(), backup.error());
+    QVERIFY(page->property("selecting").toBool());
+    QCOMPARE(page->property("selectionCount").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(exportPicker, "reject"));
+    QTRY_VERIFY(!exportPicker->property("visible").toBool());
+
 }

@@ -1,5 +1,11 @@
 [
   {
+    "kind": "directory",
+    "path": "qml/tracks",
+    "max": 21,
+    "reason": "Keep the selection workflow with the track library while the existing track components await a cohesive directory migration."
+  },
+  {
     "kind": "file",
     "path": "qml/map/PlacePanel.qml",
     "max": 1111,
