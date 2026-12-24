@@ -1220,6 +1220,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudServer.h
         tests/mapview/backup/ProfileArchiveGuiTest.h
         tests/mapview/places/FavoritesTests.cpp
+        tests/mapview/places/FavoriteMapWorkflowTests.cpp
         tests/mapview/places/FavoriteGroupTransactionTests.cpp
         tests/mapview/places/FavoriteAppearanceTest.h
         tests/mapview/places/FavoriteAppearanceTests.cpp
