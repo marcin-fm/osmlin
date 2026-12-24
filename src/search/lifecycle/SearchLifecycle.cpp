@@ -1,6 +1,8 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "SearchLifecycle.h"
+#include "search/local-results/LocalSearchResults.h"
+#include "places/Favorites.h"
 #include "search/CoordinateQueryParser.h"
 #include "search/PlusCodeLocality.h"
 #include "search/places/PlaceSearch.h"
@@ -58,11 +60,11 @@ void SearchLifecycle::finish()
         }
         const auto generation = m_queryGeneration;
         auto results = m_worker.result();
-        if (results.isEmpty() || results.constFirst().source != MapSearch::Result::Source::Coordinate) {
-            auto local = m_search.localResults();
-            local.append(results);
-            results = std::move(local);
-        }
+        const LocalSearchResults::Snapshot snapshot{
+            m_search.m_query, m_search.m_addressMode, m_search.m_category, m_search.m_favoriteGroup,
+            *m_search.m_filterStore, *m_search.m_pluginFilters, m_search.m_favorites,
+            MapSearch::tr("POI category"), MapSearch::tr("Favorites"), MapSearch::tr("Favorite group")};
+        results = LocalSearchResults::assemble(snapshot, std::move(results));
         m_search.setResults(std::move(results), m_runningOrigin);
         if (generation != m_queryGeneration)
             return;
@@ -100,8 +102,14 @@ void SearchLifecycle::queue(bool openingLastCity, bool preserveResults)
     m_queued = !m_search.m_favoriteGroup && m_search.m_collection
         && (!m_search.m_category.isEmpty() || !m_search.m_addressPath.isEmpty() || m_search.m_addressMode == MapSearch::Address
         || m_search.m_addressMode == MapSearch::City || (m_search.m_addressMode == MapSearch::Postcode ? querySize > 0 : querySize >= 2));
-    if (!preserveResults || !m_queued)
-        m_search.setResults(lookUpLocality ? QList<MapSearch::Result>{} : m_search.localResults(), m_search.searchOrigin());
+    if (!preserveResults || !m_queued) {
+        const LocalSearchResults::Snapshot snapshot{
+            m_search.m_query, m_search.m_addressMode, m_search.m_category, m_search.m_favoriteGroup,
+            *m_search.m_filterStore, *m_search.m_pluginFilters, m_search.m_favorites,
+            MapSearch::tr("POI category"), MapSearch::tr("Favorites"), MapSearch::tr("Favorite group")};
+        m_search.setResults(lookUpLocality ? QList<MapSearch::Result>{} : LocalSearchResults::build(snapshot),
+                            m_search.searchOrigin());
+    }
     if (generation != m_queryGeneration)
         return;
     setBusy(m_queued);

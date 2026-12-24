@@ -26,3 +26,4 @@ struct PoiCatalog {
 };
 
 PoiCatalog parsePoiCatalog(const QByteArray &data, const std::function<QString(QString)> &title);
+const PoiCatalog &sharedPoiCatalog();

@@ -22,6 +22,7 @@ class Favorites;
 class SearchHistory;
 class PoiFilterStore;
 class SearchLifecycle;
+class LocalSearchResults;
 Q_MOC_INCLUDE("search/SearchHistory.h")
 
 namespace OsmAnd {
@@ -190,8 +191,10 @@ signals:
 private:
     friend class MapViewTest;
     friend class SearchLifecycle;
+    friend class LocalSearchResults;
 
     using Origin = SearchOriginSessions::Origin;
+    QList<Result> localResults() const;
 
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
                 CoordinateResult, NavigationAddress };
@@ -205,8 +208,6 @@ private:
     Origin searchOrigin() const;
     void refreshSearchOrigin(const Origin &previous, const Origin &current);
     void setResults(QList<Result> results, const Origin &origin);
-    QList<Result> favoriteResults() const;
-    QList<Result> localResults() const;
 
     std::unique_ptr<SearchLifecycle> m_lifecycle;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;

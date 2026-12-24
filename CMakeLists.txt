@@ -225,7 +225,7 @@ set(osmlin_shared_sources
     src/offline-maps/MapDownloads.h
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
-    src/search/MapSearch.cpp
+    src/search/MapSearch.cpp src/search/local-results/LocalSearchResults.cpp src/search/local-results/LocalSearchResults.h
     src/search/lifecycle/SearchLifecycle.cpp
     src/search/origin/SearchOriginSessions.cpp
     src/search/origin/SearchOriginSessions.h
@@ -255,6 +255,7 @@ set(osmlin_shared_sources
     src/search/PoiConditions.cpp
     src/search/PoiConditions.h
     src/search/filters/PoiCatalog.cpp
+    src/search/filters/PoiCatalogResource.cpp
     src/search/filters/PoiCatalog.h
     src/search/filters/PoiFilterRules.cpp
     src/search/filters/PoiFilterRules.h
