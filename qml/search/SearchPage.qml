@@ -121,55 +121,11 @@ title: qsTr("Search offline maps")
         }
     }
 
-    QQC.Dialog {
-        id: historySettings
-        objectName: "searchHistorySettingsDialog"
-        title: qsTr("Search history")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: poiFilterWorkflow.filterEditor.width
-        modal: true
-        standardButtons: QQC.Dialog.Close
-        onOpened: standardButton(QQC.Dialog.Close).objectName = "closeSearchHistorySettings"
-
-        ColumnLayout {
-            QQC.Switch {
-                objectName: "searchHistoryEnabled"
-                text: qsTr("Record search history")
-                checked: page.history?.enabled ?? false
-                onToggled: page.history.enabled = checked
-            }
-            QQC.Button {
-                objectName: "clearSearchHistory"
-                enabled: (page.history?.count ?? 0) > 0 || page.search.recentCategories.length > 0
-                text: qsTr("Clear history")
-                icon.name: "edit-delete"
-                onClicked: clearHistory.open()
-            }
-        }
-    }
-
-    QQC.Dialog {
-        id: clearHistory
-        objectName: "clearSearchHistoryDialog"
-        title: qsTr("Clear search history?")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: poiFilterWorkflow.filterEditor.width
-        modal: true
-        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
-        onOpened: {
-            standardButton(QQC.Dialog.Yes).objectName = "confirmClearSearchHistory"
-            standardButton(QQC.Dialog.Cancel).objectName = "cancelClearSearchHistory"
-        }
-        onAccepted: {
-            if (page.search.clearSearchHistory(page.history)) {
-                historySettings.close()
-            }
-        }
-        QQC.Label {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: qsTr("This removes all places and POI filters from your search history.")
-        }
+    SearchHistorySettingsWorkflow {
+        id: historySettingsWorkflow
+        history: page.history
+        search: page.search
+        dialogWidth: poiFilterWorkflow.filterEditor.width
     }
 
     header: ColumnLayout {
@@ -583,7 +539,7 @@ title: qsTr("Search offline maps")
             visible: page.showingHistory
             text: qsTr("History settings")
             icon.name: "settings-configure"
-            onClicked: historySettings.open()
+            onClicked: historySettingsWorkflow.open()
         }
 
         Kirigami.InlineMessage {

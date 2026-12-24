@@ -573,6 +573,7 @@ set(osmlin_qml_files
     qml/search/QuickAddressDialog.qml
     qml/search/QuickPlaceActions.qml
     qml/search/MapSearchWorkflow.qml
+    qml/search/SearchHistorySettingsWorkflow.qml
     qml/search/SearchPage.qml
     qml/search/SearchHistoryState.qml
     qml/sensors/DeviceIntegrations.qml
