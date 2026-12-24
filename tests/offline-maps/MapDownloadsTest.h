@@ -121,6 +121,7 @@ private slots:
     void preservesInstalledPluginSource();
     void preservesBackedUpVoiceOwner_data();
     void preservesBackedUpVoiceOwner();
+    void catalogSnapshotPriorityAndRevisions();
     void rejectsAmbiguousManualDownload();
     void installsLiveUpdateAndTracksBaseMap();
     void liveInventoryDiscoversPatchesAndTracksTimestamps();

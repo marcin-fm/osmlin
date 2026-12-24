@@ -7,6 +7,50 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+void MapDownloadsTest::catalogSnapshotPriorityAndRevisions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    DownloadCatalog catalog(directory.path());
+    QCOMPARE(catalog.revision(), quint64(1));
+    MapCatalog::Entry voice;
+    voice.fileName = voice.archiveName = QStringLiteral("en_0.voice.zip");
+    voice.type = MapCatalog::Type::Voice;
+    voice.regionId = QStringLiteral("plugin:z/region");
+    voice.title = QStringLiteral("Z");
+    MapRegionBrowser::Region region;
+    region.id = QStringLiteral("plugin:z/region");
+    QVERIFY(!catalog.setPlugin(QStringLiteral("z"), {{region}, {voice}}, nullptr));
+    QCOMPARE(catalog.revision(), quint64(3));
+    QCOMPARE(catalog.entries().first().catalogOwner, QStringLiteral("z"));
+
+    auto first = voice;
+    first.title = QStringLiteral("A");
+    first.regionId = QStringLiteral("plugin:a/region");
+    QVERIFY(!catalog.setPlugin(QStringLiteral("a"), {{}, {first}}, nullptr));
+    QCOMPARE(catalog.revision(), quint64(5));
+    QCOMPARE(catalog.entries().size(), 1);
+    QCOMPARE(catalog.entries().first().title, QStringLiteral("A"));
+    QCOMPARE(catalog.regions().size(), 1);
+
+    auto official = voice;
+    official.title = QStringLiteral("Official");
+    official.catalogOwner.clear();
+    catalog.setOfficialEntries({official});
+    catalog.rebuild();
+    QCOMPARE(catalog.revision(), quint64(6));
+    QCOMPARE(catalog.entries().size(), 1);
+    QCOMPARE(catalog.entries().first().title, QStringLiteral("Official"));
+    QVERIFY(catalog.entries().first().catalogOwner.isEmpty());
+
+    catalog.setOfficialEntries({});
+    catalog.rebuild();
+    QCOMPARE(catalog.entries().first().title, QStringLiteral("A"));
+    QVERIFY(!catalog.setPlugin(QStringLiteral("a"), {}, nullptr));
+    QCOMPARE(catalog.revision(), quint64(9));
+    QCOMPARE(catalog.entries().first().title, QStringLiteral("Z"));
+}
+
 void MapDownloadsTest::preservesBackedUpVoiceOwner_data()
 {
     QTest::addColumn<QString>("savedOwner");

@@ -37,34 +37,15 @@ QString recoveryOwner(const MapCatalog::Entry &entry, const QUrl &endpoint)
 
 void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
 {
-    ++m_catalogRevision;
-    assignPluginCatalogOwner(owner, catalog);
-    bool stale = false;
-    if (!owner.isEmpty() && m_installing.catalogOwner == owner
-        && m_transfer.transferring()) {
-        const auto selected = MapCatalog::findEntry(catalog.entries, m_installing.catalogId()).first;
-        stale = !selected || selected->regionId != m_installing.regionId
-            || selected->fileName != m_installing.fileName
-            || selected->archiveName != m_installing.archiveName
-            || selected->sourceUrl != m_installing.sourceUrl
-            || selected->type != m_installing.type || selected->subfolder != m_installing.subfolder
-            || selected->timestamp != m_installing.timestamp
-            || selected->downloadSize != m_installing.downloadSize
-            || selected->installedSize != m_installing.installedSize
-            || selected->incremental != m_installing.incremental || selected->deprecated;
-    }
-    if (catalog.entries.isEmpty()) {
-        m_transfer.removeQueuedOwner(owner);
-    }
     if (catalog.entries.isEmpty())
-        m_pluginCatalogs.remove(owner);
-    else
-        m_pluginCatalogs.insert(owner, std::move(catalog));
+        m_transfer.removeQueuedOwner(owner);
+    const auto *active = m_transfer.transferring() ? &m_installing : nullptr;
     // Publish before abort: abort may synchronously reenter setPluginCatalog.
-    rebuildCatalog();
+    const bool stale = m_downloadCatalog.setPlugin(owner, std::move(catalog), active);
+    m_regionBrowser.regions = m_downloadCatalog.regions();
     if (stale)
         cancel();
-    for (const auto &entry : m_entries)
+    for (const auto &entry : m_downloadCatalog.entries())
         if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
             && (QFileInfo::exists(localPath(entry))
                 || QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("backup/") + entry.fileName))))
@@ -72,12 +53,6 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
     m_regionBrowser.trimMissingPath();
     checkInstalledMaps();
     emit regionChanged();
-}
-
-void MapDownloads::assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog)
-{
-    for (auto &entry : catalog.entries)
-        entry.catalogOwner = owner;
 }
 
 QString MapDownloads::recoverableDownload() const
@@ -176,7 +151,7 @@ bool DownloadRecovery::validate(const MapCatalog::Entry &entry, const QList<MapC
 
 bool MapDownloads::validateRecoveryOwner(const MapCatalog::Entry &entry)
 {
-    if (m_recovery.validate(entry, m_entries, m_endpoint))
+    if (m_recovery.validate(entry, m_downloadCatalog.entries(), m_endpoint))
         return true;
     m_consent.clearDuplicate();
     m_error = tr("The original download source is unavailable. Discard this recovery entry and select the item again.");
@@ -186,7 +161,7 @@ bool MapDownloads::validateRecoveryOwner(const MapCatalog::Entry &entry)
 
 bool MapDownloads::beginDownloadRecovery(const MapCatalog::Entry &entry)
 {
-    const auto result = m_recovery.begin(entry, m_entries, m_endpoint);
+    const auto result = m_recovery.begin(entry, m_downloadCatalog.entries(), m_endpoint);
     if (result == DownloadRecovery::BeginResult::SourceUnavailable) {
         m_consent.clearDuplicate();
         m_error = tr("The original download source is unavailable. Discard this recovery entry and select the item again.");
@@ -244,7 +219,7 @@ bool MapDownloads::retryRecoverableDownload()
     const auto id = recoverableDownload();
     if (id.isEmpty() || !m_activity.isEmpty())
         return false;
-    const auto [entry, ambiguous] = MapCatalog::findEntry(m_entries, id);
+    const auto [entry, ambiguous] = MapCatalog::findEntry(m_downloadCatalog.entries(), id);
     if (!entry || entry->deprecated || ambiguous) {
         m_error = tr("This map is unavailable in the current catalog. Refresh the catalog and try again.");
         emit stateChanged();

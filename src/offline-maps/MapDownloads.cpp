@@ -104,6 +104,7 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
           [this](const MapCatalog::Entry &entry, quint64 revision) { startDownload(entry, false, revision); },
           [this] { finish({}, true); }
       }),
+      m_downloadCatalog(m_directory),
       m_liveController({
           [this] { return localFiles(QDir(m_directory)); },
           [this](const QString &file) { return QFileInfo(QDir(m_directory).filePath(file)).isFile(); },
@@ -162,7 +163,7 @@ void MapDownloads::loadRegionBoundaries()
     m_regionBoundariesAvailable = m_regionCoverage.load(
         m_regionBoundariesPath, m_explicitRegionBoundariesPath, m_packagedRegionsPath,
         m_regionBrowser.regions);
-    m_officialRegions = m_regionBrowser.regions;
+    m_downloadCatalog.setOfficialRegions(m_regionBrowser.regions);
 }
 
 void MapDownloads::downloadRegionBoundaries()
@@ -281,7 +282,7 @@ const MapDownloads::Region *MapDownloads::currentRegion() const
 
 void MapDownloads::setRegions(const QList<Region> &regions)
 {
-    m_officialRegions = regions;
+    m_downloadCatalog.setOfficialRegions(regions);
     m_regionBrowser.path.clear();
     rebuildCatalog();
     updateRows();
@@ -318,7 +319,7 @@ bool MapDownloads::restoreBrowsePath(const QStringList &path)
     if (m_view != AllMaps || m_regionBrowser.selecting() || !m_filter.simplified().isEmpty())
         return false;
     const auto oldPath = m_regionBrowser.path;
-    if (!m_regionBrowser.restorePath(path, m_catalogType, m_entries))
+    if (!m_regionBrowser.restorePath(path, m_catalogType, m_downloadCatalog.entries()))
         return false;
     if (oldPath != path) {
         updateRows();
@@ -376,7 +377,7 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
 {
     if (archiveName.isEmpty())
         return {};
-    const auto [item, ambiguous] = MapCatalog::findEntry(m_entries, archiveName);
+    const auto [item, ambiguous] = MapCatalog::findEntry(m_downloadCatalog.entries(), archiveName);
     if (!item || ambiguous)
         return {};
     const auto path = localPath(*item);
@@ -565,7 +566,7 @@ void MapDownloads::selectMapAt(const QPointF &location, const QString &search, M
 
 QVariantMap MapDownloads::neededTravelMaps(const QVariantList &articles) const
 {
-    return m_regionBrowser.neededTravelMaps(articles, m_entries,
+    return m_regionBrowser.neededTravelMaps(articles, m_downloadCatalog.entries(),
                                             [this](const auto &entry) { return localPath(entry); });
 }
 
@@ -591,7 +592,7 @@ void MapDownloads::updateRows()
         return;
     m_rows.clear();
     if (m_view == AllMaps && m_regionBrowser.selecting(m_catalogType)) {
-        m_rows = m_regionBrowser.selectionRows(m_entries, localFiles(QDir(m_directory)),
+        m_rows = m_regionBrowser.selectionRows(m_downloadCatalog.entries(), localFiles(QDir(m_directory)),
                                                [this](const auto &entry) { return localPath(entry); });
         endResetModel();
         return;
@@ -602,7 +603,7 @@ void MapDownloads::updateRows()
         : MapRegionBrowser::ViewMode::Other;
     const auto catalog = m_regionBrowser.catalogRows(
         m_catalogType, viewMode, supportsRegionBrowsing(),
-        m_filter, m_installedInventory.updates(), m_entries, QDir(m_directory),
+        m_filter, m_installedInventory.updates(), m_downloadCatalog.entries(), QDir(m_directory),
         [this](auto &entry) { restoreInstalledSource(entry); });
     m_rows = catalog.rows;
     if (m_view == LocalMaps) {
@@ -658,7 +659,7 @@ LocalMapOperations MapDownloads::localMapOperations()
                 emit gpxMetadataChanged();
             }
             if (result.error.isEmpty() && request.operation == LocalResourceOperation::Delete
-                && !m_pluginCatalogs.isEmpty() && request.type == MapCatalog::Type::Voice)
+                && m_downloadCatalog.hasPlugins() && request.type == MapCatalog::Type::Voice)
                 rebuildCatalog();
         });
 }
@@ -707,7 +708,7 @@ void MapDownloads::checkInstalledMaps()
 {
     QPointer<MapDownloads> guard(this);
     const auto change = m_installedInventory.refresh(
-        m_entries, QDir(m_directory), m_catalogFromNetwork,
+        m_downloadCatalog.entries(), QDir(m_directory), m_catalogFromNetwork,
         [this](const auto &entry) { return localPath(entry); });
     updateRows();
     if (!guard)
@@ -740,9 +741,10 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    m_downloadCatalog.setSettings(&settings);
     m_recovery.setSettings(&settings);
     m_liveController.setSettings(&settings);
-    if (!m_pluginCatalogs.isEmpty())
+    if (m_downloadCatalog.hasPlugins())
         rebuildCatalog();
     bool validSort = false;
     const auto savedSort = settings.value(QStringLiteral("downloads/localSort"), int(Name)).toInt(&validSort);
@@ -751,12 +753,12 @@ void MapDownloads::setSettings(QSettings &settings)
     const bool localSortChangedOnLoad = m_localSort != localSort;
     m_localSort = localSort;
     emit automaticLiveUpdatesChanged();
-    for (const auto &entry : m_entries)
+    for (const auto &entry : m_downloadCatalog.entries())
         if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
             && (QFileInfo::exists(localPath(entry))
                 || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
             rememberInstalledSource(entry);
-    if (m_pluginCatalogs.isEmpty())
+    if (!m_downloadCatalog.hasPlugins())
         updateRows();
     else
         checkInstalledMaps();
@@ -839,7 +841,7 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
         if (!live) {
             const auto scheme = replyUrl.scheme();
             m_catalogFromNetwork = scheme == QLatin1String("http") || scheme == QLatin1String("https");
-            m_officialEntries = std::move(index.entries);
+            m_downloadCatalog.setOfficialEntries(std::move(index.entries));
             m_catalogLoaded = true;
             rebuildCatalog();
             checkInstalledMaps();
@@ -881,7 +883,7 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
 {
     if (!m_activity.isEmpty() || downloadConfirmationPending() || m_consent.meteredPending())
         return false;
-    const auto [entry, ambiguous] = MapCatalog::findEntry(m_entries, archiveName);
+    const auto [entry, ambiguous] = MapCatalog::findEntry(m_downloadCatalog.entries(), archiveName);
     if (!entry || entry->deprecated) {
         m_consent.clearDuplicateIf(archiveName);
         return false;
@@ -893,12 +895,12 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
         return false;
     }
     if (!m_consent.duplicateApproved(archiveName) && hasDuplicateMap(*entry)) {
-        const auto presentation = m_consent.requestDuplicate(archiveName, m_catalogRevision);
+        const auto presentation = m_consent.requestDuplicate(archiveName, m_downloadCatalog.revision());
         emit duplicateMapConfirmationRequested(presentation);
         return true;
     }
     const auto selectedEntry = *entry;
-    const auto revision = m_catalogRevision;
+    const auto revision = m_downloadCatalog.revision();
     bool meteredPromptIssued = false;
     if (deferMeteredDownload([this, archiveName] { download(archiveName); }, revision, &meteredPromptIssued))
         return meteredPromptIssued;
@@ -928,10 +930,10 @@ void MapDownloads::updateAll()
 {
     if (!m_activity.isEmpty() || downloadConfirmationPending() || m_consent.meteredPending())
         return;
-    const auto revision = m_catalogRevision;
+    const auto revision = m_downloadCatalog.revision();
     const auto updates = m_installedInventory.updates();
     QList<MapCatalog::Entry> queue;
-    for (const auto &entry : m_entries) {
+    for (const auto &entry : m_downloadCatalog.entries()) {
         if (m_installedInventory.updates().contains(entry.fileName))
             queue.append(entry);
     }
@@ -1030,7 +1032,7 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     const auto required = compressed > max - expanded ? max : compressed + expanded;
     const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
     m_installing = entry;
-    if (catalogRevision && catalogRevision != m_catalogRevision) {
+    if (catalogRevision && catalogRevision != m_downloadCatalog.revision()) {
         m_transfer.clearQueue();
         m_transfer.finishEntry(tr("The catalog changed. Select the map again."));
         return false;

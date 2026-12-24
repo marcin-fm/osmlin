@@ -5,6 +5,7 @@
 #include "InstalledMapInventory.h"
 #include "consent/DownloadConsentTransaction.h"
 #include "DownloadRecovery.h"
+#include "catalog/DownloadCatalog.h"
 #include "local-operations/LocalMapOperations.h"
 #include "MapCatalog.h"
 #include "MapRegionBrowser.h"
@@ -127,10 +128,7 @@ public:
 
     using DownloadedRegion = RegionCoverage::DownloadedRegion;
 
-    struct PluginCatalog {
-        QList<Region> regions;
-        QList<MapCatalog::Entry> entries;
-    };
+    using PluginCatalog = DownloadCatalog::PluginCatalog;
 
     explicit MapDownloads(QString directory,
                           QUrl catalog = QUrl(QStringLiteral("https://download.osmand.net/get_indexes?gzip")),
@@ -290,9 +288,7 @@ private:
     void finish(QString error = {}, bool transfer = false);
     bool validateRecoveryOwner(const MapCatalog::Entry &entry);
     bool beginDownloadRecovery(const MapCatalog::Entry &entry);
-    static void assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog);
     QString localPath(const MapCatalog::Entry &entry) const;
-    static QString installedSourceKey(const QString &fileName);
     void rememberInstalledSource(const MapCatalog::Entry &entry);
     void restoreInstalledSource(MapCatalog::Entry &entry) const;
 
@@ -308,15 +304,11 @@ private:
     std::function<bool()> m_meteredConnection;
     DownloadConsentTransaction m_consent;
     DownloadRecovery m_recovery;
-    quint64 m_catalogRevision = 1;
+    DownloadCatalog m_downloadCatalog;
     LiveUpdateController m_liveController;
     QSettings *m_settings = nullptr;
-    QList<MapCatalog::Entry> m_entries;
-    QList<MapCatalog::Entry> m_officialEntries;
     QList<Row> m_rows;
     MapRegionBrowser m_regionBrowser;
-    QList<Region> m_officialRegions;
-    QMap<QString, PluginCatalog> m_pluginCatalogs;
     RegionCoverage m_regionCoverage;
     bool m_catalogLoaded = false;
     bool m_catalogFromNetwork = false;

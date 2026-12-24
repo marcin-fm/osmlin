@@ -8,7 +8,7 @@
 
 bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &updates)
 {
-    if (!m_consent.batchChanged(revision, updates, m_catalogRevision, m_installedInventory.updates()))
+    if (!m_consent.batchChanged(revision, updates, m_downloadCatalog.revision(), m_installedInventory.updates()))
         return false;
     m_error = tr("The available updates changed. Review them and try Update all again.");
     emit stateChanged();
@@ -17,7 +17,7 @@ bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &upd
 
 bool MapDownloads::rejectChangedManualCatalog(quint64 revision)
 {
-    if (!m_consent.manualCatalogChanged(revision, m_catalogRevision))
+    if (!m_consent.manualCatalogChanged(revision, m_downloadCatalog.revision()))
         return false;
     m_error = tr("The catalog changed. Select the map again.");
     emit stateChanged();
@@ -99,7 +99,7 @@ void MapDownloads::confirmDuplicateMap(quint64 presentation, bool accepted)
     const auto [id, revision] = m_consent.takeDuplicate(presentation);
     if (id.isEmpty())
         return;
-    if (accepted && revision != m_catalogRevision) {
+    if (accepted && revision != m_downloadCatalog.revision()) {
         m_consent.clearDuplicate();
         m_error = tr("The catalog changed. Select the map again.");
         emit stateChanged();
