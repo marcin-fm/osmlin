@@ -165,7 +165,7 @@ Kirigami.ApplicationWindow {
         recordingAvailable: root.recordingAvailable
         onStopMeasurementRequested: root.stopMeasurement()
         onRecordingRequested: recordingDialog.open()
-        onMyPlacesRequested: root.openMyPlaces(root.myPlacesTab)
+        onMyPlacesRequested: savedPlaces.openMyPlaces(root.myPlacesTab)
         onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
         onRouteRequested: routeAction.trigger()
         onNotificationRequested: message => root.showPassiveNotification(message)
@@ -180,10 +180,7 @@ Kirigami.ApplicationWindow {
         tracks: root.tracks
         compactLayout: !root.globalDrawer.isMenu
         onCloseRequested: root.pageStack.layers.pop()
-        onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
-            trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
-            title: name
-        })
+        onHistoryTrackChosen: (row, name) => savedPlaces.openTrackOverview(row, name)
         onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite,
                         historyPoi, coordinateResult, navigationAddress, zoom) => {
             root.pageStack.layers.pop()
@@ -199,17 +196,31 @@ Kirigami.ApplicationWindow {
         tracks: root.tracks
         mapView: map
         compactLayout: !root.globalDrawer.isMenu
-        onSavedPlaceRequested: (location, title, detail) => root.showSavedPlace(location, title, detail, false)
+        onSavedPlaceRequested: (location, title, detail) => savedPlaces.showSavedPlace(location, title, detail, false)
         onGeoLinkRequested: target => root.openGeoLink(target)
         onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
         onMapDownloadsRequested: offlineNavigation.openFromArticle()
-        onTrackOverviewRequested: (row, title, travelContext) => root.pageStack.layers.push(trackOverviewPage, {
-            trackRow: row, entryIdentity: root.tracks.entryIdentity(row), title: title, travelContext: travelContext
-        })
+        onTrackOverviewRequested: (row, title, travelContext) => savedPlaces.openTrackOverview(row, title, travelContext)
         onNotificationRequested: message => root.showPassiveNotification(message)
         onArticleRemoved: (message, action, undo) => root.showPassiveNotification(message, "long", action, undo)
     }
-    property int myPlacesTab: profiles?.myPlacesTab ?? 0
+    property alias myPlacesTab: savedPlaces.myPlacesTab
+    SavedPlacesWorkflow {
+        id: savedPlaces
+        layers: root.pageStack.layers
+        favorites: root.favorites
+        tracks: root.tracks
+        profiles: root.profiles
+        placeBackup: root.placeBackup
+        osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
+        mapLocation: root.location
+        mapView: map
+        placePanel: placePanel
+        measurementPanel: measurementPanel
+        compactLayout: !root.globalDrawer.isMenu
+        onTravelContextSelected: context => articleReturn.travelContext = context
+        onNotificationRequested: message => root.showPassiveNotification(message)
+    }
     readonly property var orientationModes: [
         { name: qsTr("Manually rotated"), mode: MapView.ManualRotation, icon: "manual" },
         { name: qsTr("Movement direction"), mode: MapView.MovementDirection, icon: "bearing" },
@@ -358,42 +369,9 @@ Kirigami.ApplicationWindow {
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
+    // Called by the application when opening an imported track.
     function openMyPlaces(tab) {
-        if (root.favorites && root.tracks) {
-            if (root.profiles)
-                root.profiles.myPlacesTab = tab
-            else
-                root.myPlacesTab = tab
-            root.pageStack.layers.push(myPlacesPage)
-        } else if (root.favorites) {
-            root.pageStack.layers.push(favoritesPage)
-        } else if (root.tracks) {
-            root.pageStack.layers.push(tracksPage)
-        }
-    }
-
-    function showSavedPlace(location, title, detail, favorite) {
-        root.pageStack.layers.clear()
-        map.showPlace(location)
-        placePanel.show(location, title, detail, favorite)
-    }
-
-    function chooseFavoriteRouteTarget(location, target) {
-        root.pageStack.layers.pop()
-        switch (target) {
-        case "start":
-            if (!map.routePlanner.quickActionPoint(location, 0))
-                map.routePlanner.beginFrom(location)
-            break
-        case "destination":
-            if (!map.routePlanner.quickActionPoint(location, 1)
-                    && !map.routePlanner.hasDestination)
-                map.routeToPlace(location)
-            break
-        case "intermediate":
-            map.routePlanner.addStop(location)
-            break
-        }
+        savedPlaces.openMyPlaces(tab)
     }
 
     function openGeoLink(target) {
@@ -586,7 +564,7 @@ Kirigami.ApplicationWindow {
         text: qsTr("Parking position")
         icon.name: "car"
         visible: root.parkingActive && root.favorites?.parking.location !== undefined
-        onTriggered: root.showSavedPlace(root.favorites.parking.location, text, "", true)
+        onTriggered: savedPlaces.showSavedPlace(root.favorites.parking.location, text, "", true)
     }
 
     function openTravelGuide() {
@@ -910,17 +888,17 @@ Kirigami.ApplicationWindow {
             }
             onFavoritesRequested: {
                 root.pageStack.layers.pop()
-                root.openMyPlaces(0)
+                savedPlaces.openMyPlaces(0)
             }
             onRouteDetailsRequested: root.pageStack.layers.replace(directionsWorkflow.page)
             onRouteStopsRequested: root.pageStack.layers.replace(routePointWorkflow.stopsPage)
-            onRouteWaypointChosen: (location, title) => root.showSavedPlace(location, title, "", false)
+            onRouteWaypointChosen: (location, title) => savedPlaces.showSavedPlace(location, title, "", false)
             onPluginsRequested: {
                 root.pageStack.layers.pop()
                 pluginsAction.trigger()
             }
             onPlaceChosen: (location, title, detail, favorite) => {
-                root.showSavedPlace(location, title,
+                savedPlaces.showSavedPlace(location, title,
                                     favorite ? detail : qsTr("History entry — source details may have changed"), favorite)
             }
             onDirectionsRequested: location => {
@@ -939,41 +917,7 @@ Kirigami.ApplicationWindow {
         icon.name: root.globalDrawer.isMenu ? "bookmarks" : ""
         icon.source: root.drawerIconSource("places")
         visible: root.favorites !== null || root.tracks !== null
-        onTriggered: root.openMyPlaces(root.myPlacesTab)
-    }
-
-    Component {
-        id: myPlacesPage
-
-        MyPlacesPage {
-            favorites: root.favorites
-            tracks: root.tracks
-            compactLayout: !root.globalDrawer.isMenu
-            placeBackup: root.placeBackup
-            osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
-            profiles: root.profiles
-            mapLocation: root.location
-            mapCenter: map.center
-            routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
-                && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
-            selectedTab: root.myPlacesTab
-            onTabChosen: tab => {
-                if (root.profiles)
-                    root.profiles.myPlacesTab = tab
-                else
-                    root.myPlacesTab = tab
-            }
-            onCloseRequested: root.pageStack.layers.pop()
-            onRouteTargetRequested: (location, target) => root.chooseFavoriteRouteTarget(location, target)
-            onPlaceChosen: (location, title, detail, address) => {
-                root.showSavedPlace(location, title, detail, true)
-                placePanel.placeAddress = address
-            }
-            onTrackChosen: (row, title) => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
-                title: title
-            })
-        }
+        onTriggered: savedPlaces.openMyPlaces(root.myPlacesTab)
     }
 
     Kirigami.Action {
@@ -983,25 +927,7 @@ Kirigami.ApplicationWindow {
         text: qsTr("Favorites")
         icon.name: "bookmarks"
         visible: root.favorites !== null
-        onTriggered: root.pageStack.layers.push(favoritesPage)
-    }
-
-    Component {
-        id: favoritesPage
-
-        FavoritesPage {
-            favorites: root.favorites
-            routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
-                && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
-            onCloseRequested: root.pageStack.layers.pop()
-            onRouteTargetRequested: (location, target) => root.chooseFavoriteRouteTarget(location, target)
-            onPlaceChosen: (location, title, detail, address) => {
-                root.pageStack.layers.pop()
-                placePanel.show(location, title, detail, true)
-                placePanel.placeAddress = address
-                map.showPlace(location)
-            }
-        }
+        onTriggered: savedPlaces.openFavorites()
     }
 
     Kirigami.Action {
@@ -1030,10 +956,7 @@ Kirigami.ApplicationWindow {
                 return error
             }
             onSortRequested: order => root.markers.sortActive(order, map.markerSortReference())
-            onTrackSaved: row => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
-                title: root.tracks.name(row)
-            })
+            onTrackSaved: row => savedPlaces.openTrackOverview(row, root.tracks.name(row))
             onCloseRequested: root.pageStack.layers.pop()
             onMarkerChosen: (location, title) => {
                 root.pageStack.layers.pop()
@@ -1049,45 +972,7 @@ Kirigami.ApplicationWindow {
         text: qsTr("Tracks")
         icon.name: "document-multiple"
         visible: root.tracks !== null
-        onTriggered: root.pageStack.layers.push(tracksPage)
-    }
-
-    Component {
-        id: tracksPage
-
-        TracksPage {
-            tracks: root.tracks
-            placeBackup: root.placeBackup
-            osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
-            profiles: root.profiles
-            mapLocation: root.location
-            mapCenter: map.center
-            onCloseRequested: root.pageStack.layers.pop()
-            onTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
-                trackRow: row, entryIdentity: root.tracks.entryIdentity(row),
-                title: name
-            })
-        }
-    }
-
-    Component {
-        id: trackOverviewPage
-
-        SavedTrackOverview {
-            tracks: root.tracks
-            osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
-            profiles: root.profiles
-            mapAvailable: map.mapName.length > 0
-            navigationActive: map.routePlanner.guiding
-            layers: root.pageStack.layers
-            mapView: map
-            placePanel: placePanel
-            measurementPanel: measurementPanel
-            onTravelContextSelected: context => articleReturn.travelContext = context
-            onNotificationRequested: message => root.showPassiveNotification(message)
-            onSavedPlaceRequested: (location, title, detail) =>
-                root.showSavedPlace(location, title, detail, false)
-        }
+        onTriggered: savedPlaces.openTracks()
     }
 
     Component {
@@ -1193,7 +1078,7 @@ Kirigami.ApplicationWindow {
         tracks: root.tracks
         profiles: root.profiles
         onPlaceChosen: (location, title, detail, favorite) =>
-            root.showSavedPlace(location, title, detail, favorite)
+            savedPlaces.showSavedPlace(location, title, detail, favorite)
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
@@ -1208,7 +1093,7 @@ Kirigami.ApplicationWindow {
         compactLayout: !root.globalDrawer.isMenu
         onTracksRequested: tracksAction.trigger()
         onPlaceChosen: (location, title, detail, favorite) =>
-            root.showSavedPlace(location, title, detail, favorite)
+            savedPlaces.showSavedPlace(location, title, detail, favorite)
     }
 
     RoutePointWorkflow {

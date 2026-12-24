@@ -6,6 +6,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "search/NavigationHistoryRecorder.h"
 #include "tracks/Tracks.h"
 
@@ -16,6 +17,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -25,8 +27,91 @@
 
 using namespace MapViewTestSupport;
 
+static void checkSavedPlacesSelectionOrdering()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    MapLocation location;
+    location.beginSimulation();
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                          {QStringLiteral("location"), QVariant::fromValue(&location)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    QQmlComponent observerComponent(&engine);
+    observerComponent.setData(R"(
+        import QtQuick
+        QtObject {
+            property var panel
+            property var location
+            property var window
+            property var events: []
+            function record(name) {
+                events = events.concat([name + ":" + window.pageStack.layers.depth])
+            }
+            property Connections panelEvents: Connections {
+                target: panel
+                function onLocationChanged() { record("panel") }
+                function onPlaceAddressChanged() { if (panel.placeAddress) record("address") }
+            }
+            property Connections locationEvents: Connections {
+                target: location
+                function onFollowingChanged() { if (!location.following) record("map") }
+            }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> observer(observerComponent.create());
+    QVERIFY2(observer, qPrintable(observerComponent.errorString()));
+    QVERIFY(observer->setProperty("window", QVariant::fromValue(window)));
+    QVERIFY(observer->setProperty("panel", QVariant::fromValue(panel)));
+    QVERIFY(observer->setProperty("location", QVariant::fromValue(&location)));
+    const auto select = [&](QObject *page, const QPointF &point, const QString &address) {
+        return QMetaObject::invokeMethod(page, "placeChosen", Q_ARG(QPointF, point),
+                                         Q_ARG(QString, QStringLiteral("Favorite")),
+                                         Q_ARG(QString, QStringLiteral("Group")), Q_ARG(QString, address));
+    };
+
+    // With no profiles, selected-tab state must survive closing and reopening.
+    QVERIFY(QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, QVariant(1))));
+    QTRY_VERIFY(layersReady(window));
+    auto *embedded = sceneItem(window->contentItem(), QStringLiteral("myPlacesPage"));
+    QVERIFY(embedded);
+    QCOMPARE(window->property("myPlacesTab").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(embedded, "closeRequested"));
+    QVERIFY(QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, window->property("myPlacesTab"))));
+    QTRY_VERIFY(layersReady(window));
+    embedded = sceneItem(window->contentItem(), QStringLiteral("myPlacesPage"));
+    QVERIFY(embedded);
+    QCOMPARE(embedded->property("selectedTab").toInt(), 1);
+    location.recenter();
+    QVERIFY(location.following());
+    QVERIFY(select(embedded, QPointF(24.1, 56.9), QStringLiteral("Embedded address")));
+    QCOMPARE(observer->property("events").toStringList(),
+             (QStringList{QStringLiteral("map:1"), QStringLiteral("panel:1"), QStringLiteral("address:1")}));
+
+    QVERIFY(observer->setProperty("events", QVariantList{}));
+    auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(layersReady(window));
+    auto *standalone = sceneItem(window->contentItem(), QStringLiteral("favoritesPage"));
+    QVERIFY(standalone);
+    location.recenter();
+    QVERIFY(location.following());
+    QVERIFY(select(standalone, QPointF(24.2, 57.0), QStringLiteral("Standalone address")));
+    QCOMPARE(observer->property("events").toStringList(),
+             (QStringList{QStringLiteral("panel:1"), QStringLiteral("address:1"), QStringLiteral("map:1")}));
+}
+
 void MapViewTest::routesEmbeddedFavoriteWithTouch()
 {
+    checkSavedPlacesSelectionOrdering();
+    QVERIFY(!QTest::currentTestFailed());
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
