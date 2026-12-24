@@ -1544,17 +1544,18 @@ Kirigami.ApplicationWindow {
             onDismissPlaceRequested: placePanel.dismiss()
         }
 
-        PlacePanel {
+        MapPlacePanel {
             id: placePanel
 
             compactLayout: page.compactMapChrome
-            mapZoom: Math.round(map.zoom)
+            mapView: map
+            measurementSession: measurementPanel
+            markers: root.markers
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             width: compactLayout ? parent.width : Math.min(parent.width, Kirigami.Units.gridUnit * 26)
             z: detailsExpanded ? 50 : 0
             favoritesAvailable: root.favorites !== null
-            markersAvailable: root.markers !== null
             parkingAvailable: root.parkingActive
             audioNoteAvailable: root.mediaNotesActive && root.mediaCapture !== null
             trackWaypointsAvailable: (root.tracks?.count ?? 0) > 0 || waypointDialog.recordingAvailable
@@ -1563,14 +1564,9 @@ Kirigami.ApplicationWindow {
             parkedHere: root.parkingActive && root.favorites?.parking.location === location
             parkingPickup: root.favorites?.parking.pickup ?? null
             parkingReminderAvailable: parkedHere && !isNaN(root.favorites?.parking.pickup?.getTime())
-            routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
-                && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
-            roadAvoidanceAvailable: map.routePlanner.canAvoidRoad
-            measurementAvailable: !map.routePlanner.guiding
             profiles: root.profiles
             onWikipediaRequested: articleReturn.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
-            onMeasureRequested: root.startMeasurement(location)
-            onClosed: map.clearSelectedPlace()
+            onNotificationRequested: message => root.showPassiveNotification(message)
             onSearchNearbyRequested: coordinates => {
                 map.search.leaveFavoriteGroup()
                 map.search.category = ""
@@ -1579,7 +1575,6 @@ Kirigami.ApplicationWindow {
                 dismiss()
                 root.pageStack.layers.push(mapSearchWorkflow.page, { nearbyOrigin: coordinates })
             }
-            onCopyRequested: formatted => map.copyCoordinates(location, formatted)
             onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
             onParkingRequested: parkingDialog.showFor(location, parkedHere)
             onParkingReminderRequested: parkingDialog.openReminderExport()
@@ -1590,28 +1585,6 @@ Kirigami.ApplicationWindow {
             onOsmNoteRequested: osmEditing.newNote(location)
             onOsmPoiRequested: osmEditing.editPoi(location, osmPoi)
             onOsmPoiDeletionRequested: osmEditing.deletePoi(location, osmPoi)
-            onMarkerRequested: {
-                if (root.markers.add(placeName, location))
-                    dismiss()
-                else
-                    root.showPassiveNotification(root.markers.error)
-            }
-            onDirectionsFromRequested: {
-                map.routePlanner.beginFrom(location)
-                dismiss()
-            }
-            onDirectionsToRequested: {
-                map.routeToPlace(location, navigationAddress || placeName, !!navigationAddress)
-                dismiss()
-            }
-            onRouteStopPositionRequested: (location, position) => {
-                if (map.routePlanner.insertStop(location, position, navigationAddress || "", !!navigationAddress))
-                    dismiss()
-            }
-            onAvoidRoadRequested: {
-                map.avoidRoadAtPlace(location)
-                dismiss()
-            }
         }
     }
 

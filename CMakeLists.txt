@@ -529,6 +529,7 @@ set(osmlin_qml_files
     qml/map/MapRenderAttributesDialog.qml
     qml/map/TerrainSettingsDialog.qml
     qml/map/PlacePanel.qml
+    qml/map/selection/MapPlacePanel.qml
     qml/map/PlaceShareDialog.qml
     qml/map/place/PlaceActionChooser.qml
     qml/map/details/PoiDetails.qml
