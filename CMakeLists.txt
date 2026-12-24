@@ -58,6 +58,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp src/map/render-support/MapViewRenderer.cpp
+    src/map/render-support/FrameRateMonitor.cpp src/map/render-support/FrameRateMonitor.h
     src/map/render-support/MapViewRendererFactory.h
     src/map/render-support/PinLayerOwner.cpp src/map/render-support/PinLayerOwner.h
     src/map/navigation/NavigationCamera.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
@@ -1072,6 +1073,9 @@ if(BUILD_TESTING)
 
     add_qt_unit_test(osmlin-two-finger-gesture-policy-test two-finger-gesture-policy map
         tests/map/TwoFingerGesturePolicyTest.cpp src/map/gestures/TwoFingerGesturePolicy.h)
+    add_qt_unit_test(osmlin-frame-rate-monitor-test frame-rate-monitor map
+        tests/map/FrameRateMonitorTest.cpp src/map/render-support/FrameRateMonitor.cpp
+        src/map/render-support/FrameRateMonitor.h)
 
     add_qt_unit_test(osmlin-pinch-activation-policy-test pinch-activation-policy map
         tests/map/PinchActivationPolicyTest.cpp src/map/gestures/PinchActivationPolicy.h)

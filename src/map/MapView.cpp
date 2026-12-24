@@ -96,16 +96,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         m_poiOverlay.invalidateFilters();
         update();
     });
-    m_frameRateTimer.setInterval(1000);
-    connect(&m_frameRateTimer, &QTimer::timeout, this, [this] {
-        const auto elapsed = m_frameRateSample.restart();
-        const auto frames = m_renderedFrames->exchange(0, std::memory_order_relaxed);
-        const double rate = elapsed > 0 ? qRound(10000.0 * frames / elapsed) / 10.0 : 0.0;
-        if (rate == m_framesPerSecond)
-            return;
-        m_framesPerSecond = rate;
-        emit framesPerSecondChanged();
-    });
+    connect(&m_frameRateMonitor, &FrameRateMonitor::rateChanged, this, &MapView::framesPerSecondChanged);
     connect(this, &MapView::mapAppearanceChanged, this, &MapView::routeLayerChoicesChanged);
     connect(this, &MapView::mapStylesChanged, this, &MapView::routeLayerChoicesChanged);
     connect(this, &MapView::mapAppearanceChanged, this, &MapView::renderAttributeGroupsChanged);
@@ -273,16 +264,7 @@ void MapView::setMeasureFrameRate(bool enabled)
 {
     if (measureFrameRate() == enabled)
         return;
-    if (enabled) {
-        m_renderedFrames = std::make_shared<std::atomic_uint>(0);
-        m_frameRateSample.start();
-        m_frameRateTimer.start();
-    } else {
-        m_frameRateTimer.stop();
-        m_renderedFrames.reset();
-        if (std::exchange(m_framesPerSecond, 0.0) != 0)
-            emit framesPerSecondChanged();
-    }
+    m_frameRateMonitor.setEnabled(enabled);
     update();
     emit measureFrameRateChanged();
 }

@@ -118,7 +118,7 @@ public:
     {
         auto *view = static_cast<MapView *>(item);
         m_renderObserver = view->m_renderObserver;
-        m_renderedFrames = view->m_renderedFrames;
+        m_renderedFrames = view->m_frameRateMonitor.snapshot();
         m_measureCameraDistances = view->m_measureCameraDistances;
         if (m_cameraDistanceRevision != view->m_cameraDistanceRevision) {
             m_cameraDistanceRevision = view->m_cameraDistanceRevision;

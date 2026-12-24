@@ -9,6 +9,7 @@
 #include "coordinate-grid/CoordinateGrid.h"
 #include "ruler/RulerDisplay.h"
 #include "raster/RasterLayers.h"
+#include "render-support/FrameRateMonitor.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
@@ -237,9 +238,9 @@ public:
     bool hasDepthMaps() const;
     QPointF center() const;
     float zoom() const;
-    bool measureFrameRate() const { return m_frameRateTimer.isActive(); }
+    bool measureFrameRate() const { return m_frameRateMonitor.enabled(); }
     void setMeasureFrameRate(bool enabled);
-    double framesPerSecond() const { return m_framesPerSecond; }
+    double framesPerSecond() const { return m_frameRateMonitor.rate(); }
     bool measureCameraDistances() const { return m_measureCameraDistances; }
     void setMeasureCameraDistances(bool enabled);
     double cameraDistance() const { return m_cameraDistance; }
@@ -651,10 +652,7 @@ private:
     QString m_error;
     QPointF m_center;
     float m_zoom = 0;
-    QTimer m_frameRateTimer;
-    QElapsedTimer m_frameRateSample;
-    std::shared_ptr<std::atomic_uint> m_renderedFrames;
-    double m_framesPerSecond = 0;
+    FrameRateMonitor m_frameRateMonitor;
     bool m_measureCameraDistances = false;
     unsigned m_cameraDistanceRevision = 0;
     double m_cameraDistance = 0;
