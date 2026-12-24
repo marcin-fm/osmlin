@@ -5,6 +5,7 @@
 #include "tracks/Tracks.h"
 
 #include <QGeoCoordinate>
+#include <QSettings>
 
 namespace NavigationRecovery {
 
@@ -43,35 +44,57 @@ std::optional<QVariantMap> serialize(const SavedNavigation &state)
 
 void Session::load(bool pending)
 {
+    ++m_installation;
+    cancel();
     m_pending = pending;
-    m_blocked = false;
-    m_requested = false;
+    m_tracks = nullptr;
+    m_fix = {};
 }
 
-void Session::remember(Tracks *tracks, const QGeoPositionInfo &fix)
+void Session::begin(Tracks *tracks, const QGeoPositionInfo &fix, const QVariant &saved)
 {
+    ++m_attempt;
+    m_saved = saved;
     m_tracks = tracks;
     m_fix = fix;
 }
 
-bool Session::acceptAssessment(const QString &problem, bool blocked, const std::function<bool()> &notify)
+bool Session::report(const QString &problem, bool blocked)
 {
-    if (m_problem != problem) {
-        m_problem = problem;
-        if (!notify())
-            return false;
-    }
+    // Arm the gate before observers can retry with a corrected file or fix.
     if (!problem.isEmpty()) {
         m_blocked |= blocked;
         m_requested = false;
+    }
+    if (m_problem == problem)
+        return false;
+    m_problem = problem;
+    return true;
+}
+
+bool Session::accept()
+{
+    if (!m_problem.isEmpty() || (m_blocked && !m_requested)) {
+        finish();
         return false;
     }
-    if (m_blocked && !m_requested)
-        return false;
     m_pending = false;
     m_requested = false;
     m_blocked = false;
-    return notify();
+    return true;
+}
+
+bool Session::matches(const QSettings &settings) const
+{
+    return m_saved && *m_saved == settings.value(activeRouteKey);
+}
+
+bool Session::interrupt(bool pending)
+{
+    const bool changed = m_pending != pending || !m_problem.isEmpty();
+    cancel();
+    m_pending = m_blocked = pending;
+    return changed;
 }
 
 bool Session::requestResume()
@@ -84,6 +107,7 @@ bool Session::requestResume()
 
 void Session::calculationFailed(const QString &problem)
 {
+    finish();
     m_pending = true;
     m_requested = false;
     m_blocked = true;
@@ -92,6 +116,8 @@ void Session::calculationFailed(const QString &problem)
 
 void Session::cancel()
 {
+    ++m_attempt;
+    finish();
     m_pending = false;
     m_requested = false;
     m_blocked = false;

@@ -324,6 +324,7 @@ set(osmlin_shared_sources
     src/routing/options/NavigationDisplayPreferences.cpp
     src/routing/options/NavigationDisplayPreferences.h
     src/routing/recovery/NavigationRecovery.cpp
+    src/routing/recovery/RoutePlannerRecovery.cpp
     src/routing/provider/TrackApproachState.cpp
     src/routing/provider/TrackApproachState.h
     src/routing/options/SettingsProfileFlags.h
@@ -1301,6 +1302,9 @@ if(BUILD_TESTING)
         tests/mapview/routing/TurnLaneTests.cpp
         tests/mapview/routing/RoadSpeedTests.cpp
         tests/mapview/routing/NavigationRecoveryTests.cpp
+        tests/mapview/routing/recovery/NavigationResetTests.cpp
+        tests/mapview/routing/recovery/RecoveryInterruptionTests.cpp
+        tests/mapview/routing/recovery/RecoverySessionTests.cpp
         tests/mapview/routing/GpsWarningTests.cpp
         tests/mapview/routing/TrackTargetTest.h
         tests/mapview/tracks/TrackChartTest.h

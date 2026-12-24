@@ -1,0 +1,292 @@
+#include <OsmAndCore/GpxDocument.h>
+
+#include "routing/RoutePlanner.h"
+#include "tracks/Tracks.h"
+
+#include <QSettings>
+
+void RoutePlanner::clearNavigation()
+{
+    if (m_settings)
+        m_settings->remove(NavigationRecovery::activeRouteKey);
+}
+
+void RoutePlanner::saveNavigation()
+{
+    if (!m_settings || (!m_guiding && !m_guidancePaused))
+        return;
+    NavigationRecovery::SavedNavigation state;
+    state.profile = m_profile;
+    state.paused = m_guidancePaused;
+    state.followingTrack = followingTrack();
+    if (state.followingTrack) {
+        state.trackFile = m_trackFile;
+        state.segment = m_track.segment;
+        state.route = m_track.route;
+        state.reverse = m_track.reverse;
+        state.fromBeginning = m_trackFromBeginning;
+        state.routeConnections = m_trackRouteConnections;
+        state.connectRoutePointsStraight = m_track.connectRoutePointsStraight;
+        state.remaining = m_trackApproach.savedRemaining();
+        if (!m_destinationSet && !m_route.points.isEmpty())
+            state.trackDestination = m_route.points.constLast();
+    }
+    if (m_destinationSet) {
+        state.destination = m_end;
+        for (qsizetype i = m_passedStops; i < m_stops.size(); ++i)
+            state.stops.append(m_stops.at(i));
+    }
+    const auto saved = NavigationRecovery::serialize(state);
+    if (!saved) {
+        clearNavigation();
+        return;
+    }
+    m_settings->setValue(NavigationRecovery::activeRouteKey, *saved);
+    m_settings->sync();
+}
+
+void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix)
+{
+    if (!m_recovery.pending() || !m_settings)
+        return;
+    const QPointer<RoutePlanner> alive(this);
+    const auto value = m_settings->value(NavigationRecovery::activeRouteKey);
+    m_recovery.begin(tracks, fix, value);
+    const auto attempt = m_recovery.attempt();
+    const auto current = [&] { return alive && alive->recoveryCurrent(attempt); };
+    const auto saved = value.toMap();
+    auto assessment = NavigationRecovery::assess(saved, tracks, fix, !m_maps.isEmpty());
+    const auto profile = saved.value(QStringLiteral("profile")).toString();
+    const auto file = saved.value(QStringLiteral("track")).toString();
+    const auto destination = saved.value(QStringLiteral("destination"));
+    auto document = std::move(assessment.document);
+    QString problem;
+    switch (assessment.problem) {
+    case NavigationRecovery::Problem::None: break;
+    case NavigationRecovery::Problem::Invalid: problem = tr("Saved navigation data is invalid."); break;
+    case NavigationRecovery::Problem::TrackUnavailable: problem = tr("The saved track is unavailable."); break;
+    case NavigationRecovery::Problem::WaitingForLocation: problem = tr("Waiting for your location."); break;
+    case NavigationRecovery::Problem::TrackCannotOpen: problem = tr("The saved track could not be opened."); break;
+    case NavigationRecovery::Problem::OfflineMapsUnavailable: problem = tr("Offline maps are unavailable."); break;
+    }
+    if (!current())
+        return;
+    if (m_recovery.report(problem, assessment.blocked)) {
+        emit resumePendingChanged();
+        if (!current())
+            return;
+    }
+    if (!m_recovery.accept())
+        return;
+    emit resumePendingChanged();
+    if (!current())
+        return;
+    m_recovery.startRestore();
+    if (!resetNavigation(Reset::Restore) || !current())
+        return;
+    applyProfile(profile, true);
+    if (!current())
+        return;
+    // Retry can pass a reference to the session's last fix. Use our snapshot
+    // even if a signal handler updates the planner's location.
+    const auto start = m_recovery.fix();
+    if (document) {
+        RouteProvider::TrackSelection selection{std::move(document),
+            saved.value(QStringLiteral("segment")).toInt(), saved.value(QStringLiteral("route")).toInt(),
+            saved.value(QStringLiteral("reverse")).toBool()};
+        selection.connectRoutePointsStraight = saved.value(QStringLiteral("connectRoutePointsStraight"), false).toBool();
+        selection.recalculateReverseRoute = m_trackRecalculateReverse;
+        m_trackFromBeginning = saved.value(QStringLiteral("fromBeginning"), m_trackFromBeginning).toBool();
+        m_trackRouteConnections = saved.value(QStringLiteral("routeConnections"), m_trackRouteConnections).toBool();
+        emit trackFromBeginningChanged();
+        if (!current())
+            return;
+        emit trackRouteConnectionsChanged();
+        if (!current())
+            return;
+        m_track = std::move(selection);
+        m_trackApproach.replaceStart(start);
+        m_trackFile = file;
+        m_trackApproach.restoreRemaining(saved.value(QStringLiteral("remaining")));
+    } else {
+        m_start = {start.coordinate().longitude(), start.coordinate().latitude()};
+    }
+    if (!followingTrack() || saved.value(QStringLiteral("trackTargets")).toBool()) {
+        m_end = destination.toPointF();
+        m_destinationSet = true;
+        for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
+            m_stops.append(stop.toPointF());
+        emit stopsChanged();
+        if (!current())
+            return;
+    }
+    if (followingTrack()) {
+        emit trackSelectionChanged();
+        if (!current())
+            return;
+        emit trackChanged();
+        if (!current())
+            return;
+        emit trackConnectRoutePointsStraightChanged();
+        if (!current())
+            return;
+    }
+    m_guidanceCalculation.restore(saved.value(QStringLiteral("paused")).toBool());
+    calculate();
+}
+
+bool RoutePlanner::recoveryCurrent(quint64 attempt)
+{
+    if (m_recovery.attempt() != attempt || !m_recovery.assessing())
+        return false;
+    if (m_recovery.matches(*m_settings))
+        return true;
+    interruptRecovery();
+    return false;
+}
+
+bool RoutePlanner::interruptRecovery()
+{
+    // A profile override or an external edit yields to the user. Automatic
+    // location/map updates must not immediately undo their choice.
+    const bool restoring = m_recovery.restoring();
+    const bool notify = m_recovery.interrupt(m_settings->contains(NavigationRecovery::activeRouteKey));
+    const QPointer<RoutePlanner> alive(this);
+    const auto attempt = m_recovery.attempt();
+    if (restoring)
+        return resetNavigation(Reset::Restore) && m_recovery.attempt() == attempt;
+    const auto publication = m_resultPublication;
+    if (notify)
+        emit resumePendingChanged();
+    return alive && m_recovery.attempt() == attempt && publication == m_resultPublication;
+}
+
+void RoutePlanner::resumeSavedNavigation()
+{
+    if (!m_recovery.requestResume())
+        return;
+    restoreNavigation(m_recovery.tracks(), m_recovery.fix());
+}
+
+void RoutePlanner::discardSavedNavigation()
+{
+    if (m_recovery.pending())
+        clear();
+}
+
+void RoutePlanner::stopGuidance()
+{
+    // Before a result is available there is no complete plan to leave on
+    // screen. Discard partially restored targets and the pending calculation.
+    resetNavigation(m_recovery.restoring() && m_state != Ready && m_state != Failed
+                        ? Reset::Clear : Reset::Stop);
+}
+
+void RoutePlanner::clear()
+{
+    resetNavigation(Reset::Clear);
+}
+
+bool RoutePlanner::resetNavigation(Reset mode)
+{
+    const bool clearRoute = mode == Reset::Clear || mode == Reset::Restore;
+    const bool preserve = mode == Reset::Restore || (mode == Reset::Replan && m_recovery.pending());
+    // Stopping guidance leaves ordinary planning in progress. This includes
+    // the interval between a worker finishing and its replacement starting.
+    // A new plan, clear or cancelled resume always supersedes admission.
+    const bool planning = mode == Reset::Stop && m_state == Calculating
+        && !m_guidanceCalculation.resuming() && !m_guiding && !m_guidancePaused;
+    if (!planning)
+        ++m_resultPublication;
+    const auto publication = m_resultPublication;
+    const auto installation = m_recovery.installation();
+    const auto router = m_routerRevision;
+    const QPointer<RoutePlanner> alive(this);
+    const auto current = [&] { return alive && alive->m_resultPublication == publication; };
+    const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
+    const bool editing = clearRoute && m_stopEdit.active();
+    const bool arrived = m_arrivalPending;
+    const bool resuming = m_guidanceCalculation.resuming();
+    const bool guiding = m_guiding || m_guidancePaused || !m_guidance.isEmpty();
+    const bool trim = (m_guiding || m_guidancePaused) && m_passedStops > 0;
+    const bool edge = guiding && m_routeEdge != -1;
+    const bool navigation = guiding && !m_navigation.isEmpty();
+    const bool track = clearRoute && followingTrack();
+    const bool stopsRemoved = (clearRoute && !m_stops.isEmpty()) || trim;
+    const auto previous = m_state;
+
+    // Commit the entire stop before the first synchronous observer. A nested
+    // route can take over publication without inheriting half of the old one.
+    if (editing)
+        m_stopEdit.clear();
+    m_arrivalRecalculation.cancel();
+    ++m_guidanceGeneration;
+    resetGpsObservation();
+    m_arrivalError.clear();
+    m_arrivalPending = false;
+    if (!preserve)
+        m_recovery.cancel();
+    if (resuming || clearRoute) {
+        m_guidanceCalculation = {};
+        m_calculation.cancelPendingAndDiscard();
+        if (m_state == Calculating || clearRoute)
+            m_state = Idle;
+    }
+    if (trim || clearRoute) {
+        m_stops = clearRoute ? QList<QPointF>() : stops();
+        m_passedStops = m_rerouteStopOffset = 0;
+    }
+    if (guiding) {
+        m_guiding = m_guidancePaused = false;
+        m_routeEdge = -1;
+        m_reroute.cancel(m_calculation);
+        m_guidance.clear();
+        m_navigation.clear();
+    }
+    if (clearRoute) {
+        m_destinationSet = m_waitingForLinkedRouteFix = false;
+        m_track = {};
+        m_trackFile.clear();
+        m_trackApproach.clear();
+        m_route = {};
+        m_routeChoices.clear();
+        m_alarmIndex = {};
+    }
+
+    using Signal = void (RoutePlanner::*)();
+    const auto publish = [&](bool changed, Signal signal) {
+        if (changed)
+            (this->*signal)();
+        return current();
+    };
+    if (!publish(editing, &RoutePlanner::draftStopsChanged)
+        || !publish(editing && !m_stopEdit.active(), &RoutePlanner::draftEndpointsChanged)
+        || !publish(arrived, &RoutePlanner::arrivalPendingChanged)
+        || !publish(installation == m_recovery.installation(), &RoutePlanner::resumePendingChanged))
+        return false;
+    // Observers expect the old key during the cancellation notification. A
+    // reload, even of identical data, transfers ownership of that key.
+    if (!preserve && installation == m_recovery.installation() && m_settings) {
+        if (m_settings->value(NavigationRecovery::activeRouteKey) == saved)
+            clearNavigation();
+        else if (m_recovery.interrupt(m_settings->contains(NavigationRecovery::activeRouteKey))
+                 && !publish(true, &RoutePlanner::resumePendingChanged))
+            return false;
+    }
+    return publish(resuming && previous == Calculating, &RoutePlanner::stateChanged)
+        && publish(trim, &RoutePlanner::stopsChanged)
+        && publish(edge, &RoutePlanner::routeEdgeChanged)
+        && publish(guiding, &RoutePlanner::stopSpeaking)
+        && publish(navigation, &RoutePlanner::navigationChanged)
+        && publish(guiding, &RoutePlanner::guidanceChanged)
+        && publish(track, &RoutePlanner::trackSelectionChanged)
+        && publish(track, &RoutePlanner::trackChanged)
+        && publish(stopsRemoved && !trim, &RoutePlanner::stopsChanged)
+        && publish(previous != m_state && !(resuming && previous == Calculating), &RoutePlanner::stateChanged)
+        && publish(clearRoute, &RoutePlanner::routeChanged)
+        && publish(clearRoute, &RoutePlanner::nextTargetChanged)
+        // A settings reload owns the saved journey, but the live route still
+        // needs its new calculation if neither it nor its router was replaced.
+        && (installation == m_recovery.installation()
+            || (mode == Reset::Replan && router == m_routerRevision));
+}

@@ -9,7 +9,8 @@
 
 void RoutePlanner::beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix)
 {
-    clear();
+    if (!resetNavigation(Reset::Clear))
+        return;
     if (RouteProvider::supportsProfile(link.profile)) {
         setProfile(link.profile);
         applyLinkedRoutingParameters(link);

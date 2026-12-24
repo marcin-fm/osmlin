@@ -4,11 +4,11 @@
 #include <QVariantMap>
 #include <QPointF>
 #include <memory>
-#include <functional>
 #include <optional>
 
 namespace OsmAnd { class GpxDocument; }
 class Tracks;
+class QSettings;
 
 namespace NavigationRecovery {
 
@@ -82,14 +82,29 @@ public:
     Tracks *tracks() const { return m_tracks; }
     const QGeoPositionInfo &fix() const { return m_fix; }
 
+    // Reloading the same store is a new installation. A nested retry or stop
+    // supersedes an assessment but must not interrupt preference loading.
+    quint64 installation() const { return m_installation; }
+    quint64 attempt() const { return m_attempt; }
     void load(bool pending);
-    void remember(Tracks *tracks, const QGeoPositionInfo &fix);
-    bool acceptAssessment(const QString &problem, bool blocked, const std::function<bool()> &notify);
+    void begin(Tracks *tracks, const QGeoPositionInfo &fix, const QVariant &saved);
+    bool report(const QString &problem, bool blocked);
+    bool accept();
+    bool assessing() const { return m_saved.has_value(); }
+    bool matches(const QSettings &settings) const;
+    bool interrupt(bool pending);
+    void startRestore() { m_restoring = true; }
+    bool restoring() const { return m_restoring; }
+    void finish() { m_saved.reset(); m_restoring = false; }
     bool requestResume();
     void calculationFailed(const QString &problem);
     void cancel();
 
 private:
+    quint64 m_installation = 0;
+    quint64 m_attempt = 0;
+    std::optional<QVariant> m_saved;
+    bool m_restoring = false;
     bool m_pending = false;
     bool m_requested = false;
     bool m_blocked = false;

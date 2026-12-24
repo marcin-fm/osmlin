@@ -13,7 +13,6 @@
 #include "stop-edit/StopEditTransaction.h"
 #include "recovery/NavigationRecovery.h"
 #include "RouteProximity.h"
-
 #include "calculation/RouteCalculationScheduler.h"
 #include "calculation/ArrivalRecalculation.h"
 #include "calculation/RerouteLifecycle.h"
@@ -23,15 +22,11 @@
 #include <QSet>
 #include <QVariant>
 #include <QtQmlIntegration>
-
 #include <optional>
 #include <memory>
 
-class QSettings;
 class NavigationDisplayPreferences;
 class ApplicationProfiles;
-class QJsonArray;
-class Tracks;
 struct NavigationLink;
 
 class RoutePlanner : public QObject
@@ -421,9 +416,15 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    enum class Reset { Stop, Clear, Restore, Plan, Replan };
+    bool resetNavigation(Reset mode);
+    bool recoveryCurrent(quint64 attempt);
+    bool interruptRecovery();
+    void applyProfile(const QString &profile, bool restoring, const QString &applicationId = {});
     AvoidedRoads::Context avoidedRoadsContext();
     void loadRoutingOptions(QSettings &settings);
     void reconcileApplicationRoutingProfile(const QString &preferred = {});
+    void publishSelection();
     std::function<QString(const QString &)> m_maneuverRenderer;
     bool canEditRouteTargets() const;
     friend class MapViewTest;
@@ -431,7 +432,7 @@ private:
     QString formatDistance(double distance) const;
     QString guidanceText(const RouteProgress::Update &progress) const;
     void refreshUnits();
-    void calculate();
+    void calculate(Reset mode = Reset::Plan);
     void startCalculation(const QPointF &start, bool replacementRequest = false);
     void finishReroute(RouteProvider::Route route);
     void setState(State state);
@@ -455,18 +456,18 @@ private:
     QString m_arrivalError;
     ArrivalRecalculation m_arrivalRecalculation;
     QList<QUrl> m_maps;
-    QPointF m_start;
-    QPointF m_end;
+    QPointF m_start, m_end;
     QList<QPointF> m_stops;
     StopEditTransaction m_stopEdit;
     void notifyLiveStopsChanged();
     StopEditTransaction::Snapshot stopEditSnapshot() const;
-    qsizetype m_passedStops = 0;
-    qsizetype m_rerouteStopOffset = 0;
+    qsizetype m_passedStops = 0, m_rerouteStopOffset = 0;
     bool m_destinationSet = false;
     bool m_waitingForLinkedRouteFix = false;
     State m_state = Idle;
     quint64 m_resultPublication = 0;
+    quint64 m_profileRevision = 0, m_routerRevision = 0, m_selectionRevision = 0;
+    quint64 m_notifiedSelection = 0;
     QString m_profile = QStringLiteral("car");
     QString m_selectedApplicationProfile;
     RouteProvider::Route m_route;
@@ -477,8 +478,7 @@ private:
     RouteProvider::TrackSelection m_track;
     QString m_trackFile;
     NavigationRecovery::Session m_recovery;
-    using GuidanceCalculation = NavigationRecovery::GuidanceCalculation;
-    GuidanceCalculation m_guidanceCalculation;
+    NavigationRecovery::GuidanceCalculation m_guidanceCalculation;
     TrackApproachState m_trackApproach;
     bool m_trackFromBeginning = false;
     bool m_trackRouteConnections = true;

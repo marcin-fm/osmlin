@@ -7,6 +7,48 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void clearReentryBoundaries_data();
+    void clearReentryBoundaries();
+    void stopOwnsFailedRetryDuringArrivalDismissal();
+    void clearCommitsBeforeNestedDraft();
+    void stopDuringGuidanceRetarget_data();
+    void stopDuringGuidanceRetarget();
+    void deletionDuringQueuedReplan();
+    void settingsInstallSurvivesStop();
+    void recoveryAssessmentProfileRoundTrip_data();
+    void recoveryAssessmentProfileRoundTrip();
+    void recoveryAcceptedSameRouterApplicationProfile();
+    void recoveryProfileConfirmation_data();
+    void recoveryProfileConfirmation();
+    void recoveryApplicationChoice_data();
+    void recoveryApplicationChoice();
+    void recoveryCommittedProfile_data();
+    void recoveryCommittedProfile();
+    void replanSettingsReload_data();
+    void replanSettingsReload();
+    void replanTakenOver_data();
+    void replanTakenOver();
+    void queuedLiveReplan_data();
+    void queuedLiveReplan();
+    void queuedRecovery_data();
+    void queuedRecovery();
+    void directProfileReplacement_data();
+    void directProfileReplacement();
+    void recoveryDelayedResult_data();
+    void recoveryDelayedResult();
+    void recoverySuperseded_data();
+    void recoverySuperseded();
+    void settingsObserverDeletion_data();
+    void settingsObserverDeletion();
+    void recoveryReplacementSession_data();
+    void recoveryReplacementSession();
+    void recoveryStopPreservesReplacementSession();
+    void recoveryNestedAssessmentOwnsAttempt();
+    void recoveryAcceptedDiscardSignalOrder();
+    void recoveryStopDuringAssessment();
+    void recoveryNestedSettingsReplacement();
+    void recoveryNestedRetryGate_data();
+    void recoveryNestedRetryGate();
     void arrivalRollbackClearSupersedesPublication();
     void arrivalRollbackReplacementSupersedesPublication();
     void arrivalRollbackDeletionStopsPublication();
