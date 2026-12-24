@@ -494,6 +494,7 @@ private slots:
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();
     void ordersDuplicateWidgetIdsInSavedLayout();
+    void mapControlQuickActionWorkflow();
     void persistsKeyboardBindings();
     void persistsQuickActions();
     void selectsDisplayLanguageWithTouch();

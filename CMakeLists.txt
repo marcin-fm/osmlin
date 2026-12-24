@@ -510,6 +510,7 @@ set(osmlin_qml_files
     qml/map/configuration/RasterSourceChooser.qml
     qml/map/configuration/MapAppearanceDialog.qml
     qml/map/MapAppearanceQuickActions.qml
+    qml/map/MapControlQuickActions.qml
     qml/quickactions/QuickActionCatalog.qml
     qml/routing/quickactions/RouteQuickActions.qml
     qml/map/MapQuickActionChooser.qml
@@ -1366,6 +1367,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/DrawerNavigationTests.cpp
         tests/mapview/settings/DisplayLanguageTests.cpp
         tests/mapview/settings/QuickActionOverlayTests.cpp
+        tests/mapview/map/MapControlQuickActionsTests.cpp
         tests/mapview/settings/MapActionTests.cpp
         tests/mapview/settings/ProfileWorkflowTests.cpp
         tests/mapview/settings/GpxSimulationPickerTests.cpp

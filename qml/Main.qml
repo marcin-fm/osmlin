@@ -251,14 +251,8 @@ Kirigami.ApplicationWindow {
     }
 
     function runKeyboardAction(action) {
-        const offsets = { scrollUp: [0, 1], scrollDown: [0, -1],
-                          scrollLeft: [1, 0], scrollRight: [-1, 0] }
-        if (offsets[action]) {
-            const center = Qt.point(map.width / 2, map.height / 2)
-            map.beginGesture(center)
-            map.moveGesture(Qt.point(center.x + offsets[action][0] * map.width / 4,
-                                     center.y + offsets[action][1] * map.height / 4))
-            map.endGesture()
+        if (mapControlActions.keyboardPan(action)) {
+            return
         } else if (action === "navigation") {
             routeAction.trigger()
         } else if (action) {
@@ -273,26 +267,9 @@ Kirigami.ApplicationWindow {
         const action = quickActionCatalog.canonicalize(id)
         if (routeQuickActions.run(action, confirmStop))
             return
+        if (mapControlActions.dispatch(action, id))
+            return
         switch (action) {
-        case "daynight.switch": map.toggleDayNight(); break
-        case "map.scroll.up":
-        case "map.scroll.down":
-        case "map.scroll.left":
-        case "map.scroll.right": {
-            const offsets = { "map.scroll.up": [0, 200], "map.scroll.down": [0, -200],
-                              "map.scroll.left": [200, 0], "map.scroll.right": [-200, 0] }
-            const center = Qt.point(map.width / 2, map.height / 2)
-            const dx = offsets[id][0]
-            const dy = offsets[id][1]
-            map.beginGesture(Qt.point(center.x - dx / 2, center.y - dy / 2))
-            map.moveGesture(Qt.point(center.x + dx / 2, center.y + dy / 2))
-            map.endGesture()
-            break
-        }
-        case "tilt": map.toggleTilt(); break
-        case "zoomIn": map.zoomAt(Qt.point(map.width / 2, map.height / 2), 1); break
-        case "zoomOut": map.zoomAt(Qt.point(map.width / 2, map.height / 2), -1); break
-        case "myLocation": map.location?.recenter(); break
         case "search": searchAction.trigger(); break
         case "configureMap": configureMapAction.trigger(); break
         case "navigation.view.showhide":
@@ -330,6 +307,11 @@ Kirigami.ApplicationWindow {
             pointPicker.begin(id, manualLocation)
             break
         }
+    }
+
+    MapControlQuickActions {
+        id: mapControlActions
+        mapView: map
     }
 
     property alias navigationPointAction: pointPicker.action

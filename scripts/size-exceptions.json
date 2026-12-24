@@ -14,8 +14,8 @@
   {
     "kind": "directory",
     "path": "qml/map",
-    "max": 21,
-    "reason": "PlaceShareDialog is a cohesive map-place owner for share composition, copy actions and modal lifetime."
+    "max": 22,
+    "reason": "PlaceShareDialog is a cohesive map-place owner for share composition, copy actions and modal lifetime. Keep the map control quick-action workflow alongside map appearance actions and place UI owners."
   },
   {
     "kind": "directory",
@@ -68,7 +68,7 @@
   {
     "kind": "file",
     "path": "tests/MapViewTest.h",
-    "max": 531,
+    "max": 532,
     "reason": "Cloud preparation consent and lifecycle regressions, navigation serialization and actual scheduler request reentry, stale track confirmation, track display notification reentry, Search history selection and owner teardown, linked-route reentry cases, embedded favorite route targeting, and the per-case renderer memory cleanup hook belong to the legacy map-view fixture until its suites migrate."
   },
   {
