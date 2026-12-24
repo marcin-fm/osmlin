@@ -97,8 +97,55 @@ void MapViewTest::managesTrackFoldersWithTouch()
             return false;
         return tap(name);
     };
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction before page pop");
+    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    QCOMPARE(layers->property("depth").toInt(), 2);
+    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!popupVisible("trackFolderNameDialog"));
+    QCOMPARE(layers->property("depth").toInt(), 2);
+    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction after cancel");
+    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
+    auto *tracksPage = item("tracksPage");
+    QVERIFY(tracksPage);
+    QVERIFY(QMetaObject::invokeMethod(tracksPage, "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    QTRY_VERIFY(!popupVisible("trackFolderNameDialog"));
+    QVERIFY(trigger("tracksAction"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction after page reopen");
+    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    QTRY_VERIFY(!popupVisible("trackFolderNameDialog"));
+    QVERIFY(trigger("tracksAction"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    waitForLayers(window);
+    QVERIFY(tap("trackFolder-Trips"));
+    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction before page pop");
+    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    QTRY_VERIFY(!popupVisible("deleteTrackFolderDialog"));
+    QVERIFY(trigger("tracksAction"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    waitForLayers(window);
+    QVERIFY(tap("trackFolder-Trips"));
+    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction after page reopen");
+    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!popupVisible("deleteTrackFolderDialog"));
+    QCOMPARE(layers->property("depth").toInt(), 2);
     QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction");
     QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
     QVERIFY(tap("trackFolderName"));
     item("trackFolderName")->setProperty("text", QStringLiteral("../invalid"));
     QVERIFY(tap("saveTrackFolder"));
@@ -120,6 +167,8 @@ void MapViewTest::managesTrackFoldersWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-folders.png"));
     QVERIFY2(chooseFolderAction("renameTrackFolderAction"), "renameTrackFolderAction");
     QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
+    QCOMPARE(item("trackFolderName")->property("selectedText").toString(), QStringLiteral("Trips"));
     auto *reopenedFolderError = item("trackFolderError");
     QVERIFY(reopenedFolderError);
     QVERIFY(!reopenedFolderError->isVisible());
@@ -187,6 +236,7 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QCOMPARE(exportPicker->property("sourceFiles").toStringList(), QStringList{"Export/River.gpx"});
     QVERIFY(QMetaObject::invokeMethod(exportPicker, "reject"));
     QTRY_VERIFY(!exportPicker->property("visible").toBool());
+
 }
 
 void MapViewTest::selectsTracksAndFoldersWithTouch()

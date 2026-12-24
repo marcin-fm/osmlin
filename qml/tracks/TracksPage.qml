@@ -222,59 +222,6 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
-        id: folderNameDialog
-        objectName: "trackFolderNameDialog"
-        property bool renaming: false
-
-        function start(rename: bool) {
-            renaming = rename
-            folderName.text = rename ? page.basename(page.folder) : ""
-            open()
-            folderName.forceActiveFocus()
-            folderName.selectAll()
-        }
-
-        title: renaming ? qsTr("Rename folder") : qsTr("New folder")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            QQC.TextField {
-                id: folderName
-                objectName: "trackFolderName"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Folder name")
-                Accessible.name: placeholderText
-                onAccepted: saveFolder.clicked()
-            }
-            TrackErrorMessage {
-                objectName: "trackFolderError"
-                Layout.fillWidth: true
-                text: page.tracks.error
-            }
-            QQC.Button {
-                id: saveFolder
-                objectName: "saveTrackFolder"
-                Layout.alignment: Qt.AlignRight
-                text: folderNameDialog.renaming ? qsTr("Rename") : qsTr("Create")
-                onClicked: {
-                    const name = folderName.text.trim()
-                    if (folderNameDialog.renaming) {
-                        if (!page.tracks.renameFolder(page.folder, name))
-                            return
-                        const parentFolder = page.parentOf(page.folder)
-                        page.folder = parentFolder ? parentFolder + "/" + name : name
-                    } else if (!page.tracks.createFolder(page.folder, name)) {
-                        return
-                    }
-                    folderNameDialog.close()
-                }
-            }
-        }
-    }
-
     TrackFolderMoveDialog {
         id: folderPicker
         tracks: page.tracks
@@ -291,41 +238,6 @@ Kirigami.ScrollablePage {
         onListRefreshRequested: {
             if (!page.filtering)
                 Qt.callLater(files.positionViewAtBeginning)
-        }
-    }
-
-    QQC.Dialog {
-        id: deleteFolderDialog
-        objectName: "deleteTrackFolderDialog"
-        title: qsTr("Delete folder?")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: qsTr("Delete %1 and its contents, including %n saved track(s)?", "",
-                           page.tracks?.countInFolder(page.folder) ?? 0).arg(page.basename(page.folder))
-            }
-            TrackErrorMessage {
-                objectName: "deleteTrackFolderError"
-                Layout.fillWidth: true
-                text: page.tracks.error
-            }
-            QQC.Button {
-                objectName: "confirmTrackFolderDelete"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Delete")
-                onClicked: {
-                    if (page.tracks.removeFolder(page.folder)) {
-                        page.folder = page.parentOf(page.folder)
-                        deleteFolderDialog.close()
-                    }
-                }
-            }
         }
     }
 
@@ -623,60 +535,20 @@ Kirigami.ScrollablePage {
                         || qsTr("Track results"), page.trackCriteria,
                         page.organization, page.organizedGroup?.key ?? "")
                 }
-                QQC.ToolButton {
-                    objectName: "manageTrackFolders"
+                TrackFolderManagementDialog {
+                    id: folderManagement
                     visible: !page.filtering
-                    text: qsTr("Folders")
-                    icon.name: "folder"
-                    onClicked: folderMenu.open()
-
-                    QQC.Menu {
-                        id: folderMenu
-                        objectName: "trackFolderMenu"
-                        y: parent.height
-                        QQC.MenuItem {
-                            objectName: "newTrackFolderAction"
-                            text: qsTr("New folder")
-                            onTriggered: folderNameDialog.start(false)
-                        }
-                        QQC.MenuItem {
-                            objectName: "sortTrackSubfoldersAction"
-                            text: qsTr("Sort subfolders")
-                            visible: page.subfolders.length > 0
-                            height: visible ? implicitHeight : 0
-                            onTriggered: sortDialog.start(true)
-                        }
-                        QQC.MenuItem {
-                            objectName: "renameTrackFolderAction"
-                            text: qsTr("Rename folder")
-                            enabled: page.folder.length > 0
-                            onTriggered: folderNameDialog.start(true)
-                        }
-                        QQC.MenuItem {
-                            objectName: "moveTrackFolderAction"
-                            text: qsTr("Move folder")
-                            enabled: page.folder.length > 0
-                            onTriggered: folderPicker.pick("")
-                        }
-                        QQC.MenuItem {
-                            objectName: "exportTrackFolderAction"
-                            text: qsTr("Export folder…")
-                            enabled: page.folder.length > 0 && page.placeBackup !== null
-                            onTriggered: selectionWorkflow.exportFiles(page.tracks.filesInFolders([page.folder]), false, exportSelection)
-                        }
-                        QQC.MenuItem {
-                            objectName: "deleteTrackFolderAction"
-                            text: qsTr("Delete folder")
-                            enabled: page.folder.length > 0
-                            onTriggered: deleteFolderDialog.open()
-                        }
-                        QQC.MenuItem {
-                            objectName: "showTrackFolderOnMap"
-                            text: qsTr("Show tracks on map")
-                            enabled: page.folder.length > 0 && page.tracks.countInFolder(page.folder) > 0
-                            onTriggered: visibilityDialog.start(page.basename(page.folder), { folder: page.folder })
-                        }
-                    }
+                    tracks: page.tracks
+                    folder: page.folder
+                    pageWidth: page.width
+                    canExport: page.placeBackup !== null
+                    hasSubfolders: page.subfolders.length > 0
+                    onFolderPathChanged: path => page.folder = path
+                    onSortRequested: sortDialog.start(true)
+                    onMoveRequested: folderPicker.pick("")
+                    onExportRequested: selectionWorkflow.exportFiles(
+                        page.tracks.filesInFolders([page.folder]), false, exportSelection)
+                    onShowOnMapRequested: visibilityDialog.start(page.basename(page.folder), { folder: page.folder })
                 }
             }
             QQC.ItemDelegate {
