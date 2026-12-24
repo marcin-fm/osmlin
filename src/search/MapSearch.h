@@ -3,7 +3,6 @@
 #include "PoiConditions.h"
 #include "filters/PluginPoiFilters.h"
 #include "origin/SearchOriginSessions.h"
-#include "routing/RouteProximity.h"
 
 #include <QAbstractListModel>
 #include <QMap>
@@ -110,8 +109,6 @@ public:
         PoiConditions conditions;
         bool matches(const OsmAnd::Amenity &place) const;
 
-        QList<RouteProximity::Match> alongRoute(const QList<QPointF> &route, int radius,
-            const std::shared_ptr<OsmAnd::SimpleQueryController> &controller) const;
     };
 
     explicit MapSearch(QObject *parent = nullptr);

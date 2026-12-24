@@ -5,6 +5,7 @@
 #include "places/Favorites.h"
 #include "routing/RoutePoiCorridor.h"
 #include "routing/places/RoutePlaces.h"
+#include "routing/places/RoutePoiSearch.h"
 #include "search/MapSearch.h"
 #include "search/SearchHistory.h"
 #include "settings/ApplicationProfiles.h"
@@ -354,13 +355,8 @@ void MapViewTest::findsPoisAlongRoute()
     const auto query = search.poiQuery(QStringLiteral("sustenance"));
     QVERIFY(query);
     const auto controller = std::make_shared<OsmAnd::SimpleQueryController>();
-    const auto matches = query->alongRoute(route, 100, controller);
-    QVERIFY(std::any_of(matches.cbegin(), matches.cend(), [&location](const auto &match) {
-        return match.place.location == location && match.deviation < 1;
-    }));
-    QVERIFY(query->alongRoute({{0, 0}, {0.01, 0}}, 100, controller).isEmpty());
     controller->abort();
-    QVERIFY(query->alongRoute(route, 100, controller).isEmpty());
+    QVERIFY(RoutePoiSearch::find(*query, route, 100, controller).isEmpty());
 
     QSettings settings(directory.filePath(QStringLiteral("route-settings.ini")), QSettings::IniFormat);
     Favorites favorites(directory.filePath(QStringLiteral("route-favorites.gpx")));
@@ -368,6 +364,16 @@ void MapViewTest::findsPoisAlongRoute()
     RoutePlaces places(settings, profiles, favorites);
     places.setSearch(&search);
     places.setPoiFilter(QStringLiteral("sustenance"));
+    places.m_route = route;
+    places.queuePoiSearch();
+    QTRY_VERIFY(!places.poiBusy());
+    QVERIFY(std::any_of(places.m_poiMatches.cbegin(), places.m_poiMatches.cend(), [&location](const auto &match) {
+        return match.place.location == location && match.deviation < 1;
+    }));
+    places.m_route = {{0, 0}, {0.01, 0}};
+    places.queuePoiSearch();
+    QTRY_VERIFY(!places.poiBusy());
+    QVERIFY(places.m_poiMatches.isEmpty());
     places.m_route = route;
 
     // Hold the old worker at completion, then let its cancellation launch an

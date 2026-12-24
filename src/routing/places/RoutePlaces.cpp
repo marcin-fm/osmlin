@@ -6,6 +6,7 @@
 #include "places/Favorites.h"
 #include "search/MapSearch.h"
 #include "routing/RoutePlanner.h"
+#include "routing/places/RoutePoiSearch.h"
 #include "routing/RouteProjection.h"
 
 #include <OsmAndCore/IFavoriteLocation.h>
@@ -378,7 +379,7 @@ void RoutePlaces::startPoiSearch()
     setPoiBusy(true);
     m_poiWorker.setFuture(QtConcurrent::run([query = *query, route = m_route, radius = poiRadius(),
                                            controller = m_poiController] {
-        return query.alongRoute(route, radius, controller);
+        return RoutePoiSearch::find(query, route, radius, controller);
     }));
 }
 

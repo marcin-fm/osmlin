@@ -12,7 +12,6 @@
 #include "CoordinateFormats.h"
 #include "CoordinateQueryParser.h"
 #include "PlusCodeLocality.h"
-#include "routing/RoutePoiCorridor.h"
 #include "SearchHistory.h"
 #include "HistoryPoiCategoryTitle.h"
 #include "category-suggestions/PoiCategorySuggestions.h"
@@ -118,41 +117,6 @@ qint64 firstIntegerNumber(const QString &name)
 }
 
 
-}
-
-QList<RouteProximity::Match> MapSearch::PoiQuery::alongRoute(const QList<QPointF> &route, int radius,
-    const std::shared_ptr<OsmAnd::SimpleQueryController> &controller) const
-{
-    if (!collection || categories.isEmpty() || route.size() < 2)
-        return {};
-
-    const RoutePoiCorridor corridor(route, radius);
-    const auto now = QDateTime::currentDateTime();
-    QList<RouteProximity::Place> places;
-    QSet<quint64> seen;
-    OsmAnd::AmenitiesInAreaSearch::Criteria criteria;
-    criteria.categoriesFilter = categories;
-    criteria.tileFilter = [&corridor](const OsmAnd::TileId &tile, OsmAnd::ZoomLevel zoom) {
-        return corridor.containsTile(tile.x, tile.y, zoom);
-    };
-    OsmAnd::AmenitiesInAreaSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
-        const auto &poi = *static_cast<const OsmAnd::AmenitiesInAreaSearch::ResultEntry &>(entry).amenity;
-        if (controller->isAborted() || !PlaceSearch::matchesPoi(poi, !name.isEmpty(), name, conditions, now))
-            return;
-        const auto types = poi.getDecodedCategories();
-        const auto detail = types.isEmpty() ? MapSearch::tr("Point of interest") : PlaceSearch::poiTitle(types.first().subcategory);
-        const auto title = poi.getName(language, false);
-        const auto location = OsmAnd::Utilities::convert31ToLatLon(poi.position31);
-        // Generated IDs may be file-local, so do not deduplicate them across maps.
-        if (poi.id.isOsmId()) {
-            if (seen.contains(poi.id.id))
-                return;
-            seen.insert(poi.id.id);
-        }
-        places.append({title.isEmpty() ? detail : title, detail, {location.longitude, location.latitude}});
-    }, controller);
-    return controller->isAborted() ? QList<RouteProximity::Match>{}
-                                   : RouteProximity::find(route, places, radius);
 }
 
 bool MapSearch::Result::comesBefore(const Result &other) const

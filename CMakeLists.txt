@@ -347,6 +347,7 @@ set(osmlin_shared_sources
     src/routing/ordering/RouteStopOrder.cpp
     src/routing/ordering/RouteStopOrder.h
     src/routing/places/RoutePlaces.cpp
+    src/routing/places/RoutePoiSearch.cpp
     src/routing/places/RoutePlaces.h
     src/routing/RoutePoiCorridor.cpp
     src/routing/RoutePoiCorridor.h
