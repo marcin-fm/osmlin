@@ -90,6 +90,9 @@ private slots:
     void rejectsOnlineRoutingRedirectResponse();
     void showsTransitItineraryWithTouch();
     void browsesTransitStopWithTouch();
+    void transitStopLookupPublishesNewestOnly();
+    void transitStopLookupInvalidatesOnMapReplacement();
+    void transitStopLookupWaitsDuringMapDestruction();
     void appliesRoutingOptions_data();
     void appliesRoutingOptions();
     void appliesVehicleWidth_data();

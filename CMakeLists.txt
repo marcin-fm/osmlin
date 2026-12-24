@@ -70,6 +70,7 @@ set(osmlin_shared_sources
     src/map/routing/MapViewMeasurement.cpp
     src/map/routing/MapViewSimulation.cpp src/map/routing/LocationSimulation.cpp src/map/routing/LocationSimulation.h
     src/map/transit/MapViewTransit.cpp
+    src/map/transit/TransitStopLookup.cpp src/map/transit/TransitStopLookup.h
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
     src/map/orientation/MapViewOrientation.cpp

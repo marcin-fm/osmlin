@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "map/transit/TransitStopLookup.h"
 #include "routing/RouteProvider.h"
 #include "settings/ApplicationProfiles.h"
 
@@ -11,13 +12,120 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QPromise>
+#include <QSemaphore>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
 #include <cmath>
+#include <thread>
+
+#include <OsmAndCore/ObfsCollection.h>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::transitStopLookupPublishesNewestOnly()
+{
+    MapView map;
+    QPromise<TransportStops::Stop> oldRequest;
+    QPromise<TransportStops::Stop> newRequest;
+    oldRequest.start();
+    newRequest.start();
+    const auto finishRequests = qScopeGuard([&] {
+        if (!oldRequest.future().isFinished())
+            oldRequest.finish();
+        if (!newRequest.future().isFinished())
+            newRequest.finish();
+    });
+    map.m_transitStopLookup->m_startLookup = [&](const auto &, quint64 id, const auto &, const auto &) {
+        return id == 1 ? oldRequest.future() : newRequest.future();
+    };
+    QSignalSpy loaded(&map, &MapView::transitStopLoaded);
+    map.lookupTransitStop({}, QStringLiteral("1"));
+    map.lookupTransitStop({}, QStringLiteral("2"));
+    newRequest.addResult({QStringLiteral("newest"), {}});
+    newRequest.finish();
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(loaded.first().at(0).toString(), QStringLiteral("newest"));
+    oldRequest.addResult({QStringLiteral("stale"), {}});
+    oldRequest.finish();
+    QTRY_VERIFY(map.m_transitStopLookup->m_workers.isEmpty());
+    QCOMPARE(loaded.size(), 1);
+}
+
+void MapViewTest::transitStopLookupInvalidatesOnMapReplacement()
+{
+    MapView map;
+    const auto original = std::make_shared<OsmAnd::ObfsCollection>();
+    const auto replacement = std::make_shared<OsmAnd::ObfsCollection>();
+    map.reportMap(QStringLiteral("original"), {}, {}, original);
+    QPromise<TransportStops::Stop> oldRequest;
+    QPromise<TransportStops::Stop> pendingRequest;
+    QPromise<TransportStops::Stop> replacementRequest;
+    oldRequest.start();
+    pendingRequest.start();
+    replacementRequest.start();
+    const auto finishRequests = qScopeGuard([&] {
+        if (!oldRequest.future().isFinished())
+            oldRequest.finish();
+        if (!pendingRequest.future().isFinished())
+            pendingRequest.finish();
+        if (!replacementRequest.future().isFinished())
+            replacementRequest.finish();
+    });
+    std::shared_ptr<const OsmAnd::IObfsCollection> seen;
+    map.m_transitStopLookup->m_startLookup = [&](const auto &collection, quint64 id, const auto &, const auto &) {
+        seen = collection;
+        if (id == 1)
+            return oldRequest.future();
+        return id == 2 ? pendingRequest.future() : replacementRequest.future();
+    };
+    QSignalSpy loaded(&map, &MapView::transitStopLoaded);
+    map.lookupTransitStop({}, QStringLiteral("1"));
+    QCOMPARE(seen.get(), original.get());
+    map.requestMaps({}, 0);
+    oldRequest.addResult({QStringLiteral("old map"), {}});
+    oldRequest.finish();
+    QTRY_VERIFY(map.m_transitStopLookup->m_workers.isEmpty());
+    QCOMPARE(loaded.size(), 0);
+    map.lookupTransitStop({}, QStringLiteral("2"));
+    map.requestMaps({}, 0);
+    map.reportMap(QStringLiteral("replacement"), {}, {}, replacement);
+    pendingRequest.addResult({QStringLiteral("replaced map"), {}});
+    pendingRequest.finish();
+    QTRY_VERIFY(map.m_transitStopLookup->m_workers.isEmpty());
+    QCOMPARE(loaded.size(), 0);
+    map.lookupTransitStop({}, QStringLiteral("3"));
+    QCOMPARE(seen.get(), replacement.get());
+    replacementRequest.addResult({QStringLiteral("new map"), {}});
+    replacementRequest.finish();
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(loaded.first().at(0).toString(), QStringLiteral("new map"));
+}
+
+void MapViewTest::transitStopLookupWaitsDuringMapDestruction()
+{
+    auto *map = new MapView;
+    QPromise<TransportStops::Stop> request;
+    request.start();
+    map->m_transitStopLookup->m_startLookup = [&](const auto &, quint64, const auto &, const auto &) {
+        return request.future();
+    };
+    map->lookupTransitStop({}, QStringLiteral("1"));
+    QSemaphore destructionReturned;
+    bool returnedBeforeCompletion = false;
+    std::thread finish([&] {
+        returnedBeforeCompletion = destructionReturned.tryAcquire(1, 300);
+        request.addResult({QStringLiteral("finished"), {}});
+        request.finish();
+    });
+    delete map;
+    destructionReturned.release();
+    finish.join();
+    QVERIFY(!returnedBeforeCompletion);
+}
 
 void MapViewTest::editsTransportExclusionsWithTouch()
 {

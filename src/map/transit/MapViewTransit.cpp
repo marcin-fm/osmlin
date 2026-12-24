@@ -1,12 +1,7 @@
 #include "map/MapView.h"
 
 #include "routing/RouteProvider.h"
-#include "transport/TransportStops.h"
-
-#include <QLocale>
-#include <QtConcurrentRun>
-
-#include <utility>
+#include "TransitStopLookup.h"
 
 void MapView::showTransitRoute()
 {
@@ -27,35 +22,7 @@ void MapView::showTransitLeg(int index)
 
 void MapView::lookupTransitStop(const QPointF &location, const QString &id)
 {
-    const auto request = ++m_stopRequest;
-    const auto generation = m_generation;
-    m_stop = {};
-    auto *watcher = new QFutureWatcher<TransportStops::Stop>(this);
-    m_stopWorkers.append(watcher);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, request, generation] {
-        m_stopWorkers.removeOne(watcher);
-        watcher->deleteLater();
-        if (request != m_stopRequest || generation != m_generation)
-            return;
-        m_stop = watcher->result();
-        QVariantList lines;
-        for (const auto &line : std::as_const(m_stop.lines)) {
-            QVariantList stops;
-            for (qsizetype i = 0; i < line.stopNames.size(); ++i)
-                stops.append(QVariantMap{{QStringLiteral("name"), line.stopNames.at(i)},
-                                         {QStringLiteral("location"), line.geometry.stopLocations.at(i)}});
-            lines.append(QVariantMap{{QStringLiteral("reference"), line.geometry.line},
-                                     {QStringLiteral("type"), line.geometry.type},
-                                     {QStringLiteral("name"), line.name},
-                                     {QStringLiteral("nearby"), line.nearby},
-                                     {QStringLiteral("stopName"), line.stopName},
-                                     {QStringLiteral("estimated"), line.geometry.estimated},
-                                     {QStringLiteral("stops"), stops}});
-        }
-        emit transitStopLoaded(m_stop.name, lines);
-    });
-    watcher->setFuture(QtConcurrent::run(TransportStops::find, m_collection, id.toULongLong(), location,
-                                       QLocale().name().section(QLatin1Char('_'), 0, 0)));
+    m_transitStopLookup->lookup(location, id);
 }
 
 bool MapView::transitLineVisible() const
@@ -65,9 +32,8 @@ bool MapView::transitLineVisible() const
 
 void MapView::showTransitLine(int index)
 {
-    if (index < 0 || index >= m_stop.lines.size())
-        return;
-    setTransitLine(m_stop.lines.at(index).geometry, false);
+    if (const auto *line = m_transitStopLookup->line(index))
+        setTransitLine(*line, false);
 }
 
 void MapView::setTransitLine(const RouteProvider::TransitLeg &leg, bool isLeg)

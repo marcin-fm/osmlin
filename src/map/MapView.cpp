@@ -2,6 +2,7 @@
 
 #include "LocationRadius.h"
 #include "MapView.h"
+#include "transit/TransitStopLookup.h"
 #include "render-support/MapViewRendererFactory.h"
 
 #include "map/routing/LocationSimulation.h"
@@ -92,6 +93,8 @@ using MapRenderAttributes::transportStopsOption;
 MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this))
 {
     m_wikipediaLookup = new WikipediaLookup(this);
+    m_transitStopLookup = new TransitStopLookup(this);
+    connect(m_transitStopLookup, &TransitStopLookup::loaded, this, &MapView::transitStopLoaded);
     connect(&m_search, &MapSearch::categoriesChanged, this, [this] {
         m_poiOverlay.invalidateFilters();
         update();
@@ -206,8 +209,7 @@ MapView::~MapView()
     m_wikipediaLookup->cancel();
     m_linkedRoadSpeed->waitForFinished();
     m_wikipediaLookup->waitForFinished();
-    for (auto *watcher : std::as_const(m_stopWorkers))
-        watcher->waitForFinished();
+    m_transitStopLookup->waitForFinished();
     if (m_location)
         disconnect(m_location, nullptr, this, nullptr);
     m_locationSimulation->stop();
@@ -820,8 +822,8 @@ void MapView::reportMap(const QString &name, const QString &error, const QList<Q
     m_reportedGeneration = m_generation;
     if (collection || name.isEmpty()) {
         clearTransitLine();
-        m_stop = {};
         m_collection = collection;
+        m_transitStopLookup->setMapSnapshot(m_generation, collection);
         m_wikipediaLookup->setMapSnapshot(m_generation, collection);
         m_search.setCollection(collection);
         if (m_tracks)

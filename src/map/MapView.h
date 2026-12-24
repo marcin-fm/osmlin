@@ -22,12 +22,10 @@
 #include "routing/RouteSimulation.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
-#include "transport/TransportStops.h"
 #include "articles/WikipediaLookup.h"
 #include <QQuickFramebufferObject>
 #include <QCompass>
 #include <QElapsedTimer>
-#include <QFutureWatcher>
 #include <QLightSensor>
 #include <QPointer>
 #include <QStringList>
@@ -44,6 +42,7 @@ class LocationSimulation;
 class LinkedRoadSpeed;
 class MeasureRoute;
 class RasterSourceSelection;
+class TransitStopLookup;
 class OnlineRasterSources;
 class WeatherForecast;
 
@@ -666,9 +665,7 @@ private:
     quint64 m_routeRevision = 0;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;
     WikipediaLookup *m_wikipediaLookup = nullptr;
-    quint64 m_stopRequest = 0;
-    TransportStops::Stop m_stop;
-    QList<QFutureWatcher<TransportStops::Stop> *> m_stopWorkers;
+    TransitStopLookup *m_transitStopLookup = nullptr;
     std::optional<RouteProvider::TransitLeg> m_transitLine;
     bool m_transitLineIsLeg = false;
     QPointer<Favorites> m_favorites;
