@@ -8,6 +8,7 @@
 #include "mapview/weather/WeatherTestSupport.h"
 #include "map/MapView.h"
 #include "weather/WeatherForecast.h"
+#include "weather/WeatherPlayback.h"
 #include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "offline-maps/MapDownloads.h"
@@ -24,6 +25,7 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QtTest>
@@ -781,6 +783,66 @@ void WeatherTest::playsOfflineWeatherForecast()
     weather.togglePlayback();
     QVERIFY(!weather.playing());
     QCOMPARE(weather.selectedTime(), 1);
+}
+
+void WeatherTest::playbackStopsBeforeTimeBoundaries()
+{
+    int selected = 0;
+    WeatherPlayback playback({}, {}, [&] { return selected; }, [&](int frame) { selected = frame; });
+    const auto start = QDateTime(QDate(2026, 1, 15), QTime(12, 0), QTimeZone::LocalTime);
+    const QVector<qint64> times{start.toMSecsSinceEpoch(), start.addSecs(5 * 3600).toMSecsSinceEpoch(),
+                                start.addSecs(6 * 3600).toMSecsSinceEpoch()};
+    QVERIFY(playback.canPlay(times, 0));
+    playback.toggle(times, 0, false);
+    QTRY_COMPARE_WITH_TIMEOUT(selected, 1, 2500);
+    QTRY_COMPARE_WITH_TIMEOUT(selected, 0, 2500);
+    playback.stop();
+
+    const auto evening = QDateTime(QDate(2026, 1, 15), QTime(22, 0), QTimeZone::LocalTime);
+    const auto midnight = evening.date().addDays(1).startOfDay(evening.timeZone());
+    const QVector<qint64> overnight{evening.toMSecsSinceEpoch(), midnight.addSecs(-60).toMSecsSinceEpoch(),
+                                    midnight.toMSecsSinceEpoch()};
+    playback.toggle(overnight, 0, false);
+    QTRY_COMPARE_WITH_TIMEOUT(selected, 1, 2500);
+    QTRY_COMPARE_WITH_TIMEOUT(selected, 0, 2500);
+    playback.stop();
+    QVERIFY(!playback.canPlay(overnight, 1));
+}
+
+void WeatherTest::playbackPausesForPendingTiles()
+{
+    int selected = 0;
+    bool processing = true;
+    int checks = 0;
+    WeatherPlayback playback({}, [&] { ++checks; return processing; },
+                             [&] { return selected; }, [&](int frame) { selected = frame; });
+    const auto start = QDateTime(QDate(2026, 1, 15), QTime(12, 0), QTimeZone::LocalTime);
+    const QVector<qint64> times{start.toMSecsSinceEpoch(), start.addSecs(3600).toMSecsSinceEpoch()};
+    playback.toggle(times, 0, false);
+    QTRY_VERIFY_WITH_TIMEOUT(checks > 0, 2500);
+    QCOMPARE(selected, 0);
+    QVERIFY(playback.playing());
+    processing = false;
+    QTRY_COMPARE_WITH_TIMEOUT(selected, 1, 2500);
+    playback.stop();
+}
+
+void WeatherTest::playbackCanStopDuringStartNotification()
+{
+    int selected = 0;
+    WeatherPlayback playback({}, {}, [&] { return selected; }, [&](int frame) { selected = frame; });
+    const auto start = QDateTime(QDate(2026, 1, 15), QTime(12, 0), QTimeZone::LocalTime);
+    const QVector<qint64> times{start.toMSecsSinceEpoch(), start.addSecs(3600).toMSecsSinceEpoch()};
+    QList<bool> states;
+    connect(&playback, &WeatherPlayback::playingChanged, &playback, [&] {
+        states.append(playback.playing());
+        if (playback.playing())
+            playback.stop();
+    });
+    playback.toggle(times, 0, false);
+    QCOMPARE(states, (QList<bool>{true, false}));
+    QVERIFY(!playback.playing());
+    QCOMPARE(selected, 0);
 }
 
 void WeatherTest::weatherOpacityIsProfileScoped()

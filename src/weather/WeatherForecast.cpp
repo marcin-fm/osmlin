@@ -37,18 +37,17 @@ WeatherForecast::WeatherForecast(QSettings &settings, const QString &downloadDir
       m_wifiConnected(std::make_shared<std::function<bool()>>(
           wifiConnected ? std::move(wifiConnected) : NetworkConnection::connectedByWifi)),
       m_clock(std::make_shared<std::function<qint64()>>(
-          clock ? std::move(clock) : QDateTime::currentMSecsSinceEpoch))
+          clock ? std::move(clock) : QDateTime::currentMSecsSinceEpoch)),
+      m_playback([this] { return busy() && !m_backgroundRefresh; },
+                 [this] { return m_forecast.resources && m_forecast.resources->isProcessingTiles(); },
+                 [this] { return m_selectedTime; },
+                 [this](int frame) { selectFrame(frame); })
 {
-    m_playback.setInterval(1000);
+    connect(&m_playback, &WeatherPlayback::playingChanged, this, &WeatherForecast::playingChanged);
     m_refreshTimer.start(60 * 1000);
     connect(&m_refreshTimer, &QTimer::timeout, this, &WeatherForecast::refreshRegionIfDue);
     connect(&m_refreshTimer, &QTimer::timeout, this, &WeatherForecast::staleChanged);
     connect(this, &WeatherForecast::forecastChanged, this, &WeatherForecast::staleChanged);
-    connect(&m_playback, &QTimer::timeout, this, [this] {
-        if ((busy() && !m_backgroundRefresh) || m_forecast.resources->isProcessingTiles())
-            return;
-        selectFrame(m_selectedTime < m_playbackEnd ? m_selectedTime + 1 : m_playbackStart);
-    });
     if (m_profiles) {
         connect(m_profiles, &ApplicationProfiles::activeChanged, this, [this] {
             const int band = m_settings.value(bandKey(), Off).toInt();
@@ -260,43 +259,19 @@ void WeatherForecast::selectFrame(int selection)
     emit selectionChanged();
 }
 
-int WeatherForecast::lastPlaybackFrame() const
-{
-    if (m_forecast.times.isEmpty())
-        return m_selectedTime;
-    const auto start = QDateTime::fromMSecsSinceEpoch(m_forecast.times.at(m_selectedTime), QTimeZone::LocalTime);
-    const auto nextDay = start.date().addDays(1).startOfDay(start.timeZone());
-    const auto end = qMin(start.addSecs(6 * 60 * 60), nextDay).toMSecsSinceEpoch();
-    const auto afterLast = std::lower_bound(m_forecast.times.cbegin(), m_forecast.times.cend(), end);
-    return qMax(m_selectedTime, int(afterLast - m_forecast.times.cbegin()) - 1);
-}
-
 bool WeatherForecast::canPlay() const
 {
-    return lastPlaybackFrame() > m_selectedTime;
+    return m_playback.canPlay(m_forecast.times, m_selectedTime);
 }
 
 void WeatherForecast::togglePlayback()
 {
-    if (playing()) {
-        stopPlayback();
-        return;
-    }
-    const int end = lastPlaybackFrame();
-    if (busy() || end <= m_selectedTime)
-        return;
-    m_playbackStart = m_selectedTime;
-    m_playbackEnd = end;
-    m_playback.start();
-    emit playingChanged();
+    m_playback.toggle(m_forecast.times, m_selectedTime, busy());
 }
 
 void WeatherForecast::stopPlayback()
 {
-    if (!playing())
-        return;
     m_playback.stop();
-    emit playingChanged();
 }
 
 void WeatherForecast::setBand(Band band)

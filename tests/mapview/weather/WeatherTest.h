@@ -16,6 +16,9 @@ private slots:
     void managesOpenCatalogWeatherLifecycle();
     void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
     void playsOfflineWeatherForecast();
+    void playbackStopsBeforeTimeBoundaries();
+    void playbackPausesForPendingTiles();
+    void playbackCanStopDuringStartNotification();
     void importedWeatherContourNetworkBoundary();
     void weatherOpacityIsProfileScoped();
     void weatherOpacityPersistsAcrossReconstruction();

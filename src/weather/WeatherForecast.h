@@ -1,6 +1,7 @@
 #pragma once
 
 #include "WeatherForecastStorage.h"
+#include "WeatherPlayback.h"
 
 #include <QFutureWatcher>
 #include <QHash>
@@ -66,7 +67,7 @@ public:
     QString title() const;
     QVariantList times() const;
     int selectedTime() const { return m_selectedTime; }
-    bool playing() const { return m_playback.isActive(); }
+    bool playing() const { return m_playback.playing(); }
     bool canPlay() const;
     Band band() const { return m_band; }
     float opacity() const;
@@ -153,7 +154,6 @@ private:
     void applyUnits();
     void applyOpacity();
     void selectFrame(int selection);
-    int lastPlaybackFrame() const;
     QString opacityKey(Band band) const;
     QString contourKey(const QString &name) const;
     QString bandKey() const;
@@ -166,7 +166,7 @@ private:
     std::shared_ptr<std::function<qint64()>> m_clock;
     std::shared_ptr<std::atomic_bool> m_download;
     QFutureWatcher<Forecast> m_import;
-    QTimer m_playback;
+    WeatherPlayback m_playback;
     QTimer m_refreshTimer;
     QString m_regionId;
     QString m_requestedRegion;
@@ -175,8 +175,6 @@ private:
     QVariantMap m_installedRegions;
     QHash<QString, qint64> m_retryRefreshAfter;
     bool m_backgroundRefresh = false;
-    int m_playbackStart = 0;
-    int m_playbackEnd = 0;
     Forecast m_forecast;
     int m_selectedTime = 0;
     Band m_band = Off;

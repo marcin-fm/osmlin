@@ -261,6 +261,8 @@ set(osmlin_shared_sources
     src/articles/TravelGuide.h
     src/weather/WeatherForecast.cpp
     src/weather/WeatherForecast.h
+    src/weather/WeatherPlayback.cpp
+    src/weather/WeatherPlayback.h
     src/weather/WeatherForecastStorage.cpp
     src/weather/WeatherForecastStorage.h
     src/weather/WeatherContours.cpp
