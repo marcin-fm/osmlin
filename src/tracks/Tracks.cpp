@@ -96,19 +96,12 @@ Tracks::Tracks(const QString &directory, QObject *parent)
         }
         return snapshot;
     }, [this] { emit visibilityChanged(); });
+    m_quickActionVisibility = std::make_unique<QuickActionVisibility>(*this);
     connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
-        QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
-        auto backup = selection.value(QStringLiteral("quickActionBackup")).toStringList();
-        for (auto &file : backup)
-            file = paths.value(file, file);
-        if (selection.contains(QStringLiteral("quickActionBackup")))
-            selection.setValue(QStringLiteral("quickActionBackup"), backup);
+        m_quickActionVisibility->relocate(paths);
     });
     connect(this, &Tracks::trackRemoved, this, [this](const QString &file) {
-        QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
-        auto backup = selection.value(QStringLiteral("quickActionBackup")).toStringList();
-        if (backup.removeAll(file))
-            selection.setValue(QStringLiteral("quickActionBackup"), backup);
+        m_quickActionVisibility->remove(file);
     });
     loadLibrary();
     m_nearestCities = std::make_unique<NearestTrackCities>(this, [this] {

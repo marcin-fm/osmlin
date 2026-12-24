@@ -209,6 +209,20 @@ signals:
     void backupSettingsChanged();
 
 private:
+    class QuickActionVisibility
+    {
+    public:
+        explicit QuickActionVisibility(Tracks &tracks) : m_tracks(tracks) {}
+
+        bool toggle();
+        void relocate(const QMap<QString, QString> &paths);
+        void remove(const QString &file);
+
+    private:
+        QString selectionPath() const;
+
+        Tracks &m_tracks;
+    };
     friend class GpxTrackLoader;
     friend class TrackFolderLifecycle;
     friend class FilteredTrackCopy;
@@ -293,6 +307,7 @@ private:
     QString m_error;
     SortMode m_sortMode = LastModified;
     std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
+    std::unique_ptr<QuickActionVisibility> m_quickActionVisibility;
     std::unique_ptr<NearestTrackCities> m_nearestCities;
     std::unique_ptr<TrackDisplayCoordinator> m_display;
     std::function<void()> m_filteredCopyPublishTestHook;

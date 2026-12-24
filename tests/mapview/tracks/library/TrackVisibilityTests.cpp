@@ -14,6 +14,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
+
 using namespace MapViewTestSupport;
 
 static void downloadedReplacementNotifiesIdentityChange()
@@ -195,6 +197,43 @@ void MapViewTest::persistsTrackVisibilitySelection()
     QCOMPARE(changed.count(), 1);
     Tracks restarted(root);
     QCOMPARE(restarted.shownFiles(), QStringList{"River.gpx"});
+
+    const auto quickRoot = directory.filePath(QStringLiteral("quick-action"));
+    Tracks quickTracks(quickRoot);
+    for (const auto &name : {QStringLiteral("River.gpx"), QStringLiteral("Coast.gpx")}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(quickTracks.importGpx(QUrl::fromLocalFile(source)));
+    }
+    QVERIFY(quickTracks.createFolder({}, QStringLiteral("Hikes")));
+    const auto quickSelection = QDir(quickRoot).filePath(QStringLiteral("selection.ini"));
+    QVERIFY(QDir().mkdir(quickSelection));
+    QVERIFY(!quickTracks.toggleAllShown());
+    QCOMPARE(quickTracks.shownFiles().size(), 2);
+    QVERIFY(QDir().rmdir(quickSelection));
+    QVERIFY(quickTracks.toggleAllShown());
+    QVERIFY(quickTracks.shownFiles().isEmpty());
+    {
+        QSettings settings(quickSelection, QSettings::IniFormat);
+        auto backup = settings.value(QStringLiteral("quickActionBackup")).toStringList();
+        std::sort(backup.begin(), backup.end());
+        QCOMPARE(backup, (QStringList{QStringLiteral("Coast.gpx"), QStringLiteral("River.gpx")}));
+    }
+
+    QVERIFY(quickTracks.moveTrack(QStringLiteral("River.gpx"), QStringLiteral("Hikes")));
+    QVERIFY(quickTracks.removeTrackFile(QStringLiteral("Coast.gpx")));
+    {
+        QSettings settings(quickSelection, QSettings::IniFormat);
+        QCOMPARE(settings.value(QStringLiteral("quickActionBackup")).toStringList(),
+                 QStringList{QStringLiteral("Hikes/River.gpx")});
+    }
+
+    QVERIFY(quickTracks.toggleAllShown());
+    QCOMPARE(quickTracks.shownFiles(), QStringList{QStringLiteral("Hikes/River.gpx")});
+    {
+        QSettings settings(quickSelection, QSettings::IniFormat);
+        QVERIFY(!settings.contains(QStringLiteral("quickActionBackup")));
+    }
+
 }
 
 void MapViewTest::stagesTrackVisibilityWithTouch()
