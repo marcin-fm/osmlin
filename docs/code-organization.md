@@ -13,7 +13,8 @@ Map-view integration tests live under `tests/mapview/<feature>/`.
 
 For example, Help spans `src/help/HelpContent.cpp`,
 `qml/help/HelpPage.qml` and `qml/help/HelpCatalog.js`, with non-GUI tests in
-`tests/help/` and its window integration test in
+`tests/help/` and its window integration test declared in
+`tests/mapview/help/HelpTest.h` and implemented in
 `tests/mapview/help/HelpTests.cpp`. Routing behavior is in `src/routing/`;
 tracks are in `src/tracks/` and `qml/tracks/`. These are examples of the
 current layout, not a requirement to move code that already has a clear owner.
@@ -50,24 +51,35 @@ on-disk formats, test selectors, and native/render-thread ownership.
 
 The Help UI is a useful example: `qml/help/HelpPage.qml` imports
 `HelpCatalog.js` relatively, and `HelpTest::browsesHelpWithTouch()` in
-`tests/mapview/help/HelpTests.cpp` exercises the packaged page in the window.
-When changing UI packaging or resource paths, check app startup as well as an
-appropriate test that loads the window; a test bundle alone does not establish
-that the app loads its resources.
+`tests/mapview/help/HelpTests.cpp` exercises the page in the real window with
+cached article content. When changing UI packaging or resource paths, check
+app startup as well as an appropriate test that loads the window; a test bundle
+alone does not establish that the app loads its resources.
 
 ## Keep tests discoverable
 
-Place app-less rules in the relevant `tests/<feature>/` directory. Put GUI
-journeys under `tests/mapview/<feature>/`. Name cases for observable behavior,
-show condition, action, and expected result, and keep independent expectations
-literal. Use the lightest valid environment; use the real window and fixtures
-when rendering, touch, or navigation is part of the behavior.
+Use POI filters as a placement example: app-less catalog and rule checks are in
+`tests/search/filters/PoiFilterRulesTest.cpp`, while integrated rendered-map
+journeys are in `tests/mapview/search/PoiFilterTests.cpp`. The first is built
+as the `osmlin-poi-filter-test` executable target and registered as the
+`poi-filter-rules` CTest entry; the latter is the `poi-filter-gui` feature
+suite, registered with `add_map_gui_suite` in `CMakeLists.txt`. These
+registrations and discovery rules differ; follow the existing feature pattern.
+See [`tests/AGENTS.md`](../tests/AGENTS.md) for test placement, registration,
+and discovery guidance.
 
-For a map-view case, keep its declaration in `tests/MapViewTest.h` and
-implementation in the relevant `tests/mapview/` source. The existing
-`osmlin-map-test` target and CMake registration are in `CMakeLists.txt`.
-Feature-owned GUI suites have their own registrations; follow the existing
-pattern for the feature rather than adding a parallel runner.
+Name cases for observable behavior, show condition, action, and expected
+result, and keep independent expectations literal. Use the lightest valid
+environment; use the real window and fixtures when rendering, touch, or
+navigation is part of the behavior.
+
+For the legacy `map-view` suite, declare slots in `tests/MapViewTest.h` and
+implement them in the relevant `tests/mapview/` source; `osmlin-map-test`
+backs that suite. Feature-owned GUI suites instead declare and implement cases
+in their feature-local headers and sources, register their factories in
+`tests/MapViewTest.cpp`, and use `add_map_gui_suite` in `CMakeLists.txt` (for
+example, `PoiFilterTest` and `poi-filter-gui`). See `tests/AGENTS.md` for the
+distinction in source-ownership and selector discovery.
 
 Before reorganizing tests, build all registered QtTest executables, then
 compare discovery output from both trees:
