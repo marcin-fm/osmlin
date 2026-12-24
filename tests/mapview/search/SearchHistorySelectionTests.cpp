@@ -8,6 +8,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QDateTime>
 #include <QQuickItem>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -21,7 +22,13 @@ void MapViewTest::activatesHistoryAcrossSynchronousReset()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     SearchHistory history(directory.filePath(QStringLiteral("search.json")));
-    QVERIFY(history.record(QStringLiteral("Selected place"), QStringLiteral("Selected detail"), {13, 51}));
+    QVERIFY(history.importBackup(QJsonArray{QJsonObject{
+        {"latitude", 51.0}, {"longitude", 13.0}, {"pointDescription", "address#Selected address"},
+        {"displayName", "Selected place"}, {"address", "Selected detail"},
+        {"lastAccessedTime", QDateTime::currentMSecsSinceEpoch()}, {"source", "SEARCH"}}}));
+    const auto selected = history.filteredHistory(nullptr, {}).first().toMap();
+    QCOMPARE(selected.value(QStringLiteral("historyPointType")).toString(), QStringLiteral("address"));
+    QCOMPARE(selected.value(QStringLiteral("historyAddressName")).toString(), QStringLiteral("Selected address"));
     SearchMapWindow fixture;
     fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
                         {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
@@ -41,6 +48,14 @@ void MapViewTest::activatesHistoryAcrossSynchronousReset()
         ++resets;
         choicesAtReset = chosen.size();
     });
+    auto *state = page->findChild<QObject *>(QStringLiteral("searchHistoryState"));
+    QVERIFY(state);
+    QVERIFY(page->setProperty("selectingRoutePoint", true));
+    QVERIFY(QMetaObject::invokeMethod(state, "accessEntry",
+                                      Q_ARG(QVariant, false),
+                                      Q_ARG(QVariant, selected.value(QStringLiteral("historyEntryToken")))));
+    QCOMPARE(resets, 0);
+    QVERIFY(page->setProperty("selectingRoutePoint", false));
     QVERIFY(QMetaObject::invokeMethod(entry, "clicked"));
     QCOMPARE(resets, 1);
     QCOMPARE(choicesAtReset, 0);
@@ -50,6 +65,7 @@ void MapViewTest::activatesHistoryAcrossSynchronousReset()
     QCOMPARE(args.at(1).toString(), QStringLiteral("Selected place"));
     QCOMPARE(args.at(2).toString(), QStringLiteral("Selected detail"));
     QVERIFY(args.at(5).toBool());
+    QCOMPARE(args.at(10).toString(), QStringLiteral("Selected address"));
     QCOMPARE(history.count(), 1);
     SearchHistory reopened(directory.filePath(QStringLiteral("search.json")));
     QCOMPARE(reopened.count(), 1);

@@ -777,9 +777,9 @@ title: qsTr("Search offline maps")
                         const title = placeTitle
                         const detail = placeDetail
                         const poiDetails = model.historyPoiDetails ?? ({})
+                        const navigationAddress = model.historyPointType === "address" ? (model.historyAddressName ?? "") : ""
                         historyState.accessEntry(model.historyNavigation, model.historyEntryToken)
-                        page.placeChosen(location, title, detail, false, poiDetails, true, "", false, ({}), false,
-                                         model.historyPointType === "address" ? (model.historyAddressName ?? "") : "", 0)
+                        page.placeChosen(location, title, detail, false, poiDetails, true, "", false, ({}), false, navigationAddress, 0)
                     } else {
                         page.placeChosen(placeLocation, placeTitle, placeDetail,
                                          page.search.hasWikipedia(index), page.search.osmPoi(index), false,
