@@ -1464,61 +1464,29 @@ Kirigami.ApplicationWindow {
             measureCameraDistances: mapWidgetHud.measureCameraDistances
             readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
                                                        || routePlanner.state === RoutePlanner.PickDestination
-            property double touchStarted: 0
-            property bool hadTwoTouches: false
-            property bool twoFingerTapCanceled: false
-            property bool placeGestureBlocked: false
-            property bool mapGestureBegun: false
-            property point rulerFirst
-            property point rulerSecond
+            property alias touchStarted: gestures.touchStarted
+            property alias hadTwoTouches: gestures.hadTwoTouches
+            property alias twoFingerTapCanceled: gestures.twoFingerTapCanceled
+            property alias placeGestureBlocked: gestures.placeGestureBlocked
+            property alias mapGestureBegun: gestures.mapGestureBegun
+            property alias rulerFirst: gestures.rulerFirst
+            property alias rulerSecond: gestures.rulerSecond
 
-            function updatePlaceGestureBlock() {
-                if (placePanel.actionsSheetVisible
-                        && (drag.active || pinch.active || firstTouch.active || secondTouch.active)) {
-                    placeGestureBlocked = true
-                    twoFingerTapCanceled = true
-                } else if (!drag.active && !pinch.active && !firstTouch.active && !secondTouch.active) {
-                    placeGestureBlocked = false
-                }
+            MapGestureCoordinator {
+                id: gestures
+                objectName: "testMapGestureCoordinator"
+                mapView: map
+                dragHandler: drag
+                pinchHandler: pinch
+                firstTouchHandler: firstTouch
+                secondTouchHandler: secondTouch
+                placeActionsPanel: placePanel
+                applicationWindow: root
             }
 
             Connections {
                 target: placePanel
-                function onActionsSheetVisibleChanged() { map.updatePlaceGestureBlock() }
-            }
-
-            function updateTapGesture() {
-                if (firstTouch.active && secondTouch.active)
-                    hadTwoTouches = true
-                if (!hadTwoTouches)
-                    return
-                if (firstTouch.active)
-                    rulerFirst = firstTouch.point.position
-                if (secondTouch.active)
-                    rulerSecond = secondTouch.point.position
-                for (const handler of [firstTouch, secondTouch]) {
-                    if (handler.active && Math.hypot(handler.point.position.x - handler.point.pressPosition.x,
-                                                     handler.point.position.y - handler.point.pressPosition.y)
-                            > Qt.styleHints.startDragDistance)
-                        twoFingerTapCanceled = true
-                }
-            }
-
-            function touchActivityChanged() {
-                updatePlaceGestureBlock()
-                if (firstTouch.active || secondTouch.active) {
-                    if (!touchStarted) {
-                        touchStarted = Date.now()
-                        hadTwoTouches = false
-                        twoFingerTapCanceled = placeGestureBlocked
-                    }
-                    updateTapGesture()
-                    return
-                }
-                if (touchStarted && hadTwoTouches && !twoFingerTapCanceled
-                        && Date.now() - touchStarted < 200 && !root.measuring && !pickingRoutePoint)
-                    measureTwoFingerTap(rulerFirst, rulerSecond)
-                touchStarted = 0
+                function onActionsSheetVisibleChanged() { gestures.updatePlaceGestureBlock() }
             }
 
             onMapPointSelected: location => placePanel.show(location, "", "", false)
@@ -1555,43 +1523,33 @@ Kirigami.ApplicationWindow {
                 enabled: !root.globalDrawer.opened && !measurementPanel.editPointsOpen && !placePanel.actionsSheetVisible
 
                 target: null
-                onActiveChanged: {
-                    map.updatePlaceGestureBlock()
-                    if (active && !pinch.active && !map.placeGestureBlocked) {
-                        map.beginGesture(centroid.pressPosition)
-                        map.mapGestureBegun = true
-                    } else if (!active && !pinch.active && map.mapGestureBegun) {
-                        map.endGesture()
-                        map.mapGestureBegun = false
-                    }
-                }
-                onActiveTranslationChanged: {
-                    if (active && !map.placeGestureBlocked && !pinch.active && !(firstTouch.active && secondTouch.active))
-                        map.moveGesture(centroid.position)
-                }
+                onActiveChanged: gestures.dragActiveChanged()
+                onActiveTranslationChanged: gestures.dragMoved()
             }
 
             PointHandler {
                 id: firstTouch
+                objectName: "testMapFirstTouchHandler"
                 acceptedDevices: PointerDevice.TouchScreen
                 target: null
-                onActiveChanged: map.touchActivityChanged()
+                onActiveChanged: gestures.touchActivityChanged()
                 onCanceled: map.twoFingerTapCanceled = true
                 onPointChanged: {
-                    map.updateTapGesture()
-                    pinch.updateTouchGesture()
+                    gestures.updateTapGesture()
+                    gestures.updateTouchGesture()
                 }
             }
 
             PointHandler {
                 id: secondTouch
+                objectName: "testMapSecondTouchHandler"
                 acceptedDevices: PointerDevice.TouchScreen
                 target: null
-                onActiveChanged: map.touchActivityChanged()
+                onActiveChanged: gestures.touchActivityChanged()
                 onCanceled: map.twoFingerTapCanceled = true
                 onPointChanged: {
-                    map.updateTapGesture()
-                    pinch.updateTouchGesture()
+                    gestures.updateTapGesture()
+                    gestures.updateTouchGesture()
                 }
             }
 
@@ -1600,42 +1558,8 @@ Kirigami.ApplicationWindow {
                 objectName: "testMapPinchHandler"
 
                 target: null
-                function updateTouchGesture() {
-                    if (!active || map.placeGestureBlocked || !firstTouch.active || !secondTouch.active)
-                        return
-                    const first = firstTouch.point.position
-                    const second = secondTouch.point.position
-                    // Passive handlers receive the samples separately. Use the pair
-                    // from the same event as the active pinch.
-                    if (Math.abs((first.x + second.x) / 2 - centroid.position.x) > 0.01
-                            || Math.abs((first.y + second.y) / 2 - centroid.position.y) > 0.01)
-                        return
-                    map.moveTwoFingerGesture(firstTouch.point.pressPosition, secondTouch.point.pressPosition,
-                                             first, second, activeScale, activeRotation)
-                }
-
-                onActiveChanged: {
-                    map.updatePlaceGestureBlock()
-                    if (active) {
-                        map.twoFingerTapCanceled = true
-                        if (!map.placeGestureBlocked) {
-                            map.beginGesture(centroid.position, false)
-                            map.mapGestureBegun = true
-                        }
-                    } else if (map.mapGestureBegun) {
-                        map.endGesture()
-                        map.mapGestureBegun = false
-                    }
-                }
-                onUpdated: {
-                    if (!active || map.placeGestureBlocked)
-                        return
-                    if (!firstTouch.active && !secondTouch.active)
-                        map.moveGesture(centroid.position, Math.max(-4, Math.min(4, 1.5 * Math.log2(activeScale))),
-                                        activeRotation)
-                    else
-                        updateTouchGesture()
-                }
+                onActiveChanged: gestures.pinchActiveChanged()
+                onUpdated: gestures.pinchUpdated()
             }
 
             TapHandler {

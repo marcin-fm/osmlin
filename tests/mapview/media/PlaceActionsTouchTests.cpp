@@ -53,6 +53,18 @@ void MediaNotesTest::placeActionsTransitionControl()
     auto &[engine, window, map, panel, sheet, drag] = fixture;
     QVERIFY(window);
     QVERIFY(map && panel && sheet && drag);
+    auto *coordinator = map->findChild<QObject *>(QStringLiteral("testMapGestureCoordinator"));
+    QVERIFY(coordinator);
+    QCOMPARE(coordinator->property("mapView").value<QObject *>(), static_cast<QObject *>(map));
+    QCOMPARE(coordinator->property("dragHandler").value<QObject *>(), drag);
+    QCOMPARE(coordinator->property("pinchHandler").value<QObject *>(), map->findChild<QObject *>(QStringLiteral("testMapPinchHandler")));
+    QCOMPARE(coordinator->property("firstTouchHandler").value<QObject *>(), map->findChild<QObject *>(QStringLiteral("testMapFirstTouchHandler")));
+    QCOMPARE(coordinator->property("secondTouchHandler").value<QObject *>(), map->findChild<QObject *>(QStringLiteral("testMapSecondTouchHandler")));
+    QCOMPARE(coordinator->property("placeActionsPanel").value<QObject *>(), panel);
+    QCOMPARE(coordinator->property("applicationWindow").value<QObject *>(), static_cast<QObject *>(window));
+    QVERIFY(coordinator->property("pinchHandler").value<QObject *>());
+    QVERIFY(coordinator->property("firstTouchHandler").value<QObject *>());
+    QVERIFY(coordinator->property("secondTouchHandler").value<QObject *>());
     fixture.restoreMap();
     QTRY_VERIFY(map->mapAvailable());
     QTRY_COMPARE(map->zoom(), 16);
