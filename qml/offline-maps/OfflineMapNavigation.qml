@@ -14,6 +14,7 @@ Item {
     required property bool fileRestoreAvailable
     required property bool cloudRestoreAvailable
     required property bool compactLayout
+    required property var layers
 
     property bool locating: false
     property bool locationTimedOut: false
@@ -24,7 +25,6 @@ Item {
     property bool nearbyFallback: false
 
     signal completed()
-    signal mapsRequested()
     signal storageRequested()
     signal fileRestoreRequested()
     signal cloudRestoreRequested()
@@ -59,6 +59,38 @@ Item {
         return offlineMapsPage
     }
 
+    function openPage() {
+        layers.push(page())
+    }
+
+    function openFromDrawer() {
+        downloads.openBrowser()
+        openPage()
+    }
+
+    function openWikipedia(location, title) {
+        downloads.view = MapDownloads.AllMaps
+        downloads.selectWikipediaAt(location, title)
+        openPage()
+    }
+
+    function openFromNotification() {
+        openPage()
+    }
+
+    function openFromArticle() {
+        openPage()
+    }
+
+    function closePage() {
+        layers.pop()
+        mapsClosed()
+    }
+
+    function weatherOpened() {
+        layers.pop()
+    }
+
     function openMaps(useLocation, position) {
         endLocationWait()
         const wasNearby = nearby || nearbyFallback
@@ -81,7 +113,7 @@ Item {
         firstRunSettings.setValue("nearbyPending", nearbyFallback)
         firstRunSettings.sync()
         firstRunDialog.close()
-        mapsRequested()
+        openPage()
     }
 
     function cancelNearby() {
@@ -162,7 +194,7 @@ Item {
                         downloads.browseStandardMaps()
                     }
                     mapsVisited = true
-                    mapsRequested()
+                    openPage()
                 } else {
                     firstRunDialog.open()
                 }
@@ -274,16 +306,16 @@ Item {
             onStorageRequested: controller.requestStorageFromMaps()
             onSkipSetupRequested: {
                 controller.finish()
-                controller.closeRequested()
+                controller.layers.pop()
             }
             onCloseRequested: {
-                controller.closeRequested()
+                controller.layers.pop()
                 controller.mapsClosed()
             }
             onOpenMap: file => {
                 controller.mapRequested(file)
                 controller.mapOpened()
-                controller.closeRequested()
+                controller.layers.pop()
             }
             onOpenWeather: file => {
                 controller.weatherRequested(file)

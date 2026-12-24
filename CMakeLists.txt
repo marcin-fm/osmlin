@@ -458,7 +458,7 @@ set(osmlin_shared_sources
 )
 set(osmlin_qml_files
     qml/offline-maps/FirstRunDialog.qml
-    qml/offline-maps/FirstRunEntry.qml
+    qml/offline-maps/OfflineMapNavigation.qml
     qml/offline-maps/InstalledDownloadReactions.qml
     qml/Main.qml
     qml/window/BackgroundCloseDialog.qml
@@ -1293,6 +1293,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/CatalogDetailsTests.cpp
         tests/mapview/offline-maps/OfflineMapsConsentTests.cpp
         tests/mapview/offline-maps/ActiveDownloadCancellationTests.cpp
+        tests/mapview/offline-maps/OfflineMapEntryTests.cpp
         tests/mapview/offline-maps/DownloadedRegionTests.cpp
         tests/mapview/offline-maps/StorageMigrationTests.cpp
         tests/mapview/offline-maps/MapRestoreTests.cpp

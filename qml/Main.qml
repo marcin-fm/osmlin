@@ -20,13 +20,13 @@ Kirigami.ApplicationWindow {
     property bool openDashboardOnStartup: true
     property bool firstRun: false
     property bool restartForStorage: false
-    readonly property alias firstRunLocating: firstRunEntry.locating
-    readonly property alias firstRunLocationTimedOut: firstRunEntry.locationTimedOut
-    readonly property alias firstRunRestoring: firstRunEntry.restoring
-    readonly property alias firstRunStorageFromMaps: firstRunEntry.storageFromMaps
-    readonly property alias firstRunMapsVisited: firstRunEntry.mapsVisited
-    readonly property alias firstRunNearby: firstRunEntry.nearby
-    readonly property alias firstRunNearbyFallback: firstRunEntry.nearbyFallback
+    readonly property alias firstRunLocating: offlineNavigation.locating
+    readonly property alias firstRunLocationTimedOut: offlineNavigation.locationTimedOut
+    readonly property alias firstRunRestoring: offlineNavigation.restoring
+    readonly property alias firstRunStorageFromMaps: offlineNavigation.storageFromMaps
+    readonly property alias firstRunMapsVisited: offlineNavigation.mapsVisited
+    readonly property alias firstRunNearby: offlineNavigation.nearby
+    readonly property alias firstRunNearbyFallback: offlineNavigation.nearbyFallback
     signal firstRunCompleted
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -100,7 +100,7 @@ Kirigami.ApplicationWindow {
             root.raise()
             root.requestActivate()
             if (operation === "download")
-                root.pageStack.layers.push(firstRunEntry.page())
+                offlineNavigation.openFromNotification()
             else if (operation === "recording")
                 recordingDialog.open()
         }
@@ -202,7 +202,7 @@ Kirigami.ApplicationWindow {
         onSavedPlaceRequested: (location, title, detail) => root.showSavedPlace(location, title, detail, false)
         onGeoLinkRequested: target => root.openGeoLink(target)
         onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
-        onMapDownloadsRequested: root.pageStack.layers.push(firstRunEntry.page())
+        onMapDownloadsRequested: offlineNavigation.openFromArticle()
         onTrackOverviewRequested: (row, title, travelContext) => root.pageStack.layers.push(trackOverviewPage, {
             trackRow: row, entryIdentity: root.tracks.entryIdentity(row), title: title, travelContext: travelContext
         })
@@ -517,7 +517,7 @@ Kirigami.ApplicationWindow {
             }
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                firstRunEntry.storageClosed()
+                offlineNavigation.storageClosed()
             }
         }
     }
@@ -675,7 +675,7 @@ Kirigami.ApplicationWindow {
         id: placeBackupDialog
         parent: QQC.Overlay.overlay
         backup: root.placeBackup
-        onFirstRunRestoreClosed: firstRunEntry.fileRestoreClosed()
+        onFirstRunRestoreClosed: offlineNavigation.fileRestoreClosed()
     }
 
     function openExternalBackup(file, name) {
@@ -697,7 +697,7 @@ Kirigami.ApplicationWindow {
             backup: root.cloudBackup
             onCloseRequested: {
                 root.pageStack.layers.pop()
-                firstRunEntry.cloudRestoreClosed()
+                offlineNavigation.cloudRestoreClosed()
             }
         }
     }
@@ -934,22 +934,18 @@ Kirigami.ApplicationWindow {
         icon.name: root.globalDrawer.isMenu ? "folder-download" : ""
         icon.source: root.drawerIconSource("download")
         visible: root.downloads !== null
-        onTriggered: {
-            root.downloads.openBrowser()
-            root.pageStack.layers.push(firstRunEntry.page())
-        }
+        onTriggered: offlineNavigation.openFromDrawer()
     }
 
     function openWikipediaDownloads(location, title) {
-        root.downloads.view = MapDownloads.AllMaps
-        root.downloads.selectWikipediaAt(location, title)
-        root.pageStack.layers.push(firstRunEntry.page())
+        offlineNavigation.openWikipedia(location, title)
     }
 
-    FirstRunEntry {
-        id: firstRunEntry
+    OfflineMapNavigation {
+        id: offlineNavigation
         windowWidth: root.width
         firstRun: root.firstRun
+        layers: root.pageStack.layers
         downloads: root.downloads
         location: root.location
         storageAvailable: root.storageLocation !== null
@@ -960,16 +956,14 @@ Kirigami.ApplicationWindow {
             root.firstRun = false
             root.firstRunCompleted()
         }
-        onMapsRequested: root.pageStack.layers.push(firstRunEntry.page())
         onStorageRequested: root.pageStack.layers.push(storagePage)
         onFileRestoreRequested: placeBackupDialog.openForFirstRunRestore()
         onCloudRestoreRequested: root.pageStack.layers.push(cloudBackupPage)
-        onCloseRequested: root.pageStack.layers.pop()
         onMapRequested: file => map.openMaps([file].concat(root.downloads.installedMaps()))
         onWeatherRequested: file => {
             if (root.weather) {
                 root.weather.openForecast(file, root.weather.ecmwfSelected)
-                root.pageStack.layers.pop()
+                offlineNavigation.weatherOpened()
                 weatherDialog.open()
             }
         }

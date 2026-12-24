@@ -3,6 +3,7 @@ import Osmlin
 
 QtObject {
     id: workflow
+    objectName: "articleReturnWorkflow"
 
     required property var layers
     required property var guide

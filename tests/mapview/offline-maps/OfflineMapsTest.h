@@ -66,6 +66,7 @@ private slots:
     void firstRunIgnoresNonStandardMapInstalls();
     void installedDownloadReactionsTrackServiceLifecycle();
     void firstRunLocationDeniedAndRetry();
+    void opensOfflineMapsFromNotificationAndWikipediaRequest();
     void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();
     void firstRunRestoreNavigation();
