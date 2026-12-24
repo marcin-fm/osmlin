@@ -164,6 +164,9 @@ The launcher accepts local OBF, travel OBF, GPX, KML, KMZ and OSF files and `geo
 
 ## Tests
 
+For feature ownership, code boundaries, and safe refactoring, see the
+[code organization guide](code-organization.md).
+
 Use the test launcher to discover cases, run a feature, or run the promotion gate:
 
 ```sh
