@@ -27,6 +27,7 @@
 #include "weather/WeatherForecast.h"
 #include "map/MapRenderAttributes.h"
 #include "map/location/LocationRenderer.h"
+#include "map/ruler/RulerRenderer.h"
 #include "map/Track3DPolicy.h"
 #include "desktop/GeoLink.h"
 #include "search/poi-interpretation/PoiInterpretation.h"
@@ -125,11 +126,7 @@ public:
         }
         m_logicalSize = view->size();
         m_inputs = std::exchange(view->m_inputs, {});
-        if (m_rulerRevision != view->m_rulerRevision) {
-            m_rulerRevision = view->m_rulerRevision;
-            m_rulerPoints.reset();
-            m_reportedRuler = {};
-        }
+        m_ruler.synchronize(view->m_rulerRevision);
         m_initialElevation = view->m_elevation;
         m_measurementRenderer.synchronize(view->m_measurementPaths, view->m_measurementPoints,
                                           view->m_measurementSelection);
@@ -359,30 +356,11 @@ private:
     MapView::RenderObserver m_renderObserver;
     void publishRuler()
     {
-        MapViewPrivate::RulerDisplay display;
-        if (m_rulerPoints && (m_rulerFromTwoFingers || m_locationRenderer.fix().coordinate().isValid())) {
-            auto [start, end] = *m_rulerPoints;
-            if (!m_rulerFromTwoFingers) {
-                const auto fix = m_locationRenderer.fix().coordinate();
-                start = OsmAnd::Utilities::convertLatLonTo31(
-                    {std::clamp(fix.latitude(), -85.05112878, 85.05112878), fix.longitude()});
-            }
-            OsmAnd::PointI startPixel, endPixel;
-            if (m_renderer->obtainElevatedPointFromPosition(start, startPixel)
-                && m_renderer->obtainElevatedPointFromPosition(end, endPixel)) {
-                const auto a = OsmAnd::Utilities::convert31ToLatLon(start);
-                const auto b = OsmAnd::Utilities::convert31ToLatLon(end);
-                display = {{startPixel.x / m_scale, startPixel.y / m_scale},
-                           {endPixel.x / m_scale, endPixel.y / m_scale},
-                           QGeoCoordinate(a.latitude, a.longitude).distanceTo(
-                               QGeoCoordinate(b.latitude, b.longitude)), m_night};
-            }
-        }
-        if (display == m_reportedRuler)
+        const auto display = m_ruler.update(*m_renderer, m_locationRenderer.fix().coordinate(), m_scale, m_night);
+        if (!display)
             return;
-        m_reportedRuler = display;
         const auto request = m_request;
-        QMetaObject::invokeMethod(qApp, [request, display, revision = m_rulerRevision, generation = m_generation] {
+        QMetaObject::invokeMethod(qApp, [request, display = *display, revision = m_ruler.revision(), generation = m_generation] {
             if (request->view && request->view->m_generation == generation
                 && request->view->m_rulerRevision == revision)
                 request->view->reportRuler(display);
@@ -941,13 +919,8 @@ private:
             break;
         case MapView::Input::MeasureTap:
         case MapView::Input::MeasureTwoFingerTap: {
-            OsmAnd::PointI first, second;
-            m_rulerFromTwoFingers = input.type == MapView::Input::MeasureTwoFingerTap;
-            if (m_renderer->getLocationFromScreenPoint(point, first)
-                && (!m_rulerFromTwoFingers
-                    || m_renderer->getLocationFromScreenPoint(pixel(input.secondPosition), second))) {
-                m_rulerPoints = m_rulerFromTwoFingers ? std::pair{first, second} : std::pair{first, first};
-            }
+            const bool twoFingers = input.type == MapView::Input::MeasureTwoFingerTap;
+            m_ruler.resolve(*m_renderer, point, twoFingers ? pixel(input.secondPosition) : point, twoFingers);
             break;
         }
         case MapView::Input::ShowManeuver:
@@ -1002,10 +975,7 @@ private:
     MapLabelPreferences m_labels;
     bool m_basemapLabels = false;
     MapViewPrivate::CoordinateGrid m_grid;
-    std::optional<std::pair<OsmAnd::PointI, OsmAnd::PointI>> m_rulerPoints;
-    MapViewPrivate::RulerDisplay m_reportedRuler;
-    bool m_rulerFromTwoFingers = false;
-    uint m_rulerRevision = 0;
+    MapViewPrivate::RulerRenderer m_ruler;
     MapViewPrivate::CoordinateGridRenderer m_coordinateGridRenderer;
     bool m_gridPending = false;
     std::shared_ptr<OsmAnd::ObfMapObjectsProvider> m_mapObjects;
