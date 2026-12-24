@@ -466,6 +466,50 @@ static void recoveryProblemNotificationAllowsSynchronousDiscard()
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
 }
 
+static void recoveryNotificationAllowsSynchronousDeletion(bool valid)
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), valid ? RouteProvider::aircraftProfile
+                                                                     : QStringLiteral("invalid")},
+                                  {QStringLiteral("destination"), QPointF(0.02, 0.01)}});
+    QPointer<RoutePlanner> planner = new RoutePlanner;
+    planner->setSettings(settings);
+    bool notified = false;
+    QObject::connect(planner, &RoutePlanner::resumePendingChanged, [&] {
+        notified = true;
+        delete planner.data();
+    });
+    planner->restoreNavigation(nullptr, QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
+    QVERIFY(notified);
+    QVERIFY(planner.isNull());
+}
+
+static void recoveryAcceptedNotificationDiscardDoesNotCancelAcceptedResume()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                                  {QStringLiteral("destination"), QPointF(0.02, 0.01)}});
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    bool discarded = false;
+    QObject::connect(&planner, &RoutePlanner::resumePendingChanged, &planner, [&] {
+        if (!planner.resumePending() && !discarded) {
+            discarded = true;
+            planner.discardSavedNavigation();
+        }
+    });
+    planner.restoreNavigation(nullptr, QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
+    QVERIFY(discarded);
+    QTRY_VERIFY(planner.guiding());
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+}
+
 static void recoveryRetryWaitsForExplicitRequestAfterBlockedFailure()
 {
     QTemporaryDir directory;
@@ -527,6 +571,9 @@ static void recoveryRetryUsesReentrantUpdatedFix()
 void MapViewTest::rejectsInvalidNavigationResume()
 {
     recoveryProblemNotificationAllowsSynchronousDiscard();
+    recoveryNotificationAllowsSynchronousDeletion(false);
+    recoveryNotificationAllowsSynchronousDeletion(true);
+    recoveryAcceptedNotificationDiscardDoesNotCancelAcceptedResume();
     recoveryRetryWaitsForExplicitRequestAfterBlockedFailure();
     recoveryRetryUsesReentrantUpdatedFix();
     QTemporaryDir directory;

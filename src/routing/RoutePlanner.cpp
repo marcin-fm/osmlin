@@ -864,7 +864,11 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     case NavigationRecovery::Problem::TrackCannotOpen: problem = tr("The saved track could not be opened."); break;
     case NavigationRecovery::Problem::OfflineMapsUnavailable: problem = tr("Offline maps are unavailable."); break;
     }
-    if (!m_recovery.acceptAssessment(problem, assessment.blocked, [this] { emit resumePendingChanged(); }))
+    QPointer<RoutePlanner> guard(this);
+    if (!m_recovery.acceptAssessment(problem, assessment.blocked, [this, &guard] {
+            emit resumePendingChanged();
+            return !guard.isNull();
+        }))
         return;
     clear();
     setProfile(profile);

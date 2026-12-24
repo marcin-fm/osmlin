@@ -54,11 +54,12 @@ void Session::remember(Tracks *tracks, const QGeoPositionInfo &fix)
     m_fix = fix;
 }
 
-bool Session::acceptAssessment(const QString &problem, bool blocked, const std::function<void()> &notify)
+bool Session::acceptAssessment(const QString &problem, bool blocked, const std::function<bool()> &notify)
 {
     if (m_problem != problem) {
         m_problem = problem;
-        notify();
+        if (!notify())
+            return false;
     }
     if (!problem.isEmpty()) {
         m_blocked |= blocked;
@@ -70,8 +71,7 @@ bool Session::acceptAssessment(const QString &problem, bool blocked, const std::
     m_pending = false;
     m_requested = false;
     m_blocked = false;
-    notify();
-    return true;
+    return notify();
 }
 
 bool Session::requestResume()

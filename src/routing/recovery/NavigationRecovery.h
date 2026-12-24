@@ -84,7 +84,7 @@ public:
 
     void load(bool pending);
     void remember(Tracks *tracks, const QGeoPositionInfo &fix);
-    bool acceptAssessment(const QString &problem, bool blocked, const std::function<void()> &notify);
+    bool acceptAssessment(const QString &problem, bool blocked, const std::function<bool()> &notify);
     bool requestResume();
     void calculationFailed(const QString &problem);
     void cancel();
