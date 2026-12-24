@@ -30,7 +30,7 @@ QtObject {
     function openWikipedia(location, title, reference, context = null) {
         layers.push(wikiPageComponent,
             {placeName: title, location, downloadsAvailable: downloads !== null, travelContext: context})
-        mapView.lookupWikipedia(location, title, reference)
+        mapView.wikipediaLookup.lookup(location, title, reference)
     }
 
     readonly property Component guidePage: Component {
@@ -116,8 +116,9 @@ QtObject {
                 if (travel)
                     workflow.layers.push(workflow.guidePage, {returnContext: travel})
             }
-            onLinkedArticleRequested: (title, reference) => workflow.mapView.lookupWikipedia(wiki.location, title, reference)
-            onLinkLookupCancelled: workflow.mapView.cancelWikipediaLookup()
+            onLinkedArticleRequested: (title, reference) =>
+                workflow.mapView.wikipediaLookup.lookup(wiki.location, title, reference)
+            onLinkLookupCancelled: workflow.mapView.wikipediaLookup.cancel()
             onLinkedLocationRequested: target => {
                 workflow.rememberWikipedia(wiki)
                 workflow.geoLinkRequested(target)
@@ -129,12 +130,12 @@ QtObject {
                 workflow.wikipediaDownloadsRequested(location, title)
             }
             Connections {
-                target: workflow.mapView
-                function onWikipediaLoaded(language, translations) {
+                target: workflow.mapView.wikipediaLookup
+                function onLoaded(language, translations) {
                     wiki.showArticle(language, translations)
                 }
             }
-            Component.onDestruction: workflow.mapView.cancelWikipediaLookup()
+            Component.onDestruction: workflow.mapView.wikipediaLookup.cancel()
         }
     }
 

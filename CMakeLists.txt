@@ -253,6 +253,7 @@ set(osmlin_shared_sources
     src/articles/OfflineArticleText.cpp
     src/articles/OfflineArticleText.h
     src/articles/WikiArticle.cpp
+    src/articles/WikipediaLookup.cpp src/articles/WikipediaLookup.h
     src/articles/WikiArticleTags.cpp
     src/articles/WikiArticleTags.h
     src/articles/WikiArticle.h

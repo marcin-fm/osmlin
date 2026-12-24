@@ -22,6 +22,7 @@
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
 #include "transport/TransportStops.h"
+#include "articles/WikipediaLookup.h"
 #include <QQuickFramebufferObject>
 #include <QCompass>
 #include <QElapsedTimer>
@@ -66,6 +67,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(QString mapName READ mapName NOTIFY mapNameChanged FINAL)
     Q_PROPERTY(bool mapAvailable READ mapAvailable NOTIFY mapAvailableChanged FINAL)
     Q_PROPERTY(bool mapsLoading READ mapsLoading NOTIFY mapsLoadingChanged FINAL)
+    Q_PROPERTY(WikipediaLookup *wikipediaLookup READ wikipediaLookup CONSTANT FINAL)
     Q_PROPERTY(MapSource mapSource READ mapSource WRITE setMapSource NOTIFY mapSourceChanged FINAL)
     Q_PROPERTY(QString localBaseTitle READ localBaseTitle NOTIFY localRasterSourcesChanged FINAL)
     Q_PROPERTY(QString localOverlayTitle READ localOverlayTitle NOTIFY localRasterSourcesChanged FINAL)
@@ -199,6 +201,7 @@ public:
     QString mapName() const;
     bool mapAvailable() const;
     bool mapsLoading() const { return m_generation != m_reportedGeneration; }
+    WikipediaLookup *wikipediaLookup() const { return m_wikipediaLookup; }
     MapSource mapSource() const;
     void setMapSource(MapSource source);
     QString localBaseTitle() const;
@@ -430,9 +433,6 @@ public:
     Q_INVOKABLE void showTransitRoute();
     Q_INVOKABLE void showTransitLeg(int index);
     Q_INVOKABLE void lookupTransitStop(const QPointF &location, const QString &id);
-    Q_INVOKABLE void lookupWikipedia(const QPointF &location, const QString &title,
-                                     const QString &reference = {});
-    Q_INVOKABLE void cancelWikipediaLookup();
     bool transitLineVisible() const;
     QString linkedSpeedLimit() const;
     bool maximumSpeedWidgetEnabled() const;
@@ -486,7 +486,6 @@ signals:
     void measurementPointPicked(const QPointF &location);
     void poiSelected(const QPointF &location, const QString &name, const QString &category, bool wikipedia,
                      const QVariantMap &osmPoi);
-    void wikipediaLoaded(const QString &language, const QVariantMap &translations);
     void transitStopSelected(const QPointF &location, const QString &name, const QString &id);
     void transitStopLoaded(const QString &name, const QVariantList &lines);
     void transitLineVisibleChanged();
@@ -668,9 +667,7 @@ private:
     std::unique_ptr<NavigationCamera> m_navigationCamera;
     quint64 m_routeRevision = 0;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;
-    quint64 m_wikipediaRequest = 0;
-    std::shared_ptr<OsmAnd::SimpleQueryController> m_wikipediaController;
-    QList<QFutureWatcher<WikiArticle::Article> *> m_wikipediaWorkers;
+    WikipediaLookup *m_wikipediaLookup = nullptr;
     quint64 m_stopRequest = 0;
     TransportStops::Stop m_stop;
     QList<QFutureWatcher<TransportStops::Stop> *> m_stopWorkers;

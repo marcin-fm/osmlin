@@ -66,8 +66,8 @@ void MapView::requestMaps(const QList<QUrl> &urls, float restoredZoom, bool disc
     m_discardPrevious = discardPrevious;
     clearRuler();
     const bool alreadyLoading = mapsLoading();
-    cancelWikipediaLookup();
     ++m_generation;
+    m_wikipediaLookup->invalidate(m_generation);
     if (!alreadyLoading)
         emit mapsLoadingChanged();
     update();

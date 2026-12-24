@@ -134,17 +134,45 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QCOMPARE(item("wikiArticleLanguage")->isVisible(), translations.size() > 1);
     saveScreenshot(window, QStringLiteral("phone-wikipedia.png"));
 
-    QSignalSpy article(map, &MapView::wikipediaLoaded);
-    map->lookupWikipedia({7.434, 43.747}, QStringLiteral("A POI with a different name"),
+    auto *wikipediaLookup = map->wikipediaLookup();
+    QSignalSpy article(wikipediaLookup, &WikipediaLookup::loaded);
+    auto *activeWikiPage = item("wikiArticlePage");
+    QVERIFY(activeWikiPage);
+    wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("Monte Carlo"), QStringLiteral("en:Monte_Carlo"));
+    const auto cancelWatchers = wikipediaLookup->findChildren<QFutureWatcherBase *>();
+    QVERIFY(!cancelWatchers.isEmpty());
+    QPointer<QFutureWatcherBase> cancelledWatcher(cancelWatchers.constLast());
+    QVERIFY(QMetaObject::invokeMethod(activeWikiPage, "linkLookupCancelled"));
+    QTRY_VERIFY(cancelledWatcher.isNull());
+    QCOMPARE(article.size(), 0);
+
+    map->restoreMaps(maps, {7.427, 43.739}, 16);
+    QVERIFY(map->mapsLoading());
+    wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("Monte Carlo"), QStringLiteral("en:Monte_Carlo"));
+    QTRY_COMPARE(article.size(), 1);
+    QVERIFY(article.takeFirst().at(1).toMap().contains(QStringLiteral("en")));
+    QTRY_VERIFY(!map->mapsLoading());
+
+    map->restoreMaps({QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.obf")))},
+                     {7.427, 43.739}, 16);
+    QTRY_VERIFY(!map->mapsLoading());
+    QVERIFY(!map->error().isEmpty());
+    wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("Monte Carlo"), QStringLiteral("en:Monte_Carlo"));
+    QTRY_COMPARE(article.size(), 1);
+    QVERIFY(article.takeFirst().at(1).toMap().contains(QStringLiteral("en")));
+    map->restoreMaps(maps, {7.427, 43.739}, 16);
+    QTRY_VERIFY(!map->mapsLoading());
+
+    wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("A POI with a different name"),
                          QStringLiteral("https://en.m.wikipedia.org/wiki/Monte_Carlo#History"));
     QTRY_COMPARE(article.size(), 1);
     QCOMPARE(article.first().at(0).toString(), QStringLiteral("en"));
     QCOMPARE(article.takeFirst().at(1).toMap().value(QStringLiteral("en")).toMap()
                  .value(QStringLiteral("title")).toString(), QStringLiteral("Monte Carlo"));
-    const auto previousWatchers = map->findChildren<QFutureWatcherBase *>(QString(), Qt::FindDirectChildrenOnly);
-    map->lookupWikipedia({7.427, 43.739}, QStringLiteral("This title is not in the map"));
-    map->lookupWikipedia({7.434, 43.747}, QStringLiteral("A different name"), QStringLiteral("en:Monte_Carlo"));
-    const auto currentWatchers = map->findChildren<QFutureWatcherBase *>(QString(), Qt::FindDirectChildrenOnly);
+    const auto previousWatchers = map->findChildren<QFutureWatcherBase *>();
+    wikipediaLookup->lookup({7.427, 43.739}, QStringLiteral("This title is not in the map"));
+    wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("A different name"), QStringLiteral("en:Monte_Carlo"));
+    const auto currentWatchers = wikipediaLookup->findChildren<QFutureWatcherBase *>();
     QList<QPointer<QFutureWatcherBase>> lookupWatchers;
     for (auto *watcher : currentWatchers) {
         if (!previousWatchers.contains(watcher))
@@ -155,8 +183,23 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QTRY_VERIFY(lookupWatchers.at(0).isNull() && lookupWatchers.at(1).isNull());
     QCOMPARE(article.size(), 1);
     QCOMPARE(article.first().at(1).toMap().value(QStringLiteral("en")).toMap()
-                 .value(QStringLiteral("title")).toString(), QStringLiteral("Monte Carlo"));
+                  .value(QStringLiteral("title")).toString(), QStringLiteral("Monte Carlo"));
     QVERIFY(!article.takeFirst().at(1).toMap().isEmpty());
+    const auto oldWatchers = map->findChildren<QFutureWatcherBase *>();
+    wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("Monte Carlo"), QStringLiteral("en:Monte_Carlo"));
+    const auto lookupWatchersBeforeMapChange = wikipediaLookup->findChildren<QFutureWatcherBase *>();
+    QList<QPointer<QFutureWatcherBase>> invalidatedWatchers;
+    for (auto *watcher : lookupWatchersBeforeMapChange) {
+        if (!oldWatchers.contains(watcher))
+            invalidatedWatchers.append(QPointer<QFutureWatcherBase>(watcher));
+    }
+    QCOMPARE(invalidatedWatchers.size(), 1);
+    map->restoreMaps({QUrl::fromLocalFile(base)}, {7.427, 43.739}, 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{QUrl::fromLocalFile(base)});
+    QTRY_VERIFY(invalidatedWatchers.constFirst().isNull());
+    QCOMPARE(article.size(), 0);
+    map->restoreMaps(maps, {7.427, 43.739}, 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
     const auto collection = std::make_shared<OsmAnd::ObfsCollection>();
     collection->addFile(wiki);
     const QPointF monteCarlo(7.434, 43.747);
@@ -169,7 +212,7 @@ void MapViewTest::readsOfflineArticleWithTouch()
                 .translations.isEmpty());
     QVERIFY(!WikiArticle::find(collection, monteCarlo, title, language, reference)
                  .translations.isEmpty());
-    map->lookupWikipedia({7.427, 43.739}, QStringLiteral("This title is not in the map"));
+    wikipediaLookup->lookup({7.427, 43.739}, QStringLiteral("This title is not in the map"));
     QTRY_COMPARE(article.size(), 1);
     QVERIFY(article.first().at(1).toMap().isEmpty());
 
@@ -218,7 +261,7 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QCOMPARE(returned->property("translations").toMap(), translations);
     QCOMPARE(layers->property("depth").toInt(), 2);
 
-    map->lookupWikipedia(monteCarlo, title, reference);
+    wikipediaLookup->lookup(monteCarlo, title, reference);
     QVERIFY(window->close());
     QTRY_VERIFY(!window->isVisible());
 }
