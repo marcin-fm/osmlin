@@ -54,6 +54,11 @@ void PointCuePlayerTest::managesPointCueStreams()
     QVERIFY(factory.created.at(0).isNull());
     for (int i = 1; i < factory.created.size(); ++i)
         QVERIFY(factory.created.at(i));
+
+    owner.reset();
+    QCOMPARE(factory.created.size(), 6);
+    for (const auto &stream : factory.created)
+        QVERIFY(stream.isNull());
 }
 
 void PointCuePlayerTest::ignoresMutedAndUnavailablePlayback()
