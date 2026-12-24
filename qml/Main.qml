@@ -838,12 +838,7 @@ Kirigami.ApplicationWindow {
     }
 
     Component.onCompleted: {
-        if (!(firstRun && downloads) && openDashboardOnStartup && profiles?.dashboardEntry === "dashboard") {
-            Qt.callLater(function() {
-                if (root.pageStack.layers.depth === 1)
-                    dashboardAction.trigger()
-            })
-        }
+        dashboardWorkflow.deferStartupDashboard()
     }
 
     Kirigami.Action {
@@ -864,50 +859,47 @@ Kirigami.ApplicationWindow {
         text: qsTr("Dashboard")
         icon.name: root.globalDrawer.isMenu ? "view-dashboard" : ""
         icon.source: root.drawerIconSource("dashboard")
-        onTriggered: root.pageStack.layers.push(dashboardPage)
+        onTriggered: root.pageStack.layers.push(dashboardWorkflow.page)
     }
 
-    Component {
-        id: dashboardPage
+    DashboardWorkflow {
+        id: dashboardWorkflow
+        history: root.searchHistory
+        favorites: root.favorites
+        profiles: root.profiles
+        planner: map.routePlanner
+        plugins: root.plugins
+        mapView: map
+        searchPage: mapSearchWorkflow.page
+        directionsPage: directionsWorkflow.page
+        routeStopsPage: routePointWorkflow.stopsPage
+        pageDepth: root.pageStack.layers.depth
+        firstRun: root.firstRun
+        downloadsAvailable: root.downloads !== null
+        openDashboardOnStartup: root.openDashboardOnStartup
+        dashboardEntry: root.profiles?.dashboardEntry ?? ""
+        previousRunStarted: root.previousRunStarted
 
-        DashboardPage {
-            history: root.searchHistory
-            previousRunStarted: root.previousRunStarted
-            onDismissRunNotice: root.previousRunStarted = undefined
-            planner: map.routePlanner
-            profiles: root.profiles
-            plugins: root.plugins
-            nearbyFavorites: root.favorites?.nearby(map.markerSortReference(), root.profiles?.dashboardOptions.favoriteRows ?? 5) ?? []
-            canSearch: map.mapName.length > 0
-            onCloseRequested: root.pageStack.layers.pop()
-            onSearchRequested: root.pageStack.layers.replace(mapSearchWorkflow.page)
-            onHistoryRequested: {
-                map.search.browseAddresses(MapSearch.Everywhere)
-                map.search.query = ""
-                root.pageStack.layers.replace(mapSearchWorkflow.page)
-            }
-            onFavoritesRequested: {
-                root.pageStack.layers.pop()
-                savedPlaces.openMyPlaces(0)
-            }
-            onRouteDetailsRequested: root.pageStack.layers.replace(directionsWorkflow.page)
-            onRouteStopsRequested: root.pageStack.layers.replace(routePointWorkflow.stopsPage)
-            onRouteWaypointChosen: (location, title) => savedPlaces.showSavedPlace(location, title, "", false)
-            onPluginsRequested: {
-                root.pageStack.layers.pop()
-                pluginsAction.trigger()
-            }
-            onPlaceChosen: (location, title, detail, favorite) => {
-                savedPlaces.showSavedPlace(location, title,
-                                    favorite ? detail : qsTr("History entry — source details may have changed"), favorite)
-            }
-            onDirectionsRequested: location => {
-                root.pageStack.layers.clear()
-                placePanel.dismiss()
-                root.location?.startUpdates()
-                map.routeToPlace(location)
-            }
+        onDismissRunNotice: root.previousRunStarted = undefined
+        onPagePushRequested: page => root.pageStack.layers.push(page)
+        onPageReplaceRequested: page => root.pageStack.layers.replace(page)
+        onCloseRequested: root.pageStack.layers.pop()
+        onFavoritesRequested: {
+            root.pageStack.layers.pop()
+            savedPlaces.openMyPlaces(0)
         }
+        onPluginsRequested: {
+            root.pageStack.layers.pop()
+            pluginsAction.trigger()
+        }
+        onDirectionsRequested: location => {
+            root.pageStack.layers.clear()
+            placePanel.dismiss()
+            root.location?.startUpdates()
+            map.routeToPlace(location)
+        }
+        onSavedPlaceRequested: (location, title, detail, favorite) =>
+            savedPlaces.showSavedPlace(location, title, detail, favorite)
     }
 
     Kirigami.Action {

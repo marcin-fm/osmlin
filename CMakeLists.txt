@@ -645,6 +645,7 @@ set(osmlin_qml_files
     qml/transport/TransportStopPage.qml
     qml/weather/WeatherForecastDialog.qml
     qml/widgets/DashboardPage.qml
+    qml/widgets/DashboardWorkflow.qml
     qml/widgets/CoordinateWidgetPanel.qml
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/HudValueLabel.qml
@@ -1374,6 +1375,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/ScreenControlTests.cpp
         tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/settings/DashboardWorkflowTests.cpp
         tests/mapview/settings/ProfileLauncherTests.cpp
         tests/mapview/settings/ProfileWidgetPhase.cpp
         tests/mapview/settings/SettingsLandingTests.cpp

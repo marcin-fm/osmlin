@@ -523,4 +523,7 @@ private slots:
     void opensArabicDrawerSearchWithTouch();
     void opensDashboardAndMyPlacesWithTouch();
     void opensDashboardFromDrawerWithTouch();
+    void opensDashboardOnEligibleStartup();
+    void doesNotPushDashboardDuringFirstRunWithDownloads();
+    void pushesDashboardWhenWorkflowStartupIsEligible();
 };
