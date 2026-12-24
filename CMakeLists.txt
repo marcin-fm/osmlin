@@ -613,6 +613,7 @@ set(osmlin_qml_files
     qml/settings/QuickActionsPage.qml
     qml/settings/SettingsLandingPage.qml
     qml/settings/GlobalPreferencesPage.qml
+    qml/settings/SettingsNavigation.qml
     qml/settings/ScreenControlPage.qml
     qml/storage/StorageLocationPage.qml
     qml/storage/StorageMigrationWindow.qml

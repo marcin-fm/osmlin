@@ -423,17 +423,18 @@ Kirigami.ApplicationWindow {
                 return Qt.resolvedUrl("drawer-open-maps.svg")
             if (action === osmEditing.notesAction || action === osmEditing.poiEditsAction)
                 return Qt.resolvedUrl("drawer-edit.svg")
-            if (action === profilesAction)
+            if (action === settingsNavigation.profilesAction)
                 return Qt.resolvedUrl("drawer-profiles.svg")
             if (action === languageAction)
                 return Qt.resolvedUrl("drawer-language.svg")
             return ""
         }
-        onProfilesRequested: root.pageStack.layers.push(profilesPage)
+        onProfilesRequested: settingsNavigation.profilesAction.trigger()
         onDisplayLanguageRequested: languageDialog.open()
         readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
-                  deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction, settingsAction, profilesAction,
+                  deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
+                  settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
@@ -727,118 +728,35 @@ Kirigami.ApplicationWindow {
         routePlanner: map.routePlanner
     }
 
-    Kirigami.Action {
-        id: settingsAction
-        objectName: "settingsAction"
-        text: qsTr("Settings")
-        icon.name: "configure"
-        onTriggered: root.pageStack.layers.push(settingsLandingPage)
-    }
-
-    Component {
-        id: settingsLandingPage
-        SettingsLandingPage {
-            activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
-            localBackupAvailable: placeBackupAction.visible
-            cloudAvailable: cloudBackupAction.visible
-            onCloseRequested: root.pageStack.layers.pop()
-            onGlobalRequested: root.pageStack.layers.push(globalPreferencesPage)
-            onConfigureRequested: profilesAction.trigger()
-            onManageRequested: root.pageStack.layers.push(profilesPage, {showAvailableProfiles: true})
-            onLocalBackupRequested: placeBackupAction.trigger()
-            onCloudRequested: cloudBackupAction.trigger()
-        }
-    }
-
-    Component {
-        id: globalPreferencesPage
-        GlobalPreferencesPage {
-            profiles: root.profiles
-            storageAvailable: storageAction.visible
-            onCloseRequested: root.pageStack.layers.pop()
-            onLanguageRequested: languageAction.trigger()
-            onStorageRequested: storageAction.trigger()
-        }
-    }
-
-    Kirigami.Action {
-        id: profilesAction
-        objectName: "profilesAction"
-        text: qsTr("App profiles")
-        icon.name: "preferences-system"
-        visible: root.profiles !== null
-        onTriggered: root.pageStack.layers.push(profilesPage)
-    }
-
-    Component {
-        id: profilesPage
-        ProfilesPage {
-            profiles: root.profiles
-            mapView: map
-            compactLayout: !root.globalDrawer.isMenu
-            orientationModes: root.orientationModes
-            onCloseRequested: root.pageStack.layers.pop()
-            onConfigureWidgetsRequested: root.pageStack.layers.push(widgetsPage)
-            onConfigureQuickActionsRequested: root.pageStack.layers.push(quickActionsPage)
-            onRoutingOptionsRequested: root.pageStack.layers.push(routeSettingsWorkflow.optionsPage)
-            onCoordinateFormatsRequested: root.pageStack.layers.push(coordinateFormatsPage)
-            onScreenControlRequested: durations => root.pageStack.layers.push(screenControlPage, { durations })
-            onImportProfilesRequested: profileBackupDialogs.openImport()
-            onExportProfileRequested: profileBackupDialogs.openExport()
-        }
-    }
-
-    Component {
-        id: screenControlPage
-        ScreenControlPage {
-            profiles: root.profiles
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    ProfileBackupDialogs {
-        id: profileBackupDialogs
+    SettingsNavigation {
+        id: settingsNavigation
+        pageStack: root.pageStack.layers
+        compactLayout: !root.globalDrawer.isMenu
         profiles: root.profiles
+        mapView: map
         fileDialogWindow: root
+        orientationModes: root.orientationModes
+        routeOptionsPage: routeSettingsWorkflow.optionsPage
+        quickActionChoices: quickActionCatalog.choices
+        quickActionName: quickActionCatalog.name
+        mapActionOptions: id => mapAppearanceActions.options(id)
+        gpxSimulationPicker: gpxSimulationQuickAction
+        tracks: root.tracks
+        recorder: root.recorder
+        plugins: root.plugins
+        averageSpeed: root.averageSpeed
+        vehicleMetricsAvailable: root.vehicleMetricsActive
+        externalSensorsAvailable: root.heartRateActive
+        developmentAvailable: root.developmentActive
+        recordingAvailable: root.recordingActive && root.recorder !== null
+        localBackupAvailable: placeBackupAction.visible
+        cloudAvailable: cloudBackupAction.visible
+        storageAvailable: storageAction.visible
+        languageAction: languageAction
+        storageAction: storageAction
+        placeBackupAction: placeBackupAction
+        cloudBackupAction: cloudBackupAction
         onNotificationRequested: message => root.showPassiveNotification(message)
-    }
-
-    Component {
-        id: coordinateFormatsPage
-        CoordinateFormatsPage {
-            profiles: root.profiles
-            example: map.center
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    Component {
-        id: quickActionsPage
-        QuickActionsPage {
-            profiles: root.profiles
-            tracks: root.tracks
-            recorder: root.recorder
-            plugins: root.plugins
-            quickActionChoices: quickActionCatalog.choices
-            quickActionName: quickActionCatalog.name
-            mapActionOptions: id => mapAppearanceActions.options(id)
-            onCloseRequested: root.pageStack.layers.pop()
-            onChooseSimulationTrackRequested: gpxSimulationQuickAction.openSettingsPicker()
-        }
-    }
-
-    Component {
-        id: widgetsPage
-        WidgetsPage {
-            profiles: root.profiles
-            averageSpeed: root.averageSpeed
-            compactLayout: !root.globalDrawer.isMenu
-            vehicleMetricsAvailable: root.vehicleMetricsActive
-            externalSensorsAvailable: root.heartRateActive
-            developmentAvailable: root.developmentActive
-            recordingAvailable: root.recordingActive && root.recorder !== null
-            onCloseRequested: root.pageStack.layers.pop()
-        }
     }
 
     function startMeasurement(location) {

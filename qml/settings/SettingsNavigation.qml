@@ -1,0 +1,167 @@
+pragma ComponentBehavior: Bound
+pragma Translator: "Main"
+
+import QtQuick
+import QtQuick.Window
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Item {
+    id: navigation
+
+    required property var pageStack
+    required property bool compactLayout
+    required property ApplicationProfiles profiles
+    required property MapView mapView
+    required property Window fileDialogWindow
+    required property var orientationModes
+    required property var routeOptionsPage
+    required property var quickActionChoices
+    required property var quickActionName
+    required property var mapActionOptions
+    required property var gpxSimulationPicker
+    required property Tracks tracks
+    required property TrackRecorder recorder
+    required property BundledPlugins plugins
+    required property real averageSpeed
+    required property bool vehicleMetricsAvailable
+    required property bool externalSensorsAvailable
+    required property bool developmentAvailable
+    required property bool recordingAvailable
+    required property bool localBackupAvailable
+    required property bool cloudAvailable
+    required property bool storageAvailable
+    required property var languageAction
+    required property var storageAction
+    required property var placeBackupAction
+    required property var cloudBackupAction
+    signal notificationRequested(string message)
+
+    readonly property alias settingsAction: settingsActionObject
+    readonly property alias profilesAction: profilesActionObject
+
+    Kirigami.Action {
+        id: settingsActionObject
+        objectName: "settingsAction"
+        text: qsTr("Settings")
+        icon.name: "configure"
+        onTriggered: navigation.pageStack.push(settingsLandingPage)
+    }
+
+    Kirigami.Action {
+        id: profilesActionObject
+        objectName: "profilesAction"
+        text: qsTr("App profiles")
+        icon.name: "preferences-system"
+        visible: navigation.profiles !== null
+        onTriggered: navigation.openProfiles(false)
+    }
+
+    function popPage(): void {
+        pageStack.pop()
+    }
+
+    function openProfiles(showAvailableProfiles: bool): void {
+        pageStack.push(profilesPage, {showAvailableProfiles})
+    }
+
+    Component {
+        id: settingsLandingPage
+        SettingsLandingPage {
+            activeProfile: navigation.profiles?.profiles.find(
+                               profile => profile.id === navigation.profiles.active)
+            localBackupAvailable: navigation.localBackupAvailable
+            cloudAvailable: navigation.cloudAvailable
+            onCloseRequested: navigation.popPage()
+            onGlobalRequested: navigation.pageStack.push(globalPreferencesPage)
+            onConfigureRequested: navigation.profilesAction.trigger()
+            onManageRequested: navigation.openProfiles(true)
+            onLocalBackupRequested: navigation.placeBackupAction.trigger()
+            onCloudRequested: navigation.cloudBackupAction.trigger()
+        }
+    }
+
+    Component {
+        id: globalPreferencesPage
+        GlobalPreferencesPage {
+            profiles: navigation.profiles
+            storageAvailable: navigation.storageAvailable
+            onCloseRequested: navigation.popPage()
+            onLanguageRequested: navigation.languageAction.trigger()
+            onStorageRequested: navigation.storageAction.trigger()
+        }
+    }
+
+    Component {
+        id: profilesPage
+        ProfilesPage {
+            profiles: navigation.profiles
+            mapView: navigation.mapView
+            compactLayout: navigation.compactLayout
+            orientationModes: navigation.orientationModes
+            onCloseRequested: navigation.popPage()
+            onConfigureWidgetsRequested: navigation.pageStack.push(widgetsPage)
+            onConfigureQuickActionsRequested: navigation.pageStack.push(quickActionsPage)
+            onRoutingOptionsRequested: navigation.pageStack.push(navigation.routeOptionsPage)
+            onCoordinateFormatsRequested: navigation.pageStack.push(coordinateFormatsPage)
+            onScreenControlRequested: durations =>
+                navigation.pageStack.push(screenControlPage, {durations})
+            onImportProfilesRequested: profileBackupDialogs.openImport()
+            onExportProfileRequested: profileBackupDialogs.openExport()
+        }
+    }
+
+    Component {
+        id: screenControlPage
+        ScreenControlPage {
+            profiles: navigation.profiles
+            onCloseRequested: navigation.popPage()
+        }
+    }
+
+    ProfileBackupDialogs {
+        id: profileBackupDialogs
+        profiles: navigation.profiles
+        fileDialogWindow: navigation.fileDialogWindow
+        onNotificationRequested: message => navigation.notificationRequested(message)
+    }
+
+    Component {
+        id: coordinateFormatsPage
+        CoordinateFormatsPage {
+            profiles: navigation.profiles
+            example: navigation.mapView.center
+            onCloseRequested: navigation.popPage()
+        }
+    }
+
+    Component {
+        id: quickActionsPage
+        QuickActionsPage {
+            profiles: navigation.profiles
+            tracks: navigation.tracks
+            recorder: navigation.recorder
+            plugins: navigation.plugins
+            quickActionChoices: navigation.quickActionChoices
+            quickActionName: navigation.quickActionName
+            mapActionOptions: id => navigation.mapActionOptions(id)
+            onCloseRequested: navigation.popPage()
+            onChooseSimulationTrackRequested:
+                navigation.gpxSimulationPicker.openSettingsPicker()
+        }
+    }
+
+    Component {
+        id: widgetsPage
+        WidgetsPage {
+            profiles: navigation.profiles
+            averageSpeed: navigation.averageSpeed
+            compactLayout: navigation.compactLayout
+            vehicleMetricsAvailable: navigation.vehicleMetricsAvailable
+            externalSensorsAvailable: navigation.externalSensorsAvailable
+            developmentAvailable: navigation.developmentAvailable
+            recordingAvailable: navigation.recordingAvailable
+            onCloseRequested: navigation.popPage()
+        }
+    }
+}
