@@ -11,13 +11,6 @@
 #include <OsmAndCore/WorldRegion.h>
 #include <OsmAndCore/WorldRegions.h>
 
-namespace {
-QString downloadError(const char *text)
-{
-    return QCoreApplication::translate("MapDownloads", text);
-}
-}
-
 RegionBoundaryDownload::RegionBoundaryDownload(QObject *parent)
     : QObject(parent)
 {
@@ -38,7 +31,7 @@ void RegionBoundaryDownload::start(const QUrl &url, const QString &destination)
     connect(reply, &QIODevice::readyRead, this, [this, reply] {
         constexpr qsizetype limit = 32 * 1024 * 1024;
         if (reply->bytesAvailable() > limit - m_data.size()) {
-            m_error = downloadError("Region data exceeds the download size limit.");
+            m_error = QCoreApplication::translate("MapDownloads", "Region data exceeds the download size limit.");
             reply->abort();
             return;
         }
@@ -68,7 +61,7 @@ void RegionBoundaryDownload::finish(QNetworkReply *reply, const QString &destina
     if (!m_cancelled && m_error.isEmpty()) {
         const auto remaining = reply->readAll();
         if (remaining.size() > maxSize - m_data.size())
-            m_error = downloadError("Region data exceeds the download size limit.");
+            m_error = QCoreApplication::translate("MapDownloads", "Region data exceeds the download size limit.");
         else
             m_data += remaining;
     }
@@ -78,7 +71,7 @@ void RegionBoundaryDownload::finish(QNetworkReply *reply, const QString &destina
         QTemporaryFile staged(QDir(directory).filePath(".regions-XXXXXX"));
         if (!QDir().mkpath(directory) || !staged.open()
             || staged.write(m_data) != m_data.size() || !staged.flush()) {
-            m_error = downloadError("Could not stage region data.");
+            m_error = QCoreApplication::translate("MapDownloads", "Could not stage region data.");
         } else {
             QList<std::shared_ptr<const OsmAnd::WorldRegion>> regions;
             const bool parsed = OsmAnd::WorldRegions(staged.fileName()).loadWorldRegions(&regions);
@@ -100,12 +93,12 @@ void RegionBoundaryDownload::finish(QNetworkReply *reply, const QString &destina
                     break;
             }
             if (!parsed || !usable) {
-                m_error = downloadError("Downloaded region data is invalid.");
+                m_error = QCoreApplication::translate("MapDownloads", "Downloaded region data is invalid.");
             } else {
                 QSaveFile output(destination);
                 if (!output.open(QIODevice::WriteOnly)
                     || output.write(m_data) != m_data.size() || !output.commit())
-                    m_error = downloadError("Could not install region data.");
+                    m_error = QCoreApplication::translate("MapDownloads", "Could not install region data.");
             }
         }
     }
