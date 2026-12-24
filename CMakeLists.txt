@@ -1279,6 +1279,8 @@ if(BUILD_TESTING)
         tests/mapview/help/HelpTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
+        tests/mapview/routing/places/RoutePoiSearchLifetimeTest.h
+        tests/mapview/routing/places/RoutePoiSearchLifetimeTests.cpp
         tests/mapview/routing/places/RoutePlacesReentryTests.cpp
         tests/mapview/routing/RouteAlarmProfileTests.cpp
         tests/mapview/location/LocationTests.cpp
@@ -1517,6 +1519,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(smart-track-browsing-gui tracks)
     add_map_gui_suite(route-overview routing)
+    add_map_gui_suite(route-poi-search-lifetime-gui routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(cloud-reconciliation-gui backup)

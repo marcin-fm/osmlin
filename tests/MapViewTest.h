@@ -132,7 +132,6 @@ private slots:
     void announcesWaypointAfterPassingItsPositionOnSparseEdge();
     void announcesSparseWaypointAtDeviationBoundary();
     void filtersRouteAlarmsByProfileAndSpokenWarnings();
-    void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
     void replacesRoutePlacesPlannerObserverSafely();
     void dismissesEqualWaypointOccurrences();

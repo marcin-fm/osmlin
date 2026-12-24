@@ -76,6 +76,7 @@ signals:
 
 private:
     friend class MapViewTest;
+    friend class RoutePoiSearchLifetimeTest;
     enum Kind { Favorite, Poi, Alarm, Waypoint };
     QString profileKey() const;
     void rebuild();
