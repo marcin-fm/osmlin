@@ -466,6 +466,7 @@ private:
     bool m_destinationSet = false;
     bool m_waitingForLinkedRouteFix = false;
     State m_state = Idle;
+    quint64 m_resultPublication = 0;
     QString m_profile = QStringLiteral("car");
     QString m_selectedApplicationProfile;
     RouteProvider::Route m_route;

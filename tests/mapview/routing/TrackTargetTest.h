@@ -21,6 +21,12 @@ private slots:
     void arrivalRollbackRetainsQuickActionPurpose();
     void arrivalRollbackRestoresFailedTrackContinuation();
     void arrivalTransactionFollowsSchedulerReplacementAndDiscard();
+    void ordinaryResultStopsAfterDeletion();
+    void ordinaryResultPreservesReplacementIntent();
+    void ordinaryResultNotificationOrder();
+    void failedResultChangeDestinationSupersedesPublication();
+    void quickActionInitializationSupersedesPublication();
+    void quickActionInitializationDeletionStopsPublication();
     void dismissesPublishedRoutePoiSynchronously();
     void replacesRouteSearchDuringBusyNotification();
     void destroysRoutePlannerDuringBusyNotification();
