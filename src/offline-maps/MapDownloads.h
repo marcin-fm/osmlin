@@ -4,6 +4,7 @@
 #include "LiveMapInventory.h"
 #include "InstalledMapInventory.h"
 #include "consent/DownloadConsentTransaction.h"
+#include "DownloadRecovery.h"
 #include "local-operations/LocalMapOperations.h"
 #include "MapCatalog.h"
 #include "MapRegionBrowser.h"
@@ -290,12 +291,9 @@ private:
     bool startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
     void finishDownload(QString error = {});
     void finish(QString error = {}, bool transfer = false);
-    QStringList recoverableDownloads() const;
-    bool saveRecoverableDownloads(const QStringList &ids, const QVariantMap &owners);
     bool validateRecoveryOwner(const MapCatalog::Entry &entry);
     bool beginDownloadRecovery(const MapCatalog::Entry &entry);
     static void assignPluginCatalogOwner(const QString &owner, PluginCatalog &catalog);
-    bool finishDownloadRecovery();
     QString localPath(const MapCatalog::Entry &entry) const;
     static QString installedSourceKey(const QString &fileName);
     void rememberInstalledSource(const MapCatalog::Entry &entry);
@@ -312,6 +310,7 @@ private:
     std::function<bool()> m_wifiConnected;
     std::function<bool()> m_meteredConnection;
     DownloadConsentTransaction m_consent;
+    DownloadRecovery m_recovery;
     quint64 m_catalogRevision = 1;
     LiveUpdateController m_liveController;
     QSettings *m_settings = nullptr;
@@ -333,8 +332,6 @@ private:
     QString m_activity;
     QStringList m_updateErrors;
     qreal m_progress = -1;
-    bool m_recoverableActive = false;
-    QString m_activeRecoveryId;
     View m_view = AllMaps;
     LocalSort m_localSort = Name;
     MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;

@@ -792,6 +792,7 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    m_recovery.setSettings(&settings);
     m_liveController.setSettings(&settings);
     if (!m_pluginCatalogs.isEmpty())
         rebuildCatalog();
@@ -1124,7 +1125,7 @@ void MapDownloads::finish(QString error, bool transfer)
     const bool successful = m_error.isEmpty() && !m_transfer.cancelled();
     if (m_liveController.oneShot() && m_liveController.scheduled() && !successful)
         qWarning().noquote() << tr("Scheduled live update failed: %1").arg(m_error);
-    const bool recoverySaved = finishDownloadRecovery();
+    const bool recoverySaved = m_recovery.finish(m_transfer.cancelled(), !m_error.isEmpty());
     m_activity.clear();
     m_progress = -1;
     QPointer<MapDownloads> guard(this);

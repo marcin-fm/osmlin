@@ -37,7 +37,9 @@ void MapDownloadsTest::transferReentryAndDeferredDestruction()
         entry.type = MapCatalog::Type::Gpx;
         entry.regionId = QStringLiteral("plugin:owner/cancel");
         entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/cancel").arg(server.serverPort()));
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
         MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+        downloads.setSettings(settings);
         downloads.setMeteredConnectionProvider([] { return false; });
         downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
         downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
@@ -45,19 +47,30 @@ void MapDownloadsTest::transferReentryAndDeferredDestruction()
         QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
         QStringList events;
         bool cancelled = false;
+        bool recordedBeforeCancel = false;
+        bool discardIgnoredDuringAttempt = false;
         connect(&downloads, &MapDownloads::stateChanged, &downloads, [&] {
             events.append(downloads.activity().isEmpty() ? QStringLiteral("idle") : QStringLiteral("active"));
             if (!cancelled && !downloads.activity().isEmpty()) {
                 cancelled = true;
+                recordedBeforeCancel = downloads.recoverableDownload() == entry.catalogId();
+                downloads.discardRecoverableDownload();
+                discardIgnoredDuringAttempt = downloads.recoverableDownload() == entry.catalogId();
                 downloads.cancel();
             }
         });
         downloads.download(entry.catalogId());
         QTRY_VERIFY(downloads.activity().isEmpty());
         QVERIFY(cancelled);
+        QVERIFY(recordedBeforeCancel);
+        QVERIFY(discardIgnoredDuringAttempt);
         qInfo() << "synchronous cancel notifications:" << events;
         QCOMPARE(events, QStringList({QStringLiteral("active"), QStringLiteral("active"), QStringLiteral("idle")}));
         QVERIFY(finished.isEmpty());
+        QVERIFY(downloads.recoverableDownload().isEmpty());
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        QVERIFY(reopened.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList().isEmpty());
+        QVERIFY(reopened.value(QStringLiteral("downloads/recoverableCatalogOwners")).toMap().isEmpty());
         QVERIFY(installed.isEmpty());
         QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/cancel.gpx"))));
         QCOMPARE(QDir(directory.filePath(QStringLiteral("tracks"))).entryList(
