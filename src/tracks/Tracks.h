@@ -288,7 +288,8 @@ private:
     void reloadAfterEdit(int row, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
-    bool setShownFilesWithCommit(const QStringList &files, const std::function<void()> &committed);
+    bool setShownFilesWithCommit(const QStringList &files, const std::function<void()> &committed,
+                                 QString *deferredError = nullptr);
     QStringList absentBackupTracks() const;
     static void retainBackupPaths(const QSettings &selection, const QString &key,
                                   const QStringList &absent, QStringList &paths);

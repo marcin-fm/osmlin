@@ -38,19 +38,34 @@ bool Tracks::QuickActionVisibility::toggle()
     const auto shown = m_tracks.shownFiles();
     if (!shown.isEmpty()) {
         const auto previous = settings.value(QStringLiteral("quickActionBackup"));
+        const bool hadPrevious = settings.contains(QStringLiteral("quickActionBackup"));
+        const auto previousHidden = settings.value(QStringLiteral("hidden"));
+        const bool hadHidden = settings.contains(QStringLiteral("hidden"));
         settings.setValue(QStringLiteral("quickActionBackup"), shown);
         settings.sync();
         if (settings.status() != QSettings::NoError) {
             m_tracks.setError(m_tracks.tr("Could not save track settings."));
             return false;
         }
-        if (m_tracks.setShownFilesWithCommit({}, [operations] { ++operations->successfulHides; }))
+        QString error;
+        if (m_tracks.setShownFilesWithCommit({}, [operations] { ++operations->successfulHides; }, &error))
             return true;
-        if (previous.isValid())
+        if (hadPrevious)
             settings.setValue(QStringLiteral("quickActionBackup"), previous);
         else
             settings.remove(QStringLiteral("quickActionBackup"));
-        settings.sync();
+        if (hadHidden)
+            settings.setValue(QStringLiteral("hidden"), previousHidden);
+        else
+            settings.remove(QStringLiteral("hidden"));
+        // The failed setter shares QSettings' pending cache, and its status
+        // remains failed. Try the rollback using a new instance.
+        QSettings rollback(selectionPath(), QSettings::IniFormat);
+        rollback.sync();
+        // A failed rollback is reported as the original save failure; it is
+        // not a guarantee that the settings on disk were restored.
+        // No access to this or m_tracks after observers receive the error.
+        m_tracks.setError(error);
         return false;
     }
 
@@ -113,7 +128,8 @@ bool Tracks::setShownFiles(const QStringList &files)
     return setShownFilesWithCommit(files, {});
 }
 
-bool Tracks::setShownFilesWithCommit(const QStringList &files, const std::function<void()> &committed)
+bool Tracks::setShownFilesWithCommit(const QStringList &files, const std::function<void()> &committed,
+                                     QString *deferredError)
 {
     auto requested = QSet<QString>(files.cbegin(), files.cend());
     QStringList hidden;
@@ -127,7 +143,11 @@ bool Tracks::setShownFilesWithCommit(const QStringList &files, const std::functi
             changedRows.append(row);
     }
     if (!requested.isEmpty()) {
-        setError(tr("Some of the selected tracks are no longer available."));
+        const auto error = tr("Some of the selected tracks are no longer available.");
+        if (deferredError)
+            *deferredError = error;
+        else
+            setError(error);
         return false;
     }
     if (changedRows.isEmpty()) {
@@ -139,7 +159,11 @@ bool Tracks::setShownFilesWithCommit(const QStringList &files, const std::functi
     selection.setValue(QStringLiteral("hidden"), hidden);
     selection.sync();
     if (selection.status() != QSettings::NoError) {
-        setError(tr("Could not save track settings."));
+        const auto error = tr("Could not save track settings.");
+        if (deferredError)
+            *deferredError = error;
+        else
+            setError(error);
         return false;
     }
     for (const auto row : changedRows)
