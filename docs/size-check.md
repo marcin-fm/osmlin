@@ -1,7 +1,8 @@
 # Source size ratchet
 
-Run `python3 scripts/check-size.py --base origin/staging` from a Git worktree,
-after fetching the intended base. Use a commit hash for reproducible results.
+Run `python3 scripts/check-size.py --base BASE_COMMIT` from a Git worktree,
+after fetching the intended base. Use the actual target branch tip or its
+commit hash, rather than assuming every change targets the same branch.
 The check snapshots the index plus working-tree edits and non-ignored untracked
 files into a temporary index; the real index is unchanged. Renames detected by
 Git are compared to their original file. The base must be an available commit.
@@ -44,5 +45,11 @@ QtTest executable before comparing suite, function, and data-row inventories
 with `scripts/test list`; discovery fails if any registered executable is
 missing and cannot provide a trustworthy partial inventory. Account for every
 removed selector and assertion with surviving coverage under equivalent
-preconditions, as described in `tests/AGENTS.md`. This tool is not wired into
-CI.
+preconditions, as described in `tests/AGENTS.md`.
+
+The Source size GitHub Actions workflow runs the checker tests and checks each
+pull request's merge checkout against the exact base SHA from the event. It
+fetches full history so that commit is available, including for pull requests
+from forks. A base branch update requires an updated pull request check. The
+check does not replace review: exceptions and their reasons must be reviewed,
+and making the check required is a repository settings decision.

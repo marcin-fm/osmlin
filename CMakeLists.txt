@@ -924,6 +924,8 @@ if(BUILD_TESTING)
         "${PROJECT_SOURCE_DIR}/tests/backup/startup_backup_recovery.py" $<TARGET_FILE:osmlin>)
     add_test(NAME test-runner-runtime COMMAND Python3::Interpreter -B
         "${PROJECT_SOURCE_DIR}/tests/test_runner_runtime.py")
+    add_test(NAME source-size-checker COMMAND Python3::Interpreter -B
+        "${PROJECT_SOURCE_DIR}/scripts/test-size.py")
     add_test(NAME desktop-activation COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/test-headless.sh"
         "${CMAKE_CURRENT_BINARY_DIR}" --executable $<TARGET_FILE:Python3::Interpreter>
         "${PROJECT_SOURCE_DIR}/tests/desktop_activation.py" $<TARGET_FILE:osmlin>)

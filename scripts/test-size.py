@@ -96,6 +96,26 @@ class SizeCheckTest(unittest.TestCase):
     def test_bad_base_fails(self):
         self.assertEqual(self.check_size("not-a-real-commit").returncode, 2)
 
+    def test_explicit_base_is_used_for_merged_pull_request(self):
+        self.write("src/large.cpp", "line\n" * 1002)
+        self.git("add", "src/large.cpp")
+        self.git("commit", "-qm", "target branch growth")
+        target = self.git("rev-parse", "HEAD").stdout.strip()
+        self.git("checkout", "-qb", "pull-request", self.base)
+        self.write("qml/short.qml", "different\n")
+        self.git("add", "qml/short.qml")
+        self.git("commit", "-qm", "pull request change")
+        self.git("merge", "-q", "--no-edit", target)
+        result = self.check_size(target)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = self.check_size(self.base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("src/large.cpp: 1001 -> 1002", result.stdout)
+        self.write("src/large.cpp", "line\n" * 1003)
+        result = self.check_size(target)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("src/large.cpp: 1002 -> 1003", result.stdout)
+
     def test_feature_local_tests_and_javascript(self):
         for path in ("features/help/tests/HelpTest.cpp", "features/help/view.js",
                      "qml/help/HelpCatalog.js", "tests/help/test.js", "src/help/rule.js"):
