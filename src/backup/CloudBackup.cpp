@@ -767,7 +767,28 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 return;
             }
             const auto key = CloudSyncBaseline::itemKey(syncKey(), m_syncType, m_syncName);
-            const auto local = m_backup ? m_backup->prepareCloudItem(m_syncType, m_syncLocalKey) : PlaceBackup::CloudItem{};
+            const auto generation = m_syncGeneration;
+            const auto consent = m_consentGeneration;
+            const auto categoryConsent = m_categoryConsentGeneration;
+            const auto type = m_syncType;
+            const auto backup = m_backup;
+            const auto previousCategory = m_preparingCategory;
+            m_preparingCategory = type;
+            QPointer<CloudBackup> self(this);
+            const auto local = backup ? backup->prepareCloudItem(type, m_syncLocalKey) : PlaceBackup::CloudItem{};
+            if (!self)
+                return;
+            m_preparingCategory = previousCategory;
+            // Preparing the local item emits synchronously. An observer can
+            // end or replace this transaction before its baseline is saved.
+            if (generation != m_syncGeneration)
+                return;
+            if (consent != m_consentGeneration || categoryConsent != m_categoryConsentGeneration
+                || !m_syncing || !autoSync() || m_state != SignedIn || !backup
+                || m_backup != backup || !syncCategoryEnabled(type)) {
+                stopSync(tr("The local item changed during upload. Review the cloud version."));
+                return;
+            }
             if (local.data.isEmpty()
                 || CloudSyncBaseline::contentHash(local.type, local.data, local.info) != m_syncHash) {
                 stopSync(tr("The local item changed during upload. Review the cloud version."));

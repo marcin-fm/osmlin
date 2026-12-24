@@ -1232,6 +1232,8 @@ if(BUILD_TESTING)
         tests/mapview/CheckedTouch.h
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/backup/cloud/CloudConflictPreparationTests.cpp
+        tests/mapview/backup/cloud/CloudReconciliationTest.h
+        tests/mapview/backup/cloud/CloudReconciliationTest.cpp
         tests/mapview/backup/navigation/CloudNavigationHistoryTests.cpp
         tests/mapview/backup/CloudSyncSchedulingTests.cpp
         tests/mapview/backup/CloudBackupTestSupport.cpp
@@ -1507,6 +1509,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(route-overview routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(profile-archive-gui backup)
+    add_map_gui_suite(cloud-reconciliation-gui backup)
     add_map_gui_suite(map-marker-gui places)
     add_map_gui_suite(raster-gui map)
     add_map_gui_suite(media-gui media)

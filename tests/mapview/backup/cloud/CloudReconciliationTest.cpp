@@ -1,0 +1,101 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "CloudReconciliationTest.h"
+#include "mapview/backup/CloudBackupTestSupport.h"
+#include "backup/CloudSyncBaseline.h"
+#include "backup/PlaceBackup.h"
+#include "places/Favorites.h"
+#include "tracks/Tracks.h"
+
+#include <QCryptographicHash>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <memory>
+
+using CloudBackupTestSupport::CloudServer;
+using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
+
+void CloudReconciliationTest::postUploadPreparation_data()
+{
+    QTest::addColumn<QString>("action");
+    QTest::newRow("normal") << QStringLiteral("normal");
+    QTest::newRow("sign-out") << QStringLiteral("sign-out");
+    QTest::newRow("destroy-cloud") << QStringLiteral("destroy-cloud");
+    QTest::newRow("replace-backup") << QStringLiteral("replace-backup");
+    QTest::newRow("auto-sync-revoked") << QStringLiteral("auto-sync");
+    QTest::newRow("category-revoked") << QStringLiteral("category");
+}
+
+void CloudReconciliationTest::postUploadPreparation()
+{
+    QFETCH(QString, action);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    Favorites replacementFavorites(directory.filePath("replacement.gpx"));
+    Tracks replacementTracks(directory.filePath("replacement-tracks"));
+    PlaceBackup replacement(replacementFavorites, replacementTracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray uploaded = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", uploaded}
+    };
+    auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
+    cloud->setLocalBackup(local);
+    prepareCloudFavoriteAutoSync(*cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
+    const auto accountKey = QStringLiteral("cloud/sync/") + QString::fromLatin1(
+        QCryptographicHash::hash(QByteArray("test@example.org"), QCryptographicHash::Sha256).toHex());
+    const auto key = CloudSyncBaseline::itemKey(accountKey, "FAVOURITES", "favorites-Trips.gpx");
+    int preparations = 0;
+    connect(&local, &PlaceBackup::resultChanged, &local, [&] {
+        if (++preparations != 2)
+            return;
+        if (action == "sign-out")
+            cloud->signOut();
+        else if (action == "destroy-cloud")
+            cloud.reset();
+        else if (action == "replace-backup")
+            cloud->setLocalBackup(replacement);
+        else if (action == "auto-sync") {
+            cloud->setAutoSync(false);
+            cloud->setAutoSync(true);
+        } else if (action == "category") {
+            cloud->setSyncCategoryEnabled("FAVOURITES", false);
+            cloud->setSyncCategoryEnabled("FAVOURITES", true);
+        }
+    });
+    cloud->syncNow();
+    QTRY_COMPARE(preparations, 2);
+    if (action == "destroy-cloud")
+        QVERIFY(!cloud);
+    else
+        QTRY_VERIFY(!cloud->busy());
+    QCOMPARE(server.requests.size(), 5);
+    QCOMPARE(server.requests.at(3).path, QStringLiteral("/userdata/upload-file"));
+    QCOMPARE(server.requests.at(4).path, QStringLiteral("/userdata/list-files"));
+    const bool pending = settings.value(key + "/pending").toBool();
+    const bool hasHash = settings.contains(key + "/hash");
+    const auto success = settings.value(accountKey + "/lastSuccess", 0).toLongLong();
+    qInfo() << "post-upload action" << action << "pending" << pending
+            << "hash" << hasHash << "lastSuccess" << success;
+    if (action == "normal") {
+        QVERIFY(!pending);
+        QVERIFY(hasHash);
+        QVERIFY(success > 0);
+    } else {
+        QVERIFY(pending);
+        QVERIFY(!hasHash);
+        QCOMPARE(success, 0);
+    }
+}
