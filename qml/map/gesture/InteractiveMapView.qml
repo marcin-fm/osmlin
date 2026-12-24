@@ -1,0 +1,166 @@
+import QtQuick
+import Osmlin
+
+MapView {
+    id: map
+
+    required property var placeActionsPanel
+    required property var keyboardProfiles
+    required property var navigationInfo
+    required property bool measuring
+    required property bool drawerOpened
+    required property bool editPointsOpen
+
+    signal keyboardActionRequested(string action)
+
+    readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
+                                               || routePlanner.state === RoutePlanner.PickDestination
+    property alias touchStarted: gestures.touchStarted
+    property alias hadTwoTouches: gestures.hadTwoTouches
+    property alias twoFingerTapCanceled: gestures.twoFingerTapCanceled
+    property alias placeGestureBlocked: gestures.placeGestureBlocked
+    property alias mapGestureBegun: gestures.mapGestureBegun
+    property alias rulerFirst: gestures.rulerFirst
+    property alias rulerSecond: gestures.rulerSecond
+
+    Keys.onPressed: event => {
+        if (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier
+                && event.modifiers !== Qt.ShiftModifier)
+            return
+        if (map.navigationInfo?.enabled
+                && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                    || event.key === Qt.Key_Enter)) {
+            map.navigationInfo.requestNavigationHint()
+            event.accepted = true
+            return
+        }
+        const keys = { [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down",
+                       [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right",
+                       [Qt.Key_Plus]: "Plus", [Qt.Key_Equal]: "Equals",
+                       [Qt.Key_Minus]: "Minus", [Qt.Key_C]: "C", [Qt.Key_D]: "D",
+                       [Qt.Key_N]: "N", [Qt.Key_S]: "S" }
+        const action = map.keyboardProfiles?.keyboardActions[keys[event.key]] ?? ""
+        if (action) {
+            map.keyboardActionRequested(action)
+            event.accepted = true
+        }
+    }
+
+    MapGestureCoordinator {
+        id: gestures
+        objectName: "testMapGestureCoordinator"
+        mapView: map
+        dragHandler: drag
+        pinchHandler: pinch
+        firstTouchHandler: firstTouch
+        secondTouchHandler: secondTouch
+        placeActionsPanel: map.placeActionsPanel
+        measuring: map.measuring
+    }
+
+    Connections {
+        target: map.placeActionsPanel
+        function onActionsSheetVisibleChanged() { gestures.updatePlaceGestureBlock() }
+    }
+
+    DragHandler {
+        id: drag
+        objectName: "testMapDragHandler"
+        enabled: !map.drawerOpened && !map.editPointsOpen && !map.placeActionsPanel.actionsSheetVisible
+
+        target: null
+        onActiveChanged: gestures.dragActiveChanged()
+        onActiveTranslationChanged: gestures.dragMoved()
+    }
+
+    PointHandler {
+        id: firstTouch
+        objectName: "testMapFirstTouchHandler"
+        acceptedDevices: PointerDevice.TouchScreen
+        target: null
+        onActiveChanged: gestures.touchActivityChanged()
+        onCanceled: map.twoFingerTapCanceled = true
+        onPointChanged: {
+            gestures.updateTapGesture()
+            gestures.updateTouchGesture()
+        }
+    }
+
+    PointHandler {
+        id: secondTouch
+        objectName: "testMapSecondTouchHandler"
+        acceptedDevices: PointerDevice.TouchScreen
+        target: null
+        onActiveChanged: gestures.touchActivityChanged()
+        onCanceled: map.twoFingerTapCanceled = true
+        onPointChanged: {
+            gestures.updateTapGesture()
+            gestures.updateTouchGesture()
+        }
+    }
+
+    PinchHandler {
+        id: pinch
+        objectName: "testMapPinchHandler"
+
+        target: null
+        onActiveChanged: gestures.pinchActiveChanged()
+        onUpdated: gestures.pinchUpdated()
+    }
+
+    TapHandler {
+        enabled: !map.measuring && (map.routePlanner.state === RoutePlanner.PickStart
+                 || map.routePlanner.state === RoutePlanner.PickDestination)
+        onTapped: eventPoint => map.chooseRoutePoint(eventPoint.position)
+    }
+
+    TapHandler {
+        enabled: map.measuring && map.mapAvailable
+        onTapped: eventPoint => map.pickMeasurementPoint(eventPoint.position)
+    }
+
+    TapHandler {
+        enabled: !map.measuring && map.mapAvailable
+                 && !map.pickingRoutePoint
+        onLongPressed: {
+            const selectCenter = map.navigationInfo?.enabled && map.location?.following
+            map.selectMapPoint(selectCenter ? Qt.point(map.width / 2, map.height / 2) : point.position)
+        }
+        onTapped: eventPoint => {
+            map.forceActiveFocus()
+            if (map.navigationInfo?.enabled) {
+                map.navigationInfo.requestNavigationHint()
+            } else {
+                map.selectPoi(eventPoint.position)
+            }
+        }
+    }
+
+    TapHandler {
+        enabled: !map.measuring && map.mapAvailable && map.distanceByTap && !map.pickingRoutePoint
+                 && !map.navigationInfo?.enabled
+        exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
+        onSingleTapped: eventPoint => {
+            if (!map.hadTwoTouches || eventPoint.device.type !== PointerDevice.TouchScreen)
+                map.measureTap(eventPoint.position)
+        }
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: !map.measuring && map.mapAvailable
+                 && map.routePlanner.state !== RoutePlanner.PickStart
+                 && map.routePlanner.state !== RoutePlanner.PickDestination
+        onTapped: eventPoint => map.selectMapPoint(eventPoint.position)
+    }
+
+    WheelHandler {
+        target: null
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => {
+            const delta = event.angleDelta.y / 120
+            if (delta !== 0)
+                map.zoomAt(point.position, delta)
+        }
+    }
+}

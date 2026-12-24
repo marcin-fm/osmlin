@@ -533,6 +533,7 @@ set(osmlin_qml_files
     qml/map/place/PlaceActionChooser.qml
     qml/map/details/PoiDetails.qml
     qml/map/RadiusRuler.qml
+    qml/map/gesture/InteractiveMapView.qml
     qml/map/gesture/MapGestureCoordinator.qml
     qml/map/TapDistanceRuler.qml
     qml/marine/AisReceiverPage.qml

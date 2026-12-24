@@ -62,7 +62,13 @@ void MediaNotesTest::placeActionsTransitionControl()
     QCOMPARE(coordinator->property("firstTouchHandler").value<QObject *>(), map->findChild<QObject *>(QStringLiteral("testMapFirstTouchHandler")));
     QCOMPARE(coordinator->property("secondTouchHandler").value<QObject *>(), map->findChild<QObject *>(QStringLiteral("testMapSecondTouchHandler")));
     QCOMPARE(coordinator->property("placeActionsPanel").value<QObject *>(), panel);
-    QCOMPARE(coordinator->property("applicationWindow").value<QObject *>(), static_cast<QObject *>(window));
+    auto *measurement = window->findChild<QObject *>(QStringLiteral("measureRoutePanel"));
+    QVERIFY(measurement);
+    QVERIFY(!coordinator->property("measuring").toBool());
+    QVERIFY(measurement->setProperty("active", true));
+    QTRY_VERIFY(coordinator->property("measuring").toBool());
+    QVERIFY(measurement->setProperty("active", false));
+    QTRY_VERIFY(!coordinator->property("measuring").toBool());
     QVERIFY(coordinator->property("pinchHandler").value<QObject *>());
     QVERIFY(coordinator->property("firstTouchHandler").value<QObject *>());
     QVERIFY(coordinator->property("secondTouchHandler").value<QObject *>());

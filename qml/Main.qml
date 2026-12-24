@@ -1281,11 +1281,18 @@ Kirigami.ApplicationWindow {
             onPictureAboutToOpen: placePanel.dismiss()
         }
 
-        MapView {
+        InteractiveMapView {
             id: map
             anchors.fill: parent
             focus: true
             enabled: !routeSettingsWorkflow.blocksMapInput
+            placeActionsPanel: placePanel
+            keyboardProfiles: root.profiles
+            navigationInfo: root.navigationInfo
+            measuring: root.measuring
+            drawerOpened: root.globalDrawer.opened
+            editPointsOpen: measurementPanel.editPointsOpen
+            onKeyboardActionRequested: action => root.runKeyboardAction(action)
             Accessible.role: root.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
             Accessible.name: qsTr("Map")
             Accessible.description: root.navigationInfo?.enabled
@@ -1293,28 +1300,6 @@ Kirigami.ApplicationWindow {
             Accessible.onPressAction: {
                 if (root.navigationInfo?.enabled)
                     root.navigationInfo.requestNavigationHint()
-            }
-            Keys.onPressed: event => {
-                if (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier
-                        && event.modifiers !== Qt.ShiftModifier)
-                    return
-                if (root.navigationInfo?.enabled
-                        && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter)) {
-                    root.navigationInfo.requestNavigationHint()
-                    event.accepted = true
-                    return
-                }
-                const keys = { [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down",
-                               [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right",
-                               [Qt.Key_Plus]: "Plus", [Qt.Key_Equal]: "Equals",
-                               [Qt.Key_Minus]: "Minus", [Qt.Key_C]: "C", [Qt.Key_D]: "D",
-                               [Qt.Key_N]: "N", [Qt.Key_S]: "S" }
-                const action = root.profiles?.keyboardActions[keys[event.key]] ?? ""
-                if (action) {
-                    root.runKeyboardAction(action)
-                    event.accepted = true
-                }
             }
             favorites: root.favorites
             showParking: root.parkingActive
@@ -1337,33 +1322,6 @@ Kirigami.ApplicationWindow {
             maximumSpeedWidgetEnabled: root.profiles?.widgets.some(widget => widget.id === "max_speed" && widget.enabled) ?? false
             measureFrameRate: mapWidgetHud.measureFrameRate
             measureCameraDistances: mapWidgetHud.measureCameraDistances
-            readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
-                                                       || routePlanner.state === RoutePlanner.PickDestination
-            property alias touchStarted: gestures.touchStarted
-            property alias hadTwoTouches: gestures.hadTwoTouches
-            property alias twoFingerTapCanceled: gestures.twoFingerTapCanceled
-            property alias placeGestureBlocked: gestures.placeGestureBlocked
-            property alias mapGestureBegun: gestures.mapGestureBegun
-            property alias rulerFirst: gestures.rulerFirst
-            property alias rulerSecond: gestures.rulerSecond
-
-            MapGestureCoordinator {
-                id: gestures
-                objectName: "testMapGestureCoordinator"
-                mapView: map
-                dragHandler: drag
-                pinchHandler: pinch
-                firstTouchHandler: firstTouch
-                secondTouchHandler: secondTouch
-                placeActionsPanel: placePanel
-                applicationWindow: root
-            }
-
-            Connections {
-                target: placePanel
-                function onActionsSheetVisibleChanged() { gestures.updatePlaceGestureBlock() }
-            }
-
             onMapPointSelected: location => placePanel.show(location, "", "", false)
             onAisTargetSelected: (location, details) => placePanel.selectAisTarget(location, details)
             onTrackWaypointSelected: (fileName, waypoint) => placePanel.selectTrackWaypoint(fileName, waypoint)
@@ -1390,107 +1348,6 @@ Kirigami.ApplicationWindow {
                 applicationProfileWorkflow.applyActiveProfile()
                 if (root.startupMaps.length)
                     openMaps(root.startupMaps)
-            }
-
-            DragHandler {
-                id: drag
-                objectName: "testMapDragHandler"
-                enabled: !root.globalDrawer.opened && !measurementPanel.editPointsOpen && !placePanel.actionsSheetVisible
-
-                target: null
-                onActiveChanged: gestures.dragActiveChanged()
-                onActiveTranslationChanged: gestures.dragMoved()
-            }
-
-            PointHandler {
-                id: firstTouch
-                objectName: "testMapFirstTouchHandler"
-                acceptedDevices: PointerDevice.TouchScreen
-                target: null
-                onActiveChanged: gestures.touchActivityChanged()
-                onCanceled: map.twoFingerTapCanceled = true
-                onPointChanged: {
-                    gestures.updateTapGesture()
-                    gestures.updateTouchGesture()
-                }
-            }
-
-            PointHandler {
-                id: secondTouch
-                objectName: "testMapSecondTouchHandler"
-                acceptedDevices: PointerDevice.TouchScreen
-                target: null
-                onActiveChanged: gestures.touchActivityChanged()
-                onCanceled: map.twoFingerTapCanceled = true
-                onPointChanged: {
-                    gestures.updateTapGesture()
-                    gestures.updateTouchGesture()
-                }
-            }
-
-            PinchHandler {
-                id: pinch
-                objectName: "testMapPinchHandler"
-
-                target: null
-                onActiveChanged: gestures.pinchActiveChanged()
-                onUpdated: gestures.pinchUpdated()
-            }
-
-            TapHandler {
-                enabled: !root.measuring && (map.routePlanner.state === RoutePlanner.PickStart
-                         || map.routePlanner.state === RoutePlanner.PickDestination)
-                onTapped: eventPoint => map.chooseRoutePoint(eventPoint.position)
-            }
-
-            TapHandler {
-                enabled: root.measuring && map.mapAvailable
-                onTapped: eventPoint => map.pickMeasurementPoint(eventPoint.position)
-            }
-
-            TapHandler {
-                enabled: !root.measuring && map.mapAvailable
-                         && !map.pickingRoutePoint
-                onLongPressed: {
-                    const selectCenter = root.navigationInfo?.enabled && root.location?.following
-                    map.selectMapPoint(selectCenter ? Qt.point(map.width / 2, map.height / 2) : point.position)
-                }
-                onTapped: eventPoint => {
-                    map.forceActiveFocus()
-                    if (root.navigationInfo?.enabled) {
-                        root.navigationInfo.requestNavigationHint()
-                    } else {
-                        map.selectPoi(eventPoint.position)
-                    }
-                }
-            }
-
-            TapHandler {
-                enabled: !root.measuring && map.mapAvailable && map.distanceByTap && !map.pickingRoutePoint
-                         && !root.navigationInfo?.enabled
-                exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
-                onSingleTapped: eventPoint => {
-                    if (!map.hadTwoTouches || eventPoint.device.type !== PointerDevice.TouchScreen)
-                        map.measureTap(eventPoint.position)
-                }
-            }
-
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                enabled: !root.measuring && map.mapAvailable
-                         && map.routePlanner.state !== RoutePlanner.PickStart
-                         && map.routePlanner.state !== RoutePlanner.PickDestination
-                onTapped: eventPoint => map.selectMapPoint(eventPoint.position)
-            }
-
-            WheelHandler {
-                target: null
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => {
-                    const delta = event.angleDelta.y / 120
-                    if (delta !== 0)
-                        map.zoomAt(point.position, delta)
-                }
             }
         }
 

@@ -8,7 +8,7 @@ QtObject {
     required property var firstTouchHandler
     required property var secondTouchHandler
     required property var placeActionsPanel
-    required property var applicationWindow
+    required property bool measuring
     property double touchStarted: 0
     property bool hadTwoTouches: false
     property bool twoFingerTapCanceled: false
@@ -56,7 +56,7 @@ QtObject {
             return
         }
         if (touchStarted && hadTwoTouches && !twoFingerTapCanceled
-                && Date.now() - touchStarted < 200 && !applicationWindow.measuring && !mapView.pickingRoutePoint)
+                && Date.now() - touchStarted < 200 && !measuring && !mapView.pickingRoutePoint)
             mapView.measureTwoFingerTap(rulerFirst, rulerSecond)
         touchStarted = 0
     }
