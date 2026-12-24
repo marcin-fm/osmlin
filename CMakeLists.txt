@@ -1442,6 +1442,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackImportTests.cpp
         tests/mapview/tracks/TrackActivityTests.cpp
         tests/mapview/tracks/TrackRecordingTests.cpp
+        tests/mapview/tracks/recording/TrackRecordingRecoveryTests.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.h
         tests/mapview/tracks/TrackBackupExportTest.cpp
