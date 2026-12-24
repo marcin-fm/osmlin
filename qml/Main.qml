@@ -226,15 +226,6 @@ Kirigami.ApplicationWindow {
         gpxSimulationQuickAction: gpxSimulationQuickAction
     }
 
-    function cycleQuickActionProfile(delta) {
-        if (!root.profiles)
-            return
-        const available = root.profiles.profiles.filter(profile => profile.available)
-        const index = available.findIndex(profile => profile.id === root.profiles.active)
-        if (index >= 0 && available.length > 1)
-            root.profiles.active = available[(index + delta + available.length) % available.length].id
-    }
-
     MapAppearanceQuickActions {
         id: mapAppearanceActions
         mapView: map
@@ -322,8 +313,8 @@ Kirigami.ApplicationWindow {
         case "location.simulation":
             gpxSimulationQuickAction.run(simulationOptions)
             break
-        case "change.profile.next": root.cycleQuickActionProfile(1); break
-        case "change.profile.previous": root.cycleQuickActionProfile(-1); break
+        case "change.profile.next": applicationProfileWorkflow.cycle(1); break
+        case "change.profile.previous": applicationProfileWorkflow.cycle(-1); break
         case "add.favorite":
         case "add.marker":
         case "gpx.add":
@@ -748,16 +739,10 @@ Kirigami.ApplicationWindow {
         externalEntry.launchShortcut(id)
     }
 
-    function applyApplicationProfile() {
-        const id = root.profiles?.routingProfile
-        map.routePlanner.autoFollowProfile = root.profiles?.active ?? ""
-        if (!map.routePlanner.guiding && !map.routePlanner.guidancePaused && root.profiles?.active !== "default")
-            map.routePlanner.selectedApplicationProfile = root.profiles?.active ?? ""
-    }
-
-    Connections {
-        target: root.profiles
-        function onActiveChanged() { root.applyApplicationProfile() }
+    ApplicationProfileWorkflow {
+        id: applicationProfileWorkflow
+        profiles: root.profiles
+        routePlanner: map.routePlanner
     }
 
     Kirigami.Action {
@@ -1502,7 +1487,7 @@ Kirigami.ApplicationWindow {
             }
 
             Component.onCompleted: {
-                root.applyApplicationProfile()
+                applicationProfileWorkflow.applyActiveProfile()
                 if (root.startupMaps.length)
                     openMaps(root.startupMaps)
             }

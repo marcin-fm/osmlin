@@ -599,6 +599,7 @@ set(osmlin_qml_files
     qml/settings/ProfileBackupDialogs.qml
     qml/settings/ProfileUnitSheet.qml
     qml/settings/ProfilesPage.qml
+    qml/profiles/ApplicationProfileWorkflow.qml
     qml/settings/QuickActionsPage.qml
     qml/settings/SettingsLandingPage.qml
     qml/settings/GlobalPreferencesPage.qml
@@ -1355,6 +1356,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/DisplayLanguageTests.cpp
         tests/mapview/settings/QuickActionOverlayTests.cpp
         tests/mapview/settings/MapActionTests.cpp
+        tests/mapview/settings/ProfileWorkflowTests.cpp
         tests/mapview/settings/GpxSimulationPickerTests.cpp
         tests/mapview/settings/QuickAddressDialogTests.cpp
         tests/mapview/settings/MapActionTest.h

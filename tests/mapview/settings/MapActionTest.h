@@ -33,6 +33,7 @@ private slots:
     void transitNavigationConfirmationAvailability();
     void programmaticPointSelectionReadsCenterAfterClear();
     void cyclesAvailableProfilesWithQuickActions();
+    void appliesLatestProfileAfterReentrantAutoFollowChange();
     void quickAddressRequestLifecycle();
     void quickPlaceCreationUsesCurrentCenter();
     void quickPlaceResolvedAddressAndWaypointFallback();
