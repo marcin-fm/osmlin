@@ -52,7 +52,7 @@ void SearchLifecycle::finish()
                 m_search.enterAddressSources(results.constFirst().addressSources);
             } else {
                 m_search.browseAddresses(MapSearch::City);
-                m_search.setQuery(m_search.m_lastCity->name);
+                m_search.setQuery(m_search.m_lastCity.city()->name);
             }
             return;
         }
@@ -146,7 +146,7 @@ void SearchLifecycle::start()
         && (m_search.m_query.back().isSpace() || m_search.m_query.back() == QLatin1Char(',') || m_search.m_query.back() == QLatin1Char(';'));
     m_worker.setFuture(QtConcurrent::run(PlaceSearch::find, m_search.m_collection, m_search.m_query.simplified(), m_runningOrigin.point,
          searchLanguage(), categoryFilter, savedName, conditions, m_search.searchRadius(), m_search.m_addressMode, scope,
-         m_openingLastCity ? m_search.m_lastCity : std::nullopt, endsWithWordSeparator, m_controller));
+         m_openingLastCity ? m_search.m_lastCity.city() : std::nullopt, endsWithWordSeparator, m_controller));
 }
 
 void SearchLifecycle::setBusy(bool busy)

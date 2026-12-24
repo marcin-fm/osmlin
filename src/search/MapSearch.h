@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PoiConditions.h"
+#include "address/SearchLastCity.h"
 #include "filters/PluginPoiFilters.h"
 #include "origin/SearchOriginSessions.h"
 
@@ -63,12 +64,7 @@ public:
 
     using AddressSources = QList<std::shared_ptr<const OsmAnd::Address>>;
 
-    struct LastCity {
-        QString name;
-        QString region;
-        quint64 id;
-        QPointF location;
-    };
+    using LastCity = SearchLastCity::City;
 
     struct Result {
         enum class Source { Local, Poi, Address, Coordinate };
@@ -225,7 +221,7 @@ private:
     AddressMode m_addressMode = Everywhere;
     QList<AddressSources> m_addressPath;
     QSettings *m_settings = nullptr;
-    std::optional<LastCity> m_lastCity;
+    SearchLastCity m_lastCity;
     QPointF m_mapCenter;
     SearchOriginSessions m_originSessions;
     Origin m_resultOrigin;

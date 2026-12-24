@@ -240,6 +240,7 @@ set(osmlin_shared_sources
     src/search/AddressSearch.cpp
     src/search/AddressSearch.h
     src/search/MapSearch.h
+    src/search/address/SearchLastCity.h
     src/search/lifecycle/SearchLifecycle.h
     src/search/CoordinateQueryParser.cpp
     src/search/CoordinateQueryParser.h

@@ -166,6 +166,16 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     MapSearch reopened;
     reopened.setSettings(settings);
     QCOMPARE(reopened.lastCityName(), QStringLiteral("Westbrook"));
+    const auto savedCity = settings.value(QStringLiteral("search/lastCity")).toMap();
+    QCOMPARE(savedCity.value(QStringLiteral("name")).toString(), QStringLiteral("Westbrook"));
+    QVERIFY(!savedCity.value(QStringLiteral("region")).toString().isEmpty());
+    SearchLastCity remembered;
+    QVERIFY(remembered.load(settings));
+    const auto original = *remembered.city();
+    QVERIFY(!remembered.remember({QStringLiteral("renamed"), original.region, original.id, QPointF(1, 2)}, &settings));
+    QCOMPARE(remembered.city()->name, QStringLiteral("Westbrook"));
+    QVERIFY(!remembered.remember({QStringLiteral("unknown"), {}, 42, QPointF(1, 2)}, &settings));
+    QCOMPARE(settings.value(QStringLiteral("search/lastCity")).toMap(), savedCity);
 
     QVERIFY(tap(QStringLiteral("searchAddress")));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);

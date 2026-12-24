@@ -664,14 +664,7 @@ bool MapSearch::enterAddress(int row)
         const auto type = static_cast<const OsmAnd::StreetGroup &>(address).type;
         if (type == OsmAnd::ObfAddressStreetGroupSubtype::City || type == OsmAnd::ObfAddressStreetGroupSubtype::Town) {
             const auto region = regionFor(address, m_collection->getObfFiles());
-            if (!region.isEmpty() && (!m_lastCity || m_lastCity->region != region || m_lastCity->id != address.id.id)) {
-                m_lastCity = LastCity{result.title, region, address.id.id, result.location};
-                if (m_settings) {
-                    m_settings->setValue(QStringLiteral("search/lastCity"), QVariantMap{
-                        {QStringLiteral("name"), result.title}, {QStringLiteral("region"), region},
-                        {QStringLiteral("id"), QVariant::fromValue(m_lastCity->id)},
-                        {QStringLiteral("location"), result.location}});
-                }
+            if (m_lastCity.remember(LastCity{result.title, region, address.id.id, result.location}, m_settings)) {
                 emit lastCityChanged();
             }
         }
@@ -727,7 +720,7 @@ void MapSearch::enterAddressSources(AddressSources sources)
 
 QString MapSearch::lastCityName() const
 {
-    return m_lastCity ? m_lastCity->name : QString();
+    return m_lastCity.city() ? m_lastCity.city()->name : QString();
 }
 
 void MapSearch::setSettings(QSettings &settings)
@@ -767,20 +760,13 @@ void MapSearch::setSettings(QSettings &settings)
     else if (hadCustomFilter)
         queueSearch();
     emit categoriesChanged();
-    const auto saved = settings.value(QStringLiteral("search/lastCity")).toMap();
-    const auto previousCity = m_lastCity;
-    m_lastCity.reset();
-    if (!saved.value(QStringLiteral("name")).toString().isEmpty()) {
-        m_lastCity = LastCity{saved.value(QStringLiteral("name")).toString(), saved.value(QStringLiteral("region")).toString(),
-                             saved.value(QStringLiteral("id")).toULongLong(), saved.value(QStringLiteral("location")).toPointF()};
-        emit lastCityChanged();
-    } else if (previousCity)
+    if (m_lastCity.load(settings))
         emit lastCityChanged();
 }
 
 void MapSearch::enterLastCity()
 {
-    if (!m_lastCity || !m_collection || m_addressMode != Address || !m_addressPath.isEmpty())
+    if (!m_lastCity.city() || !m_collection || m_addressMode != Address || !m_addressPath.isEmpty())
         return;
     clearQuery();
     queueSearch(true);
