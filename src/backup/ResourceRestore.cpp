@@ -5,6 +5,7 @@
 #include "OsfArchive.h"
 
 #include <QDir>
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -41,6 +42,45 @@ ResourceRestore::ResourceRestore(QString journal, QString mapDirectory, QString 
     : m_journal(std::move(journal)), m_mapDirectory(std::move(mapDirectory)),
       m_styleDirectory(std::move(styleDirectory))
 {
+}
+
+QString ResourceRestore::restore(const QList<Entry> &styles, const QList<Entry> &maps,
+                                 const std::function<bool()> &rollbackOtherChanges)
+{
+    QList<QPair<QString, QString>> styleEntries;
+    QList<QPair<QString, QString>> mapEntries;
+    for (const auto &entry : styles)
+        styleEntries.append({entry.source, QFileInfo(entry.path).fileName()});
+    for (const auto &entry : maps)
+        mapEntries.append({entry.source, QFileInfo(entry.path).fileName()});
+    const auto started = begin(styleEntries, mapEntries);
+    if (started == BeginResult::RecoveryRequired)
+        return QCoreApplication::translate("PlaceBackup", "An interrupted resource restore requires recovery.");
+    if (started == BeginResult::Failed)
+        return QCoreApplication::translate("PlaceBackup", "Could not prepare resource recovery.");
+
+    const auto fail = [&](const QString &error) {
+        bool removed = rollback();
+        removed = rollbackOtherChanges() && removed;
+        if (removed)
+            removed = finishRollback();
+        return removed ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back.");
+    };
+    if (!styles.isEmpty() && !QDir().mkpath(m_styleDirectory))
+        return fail(QCoreApplication::translate("PlaceBackup", "Could not create the map styles directory."));
+    for (const auto &entry : styles) {
+        if (!installStyle(entry.source, QFileInfo(entry.path).fileName()))
+            return fail(QCoreApplication::translate("PlaceBackup", "Could not save map styles."));
+    }
+    if (!maps.isEmpty() && !QDir().mkpath(m_mapDirectory))
+        return fail(QCoreApplication::translate("PlaceBackup", "Could not create the offline map directory."));
+    for (const auto &entry : maps) {
+        if (!installMap(entry.source, QFileInfo(entry.path).fileName()))
+            return fail(QCoreApplication::translate("PlaceBackup", "Could not save offline map %1.").arg(entry.path));
+    }
+    if (!complete())
+        return QCoreApplication::translate("PlaceBackup", "Could not complete resource recovery journal; restart to recover.");
+    return {};
 }
 
 ResourceRestore::BeginResult ResourceRestore::begin(const QList<QPair<QString, QString>> &styles,

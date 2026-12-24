@@ -3,7 +3,9 @@
 #include "MapViewTest.h"
 #include "backup/OsfArchive.h"
 #include "backup/PlaceBackup.h"
+#include "backup/ResourceRestore.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "fixtures/WaypointGroup.h"
 #include "PlaceBackupFixtures.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
@@ -14,6 +16,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -64,6 +67,38 @@ void MapViewTest::roundTripsBackupStyles()
     QVERIFY2(target.importSelected(QUrl::fromLocalFile(dependencies), false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/parent.render.xml"));
     QVERIFY(QFileInfo::exists(targetDir + "/child.render.xml"));
+    {
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = QUrl::fromLocalFile(directory.filePath("style.osf"));
+    QVERIFY(writeFile(archive.toLocalFile(), archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"}]})"},
+        {"rendering/custom.render.xml", "<renderingStyle name=\"custom\" depends=\"default\"/>"}
+    })));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setStyleDirectory(directory.filePath("styles"));
+    const auto journal = directory.filePath("metadata.json.restore");
+    backup.setMetadataFile(directory.filePath("metadata.json"));
+    bool nested = false;
+    bool journalGone = false;
+    bool nestedResult = true;
+    QObject::connect(&backup, &PlaceBackup::resultChanged, &backup, [&] {
+        if (nested)
+            return;
+        nested = true;
+        journalGone = !QFileInfo::exists(journal);
+        nestedResult = backup.importSelected(archive, false, false, false, false, false, true);
+    });
+    QSignalSpy changes(&backup, &PlaceBackup::resultChanged);
+    QVERIFY(backup.importSelected(archive, false, false, false, false, false, true));
+    QVERIFY(nested);
+    QVERIFY(journalGone);
+    QVERIFY(!nestedResult);
+    QCOMPARE(changes.count(), 2);
+    QCOMPARE(backup.error(), PlaceBackup::tr("Map style already exists: %1").arg(QStringLiteral("custom.render.xml")));
+    }
 }
 
 void MapViewTest::preservesExistingStyleWhenImportingFavoritesOnly()
@@ -131,7 +166,57 @@ void MapViewTest::roundTripsBackupMaps()
     QVERIFY2(target.importSelected(archive, false, false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/Region.obf"));
     QVERIFY(!target.importSelected(archive, false, false, false, false, false, false, true));
+    {
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile mapFile(QStringLiteral(OSMLIN_TEST_MAP));
+    QVERIFY(mapFile.open(QIODevice::ReadOnly));
+    const auto mapBytes = mapFile.readAll();
+    QVERIFY(!mapBytes.isEmpty());
+
+    const auto archive = QUrl::fromLocalFile(directory.filePath("resources.osf"));
+    QVERIFY(writeFile(archive.toLocalFile(), archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"},{"type":"FILE","subtype":"obf_map","file":"maps/Region.obf"}]})"},
+        {"rendering/custom.render.xml", "<renderingStyle name=\"custom\" depends=\"default\"/>"},
+        {"maps/Region.obf", mapBytes}
+    })));
+
+    Favorites targetFavorites(directory.filePath("target/favorites.gpx"));
+    Tracks targetTracks(directory.filePath("target/tracks"));
+    PlaceBackup target(targetFavorites, targetTracks);
+    const auto existingTrack = directory.filePath("Existing.gpx");
+    QVERIFY(writeFile(existingTrack, MapViewTestSupport::waypointGroupGpx));
+    QVERIFY(targetTracks.importGpx(QUrl::fromLocalFile(existingTrack)));
+    const auto trackName = targetTracks.fileName(0);
+    const auto styleDirectory = directory.filePath("target/rendering");
+    const auto mapDirectory = directory.filePath("target/maps");
+    const auto metadataFile = directory.filePath("target/metadata.json");
+    const auto journalFile = metadataFile + QStringLiteral(".restore");
+    QVERIFY(QDir().mkpath(directory.filePath("target")));
+    QVERIFY(writeFile(mapDirectory, QByteArrayLiteral("not a directory")));
+    target.setStyleDirectory(styleDirectory);
+    target.setMapDirectory(mapDirectory);
+    target.setMetadataFile(metadataFile);
+    QSignalSpy resultChanges(&target, &PlaceBackup::resultChanged);
+    QVERIFY(resultChanges.isValid());
+
+    QVERIFY(!target.importSelected(archive, false, false, false, false, false, true, true));
+
+    QCOMPARE(target.error(), PlaceBackup::tr("Could not create the offline map directory."));
+    QCOMPARE(resultChanges.count(), 1);
+    QVERIFY(!QFileInfo::exists(styleDirectory + "/custom.render.xml"));
+    QVERIFY(!QFileInfo::exists(journalFile));
+    QFile blockedMapDirectory(mapDirectory);
+    QVERIFY(blockedMapDirectory.open(QIODevice::ReadOnly));
+    QCOMPARE(blockedMapDirectory.readAll(), QByteArrayLiteral("not a directory"));
+    QCOMPARE(targetFavorites.rowCount(), 0);
+    QCOMPARE(targetTracks.rowCount(), 1);
+    QCOMPARE(targetTracks.fileName(0), trackName);
+    }
 }
+
+
+
 
 void MapViewTest::rejectsMixedBackupMapRestores_data()
 {
@@ -233,4 +318,26 @@ void MapViewTest::recoversInterruptedBackupResources()
     QVERIFY(writeFile(directory.filePath("metadata.json.restore"), record));
     QVERIFY(!backup.importSelected(QUrl::fromLocalFile(directory.filePath("anything.osf")), false, true, false));
     QVERIFY(backup.error().contains("recovery"));
+    {
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("custom.render.xml");
+    const auto mapDirectory = directory.filePath("maps");
+    const auto styleDirectory = directory.filePath("styles");
+    const auto journal = directory.filePath("metadata.restore");
+    QVERIFY(writeFile(source, QByteArrayLiteral("style")));
+    QVERIFY(writeFile(mapDirectory, QByteArrayLiteral("blocker")));
+    ResourceRestore restore(journal, mapDirectory, styleDirectory);
+    bool called = false;
+    const auto error = restore.restore({{source, "custom.render.xml"}}, {{source, "Region.obf"}}, [&] {
+        called = true;
+        return false;
+    });
+    QVERIFY(called);
+    QCOMPARE(error, PlaceBackup::tr("Import stopped. Some changes could not be rolled back."));
+    QVERIFY(!QFileInfo::exists(styleDirectory + "/custom.render.xml"));
+    QVERIFY(QFileInfo::exists(journal));
+    QVERIFY(PlaceBackup::recoverResources(journal, mapDirectory, styleDirectory));
+    QVERIFY(!QFileInfo::exists(journal));
+    }
 }

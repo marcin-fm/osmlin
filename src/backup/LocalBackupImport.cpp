@@ -424,21 +424,6 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
         && profiles.isEmpty() && history.isEmpty() && navigationHistory.isEmpty() && preservedGlobal.isEmpty();
     if ((!maps.isEmpty() || !styles.isEmpty()) && !resourceOnly)
         return finish(QCoreApplication::translate("PlaceBackup", "Restore map resources separately from other categories to protect existing data."));
-    const auto journal = m_dependencies.metadataFile.isEmpty() ? QString() : m_dependencies.metadataFile + QStringLiteral(".restore");
-    ResourceRestore resourceRestore(journal, m_dependencies.mapDirectory, m_dependencies.styleDirectory);
-    QList<QPair<QString, QString>> styleJournalEntries;
-    QList<QPair<QString, QString>> mapJournalEntries;
-    for (const auto &entry : std::as_const(styles))
-        styleJournalEntries.append({entry.stagedPath, QFileInfo(entry.path).fileName()});
-    for (const auto &entry : std::as_const(maps))
-        mapJournalEntries.append({entry.stagedPath, QFileInfo(entry.path).fileName()});
-    if (resourceOnly && (!maps.isEmpty() || !styles.isEmpty())) {
-        const auto started = resourceRestore.begin(styleJournalEntries, mapJournalEntries);
-        if (started == ResourceRestore::BeginResult::RecoveryRequired)
-            return finish(QCoreApplication::translate("PlaceBackup", "An interrupted resource restore requires recovery."));
-        if (started == ResourceRestore::BeginResult::Failed)
-            return finish(QCoreApplication::translate("PlaceBackup", "Could not prepare resource recovery."));
-    }
     auto *smartFolders = m_dependencies.tracks.smartFolders();
     const auto originalFolders = smartFolders->m_folders;
     const auto originalHistory = m_dependencies.searchHistory ? m_dependencies.searchHistory->m_entries : QList<SearchHistory::Entry>{};
@@ -453,7 +438,6 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
         if (metadataWritten)
             removed = (metadataExisted ? BackupMetadata::write(m_dependencies.metadataFile, originalMetadata, maxManifestBytes)
                                        : QFile::remove(m_dependencies.metadataFile)) && removed;
-        removed = resourceRestore.rollback() && removed;
         while (m_dependencies.tracks.rowCount() > firstTrack) {
             if (!m_dependencies.tracks.removeTrack(m_dependencies.tracks.rowCount() - 1)) {
                 removed = false;
@@ -468,25 +452,20 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
             removed = m_dependencies.searchHistory->save(originalHistory) && removed;
         if (restoredNavigationHistory)
             removed = m_dependencies.navigationHistory->save(originalNavigationHistory) && removed;
-        if (removed)
-            removed = resourceRestore.finishRollback();
         return removed;
     };
-    if (!styles.isEmpty() && !QDir().mkpath(m_dependencies.styleDirectory))
-        return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Could not create the map styles directory.")
-                                 : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-    for (const auto &entry : std::as_const(styles)) {
-        if (!resourceRestore.installStyle(entry.stagedPath, QFileInfo(entry.path).fileName()))
-            return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Could not save map styles.")
-                                     : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-    }
-    if (!maps.isEmpty() && !QDir().mkpath(m_dependencies.mapDirectory))
-        return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Could not create the offline map directory.")
-                                 : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-    for (const auto &entry : std::as_const(maps)) {
-        if (!resourceRestore.installMap(entry.stagedPath, QFileInfo(entry.path).fileName()))
-            return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Could not save offline map %1.").arg(entry.path)
-                                     : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
+    if (!styles.isEmpty() || !maps.isEmpty()) {
+        const auto journal = m_dependencies.metadataFile.isEmpty() ? QString() : m_dependencies.metadataFile + QStringLiteral(".restore");
+        ResourceRestore resourceRestore(journal, m_dependencies.mapDirectory, m_dependencies.styleDirectory);
+        QList<ResourceRestore::Entry> styleEntries;
+        QList<ResourceRestore::Entry> mapEntries;
+        for (const auto &entry : std::as_const(styles))
+            styleEntries.append({entry.stagedPath, entry.path});
+        for (const auto &entry : std::as_const(maps))
+            mapEntries.append({entry.stagedPath, entry.path});
+        const auto error = resourceRestore.restore(styleEntries, mapEntries, rollback);
+        if (!error.isEmpty())
+            return finish(error);
     }
     for (const auto &entry : std::as_const(tracks)) {
         const auto relative = entry.path.startsWith(tracksPrefix) ? entry.path.mid(tracksPrefix.size()) : QString();
@@ -539,8 +518,6 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
     }
     if (!profiles.isEmpty())
         m_dependencies.profiles->addProfiles(profiles);
-    if (!resourceRestore.complete())
-        return finish(QCoreApplication::translate("PlaceBackup", "Could not complete resource recovery journal; restart to recover."));
     if (!unsupported.isEmpty()) {
         auto ignored = QStringList(unsupported.cbegin(), unsupported.cend());
         ignored.sort();

@@ -4,13 +4,23 @@
 #include <QPair>
 #include <QString>
 #include <QStringList>
+#include <functional>
 
 class ResourceRestore
 {
 public:
-    enum class BeginResult { Started, RecoveryRequired, Failed };
+    struct Entry {
+        QString source;
+        QString path;
+    };
     ResourceRestore(QString journal, QString mapDirectory, QString styleDirectory);
 
+    QString restore(const QList<Entry> &styles, const QList<Entry> &maps,
+                    const std::function<bool()> &rollbackOtherChanges);
+    static bool recover(const QString &journal, const QString &mapDirectory, const QString &styleDirectory);
+
+private:
+    enum class BeginResult { Started, RecoveryRequired, Failed };
     BeginResult begin(const QList<QPair<QString, QString>> &styles,
                       const QList<QPair<QString, QString>> &maps);
     bool installStyle(const QString &source, const QString &name);
@@ -19,9 +29,6 @@ public:
     bool finishRollback();
     bool complete();
 
-    static bool recover(const QString &journal, const QString &mapDirectory, const QString &styleDirectory);
-
-private:
     bool install(const QString &source, const QString &directory, const QString &name, QStringList &installed);
 
     QString m_journal;
