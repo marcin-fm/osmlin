@@ -1413,6 +1413,8 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackLibraryTests.cpp
         tests/mapview/tracks/library/TrackSortTests.cpp
         tests/mapview/tracks/library/TrackVisibilityTests.cpp
+        tests/mapview/tracks/library/TrackVisibilityReentryTest.h
+        tests/mapview/tracks/library/TrackVisibilityReentryTest.cpp
         tests/mapview/tracks/TrackImportTests.cpp
         tests/mapview/tracks/TrackActivityTests.cpp
         tests/mapview/tracks/TrackRecordingTests.cpp
@@ -1495,6 +1497,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(poi-filter-gui search)
     add_map_gui_suite(article-image-gui articles)
     add_map_gui_suite(track-recovery-gui tracks)
+    add_map_gui_suite(track-visibility-reentry-gui tracks)
     add_map_gui_suite(plugin-filter-gui plugins)
     add_map_gui_suite(plugin-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)

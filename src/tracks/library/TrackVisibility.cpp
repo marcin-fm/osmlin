@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSet>
 #include <QSettings>
 
@@ -33,6 +34,7 @@ void Tracks::QuickActionVisibility::remove(const QString &file)
 bool Tracks::QuickActionVisibility::toggle()
 {
     QSettings settings(selectionPath(), QSettings::IniFormat);
+    const auto operations = m_tracks.m_visibilityOperations;
     const auto shown = m_tracks.shownFiles();
     if (!shown.isEmpty()) {
         const auto previous = settings.value(QStringLiteral("quickActionBackup"));
@@ -42,7 +44,7 @@ bool Tracks::QuickActionVisibility::toggle()
             m_tracks.setError(m_tracks.tr("Could not save track settings."));
             return false;
         }
-        if (m_tracks.setShownFiles({}))
+        if (m_tracks.setShownFilesWithCommit({}, [operations] { ++operations->successfulHides; }))
             return true;
         if (previous.isValid())
             settings.setValue(QStringLiteral("quickActionBackup"), previous);
@@ -52,6 +54,7 @@ bool Tracks::QuickActionVisibility::toggle()
         return false;
     }
 
+    const auto hidesAtStart = operations->successfulHides;
     QStringList restored;
     for (const auto &file : settings.value(QStringLiteral("quickActionBackup")).toStringList()) {
         if (m_tracks.rowForFile(file) >= 0
@@ -60,6 +63,8 @@ bool Tracks::QuickActionVisibility::toggle()
     }
     if (!m_tracks.setShownFiles(restored))
         return false;
+    if (operations->successfulHides != hidesAtStart)
+        return true;
     settings.remove(QStringLiteral("quickActionBackup"));
     settings.sync();
     return settings.status() == QSettings::NoError;
@@ -105,6 +110,11 @@ bool Tracks::toggleAllShown()
 
 bool Tracks::setShownFiles(const QStringList &files)
 {
+    return setShownFilesWithCommit(files, {});
+}
+
+bool Tracks::setShownFilesWithCommit(const QStringList &files, const std::function<void()> &committed)
+{
     auto requested = QSet<QString>(files.cbegin(), files.cend());
     QStringList hidden;
     QList<int> changedRows;
@@ -134,8 +144,15 @@ bool Tracks::setShownFiles(const QStringList &files)
     }
     for (const auto row : changedRows)
         m_tracks[row].shown = !m_tracks.at(row).shown;
+    if (committed)
+        committed();
+    const QPointer<Tracks> alive(this);
     emit dataChanged(index(changedRows.first()), index(changedRows.last()), {Shown});
+    if (!alive)
+        return true;
     emit visibilityChanged();
+    if (!alive)
+        return true;
     setError({});
     return true;
 }

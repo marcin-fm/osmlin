@@ -288,6 +288,7 @@ private:
     void reloadAfterEdit(int row, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
+    bool setShownFilesWithCommit(const QStringList &files, const std::function<void()> &committed);
     QStringList absentBackupTracks() const;
     static void retainBackupPaths(const QSettings &selection, const QString &key,
                                   const QStringList &absent, QStringList &paths);
@@ -300,6 +301,10 @@ private:
     Q_SIGNAL void nearestCitiesChanged();
 
     QString m_directory;
+    struct VisibilityOperations {
+        quint64 successfulHides = 0;
+    };
+    std::shared_ptr<VisibilityOperations> m_visibilityOperations = std::make_shared<VisibilityOperations>();
     SmartTrackFolders m_smartFolders;
     QList<Track> m_tracks;
     // Invalidate on path changes and row shifts before notifying observers.
