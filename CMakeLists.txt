@@ -1228,6 +1228,8 @@ if(BUILD_TESTING)
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/routing/speech/VoiceGuidanceTests.cpp
+        tests/mapview/routing/guidance/TrackGuidanceTests.cpp
         tests/mapview/routing/simulation/PausedRetargetTests.cpp
         tests/mapview/routing/simulation/SimulationTests.cpp
         tests/mapview/routing/calculation/CalculationSchedulingTests.cpp
