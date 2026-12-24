@@ -558,6 +558,7 @@ set(osmlin_qml_files
     qml/routing/accessibility/NavigationAccessibility.qml
     qml/routing/NavigationInfoDialog.qml
     qml/routing/NavigationTurn.qml
+    qml/routing/guidance/NavigationStatus.qml
     qml/routing/OnlineRoutingControls.qml
     qml/routing/RouteDirectionsPage.qml
     qml/routing/RouteOptionsPage.qml
