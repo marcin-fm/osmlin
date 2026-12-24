@@ -229,11 +229,6 @@ private slots:
     void cloudConflictPauseProcessRestart();
     void retainsUnsupportedCloudGpxConflict();
     void mergesCloudHistoryConflict();
-    void mergesCloudNavigationHistoryConflict();
-    void syncsCloudNavigationHistoryAfterRestart();
-    void cloudNavigationSyncProcessRestart();
-    void togglesCloudNavigationCategoryWithTouch();
-    void cloudNavigationHistory();
     void notifiesCloudHistoryChangesWithoutCountChange();
     void clearsCloudRetryConsentOnSignOut();
     void retriesPendingCloudUploadMatchingBaseline();

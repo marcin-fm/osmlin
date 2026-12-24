@@ -1241,6 +1241,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/cloud/CloudReconciliationTest.h
         tests/mapview/backup/cloud/CloudReconciliationTest.cpp
         tests/mapview/backup/navigation/CloudNavigationHistoryTests.cpp
+        tests/mapview/backup/navigation/CloudNavigationHistoryTest.h
         tests/mapview/backup/CloudSyncSchedulingTests.cpp
         tests/mapview/backup/CloudBackupTestSupport.cpp
         tests/mapview/backup/CloudBackupTestSupport.h
@@ -1518,6 +1519,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(cloud-reconciliation-gui backup)
+    add_map_gui_suite(cloud-navigation-history-gui backup)
     add_map_gui_suite(map-marker-gui places)
     add_map_gui_suite(raster-gui map)
     add_map_gui_suite(media-gui media)

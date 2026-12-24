@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "CloudNavigationHistoryTest.h"
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/backup/CloudServer.h"
 #include "mapview/TestSupport.h"
@@ -40,7 +40,7 @@ static QList<CloudServer::Response> navigationRestartResponses()
         login, inventory, inventory};
 }
 
-void MapViewTest::mergesCloudNavigationHistoryConflict()
+void CloudNavigationHistoryTest::mergesCloudNavigationHistoryConflict()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -93,7 +93,7 @@ void MapViewTest::mergesCloudNavigationHistoryConflict()
     QVERIFY(cloud.syncCategoryEnabled("NAVIGATION_HISTORY"));
 }
 
-void MapViewTest::syncsCloudNavigationHistoryAfterRestart()
+void CloudNavigationHistoryTest::syncsCloudNavigationHistoryAfterRestart()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -138,7 +138,7 @@ void MapViewTest::syncsCloudNavigationHistoryAfterRestart()
     }
 }
 
-void MapViewTest::cloudNavigationSyncProcessRestart()
+void CloudNavigationHistoryTest::cloudNavigationSyncProcessRestart()
 {
     const auto phase = qEnvironmentVariable("OSMLIN_NAV_CLOUD_RESTART_PHASE");
     if (!phase.isEmpty()) {
@@ -185,7 +185,8 @@ void MapViewTest::cloudNavigationSyncProcessRestart()
         environment.insert("OSMLIN_NAV_CLOUD_RESTART_DIR", directory.path());
         environment.insert("OSMLIN_NAV_CLOUD_RESTART_ENDPOINT", fixture.endpoint().toString());
         child.setProcessEnvironment(environment);
-        child.start(QCoreApplication::applicationFilePath(), {"cloudNavigationSyncProcessRestart"});
+        child.start(QCoreApplication::applicationFilePath(),
+                    {"--suite", "cloud-navigation-history-gui", "cloudNavigationSyncProcessRestart"});
         QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
         const auto output = child.readAllStandardOutput() + child.readAllStandardError();
         QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
@@ -196,7 +197,7 @@ void MapViewTest::cloudNavigationSyncProcessRestart()
     QVERIFY(!uploadedData(fixture.requests.at(3), "navigation_history.json").isEmpty());
 }
 
-void MapViewTest::togglesCloudNavigationCategoryWithTouch()
+void CloudNavigationHistoryTest::togglesCloudNavigationCategoryWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -261,7 +262,7 @@ void MapViewTest::togglesCloudNavigationCategoryWithTouch()
     QVERIFY(restored.syncCategoryEnabled("NAVIGATION_HISTORY"));
 }
 
-void MapViewTest::cloudNavigationHistory()
+void CloudNavigationHistoryTest::cloudNavigationHistory()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -7,6 +7,7 @@
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
+#include "mapview/backup/navigation/CloudNavigationHistoryTest.h"
 #include "mapview/backup/cloud/CloudReconciliationTest.h"
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/places/FavoriteAppearanceTest.h"
@@ -237,6 +238,10 @@ int main(int argc, char **argv)
     const QHash<QByteArray, Factory> suites = {
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
         {"cloud-reconciliation-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<CloudReconciliationTest>(); }},
+
+        {"cloud-navigation-history-gui", []() -> std::unique_ptr<QObject> {
+             return std::make_unique<CloudNavigationHistoryTest>();
+         }},
         {"route-overview", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteOverviewTest>(); }},
         {"media-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MediaNotesTest>(); }},
         {"offline-maps-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OfflineMapsTest>(); }},
