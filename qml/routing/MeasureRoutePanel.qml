@@ -622,60 +622,11 @@ QQC.Pane {
         }
     }
 
-    QQC.Dialog {
+    MeasurementSegmentDialog {
         id: segmentDialog
-        objectName: "measurementSegmentDialog"
-        readonly property int selectedPoint: panel.editor.selectedIndex
-        readonly property bool innerBoundary: panel.editor.canEditPoint(selectedPoint, MeasureRoute.JoinSegments)
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
-        title: qsTr("Edit segments")
-        modal: true
-        standardButtons: QQC.Dialog.Close
-
-        contentItem: ColumnLayout {
-            Repeater {
-                model: [
-                    { id: "TrimBefore", operation: MeasureRoute.TrimBefore, label: qsTr("Trim before") },
-                    { id: "TrimAfter", operation: MeasureRoute.TrimAfter, label: qsTr("Trim after") },
-                    { id: "SplitBefore", operation: MeasureRoute.SplitBefore, label: qsTr("Split before") },
-                    { id: "SplitAfter", operation: MeasureRoute.SplitAfter, label: qsTr("Split after") },
-                    { id: "JoinSegments", operation: MeasureRoute.JoinSegments, label: qsTr("Join segments") },
-                    { id: "NewSegment", operation: MeasureRoute.NewSegment, label: qsTr("Add new segment") }
-                ]
-                QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "measurement" + modelData.id
-                    Layout.fillWidth: true
-                    visible: {
-                        switch (modelData.operation) {
-                        case MeasureRoute.TrimBefore:
-                        case MeasureRoute.TrimAfter:
-                            return true
-                        case MeasureRoute.NewSegment:
-                            return segmentDialog.selectedPoint > 0
-                                && segmentDialog.selectedPoint === panel.editor.points.length - 1
-                        case MeasureRoute.JoinSegments:
-                            return segmentDialog.selectedPoint > 0
-                                && segmentDialog.selectedPoint < panel.editor.points.length - 1
-                                && segmentDialog.innerBoundary
-                        default:
-                            return segmentDialog.selectedPoint > 0
-                                && segmentDialog.selectedPoint < panel.editor.points.length - 1
-                                && !segmentDialog.innerBoundary
-                        }
-                    }
-                    enabled: panel.editor.canEditPoint(segmentDialog.selectedPoint, modelData.operation)
-                    text: modelData.label
-                    onClicked: {
-                        if (panel.editor.editPoint(panel.editor.selectedIndex, modelData.operation)) {
-                            panel.inputMode = "append"
-                            segmentDialog.close()
-                        }
-                    }
-                }
-            }
-        }
+        editor: panel.editor
+        panelWidth: panel.width
+        onSegmentEdited: panel.inputMode = "append"
     }
 
     QQC.Dialog {
