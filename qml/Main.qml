@@ -242,17 +242,21 @@ Kirigami.ApplicationWindow {
         onlineRasterSources: root.onlineRasterSources
         orientationModes: root.orientationModes
         nauticalEnabled: root.plugins?.activeIds.includes("nauticalPlugin.plugin") ?? false
+        catalog: quickActionCatalog
+        onChooserRequested: mapActionChooser.open()
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     MapQuickActionChooser {
         id: mapActionChooser
         windowWidth: root.width
+        actionId: mapAppearanceActions.pendingAction
         title: quickActionCatalog.name(mapActionChooser.actionId)
         choices: {
             root.profiles?.quickActions
             return mapAppearanceActions.availableChoices(mapActionChooser.actionId)
         }
-        onOptionChosen: (action, option) => root.runQuickAction(action, false, undefined, undefined, option)
+        onOptionChosen: (action, option) => mapAppearanceActions.choose(action, option)
     }
 
     function runKeyboardAction(action) {
@@ -272,27 +276,10 @@ Kirigami.ApplicationWindow {
     }
 
     function runQuickAction(id, confirmStop, manualLocation, simulationOptions, chosenOption) {
-        if ((id === "mapoverlay.change" || id === "mapunderlay.change") && !map.rasterLayersEnabled) {
-            root.showPassiveNotification(qsTr("Enable raster map layers first."))
+        if (mapAppearanceActions.dispatch(id, chosenOption))
             return
-        }
-        if (chosenOption === undefined && root.profiles?.mapQuickActionShowsDialog(id)) {
-            const choices = root.profiles.mapQuickActionChoices(id)
-            if (!choices.length || (id === "mapstyle.change" && !mapAppearanceActions.availableChoices(id, choices).length)) {
-                root.showPassiveNotification(qsTr("Add an available item to this action."))
-                return
-            }
-            mapActionChooser.actionId = id
-            mapActionChooser.open()
-            return
-        }
         // Keep the original ID for profile options and pending selections.
         const action = quickActionCatalog.canonicalize(id)
-        const error = mapAppearanceActions.run(action, id, chosenOption)
-        if (error !== undefined) {
-            if (error !== null) root.showPassiveNotification(error)
-            return
-        }
         if (routeQuickActions.run(action, confirmStop))
             return
         switch (action) {

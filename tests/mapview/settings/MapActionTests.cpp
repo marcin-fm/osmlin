@@ -677,6 +677,14 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     auto *defaultChoice = ui.item("mapQuickActionChoose-default");
     auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
     QVERIFY(popupItem);
+    // Cancel leaves the style unchanged and does not prevent reopening.
+    QVERIFY(QMetaObject::invokeMethod(chooser, "reject"));
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QCOMPARE(ui.map->mapStyle(), QStringLiteral("topo"));
+    QVERIFY(runStyleAction());
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    QTRY_VERIFY(ui.item("mapQuickActionChoose-default") && ui.item("mapQuickActionChoose-default")->isVisible());
+    defaultChoice = ui.item("mapQuickActionChoose-default");
     QTRY_VERIFY(QRect(QPoint(0, 0), ui.window->size()).contains(sceneCenter(defaultChoice)));
     QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(defaultChoice))));
     const auto tapChoice = [&](QQuickItem *choice) { ui.tapChooserChoice(choice, popupItem); };

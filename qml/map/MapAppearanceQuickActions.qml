@@ -9,6 +9,40 @@ QtObject {
     required property var onlineRasterSources
     required property var orientationModes
     required property bool nauticalEnabled
+    required property var catalog
+    property string pendingAction: ""
+    signal chooserRequested()
+    signal notificationRequested(string message)
+
+    // The chooser is composed by the window, but its pending action and
+    // selection lifecycle belong to this workflow.
+    function dispatch(id, chosenOption) {
+        if ((id === "mapoverlay.change" || id === "mapunderlay.change") && !mapView.rasterLayersEnabled) {
+            notificationRequested(qsTranslate("Main", "Enable raster map layers first."))
+            return true
+        }
+        if (chosenOption === undefined && profiles?.mapQuickActionShowsDialog(id)) {
+            const choices = profiles.mapQuickActionChoices(id)
+            if (!choices.length || (id === "mapstyle.change" && !availableChoices(id, choices).length))
+                notificationRequested(qsTranslate("Main", "Add an available item to this action."))
+            else {
+                pendingAction = id
+                chooserRequested()
+            }
+            return true
+        }
+        const error = run(catalog.canonicalize(id), id, chosenOption)
+        if (error === undefined)
+            return false
+        if (error !== null)
+            notificationRequested(error)
+        return true
+    }
+
+    function choose(action, option) {
+        dispatch(action, option)
+    }
+
     function options(id) {
         if (id === "orientation")
             return actions.orientationModes.map(option => ({ id: String(option.mode), name: option.name, available: true }))
