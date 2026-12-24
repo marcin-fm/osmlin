@@ -1,8 +1,5 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
-#include "mapview/DrawerSwipe.h"
-#include "mapview/CheckedTouch.h"
-#include "plugins/BundledPlugins.h"
 #include "places/MapMarkers.h"
 #include "location/MapLocation.h"
 #include "map/MapView.h"
@@ -21,170 +18,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
-#include <QPointer>
 #include <QQuickWindow>
 #include <QSignalSpy>
-#include <QSettings>
-#include <QDateTime>
 #include <QTemporaryDir>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
-
-void MapViewTest::selectsAisTargetWithTouch()
-{
-    QTemporaryDir directory;
-    QSettings settings(directory.filePath(QStringLiteral("ais.ini")), QSettings::IniFormat);
-    BundledPlugins plugins(settings);
-    AisReceiver receiver(settings);
-    receiver.setHost(QStringLiteral("127.0.0.1"));
-    QByteArray sentence("!AIVDM,1,1,,A,15Muq?P0000G?t@E>4p@0?wT0<0u,0");
-    unsigned char checksum = 0;
-    for (qsizetype i = 1; i < sentence.size(); ++i)
-        checksum ^= sentence.at(i);
-    sentence += '*' + QByteArray::number(checksum, 16).rightJustified(2, '0');
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                                 {QStringLiteral("aisReceiver"), QVariant::fromValue(&receiver)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    auto *action = window->findChild<QObject *>(QStringLiteral("aisReceiverAction"));
-    QVERIFY(map && action);
-    QVERIFY(!action->property("visible").toBool());
-    QVERIFY(!receiver.enabled());
-    const auto pluginId = QStringLiteral("osmand.aistracker");
-    QVERIFY(plugins.setEnabled(pluginId, true));
-    QTRY_VERIFY(action->property("visible").toBool());
-    auto *touch = QTest::createTouchDevice();
-    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
-    QTRY_VERIFY(menu && menu->isVisible() && menu->isEnabled());
-    QVERIFY(CheckedTouch::tapControl(window, touch, menu));
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer);
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
-    QVERIFY(drawerContent);
-    auto *row = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-aisReceiverAction"));
-    QVERIFY(row);
-    auto *scroll = row->parentItem();
-    while (scroll && !scroll->property("contentY").isValid())
-        scroll = scroll->parentItem();
-    QVERIFY(scroll);
-    QString swipeFailure;
-    QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, row, &swipeFailure),
-             qPrintable(swipeFailure));
-    QVERIFY(row->isVisible() && row->isEnabled());
-    QVERIFY(CheckedTouch::tapControl(window, touch, row));
-    QTRY_VERIFY(!drawer->property("opened").toBool());
-    QVERIFY(layersReady(window));
-    const auto control = [window] {
-        return sceneItem(window->contentItem(), QStringLiteral("aisConnection"));
-    };
-    QTRY_VERIFY(control() && control()->isVisible() && control()->isEnabled());
-    const auto accessibleName = [window](const char *name) {
-        auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
-        auto *accessible = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
-        return accessible ? accessible->text(QAccessible::Name) : QString();
-    };
-    QCOMPARE(accessibleName("aisProtocol"), QStringLiteral("AIS protocol"));
-    QCOMPARE(accessibleName("aisHost"), QStringLiteral("Local bind address"));
-    QCOMPARE(accessibleName("aisPort"), QStringLiteral("Port"));
-    for (const auto &entry : {qMakePair("aisProtocol", QAccessible::ComboBox),
-                              qMakePair("aisHost", QAccessible::EditableText),
-                              qMakePair("aisPort", QAccessible::SpinBox)}) {
-        auto *item = sceneItem(window->contentItem(), QString::fromLatin1(entry.first));
-        auto *accessible = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
-        QVERIFY(accessible);
-        QCOMPARE(accessible->role(), entry.second);
-    }
-    receiver.setProtocol(QStringLiteral("TCP"));
-    QTRY_COMPARE(accessibleName("aisHost"), QStringLiteral("Server address"));
-    receiver.setProtocol(QStringLiteral("UDP"));
-    QTRY_COMPARE(accessibleName("aisHost"), QStringLiteral("Local bind address"));
-    saveScreenshot(window, QStringLiteral("phone-ais-receiver-settings.png"));
-    window->grabWindow();
-    const auto switchCenter = sceneCenter(control());
-    QPointer<QQuickItem> connection = control();
-    auto *accessibleConnection = QAccessible::queryAccessibleInterface(connection.data());
-    QVERIFY(accessibleConnection && accessibleConnection->isValid());
-    QCOMPARE(accessibleConnection->text(QAccessible::Name), QStringLiteral("Receive AIS"));
-    QCOMPARE(accessibleConnection->role(), QAccessible::CheckBox);
-    QVERIFY(!accessibleConnection->state().checked);
-    QPointer<QQuickItem> host = sceneItem(window->contentItem(), QStringLiteral("aisHost"));
-    QPointer<QQuickItem> port = sceneItem(window->contentItem(), QStringLiteral("aisPort"));
-    QVERIFY(host && port);
-    for (auto *item : {host.data(), port.data()}) {
-        QVERIFY(item->isVisible());
-        QVERIFY(item->isEnabled());
-        auto *accessible = QAccessible::queryAccessibleInterface(item);
-        QVERIFY(accessible);
-        QVERIFY(accessible->isValid());
-        QVERIFY(!accessible->state().disabled);
-    }
-    QTest::touchEvent(window, touch).press(0, switchCenter, window);
-    QTest::touchEvent(window, touch).release(0, switchCenter, window);
-    QTRY_VERIFY(receiver.enabled());
-    QVERIFY(plugins.setEnabled(pluginId, false));
-    QTRY_VERIFY(!receiver.enabled() && !action->property("visible").toBool());
-    QVERIFY(plugins.setEnabled(pluginId, true));
-    QTRY_VERIFY(action->property("visible").toBool());
-    QVERIFY(!receiver.enabled());
-    receiver.setEnabled(true);
-    QTRY_VERIFY(receiver.enabled());
-    QVERIFY(connection);
-    QCOMPARE(control(), connection.data());
-    accessibleConnection = QAccessible::queryAccessibleInterface(connection.data());
-    QVERIFY(accessibleConnection && accessibleConnection->isValid());
-    QVERIFY(accessibleConnection->state().checked);
-    QTRY_VERIFY(host && port && !host->isEnabled() && !port->isEnabled());
-    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("aisHost")), host.data());
-    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("aisPort")), port.data());
-    for (auto *item : {host.data(), port.data()}) {
-        auto *accessible = QAccessible::queryAccessibleInterface(item);
-        QVERIFY(accessible);
-        QVERIFY(accessible->isValid());
-        QVERIFY(accessible->state().disabled);
-    }
-    receiver.ingest(sentence, QDateTime::currentMSecsSinceEpoch());
-    QCOMPARE(receiver.mapTargets().size(), 1);
-    const auto target = receiver.mapTargets().first();
-    auto *layers = window->property("pageStack").value<QObject *>()->property("layers").value<QObject *>();
-    QVERIFY(layers);
-    QVERIFY(QMetaObject::invokeMethod(layers, "clear"));
-    QTRY_VERIFY(!control() || !control()->isVisible());
-    map->restoreMaps({testMap()}, target.location, 16);
-    QTRY_VERIFY(map->mapAvailable());
-    QTRY_COMPARE(map->zoom(), 16);
-    window->grabWindow();
-    QSignalSpy selected(map, &MapView::aisTargetSelected);
-    const auto center = sceneCenter(map);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
-    QTRY_COMPARE(selected.size(), 1);
-    QCOMPARE(selected.first().at(1).toMap().value(QStringLiteral("mmsi")), target.details.value(QStringLiteral("mmsi")));
-    auto *placePanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
-    QTRY_VERIFY(placePanel && placePanel->isVisible());
-    const auto aisDetails = selected.first().at(1).toMap();
-    const auto aisName = aisDetails.value(QStringLiteral("name")).toString();
-    QCOMPARE(sceneItem(placePanel, QStringLiteral("placeName"))->property("text").toString(),
-             aisName.isEmpty()
-                 ? QStringLiteral("AIS object with MMSI %1").arg(aisDetails.value(QStringLiteral("mmsi")).toString())
-                 : aisName);
-    auto expectedDescription = QStringLiteral("MMSI: %1").arg(aisDetails.value(QStringLiteral("mmsi")).toString());
-    if (aisDetails.contains(QStringLiteral("speed")))
-        expectedDescription += QStringLiteral("\nSpeed: %1 kn").arg(aisDetails.value(QStringLiteral("speed")).toString());
-    if (aisDetails.contains(QStringLiteral("course")))
-        expectedDescription += QStringLiteral("\nCourse: %1°").arg(aisDetails.value(QStringLiteral("course")).toString());
-    QCOMPARE(placePanel->property("detail").toString(), expectedDescription);
-    QVERIFY(plugins.setEnabled(pluginId, false));
-    QTRY_VERIFY(!receiver.enabled());
-    QVERIFY(!action->property("visible").toBool());
-    QVERIFY(receiver.mapTargets().isEmpty());
-}
 
 namespace {
 const auto trackName = QStringLiteral("River.gpx");

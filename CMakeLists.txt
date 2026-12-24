@@ -1399,6 +1399,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/BackupResourceTests.cpp
         tests/mapview/backup/SmartFolderBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/marine/AisTargetSelectionTests.cpp
         tests/mapview/plugins/PluginPackageUiTests.cpp
         tests/mapview/plugins/PluginProfileTests.cpp
         tests/mapview/plugins/PluginFeedTests.cpp
