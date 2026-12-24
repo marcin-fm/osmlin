@@ -243,7 +243,7 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     waitForLayers(window);
     QTRY_VERIFY(item("trackFolder-Trips") && item("trackFolder-Trips")->isVisible()
                 && item("trackFolder-Trips")->isEnabled());
-    const auto *page = item("tracksPage");
+    auto *page = item("tracksPage");
     QVERIFY(page);
     auto *folder = item("trackFolder-Trips");
     QVERIFY(folder && folder->isVisible() && folder->isEnabled());
@@ -406,8 +406,18 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     const auto selectedSource = directory.filePath(QStringLiteral("tracks/River.gpx"));
     const auto parkedSource = selectedSource + QStringLiteral(".parked");
     QVERIFY(QFile::rename(selectedSource, parkedSource));
+    PlaceBackup replacement(favorites, tracks);
+    bool replacedOnFailure = false;
+    const auto failureConnection = connect(&backup, &PlaceBackup::resultChanged, window, [&] {
+        replacedOnFailure = !backup.error().isEmpty()
+            && page->setProperty("placeBackup", QVariant::fromValue(&replacement));
+    });
     QVERIFY(QMetaObject::invokeMethod(exportPicker, "accepted"));
+    disconnect(failureConnection);
     QVERIFY(QFile::rename(parkedSource, selectedSource));
+    QVERIFY(replacedOnFailure);
+    QCOMPARE(page->property("placeBackup").value<PlaceBackup *>(), &replacement);
+    QVERIFY(replacement.error().isEmpty());
     QVERIFY(!backup.error().isEmpty());
     QCOMPARE(page->property("selectionError").toString(), backup.error());
     QVERIFY(page->property("selecting").toBool());

@@ -103,11 +103,12 @@ QtObject {
     }
 
     function exportAccepted(backupForPage: var, picker: var) {
-        if (backupForPage().exportTracks(picker.sourceFiles, picker.selectedFile)) {
+        const backup = backupForPage()
+        if (backup.exportTracks(picker.sourceFiles, picker.selectedFile)) {
             if (picker.selectionSnapshot !== null && selection === picker.selectionSnapshot)
                 finishSelection()
         } else {
-            selectionError = backupForPage().error
+            selectionError = backup.error
         }
     }
 
