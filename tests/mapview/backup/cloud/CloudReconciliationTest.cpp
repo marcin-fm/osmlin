@@ -161,3 +161,31 @@ void CloudReconciliationTest::postUploadPreparation()
         QCOMPARE(success, 0);
     }
 }
+
+void CloudReconciliationTest::syncPreparationCanDestroyCloudBackup()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
+    QPointer<CloudBackup> guardedCloud(cloud.get());
+    cloud->setLocalBackup(local);
+    prepareCloudFavoriteAutoSync(*cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
+    connect(&local, &PlaceBackup::resultChanged, &local, [&] { cloud.reset(); });
+    cloud->syncNow();
+    QTRY_VERIFY(!cloud);
+    QVERIFY(guardedCloud.isNull());
+    QCOMPARE(server.requests.size(), 3); // Probe, sign-in inventory, and sync inventory only.
+}

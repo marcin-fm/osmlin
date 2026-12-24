@@ -224,11 +224,11 @@ void CloudBackup::nextSyncItem()
         const auto previousCategory = m_preparingCategory;
         m_preparingCategory = type;
         const auto backup = m_backup;
+        QPointer<CloudBackup> self(this);
         const auto item = backup->prepareCloudItem(type, row.value("key").toString());
+        if (!self)
+            return;
         m_preparingCategory = previousCategory;
-        // Preparation emits resultChanged synchronously. An observer can
-        // revoke consent, sign out, or replace the backup before it returns.
-        // Never disturb a newer sync started by a reentrant observer.
         if (generation != m_syncGeneration)
             return;
         if (consent != m_consentGeneration || categoryConsent != m_categoryConsentGeneration

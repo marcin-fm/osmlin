@@ -8,5 +8,6 @@ class CloudReconciliationTest : public QObject
 private slots:
     void postUploadPreparation_data();
     void postUploadPreparation();
+    void syncPreparationCanDestroyCloudBackup();
     void placeBackupDestroyedDuringRestore();
 };
