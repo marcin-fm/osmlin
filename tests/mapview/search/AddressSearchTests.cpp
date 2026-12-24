@@ -146,6 +146,16 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QCOMPARE(firstTitle(*search), QStringLiteral("Westbrook"));
     auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
     QVERIFY(results);
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(query);
+    query->forceActiveFocus();
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(results->property("currentIndex").toInt(), 0);
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>());
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(query->hasActiveFocus());
     const int lastIndex = results->property("count").toInt() - 1;
     QVERIFY(lastIndex >= 0);
     QVERIFY(results->setProperty("currentIndex", lastIndex));

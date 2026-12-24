@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
-import QtQml.Models
 import QtPositioning
 import org.kde.kirigami as Kirigami
 import Osmlin
@@ -164,16 +163,7 @@ title: qsTr("Search offline maps")
                 onTextEdited: page.search.query = text
                 onAccepted: focus = false
                 Keys.onDownPressed: event => {
-                    if (list.count > 0) {
-                        list.currentIndex = 0
-                        list.currentItem?.forceActiveFocus(Qt.TabFocusReason)
-                        event.accepted = true
-                    } else if (list.footerItem?.searchMoreButton.visible && list.footerItem.searchMoreButton.enabled) {
-                        list.footerItem.searchMoreButton.forceActiveFocus(Qt.TabFocusReason)
-                        event.accepted = true
-                    } else {
-                        event.accepted = false
-                    }
+                    event.accepted = results.focusFirstResult()
                 }
             }
 
@@ -572,309 +562,21 @@ title: qsTr("Search offline maps")
         QQC.Label { text: qsTr("Remove the selected places from history?") }
     }
 
-    ListView {
-        id: list
-        objectName: "searchResults"
-
-        model: page.choosingCategory ? categoryRows : placeRows
-        section.property: page.showingHistory && historyState.sortMode === 0 ? "historySection" : ""
-        section.delegate: QQC.Label {
-            required property string section
-            width: list.width
-            text: section
-            padding: Kirigami.Units.smallSpacing
-            font.bold: true
-        }
-        reuseItems: true
-        keyNavigationEnabled: false
-
-        Keys.onPressed: event => {
-            if (event.modifiers !== Qt.NoModifier || !currentItem?.activeFocus)
-                return
-            if (event.key === Qt.Key_Up && currentIndex === 0) {
-                query.forceActiveFocus(Qt.BacktabFocusReason)
-                event.accepted = true
-            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-                const next = currentIndex + (event.key === Qt.Key_Up ? -1 : 1)
-                if (next >= 0 && next < count) {
-                    currentIndex = next
-                    currentItem?.forceActiveFocus(Qt.TabFocusReason)
-                } else if (event.key === Qt.Key_Down && footerItem?.searchMoreButton.visible
-                           && footerItem.searchMoreButton.enabled) {
-                    positionViewAtEnd()
-                    footerItem.searchMoreButton.forceActiveFocus(Qt.TabFocusReason)
-                }
-                event.accepted = true
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                currentItem.clicked()
-                event.accepted = true
-            }
-        }
-
-        header: Column {
-            width: list.width
-            visible: page.matchingHistory.length > 0
-            QQC.Label {
-                text: qsTr("Recent")
-                Accessible.role: Accessible.Heading
-                leftPadding: Kirigami.Units.smallSpacing
-            }
-            Repeater {
-                model: page.matchingHistory
-                QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "matchingSearchHistoryEntry"
-                    width: list.width
-                    text: modelData.title
-                    Accessible.description: modelData.detail
-                    onClicked: {
-                        if (modelData.requiresSource)
-                            page.openHistorySource(modelData.trackFile ?? "")
-                        else {
-                            const entry = modelData
-                            historyState.accessEntry(entry.historyNavigation, entry.historyEntryToken)
-                            page.placeChosen(entry.location, entry.title,
-                                             entry.detail, false, entry.historyPoiDetails ?? ({}), true, "", false, ({}), false,
-                                             entry.historyPointType === "address" ? (entry.historyAddressName ?? "") : "", 0)
-                        }
-                    }
-                }
-            }
-        }
-
-        footer: Column {
-            property alias searchMoreButton: morePlaces
-            width: list.width
-            visible: page.search.canSearchMore && !page.choosingCategory && !page.showingHistory
-            QQC.Label {
-                id: searchMoreEmptyMessage
-                objectName: "searchMoreEmptyMessage"
-                width: parent.width
-                visible: list.count === 0 && page.matchingHistory.length === 0
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                padding: Kirigami.Units.largeSpacing
-                text: qsTr("No places found nearby. Search further or try a different name.")
-            }
-            QQC.Button {
-                id: morePlaces
-                objectName: "searchMorePlaces"
-                width: parent.width
-                text: qsTr("Search further")
-                Accessible.description: searchMoreEmptyMessage.visible ? searchMoreEmptyMessage.text : ""
-                Keys.onUpPressed: event => {
-                    if (list.count > 0) {
-                        list.currentIndex = list.count - 1
-                        list.positionViewAtIndex(list.currentIndex, ListView.Contain)
-                        list.currentItem?.forceActiveFocus(Qt.BacktabFocusReason)
-                    } else {
-                        query.forceActiveFocus(Qt.BacktabFocusReason)
-                    }
-                    event.accepted = true
-                }
-                onClicked: page.search.searchMore()
-            }
-        }
-
-        Kirigami.PlaceholderMessage {
-            objectName: "searchPlaceholder"
-            anchors.centerIn: parent
-            width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
-            visible: list.count === 0 && page.matchingHistory.length === 0 && !page.search.busy
-                && !(page.search.canSearchMore && !page.choosingCategory && !page.showingHistory)
-            icon.name: page.showingHistory ? "document-open-recent" : "edit-find"
-            text: page.showingHistory
-                ? (historyState.anyEnabled ? qsTr("No history") : qsTr("History is disabled"))
-                : page.search.category.length ? qsTr("No places in this category nearby")
-                : page.search.addressScope.length ? qsTr("No matching addresses")
-                : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length
-                    ? qsTr("Enter a postcode")
-                : page.search.addressMode !== MapSearch.Everywhere && !page.search.query.trim().length
-                    ? qsTr("No nearby cities or towns")
-                : page.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
-            explanation: page.showingHistory
-                ? (historyState.anyEnabled ? qsTr("Places you open from search or navigation will appear here.")
-                                        : qsTr("Turn on recording in History settings to see past places."))
-                : page.search.category.length ? qsTr("Move the map closer to where you want to search.")
-                : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length ? ""
-                : page.search.query.trim().length < 2 && page.search.addressMode === MapSearch.Everywhere
-                    ? qsTr("Enter a name or a latitude and longitude.")
-                                                     : qsTr("Try a different name or open another region.")
-        }
-    }
-
-    DelegateModel {
-        id: placeRows
-        model: page.showingHistory ? historyState.model : page.search
-        delegate: resultDelegate
-    }
-
-    DelegateModel {
-        id: categoryRows
-        model: page.search.categories
-        delegate: categoryDelegate
-    }
-
-    Component {
-        id: resultDelegate
-
-        QQC.ItemDelegate {
-            id: row
-            objectName: page.showingHistory ? "searchHistoryEntry" : "searchResult"
-
-            required property int index
-            required property string placeTitle
-            required property string placeDetail
-            required property point placeLocation
-            required property bool canEnterAddress
-            readonly property bool canEnterGroup: !page.showingHistory && (model.favoriteGroupResult ?? false)
-            readonly property bool canEnterCategory: !page.showingHistory && (model.categorySuggestion ?? false)
-            required property var model
-            readonly property string historyAlternateName: page.showingHistory ? (model.historyAlternateName ?? "") : ""
-            readonly property string detailText: [placeDetail, historyAlternateName].filter(s => s.length).join(" • ")
-            readonly property string resultDistance: {
-                if (canEnterGroup || canEnterCategory || (model.historyRequiresSource ?? false))
-                    return ""
-                const origin = !page.showingHistory && page.search.resultUsesMapCenter
-                    ? QtPositioning.coordinate(page.search.resultOrigin.y, page.search.resultOrigin.x)
-                    : page.deviceCoordinate
-                const destination = QtPositioning.coordinate(placeLocation.y, placeLocation.x)
-                if (!origin || !origin.isValid || !destination.isValid)
-                    return ""
-                const meters = origin.distanceTo(destination)
-                return Number.isFinite(meters)
-                    ? UnitFormatter.distance(meters, page.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
-                    : ""
-            }
-
-            width: ListView.view.width
-            text: placeTitle
-            Accessible.role: Accessible.Button
-            Accessible.name: placeTitle
-            Accessible.description: [placeDetail, historyAlternateName, resultDistance].filter(s => s.length).join(", ")
-            Accessible.onPressAction: row.clicked()
-            onClicked: {
-                if (page.showingHistory && historyState.selecting) {
-                    const rows = historyState.selectedRows.slice()
-                    const position = rows.indexOf(index)
-                    if (position < 0) rows.push(index)
-                    else rows.splice(position, 1)
-                    historyState.selectedRows = rows
-                } else if (page.showingHistory && (model.historyRequiresSource ?? false)) {
-                    page.openHistorySource(model.historyTrackFile ?? "")
-                } else if (canEnterCategory) {
-                    query.focus = false
-                    page.search.enterCategorySuggestion(index)
-                } else if (canEnterGroup) {
-                    query.focus = false
-                    page.search.enterFavoriteGroup(index)
-                } else if (canEnterAddress) {
-                    query.focus = false
-                    page.search.enterAddress(index)
-                } else {
-                    if (page.showingHistory) {
-                        const location = placeLocation
-                        const title = placeTitle
-                        const detail = placeDetail
-                        const poiDetails = model.historyPoiDetails ?? ({})
-                        const navigationAddress = model.historyPointType === "address" ? (model.historyAddressName ?? "") : ""
-                        historyState.accessEntry(model.historyNavigation, model.historyEntryToken)
-                        page.placeChosen(location, title, detail, false, poiDetails, true, "", false, ({}), false, navigationAddress, 0)
-                    } else {
-                        page.placeChosen(placeLocation, placeTitle, placeDetail,
-                                         page.search.hasWikipedia(index), page.search.osmPoi(index), false,
-                                         page.search.resultAddress(index), page.search.resultFavorite(index),
-                                         page.search.historyPoiMetadata(index), model.coordinateResult, model.navigationAddress ?? "", page.search.resultPreferredZoom(index))
-                    }
-                }
-            }
-
-            contentItem: RowLayout {
-                QQC.CheckBox {
-                    objectName: "selectSearchHistoryEntry"
-                    visible: page.showingHistory && historyState.selecting
-                    checked: historyState.selectedRows.indexOf(row.index) >= 0
-                    onClicked: row.clicked()
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
-                    QQC.Label {
-                        Layout.fillWidth: true
-                        text: row.placeTitle
-                        elide: Text.ElideRight
-                    }
-                    QQC.Label {
-                        objectName: "searchResultDetail"
-                        Layout.fillWidth: true
-                        visible: text.length > 0
-                        text: row.detailText
-                        elide: Text.ElideRight
-                        color: row.historyAlternateName.length > 0
-                               ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
-                    }
-                }
-                QQC.Label {
-                    objectName: "searchResultDistance"
-                    visible: row.resultDistance.length > 0
-                    text: row.resultDistance
-                    color: Kirigami.Theme.textColor
-                }
-                QQC.ToolButton {
-                    objectName: "removeSearchHistoryEntry"
-                    visible: page.showingHistory && !historyState.selecting
-                    icon.name: "edit-delete"
-                    text: qsTr("Remove")
-                    Accessible.name: qsTr("Remove %1 from history").arg(row.placeTitle)
-                    display: QQC.AbstractButton.TextBesideIcon
-                    onClicked: historyState.removeRows([row.index])
-                }
-                Kirigami.Icon {
-                    visible: row.canEnterAddress || row.canEnterGroup || row.canEnterCategory
-                    source: "go-next"
-                    implicitWidth: Kirigami.Units.iconSizes.small
-                    implicitHeight: implicitWidth
-                }
-            }
-        }
-    }
-
-    Component {
-        id: categoryDelegate
-
-        QQC.ItemDelegate {
-            id: categoryRow
-            required property var modelData
-            objectName: "searchCategory-" + modelData.key
-            width: ListView.view.width
-            text: modelData.title
-            onClicked: page.search.selectCategory(modelData.key)
-            contentItem: RowLayout {
-                QQC.Label {
-                    Layout.fillWidth: true
-                    text: categoryRow.text
-                    elide: Text.ElideRight
-                }
-                QQC.ToolButton {
-                    objectName: "editCustomPoiFilter-" + categoryRow.modelData.key
-                    visible: categoryRow.modelData.custom ?? false
-                    text: qsTr("Edit %1").arg(categoryRow.text)
-                    display: QQC.AbstractButton.IconOnly
-                    icon.name: "document-edit"
-                    onClicked: poiFilterWorkflow.edit(categoryRow.modelData.key)
-                }
-                QQC.ToolButton {
-                    objectName: "removeCustomPoiFilter-" + categoryRow.modelData.key
-                    visible: categoryRow.modelData.custom ?? false
-                    text: qsTr("Remove %1").arg(categoryRow.text)
-                    display: QQC.AbstractButton.IconOnly
-                    icon.name: "edit-delete"
-                    onClicked: {
-                        poiFilterWorkflow.remove(categoryRow.modelData.key)
-                    }
-                }
-            }
-        }
+    SearchResultsView {
+        id: results
+        search: page.search
+        historyState: historyState
+        profiles: page.profiles
+        deviceCoordinate: page.deviceCoordinate
+        matchingHistory: page.matchingHistory
+        choosingCategory: page.choosingCategory
+        showingHistory: page.showingHistory
+        queryField: query
+        onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) =>
+            page.placeChosen(location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress, zoom)
+        onHistorySourceRequested: file => page.openHistorySource(file)
+        onEditFilterRequested: filterId => poiFilterWorkflow.edit(filterId)
+        onRemoveFilterRequested: filterId => poiFilterWorkflow.remove(filterId)
     }
 
 }

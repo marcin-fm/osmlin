@@ -593,6 +593,7 @@ set(osmlin_qml_files
     qml/search/MapSearchWorkflow.qml
     qml/search/SearchHistorySettingsWorkflow.qml
     qml/search/SearchPage.qml
+    qml/search/SearchResultsView.qml
     qml/search/SearchHistoryState.qml
     qml/sensors/DeviceIntegrations.qml
     qml/sensors/HeartRateSensorPage.qml
