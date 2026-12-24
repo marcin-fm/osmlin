@@ -38,7 +38,7 @@
 #include "plugins/PluginPackages.h"
 #include "search/NavigationHistoryRecorder.h"
 #include "search/SearchHistory.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
 #include "articles/TravelGuide.h"
 #include "help/HelpContent.h"

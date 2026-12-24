@@ -3,7 +3,7 @@
 #include "TrackRecoveryTest.h"
 #include "mapview/TestSupport.h"
 #include "location/MapLocation.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
 
 #include <QDir>

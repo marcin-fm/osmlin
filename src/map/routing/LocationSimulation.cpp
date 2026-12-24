@@ -4,7 +4,7 @@
 
 #include "location/MapLocation.h"
 #include "routing/RoutePlanner.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 
 #include <OsmAndCore/GpxDocument.h>
 

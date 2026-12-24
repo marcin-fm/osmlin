@@ -7,7 +7,7 @@
 #include "places/MapMarkers.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QAccessible>

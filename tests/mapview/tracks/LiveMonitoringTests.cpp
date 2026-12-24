@@ -6,7 +6,7 @@
 #include "location/MapLocation.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 
 #include <QHostAddress>
 #include <QInputMethodEvent>

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Tracks.h"
-#include "recording/RecordingMetrics.h"
-#include "recording/RecordingAssembly.h"
+#include "tracks/Tracks.h"
+#include "RecordingMetrics.h"
+#include "RecordingAssembly.h"
 
 #include <QGeoPositionInfo>
 #include <QLockFile>

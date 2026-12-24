@@ -1,7 +1,7 @@
 #include "LiveMonitoring.h"
 
 #include "settings/ApplicationProfiles.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 
 #include <QNetworkReply>
 #include <QDateTime>

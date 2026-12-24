@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "TrackRenderer.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "map/MapRenderAttributes.h"
 #include "map/marker-artwork/MarkerArtwork.h"
 #include "map/render-support/MapRenderPrimitives.h"

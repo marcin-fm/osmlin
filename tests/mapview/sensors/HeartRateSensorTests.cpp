@@ -12,7 +12,7 @@
 #include "sensors/CyclingSensor.h"
 #include "sensors/BleTemperatureMeasurement.h"
 #include "location/MapLocation.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
 
 #include <QAccessible>

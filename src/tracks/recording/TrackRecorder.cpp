@@ -3,7 +3,7 @@
 #include "TrackRecorder.h"
 #include "settings/ApplicationProfiles.h"
 #include "location/MapLocation.h"
-#include "TrackActivity.h"
+#include "tracks/TrackActivity.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
@@ -23,8 +23,8 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
-#include "RecordingSplit.h"
-#include "recording/RecordingAssembly.h"
+#include "tracks/RecordingSplit.h"
+#include "RecordingAssembly.h"
 
 namespace {
 constexpr qint64 segmentGapMs = 180000;

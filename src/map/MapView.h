@@ -19,7 +19,7 @@
 #include "photo-layers/MapPhotoLayers.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteSimulation.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
 #include "transport/TransportStops.h"
 #include "articles/WikipediaLookup.h"

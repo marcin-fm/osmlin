@@ -4,7 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "location/MapLocation.h"
 #include "settings/ApplicationProfiles.h"
-#include "tracks/TrackRecorder.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
 
 #include <QDir>
