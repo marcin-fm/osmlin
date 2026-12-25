@@ -1577,7 +1577,8 @@ if(BUILD_TESTING)
     )
     add_test(NAME map-view COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
         "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test>)
-    set_tests_properties(map-view PROPERTIES TIMEOUT 600)
+    set_tests_properties(map-view PROPERTIES TIMEOUT 600
+        LABELS "gui;wayland;qt-test;launcher-unwrap")
     function(add_map_gui_suite suite feature)
         add_test(NAME "${suite}" COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
             "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test> --suite "${suite}")

@@ -117,16 +117,87 @@ def registered_suites(build):
     for entry in json.loads(result.stdout)["tests"]:
         properties = {item["name"]: item["value"] for item in entry["properties"]}
         command = entry.get("command", [])
-        # Wrapped GUI suites provide their direct executable and fixed arguments
-        # after this marker; the launcher supplies per-batch environments instead.
+        # Only the canonical audio/headless wrapper with its exact CMake
+        # arguments can be unwrapped. CTest still runs the wrapper; this view
+        # is solely for the test runner's private environments.
         if "launcher-unwrap" in properties.get("LABELS", []):
-            if command.count("--executable") != 1 or command[-1] == "--executable":
-                raise ValueError(f"{entry['name']} has an invalid launcher wrapper")
-            command = command[command.index("--executable") + 1:]
+            name = entry["name"]
+            audio_wrapper = [
+                shutil.which("bash") or "bash",
+                str(SCRIPTS / "test-audio-headless.sh"), str(build.resolve()),
+            ]
+            wrapper = [*audio_wrapper, "--executable", str((build / "osmlin-map-test").resolve())]
+            if name == "map-view":
+                expected = wrapper
+            else:
+                expected = [*audio_wrapper, "--executable", str((build / "osmlin-map-test").resolve()),
+                            "--suite", name]
+            if command != expected:
+                raise ValueError(f"{name} has a malformed map GUI launcher registration")
+            command = [str((build / "osmlin-map-test").resolve())]
+            if name != "map-view":
+                command.extend(["--suite", name])
         suites.append(Suite(entry["name"], command, set(properties.get("LABELS", []))))
     if not suites:
         raise ValueError(f"{build} has no registered tests")
     return suites
+
+
+def validate_map_suite_registration(suites, map_executable=None):
+    map_views = [suite for suite in suites if suite.name == "map-view"]
+    if not map_views:
+        if map_executable is not None and map_executable.is_file():
+            raise ValueError("map-view is missing from CTest registrations")
+        return
+    if len(map_views) != 1:
+        raise ValueError("map-view has duplicate CTest registrations")
+    map_view = map_views[0]
+    if not map_view.command:
+        raise ValueError("map-view has an empty CTest command")
+    command = map_view.command
+    if "launcher-unwrap" not in map_view.labels:
+        raise ValueError("map-view is missing the launcher-unwrap label")
+    if len(command) != 1:
+        raise ValueError("map-view must unwrap to one direct QtTest executable")
+    executable = Path(command[0])
+    if not executable.is_file():
+        return
+    try:
+        result = subprocess.run(
+            [str(executable), "--list-suites"], text=True, capture_output=True, check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or str(error)).strip()
+        raise ValueError(f"could not list map GUI suites with {map_view.command[0]}: {detail}") from error
+    names = result.stdout.splitlines()
+    if not names or any(not name for name in names) or len(names) != len(set(names)):
+        raise ValueError("map GUI suite inventory is empty or contains duplicate names")
+    expected = set(names)
+    for suite in suites:
+        if "launcher-unwrap" not in suite.labels:
+            continue
+        if suite.name not in expected and suite.name != "map-view":
+            raise ValueError(f"{suite.name} is labeled launcher-unwrap but is not a map GUI suite")
+        if suite.name == "map-view":
+            continue
+        if suite.command != [command[0], "--suite", suite.name]:
+            raise ValueError(f"{suite.name} is not registered as a direct map QtTest suite")
+    registered = {"map-view"}
+    for name in sorted(expected - {"map-view"}):
+        matches = [suite for suite in suites if suite.name == name]
+        if not matches:
+            continue
+        if len(matches) != 1:
+            raise ValueError(f"{name} has duplicate CTest registrations")
+        suite = matches[0]
+        if "launcher-unwrap" not in suite.labels:
+            raise ValueError(f"{name} is missing the launcher-unwrap label")
+        if suite.command != [command[0], "--suite", name]:
+            raise ValueError(f"{name} is not registered as a direct map QtTest suite")
+        registered.add(name)
+    missing = expected - registered
+    if missing:
+        raise ValueError(f"unregistered map GUI suites: {', '.join(sorted(missing))}")
 
 
 def discover(suites, env):
@@ -412,6 +483,7 @@ def main():
     if args.build_first:
         subprocess.run(["cmake", "--build", str(build)], check=True)
     suites = registered_suites(build)
+    validate_map_suite_registration(suites, build / "osmlin-map-test")
     if args.mode == "suite":
         suites = [suite for suite in suites if suite.name == args.value]
         if len(suites) != 1:

@@ -48,6 +48,7 @@
 #include "weather/WeatherForecast.h"
 #include "media/MediaCapture.h"
 #include "media/MediaNotes.h"
+#include <cstdio>
 #include "routing/NavigationInfo.h"
 #include "routing/MeasureRoute.h"
 #include "sensors/HeartRateSensor.h"
@@ -283,6 +284,16 @@ int main(int argc, char **argv)
              return std::make_unique<TrackBackupExportTest>();
          }},
     };
+    if (argc == 2 && QByteArray(argv[1]) == "--list-suites") {
+        QStringList names;
+        names.reserve(suites.size());
+        for (auto it = suites.cbegin(); it != suites.cend(); ++it)
+            names.append(QString::fromLatin1(it.key()));
+        names.sort();
+        for (const auto &name : names)
+            puts(name.toUtf8().constData());
+        return EXIT_SUCCESS;
+    }
     QByteArray suite = "map-view";
     if (argc > 1 && QByteArray(argv[1]) == "--suite") {
         if (argc < 3 || !suites.contains(argv[2])) {

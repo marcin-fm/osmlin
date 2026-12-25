@@ -23,6 +23,248 @@ loader.exec_module(runner)
 
 
 class RuntimeCleanupTest(unittest.TestCase):
+    def test_registered_map_launcher_unwraps_only_declared_qt_executable(self):
+        wrapper = [
+            runner.shutil.which("bash") or "bash",
+            str(runner.SCRIPTS / "test-audio-headless.sh"), str(Path("/build").resolve()),
+            "--executable", str((Path("/build") / "osmlin-map-test").resolve()),
+        ]
+        result = SimpleNamespace(stdout=json.dumps({"tests": [{
+            "name": "map-view",
+            "properties": [{"name": "LABELS", "value": ["gui", "qt-test", "launcher-unwrap"]}],
+            "command": wrapper,
+        }]}))
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run", return_value=result):
+            suites = runner.registered_suites(Path("/build"))
+        self.assertEqual(suites[0].command, ["/build/osmlin-map-test"])
+
+    def test_registered_map_launcher_rejects_substituted_wrapper(self):
+        command = [
+            "bash", "/tmp/substitute.sh", "/build", "--executable",
+            "/build/osmlin-map-test",
+        ]
+        result = SimpleNamespace(stdout=json.dumps({"tests": [{
+            "name": "map-view",
+            "properties": [{"name": "LABELS", "value": ["launcher-unwrap"]}],
+            "command": command,
+        }]}))
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(ValueError, "malformed map GUI launcher"):
+                runner.registered_suites(Path("/build"))
+
+    def test_registered_map_launcher_rejects_extra_reordered_and_duplicate_executable_args(self):
+        canonical = [
+            runner.shutil.which("bash") or "bash",
+            str(runner.SCRIPTS / "test-audio-headless.sh"), str(Path("/build").resolve()),
+            "--executable", str((Path("/build") / "osmlin-map-test").resolve()),
+        ]
+        malformed = (
+            [*canonical, "--extra", "ignored"],
+            [*canonical[:4], "--suite", "map-view", canonical[4]],
+            [*canonical, "--executable", "/other/map-test"],
+            [*canonical[:4], "--executable"],
+        )
+        for command in malformed:
+            result = SimpleNamespace(stdout=json.dumps({"tests": [{
+                "name": "map-view",
+                "properties": [{"name": "LABELS", "value": ["launcher-unwrap"]}],
+                "command": command,
+            }]}))
+            with self.subTest(command=command), \
+                 patch.object(runner.Path, "is_file", return_value=True), \
+                 patch.object(runner.subprocess, "run", return_value=result):
+                with self.assertRaisesRegex(ValueError, "malformed map GUI launcher"):
+                    runner.registered_suites(Path("/build"))
+
+    def test_registered_named_map_launcher_requires_exact_suite_and_argument_order(self):
+        canonical = [
+            runner.shutil.which("bash") or "bash",
+            str(runner.SCRIPTS / "test-audio-headless.sh"), str(Path("/build").resolve()),
+            "--executable", str((Path("/build") / "osmlin-map-test").resolve()),
+            "--suite", "route-planner-publication",
+        ]
+        malformed = (
+            [*canonical[:-2], "--suite", "wrong-suite"],
+            [*canonical, "--suite", "route-planner-publication"],
+            [*canonical[:5], "--extra", "arg", *canonical[5:]],
+        )
+        for command in malformed:
+            result = SimpleNamespace(stdout=json.dumps({"tests": [{
+                "name": "route-planner-publication",
+                "properties": [{"name": "LABELS", "value": ["launcher-unwrap"]}],
+                "command": command,
+            }]}))
+            with self.subTest(command=command), \
+                 patch.object(runner.Path, "is_file", return_value=True), \
+                 patch.object(runner.subprocess, "run", return_value=result):
+                with self.assertRaisesRegex(ValueError, "malformed map GUI launcher"):
+                    runner.registered_suites(Path("/build"))
+
+        result = SimpleNamespace(stdout=json.dumps({"tests": [{
+            "name": "route-planner-publication",
+            "properties": [{"name": "LABELS", "value": ["launcher-unwrap"]}],
+            "command": canonical,
+        }]}))
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run", return_value=result):
+            suites = runner.registered_suites(Path("/build"))
+        self.assertEqual(
+            suites[0].command,
+            ["/build/osmlin-map-test", "--suite", "route-planner-publication"],
+        )
+
+    def test_map_suite_registration_guard_detects_missing_registration_and_allows_other_suites(self):
+        map_suite = runner.Suite(
+            "map-view", ["map-view-test"],
+            {"gui", "qt-test", "launcher-unwrap"},
+        )
+        unrelated = runner.Suite("other-suite", ["other-test"], {"qt-test", "gui"})
+        factories = "map-view\nroute-planner-publication\n".splitlines()
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(
+                 runner.subprocess, "run",
+                 return_value=SimpleNamespace(stdout="\n".join(factories) + "\n"),
+             ) as run:
+            with self.assertRaisesRegex(
+                ValueError, "unregistered map GUI suites"
+            ):
+                runner.validate_map_suite_registration([map_suite, unrelated])
+            run.assert_called_once_with(
+                ["map-view-test", "--list-suites"], text=True, capture_output=True, check=True,
+            )
+
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(
+                 runner.subprocess, "run",
+                 return_value=SimpleNamespace(stdout="\n".join(factories) + "\n"),
+             ):
+                runner.validate_map_suite_registration([
+                    map_suite, unrelated,
+                    runner.Suite("route-planner-publication", ["map-view-test", "--suite",
+                                 "route-planner-publication"],
+                             {"qt-test", "gui", "launcher-unwrap"}),
+                ])
+
+    def test_map_suite_registration_guard_rejects_named_registration_without_factory(self):
+        map_suite = runner.Suite(
+            "map-view", ["map-view-test"], {"gui", "qt-test", "launcher-unwrap"},
+        )
+        named = runner.Suite(
+            "route-planner-publication",
+            ["map-view-test", "--suite", "route-planner-publication"],
+            {"gui", "qt-test", "launcher-unwrap"},
+        )
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(
+                 runner.subprocess, "run",
+                 return_value=SimpleNamespace(stdout="map-view\nanother-factory\n"),
+             ):
+            with self.assertRaisesRegex(ValueError, "not a map GUI suite"):
+                runner.validate_map_suite_registration([map_suite, named])
+
+    def test_map_suite_registration_guard_rejects_malformed_or_omitted_named_rows(self):
+        map_suite = runner.Suite(
+            "map-view", ["map-view-test"], {"qt-test", "gui", "launcher-unwrap"},
+        )
+        factories = "map-view\nroute-planner-publication\n".splitlines()
+        malformed = (
+            runner.Suite("route-planner-publication", ["other-test", "--suite",
+                         "route-planner-publication"], {"qt-test", "gui", "launcher-unwrap"}),
+            runner.Suite("route-planner-publication", ["map-view-test", "--suite", "wrong-name"],
+                         {"qt-test", "gui", "launcher-unwrap"}),
+            runner.Suite("route-planner-publication", ["map-view-test", "--suite",
+                         "route-planner-publication"], {"qt-test", "gui"}),
+        )
+        for row in malformed:
+            with self.subTest(row=row), \
+                 patch.object(runner.Path, "is_file", return_value=True), \
+                 patch.object(runner.subprocess, "run",
+                              return_value=SimpleNamespace(stdout="\n".join(factories) + "\n")):
+                with self.assertRaises(ValueError):
+                    runner.validate_map_suite_registration([map_suite, row])
+
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run",
+                          return_value=SimpleNamespace(stdout="\n".join(factories) + "\n")):
+            with self.assertRaisesRegex(ValueError, "unregistered map GUI suites"):
+                runner.validate_map_suite_registration([map_suite])
+
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run",
+                          return_value=SimpleNamespace(stdout="\n".join(factories) + "\n")):
+            with self.assertRaisesRegex(ValueError, "not a map GUI suite"):
+                runner.validate_map_suite_registration([
+                    map_suite,
+                    runner.Suite("unrelated", ["other-test"], {"qt-test", "launcher-unwrap"}),
+                ])
+
+        with patch.object(runner.Path, "is_file", return_value=True):
+            with self.assertRaisesRegex(ValueError, "map-view has duplicate"):
+                runner.validate_map_suite_registration(
+                    [map_suite, map_suite], Path("built/osmlin-map-test")
+                )
+
+    def test_map_suite_registration_guard_rejects_duplicate_named_ctest_rows(self):
+        map_suite = runner.Suite(
+            "map-view", ["map-view-test"], {"qt-test", "gui", "launcher-unwrap"},
+        )
+        row = runner.Suite("route-planner-publication", ["map-view-test", "--suite",
+                         "route-planner-publication"], {"qt-test", "gui", "launcher-unwrap"})
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run",
+                          return_value=SimpleNamespace(
+                              stdout="map-view\nroute-planner-publication\n")):
+            with self.assertRaisesRegex(ValueError, "duplicate CTest registrations"):
+                runner.validate_map_suite_registration([map_suite, row, row])
+
+    def test_map_suite_registration_guard_allows_registered_partial_build_without_binary(self):
+        map_suite = runner.Suite(
+            "map-view", ["/not/built/osmlin-map-test"],
+            {"gui", "qt-test", "launcher-unwrap"},
+        )
+        unrelated = runner.Suite("poi-filter-rules", ["/built/poi-filter-test"], {"qt-test"})
+        with patch.object(runner.Path, "is_file", return_value=False), \
+             patch.object(runner.subprocess, "run") as run:
+            runner.validate_map_suite_registration([map_suite, unrelated])
+        run.assert_not_called()
+
+    def test_map_suite_registration_guard_rejects_missing_map_registration_when_binary_exists(self):
+        unrelated = runner.Suite("poi-filter-rules", ["/built/poi-filter-test"], {"qt-test"})
+        with patch.object(runner.Path, "is_file", return_value=True):
+            with self.assertRaisesRegex(ValueError, "map-view is missing"):
+                runner.validate_map_suite_registration(
+                    [unrelated], Path("/built/osmlin-map-test")
+                )
+
+    def test_map_suite_registration_guard_allows_unconfigured_partial_build(self):
+        unrelated = runner.Suite("poi-filter-rules", ["/built/poi-filter-test"], {"qt-test"})
+        with patch.object(runner.Path, "is_file", return_value=False):
+            runner.validate_map_suite_registration(
+                [unrelated], Path("/not/built/osmlin-map-test")
+            )
+
+    def test_map_suite_registration_guard_rejects_empty_map_command(self):
+        map_suite = runner.Suite("map-view", [], {"gui", "qt-test", "launcher-unwrap"})
+        with self.assertRaisesRegex(ValueError, "map-view has an empty CTest command"):
+            runner.validate_map_suite_registration([map_suite])
+
+    def test_map_suite_registration_guard_surfaces_probe_stderr(self):
+        map_suite = runner.Suite(
+            "map-view", [__file__],
+            {"gui", "qt-test", "launcher-unwrap"},
+        )
+        failure = runner.subprocess.CalledProcessError(
+            1, [__file__, "--list-suites"], stderr="map test runtime unavailable",
+        )
+        with patch.object(runner.Path, "is_file", return_value=True), \
+             patch.object(runner.subprocess, "run", side_effect=failure):
+            with self.assertRaisesRegex(
+                ValueError, "could not list map GUI suites.*map test runtime unavailable"
+            ):
+                runner.validate_map_suite_registration([map_suite])
+
     def test_shared_qml_cache_does_not_share_application_state(self):
         import tempfile
         with tempfile.TemporaryDirectory() as parent:
@@ -289,6 +531,40 @@ else:
         self.assertEqual(audit["outcomes"], {"pass": 1})
         self.assertEqual(audit["missing"], 1)
 
+    def test_direct_suite_mode_runs_map_registration_guard(self):
+        guard = self.build / "guard-called"
+        map_test = self.build / "osmlin-map-test"
+        map_test.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "if '--list-suites' in sys.argv:\n"
+            f"    open({str(guard)!r}, 'w').write('called')\n"
+            "    print('selected')\n"
+            "    raise SystemExit(0)\n"
+            "if '-datatags' in sys.argv:\n"
+            "    print('SampleTest example first')\n"
+            "    print('SampleTest example second')\n"
+            "    raise SystemExit(0)\n"
+            "path = sys.argv[sys.argv.index('-o') + 1].removesuffix(',xml')\n"
+            "open(path, 'w').write('<TestCase><TestFunction name=\"example\"><Duration msecs=\"1\"/>'\n"
+            "    '<Incident type=\"pass\"><DataTag>first</DataTag></Incident>'\n"
+            "    '<Incident type=\"pass\"><DataTag>second</DataTag></Incident>'\n"
+            "    '</TestFunction></TestCase>')\n"
+        )
+        map_test.chmod(0o755)
+        ctest_file = self.build / "CTestTestfile.cmake"
+        ctest_file.write_text(
+            f'add_test(map-view \"bash\" \"{runner.SCRIPTS / "test-audio-headless.sh"}\" '
+            f'\"{self.build}\" --executable \"{map_test}\")\n'
+            f'set_tests_properties(map-view PROPERTIES LABELS \"qt-test;launcher-unwrap\")\n'
+            f'add_test(selected \"bash\" \"{runner.SCRIPTS / "test-audio-headless.sh"}\" '
+            f'\"{self.build}\" --executable \"{map_test}\" --suite selected)\n'
+            'set_tests_properties(selected PROPERTIES LABELS \"qt-test;launcher-unwrap\")\n'
+        )
+        result = self.launch("suite", "selected")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(guard.exists())
+
     def test_non_qt_selection_dispatches_to_named_ctest_entry(self):
         suite = runner.Suite("launcher-check", ["ctest-helper"], {"feature:tests"})
         case = runner.Case(suite, "tests", "launcher-check")
@@ -325,9 +601,11 @@ else:
                     run.return_value.stdout = json.dumps({"tests": [entry]})
                     return runner.registered_suites(build)[0].command
 
-        self.assertEqual(discover(
-            ["bash", "wrapper", "build", "--executable", "/test", "--suite", "help-gui"],
-            ["qt-test", "launcher-unwrap"]), ["/test", "--suite", "help-gui"])
+        with self.assertRaisesRegex(ValueError, "malformed map GUI launcher"):
+            discover(
+                ["bash", "wrapper", "build", "--executable", "/test", "--suite", "help-gui"],
+                ["qt-test", "launcher-unwrap"],
+            )
         command = ["tool", "--executable", "/test"]
         self.assertEqual(discover(command, ["qt-test"]), command)
 
@@ -374,7 +652,7 @@ else:
             directory.mkdir(parents=True)
             (directory / "FeatureTests.cpp").write_text(f"void MapViewTest::{function}() {{}}\n")
         suites = [
-            runner.Suite("map-view", ["map"], {"qt-test"}),
+            runner.Suite("map-view", ["map"], {"qt-test", "launcher-unwrap"}),
             runner.Suite("matching", ["matching"], {"qt-test", "feature:first"}),
             runner.Suite("plain", ["plain"], {"feature:first"}),
             runner.Suite("unrelated", ["unrelated"], {"qt-test", "feature:second"}),
