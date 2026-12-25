@@ -769,7 +769,9 @@ void MapDownloads::setSettings(QSettings &settings)
 
 void MapDownloads::setAvailableSpaceProvider(std::function<qint64(const QString &)> provider)
 {
-    m_availableSpace = std::move(provider);
+    m_availableSpace = provider
+        ? std::make_shared<std::function<qint64(const QString &)>>(std::move(provider))
+        : nullptr;
 }
 
 void MapDownloads::setWifiConnectionProvider(std::function<bool()> provider)
@@ -859,8 +861,12 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
                 const auto size = std::max<qint64>(0, entry.installedSize);
                 total = size > max - total ? max : total + size;
             }
-            const auto available = m_availableSpace ? m_availableSpace(m_directory)
-                                                     : QStorageInfo(m_directory).bytesAvailable();
+            const auto availableSpace = m_availableSpace;
+            const auto directory = m_directory;
+            const auto available = availableSpace ? (*availableSpace)(directory)
+                                                  : QStorageInfo(directory).bytesAvailable();
+            if (!guard)
+                return;
             if (available > 0 && total > (available / 5 * 2 + available % 5 * 2 / 5)) {
                 finish(tr("Not enough space for live updates."));
                 return;
@@ -910,7 +916,11 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
     const auto required = compressed > max - expanded ? max : compressed + expanded;
     const auto directory = QFileInfo(localPath(selectedEntry)).absolutePath();
     const auto spacePath = existingStoragePath(directory);
-    const auto available = m_availableSpace ? m_availableSpace(spacePath) : QStorageInfo(spacePath).bytesAvailable();
+    const auto availableSpace = m_availableSpace;
+    QPointer<MapDownloads> guard(this);
+    const auto available = availableSpace ? (*availableSpace)(spacePath) : QStorageInfo(spacePath).bytesAvailable();
+    if (!guard)
+        return false;
     if (rejectChangedManualCatalog(revision))
         return false;
     constexpr qint64 reserve = 10 * 1024 * 1024;
@@ -940,7 +950,11 @@ void MapDownloads::updateAll()
     if (queue.isEmpty())
         return;
     if (deferMeteredDownload([this, revision, updates] {
-            if (rejectChangedBatch(revision, updates)) {
+            QPointer<MapDownloads> guard(this);
+            const bool changed = rejectChangedBatch(revision, updates);
+            if (!guard)
+                return;
+            if (changed) {
                 m_consent.resetMetered();
                 return;
             }
@@ -964,8 +978,13 @@ void MapDownloads::updateAll()
             growth = std::max<long double>(0, growth + static_cast<long double>(expanded) - existing);
         }
     }
-    const auto available = m_availableSpace ? m_availableSpace(m_directory)
-                                             : QStorageInfo(m_directory).bytesAvailable();
+    const auto availableSpace = m_availableSpace;
+    const auto directory = m_directory;
+    QPointer<MapDownloads> guard(this);
+    const auto available = availableSpace ? (*availableSpace)(directory)
+                                          : QStorageInfo(directory).bytesAvailable();
+    if (!guard)
+        return;
     if (rejectChangedBatch(revision, updates))
         return;
     if (available >= 0 && peak > available) {
@@ -1030,7 +1049,11 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     const auto expanded = std::max<qint64>(0, entry.installedSize);
     const auto max = std::numeric_limits<qint64>::max();
     const auto required = compressed > max - expanded ? max : compressed + expanded;
-    const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
+    const auto availableSpace = m_availableSpace;
+    QPointer<MapDownloads> guard(this);
+    const auto available = availableSpace ? (*availableSpace)(directory) : QStorageInfo(directory).bytesAvailable();
+    if (!guard)
+        return false;
     m_installing = entry;
     if (catalogRevision && catalogRevision != m_downloadCatalog.revision()) {
         m_transfer.clearQueue();

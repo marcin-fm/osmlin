@@ -16,6 +16,15 @@ private:
 private slots:
     void transferReentryAndDeferredDestruction();
     void immediateDestructionDuringTransfer();
+    void destructionDuringUpdateAllSpaceCheck();
+    void spaceProviderReplacementDuringBatch();
+    void destructionDuringStaleBatchConfirmation_data();
+    void destructionDuringStaleBatchConfirmation();
+    void destructionDuringStaleDuplicateConfirmation();
+    void destructionDuringOtherSpaceChecks_data();
+    void destructionDuringOtherSpaceChecks();
+    void destructionDuringSpaceCheckAfterConsent_data();
+    void destructionDuringSpaceCheckAfterConsent();
     void startsTransferFromCompletion();
     void initTestCase();
     void reportsMissingRegionBoundaries();

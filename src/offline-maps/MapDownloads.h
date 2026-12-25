@@ -21,6 +21,7 @@
 #include <QVariantMap>
 #include <QtQmlIntegration>
 #include <functional>
+#include <memory>
 
 namespace LocalMapOrder {
 
@@ -299,7 +300,7 @@ private:
     const QUrl m_endpoint;
     const QUrl m_liveIndex;
     MapTransfer m_transfer;
-    std::function<qint64(const QString &)> m_availableSpace;
+    std::shared_ptr<std::function<qint64(const QString &)>> m_availableSpace;
     std::function<bool()> m_wifiConnected;
     std::function<bool()> m_meteredConnection;
     DownloadConsentTransaction m_consent;

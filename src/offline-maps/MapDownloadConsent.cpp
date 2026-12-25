@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QPointer>
 #include <utility>
 
 bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &updates)
@@ -46,10 +47,16 @@ bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 ca
 
 void MapDownloads::confirmMeteredDownload(quint64 presentation, bool accepted)
 {
+    QPointer<MapDownloads> guard(this);
     auto [resume, revision] = m_consent.takeMetered(presentation);
-    if (accepted && resume && !rejectChangedManualCatalog(revision)) {
+    const bool changed = accepted && resume && rejectChangedManualCatalog(revision);
+    if (!guard)
+        return;
+    if (accepted && resume && !changed) {
         m_consent.confirmMetered();
         resume();
+        if (!guard)
+            return;
     } else if (resume) {
         m_consent.clearDuplicate();
     }
@@ -64,14 +71,25 @@ bool MapDownloads::downloadConfirmationPending() const
 
 void MapDownloads::confirmLowSpaceDownload(quint64 presentation, bool accepted)
 {
+    QPointer<MapDownloads> guard(this);
     const auto [id, revision, batch, batchRevision, batchUpdates] = m_consent.takeLowSpace(presentation);
-    if (accepted && !id.isEmpty() && !rejectChangedManualCatalog(revision)) {
+    const bool manualChanged = accepted && !id.isEmpty() && rejectChangedManualCatalog(revision);
+    if (!guard)
+        return;
+    const bool batchChanged = accepted && id.isEmpty() && batch && rejectChangedBatch(batchRevision, batchUpdates);
+    if (!guard)
+        return;
+    if (accepted && !id.isEmpty() && !manualChanged) {
         m_consent.approveLowSpace(id);
         download(id);
+        if (!guard)
+            return;
         m_consent.clearLowSpace();
-    } else if (accepted && batch && !rejectChangedBatch(batchRevision, batchUpdates)) {
+    } else if (accepted && batch && !batchChanged) {
         m_consent.approveLowSpaceBatch(true);
         updateAll();
+        if (!guard)
+            return;
         m_consent.approveLowSpaceBatch(false);
     } else if (!id.isEmpty()) {
         m_consent.clearDuplicate();
@@ -96,6 +114,7 @@ bool MapDownloads::hasDuplicateMap(const MapCatalog::Entry &entry) const
 
 void MapDownloads::confirmDuplicateMap(quint64 presentation, bool accepted)
 {
+    QPointer<MapDownloads> guard(this);
     const auto [id, revision] = m_consent.takeDuplicate(presentation);
     if (id.isEmpty())
         return;
@@ -103,6 +122,8 @@ void MapDownloads::confirmDuplicateMap(quint64 presentation, bool accepted)
         m_consent.clearDuplicate();
         m_error = tr("The catalog changed. Select the map again.");
         emit stateChanged();
+        if (!guard)
+            return;
         if (m_liveController.oneShot() && m_activity.isEmpty())
             m_liveController.wake();
         return;
@@ -110,6 +131,8 @@ void MapDownloads::confirmDuplicateMap(quint64 presentation, bool accepted)
     if (accepted && m_activity.isEmpty() && !downloadConfirmationPending() && !m_consent.meteredPending()) {
         m_consent.approveDuplicate(id);
         download(id);
+        if (!guard)
+            return;
     }
     if (m_liveController.oneShot() && m_activity.isEmpty())
         m_liveController.wake();
