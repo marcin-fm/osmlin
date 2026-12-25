@@ -17,6 +17,8 @@ Kirigami.ApplicationWindow {
     property var startupMaps: []
     property var previousRunStarted
     property bool openDashboardOnStartup: true
+    property alias searchAction: mapSearchWorkflow.action
+    property alias dashboardAction: dashboardWorkflow.action
     property alias firstRun: offlineNavigation.firstRun
     property alias restartForStorage: storageLocationWorkflow.restartForStorage
     readonly property alias firstRunLocating: offlineNavigation.locating
@@ -169,6 +171,10 @@ Kirigami.ApplicationWindow {
         navigationHistory: root.navigationHistory
         tracks: root.tracks
         compactLayout: !root.globalDrawer.isMenu
+        pageDepth: root.pageStack.layers.depth
+        isMenu: root.globalDrawer.isMenu
+        drawerIconSource: root.drawerIconSource
+        onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
         onCloseRequested: root.pageStack.layers.pop()
         onSearchNavigationRequested: properties =>
             root.pageStack.layers.push(mapSearchWorkflow.page, properties)
@@ -715,27 +721,6 @@ Kirigami.ApplicationWindow {
         dashboardWorkflow.deferStartupDashboard()
     }
 
-    Kirigami.Action {
-        id: searchAction
-        objectName: "searchAction"
-
-        text: qsTr("Search")
-        icon.source: root.drawerIconSource("search")
-        icon.name: root.globalDrawer.isMenu ? "edit-find" : ""
-        shortcut: StandardKey.Find
-        enabled: root.pageStack.layers.depth === 1
-        onTriggered: root.pageStack.layers.push(mapSearchWorkflow.page)
-    }
-
-    Kirigami.Action {
-        id: dashboardAction
-        objectName: "dashboardAction"
-        text: qsTr("Dashboard")
-        icon.name: root.globalDrawer.isMenu ? "view-dashboard" : ""
-        icon.source: root.drawerIconSource("dashboard")
-        onTriggered: root.pageStack.layers.push(dashboardWorkflow.page)
-    }
-
     DashboardWorkflow {
         id: dashboardWorkflow
         history: root.searchHistory
@@ -753,8 +738,11 @@ Kirigami.ApplicationWindow {
         openDashboardOnStartup: root.openDashboardOnStartup
         dashboardEntry: root.profiles?.dashboardEntry ?? ""
         previousRunStarted: root.previousRunStarted
+        isMenu: root.globalDrawer.isMenu
+        drawerIconSource: root.drawerIconSource
 
         onDismissRunNotice: root.previousRunStarted = undefined
+        onDashboardRequested: root.pageStack.layers.push(dashboardWorkflow.page)
         onPagePushRequested: page => root.pageStack.layers.push(page)
         onPageReplaceRequested: page => root.pageStack.layers.replace(page)
         onCloseRequested: root.pageStack.layers.pop()

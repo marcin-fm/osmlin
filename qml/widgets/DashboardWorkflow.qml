@@ -3,6 +3,7 @@ pragma Translator: "Main"
 
 import QtQuick
 import Osmlin
+import org.kde.kirigami as Kirigami
 
 QtObject {
     id: workflow
@@ -24,6 +25,15 @@ QtObject {
     required property string dashboardEntry
     property var previousRunStarted
 
+    property var action: Kirigami.Action {
+        objectName: "dashboardAction"
+
+        text: qsTranslate("Main", "Dashboard")
+        icon.name: workflow.isMenu ? "view-dashboard" : ""
+        icon.source: workflow.drawerIconSource("dashboard")
+        onTriggered: workflow.dashboardRequested()
+    }
+
     signal dismissRunNotice
     signal pageReplaceRequested(var page)
     signal pagePushRequested(var page)
@@ -32,6 +42,10 @@ QtObject {
     signal pluginsRequested
     signal directionsRequested(point location)
     signal savedPlaceRequested(point location, string title, string detail, bool favorite)
+    signal dashboardRequested()
+
+    required property bool isMenu
+    required property var drawerIconSource
 
     property Component page: Component {
         DashboardPage {

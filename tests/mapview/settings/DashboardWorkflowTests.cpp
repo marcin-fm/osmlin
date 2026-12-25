@@ -36,6 +36,9 @@ QObject *createDashboardWorkflow(QQmlApplicationEngine &engine, bool firstRun, b
         {QStringLiteral("downloadsAvailable"), downloadsAvailable},
         {QStringLiteral("openDashboardOnStartup"), true},
         {QStringLiteral("dashboardEntry"), QStringLiteral("dashboard")},
+        {QStringLiteral("isMenu"), false},
+        {QStringLiteral("drawerIconSource"),
+         QVariant::fromValue(engine.evaluate(QStringLiteral("(name) => ''")))},
     });
 }
 

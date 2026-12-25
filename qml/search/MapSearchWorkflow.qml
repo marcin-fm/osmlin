@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Osmlin
+import org.kde.kirigami as Kirigami
 
 QtObject {
     id: workflow
@@ -14,12 +15,29 @@ QtObject {
     required property Tracks tracks
     required property bool compactLayout
 
+    property var action: Kirigami.Action {
+        objectName: "searchAction"
+
+        text: qsTranslate("Main", "Search")
+        icon.source: workflow.drawerIconSource("search")
+        icon.name: workflow.isMenu ? "edit-find" : ""
+        shortcut: StandardKey.Find
+        enabled: workflow.pageDepth === 1
+        onTriggered: workflow.searchRequested()
+    }
+
     signal closeRequested()
     signal searchNavigationRequested(var properties)
     signal historyTrackChosen(int row, string name)
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi,
                        bool historical, string address, bool favorite, var historyPoi,
                        bool coordinateResult, string navigationAddress, int zoom)
+
+    required property var pageDepth
+    required property bool isMenu
+    required property var drawerIconSource
+
+    signal searchRequested()
 
     function commitPlace(location, title, detail, wikipedia, osmPoi, historical,
                          address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) {

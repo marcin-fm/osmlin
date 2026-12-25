@@ -363,6 +363,18 @@ void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
     QTRY_VERIFY(fixture.item("searchHistoryFilter") && fixture.item("searchHistoryFilter")->isVisible());
     QVERIFY(!fixture.item("clearPlaceQuery")->isVisible());
     QVERIFY(tabs->isVisible());
+    auto *page = fixture.item("searchPage");
+    QVERIFY(page);
+    auto *search = page->property("search").value<QObject *>();
+    QVERIFY(search);
+    QTRY_VERIFY(!search->property("busy").toBool());
+    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+    QVERIFY(frame.isValid());
+    window->requestUpdate();
+    QTRY_VERIFY(!frame.isEmpty());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 2);
+    QVERIFY(query->property("text").toString().isEmpty());
+    QVERIFY(fixture.item("searchHistoryFilter")->isVisible());
 }
 
 void MapViewTest::clearsCompactSearchQueryWithTouch()

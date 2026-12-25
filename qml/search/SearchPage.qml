@@ -251,6 +251,7 @@ title: qsTr("Search offline maps")
                 visible: page.history !== null
                 text: qsTr("History")
                 onClicked: {
+                    tabs.currentIndex = 2
                     query.focus = false
                     page.search.query = ""
                     page.search.browseAddresses(MapSearch.Everywhere)
