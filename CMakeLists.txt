@@ -489,6 +489,7 @@ set(osmlin_shared_sources
 set(osmlin_qml_files
     qml/offline-maps/FirstRunDialog.qml
     qml/offline-maps/OfflineMapNavigation.qml
+    qml/offline-maps/MapFilePicker.qml
     qml/offline-maps/InstalledDownloadReactions.qml
     qml/Main.qml
     qml/MapChromeLayout.qml
@@ -1402,6 +1403,7 @@ if(BUILD_TESTING)
         tests/mapview/articles/OfflineArticleTests.cpp
         tests/mapview/articles/WikipediaLookupTests.cpp
         tests/mapview/offline-maps/OfflineMapsTest.h
+        tests/mapview/offline-maps/MapFilePickerTests.cpp
         tests/mapview/offline-maps/InstalledDownloadReactionsTests.cpp
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp

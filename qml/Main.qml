@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as QQC
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtCore
 import org.kde.kirigami as Kirigami
@@ -392,7 +391,7 @@ Kirigami.ApplicationWindow {
         handleClosedIcon.source: Qt.resolvedUrl(root.palette.window.hslLightness < 0.5
                                                 ? "menu-dark.svg" : "menu.svg")
         bundledIconForAction: function(action) {
-            if (action === openMapsAction)
+            if (action === mapFilePicker.action)
                 return Qt.resolvedUrl("drawer-open-maps.svg")
             if (action === osmEditing.notesAction || action === osmEditing.poiEditsAction)
                 return Qt.resolvedUrl("drawer-edit.svg")
@@ -411,11 +410,11 @@ Kirigami.ApplicationWindow {
                   pluginsNavigation.pluginsAction, storageLocationWorkflow.action, languageAction, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
-                      dashboardAction, parkingAction, recordAction, openMapsAction]
+                      dashboardAction, parkingAction, recordAction, mapFilePicker.action]
                   .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                       measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
-                      openMapsAction, weatherAction, travelAction]
+                      mapFilePicker.action, weatherAction, travelAction]
                   .concat(sharedActions)
     }
 
@@ -716,18 +715,6 @@ Kirigami.ApplicationWindow {
     visible: true
     title: "osmlin"
 
-    FileDialog {
-        id: mapPicker
-
-        title: qsTr("Open offline maps")
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("OsmAnd maps (*.obf)")]
-        onAccepted: {
-            const installed = root.downloads ? root.downloads.installedMaps() : []
-            map.openMaps(selectedFiles.concat(installed))
-        }
-    }
-
     InstalledDownloadReactions {
         downloads: root.downloads
         mapView: map
@@ -735,14 +722,10 @@ Kirigami.ApplicationWindow {
         onFontRemoved: root.showPassiveNotification(qsTr("Restart osmlin to apply the font change."))
     }
 
-    Kirigami.Action {
-        id: openMapsAction
-        objectName: "openMapsAction"
-
-        text: qsTr("Open maps…")
-        icon.name: "document-open"
-        shortcut: StandardKey.Open
-        onTriggered: mapPicker.open()
+    MapFilePicker {
+        id: mapFilePicker
+        mapView: map
+        downloads: root.downloads
     }
 
     Kirigami.Action {
@@ -1216,7 +1199,7 @@ Kirigami.ApplicationWindow {
             icon.name: "document-open"
             text: qsTr("Open an offline map")
             explanation: qsTr("Download a region or open an existing OsmAnd .obf file.")
-            helpfulAction: root.downloads ? downloadsAction : openMapsAction
+            helpfulAction: root.downloads ? downloadsAction : mapFilePicker.action
         }
 
         Kirigami.InlineMessage {
