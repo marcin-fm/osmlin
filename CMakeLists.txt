@@ -1326,6 +1326,7 @@ if(BUILD_TESTING)
         tests/mapview/help/HelpTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
+        tests/mapview/routing/places/RoutePlaceMatchingTests.cpp
         tests/mapview/routing/places/WaypointDismissalTests.cpp
         tests/mapview/routing/places/RoutePlacesTestSupport.h
         tests/mapview/routing/places/RouteWaypointAnnouncementTests.cpp
