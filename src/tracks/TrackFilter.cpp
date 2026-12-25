@@ -5,6 +5,7 @@
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/Utilities.h>
 #include <GeographicLib/Geodesic.hpp>
+#include <QSet>
 
 #include <algorithm>
 #include <cmath>
@@ -205,6 +206,48 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
             output->tracks.append(filteredTrack);
     }
     return result;
+}
+
+TrackFilter::Result TrackFilter::applyForSavedCopy(const Gpx &source, const Options &options)
+{
+    auto filtered = apply(source, options);
+    if (filtered.retainedPoints == 0)
+        return filtered;
+
+    static const QString osmandPrefix = QStringLiteral("osmand");
+    const QSet<QString> filterTags{
+        QStringLiteral("smoothing_threshold"), QStringLiteral("min_filter_speed"),
+        QStringLiteral("max_filter_speed"), QStringLiteral("min_filter_altitude"),
+        QStringLiteral("max_filter_altitude"), QStringLiteral("max_filter_hdop")
+    };
+    auto &extensions = filtered.document->extensions;
+    extensions.erase(std::remove_if(extensions.begin(), extensions.end(), [&filterTags](const auto &extension) {
+        return filterTags.contains(extension->name) && extension->prefix == osmandPrefix;
+    }), extensions.end());
+
+    QMap<QString, QString> filterExtensions{
+        {QStringLiteral("smoothing_threshold"), QString::number(options.smoothingMeters)}
+    };
+    const auto addRange = [&filterExtensions](const QString &minimumTag, const QString &maximumTag,
+                                               const std::optional<TrackFilter::Range> &range) {
+        if (range) {
+            filterExtensions.insert(minimumTag, QString::number(range->minimum, 'g', 17));
+            filterExtensions.insert(maximumTag, QString::number(range->maximum, 'g', 17));
+        }
+    };
+    addRange(QStringLiteral("min_filter_speed"), QStringLiteral("max_filter_speed"), options.speed);
+    addRange(QStringLiteral("min_filter_altitude"), QStringLiteral("max_filter_altitude"), options.altitude);
+    if (options.maximumHdop)
+        filterExtensions.insert(QStringLiteral("max_filter_hdop"), QString::number(*options.maximumHdop, 'g', 17));
+    for (auto it = filterExtensions.cbegin(); it != filterExtensions.cend(); ++it) {
+        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        extension->prefix = osmandPrefix;
+        extension->name = it.key();
+        extension->value = it.value();
+        extensions.append(extension);
+    }
+
+    return filtered;
 }
 
 std::optional<TrackFilter::Options> TrackFilter::parseOptions(const QVariantMap &input)

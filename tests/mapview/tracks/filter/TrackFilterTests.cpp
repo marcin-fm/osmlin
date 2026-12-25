@@ -18,7 +18,6 @@
 
 using namespace TrackFilterTestSupport;
 
-
 void MapViewTest::preservesSavedCopyGpsExtensionsInXml()
 {
     const QTemporaryDir directory;
@@ -31,6 +30,21 @@ void MapViewTest::preservesSavedCopyGpsExtensionsInXml()
     </extensions></gpx>)");
     Tracks tracks(root);
     QVERIFY(importFixture(directory, tracks, data));
+    const auto source = tracks.document(0);
+    QVERIFY(source);
+    TrackFilter::Options options;
+    options.maximumHdop = 2.0;
+    const auto preview = TrackFilter::apply(*source, options);
+    const auto saved = TrackFilter::applyForSavedCopy(*source, options);
+    QCOMPARE(preview.retainedPoints, saved.retainedPoints);
+    QStringList savedHdop;
+    for (const auto &extension : saved.document->extensions) {
+        if (extension->prefix == QStringLiteral("osmand")
+            && extension->name == QStringLiteral("max_filter_hdop"))
+            savedHdop.append(extension->value);
+    }
+    QCOMPARE(savedHdop, QStringList{QStringLiteral("2")});
+    QCOMPARE(source->extensions, preview.document->extensions);
     QVERIFY(tracks.saveFilteredTrack(QStringLiteral("morning.gpx"), QStringLiteral("copy"),
                                      {{QStringLiteral("hdop"), 2.0}}));
     QFile copy(QDir(root).filePath(QStringLiteral("copy.gpx")));

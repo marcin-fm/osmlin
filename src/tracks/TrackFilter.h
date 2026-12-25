@@ -43,4 +43,6 @@ struct Result
 Limits limits(const OsmAnd::GpxDocument &source);
 std::optional<Options> parseOptions(const QVariantMap &input);
 Result apply(const OsmAnd::GpxDocument &source, const Options &options);
+// Saved copies carry the selected filter in OsmAnd GPX extensions; previews do not.
+Result applyForSavedCopy(const OsmAnd::GpxDocument &source, const Options &options);
 }
