@@ -296,9 +296,9 @@ void MapViewTest::routesOffline()
     QVERIFY(!targetPlanner.followTrack({document, -1, 1}, explicitApproach.position));
     QCOMPARE(selectionChanged.size(), 0);
     QCOMPARE(targetPlanner.state(), RoutePlanner::Ready);
-    QCOMPARE(targetPlanner.m_track.document.get(), selection.document.get());
-    QCOMPARE(targetPlanner.m_track.segment, selection.segment);
-    QCOMPARE(targetPlanner.m_track.route, selection.route);
+    QCOMPARE(targetPlanner.trackSelection().document.get(), selection.document.get());
+    QCOMPARE(targetPlanner.trackSelection().segment, selection.segment);
+    QCOMPARE(targetPlanner.trackSelection().route, selection.route);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
     QCOMPARE(targetPlanner.m_route.stopIndices, (QList<qsizetype>{1}));
 

@@ -20,14 +20,14 @@ void RoutePlanner::saveNavigation()
     state.paused = m_guidancePaused;
     state.followingTrack = followingTrack();
     if (state.followingTrack) {
-        state.trackFile = m_trackFile;
-        state.segment = m_track.segment;
-        state.route = m_track.route;
-        state.reverse = m_track.reverse;
-        state.fromBeginning = m_trackFromBeginning;
-        state.routeConnections = m_trackRouteConnections;
-        state.connectRoutePointsStraight = m_track.connectRoutePointsStraight;
-        state.remaining = m_trackApproach.savedRemaining();
+        state.trackFile = m_trackFollowing.file();
+        state.segment = m_trackFollowing.selection().segment;
+        state.route = m_trackFollowing.selection().route;
+        state.reverse = m_trackFollowing.selection().reverse;
+        state.fromBeginning = m_trackFollowing.fromBeginning();
+        state.routeConnections = m_trackFollowing.routeConnections();
+        state.connectRoutePointsStraight = m_trackFollowing.connectRoutePointsStraight();
+        state.remaining = m_trackFollowing.approachState().savedRemaining();
         if (!m_destinationSet && !m_route.points.isEmpty())
             state.trackDestination = m_route.points.constLast();
     }
@@ -94,19 +94,19 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
             saved.value(QStringLiteral("segment")).toInt(), saved.value(QStringLiteral("route")).toInt(),
             saved.value(QStringLiteral("reverse")).toBool()};
         selection.connectRoutePointsStraight = saved.value(QStringLiteral("connectRoutePointsStraight"), false).toBool();
-        selection.recalculateReverseRoute = m_trackRecalculateReverse;
-        m_trackFromBeginning = saved.value(QStringLiteral("fromBeginning"), m_trackFromBeginning).toBool();
-        m_trackRouteConnections = saved.value(QStringLiteral("routeConnections"), m_trackRouteConnections).toBool();
+        m_trackFollowing.loadPolicy(
+            saved.value(QStringLiteral("fromBeginning"), m_trackFollowing.fromBeginning()).toBool(),
+            saved.value(QStringLiteral("routeConnections"), m_trackFollowing.routeConnections()).toBool(),
+            m_trackFollowing.recalculateReverse());
         emit trackFromBeginningChanged();
         if (!current())
             return;
         emit trackRouteConnectionsChanged();
         if (!current())
             return;
-        m_track = std::move(selection);
-        m_trackApproach.replaceStart(start);
-        m_trackFile = file;
-        m_trackApproach.restoreRemaining(saved.value(QStringLiteral("remaining")));
+        m_trackFollowing.replace(std::move(selection), start);
+        m_trackFollowing.setFile(file);
+        m_trackFollowing.approachState().restoreRemaining(saved.value(QStringLiteral("remaining")));
     } else {
         m_start = {start.coordinate().longitude(), start.coordinate().latitude()};
     }
@@ -242,9 +242,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     }
     if (clearRoute) {
         m_destinationSet = m_waitingForLinkedRouteFix = false;
-        m_track = {};
-        m_trackFile.clear();
-        m_trackApproach.clear();
+        m_trackFollowing.clear();
         m_route = {};
         m_routeChoices.clear();
         m_alarmIndex = {};

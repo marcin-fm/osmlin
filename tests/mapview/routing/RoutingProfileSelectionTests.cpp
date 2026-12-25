@@ -219,4 +219,45 @@ void MapViewTest::reconcilesTrackRoutingProfileSelection()
     QVERIFY(planner.selectedApplicationProfile().isEmpty());
     QCOMPARE(planner.profile(), QStringLiteral("car"));
     QCOMPARE(events.size(), 2);
+    {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+        settings.setValue(QStringLiteral("routing/gpxRecalculateReverse"), false);
+        settings.setValue(QStringLiteral("profiles/available"),
+                          QStringList{QStringLiteral("car"), QStringLiteral("public_transport")});
+        ApplicationProfiles profiles(settings);
+        profiles.setActive(QStringLiteral("public_transport"));
+        RoutePlanner planner;
+        planner.setSettings(settings);
+        planner.setApplicationProfiles(&profiles);
+
+        planner.setTrackRecalculateReverse(true);
+        bool changedPolicyDuringProfileSignal = false;
+        connect(&planner, &RoutePlanner::profileChanged, &planner, [&] {
+            if (!changedPolicyDuringProfileSignal && planner.profile() == QStringLiteral("pedestrian")) {
+                changedPolicyDuringProfileSignal = true;
+                planner.setTrackRecalculateReverse(false);
+            }
+        });
+
+        auto document = std::make_shared<OsmAnd::GpxDocument>();
+        auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+        auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+        for (double longitude : {0.0, 0.01}) {
+            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+            point->position = {0, longitude};
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
+
+        QVERIFY(planner.followTrack({document}, {}));
+        QVERIFY(changedPolicyDuringProfileSignal);
+        QVERIFY(planner.trackSelection().recalculateReverseRoute);
+
+        settings.setValue(QStringLiteral("routing/gpxRecalculateReverse"), false);
+        planner.setSettings(settings);
+        QVERIFY(planner.trackSelection().recalculateReverseRoute);
+    }
 }

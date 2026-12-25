@@ -10,7 +10,7 @@
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
 #include "progress/RouteProgressSession.h"
-#include "provider/TrackApproachState.h"
+#include "provider/TrackFollowingState.h"
 #include "stop-edit/StopEditTransaction.h"
 #include "recovery/NavigationRecovery.h"
 #include "RouteProximity.h"
@@ -290,14 +290,17 @@ public:
     const RouteProgress::Update *progressForFix(const QGeoPositionInfo &fix) const;
     bool followingTrack() const;
     QList<RouteProximity::Place> trackWaypoints() const;
-    bool trackFromBeginning() const { return m_trackFromBeginning; }
+    bool trackFromBeginning() const { return m_trackFollowing.fromBeginning(); }
+    const RouteProvider::TrackSelection &trackSelection() const { return m_trackFollowing.selection(); }
+    TrackFollowingState &trackFollowingState() { return m_trackFollowing; }
+    const TrackFollowingState &trackFollowingState() const { return m_trackFollowing; }
     void setTrackFromBeginning(bool enabled);
-    bool trackRouteConnections() const { return m_trackRouteConnections; }
+    bool trackRouteConnections() const { return m_trackFollowing.routeConnections(); }
     bool trackUsesRoutePoints() const;
-    bool trackConnectRoutePointsStraight() const { return m_track.connectRoutePointsStraight; }
+    bool trackConnectRoutePointsStraight() const { return m_trackFollowing.connectRoutePointsStraight(); }
     void setTrackConnectRoutePointsStraight(bool enabled);
-    bool trackReverse() const { return m_track.reverse; }
-    bool trackRecalculateReverse() const { return m_trackRecalculateReverse; }
+    bool trackReverse() const { return m_trackFollowing.reverse(); }
+    bool trackRecalculateReverse() const { return m_trackFollowing.recalculateReverse(); }
     void setTrackRecalculateReverse(bool enabled);
     bool trackHasSavedRoute() const;
     void setTrackRouteConnections(bool enabled);
@@ -470,14 +473,9 @@ private:
     QList<RouteProvider::Route> m_routeChoices;
     int m_routeAlternativeIndex = 0;
     int m_transitIndex = 0;
-    RouteProvider::TrackSelection m_track;
-    QString m_trackFile;
+    TrackFollowingState m_trackFollowing;
     NavigationRecovery::Session m_recovery;
     NavigationRecovery::GuidanceCalculation m_guidanceCalculation;
-    TrackApproachState m_trackApproach;
-    bool m_trackFromBeginning = false;
-    bool m_trackRouteConnections = true;
-    bool m_trackRecalculateReverse = true;
     RouteProgressSession m_progressSession;
     RouteAnnouncements m_announcements;
     qint64 m_deviationAnnouncedAt = 0;

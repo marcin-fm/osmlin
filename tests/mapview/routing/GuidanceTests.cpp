@@ -568,7 +568,7 @@ void MapViewTest::savedNavigationTouch()
     QVERIFY(tapControl(window, touch, resume));
     QTRY_VERIFY(planner->guidancePaused());
     QVERIFY(planner->followingTrack());
-    QCOMPARE(planner->m_track.segment, 1);
+    QCOMPARE(planner->trackSelection().segment, 1);
 
     const auto notificationAction = [&notificationFixture](const QString &actionName) {
         QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",

@@ -31,7 +31,7 @@ void TrackTargetTest::clearReentryBoundaries()
     planner->m_state = RoutePlanner::Ready;
     planner->m_destinationSet = true;
     planner->m_stops = {{1, 1}};
-    planner->m_track.document = std::make_shared<OsmAnd::GpxDocument>();
+    planner->trackFollowingState().setSelection({std::make_shared<OsmAnd::GpxDocument>(), 0, -1, false});
     planner->beginStopEdit();
     bool entered = false;
     bool nested = false;

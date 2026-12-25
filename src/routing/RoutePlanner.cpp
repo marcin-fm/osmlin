@@ -97,7 +97,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
             m_route = std::move(previous.route);
             m_routeChoices = std::move(previous.alternatives);
             m_start = previous.start;
-            m_trackApproach.replaceStart(previous.trackStart);
+            m_trackFollowing.approachState().replaceStart(previous.trackStart);
             const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
             m_stops = std::move(previous.stops);
             m_guidanceCalculation.rollbackArrival();
@@ -761,9 +761,13 @@ void RoutePlanner::setSettings(QSettings &settings)
         if (!current())
             return;
     }
-    m_trackFromBeginning = settings.value(QStringLiteral("routing/gpxPassWholeRoute"), false).toBool();
-    m_trackRouteConnections = settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
-    m_trackRecalculateReverse = settings.value(QStringLiteral("routing/gpxRecalculateReverse"), true).toBool();
+    const bool trackFromBeginning =
+        settings.value(QStringLiteral("routing/gpxPassWholeRoute"), false).toBool();
+    const bool trackRouteConnections =
+        settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
+    const bool trackRecalculateReverse =
+        settings.value(QStringLiteral("routing/gpxRecalculateReverse"), true).toBool();
+    m_trackFollowing.loadPolicy(trackFromBeginning, trackRouteConnections, trackRecalculateReverse);
     loadRoutingOptions(settings);
     m_voicePreferences.load(settings);
     m_displayPreferences->load(settings);
@@ -842,37 +846,36 @@ QGeoCoordinate RoutePlanner::accessibilityDirectionTarget() const
 
 bool RoutePlanner::followingTrack() const
 {
-    return bool(m_track.document);
+    return m_trackFollowing.active();
 }
 
 bool RoutePlanner::trackUsesRoutePoints() const
 {
-    return m_track.usesRoutePoints();
+    return m_trackFollowing.usesRoutePoints();
 }
 
 bool RoutePlanner::trackHasSavedRoute() const
 {
-    return m_track.hasSavedRoute();
+    return m_trackFollowing.hasSavedRoute();
 }
 
 void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackRecalculateReverse == enabled)
+    if (m_guiding || m_guidancePaused || m_trackFollowing.recalculateReverse() == enabled)
         return;
-    m_trackRecalculateReverse = enabled;
-    m_track.recalculateReverseRoute = enabled;
+    m_trackFollowing.setRecalculateReverse(enabled);
     if (m_settings)
         m_settings->setValue(QStringLiteral("routing/gpxRecalculateReverse"), enabled);
     emit trackReverseStrategyChanged();
-    if (followingTrack() && m_track.reverse && trackHasSavedRoute())
+    if (followingTrack() && m_trackFollowing.reverse() && trackHasSavedRoute())
         calculate();
 }
 
 void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_track.connectRoutePointsStraight == enabled)
+    if (m_guiding || m_guidancePaused || m_trackFollowing.connectRoutePointsStraight() == enabled)
         return;
-    m_track.connectRoutePointsStraight = enabled;
+    m_trackFollowing.setConnectRoutePointsStraight(enabled);
     emit trackConnectRoutePointsStraightChanged();
     if (followingTrack())
         calculate();
@@ -880,9 +883,9 @@ void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 
 void RoutePlanner::setTrackFromBeginning(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackFromBeginning == enabled)
+    if (m_guiding || m_guidancePaused || m_trackFollowing.fromBeginning() == enabled)
         return;
-    m_trackFromBeginning = enabled;
+    m_trackFollowing.setFromBeginning(enabled);
     if (m_settings)
         m_settings->setValue(QStringLiteral("routing/gpxPassWholeRoute"), enabled);
     emit trackFromBeginningChanged();
@@ -892,9 +895,9 @@ void RoutePlanner::setTrackFromBeginning(bool enabled)
 
 void RoutePlanner::setTrackRouteConnections(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackRouteConnections == enabled)
+    if (m_guiding || m_guidancePaused || m_trackFollowing.routeConnections() == enabled)
         return;
-    m_trackRouteConnections = enabled;
+    m_trackFollowing.setRouteConnections(enabled);
     if (m_settings)
         m_settings->setValue(QStringLiteral("routing/gpxCalculateRouteParts"), enabled);
     emit trackRouteConnectionsChanged();
@@ -943,7 +946,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
         return;
     m_avoidedRoads.discardLookup();
     m_progressSession.initialize(m_route, m_stops);
-    m_trackApproach.checkpoint(m_route.distance);
+    m_trackFollowing.approachState().checkpoint(m_route.distance);
     m_announcements.reset();
     m_announcements.resetSpeedWarning();
     m_announcements.resetRecalculation();
@@ -1033,7 +1036,7 @@ void RoutePlanner::recalculateAfterArrival()
 {
     if (!m_arrivalRecalculation.begin(m_destinationSet || followingTrack(),
                                       m_progressSession.latestFix().isValid(),
-                                      {m_route, m_routeChoices, m_start, m_trackApproach.start(), m_stops}))
+                                      {m_route, m_routeChoices, m_start, m_trackFollowing.approachState().start(), m_stops}))
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -1042,7 +1045,7 @@ void RoutePlanner::recalculateAfterArrival()
     if (!current())
         return;
     if (followingTrack())
-        m_trackApproach.replaceStart(m_progressSession.latestFix());
+        m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
     else
         m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
     if (m_progressSession.passed() > 0) {
@@ -1072,17 +1075,17 @@ bool RoutePlanner::followTrack(Tracks *tracks, int row, int segment, int route, 
     const auto file = tracks ? tracks->fileName(row) : QString();
     if (!followTrack({tracks ? tracks->document(row) : nullptr, segment, route}, fix))
         return false;
-    m_trackFile = file;
+    m_trackFollowing.setFile(file);
     return true;
 }
 
 QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
 {
     QList<RouteProximity::Place> result;
-    if (!m_track.document)
+    if (!m_trackFollowing.selection().document)
         return result;
-    for (qsizetype i = 0; i < m_track.document->points.size(); ++i) {
-        const auto &point = m_track.document->points.at(i);
+    for (qsizetype i = 0; i < m_trackFollowing.selection().document->points.size(); ++i) {
+        const auto &point = m_trackFollowing.selection().document->points.at(i);
         const auto &position = point->position;
         if (QGeoCoordinate(position.latitude, position.longitude).isValid())
             result.append({point->name, point->type, {position.longitude, position.latitude}, point->description, i});
@@ -1092,15 +1095,14 @@ QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
 
 bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix)
 {
-    selection.recalculateReverseRoute = m_trackRecalculateReverse;
+    selection.recalculateReverseRoute = m_trackFollowing.recalculateReverse();
     if (!RouteProvider::hasNavigableTrackSelection(selection))
         return false;
     if (!resetNavigation(Reset::Clear))
         return false;
     if (publicTransport())
         setProfile(QStringLiteral("pedestrian"));
-    m_track = std::move(selection);
-    m_trackApproach.replaceStart(fix);
+    m_trackFollowing.replace(std::move(selection), fix);
     emit trackSelectionChanged();
     emit trackChanged();
     emit trackConnectRoutePointsStraightChanged();
@@ -1151,7 +1153,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
     };
     auto navigation = NavigationPresentation::build(
         m_route, progress, fix, m_guiding, m_reroute.active(),
-        m_track.document && m_track.document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
+        m_trackFollowing.active() && m_trackFollowing.selection().document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
     if (m_navigation != navigation) {
         m_navigation = std::move(navigation);
         emit navigationChanged();
@@ -1400,12 +1402,12 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         if (action == 0) {
             m_start = point;
             if (followingTrack()) {
-                m_trackApproach.restartFrom(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
+                m_trackFollowing.approachState().restartFrom(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
             }
         } else {
             m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
             if (followingTrack())
-                m_trackApproach.replaceStart(m_progressSession.latestFix());
+                m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
             if (action == 1)
                 m_end = point;
             else
@@ -1437,7 +1439,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         } else {
             m_start = point;
             if (followingTrack())
-                m_trackApproach.replaceStart(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
+                m_trackFollowing.approachState().replaceStart(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
             if (m_destinationSet) {
                 calculate();
                 if (!current())
@@ -1526,7 +1528,7 @@ bool RoutePlanner::quickActionRemoveNext()
         m_progressSession.resetStops();
         m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
         if (followingTrack())
-            m_trackApproach.replaceStart(m_progressSession.latestFix());
+            m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
         saveNavigation();
         m_guidanceCalculation.retarget(m_guidancePaused);
     }
@@ -1611,13 +1613,13 @@ void RoutePlanner::reverse()
     ++m_resultPublication;
     if (followingTrack()) {
         if (m_destinationSet) {
-            const auto destination = TrackReverseDestination::replacement(m_track, m_end);
+            const auto destination = TrackReverseDestination::replacement(m_trackFollowing.selection(), m_end);
             if (destination) {
                 m_end = *destination;
                 emit nextTargetChanged();
             }
         }
-        m_track.reverse = !m_track.reverse;
+        m_trackFollowing.toggleReverse();
         emit trackChanged();
         calculate();
         return;
@@ -1664,15 +1666,14 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
         auto options = optionsForProfile(m_profile);
         m_reroute.captureRequest(m_progressSession.passed());
         if (followingTrack()) {
-            const auto approach = m_trackApproach.approach(m_progressSession.latestFix(), m_reroute.active(),
-                                                            m_guidanceCalculation.resuming(),
-                                                            m_trackFromBeginning, m_trackRouteConnections);
+            const auto request = m_trackFollowing.calculationRequest(
+                m_progressSession.latestFix(), m_reroute.active(), m_guidanceCalculation.resuming());
             if (m_destinationSet)
-                return QtConcurrent::run(RouteProvider::followTrackWithTargets, m_track, m_maps, m_profile,
-                                         approach, std::move(options), m_end,
+                return QtConcurrent::run(RouteProvider::followTrackWithTargets, request.selection, m_maps, m_profile,
+                                         request.approach, std::move(options), m_end,
                                          m_stops.sliced(m_reroute.requestedStops()));
-            return QtConcurrent::run(RouteProvider::followTrack, m_track, m_maps, m_profile,
-                                     approach, std::move(options));
+            return QtConcurrent::run(RouteProvider::followTrack, request.selection, m_maps, m_profile,
+                                     request.approach, std::move(options));
         }
         auto stops = publicTransport() ? QList<QPointF>() : m_stops.sliced(m_reroute.requestedStops());
         auto walkingOptions = publicTransport() ? optionsForProfile(QStringLiteral("pedestrian")) : RouteProvider::Options();

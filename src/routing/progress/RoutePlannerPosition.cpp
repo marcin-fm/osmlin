@@ -62,7 +62,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
             // segment may otherwise resume far behind the last position.  An
             // estimated fix must never replace the last measured checkpoint.
             if (!estimated) {
-                m_trackApproach.checkpoint(progress.remaining);
+                m_trackFollowing.approachState().checkpoint(progress.remaining);
                 saveNavigation();
             }
         }

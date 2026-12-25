@@ -377,9 +377,9 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     for (int index = 0; index < 9; ++index)
         replacement.updatePosition(fixAt(path.at(index), 90));
     QVERIFY(replacement.guiding());
-    QVERIFY(replacement.m_trackApproach.remaining() > 0);
+    QVERIFY(replacement.trackFollowingState().approachState().remaining() > 0);
     QVERIFY(replacement.quickActionPoint(path.constFirst(), 0));
-    QCOMPARE(replacement.m_trackApproach.remaining(), -1.0);
+    QCOMPARE(replacement.trackFollowingState().approachState().remaining(), -1.0);
     QTRY_COMPARE(replacement.state(), RoutePlanner::Ready);
     QVERIFY(replacement.guiding());
     QCOMPARE(replacement.points().constFirst(), path.constFirst());
@@ -433,10 +433,10 @@ void MapViewTest::reversesOrdinaryTrackDestination()
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
     QTRY_VERIFY(!planner.m_calculation.m_busy);
     QCOMPARE(planner.m_end, destination);
-    const auto originalStart = planner.m_trackApproach.start();
+    const auto originalStart = planner.trackFollowingState().approachState().start();
     planner.reverse();
     QCOMPARE(planner.m_end, moves ? first : destination);
-    QCOMPARE(planner.m_trackApproach.start(), originalStart);
+    QCOMPARE(planner.trackFollowingState().approachState().start(), originalStart);
     QTRY_VERIFY(!planner.m_calculation.m_busy);
 }
 
@@ -461,9 +461,9 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
                    QPointF expected, QList<QPointF> stops = {}) {
         RoutePlanner planner;
         planner.setProfile(RouteProvider::aircraftProfile);
-        planner.m_track = selection;
-        planner.m_trackApproach.replaceStart(QGeoPositionInfo(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc()));
-        const auto start = planner.m_trackApproach.start();
+        planner.trackFollowingState().setSelection(selection);
+        planner.trackFollowingState().approachState().replaceStart(QGeoPositionInfo(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc()));
+        const auto start = planner.trackFollowingState().approachState().start();
         planner.m_destinationSet = destination;
         planner.m_end = end;
         planner.m_stops = stops;
@@ -471,7 +471,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         planner.reverse();
         QCOMPARE(planner.m_end, expected);
         QCOMPARE(planner.m_destinationSet, destination);
-        QCOMPARE(planner.m_trackApproach.start(), start);
+        QCOMPARE(planner.trackFollowingState().approachState().start(), start);
         QCOMPARE(planner.m_stops, stops);
         QTRY_VERIFY(!planner.m_calculation.m_busy);
     };
@@ -500,7 +500,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     {
         RoutePlanner empty;
         empty.setProfile(RouteProvider::aircraftProfile);
-        empty.m_track.document = std::make_shared<Document>();
+        empty.trackFollowingState().setSelection({std::make_shared<Document>(), 0, 0, false});
         empty.m_destinationSet = true;
         empty.m_end = b;
         empty.m_state = RoutePlanner::Ready;
@@ -509,7 +509,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QTRY_COMPARE(empty.state(), RoutePlanner::Failed);
         QVERIFY(!empty.m_route.error.isEmpty());
         QCOMPARE(empty.m_end, b);
-        QVERIFY(empty.m_track.reverse);
+        QVERIFY(empty.trackFollowingState().reverse());
         QTRY_VERIFY(!empty.m_calculation.m_busy);
     }
 
@@ -519,19 +519,19 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc())));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
     QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
-    explicitStart.m_trackApproach.checkpoint(321);
+    explicitStart.trackFollowingState().approachState().checkpoint(321);
     QVERIFY(explicitStart.quickActionPoint(QPointF(0.004, 0.004), 0));
-    QCOMPARE(explicitStart.m_trackApproach.start().coordinate(), QGeoCoordinate(0.004, 0.004));
-    QCOMPARE(explicitStart.m_trackApproach.remaining(), 321.0);
+    QCOMPARE(explicitStart.trackFollowingState().approachState().start().coordinate(), QGeoCoordinate(0.004, 0.004));
+    QCOMPARE(explicitStart.trackFollowingState().approachState().remaining(), 321.0);
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
     QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
     QVERIFY(explicitStart.quickActionPoint(d, 1));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
     QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
-    const auto explicitPosition = explicitStart.m_trackApproach.start();
+    const auto explicitPosition = explicitStart.trackFollowingState().approachState().start();
     explicitStart.reverse();
     QCOMPARE(explicitStart.m_end, a);
-    QCOMPARE(explicitStart.m_trackApproach.start(), explicitPosition); // outside 10m of old start
+    QCOMPARE(explicitStart.trackFollowingState().approachState().start(), explicitPosition); // outside 10m of old start
     QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
 }
 

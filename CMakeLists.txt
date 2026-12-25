@@ -340,6 +340,8 @@ set(osmlin_shared_sources
     src/routing/recovery/RoutePlannerRecovery.cpp
     src/routing/provider/TrackApproachState.cpp
     src/routing/provider/TrackApproachState.h
+    src/routing/provider/TrackFollowingState.cpp
+    src/routing/provider/TrackFollowingState.h
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
     src/routing/options/RouteRecalculationPreferences.cpp
@@ -1271,6 +1273,10 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-route-alarm-test PRIVATE src)
     target_link_libraries(osmlin-route-alarm-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
     add_test(NAME route-alarm COMMAND osmlin-route-alarm-test)
+    add_qt_unit_test(osmlin-track-following-state-test track-following-state routing
+        tests/routing/TrackFollowingStateTest.cpp
+        src/routing/provider/TrackFollowingState.cpp src/routing/provider/TrackApproachState.cpp)
+    target_link_libraries(osmlin-track-following-state-test PRIVATE Qt6::Positioning OsmAndCore_shared)
     add_executable(osmlin-point-cue-player-test tests/routing/PointCuePlayerTest.cpp)
     target_include_directories(osmlin-point-cue-player-test PRIVATE src)
     target_link_libraries(osmlin-point-cue-player-test PRIVATE Qt6::Core Qt6::Test)
