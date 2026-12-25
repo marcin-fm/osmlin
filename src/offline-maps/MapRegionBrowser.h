@@ -8,6 +8,8 @@
 #include <QDir>
 #include <functional>
 
+class QSettings;
+
 class MapRegionBrowser
 {
 public:
@@ -38,9 +40,18 @@ public:
     enum class ViewMode { AllMaps, LocalMaps, Updates, Other };
 
     QList<Region> regions;
-    QStringList path;
-    bool rememberPath = false;
 
+    void setSettings(QSettings *settings) { m_settings = settings; }
+    const QStringList &path() const { return m_path; }
+    bool rememberingPath() const { return m_rememberPath; }
+    void rememberPath(bool enabled) { m_rememberPath = enabled; }
+    void clearPath() { m_path.clear(); }
+    bool enterRegion(const QString &id, const QList<Row> &rows);
+    bool backRegion();
+    bool standardBrowse(ViewMode view, MapCatalog::Type type, const QString &filter) const;
+    void savePath(ViewMode view, MapCatalog::Type type, const QString &filter);
+    bool restoreSavedPath(ViewMode view, MapCatalog::Type type, const QString &filter,
+                          const QList<MapCatalog::Entry> &entries, bool &corrected);
     const Region *regionById(const QString &id) const;
     QSet<QString> downloadNamesAt(const QPointF &location) const;
     QVariantMap weatherRegionAt(const QPointF &location) const;
@@ -65,6 +76,9 @@ public:
                                 const LocalPath &localPath) const;
 
 private:
+    QStringList m_path;
+    bool m_rememberPath = false;
+    QSettings *m_settings = nullptr;
     QSet<QString> m_selectionRegions;
     QString m_selectionSearch;
     bool m_selection = false;

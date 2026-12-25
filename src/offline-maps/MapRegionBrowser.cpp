@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QSettings>
 
 #include <algorithm>
 
@@ -101,7 +102,7 @@ MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
     result.browsingRegions = regionsEnabled && allMapsView && !filtered
         && !regions.isEmpty();
     if (result.browsingRegions) {
-        const auto current = path.isEmpty() ? QString() : path.constLast();
+        const auto current = m_path.isEmpty() ? QString() : m_path.constLast();
         result.rows = regionRows(current, type, entries);
         for (const auto &entry : entries)
             catalogFiles.insert(entry.fileName);
@@ -127,7 +128,7 @@ MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
     }
 
     const auto appendLocal = [&](const QDir &folder, bool backedUp) {
-        if (result.browsingRegions && !path.isEmpty())
+        if (result.browsingRegions && !m_path.isEmpty())
             return;
         const auto names = folder.entryList(
             {QStringLiteral("*.obf"), QStringLiteral("*.stardb"), QStringLiteral("*.otf"),
@@ -198,14 +199,60 @@ bool MapRegionBrowser::restorePath(const QStringList &newPath, MapCatalog::Type 
             return false;
         current = id;
     }
-    path = newPath;
+    m_path = newPath;
     return true;
 }
 
 void MapRegionBrowser::trimMissingPath()
 {
-    while (!path.isEmpty() && !regionById(path.constLast()))
+    while (!m_path.isEmpty() && !regionById(m_path.constLast()))
+        m_path.removeLast();
+}
+
+bool MapRegionBrowser::enterRegion(const QString &id, const QList<Row> &rows)
+{
+    for (const auto &row : rows) {
+        if (!id.isEmpty() && row.regionId == id) {
+            m_path.append(id);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapRegionBrowser::backRegion()
+{
+    if (m_path.isEmpty())
+        return false;
+    m_path.removeLast();
+    return true;
+}
+
+bool MapRegionBrowser::standardBrowse(ViewMode view, MapCatalog::Type type, const QString &filter) const
+{
+    return view == ViewMode::AllMaps && type == MapCatalog::Type::Standard
+        && !selecting() && filter.simplified().isEmpty();
+}
+
+void MapRegionBrowser::savePath(ViewMode view, MapCatalog::Type type, const QString &filter)
+{
+    if (m_settings && m_rememberPath && standardBrowse(view, type, filter))
+        m_settings->setValue(QStringLiteral("downloads/browsePath"), m_path);
+}
+
+bool MapRegionBrowser::restoreSavedPath(ViewMode view, MapCatalog::Type type, const QString &filter,
+                                        const QList<MapCatalog::Entry> &entries, bool &corrected)
+{
+    corrected = false;
+    if (!m_settings || !m_rememberPath || !standardBrowse(view, type, filter))
+        return false;
+    auto path = m_settings->value(QStringLiteral("downloads/browsePath")).toStringList();
+    const auto saved = path;
+    const auto previous = m_path;
+    while (!restorePath(path, type, entries))
         path.removeLast();
+    corrected = path != saved;
+    return previous != m_path;
 }
 
 void MapRegionBrowser::prepareSelection(const QPointF &location, const QString &search)

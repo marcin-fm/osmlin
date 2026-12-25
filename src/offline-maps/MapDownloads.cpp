@@ -274,17 +274,17 @@ QString MapDownloads::regionDescription() const
     const auto *region = currentRegion();
     return region ? displayDescription(region->id, region->description) : QString();
 }
-bool MapDownloads::canGoBack() const { return supportsRegionBrowsing() && !m_regionBrowser.path.isEmpty(); }
+bool MapDownloads::canGoBack() const { return supportsRegionBrowsing() && !m_regionBrowser.path().isEmpty(); }
 
 const MapDownloads::Region *MapDownloads::currentRegion() const
 {
-    return canGoBack() ? m_regionBrowser.regionById(m_regionBrowser.path.constLast()) : nullptr;
+    return canGoBack() ? m_regionBrowser.regionById(m_regionBrowser.path().constLast()) : nullptr;
 }
 
 void MapDownloads::setRegions(const QList<Region> &regions)
 {
     m_downloadCatalog.setOfficialRegions(regions);
-    m_regionBrowser.path.clear();
+    m_regionBrowser.clearPath();
     rebuildCatalog();
     updateRows();
     emit regionChanged();
@@ -294,22 +294,17 @@ void MapDownloads::enterRegion(const QString &id)
 {
     if (m_view != AllMaps || !m_filter.simplified().isEmpty())
         return;
-    for (const auto &row : m_rows) {
-        if (!id.isEmpty() && row.regionId == id) {
-            m_regionBrowser.path.append(id);
-            saveBrowsePath();
-            updateRows();
-            emit regionChanged();
-            return;
-        }
-    }
+    if (!m_regionBrowser.enterRegion(id, m_rows))
+        return;
+    saveBrowsePath();
+    updateRows();
+    emit regionChanged();
 }
 
 void MapDownloads::backRegion()
 {
-    if (m_regionBrowser.path.isEmpty())
+    if (!m_regionBrowser.backRegion())
         return;
-    m_regionBrowser.path.removeLast();
     saveBrowsePath();
     updateRows();
     emit regionChanged();
@@ -319,45 +314,49 @@ bool MapDownloads::restoreBrowsePath(const QStringList &path)
 {
     if (m_view != AllMaps || m_regionBrowser.selecting() || !m_filter.simplified().isEmpty())
         return false;
-    const auto oldPath = m_regionBrowser.path;
+    const auto oldPath = m_regionBrowser.path();
     if (!m_regionBrowser.restorePath(path, m_catalogType, m_downloadCatalog.entries()))
         return false;
     if (oldPath != path) {
+        QPointer<MapDownloads> guard(this);
         updateRows();
+        if (!guard)
+            return true;
         emit regionChanged();
     }
     return true;
 }
 
-bool MapDownloads::isStandardBrowse() const
-{
-    return m_view == AllMaps && m_catalogType == MapCatalog::Type::Standard
-        && !m_regionBrowser.selecting() && m_filter.simplified().isEmpty();
-}
-
 void MapDownloads::saveBrowsePath()
 {
-    if (m_settings && m_regionBrowser.rememberPath && isStandardBrowse())
-        m_settings->setValue(QStringLiteral("downloads/browsePath"), m_regionBrowser.path);
+    const auto view = m_view == AllMaps ? MapRegionBrowser::ViewMode::AllMaps : MapRegionBrowser::ViewMode::Other;
+    m_regionBrowser.savePath(view, m_catalogType, m_filter);
 }
 
 void MapDownloads::restoreSavedBrowsePath()
 {
-    if (!m_settings || !m_catalogLoaded || !m_regionBrowser.rememberPath || !isStandardBrowse())
+    if (!m_catalogLoaded)
         return;
-    auto path = m_settings->value(QStringLiteral("downloads/browsePath")).toStringList();
-    const auto saved = path;
-    while (!restoreBrowsePath(path))
-        path.removeLast();
-    if (path != saved)
+    const auto view = m_view == AllMaps ? MapRegionBrowser::ViewMode::AllMaps : MapRegionBrowser::ViewMode::Other;
+    bool corrected = false;
+    if (m_regionBrowser.restoreSavedPath(view, m_catalogType, m_filter, m_downloadCatalog.entries(), corrected)) {
+        QPointer<MapDownloads> guard(this);
+        updateRows();
+        if (!guard)
+            return;
+        emit regionChanged();
+        if (!guard)
+            return;
+    }
+    if (corrected)
         saveBrowsePath();
 }
 
 void MapDownloads::openBrowser()
 {
-    if (m_regionBrowser.selecting() || (!m_regionBrowser.rememberPath && m_catalogType != MapCatalog::Type::Standard))
+    if (m_regionBrowser.selecting() || (!m_regionBrowser.rememberingPath() && m_catalogType != MapCatalog::Type::Standard))
         browseStandardMaps();
-    m_regionBrowser.rememberPath = true;
+    m_regionBrowser.rememberPath(true);
     restoreSavedBrowsePath();
 }
 
@@ -542,24 +541,24 @@ bool MapDownloads::selectNearbyStandardMaps(const QPointF &location)
 
 void MapDownloads::browseStandardMaps()
 {
-    m_regionBrowser.rememberPath = false;
+    m_regionBrowser.rememberPath(false);
     setView(AllMaps);
     setFilter({});
     setCatalogType(int(MapCatalog::Type::Standard));
     m_regionBrowser.clearSelection();
-    m_regionBrowser.path.clear();
+    m_regionBrowser.clearPath();
     updateRows();
     emit regionChanged();
 }
 
 void MapDownloads::selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type)
 {
-    m_regionBrowser.rememberPath = false;
+    m_regionBrowser.rememberPath(false);
     m_regionBrowser.prepareSelection(location, search);
     setView(AllMaps);
     setFilter({});
     setCatalogType(int(type));
-    m_regionBrowser.path.clear();
+    m_regionBrowser.clearPath();
     m_regionBrowser.activateSelection(type);
     updateRows();
     emit regionChanged();
@@ -759,6 +758,7 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    m_regionBrowser.setSettings(&settings);
     m_downloadCatalog.setSettings(&settings);
     m_recovery.setSettings(&settings);
     m_liveController.setSettings(&settings);

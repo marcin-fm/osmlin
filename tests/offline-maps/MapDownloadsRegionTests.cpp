@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
@@ -705,6 +706,151 @@ void MapDownloadsTest::navigatesCatalogRegions()
 
     downloads.setRegions({});
     QCOMPARE(downloads.rowCount(), 3);
+}
+
+void MapDownloadsTest::restoresLongestAvailableBrowsePath()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalogPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/></osmand_regions>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("downloads/browsePath"),
+                      QStringList{QStringLiteral("europe"), QStringLiteral("missing")});
+    MapDownloads browser(directory.path(), QUrl::fromLocalFile(catalogPath));
+    browser.setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
+                        {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"),
+                         QStringLiteral("France_europe")}});
+    browser.setSettings(settings);
+    browser.openBrowser();
+    QCOMPARE(browser.browsePath(), QStringList{});
+    QSignalSpy regionsChanged(&browser, &MapDownloads::regionChanged);
+    QSignalSpy modelReset(&browser, &QAbstractItemModel::modelReset);
+    int restoreResets = 0;
+    QStringList restoreEvents;
+    connect(&browser, &QAbstractItemModel::modelReset, &browser, [&] {
+        if (browser.browsePath() == QStringList{QStringLiteral("europe")}) {
+            ++restoreResets;
+            restoreEvents.append(QStringLiteral("reset"));
+        }
+    });
+    connect(&browser, &MapDownloads::regionChanged, &browser, [&] {
+        restoreEvents.append(QStringLiteral("region"));
+    });
+    browser.refresh();
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QCOMPARE(browser.browsePath(), QStringList{QStringLiteral("europe")});
+    QCOMPARE(settings.value(QStringLiteral("downloads/browsePath")).toStringList(),
+             QStringList{QStringLiteral("europe")});
+    QCOMPARE(regionsChanged.size(), 1);
+    QVERIFY(modelReset.size() >= 1);
+    QCOMPARE(restoreResets, 1);
+    QCOMPARE(restoreEvents, (QStringList{QStringLiteral("reset"), QStringLiteral("region")}));
+}
+
+static void deleteDuringSavedBrowsePathRestore(bool onRegionChanged)
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalogPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/></osmand_regions>", true)));
+
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const QStringList invalidPath{QStringLiteral("europe"), QStringLiteral("missing")};
+    const QStringList restoredPath{QStringLiteral("europe")};
+    settings.setValue(QStringLiteral("downloads/browsePath"), invalidPath);
+    settings.sync();
+
+    auto *browser = new MapDownloads(directory.path(), QUrl::fromLocalFile(catalogPath));
+    QPointer<MapDownloads> guard(browser);
+    browser->setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
+                         {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"),
+                          QStringLiteral("France_europe")}});
+    browser->setSettings(settings);
+    browser->openBrowser();
+
+    QObject observer;
+    int modelResetCount = 0;
+    int regionChangedCount = 0;
+    bool deletedAtRestore = false;
+    QObject::connect(browser, &QAbstractItemModel::modelReset, &observer, [&] {
+        ++modelResetCount;
+        if (!onRegionChanged && guard && guard->browsePath() == restoredPath) {
+            deletedAtRestore = true;
+            delete browser;
+            browser = nullptr;
+        }
+    });
+    QObject::connect(browser, &MapDownloads::regionChanged, &observer, [&] {
+        ++regionChangedCount;
+        if (onRegionChanged && guard && guard->browsePath() == restoredPath) {
+            deletedAtRestore = true;
+            delete browser;
+            browser = nullptr;
+        }
+    });
+
+    browser->refresh();
+    QTRY_VERIFY(deletedAtRestore);
+    QVERIFY(guard.isNull());
+    const int resetsAtDeletion = modelResetCount;
+    const int changesAtDeletion = regionChangedCount;
+    QTest::qWait(50);
+    QCOMPARE(modelResetCount, resetsAtDeletion);
+    QCOMPARE(regionChangedCount, changesAtDeletion);
+    QCOMPARE(regionChangedCount, onRegionChanged ? 1 : 0);
+    QCOMPARE(settings.value(QStringLiteral("downloads/browsePath")).toStringList(), invalidPath);
+    QVERIFY(modelResetCount >= 1);
+}
+
+void MapDownloadsTest::deletesOwnerDuringSavedBrowsePathReset()
+{
+    deleteDuringSavedBrowsePathRestore(false);
+}
+
+void MapDownloadsTest::deletesOwnerDuringSavedBrowsePathRegionChange()
+{
+    deleteDuringSavedBrowsePathRestore(true);
+}
+
+void MapDownloadsTest::deletesOwnerDuringDirectBrowsePathRestoreReset()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalogPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/></osmand_regions>", true)));
+
+    MapDownloads *browser = new MapDownloads(directory.path(), QUrl::fromLocalFile(catalogPath));
+    QPointer<MapDownloads> guard(browser);
+    browser->setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
+                         {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"),
+                          QStringLiteral("France_europe")}});
+    browser->refresh();
+    QTRY_VERIFY(browser->activity().isEmpty());
+
+    QObject observer;
+    int modelResetCount = 0;
+    int regionChangedCount = 0;
+    QObject::connect(browser, &QAbstractItemModel::modelReset, &observer, [&] {
+        ++modelResetCount;
+        if (guard && guard->browsePath() == QStringList{QStringLiteral("europe")}) {
+            delete browser;
+            browser = nullptr;
+        }
+    });
+    QObject::connect(browser, &MapDownloads::regionChanged, &observer, [&] {
+        ++regionChangedCount;
+    });
+
+    QVERIFY(browser->restoreBrowsePath({QStringLiteral("europe")}));
+    QVERIFY(guard.isNull());
+    QCOMPARE(modelResetCount, 1);
+    QCOMPARE(regionChangedCount, 0);
 }
 
 void MapDownloadsTest::installsAndListsMap()

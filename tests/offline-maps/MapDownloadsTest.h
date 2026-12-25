@@ -169,6 +169,10 @@ private slots:
     void cancelledLiveCheckIsRetried();
     void earlyLiveFailureAfterCancellationIsRetried();
     void navigatesCatalogRegions();
+    void restoresLongestAvailableBrowsePath();
+    void deletesOwnerDuringSavedBrowsePathReset();
+    void deletesOwnerDuringSavedBrowsePathRegionChange();
+    void deletesOwnerDuringDirectBrowsePathRestoreReset();
     void selectsWikipediaCoverageAndFallback();
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();

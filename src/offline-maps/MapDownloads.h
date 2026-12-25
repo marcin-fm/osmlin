@@ -184,7 +184,7 @@ public:
     using StagedValidator = std::function<QString(const QString &)>;
     void setWeatherReplacementHooks(std::function<StagedValidator(const QUrl &)> begin,
                                     std::function<void(bool)> finish);
-    QStringList browsePath() const { return m_regionBrowser.path; }
+    QStringList browsePath() const { return m_regionBrowser.path(); }
     Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
     QString recoverableDownload() const;
     Q_INVOKABLE bool retryRecoverableDownload();
@@ -259,7 +259,6 @@ private:
 
     void updateRows();
     void setDrawerUpdateCount(int count);
-    bool isStandardBrowse() const;
     bool supportsRegionBrowsing() const
     {
         using MapCatalog::Type;
