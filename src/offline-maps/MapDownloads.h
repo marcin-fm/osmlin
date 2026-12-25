@@ -8,6 +8,7 @@
 #include "catalog/DownloadCatalog.h"
 #include "local-operations/LocalMapOperations.h"
 #include "MapCatalog.h"
+#include "file-discovery/MapFileDiscovery.h"
 #include "MapRegionBrowser.h"
 #include "RegionBoundaryDownload.h"
 #include "region-coverage/RegionCoverage.h"

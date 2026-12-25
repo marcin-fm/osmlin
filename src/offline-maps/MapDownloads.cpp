@@ -410,38 +410,18 @@ bool MapDownloads::isStandardMap(const QUrl &file) const
 
 QList<QUrl> MapDownloads::installedMaps() const
 {
-    QList<QUrl> maps;
-    const QDir directory(m_directory);
-    for (const auto &name : localFiles(directory))
-        if (name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
-            && MapCatalog::fileType(name) != MapCatalog::Type::Travel)
-            maps.append(QUrl::fromLocalFile(directory.absoluteFilePath(name)));
-    maps.append(m_liveMaps.files());
-    return maps;
+    return MapFileDiscovery::installedMaps(QDir(m_directory), m_liveMaps.files());
 }
 
 QVariantList MapDownloads::installedRasterSources() const
 {
-    QVariantList sources;
-    const QDir directory(m_directory);
-    for (const auto &name : directory.entryList({QStringLiteral("*.sqlitedb")},
-                                                  QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name))
-        sources.append(QVariantMap{{QStringLiteral("title"), MapCatalog::fileTitle(name)},
-                                   {QStringLiteral("url"), QUrl::fromLocalFile(directory.absoluteFilePath(name))}});
-    return sources;
+    return MapFileDiscovery::installedRasterSources(QDir(m_directory));
 }
 
 QList<QUrl> MapDownloads::installedElevationFiles() const
 {
-    QList<QUrl> files;
-    const QDir directory(m_directory);
-    for (const auto &name : directory.entryList({QStringLiteral("*.tif")},
-                                                  QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name)) {
-        const auto path = directory.absoluteFilePath(name);
-        if (MapCatalog::validElevationFile(path))
-            files.append(QUrl::fromLocalFile(path));
-    }
-    return files;
+    return MapFileDiscovery::installedElevationFiles(
+        QDir(m_directory), [](const QString &path) { return MapCatalog::validElevationFile(path); });
 }
 
 QList<MapDownloads::DownloadedRegion> MapDownloads::downloadedRegions() const
