@@ -28,6 +28,7 @@
 #include <sys/resource.h>
 #include <signal.h>
 #include "mapview/tracks/library/TrackVisibilityReentryTest.h"
+#include "mapview/tracks/filter/TrackFilterReentryTest.h"
 #include "mapview/plugins/PluginFilterTest.h"
 #include "mapview/plugins/PluginTest.h"
 #include "mapview/tracks/TrackRecordingFilterTest.h"
@@ -270,6 +271,7 @@ int main(int argc, char **argv)
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
         {"track-visibility-failure-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityFailureTest>(); }},
         {"track-visibility-reentry-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityReentryTest>(); }},
+        {"track-filter-reentry-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterReentryTest>(); }},
         {"plugin-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginTest>(); }},
         {"plugin-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginFilterTest>(); }},
         {"track-recording-filter-gui", []() -> std::unique_ptr<QObject> {

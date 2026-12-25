@@ -33,6 +33,7 @@
 #include <QJsonDocument>
 #include <QMap>
 #include <QLocale>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSet>
@@ -278,11 +279,18 @@ bool Tracks::setGpsFilterSettings(const QString &fileName, const QVariantMap &op
     }
     auto &track = m_tracks[row];
     const auto previous = std::exchange(track.gpsFilter, options);
-    saveSettings();
-    if (!m_error.isEmpty()) {
+    QString error;
+    saveSettings(-1, &error);
+    if (!error.isEmpty()) {
         track.gpsFilter = previous;
+        setError(error);
         return false;
     }
+    const auto commit = ++m_gpsFilterCommit;
+    const QPointer<Tracks> alive(this);
+    setError({});
+    if (!alive || commit != m_gpsFilterCommit)
+        return true;
     refreshFilteredDisplay();
     m_display->publishVisibility();
     return true;

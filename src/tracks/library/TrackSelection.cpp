@@ -41,8 +41,14 @@ QStringList Tracks::absentBackupTracks() const
     return absent;
 }
 
-void Tracks::saveSettings(int excludedRow)
+void Tracks::saveSettings(int excludedRow, QString *deferredError)
 {
+    const auto report = [this, deferredError](const QString &error) {
+        if (deferredError)
+            *deferredError = error;
+        else
+            setError(error);
+    };
     QStringList hidden;
     QStringList joined;
     QVariantMap appearance;
@@ -67,18 +73,18 @@ void Tracks::saveSettings(int excludedRow)
     const auto settingsPath = folder.filePath(QStringLiteral("selection.ini"));
     QTemporaryFile staging(folder.filePath(QStringLiteral(".osmlin-settings-XXXXXX")));
     if (!staging.open()) {
-        setError(tr("Could not save track settings."));
+        report(tr("Could not save track settings."));
         return;
     }
     QFile existing(settingsPath);
     if (QFileInfo::exists(settingsPath)) {
         if (!existing.open(QIODevice::ReadOnly)) {
-            setError(tr("Could not save track settings."));
+            report(tr("Could not save track settings."));
             return;
         }
         const auto bytes = existing.readAll();
         if (existing.error() != QFileDevice::NoError || staging.write(bytes) != bytes.size() || !staging.flush()) {
-            setError(tr("Could not save track settings."));
+            report(tr("Could not save track settings."));
             return;
         }
     }
@@ -103,8 +109,8 @@ void Tracks::saveSettings(int excludedRow)
     writeFolderSortSettings(selection);
     selection.sync();
     if (selection.status() != QSettings::NoError || !TrackFileCopy::publish(stagingPath, settingsPath)) {
-        setError(tr("Could not save track settings."));
+        report(tr("Could not save track settings."));
         return;
     }
-    setError({});
+    report({});
 }

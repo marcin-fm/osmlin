@@ -1492,6 +1492,8 @@ if(BUILD_TESTING)
         tests/mapview/tracks/folders/TrackFolderTouchTests.cpp
         tests/mapview/tracks/folders/TrackFolderStorageTests.cpp
         tests/mapview/tracks/filter/TrackFilterTests.cpp
+        tests/mapview/tracks/filter/TrackFilterReentryTest.h
+        tests/mapview/tracks/filter/TrackFilterReentryTest.cpp
         tests/mapview/tracks/filter/TrackFilterTouchTests.cpp
         tests/mapview/tracks/TrackLibraryTests.cpp
         tests/mapview/tracks/library/TrackSortTests.cpp
@@ -1592,6 +1594,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-recovery-gui tracks)
     add_map_gui_suite(track-visibility-failure-gui tracks)
     add_map_gui_suite(track-visibility-reentry-gui tracks)
+    add_map_gui_suite(track-filter-reentry-gui tracks)
     add_map_gui_suite(plugin-filter-gui plugins)
     add_map_gui_suite(plugin-gui plugins)
     add_map_gui_suite(track-recording-filter-gui tracks)

@@ -1,0 +1,14 @@
+#pragma once
+
+#include <QObject>
+
+class TrackFilterReentryTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void filterSaveFailureReentrantDeletion();
+    void filterSaveSuccessReentrantRelocation();
+    void filterSaveFailureReentrantUpdate();
+    void filterSaveSuccessReentrantUpdate();
+    void filterSaveSuccessReentrantDestruction();
+};

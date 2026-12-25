@@ -293,7 +293,7 @@ private:
     QStringList absentBackupTracks() const;
     static void retainBackupPaths(const QSettings &selection, const QString &key,
                                   const QStringList &absent, QStringList &paths);
-    void saveSettings(int excludedRow = -1);
+    void saveSettings(int excludedRow = -1, QString *deferredError = nullptr);
     void requestNearestCities();
     void resolveNearestCities();
     void refreshFilteredDisplay();
@@ -311,6 +311,7 @@ private:
     // Invalidate on path changes and row shifts before notifying observers.
     mutable std::optional<QHash<QString, int>> m_rowsByFile;
     QString m_error;
+    quint64 m_gpsFilterCommit = 0;
     SortMode m_sortMode = LastModified;
     std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
     std::unique_ptr<QuickActionVisibility> m_quickActionVisibility;
