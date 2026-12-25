@@ -678,6 +678,7 @@ set(osmlin_qml_files
     qml/tracks/TracksPage.qml
     qml/transport/TransportStopPage.qml
     qml/weather/WeatherForecastDialog.qml
+    qml/weather/WeatherWorkflow.qml
     qml/widgets/DashboardPage.qml
     qml/widgets/DashboardWorkflow.qml
     qml/widgets/CoordinateWidgetPanel.qml

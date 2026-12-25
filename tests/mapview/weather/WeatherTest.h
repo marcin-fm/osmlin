@@ -52,4 +52,5 @@ private slots:
     void retainsDownloadedWeatherRegions();
     void downloadsWeatherWithTouch();
     void showsOfflineWeatherWithTouch();
+    void opensOfflineWeatherThroughWorkflow();
 };

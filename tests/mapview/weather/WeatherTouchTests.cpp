@@ -5,8 +5,10 @@
 #include "mapview/TestSupport.h"
 #include "mapview/weather/WeatherTestSupport.h"
 #include "map/MapView.h"
+#include "offline-maps/MapDownloads.h"
 #include "weather/WeatherForecast.h"
 
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -17,6 +19,53 @@
 #include <OsmAndCore/Map/WeatherTileResourcesManager.h>
 
 using namespace MapViewTestSupport;
+
+void WeatherTest::opensOfflineWeatherThroughWorkflow()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
+    WeatherForecast weather(settings);
+    MapDownloads downloads(directory.path());
+    const auto weatherFile = directory.filePath(QStringLiteral("Fixture.tifsqlite"));
+    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_WEATHER_FIXTURE), weatherFile));
+    downloads.setView(MapDownloads::LocalMaps);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("weather"), QVariant::fromValue(&weather)},
+                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+
+    auto *map = window->findChild<MapView *>();
+    auto *workflow = window->findChild<QObject *>(QStringLiteral("weatherWorkflow"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("weatherForecastDialog"));
+    auto *offlineNavigation = window->findChild<QObject *>(QStringLiteral("firstRunController"));
+    QVERIFY(map && workflow && dialog && offlineNavigation);
+    auto *layers = offlineNavigation->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    const QPointF riga(24.159547, 56.92607);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, riga, 7);
+    QTRY_VERIFY(map->mapAvailable() && QLineF(map->center(), riga).length() < 0.00005);
+    QSignalSpy opened(workflow, SIGNAL(offlineNavigationWeatherOpened()));
+    QVERIFY(opened.isValid());
+
+    const int startingDepth = layers->property("depth").toInt();
+    QVERIFY(QMetaObject::invokeMethod(offlineNavigation, "openPage"));
+    QTRY_COMPARE(layers->property("depth").toInt(), startingDepth + 1);
+    auto *offlinePage = window->findChild<QObject *>(QStringLiteral("firstRunOfflineMapsPage"));
+    QVERIFY(offlinePage);
+    QVERIFY(QMetaObject::invokeMethod(
+        offlinePage, "openWeather", Q_ARG(QUrl, QUrl::fromLocalFile(weatherFile))));
+    QCOMPARE(opened.size(), 1);
+    QTRY_COMPARE(layers->property("depth").toInt(), startingDepth);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    QVERIFY(QLineF(map->center(), riga).length() < 0.00005);
+}
 
 static QColor stableCenterPixel(QQuickWindow *window, const QColor &excluded = {})
 {

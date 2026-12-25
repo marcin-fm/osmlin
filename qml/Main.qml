@@ -405,12 +405,12 @@ Kirigami.ApplicationWindow {
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
         compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapAction,
-                      downloadsAction, travelAction, measureRouteAction, weatherAction,
+                      downloadsAction, travelAction, measureRouteAction, weatherWorkflow.action,
                       dashboardAction, parkingAction, recordingWorkflow.action, mapFilePicker.action]
                   .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
                       measureRouteAction, parkingAction, recordingWorkflow.action, configureMapAction, downloadsAction,
-                      mapFilePicker.action, weatherAction, travelAction]
+                      mapFilePicker.action, weatherWorkflow.action, travelAction]
                   .concat(sharedActions)
     }
 
@@ -529,23 +529,16 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Kirigami.Action {
-        id: weatherAction
-        objectName: "weatherAction"
-        text: qsTr("Weather")
-        icon.name: root.globalDrawer.isMenu ? "weather-few-clouds" : ""
-        icon.source: root.drawerIconSource("weather")
-        visible: root.weatherActive
-        onTriggered: weatherDialog.open()
-    }
-
-    WeatherForecastDialog {
-        id: weatherDialog
-        parent: QQC.Overlay.overlay
+    WeatherWorkflow {
+        id: weatherWorkflow
+        weatherActive: root.weatherActive
         compactLayout: !root.globalDrawer.isMenu
+        drawer: root.globalDrawer
+        drawerIconSource: root.drawerIconSource
         forecast: root.weather
         mapCenter: map.center
         downloads: root.downloads
+        onOfflineNavigationWeatherOpened: offlineNavigation.weatherOpened()
     }
 
     function openExternalBackup(file, name) {
@@ -715,13 +708,7 @@ Kirigami.ApplicationWindow {
         onFileRestoreRequested: backupNavigation.openFileRestore()
         onCloudRestoreRequested: backupNavigation.openCloudRestore()
         onMapRequested: file => map.openMaps([file].concat(root.downloads.installedMaps()))
-        onWeatherRequested: file => {
-            if (root.weather) {
-                root.weather.openForecast(file, root.weather.ecmwfSelected)
-                offlineNavigation.weatherOpened()
-                weatherDialog.open()
-            }
-        }
+        onWeatherRequested: file => weatherWorkflow.openOfflineForecast(file)
     }
 
     Component.onCompleted: {
