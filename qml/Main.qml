@@ -29,11 +29,6 @@ Kirigami.ApplicationWindow {
     signal firstRunCompleted
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
-    Settings {
-        id: localeSettings
-        category: "localization"
-        property string preferredLocale: ""
-    }
     property MapDownloads downloads
     property StorageLocation storageLocation
     property Favorites favorites
@@ -397,17 +392,17 @@ Kirigami.ApplicationWindow {
                 return Qt.resolvedUrl("drawer-edit.svg")
             if (action === settingsNavigation.profilesAction)
                 return Qt.resolvedUrl("drawer-profiles.svg")
-            if (action === languageAction)
+            if (action === displayLanguageWorkflow.action)
                 return Qt.resolvedUrl("drawer-language.svg")
             return ""
         }
         onProfilesRequested: settingsNavigation.profilesAction.trigger()
-        onDisplayLanguageRequested: languageDialog.open()
+        onDisplayLanguageRequested: displayLanguageWorkflow.openDialog()
         readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
-                  pluginsNavigation.pluginsAction, storageLocationWorkflow.action, languageAction, helpAction]
+                   pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, mapFilePicker.action]
@@ -418,30 +413,11 @@ Kirigami.ApplicationWindow {
                   .concat(sharedActions)
     }
 
-    Kirigami.Action {
-        id: languageAction
-        objectName: "displayLanguageAction"
-        text: qsTr("Display language")
-        icon.name: "preferences-desktop-locale"
-        onTriggered: {
-            if (!root.globalDrawer.isMenu && root.globalDrawer.visible) {
-                root.globalDrawer.openDisplayLanguageAfterClose = true
-                root.globalDrawer.close()
-            } else {
-                languageDialog.open()
-            }
-        }
-    }
-
-    DisplayLanguageDialog {
-        id: languageDialog
+    DisplayLanguageWorkflow {
+        id: displayLanguageWorkflow
+        drawer: root.globalDrawer
         compactLayout: !root.globalDrawer.isMenu
-        preferredLocale: localeSettings.preferredLocale
-        onLocaleConfirmed: locale => {
-            localeSettings.preferredLocale = locale
-            localeSettings.sync()
-            root.showPassiveNotification(qsTr("Restart osmlin to apply the display language."))
-        }
+        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     StorageLocationWorkflow {
@@ -683,7 +659,7 @@ Kirigami.ApplicationWindow {
         localBackupAvailable: placeBackupAction.visible
         cloudAvailable: cloudBackupAction.visible
         storageAvailable: storageLocationWorkflow.action.visible
-        languageAction: languageAction
+        languageAction: displayLanguageWorkflow.action
         storageAction: storageLocationWorkflow.action
         placeBackupAction: placeBackupAction
         cloudBackupAction: cloudBackupAction

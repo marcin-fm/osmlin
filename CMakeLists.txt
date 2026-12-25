@@ -629,6 +629,7 @@ set(osmlin_qml_files
     qml/sensors/HeartRateSensorPage.qml
     qml/sensors/Obd2AdapterPage.qml
     qml/settings/DisplayLanguageDialog.qml
+    qml/settings/DisplayLanguageWorkflow.qml
     qml/settings/AvailableProfileCombo.qml
     qml/settings/ProfileEditDialog.qml
     qml/settings/ProfileAppearanceDialog.qml
