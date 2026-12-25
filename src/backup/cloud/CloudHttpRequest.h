@@ -34,6 +34,7 @@ private:
 
     QNetworkAccessManager m_network;
     QNetworkReply *m_reply = nullptr;
+    quint64 m_requestId = 0;
     QMetaObject::Connection m_readyReadConnection;
     QMetaObject::Connection m_finishedConnection;
     QByteArray m_response;

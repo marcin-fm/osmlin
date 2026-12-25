@@ -42,6 +42,7 @@ void CloudHttpRequest::upload(const QNetworkRequest &request, const QString &fil
 
 void CloudHttpRequest::cancel()
 {
+    ++m_requestId;
     if (auto *reply = std::exchange(m_reply, nullptr)) {
         QObject::disconnect(m_readyReadConnection);
         QObject::disconnect(m_finishedConnection);
@@ -55,16 +56,22 @@ void CloudHttpRequest::cancel()
 
 void CloudHttpRequest::start(QNetworkReply *reply, qsizetype limit, Completion completion)
 {
+    cancel();
+    const auto requestId = ++m_requestId;
     m_reply = reply;
     m_response.clear();
     reply->setReadBufferSize(64 * 1024);
-    m_readyReadConnection = QObject::connect(reply, &QNetworkReply::readyRead, reply, [this, reply, limit] {
+    m_readyReadConnection = QObject::connect(reply, &QNetworkReply::readyRead, reply, [this, reply, limit, requestId] {
+        if (m_requestId != requestId || m_reply != reply)
+            return;
         m_response += reply->readAll();
         if (m_response.size() > limit)
             reply->abort();
     });
     m_finishedConnection = QObject::connect(reply, &QNetworkReply::finished, reply,
-                     [this, reply, limit, completion = std::move(completion)]() mutable {
+                     [this, reply, limit, requestId, completion = std::move(completion)]() mutable {
+        if (m_requestId != requestId || m_reply != reply)
+            return;
         auto *finishedReply = std::exchange(m_reply, nullptr);
         QObject::disconnect(m_readyReadConnection);
         QObject::disconnect(m_finishedConnection);

@@ -6,6 +6,7 @@
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
 #include "backup/PlaceBackup.h"
+#include "backup/cloud/CloudHttpRequest.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QCryptographicHash>
@@ -17,6 +18,8 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QUrl>
 #include <QVariantMap>
 #include <QtTest>
@@ -27,6 +30,47 @@ using CloudBackupTestSupport::CloudServer;
 
 void MapViewTest::schedulesCloudSyncOnResume()
 {
+    QTcpServer pendingServer;
+    QVERIFY(pendingServer.listen(QHostAddress::LocalHost));
+
+    CloudHttpRequest request;
+    int completions = 0;
+    QByteArray completedBody;
+    const auto url = QUrl(QStringLiteral("http://127.0.0.1:%1/pending").arg(pendingServer.serverPort()));
+    request.get(QNetworkRequest(url), 1024, [&](CloudHttpRequest::Result result) {
+        ++completions;
+        completedBody = result.body;
+    });
+    QTRY_VERIFY(pendingServer.hasPendingConnections());
+    auto *cancelledSocket = pendingServer.nextPendingConnection();
+    QVERIFY(cancelledSocket);
+
+    request.get(QNetworkRequest(url), 1024, [&](CloudHttpRequest::Result result) {
+        ++completions;
+        completedBody = result.body;
+    });
+    QTRY_VERIFY(pendingServer.hasPendingConnections());
+    auto *currentSocket = pendingServer.nextPendingConnection();
+    QVERIFY(currentSocket);
+    QTRY_VERIFY(currentSocket->canReadLine());
+    QCOMPARE(currentSocket->readLine().trimmed(), QByteArrayLiteral("GET /pending HTTP/1.1"));
+    currentSocket->readAll();
+    const QByteArray currentBody = QByteArrayLiteral("current-request");
+    const QByteArray staleBody = QByteArrayLiteral("stale-request");
+    cancelledSocket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(staleBody.size())
+                           + "\r\nConnection: close\r\n\r\n" + staleBody);
+    cancelledSocket->disconnectFromHost();
+    QCoreApplication::processEvents();
+    QCOMPARE(completions, 0);
+    QVERIFY(request.busy());
+    currentSocket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(currentBody.size())
+                         + "\r\nConnection: close\r\n\r\n" + currentBody);
+    currentSocket->disconnectFromHost();
+
+    QTRY_COMPARE(completions, 1);
+    QCOMPARE(completedBody, currentBody);
+    QVERIFY(!request.busy());
+    delete cancelledSocket;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
