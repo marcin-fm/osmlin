@@ -19,7 +19,7 @@ Kirigami.ApplicationWindow {
     property var previousRunStarted
     property bool openDashboardOnStartup: true
     property bool firstRun: false
-    property bool restartForStorage: false
+    property alias restartForStorage: storageLocationWorkflow.restartForStorage
     readonly property alias firstRunLocating: offlineNavigation.locating
     readonly property alias firstRunLocationTimedOut: offlineNavigation.locationTimedOut
     readonly property alias firstRunRestoring: offlineNavigation.restoring
@@ -80,7 +80,7 @@ Kirigami.ApplicationWindow {
     function updateBackgroundNotifications() { backgroundOperations.updateNotifications() }
 
     onClosing: function(close) {
-        close.accepted = backgroundOperations.acceptClose(restartForStorage)
+        close.accepted = backgroundOperations.acceptClose(storageLocationWorkflow.restartForStorage)
     }
 
     BackgroundOperations {
@@ -409,7 +409,7 @@ Kirigami.ApplicationWindow {
                   placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
-                  pluginsAction, storageAction, languageAction, helpAction]
+                  pluginsAction, storageLocationWorkflow.action, languageAction, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, openMapsAction]
@@ -446,33 +446,14 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Kirigami.Action {
-        id: storageAction
-        objectName: "storageAction"
-        text: qsTr("Data storage")
-        icon.name: "drive-harddisk"
-        visible: root.storageLocation !== null
-        onTriggered: root.pageStack.layers.push(storagePage)
-    }
-
-    Component {
-        id: storagePage
-        StorageLocationPage {
-            objectName: "storageLocationPage"
-            storage: root.storageLocation
-            onRestartRequested: {
-                if (root.backgroundBusy) {
-                    root.showPassiveNotification(qsTr("Stop navigation, recording and downloads before changing storage."))
-                    return
-                }
-                root.restartForStorage = true
-                Qt.quit()
-            }
-            onCloseRequested: {
-                root.pageStack.layers.pop()
-                offlineNavigation.storageClosed()
-            }
-        }
+    StorageLocationWorkflow {
+        id: storageLocationWorkflow
+        storage: root.storageLocation
+        pageStack: root.pageStack.layers
+        backgroundBusy: root.backgroundBusy
+        onMessageRequested: message => root.showPassiveNotification(message)
+        onRestartRequested: Qt.quit()
+        onStorageClosed: offlineNavigation.storageClosed()
     }
 
     function drawerIconSource(stem) {
@@ -725,9 +706,9 @@ Kirigami.ApplicationWindow {
         recordingAvailable: root.recordingActive && root.recorder !== null
         localBackupAvailable: placeBackupAction.visible
         cloudAvailable: cloudBackupAction.visible
-        storageAvailable: storageAction.visible
+        storageAvailable: storageLocationWorkflow.action.visible
         languageAction: languageAction
-        storageAction: storageAction
+        storageAction: storageLocationWorkflow.action
         placeBackupAction: placeBackupAction
         cloudBackupAction: cloudBackupAction
         onNotificationRequested: message => root.showPassiveNotification(message)
@@ -820,7 +801,7 @@ Kirigami.ApplicationWindow {
             root.firstRun = false
             root.firstRunCompleted()
         }
-        onStorageRequested: root.pageStack.layers.push(storagePage)
+        onStorageRequested: storageLocationWorkflow.action.trigger()
         onFileRestoreRequested: placeBackupDialog.openForFirstRunRestore()
         onCloudRestoreRequested: root.pageStack.layers.push(cloudBackupPage)
         onMapRequested: file => map.openMaps([file].concat(root.downloads.installedMaps()))

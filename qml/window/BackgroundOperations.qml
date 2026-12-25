@@ -3,6 +3,7 @@ import Osmlin
 
 QtObject {
     id: owner
+    objectName: "backgroundOperations"
 
     property var planner
     property var recorder

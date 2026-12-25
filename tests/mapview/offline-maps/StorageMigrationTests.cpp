@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "OfflineMapsTest.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/MapSession.h"
@@ -13,6 +14,7 @@
 
 #include <QAccessible>
 #include <QDir>
+#include <QGuiApplication>
 #include <QFile>
 #include <QInputMethodEvent>
 #include <QProcess>
@@ -24,6 +26,70 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void OfflineMapsTest::storageWorkflowRestartAndCloseTransitions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("storage.ini")), QSettings::IniFormat);
+    StorageLocation storage(settings, directory.filePath(QStringLiteral("data")));
+    QQmlApplicationEngine workflowEngine;
+    QQmlComponent workflowComponent(&workflowEngine,
+                                    QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/StorageLocationWorkflow.qml")));
+    QVERIFY2(workflowComponent.isReady(), qPrintable(workflowComponent.errorString()));
+    QVariantMap workflowProperties{
+        {QStringLiteral("storage"), QVariant::fromValue(&storage)},
+        {QStringLiteral("pageStack"), QVariant::fromValue<QObject *>(nullptr)},
+        {QStringLiteral("backgroundBusy"), true}
+    };
+    auto *standaloneWorkflow = workflowComponent.createWithInitialProperties(workflowProperties);
+    QVERIFY2(standaloneWorkflow, qPrintable(workflowComponent.errorString()));
+    QSignalSpy workflowMessageSpy(standaloneWorkflow, SIGNAL(messageRequested(QString)));
+    QSignalSpy workflowRestartSpy(standaloneWorkflow, SIGNAL(restartRequested()));
+    QVERIFY(workflowMessageSpy.isValid());
+    QVERIFY(workflowRestartSpy.isValid());
+    QVERIFY(QMetaObject::invokeMethod(standaloneWorkflow, "requestRestart"));
+    QVERIFY(!standaloneWorkflow->property("restartForStorage").toBool());
+    QCOMPARE(workflowMessageSpy.size(), 1);
+    QCOMPARE(workflowRestartSpy.size(), 0);
+
+    standaloneWorkflow->setProperty("backgroundBusy", false);
+    QVERIFY(QMetaObject::invokeMethod(standaloneWorkflow, "requestRestart"));
+    QVERIFY(standaloneWorkflow->property("restartForStorage").toBool());
+    QCOMPARE(workflowRestartSpy.size(), 1);
+    delete standaloneWorkflow;
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720}
+    });
+    QVERIFY(window);
+    auto *workflow = window->findChild<QObject *>(QStringLiteral("storageLocationWorkflow"));
+    auto *background = window->findChild<QObject *>(QStringLiteral("backgroundOperations"));
+    QVERIFY(workflow);
+    QVERIFY(background);
+    background->setProperty("quitAfterCancellation", true);
+    const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
+    QGuiApplication::setQuitOnLastWindowClosed(false);
+    const auto restoreQuitOnLastWindowClosed = qScopeGuard(
+        [quitOnLastWindowClosed] {
+            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
+        });
+    QVERIFY(!window->close());
+    QVERIFY(window->isVisible());
+
+    window->setProperty("restartForStorage", true);
+    const bool rootRestartForStorage = window->property("restartForStorage").toBool();
+    const bool workflowRestartForStorage = workflow->property("restartForStorage").toBool();
+    const bool closeAccepted = window->close();
+    const bool windowHidden = !window->isVisible();
+    QVERIFY(rootRestartForStorage);
+    QVERIFY(workflowRestartForStorage);
+    QVERIFY(closeAccepted);
+    QVERIFY(windowHidden);
+}
 
 void OfflineMapsTest::storageSettingsRestartWithTouch()
 {

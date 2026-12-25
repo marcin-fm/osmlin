@@ -628,6 +628,7 @@ set(osmlin_qml_files
     qml/settings/SettingsNavigation.qml
     qml/settings/ScreenControlPage.qml
     qml/storage/StorageLocationPage.qml
+    qml/storage/StorageLocationWorkflow.qml
     qml/storage/StorageMigrationWindow.qml
     qml/tracks/LiveMonitoringDialog.qml
     qml/tracks/RecordingDialog.qml
