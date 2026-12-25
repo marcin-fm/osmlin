@@ -1,4 +1,5 @@
 import QtQuick
+import org.kde.kirigami as Kirigami
 import Osmlin
 
 QtObject {
@@ -14,7 +15,32 @@ QtObject {
     required property var placePanel
     required property var measurementPanel
     required property bool compactLayout
+    required property bool menuLayout
+    required property var drawerIconSource
     property int myPlacesTab: profiles?.myPlacesTab ?? 0
+    property var myPlacesAction: Kirigami.Action {
+        id: myPlacesActionObject
+        objectName: "myPlacesAction"
+        text: qsTranslate("Main", "My Places")
+        icon.name: workflow.menuLayout ? "bookmarks" : ""
+        icon.source: workflow.drawerIconSource("places")
+        visible: workflow.favorites !== null || workflow.tracks !== null
+        onTriggered: workflow.openMyPlaces(workflow.myPlacesTab)
+    }
+    property var favoritesAction: Kirigami.Action {
+        objectName: "favoritesAction"
+        text: qsTranslate("Main", "Favorites")
+        icon.name: "bookmarks"
+        visible: workflow.favorites !== null
+        onTriggered: workflow.openFavorites()
+    }
+    property var tracksAction: Kirigami.Action {
+        objectName: "tracksAction"
+        text: qsTranslate("Main", "Tracks")
+        icon.name: "document-multiple"
+        visible: workflow.tracks !== null
+        onTriggered: workflow.openTracks()
+    }
     signal travelContextSelected(var context)
     signal notificationRequested(string message)
 

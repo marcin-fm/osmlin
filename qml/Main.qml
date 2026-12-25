@@ -211,6 +211,8 @@ Kirigami.ApplicationWindow {
         placePanel: placePanel
         measurementPanel: measurementPanel
         compactLayout: !root.globalDrawer.isMenu
+        menuLayout: root.globalDrawer.isMenu
+        drawerIconSource: root.drawerIconSource
         onTravelContextSelected: context => articleReturn.travelContext = context
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
@@ -403,11 +405,11 @@ Kirigami.ApplicationWindow {
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
-        compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
+        compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, mapFilePicker.action]
                   .concat(sharedActions)
-        desktopActions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
+        desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
                       measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                       mapFilePicker.action, weatherAction, travelAction]
                   .concat(sharedActions)
@@ -789,26 +791,6 @@ Kirigami.ApplicationWindow {
     }
 
     Kirigami.Action {
-        id: myPlacesAction
-        objectName: "myPlacesAction"
-        text: qsTr("My Places")
-        icon.name: root.globalDrawer.isMenu ? "bookmarks" : ""
-        icon.source: root.drawerIconSource("places")
-        visible: root.favorites !== null || root.tracks !== null
-        onTriggered: savedPlaces.openMyPlaces(root.myPlacesTab)
-    }
-
-    Kirigami.Action {
-        id: favoritesAction
-        objectName: "favoritesAction"
-
-        text: qsTr("Favorites")
-        icon.name: "bookmarks"
-        visible: root.favorites !== null
-        onTriggered: savedPlaces.openFavorites()
-    }
-
-    Kirigami.Action {
         id: markersAction
         objectName: "markersAction"
         text: qsTr("Map markers")
@@ -842,15 +824,6 @@ Kirigami.ApplicationWindow {
                 placePanel.show(location, title, "", false)
             }
         }
-    }
-
-    Kirigami.Action {
-        id: tracksAction
-        objectName: "tracksAction"
-        text: qsTr("Tracks")
-        icon.name: "document-multiple"
-        visible: root.tracks !== null
-        onTriggered: savedPlaces.openTracks()
     }
 
     Component {
@@ -969,7 +942,7 @@ Kirigami.ApplicationWindow {
         simulationAvailable: root.location !== null
         speedUnit: root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
         compactLayout: !root.globalDrawer.isMenu
-        onTracksRequested: tracksAction.trigger()
+        onTracksRequested: savedPlaces.tracksAction.trigger()
         onPlaceChosen: (location, title, detail, favorite) =>
             savedPlaces.showSavedPlace(location, title, detail, favorite)
     }
@@ -1000,8 +973,8 @@ Kirigami.ApplicationWindow {
                                             : Kirigami.ApplicationHeaderStyle.ToolBar
         padding: 0
         actions: root.profiles?.dashboardEntry === "dashboard"
-            ? [dashboardAction, searchAction, routeAction, myPlacesAction, configureMapAction]
-            : [searchAction, routeAction, myPlacesAction, configureMapAction]
+            ? [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, configureMapAction]
+            : [searchAction, routeAction, savedPlaces.myPlacesAction, configureMapAction]
 
         MapChromeLayout {
             id: mapChromeLayout

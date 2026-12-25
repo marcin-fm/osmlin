@@ -124,6 +124,16 @@ void MapViewTest::routesEmbeddedFavoriteWithTouch()
                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
                                   MainWindowReady::Exposed);
     QVERIFY(window);
+    for (const auto &[name, label] : {
+             std::pair{QStringLiteral("myPlacesAction"), QStringLiteral("My Places")},
+             std::pair{QStringLiteral("favoritesAction"), QStringLiteral("Favorites")},
+             std::pair{QStringLiteral("tracksAction"), QStringLiteral("Tracks")}}) {
+        auto *action = window->findChild<QObject *>(name);
+        QVERIFY(action);
+        QCOMPARE(action->property("text").toString(), label);
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(action->property("visible").toBool());
+    }
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
