@@ -43,6 +43,8 @@ See the [user and developer guide](docs/guide.md) for using features, building,
 packaging, and running tests. Known missing functionality is tracked in
 [MISSING_FUNCTIONALITY.md](MISSING_FUNCTIONALITY.md).
 
+Contributors can start with the [contributing guide](docs/contributing.md).
+
 ## Issues and ideas
 
 Found a bug, have a suggestion, or just want to share a half-formed idea? Please
