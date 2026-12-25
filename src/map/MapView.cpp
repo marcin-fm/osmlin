@@ -13,6 +13,7 @@
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryRenderer.h"
 #include "marine/AisRenderer.h"
+#include "marine/AisReceiver.h"
 #include "render-support/MapRenderPrimitives.h"
 #include "media/MediaNotes.h"
 #include "offline-maps/MapDownloads.h"
@@ -202,6 +203,11 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         if (!m_compass.isActive())
             updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
+}
+
+AisReceiver *MapView::aisReceiver() const
+{
+    return m_aisReceiver.data();
 }
 
 MapView::~MapView()

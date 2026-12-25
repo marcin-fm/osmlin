@@ -1,7 +1,6 @@
 #pragma once
 
 #include "places/Favorites.h"
-#include "marine/AisReceiver.h"
 #include "MapLabelPreferences.h"
 #include "navigation/NavigationCamera.h"
 #include "appearance/MapAppearance.h"
@@ -36,8 +35,8 @@
 #include <atomic>
 #include <functional>
 #include <limits>
-
 class MapDownloads;
+class AisReceiver;
 class LocationSimulation;
 class LinkedRoadSpeed;
 class MeasureRoute;
@@ -55,6 +54,7 @@ class SimpleQueryController;
 namespace WikiArticle { struct Article; }
 
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
+Q_MOC_INCLUDE("marine/AisReceiver.h")
 Q_MOC_INCLUDE("media/MediaNotes.h")
 Q_MOC_INCLUDE("imagery/StreetImageryLayer.h")
 Q_MOC_INCLUDE("routing/MeasureRoute.h")
@@ -276,7 +276,7 @@ public:
     void setOsmNotes(OsmNotes *notes);
     MediaNotes *mediaNotes() const;
     void setMediaNotes(MediaNotes *notes);
-    AisReceiver *aisReceiver() const { return m_aisReceiver; }
+    AisReceiver *aisReceiver() const;
     void setAisReceiver(AisReceiver *receiver);
     void setMapDownloads(MapDownloads *downloads);
     bool showDownloadedRegions() const { return m_showDownloadedRegions; }
