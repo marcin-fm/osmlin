@@ -1272,6 +1272,7 @@ if(BUILD_TESTING)
         tests/mapview/location/TestPositionSource.cpp
         tests/mapview/CheckedTouch.h
         tests/mapview/backup/CloudBackupTests.cpp
+        tests/mapview/backup/cloud/CloudConflictRecoveryTests.cpp
         tests/mapview/backup/cloud/CloudSearchHistoryBackupTests.cpp
         tests/mapview/backup/cloud/CloudConflictPreparationTests.cpp
         tests/mapview/backup/cloud/CloudReconciliationTest.h
@@ -1395,6 +1396,7 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmPoiTests.cpp
         tests/mapview/editing/OsmPoiConfirmationTests.cpp
         tests/mapview/editing/OsmEditingTest.h
+        tests/mapview/backup/history/PlaceNavigationHistoryTests.cpp
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/backup/manifest/PlaceBackupConflictRestoreTests.cpp
         tests/mapview/backup/roads/AvoidedRoadsBackupTests.cpp
