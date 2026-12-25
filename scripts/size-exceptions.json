@@ -1,6 +1,12 @@
 [
   {
     "kind": "file",
+    "path": "src/map/MapView.h",
+    "max": 732,
+    "reason": "Allow the renderer-owned map pick lifecycle to deliver generation- and revision-checked selections without exposing MapView internals publicly."
+  },
+  {
+    "kind": "file",
     "path": "src/routing/RoutePlanner.cpp",
     "max": 1853,
     "reason": "Keep route publication and stop-edit signal reentry guards with RoutePlanner's route state so synchronous deletion, nested edits and superseding route or guidance transitions cannot publish stale results."

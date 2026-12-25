@@ -4,7 +4,7 @@
 #include "map/LocationRadius.h"
 #include "MapViewRendererFactory.h"
 #include "PinLayerOwner.h"
-#include "SelectedPlacePin.h"
+#include "MapPickController.h"
 #include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
@@ -102,11 +102,11 @@ struct FrameRequest {
 class MapViewRenderer : public QQuickFramebufferObject::Renderer
 {
 public:
-    explicit MapViewRenderer(MapView *view) : m_request(std::make_shared<FrameRequest>(view)) {}
+    explicit MapViewRenderer(MapView *view) : m_request(std::make_shared<FrameRequest>(view)), m_pick(view) {}
 
     ~MapViewRenderer() override
     {
-        m_selectedPlacePin.reset(m_renderer.get());
+        m_pick.reset(m_renderer.get());
         if (m_renderer && m_renderer->isRenderingInitialized())
             m_renderer->releaseRendering(!QOpenGLContext::currentContext());
     }
@@ -369,90 +369,6 @@ private:
         }, Qt::QueuedConnection);
     }
 
-    template<typename Selection>
-    void queueSelection(Selection select)
-    {
-        QMetaObject::invokeMethod(qApp, [request = m_request, generation = m_generation, select] {
-            if (auto *view = request->view.data(); view && view->m_generation == generation)
-                select(view);
-        }, Qt::QueuedConnection);
-    }
-
-    void pickMapSymbol(const OsmAnd::PointI &point)
-    {
-        if (const auto target = m_aisRenderer.targetAt(*m_renderer, point, m_scale)) {
-            queueSelection([target = *target, revision = m_aisRenderer.revision()](MapView *view) {
-                if (view->m_aisRevision == revision)
-                    emit view->aisTargetSelected(target.location, target.details);
-            });
-            return;
-        }
-        const auto *osmNote = nearestPin(*m_renderer, m_scale, point, m_pinLayers.notes());
-        const auto *mediaNote = !osmNote && qRound(m_renderer->getZoom()) >= MediaNotes::MinimumZoom
-            ? nearestPin(*m_renderer, m_scale, point, m_pinLayers.media()) : nullptr;
-        if (osmNote || mediaNote) {
-            queueSelection([id = osmNote ? osmNote->id : mediaNote->id, media = mediaNote != nullptr](MapView *view) {
-                if (media)
-                    emit view->mediaNoteSelected(id);
-                else
-                    emit view->osmNoteSelected(id);
-            });
-            return;
-        }
-        if (const auto pin = m_trackRenderer.waypointAt(*m_renderer, point, m_scale)) {
-            queueSelection([pin = *pin, revision = m_trackRenderer.waypointRevision()](MapView *view) {
-                if (view->m_trackWaypointsRevision == revision)
-                    emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
-            });
-            return;
-        }
-        auto picture = m_panoramax.pictureAt(*m_renderer, point, m_scale);
-        auto selected = &MapView::panoramaxPictureSelected;
-        if (!picture) {
-            picture = m_mapillary.pictureAt(*m_renderer, point, m_scale);
-            selected = &MapView::mapillaryPictureSelected;
-        }
-        if (picture) {
-            queueSelection([id = *picture, selected](MapView *view) {
-                emit (view->*selected)(id);
-            });
-            return;
-        }
-        const auto winner = m_poiOverlayRenderer.nearest(*m_renderer, point, m_scale);
-        const auto &closest = winner.amenity;
-        const auto &closestStop = winner.stop;
-        if (closestStop) {
-            const auto location = closestStop->location;
-            const auto name = closestStop->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
-            const auto id = QString::number(closestStop->id.id);
-            queueSelection([location, name, id](MapView *view) {
-                emit view->transitStopSelected({location.longitude, location.latitude}, name, id);
-            });
-            return;
-        }
-        if (!closest)
-            return;
-
-        const auto location = OsmAnd::Utilities::convert31ToLatLon(closest->position31);
-        auto name = closest->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
-        const auto categories = closest->getDecodedCategories();
-        auto category = categories.first().subcategory;
-        const bool wikipedia = std::any_of(categories.cbegin(), categories.cend(), [](const auto &value) {
-            return value.category == QLatin1String("osmwiki");
-        }) || !closest->getDecodedValue(QStringLiteral("wikipedia")).isEmpty();
-        category.replace(QLatin1Char('_'), QLatin1Char(' '));
-        if (name.isEmpty() && !category.isEmpty()) {
-            name = category;
-            name[0] = name.at(0).toUpper();
-            category.clear();
-        }
-        showPlaceMarker(closest->position31);
-        const auto osmPoi = PoiInterpretation::details(*closest);
-        queueSelection([location, name, category, wikipedia, osmPoi](MapView *view) {
-            emit view->poiSelected({location.longitude, location.latitude}, name, category, wikipedia, osmPoi);
-        });
-    }
-
     void publishCameraDistances()
     {
         const auto size = framebufferObject()->size();
@@ -549,7 +465,7 @@ private:
             return;
         }
 
-        m_selectedPlacePin.reset(m_renderer.get());
+        m_pick.reset(m_renderer.get());
         m_collection = scan.collection;
         m_poiOverlayRenderer.invalidateMap();
         m_mapObjects = std::make_shared<OsmAnd::ObfMapObjectsProvider>(
@@ -582,7 +498,7 @@ private:
                 m_renderer->removeSymbolsProvider(m_symbols);
         }
         m_poiOverlayRenderer.clearMap(m_renderer.get());
-        m_selectedPlacePin.reset(m_renderer.get());
+        m_pick.reset(m_renderer.get());
         m_symbols.reset();
         m_mapObjects.reset();
         m_collection.reset();
@@ -730,11 +646,6 @@ private:
         return {qRound(point.x() * m_scale), qRound(point.y() * m_scale)};
     }
 
-    void showPlaceMarker(const OsmAnd::PointI &location, const QString &caption = {})
-    {
-        m_selectedPlacePin.show(*m_renderer, location, caption, m_scale);
-    }
-
     void startAutoZoom(const QPointF &position, double distance)
     {
         const auto size = framebufferObject()->size();
@@ -858,28 +769,15 @@ private:
         case MapView::Input::PickRoutePoint:
         case MapView::Input::PickMeasurementPoint:
         case MapView::Input::PickMapPoint: {
-            OsmAnd::PointI location;
-            if (m_renderer->getLocationFromScreenPoint(point, location)) {
-                if (input.type == MapView::Input::PickMapPoint)
-                    showPlaceMarker(location);
-                const auto coordinates = OsmAnd::Utilities::convert31ToLatLon(location);
-                const auto request = m_request;
-                QMetaObject::invokeMethod(qApp, [request, coordinates, type = input.type, generation = m_generation] {
-                    if (!request->view || request->view->m_generation != generation)
-                        return;
-                    const QPointF location(coordinates.longitude, coordinates.latitude);
-                    if (type == MapView::Input::PickRoutePoint)
-                        request->view->m_routePlanner.choosePoint(location);
-                    else if (type == MapView::Input::PickMeasurementPoint)
-                        emit request->view->measurementPointPicked(location);
-                    else
-                        emit request->view->mapPointSelected(location);
-                }, Qt::QueuedConnection);
-            }
+            const auto kind = input.type == MapView::Input::PickRoutePoint ? MapPickController::PointKind::Route
+                : input.type == MapView::Input::PickMeasurementPoint ? MapPickController::PointKind::Measurement
+                : MapPickController::PointKind::Map;
+            m_pick.pickPoint(*m_renderer, point, m_scale, m_generation, kind);
             break;
         }
         case MapView::Input::PickPoi:
-            pickMapSymbol(point);
+            m_pick.pickSymbol(*m_renderer, point, m_scale, m_generation, m_aisRenderer, m_pinLayers,
+                              m_trackRenderer, m_panoramax, m_mapillary, m_poiOverlayRenderer);
             break;
         case MapView::Input::MeasureTap:
         case MapView::Input::MeasureTwoFingerTap: {
@@ -897,7 +795,7 @@ private:
                     ? std::clamp(float(input.zoomDelta), m_renderer->getMinZoomLevel(), m_renderer->getMaxZoomLevel())
                     : std::max(16.0f, m_renderer->getZoom()));
             m_renderer->setTarget(location);
-            showPlaceMarker(location, input.caption);
+            m_pick.show(*m_renderer, location, input.caption, m_scale);
             break;
         }
         case MapView::Input::FitBounds: {
@@ -912,12 +810,12 @@ private:
             m_renderer->setZoom(zoom);
             m_renderer->setTarget({OsmAnd::Utilities::get31TileNumberX(longitude),
                                    north + (south - north) / 2});
-            m_selectedPlacePin.hide(*m_renderer, false);
+            m_pick.hide(*m_renderer, false);
             break;
         }
         case MapView::Input::HidePlace:
             // Reconsider markers that were obscured by the selection pin.
-            m_selectedPlacePin.hide(*m_renderer, true);
+            m_pick.hide(*m_renderer, true);
             break;
         }
     }
@@ -953,7 +851,7 @@ private:
     MapPoiOverlayRenderer m_poiOverlayRenderer;
     bool m_stylePending = false;
     std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_symbols;
-    SelectedPlacePin m_selectedPlacePin;
+    MapPickController m_pick;
     LocationRenderer m_locationRenderer;
     RouteRenderer m_routeRenderer;
     PinLayerOwner m_pinLayers;

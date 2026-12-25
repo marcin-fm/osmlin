@@ -562,6 +562,7 @@ private:
     void initializeLinkedRoadSpeed();
     void updateCompassHeading(double heading);
     friend class MapViewRenderer;
+    friend class MapPickController;
     friend class MapViewTest;
     friend class PoiFilterTest;
     // Installed on the GUI thread; render-thread callbacks can outlive removal and receive nullptr on failure.
