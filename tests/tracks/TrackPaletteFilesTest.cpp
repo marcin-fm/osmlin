@@ -29,6 +29,7 @@ private slots:
     void sortsInteriorStopsWithoutAddingEndpoints();
     void batchAppearanceValidation();
     void appearanceValidationPreservesDistinctRules();
+    void normalizesRestoredAppearanceOnce();
 };
 
 void TrackPaletteFilesTest::batchAppearanceValidation()
@@ -80,6 +81,26 @@ void TrackPaletteFilesTest::appearanceValidationPreservesDistinctRules()
     QVERIFY(routeInfoColoring("routeInfo_surface"));
     QVERIFY(!routeInfoColoring("routeInfo_unknown"));
     QVERIFY(!gradientColoring("altitude"));
+}
+
+void TrackPaletteFilesTest::normalizesRestoredAppearanceOnce()
+{
+    using namespace TrackAppearancePolicy;
+    const auto both = restoredAppearance("#80665544", "12");
+    QVERIFY(both.hasValue);
+    QCOMPARE(both.color, QStringLiteral("#80665544"));
+    QCOMPARE(both.width, QStringLiteral("12"));
+
+    const auto colorOnly = restoredAppearance("#123456", "unsupported");
+    QVERIFY(colorOnly.hasValue);
+    QCOMPARE(colorOnly.color, QStringLiteral("#ff123456"));
+    QVERIFY(colorOnly.width.isEmpty());
+
+    const auto widthOnly = restoredAppearance("not a color", "thin");
+    QVERIFY(widthOnly.hasValue);
+    QVERIFY(widthOnly.color.isEmpty());
+    QCOMPARE(widthOnly.width, QStringLiteral("thin"));
+    QVERIFY(!restoredAppearance("not a color", "unsupported").hasValue);
 }
 
 void TrackPaletteFilesTest::listsNamesByColoring()

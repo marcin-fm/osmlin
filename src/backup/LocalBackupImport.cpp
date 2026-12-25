@@ -13,6 +13,7 @@
 #include "routing/RoutePlanner.h"
 #include "tracks/Tracks.h"
 #include "tracks/SmartTrackFolders.h"
+#include "tracks/appearance/TrackAppearancePolicy.h"
 #include "ProfileArchive.h"
 
 #include <OsmAndCore/GpxDocument.h>
@@ -112,14 +113,6 @@ LocalBackupImport::LocalBackupImport(Dependencies dependencies, Completion compl
 bool LocalBackupImport::finish(const QString &error, const QString &message)
 {
     return m_completion({error, message});
-}
-
-bool LocalBackupImport::applyTrackAppearance(int row, const QString &color, const QString &width) {
-    const auto parsedColor = QColor::fromString(color);
-    const bool supportedWidth = !width.isEmpty() && Tracks::isValidWidth(width);
-    if (!parsedColor.isValid() && !supportedWidth) return true;
-    return m_dependencies.tracks.setAppearance(row, parsedColor.isValid() ? parsedColor.name(QColor::HexArgb) : QString(),
-                                               supportedWidth ? width : QString());
 }
 
 bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites, bool includeTracks,
@@ -476,7 +469,9 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
             const auto error = m_dependencies.tracks.error();
             return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some tracks could not be rolled back."));
         }
-        if (!applyTrackAppearance(m_dependencies.tracks.rowCount() - 1, entry.color, entry.width)) {
+        const auto appearance = TrackAppearancePolicy::restoredAppearance(entry.color, entry.width);
+        if (appearance.hasValue && !m_dependencies.tracks.setAppearance(
+                m_dependencies.tracks.rowCount() - 1, appearance.color, appearance.width)) {
             const auto error = m_dependencies.tracks.error();
             return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some tracks could not be rolled back."));
         }

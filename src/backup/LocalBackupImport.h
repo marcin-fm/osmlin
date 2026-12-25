@@ -38,7 +38,6 @@ public:
 
 private:
     bool finish(const QString &error, const QString &message = {});
-    bool applyTrackAppearance(int row, const QString &color, const QString &width);
 
     Dependencies m_dependencies;
     Completion m_completion;

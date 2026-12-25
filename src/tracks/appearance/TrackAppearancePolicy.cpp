@@ -19,6 +19,19 @@ bool validWidth(const QString &width)
         || width == QStringLiteral("bold") || (numeric && pixels >= 1 && pixels <= 24);
 }
 
+RestoredAppearance restoredAppearance(const QString &color, const QString &width)
+{
+    const auto parsedColor = QColor::fromString(color);
+    const bool supportedWidth = !width.isEmpty() && validWidth(width);
+    if (!parsedColor.isValid() && !supportedWidth)
+        return {};
+    return {
+        parsedColor.isValid() ? parsedColor.name(QColor::HexArgb) : QString(),
+        supportedWidth ? width : QString(),
+        true
+    };
+}
+
 bool gradientColoring(const QString &coloring)
 {
     return coloring.isEmpty() || coloring == QStringLiteral("speed")

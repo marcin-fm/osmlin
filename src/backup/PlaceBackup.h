@@ -80,7 +80,6 @@ signals:
     void routePlannerChanged();
 
 private:
-    bool applyTrackAppearance(int row, const QString &color, const QString &width);
     bool finish(const QString &error, const QString &result = {});
 
     Favorites &m_favorites;

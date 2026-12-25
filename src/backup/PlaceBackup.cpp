@@ -15,11 +15,11 @@
 #include "search/SearchHistory.h"
 #include "routing/RoutePlanner.h"
 #include "tracks/Tracks.h"
+#include "tracks/appearance/TrackAppearancePolicy.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
 #include <QBuffer>
-#include <QColor>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -289,16 +289,6 @@ bool PlaceBackup::exportTracks(const QStringList &files, const QUrl &destination
     return transaction.exportTracks(files, destination);
 }
 
-bool PlaceBackup::applyTrackAppearance(int row, const QString &color, const QString &width)
-{
-    const auto parsedColor = QColor::fromString(color);
-    const bool supportedWidth = !width.isEmpty() && Tracks::isValidWidth(width);
-    if (!parsedColor.isValid() && !supportedWidth)
-        return true;
-    return m_tracks.setAppearance(row,
-        parsedColor.isValid() ? parsedColor.name(QColor::HexArgb) : QString(), supportedWidth ? width : QString());
-}
-
 bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QString &folder,
                                 const CloudGpx::Appearance &appearance, bool &appearanceSaved,
                                 qint64 sourceTime, bool &timeSaved)
@@ -323,7 +313,9 @@ bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QStr
         }
         const QScopedValueRollback<bool> importing(m_importingCloudTrackSettings, true);
         const auto row = m_tracks.rowForFile(importedFile);
-        appearanceSaved = applyTrackAppearance(row, appearance.color, appearance.width);
+        const auto restoredAppearance = TrackAppearancePolicy::restoredAppearance(appearance.color, appearance.width);
+        appearanceSaved = !restoredAppearance.hasValue
+            || m_tracks.setAppearance(row, restoredAppearance.color, restoredAppearance.width);
         if (appearance.split) {
             const auto &split = *appearance.split;
             const bool splitSaved = m_tracks.setSplitOptions(row, split.type, split.interval);
