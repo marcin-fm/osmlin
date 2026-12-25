@@ -74,6 +74,7 @@ set(osmlin_shared_sources
     src/map/wikipedia/MapViewWikipedia.cpp
     src/map/elevation/MapViewTerrain.cpp
     src/map/orientation/MapViewOrientation.cpp
+    src/map/orientation/AutomaticBearingPolicy.cpp src/map/orientation/AutomaticBearingPolicy.h
     src/map/render-support/MapRenderPrimitives.cpp
     src/map/photo-layers/MapPhotoLayers.cpp src/map/photo-layers/MapPhotoLayers.h
     src/map/coordinate-grid/CoordinateGrid.cpp src/map/coordinate-grid/CoordinateGrid.h
@@ -920,6 +921,9 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_qt_unit_test(osmlin-plugin-feed-test plugin-feed-mapping plugins
         tests/plugins/PluginFeedMappingTest.cpp src/plugins/PluginFeedMapping.cpp)
+    add_qt_unit_test(osmlin-automatic-bearing-policy-test automatic-bearing-policy map
+        tests/map/AutomaticBearingPolicyTest.cpp
+        src/map/orientation/AutomaticBearingPolicy.cpp src/map/orientation/AutomaticBearingPolicy.h)
     add_executable(osmlin-unit-formatter-test
         tests/settings/UnitFormatterTest.cpp
         src/settings/UnitFormatter.cpp src/settings/UnitFormatter.h)

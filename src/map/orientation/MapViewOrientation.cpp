@@ -1,10 +1,10 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "map/orientation/AutomaticBearingPolicy.h"
 
 #include <QGeoPositionInfo>
 
-#include <cmath>
 #include <limits>
 #include <optional>
 
@@ -113,7 +113,6 @@ void MapView::followBearing()
         || !automaticRotationAllowed())
         return;
     const auto bearing = m_location->fix().attribute(QGeoPositionInfo::Direction);
-    if (std::isfinite(bearing) && bearing != 0
-        && std::abs(std::remainder(bearing - m_requestedAzimuth, 360.0)) > 5)
+    if (AutomaticBearingPolicy::shouldRotate(bearing, m_requestedAzimuth, false))
         rotateTo(bearing);
 }

@@ -2,6 +2,7 @@
 
 #include "LocationRadius.h"
 #include "MapView.h"
+#include "map/orientation/AutomaticBearingPolicy.h"
 #include "transit/TransitStopLookup.h"
 #include "render-support/MapViewRendererFactory.h"
 
@@ -193,7 +194,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
         updateCompassHeading(angle);
         if (m_orientation != CompassDirection || !automaticRotationAllowed())
             return;
-        if (std::isfinite(angle) && std::abs(std::remainder(angle - m_requestedAzimuth, 360.0)) > 5)
+        if (AutomaticBearingPolicy::shouldRotate(angle, m_requestedAzimuth, true))
             rotateTo(angle);
     });
     connect(&m_compass, &QCompass::sensorError, this, [this](int) {
