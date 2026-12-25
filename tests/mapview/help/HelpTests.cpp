@@ -6,6 +6,7 @@
 #include "map/MapSession.h"
 #include "routing/RoutePlanner.h"
 #include "settings/ApplicationProfiles.h"
+#include "settings/InterfaceLocale.h"
 
 #include <QAccessible>
 #include <QCryptographicHash>
@@ -432,11 +433,69 @@ void HelpTest::browsesHelpWithTouch()
     });
 
     const QUrl indexUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
+
+    const auto previousLocale = QLocale();
+    const auto previousDirection = QGuiApplication::layoutDirection();
+    const auto restoreLocale = qScopeGuard([previousLocale, previousDirection] {
+        QLocale::setDefault(previousLocale);
+        QGuiApplication::setLayoutDirection(previousDirection);
+    });
+    const QList<std::tuple<QString, QLocale::Language, Qt::LayoutDirection, QString, QString>> helpTranslations{
+        {QStringLiteral("fr"), QLocale::French, Qt::LeftToRight,
+         QStringLiteral("Aide"), QStringLiteral("Retour")},
+        {QStringLiteral("de"), QLocale::German, Qt::LeftToRight,
+         QStringLiteral("Hilfe"), QStringLiteral("Zurück")},
+        {QStringLiteral("ar"), QLocale::Arabic, Qt::RightToLeft,
+         QString::fromUtf8("مساعدة"), QString::fromUtf8("عودة")},
+    };
+    for (const auto &[catalog, language, direction, expectedHelp, expectedBack] : helpTranslations) {
+        QTranslator translator;
+        const QLocale locale = interfaceLocale(catalog, previousLocale);
+        QCOMPARE(locale.language(), language);
+        QCOMPARE(locale.textDirection(), direction);
+        QLocale::setDefault(locale);
+        QGuiApplication::setLayoutDirection(locale.textDirection());
+        QVERIFY2(translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"),
+                                 QCoreApplication::applicationDirPath()),
+                 qPrintable(QStringLiteral("Could not load %1 translation catalog").arg(catalog)));
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        {
+            const auto removeTranslator = qScopeGuard([&translator] {
+                QCoreApplication::removeTranslator(&translator);
+            });
+            HelpContent translatedHelp(directory.path(), nullptr, indexUrl);
+            auto *network = translatedHelp.findChild<QNetworkAccessManager *>();
+            QVERIFY(network);
+            network->setProxy(
+                QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
+            QQmlApplicationEngine translatedEngine;
+            auto *translatedWindow = loadMainWindow(
+                translatedEngine, {{QStringLiteral("width"), 390},
+                                   {QStringLiteral("height"), 720},
+                                   {QStringLiteral("helpContent"), QVariant::fromValue(&translatedHelp)}});
+            QVERIFY(translatedWindow);
+            auto *helpAction = translatedWindow->findChild<QObject *>(QStringLiteral("helpAction"));
+            QVERIFY(helpAction);
+            QVERIFY(QMetaObject::invokeMethod(helpAction, "trigger"));
+            auto *translatedPage = translatedWindow->findChild<QObject *>(QStringLiteral("helpPage"));
+            QVERIFY(translatedPage);
+            auto *translatedBack = translatedPage->findChild<QObject *>(QStringLiteral("helpBack"));
+            auto *translatedRefresh = translatedPage->findChild<QObject *>(QStringLiteral("helpRefresh"));
+            QVERIFY(translatedBack);
+            QVERIFY(translatedRefresh);
+            QCOMPARE(translatedPage->property("title").toString(), expectedHelp);
+            QCOMPARE(translatedBack->property("text").toString(), expectedBack);
+            QCOMPARE(translatedRefresh->property("text").toString(), QStringLiteral("Reload"));
+            QCOMPARE(QGuiApplication::layoutDirection(), direction);
+        }
+    }
+    QLocale::setDefault(previousLocale);
+    QGuiApplication::setLayoutDirection(previousDirection);
+
     HelpContent help(directory.path(), nullptr, indexUrl);
     auto *network = help.findChild<QNetworkAccessManager *>();
     QVERIFY(network);
     network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
-
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390},
                                            {QStringLiteral("height"), 720},

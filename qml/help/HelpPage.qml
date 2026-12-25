@@ -29,7 +29,7 @@ Kirigami.ScrollablePage {
     property string pendingExternal: ""
     property var displayed: query.text.trim().length ? Catalog.search(roots, query.text)
         : (path.length ? path[path.length - 1].children : roots)
-    title: readerUrl ? readerTitle : (path.length ? path[path.length - 1].title : qsTr("Help"))
+    title: readerUrl ? readerTitle : (path.length ? path[path.length - 1].title : qsTranslate("Main", "Help"))
 
     function load() {
         loading = true
@@ -164,7 +164,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "helpBack"
-            text: qsTr("Back")
+            text: qsTranslate("Main", "Back")
             icon.name: "go-previous"
             onTriggered: page.back()
         },
