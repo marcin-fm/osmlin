@@ -1020,6 +1020,7 @@ if(BUILD_TESTING)
         OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>")
     add_dependencies(osmlin-route-info-test OsmAndCore_ResourcesBundle_shared)
     add_test(NAME route-info-classifier COMMAND osmlin-route-info-test)
+    set_tests_properties(route-info-classifier PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-route-line-style-test tests/routing/RouteLineStyleTest.cpp
         src/routing/rendering/RouteLineStyle.cpp)
@@ -1074,6 +1075,7 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-track-slope-test PRIVATE src)
     target_link_libraries(osmlin-track-slope-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME track-slope COMMAND osmlin-track-slope-test)
+    set_tests_properties(track-slope PROPERTIES LABELS "unit;feature:tracks;qt-test")
 
     add_executable(osmlin-elevation-analysis-test
         tests/tracks/ElevationAnalysisTest.cpp
@@ -1170,7 +1172,8 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-phone-palette-test PRIVATE src)
     target_link_libraries(osmlin-phone-palette-test PRIVATE Qt6::Gui Qt6::DBus Qt6::QuickControls2 Qt6::Test KF6::ColorScheme)
     add_test(NAME phone-palette COMMAND osmlin-phone-palette-test)
-    set_tests_properties(phone-palette PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(phone-palette PROPERTIES
+        LABELS "unit;feature:desktop;qt-test" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(osmlin-ais-test tests/marine/AisDecoderTest.cpp src/marine/AisDecoder.cpp)
     target_include_directories(osmlin-ais-test PRIVATE src)
     target_link_libraries(osmlin-ais-test PRIVATE Qt6::Test)
