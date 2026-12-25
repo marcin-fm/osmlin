@@ -16,7 +16,8 @@ public:
     static bool accurate(const QGeoPositionInfo &fix);
     void reset();
     void observe(const QGeoPositionInfo &fix, bool estimated);
-    void schedule(const QGeoPositionInfo &fix, const std::function<void()> &recovered);
+    void schedule(const QGeoPositionInfo &fix, const std::function<void()> &recovered,
+                  const std::function<bool()> &current = {});
     void lossCheckExpired();
     void endTunnelEstimate() { m_tunnelEstimated = false; }
     bool tunnelEstimateActive() const { return m_tunnelEstimated; }

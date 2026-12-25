@@ -896,8 +896,8 @@ void MapViewTest::tracksRouteProgress()
     QCOMPARE(disabledSpeech.count(), 0);
     QVERIFY(disabled.arrivalPending());
 
-    // Characterize current reentry, not a desired paused/stopped HUD contract:
-    // the outer update currently republishes stale navigation and guidance.
+    // Pausing or stopping during progress publication supersedes the outer
+    // update, which must not republish its old navigation and guidance.
     for (const bool pause : {false, true}) {
         RoutePlanner reentrant;
         reentrant.m_route = route;
@@ -909,14 +909,12 @@ void MapViewTest::tracksRouteProgress()
         reentrant.updatePosition(fix(0.001, 0, 90));
         QVERIFY(!reentrant.navigation().isEmpty());
         QStringList events;
-        QString precomputedGuidance;
         connect(&reentrant, &RoutePlanner::navigationChanged, &reentrant, [&] {
             events << (reentrant.navigation().isEmpty() ? QStringLiteral("empty") : QStringLiteral("populated"));
         });
         connect(&reentrant, &RoutePlanner::guidanceChanged, &reentrant, [&] { events << QStringLiteral("guidance"); });
         connect(&reentrant, &RoutePlanner::measuredRouteProgress, &reentrant, [&] {
             events << QStringLiteral("progress");
-            precomputedGuidance = reentrant.guidanceText(reentrant.m_progressSession.latest());
             if (pause)
                 reentrant.pauseGuidance();
             else
@@ -924,13 +922,11 @@ void MapViewTest::tracksRouteProgress()
         });
         reentrant.updatePosition(fix(0.0015, 0, 90));
         QCOMPARE(events, QStringList({QStringLiteral("progress"), QStringLiteral("empty"),
-                                      QStringLiteral("guidance"), QStringLiteral("populated"),
                                       QStringLiteral("guidance")}));
         QVERIFY(!reentrant.guiding());
         QCOMPARE(reentrant.guidancePaused(), pause);
-        QVERIFY(!reentrant.navigation().isEmpty());
-        QVERIFY(!reentrant.navigation().contains(QStringLiteral("maximumSpeedUseLinkedRoad")));
-        QCOMPARE(reentrant.guidance(), precomputedGuidance);
+        QVERIFY(reentrant.navigation().isEmpty());
+        QCOMPARE(reentrant.guidance(), pause ? QStringLiteral("Navigation paused") : QString());
     }
 
     // finishReroute resets the live progress and advances the replacement

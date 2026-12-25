@@ -1,4 +1,5 @@
 #include "GpsObservation.h"
+#include <QPointer>
 
 void GpsObservation::connectLossClock(QObject *context, std::function<bool()> eligible,
                                       std::function<void()> lost)
@@ -35,11 +36,15 @@ void GpsObservation::observe(const QGeoPositionInfo &fix, bool estimated)
         m_tunnelEstimated = false;
 }
 
-void GpsObservation::schedule(const QGeoPositionInfo &fix, const std::function<void()> &recovered)
+void GpsObservation::schedule(const QGeoPositionInfo &fix, const std::function<void()> &recovered,
+                              const std::function<bool()> &current)
 {
+    const QPointer<QTimer> timer(&m_timer);
     if (m_lost) {
         m_lost = false;
         recovered();
+        if (!timer || (current && !current()))
+            return;
     }
     m_timer.start();
     m_scheduledTime = fix.timestamp();

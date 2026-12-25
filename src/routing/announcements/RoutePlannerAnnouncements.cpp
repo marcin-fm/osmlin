@@ -316,13 +316,15 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         }
         if ((intermediateTurnArrival || (straightArrival && straightApproach)) && !commands.isEmpty())
             commands << command(QStringLiteral("and_arrive_intermediate"), {QString()});
+        const QPointer<RoutePlanner> alive(this);
         const auto previousRenderer = std::move(m_maneuverRenderer);
         m_maneuverRenderer = render;
         if (voiceProvider().startsWith(QLatin1String("recorded:")) && !commands.isEmpty())
             emit speakCommands(text, commands);
         else
             emit speak(text);
-        m_maneuverRenderer = previousRenderer;
+        if (alive)
+            m_maneuverRenderer = previousRenderer;
     }
 }
 
@@ -376,8 +378,15 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         const auto unit = speedUnit();
         const bool imperial = unit == UnitFormatter::MilesPerHour || unit == UnitFormatter::MinutesPerMile
             || unit == UnitFormatter::Knots;
+        const QPointer<RoutePlanner> alive(this);
+        const auto revision = m_positionRevision;
+        const auto publication = m_resultPublication;
+        const auto generation = m_guidanceGeneration;
         announceCommand(tr("Speed limit: %1.").arg(UnitFormatter::speedLimit(limit, unit, true)),
-                        QStringLiteral("speed_alarm"), {qRound(limit * 3.6 / (imperial ? 1.6 : 1.0)), speed});
+                         QStringLiteral("speed_alarm"), {qRound(limit * 3.6 / (imperial ? 1.6 : 1.0)), speed});
+        if (!alive || alive->m_positionRevision != revision || alive->m_resultPublication != publication
+            || alive->m_guidanceGeneration != generation)
+            return;
     }
 
     const double defaultSpeed = RouteProvider::profileSpeed(m_profile);

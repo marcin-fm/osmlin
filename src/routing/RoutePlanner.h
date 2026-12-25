@@ -503,6 +503,7 @@ private:
     QString m_guidance;
     bool m_guiding = false;
     quint64 m_guidanceGeneration = 0;
+    quint64 m_positionRevision = 0;
     bool m_guidancePaused = false;
     RerouteLifecycle m_reroute;
     qsizetype m_routeEdge = -1;

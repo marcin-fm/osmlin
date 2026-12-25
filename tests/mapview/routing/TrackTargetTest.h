@@ -7,6 +7,7 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void positionReentrySupersedesPublication();
     void clearReentryBoundaries_data();
     void clearReentryBoundaries();
     void stopOwnsFailedRetryDuringArrivalDismissal();

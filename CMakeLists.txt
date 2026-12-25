@@ -315,6 +315,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
+    src/routing/progress/RoutePlannerPosition.cpp
     src/routing/presentation/RouteDisplayPositionPolicy.cpp
     src/routing/presentation/RouteDisplayPositionPolicy.h
     src/routing/calculation/SimulationSpeedPolicy.cpp
@@ -1393,6 +1394,7 @@ if(BUILD_TESTING)
         tests/mapview/imagery/SharedImageryTests.cpp
         tests/imagery/StreetImageryTileFixtures.cpp
         tests/mapview/routing/NavigationInfoTests.cpp
+        tests/mapview/routing/progress/PositionReentryTests.cpp
         tests/mapview/sensors/HeartRateSensorTests.cpp
         tests/mapview/sensors/Obd2Tests.cpp
         tests/mapview/astronomy/AstronomyTest.h

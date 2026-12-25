@@ -156,9 +156,8 @@ void MapViewTest::managesGpsLossWarningLifecycle()
         QVERIFY(planner.m_gpsObservation.lossCheckScheduled());
     }
 
-    // Recovery speech is delivered before the outer fix restarts the timer.
-    // A nested newer fix starts it first, then the outer fix overwrites the
-    // scheduled timestamp; preserve this observable preexisting ordering.
+    // Recovery speech precedes timer restart. A nested newer fix owns the
+    // schedule, so the superseded outer fix must not overwrite its timestamp.
     {
         RoutePlanner planner;
         planner.m_route.points = {{0, 0}, {0.01, 0}};
@@ -183,10 +182,10 @@ void MapViewTest::managesGpsLossWarningLifecycle()
                                      QStringLiteral("nested-started")}));
         QVERIFY(planner.m_gpsObservation.lossCheckScheduled());
         QCOMPARE(planner.m_gpsObservation.observedTime(), nested.timestamp());
-        QCOMPARE(planner.m_gpsObservation.scheduledTime(), outer.timestamp());
+        QCOMPARE(planner.m_gpsObservation.scheduledTime(), nested.timestamp());
         QSignalSpy loss(&planner, &RoutePlanner::gpsLocationLost);
         planner.m_gpsObservation.lossCheckExpired();
-        QVERIFY(loss.isEmpty());
-        QVERIFY(!planner.m_gpsObservation.lost());
+        QCOMPARE(loss.size(), 1);
+        QVERIFY(planner.m_gpsObservation.lost());
     }
 }
