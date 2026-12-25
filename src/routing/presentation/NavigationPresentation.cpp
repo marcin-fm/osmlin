@@ -2,6 +2,7 @@
 
 #include "routing/RoutePlanner.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
 
@@ -9,6 +10,24 @@
 
 namespace NavigationPresentation
 {
+QString guidanceText(const RouteProgress::Update &progress, bool rerouting, bool aircraftProfile,
+                     UnitFormatter::DistanceUnit distanceUnit)
+{
+    const auto distance = [distanceUnit](double value) { return UnitFormatter::distance(value, distanceUnit); };
+    if (progress.arrived)
+        return QCoreApplication::translate("RoutePlanner", "You have arrived.");
+    if (rerouting)
+        return QCoreApplication::translate("RoutePlanner", "Recalculating route…");
+    if (progress.turnAround && !aircraftProfile)
+        return QCoreApplication::translate("RoutePlanner", "Make a U-turn when possible.");
+    if (progress.offRoute)
+        return QCoreApplication::translate("RoutePlanner", "Off route");
+    if (progress.instruction.isEmpty())
+        return QCoreApplication::translate("RoutePlanner", "Destination in %1").arg(distance(progress.remaining));
+    return QCoreApplication::translate("RoutePlanner", "%1 in %2 · %3 remaining")
+        .arg(progress.instruction, distance(progress.nextTurn), distance(progress.remaining));
+}
+
 QVariantMap build(const RouteProvider::Route &route, const RouteProgress::Update &progress,
                   const QGeoPositionInfo &fix, bool guiding, bool rerouting,
                   bool trackUsesLinkedRoad, const Preferences &preferences)

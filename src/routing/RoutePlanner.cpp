@@ -268,18 +268,9 @@ QString RoutePlanner::formatDistance(double distance) const
 
 QString RoutePlanner::guidanceText(const RouteProgress::Update &progress) const
 {
-    if (progress.arrived)
-        return tr("You have arrived.");
-    if (m_reroute.active())
-        return tr("Recalculating route…");
-    if (progress.turnAround && m_profile != RouteProvider::aircraftProfile)
-        return tr("Make a U-turn when possible.");
-    if (progress.offRoute)
-        return tr("Off route");
-    if (progress.instruction.isEmpty())
-        return tr("Destination in %1").arg(formatDistance(progress.remaining));
-    return tr("%1 in %2 · %3 remaining")
-        .arg(progress.instruction, formatDistance(progress.nextTurn), formatDistance(progress.remaining));
+    return NavigationPresentation::guidanceText(
+        progress, m_reroute.active(), m_profile == RouteProvider::aircraftProfile,
+        m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters);
 }
 
 void RoutePlanner::refreshUnits()

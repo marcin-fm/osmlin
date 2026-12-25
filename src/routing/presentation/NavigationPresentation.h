@@ -20,4 +20,6 @@ struct Preferences {
 QVariantMap build(const RouteProvider::Route &route, const RouteProgress::Update &progress,
                   const QGeoPositionInfo &fix, bool guiding, bool rerouting,
                   bool trackUsesLinkedRoad, const Preferences &preferences);
+QString guidanceText(const RouteProgress::Update &progress, bool rerouting, bool aircraftProfile,
+                     UnitFormatter::DistanceUnit distanceUnit);
 }

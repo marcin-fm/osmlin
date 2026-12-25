@@ -1,9 +1,43 @@
 #include "RouteOverviewTest.h"
+#include "routing/presentation/NavigationPresentation.h"
 #include "routing/presentation/RouteOverview.h"
 
 #include <QLocale>
 #include <QScopeGuard>
 #include <QtTest>
+
+void RouteOverviewTest::presentsGuidanceText()
+{
+    const auto previousLocale = QLocale();
+    QLocale::setDefault(QLocale::c());
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    RouteProgress::Update progress;
+    progress.arrived = true;
+    progress.offRoute = true;
+    QCOMPARE(NavigationPresentation::guidanceText(progress, true, false, UnitFormatter::KilometersMeters),
+             QStringLiteral("You have arrived."));
+
+    progress.arrived = false;
+    QCOMPARE(NavigationPresentation::guidanceText(progress, true, false, UnitFormatter::KilometersMeters),
+             QStringLiteral("Recalculating route…"));
+
+    progress.turnAround = true;
+    QCOMPARE(NavigationPresentation::guidanceText(progress, false, false, UnitFormatter::KilometersMeters),
+             QStringLiteral("Make a U-turn when possible."));
+    QCOMPARE(NavigationPresentation::guidanceText(progress, false, true, UnitFormatter::KilometersMeters),
+             QStringLiteral("Off route"));
+
+    progress.offRoute = false;
+    progress.turnAround = false;
+    progress.remaining = 1250;
+    QCOMPARE(NavigationPresentation::guidanceText(progress, false, false, UnitFormatter::MilesFeet),
+             QStringLiteral("Destination in 0.78 mi"));
+
+    progress.instruction = QStringLiteral("Turn left");
+    progress.nextTurn = 100;
+    QCOMPARE(NavigationPresentation::guidanceText(progress, false, false, UnitFormatter::MilesFeet),
+             QStringLiteral("Turn left in 328 ft · 0.78 mi remaining"));
+}
 
 void RouteOverviewTest::presentsRouteStepEdgeTimes()
 {
