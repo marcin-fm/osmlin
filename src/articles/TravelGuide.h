@@ -15,8 +15,9 @@ class QSettings;
 class QNetworkAccessManager;
 class QNetworkReply;
 class Tracks;
+class ArticleTracks;
 Q_MOC_INCLUDE("tracks/Tracks.h")
-namespace OsmAnd { class GpxDocument; class SimpleQueryController; }
+namespace OsmAnd { class SimpleQueryController; }
 
 class TravelGuide : public QObject
 {
@@ -76,16 +77,6 @@ private:
     void setError(QString error);
     void storeBooks();
     QVariantMap savedArticleForLink(const QUrl &url) const;
-    void finishSavedTrack(QFutureWatcher<std::shared_ptr<OsmAnd::GpxDocument>> *watcher);
-    void finishSavedTracks();
-
-    struct SavedTrackJob {
-        QFutureWatcher<std::shared_ptr<OsmAnd::GpxDocument>> *watcher;
-        QString id;
-        QString language;
-        quint64 generation;
-    };
-
     QSettings &m_settings;
     QNetworkAccessManager *m_imageNetwork = nullptr;
     QHash<QString, QNetworkReply *> m_imageRequests;
@@ -96,8 +87,6 @@ private:
     QList<QUrl> m_books;
     QVariantList m_results;
     QVariantList m_saved;
-    QHash<QString, quint64> m_saveGeneration;
-    QList<SavedTrackJob> m_savedTrackJobs;
     QString m_error;
     QString m_query;
     QPointF m_center;
@@ -109,9 +98,5 @@ private:
     QUrl m_articleLink;
     QFutureWatcher<QVariantList> m_linkWorker;
     std::shared_ptr<OsmAnd::SimpleQueryController> m_linkController;
-    QFutureWatcher<std::shared_ptr<OsmAnd::GpxDocument>> m_trackWorker;
-    std::shared_ptr<OsmAnd::SimpleQueryController> m_trackController;
-    std::shared_ptr<OsmAnd::GpxDocument> m_articleTrack;
-    QString m_trackArticle;
-    QString m_trackLanguage;
+    std::unique_ptr<ArticleTracks> m_articleTracks;
 };

@@ -267,6 +267,8 @@ set(osmlin_shared_sources
     src/articles/WikiArticleTags.cpp
     src/articles/WikiArticleTags.h
     src/articles/WikiArticle.h
+    src/articles/ArticleTracks.cpp
+    src/articles/ArticleTracks.h
     src/articles/TravelGuide.cpp
     src/articles/TravelGuide.h
     src/weather/WeatherForecast.cpp
