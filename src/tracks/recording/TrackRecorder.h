@@ -3,11 +3,10 @@
 #include "tracks/Tracks.h"
 #include "RecordingMetrics.h"
 #include "RecordingAssembly.h"
+#include "RecordingDraftStore.h"
 
 #include <QGeoPositionInfo>
-#include <QLockFile>
 #include <QObject>
-#include <QSqlDatabase>
 #include <QtQmlIntegration>
 
 #include <functional>
@@ -144,8 +143,7 @@ private:
     const ApplicationProfiles *m_profiles;
     std::function<std::optional<int>()> m_heartRate;
     std::function<CyclingSample()> m_cycling;
-    QLockFile m_lock;
-    QSqlDatabase m_database;
+    RecordingDraftStore m_store;
     RecordingMetrics m_metrics;
     QList<RecordedWaypoint> m_waypoints;
     QString m_trackName;

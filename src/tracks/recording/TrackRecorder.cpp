@@ -7,17 +7,11 @@
 
 #include <OsmAndCore/GpxDocument.h>
 
-#include <QDir>
-#include <QFileInfo>
 #include <QHash>
 #include <QMap>
 #include <QSet>
 #include <QSettings>
 #include <QColor>
-#include <QSqlError>
-#include <QSqlQuery>
-#include <QSqlRecord>
-#include <QTimeZone>
 #include <QUuid>
 
 #include <algorithm>
@@ -76,7 +70,7 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
     : m_tracks(tracks), m_location(location), m_settings(settings), m_profiles(profiles),
       m_heartRate(std::move(heartRate)),
       m_cycling(std::move(cycling)),
-      m_lock(databasePath + QStringLiteral(".lock"))
+      m_store(databasePath)
 {
     restoreOptions();
     if (m_settings)
@@ -84,79 +78,13 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
     if (m_profiles)
         connect(m_profiles, &ApplicationProfiles::activeChanged, this, &TrackRecorder::restoreOptions);
 
-    if (!QDir().mkpath(QFileInfo(databasePath).absolutePath())) {
-        setError(tr("Could not create the recording directory."));
+    m_store.open(databasePath);
+    if (!m_store.isOpen()) {
+        setError(m_store.error());
         return;
-    }
-    m_lock.setStaleLockTime(0);
-    if (!m_lock.tryLock()) {
-        setError(m_lock.error() == QLockFile::LockFailedError
-            ? tr("Trip recording is open in another osmlin window.")
-            : tr("Could not lock the recording database."));
-        return;
-    }
-    m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QUuid::createUuid().toString());
-    m_database.setDatabaseName(databasePath);
-    if (!m_database.open()) {
-        setError(tr("Could not open the recording database."));
-        return;
-    }
-
-    QSqlQuery query(m_database);
-    if (!query.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
-            " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL,"
-            " speed REAL, name TEXT NOT NULL, stem TEXT NOT NULL, heart_rate INTEGER)"))
-        || !query.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS segment_break (id INTEGER PRIMARY KEY CHECK (id = 1),"
-            " time INTEGER NOT NULL)"))
-        || !query.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS explicit_breaks (after_fix INTEGER PRIMARY KEY,"
-            " marker_time INTEGER NOT NULL)"))
-        || !query.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS waypoints (id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            " time INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,"
-            " name TEXT, category TEXT, description TEXT, track_name TEXT NOT NULL, stem TEXT NOT NULL,"
-            " color TEXT, icon TEXT, background TEXT, address TEXT)"))) {
-        setError(tr("Could not initialize the recording database."));
-        m_database.close();
-        return;
-    }
-    if (!m_database.record(QStringLiteral("fixes")).contains(QStringLiteral("heart_rate"))
-        && !query.exec(QStringLiteral("ALTER TABLE fixes ADD COLUMN heart_rate INTEGER"))) {
-        setError(tr("Could not update the recording database."));
-        m_database.close();
-        return;
-    }
-    // Older drafts only record live segment numbers, not why a boundary was
-    // created. Keep those rows distinguishable from fixes recorded after this
-    // migration, whose explicit boundaries have separate marker timestamps.
-    if (!m_database.record(QStringLiteral("fixes")).contains(QStringLiteral("boundary_known"))
-        && !query.exec(QStringLiteral("ALTER TABLE fixes ADD COLUMN boundary_known INTEGER NOT NULL DEFAULT 0"))) {
-        setError(tr("Could not update the recording database."));
-        m_database.close();
-        return;
-    }
-    for (const auto &column : {QStringLiteral("sensor_speed"), QStringLiteral("sensor_cadence"),
-                               QStringLiteral("sensor_distance")}) {
-        if (!m_database.record(QStringLiteral("fixes")).contains(column)
-            && !query.exec(QStringLiteral("ALTER TABLE fixes ADD COLUMN ") + column + QStringLiteral(" REAL"))) {
-            setError(tr("Could not update the recording database."));
-            m_database.close();
-            return;
-        }
-    }
-    for (const auto &column : {QStringLiteral("color"), QStringLiteral("icon"),
-                               QStringLiteral("background"), QStringLiteral("address")}) {
-        if (!m_database.record(QStringLiteral("waypoints")).contains(column)
-            && !query.exec(QStringLiteral("ALTER TABLE waypoints ADD COLUMN ") + column + QStringLiteral(" TEXT"))) {
-            setError(tr("Could not update recording database."));
-            m_database.close();
-            return;
-        }
     }
     restoreDraft();
-    if (!m_database.isOpen()) {
+    if (!m_store.isOpen()) {
         resetDraftData();
         return;
     }
@@ -168,13 +96,7 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
     });
 }
 
-TrackRecorder::~TrackRecorder()
-{
-    const auto connection = m_database.connectionName();
-    m_database = {};
-    if (!connection.isEmpty())
-        QSqlDatabase::removeDatabase(connection);
-}
+TrackRecorder::~TrackRecorder() = default;
 
 TrackRecorder::State TrackRecorder::state() const
 {
@@ -277,28 +199,12 @@ bool TrackRecorder::addWaypoint(const QPointF &location, const QString &name,
     }
     const auto time = QDateTime::currentDateTimeUtc();
     startDraft(time);
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "INSERT INTO waypoints (time, latitude, longitude, name, category, description, track_name, stem,"
-        " color, icon, background, address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
-    query.addBindValue(time.toMSecsSinceEpoch());
-    query.addBindValue(location.y());
-    query.addBindValue(location.x());
-    query.addBindValue(name);
-    query.addBindValue(category);
-    query.addBindValue(description);
-    query.addBindValue(m_trackName);
-    query.addBindValue(m_fileStem);
-    query.addBindValue(color);
-    query.addBindValue(icon);
-    query.addBindValue(background);
-    query.addBindValue(address);
-    if (!query.exec()) {
+    RecordedWaypoint point{0, location, time, name, category, description, color, icon, background, address};
+    if (!m_store.insertWaypoint(point, m_trackName, m_fileStem)) {
         setError(tr("Could not store the recording waypoint."));
         return false;
     }
-    m_waypoints.append({query.lastInsertId().toLongLong(), location, time, name, category, description,
-                        color, icon, background, address});
+    m_waypoints.append(point);
     setError({});
     emit waypointsChanged();
     emit pointsChanged();
@@ -323,20 +229,16 @@ bool TrackRecorder::updateWaypoint(qint64 id, const QString &name, const QString
         return false;
     }
     const auto time = QDateTime::currentDateTimeUtc();
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "UPDATE waypoints SET time = ?, name = ?, category = ?, description = ?, color = ?, icon = ?, background = ?, address = ?"
-        " WHERE id = ?"));
-    query.addBindValue(time.toMSecsSinceEpoch());
-    query.addBindValue(name);
-    query.addBindValue(category);
-    query.addBindValue(description);
-    query.addBindValue(color);
-    query.addBindValue(icon);
-    query.addBindValue(background);
-    query.addBindValue(address);
-    query.addBindValue(id);
-    if (!query.exec() || query.numRowsAffected() != 1) {
+    auto updated = *point;
+    updated.time = time;
+    updated.name = name;
+    updated.category = category;
+    updated.description = description;
+    updated.color = color;
+    updated.icon = icon;
+    updated.background = background;
+    updated.address = address;
+    if (!m_store.updateWaypoint(updated)) {
         setError(tr("Could not update the recording waypoint."));
         return false;
     }
@@ -358,10 +260,7 @@ bool TrackRecorder::removeWaypoint(qint64 id)
 {
     const auto point = std::find_if(m_waypoints.begin(), m_waypoints.end(),
                                     [id](const auto &value) { return value.id == id; });
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("DELETE FROM waypoints WHERE id = ?"));
-    query.addBindValue(id);
-    if (point == m_waypoints.end() || !query.exec() || query.numRowsAffected() != 1) {
+    if (point == m_waypoints.end() || !m_store.removeWaypoint(id)) {
         setError(tr("Could not remove the recording waypoint."));
         return false;
     }
@@ -380,7 +279,7 @@ bool TrackRecorder::removeWaypoint(qint64 id)
 
 void TrackRecorder::start()
 {
-    if (!m_database.isOpen() || m_state == Recording)
+    if (!m_store.isOpen() || m_state == Recording)
         return;
     // Android starts a new segment whenever recording is resumed. Persist the
     // boundary before accepting fixes so it also survives another interruption.
@@ -402,23 +301,7 @@ bool TrackRecorder::startNewSegment()
 {
     if (!m_metrics.pointCount() || m_state == Idle || m_segmentPending)
         return false;
-    if (!m_database.transaction()) {
-        setError(tr("Could not start a new segment."));
-        return false;
-    }
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("INSERT OR REPLACE INTO explicit_breaks (after_fix, marker_time) VALUES (?, ?)"));
-    query.addBindValue(m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch());
-    query.addBindValue(QDateTime::currentMSecsSinceEpoch());
-    if (!query.exec()) {
-        m_database.rollback();
-        setError(tr("Could not start a new segment."));
-        return false;
-    }
-    query.prepare(QStringLiteral("INSERT OR REPLACE INTO segment_break VALUES (1, ?)"));
-    query.addBindValue(m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch());
-    if (!query.exec() || !m_database.commit()) {
-        m_database.rollback();
+    if (!m_store.startSegment(m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch())) {
         setError(tr("Could not start a new segment."));
         return false;
     }
@@ -547,10 +430,7 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
     auto recordedFix = fix;
     recordedFix.setTimestamp(recordingTimestamp(fix.timestamp(), QDateTime::currentDateTimeUtc()));
 
-    const auto accuracy = fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-    const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto coordinate = fix.coordinate();
-    const auto time = recordedFix.timestamp().toMSecsSinceEpoch();
     bool newSegment = m_metrics.segments().isEmpty() || m_segmentPending;
     if (!m_metrics.segments().isEmpty()) {
         const auto &last = m_metrics.segments().constLast().constLast().position;
@@ -575,24 +455,8 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
         if (*value && (!std::isfinite(**value) || **value < 0))
             value->reset();
     }
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "INSERT INTO fixes (time, segment, latitude, longitude, elevation, accuracy, speed, name, stem, heart_rate,"
-        " sensor_speed, sensor_cadence, sensor_distance, boundary_known)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"));
-    query.addBindValue(time);
-    query.addBindValue(m_metrics.segments().size() - (newSegment ? 0 : 1));
-    query.addBindValue(coordinate.latitude());
-    query.addBindValue(coordinate.longitude());
-    query.addBindValue(std::isfinite(coordinate.altitude()) ? QVariant(coordinate.altitude()) : QVariant());
-    query.addBindValue(accuracy);
-    query.addBindValue(speed);
-    query.addBindValue(m_trackName);
-    query.addBindValue(m_fileStem);
-    query.addBindValue(heartRate ? QVariant(*heartRate) : QVariant());
-    for (const auto &value : {cycling.speed, cycling.cadence, cycling.distance})
-        query.addBindValue(value ? QVariant(*value) : QVariant());
-    if (!query.exec()) {
+    if (!m_store.insertFix({recordedFix, heartRate, cycling},
+                           m_metrics.segments().size() - (newSegment ? 0 : 1), m_trackName, m_fileStem)) {
         setError(tr("Could not store the track point. Recording paused."));
         setState(Paused);
         return;
@@ -612,86 +476,16 @@ void TrackRecorder::startDraft(const QDateTime &time)
 
 void TrackRecorder::restoreDraft()
 {
-    QSqlQuery query(m_database);
-    if (!query.exec(QStringLiteral(
-            "SELECT time, segment, latitude, longitude, elevation, accuracy, speed, name, stem, heart_rate,"
-            " sensor_speed, sensor_cadence, sensor_distance"
-            " FROM fixes ORDER BY time"))) {
-        setError(tr("Could not recover the unfinished recording."));
-        m_database.close();
+    RecordingDraftStore::Snapshot snapshot;
+    if (!m_store.restore(snapshot)) {
+        setError(m_store.error());
         return;
     }
-    qint64 previousSegment = -1;
-    while (query.next()) {
-        const auto segment = query.value(1).toLongLong();
-        QGeoCoordinate coordinate(query.value(2).toDouble(), query.value(3).toDouble());
-        if (!query.isNull(4))
-            coordinate.setAltitude(query.value(4).toDouble());
-        QGeoPositionInfo fix(coordinate, QDateTime::fromMSecsSinceEpoch(query.value(0).toLongLong(), QTimeZone::UTC));
-        if (!query.isNull(5))
-            fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, query.value(5).toDouble());
-        if (!query.isNull(6))
-            fix.setAttribute(QGeoPositionInfo::GroundSpeed, query.value(6).toDouble());
-        m_trackName = query.value(7).toString();
-        m_fileStem = query.value(8).toString();
-        const auto heartRate = query.value(9).toInt();
-        CyclingSample cycling;
-        for (const auto &entry : {std::pair{10, &cycling.speed}, std::pair{11, &cycling.cadence},
-                                  std::pair{12, &cycling.distance}}) {
-            if (!query.isNull(entry.first)) {
-                const double value = query.value(entry.first).toDouble();
-                if (std::isfinite(value) && value >= 0)
-                    *entry.second = value;
-            }
-        }
-        m_metrics.append(fix, heartRate > 0 && heartRate <= 65535 ? std::optional<int>(heartRate) : std::nullopt,
-                         cycling, segment != previousSegment);
-        previousSegment = segment;
-    }
-    if (query.lastError().isValid()) {
-        setError(tr("Could not recover the unfinished recording."));
-        m_database.close();
-        return;
-    }
-    if (m_metrics.pointCount()) {
-        if (!query.exec(QStringLiteral("SELECT time FROM segment_break WHERE id = 1"))) {
-            setError(tr("Could not recover the recording segment."));
-            m_database.close();
-            return;
-        }
-        m_segmentPending = query.next() && query.value(0).toLongLong()
-            == m_metrics.segments().constLast().constLast().position.timestamp().toMSecsSinceEpoch();
-        if (query.lastError().isValid()) {
-            setError(tr("Could not recover the recording segment."));
-            m_database.close();
-            return;
-        }
-    }
-    if (!query.exec(QStringLiteral(
-            "SELECT id, time, latitude, longitude, name, category, description, track_name, stem,"
-            " color, icon, background, address"
-            " FROM waypoints ORDER BY id"))) {
-        setError(tr("Could not recover the recording waypoints."));
-        m_database.close();
-        return;
-    }
-    while (query.next()) {
-        m_waypoints.append({query.value(0).toLongLong(),
-                            QPointF(query.value(3).toDouble(), query.value(2).toDouble()),
-                            QDateTime::fromMSecsSinceEpoch(query.value(1).toLongLong(), QTimeZone::UTC),
-                            query.value(4).toString(), query.value(5).toString(), query.value(6).toString(),
-                           query.value(9).toString(), query.value(10).toString(), query.value(11).toString(),
-                           query.value(12).toString()});
-        if (m_trackName.isEmpty()) {
-            m_trackName = query.value(7).toString();
-            m_fileStem = query.value(8).toString();
-        }
-    }
-    if (query.lastError().isValid()) {
-        setError(tr("Could not recover the recording waypoints."));
-        m_database.close();
-        return;
-    }
+    m_metrics = std::move(snapshot.metrics);
+    m_waypoints = std::move(snapshot.waypoints);
+    m_trackName = std::move(snapshot.trackName);
+    m_fileStem = std::move(snapshot.fileStem);
+    m_segmentPending = snapshot.segmentPending;
     if (m_metrics.pointCount() || !m_waypoints.isEmpty())
         setState(Paused);
 }
@@ -713,36 +507,8 @@ bool TrackRecorder::saveDraft()
 {
     QList<RecordingSplitEvent> events;
     QList<const RecordedFix *> allFixes;
-    QSqlQuery boundaries(m_database);
-    if (!boundaries.exec(QStringLiteral("SELECT time, segment, boundary_known FROM fixes ORDER BY time"))) {
-        setError(tr("Could not read recording boundaries."));
-        return false;
-    }
-    qint64 previousSegment = -1;
-    for (const auto &fixes : m_metrics.segments()) {
-        for (const auto &sample : fixes) {
-            if (!boundaries.next()
-                || boundaries.value(0).toLongLong() != sample.position.timestamp().toMSecsSinceEpoch()) {
-                setError(tr("Recording boundaries do not match the stored points."));
-                return false;
-            }
-            const auto segmentId = boundaries.value(1).toLongLong();
-            const bool legacyBoundary = previousSegment >= 0 && segmentId != previousSegment
-                && !boundaries.value(2).toBool();
-            events.append({boundaries.value(0).toLongLong(), int(allFixes.size()), false, legacyBoundary});
-            allFixes.append(&sample);
-            previousSegment = segmentId;
-        }
-    }
-    if (boundaries.next() || boundaries.lastError().isValid()
-        || !boundaries.exec(QStringLiteral("SELECT marker_time FROM explicit_breaks ORDER BY marker_time"))) {
-        setError(tr("Could not read recording boundaries."));
-        return false;
-    }
-    while (boundaries.next())
-        events.append({boundaries.value(0).toLongLong(), -1, true, false});
-    if (boundaries.lastError().isValid()) {
-        setError(tr("Could not read recording boundaries."));
+    if (!m_store.boundaries(m_metrics, events, allFixes)) {
+        setError(m_store.error());
         return false;
     }
     const auto assembled = RecordingAssembly::assemble(events, allFixes, m_waypoints,
@@ -763,18 +529,13 @@ bool TrackRecorder::saveDraft()
 
 void TrackRecorder::discard()
 {
-    if (m_database.isOpen())
+    if (m_store.isOpen())
         clearDraft(Idle);
 }
 
 bool TrackRecorder::clearDraft(State nextState)
 {
-    QSqlQuery query(m_database);
-    if (!m_database.transaction() || !query.exec(QStringLiteral("DELETE FROM fixes"))
-        || !query.exec(QStringLiteral("DELETE FROM segment_break"))
-        || !query.exec(QStringLiteral("DELETE FROM explicit_breaks"))
-        || !query.exec(QStringLiteral("DELETE FROM waypoints")) || !m_database.commit()) {
-        m_database.rollback();
+    if (!m_store.clear()) {
         pause();
         setError(tr("Could not clear the recording buffer."));
         return false;
@@ -808,7 +569,7 @@ void TrackRecorder::setState(State state)
 
 void TrackRecorder::setError(const QString &error)
 {
-    if (m_error == error || (!m_database.isOpen() && !m_error.isEmpty()))
+    if (m_error == error || (!m_store.isOpen() && !m_error.isEmpty()))
         return;
     m_error = error;
     emit errorChanged();

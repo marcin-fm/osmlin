@@ -466,6 +466,8 @@ set(osmlin_shared_sources
     src/tracks/SmartTrackFolders.h
     src/tracks/AndroidTrackFilters.cpp
     src/tracks/AndroidTrackFilters.h
+    src/tracks/recording/RecordingDraftStore.cpp
+    src/tracks/recording/RecordingDraftStore.h
     src/tracks/recording/TrackRecorder.cpp
     src/tracks/recording/RecordingAssembly.cpp
     src/tracks/recording/TrackRecorder.h
