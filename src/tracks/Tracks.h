@@ -23,6 +23,7 @@ class TrackDisplayCoordinator;
 class NearestTrackCities;
 class GpxTrackLoader;
 class TrackFolderLifecycle;
+class TrackWaypointWorkflow;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; }
 
@@ -230,6 +231,7 @@ private:
     friend class TrackRoutePublication;
     friend class TrackRecordingPublication;
     friend class TrackLibraryPublication;
+    friend class TrackWaypointWorkflow;
     friend class TrackList;
     friend class PlaceBackup;
     friend class LocalBackupImport;
@@ -284,7 +286,6 @@ private:
     bool removeEmptyFolder(const QString &folder);
     void removeEntry(int row);
     void removeLibraryRow(int row);
-    bool editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement);
     void reloadAfterEdit(int row, const QString &path);
     void addTrack(Track track);
     void setError(const QString &error);
@@ -315,6 +316,7 @@ private:
     SortMode m_sortMode = LastModified;
     std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
     std::unique_ptr<QuickActionVisibility> m_quickActionVisibility;
+    std::unique_ptr<TrackWaypointWorkflow> m_waypointWorkflow;
     std::unique_ptr<NearestTrackCities> m_nearestCities;
     std::unique_ptr<TrackDisplayCoordinator> m_display;
     std::function<void()> m_filteredCopyPublishTestHook;

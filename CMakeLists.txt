@@ -448,6 +448,7 @@ set(osmlin_shared_sources
     src/tracks/TrackActivity.h
     src/tracks/TrackWaypoints.cpp
     src/tracks/library/TrackWaypointVisit.cpp
+    src/tracks/waypoint-workflow/TrackWaypointWorkflow.cpp src/tracks/waypoint-workflow/TrackWaypointWorkflow.h
     src/tracks/library/GpxEdit.h
     src/tracks/library/FilteredTrackCopy.cpp
     src/tracks/library/FilteredTrackCopy.h

@@ -8,6 +8,7 @@
 #include "TrackWaypoints.h"
 #include "library/GpxEdit.h"
 #include "library/TrackSegmentEditor.h"
+#include "waypoint-workflow/TrackWaypointWorkflow.h"
 #include "TrackFilter.h"
 #include "rendering/TrackDisplayCoordinator.h"
 #include "analysis/TrackAnalysisService.h"
@@ -90,6 +91,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
         return snapshot;
     }, [this] { emit visibilityChanged(); });
     m_quickActionVisibility = std::make_unique<QuickActionVisibility>(*this);
+    m_waypointWorkflow = std::make_unique<TrackWaypointWorkflow>(*this);
     connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
         m_quickActionVisibility->relocate(paths);
     });
@@ -418,77 +420,26 @@ QList<Tracks::Waypoint> Tracks::waypoints(int row) const
 
 bool Tracks::setWaypointVisitedAt(int row, int waypoint, qint64 visitedAt)
 {
-    if (row < 0 || row >= rowCount())
-        return false;
-    auto &track = m_tracks[row];
-    const auto identity = track.identity;
-    auto match = std::find_if(track.waypoints.begin(), track.waypoints.end(), [waypoint](const Waypoint &point) {
-        return point.index == waypoint;
-    });
-    if (match == track.waypoints.end())
-        return false;
-    const auto path = managedFilePath(track.file);
-    const auto update = TrackWaypoints::setVisitedAt(m_directory, path, waypoint, match->name,
-                                                     match->category, match->location, visitedAt);
-    switch (update.result) {
-    case TrackWaypoints::VisitResult::Missing:
-        setError(tr("The GPX waypoint no longer exists."));
-        return false;
-    case TrackWaypoints::VisitResult::Changed:
-        setError(tr("The GPX waypoint has changed."));
-        return false;
-    case TrackWaypoints::VisitResult::DirectoryFailed:
-        setError(tr("Could not create the tracks directory."));
-        return false;
-    case TrackWaypoints::VisitResult::SaveFailed:
-        setError(tr("Could not save the GPX track."));
-        return false;
-    case TrackWaypoints::VisitResult::Saved:
-        break;
-    }
-    match->passed = visitedAt != 0;
-    match->visitedAt = visitedAt;
-    const QFileInfo info(path);
-    track.modified = info.lastModified().toMSecsSinceEpoch();
-    track.fileSize = info.size();
-    track.created = GpxTrackLoader::creationTime(*update.document);
-    setError({});
-    const int currentRow = rowForIdentity(identity.toString());
-    if (currentRow >= 0)
-        emit dataChanged(index(currentRow), index(currentRow));
-    emit waypointsChanged();
-    return true;
+    return m_waypointWorkflow->setVisitedAt(row, waypoint, visitedAt);
 }
 
 bool Tracks::addWaypoint(const QString &fileName, const QPointF &location,
                          const QString &name, const QString &category, const QString &description,
                          const QVariantMap &appearance)
 {
-    QVariantMap point{{QStringLiteral("location"), location},
-        {QStringLiteral("name"), name}, {QStringLiteral("category"), category},
-        {QStringLiteral("description"), description}};
-    for (auto it = appearance.cbegin(); it != appearance.cend(); ++it)
-        point.insert(it.key(), it.value());
-    return editWaypoint(fileName, {}, point);
+    return m_waypointWorkflow->add(fileName, location, name, category, description, appearance);
 }
 
 bool Tracks::updateWaypoint(const QString &fileName, const QVariantMap &original,
                             const QString &name, const QString &category, const QString &description,
                             const QVariantMap &appearance)
 {
-    if (original.isEmpty())
-        return false;
-    QVariantMap point{{QStringLiteral("location"), original.value(QStringLiteral("location"))},
-        {QStringLiteral("name"), name}, {QStringLiteral("category"), category},
-        {QStringLiteral("description"), description}};
-    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background"), QStringLiteral("address")})
-        point.insert(key, appearance.value(key, original.value(key)));
-    return editWaypoint(fileName, original, point);
+    return m_waypointWorkflow->update(fileName, original, name, category, description, appearance);
 }
 
 bool Tracks::removeWaypoint(const QString &fileName, const QVariantMap &original)
 {
-    return !original.isEmpty() && editWaypoint(fileName, original, {});
+    return m_waypointWorkflow->remove(fileName, original);
 }
 
 QVariantList Tracks::waypointGroups(int row) const
@@ -531,56 +482,12 @@ void Tracks::reloadAfterEdit(int row, const QString &path)
 
 bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &group, bool visible)
 {
-    const int row = rowForFile(fileName);
-    const auto path = managedFilePath(fileName);
-    if (row < 0 || path.isEmpty()) return false;
-    const auto &track = m_tracks.at(row);
-    if (std::none_of(track.waypoints.cbegin(), track.waypoints.cend(),
-                     [&](const Waypoint &point) { return point.category == group; })) {
-        setError(tr("The waypoint group no longer exists."));
-        return false;
-    }
-    if (TrackWaypoints::setGroupHidden(path, group, !visible) != TrackWaypoints::Result::Saved) {
-        setError(tr("Could not save the GPX track."));
-        return false;
-    }
-    reloadAfterEdit(row, path);
-    emit waypointsChanged();
-    emit visibilityChanged();
-    return true;
+    return m_waypointWorkflow->setGroupVisible(fileName, group, visible);
 }
 
 bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, const QVariantMap &changes)
 {
-    const int row = rowForFile(fileName);
-    const auto path = managedFilePath(fileName);
-    if (row < 0 || path.isEmpty() || changes.isEmpty()) return false;
-    const auto &track = m_tracks.at(row);
-    QStringList categories;
-    for (const auto &point : track.waypoints)
-        categories.append(point.category);
-    TrackWaypoints::GroupEdit edit;
-    switch (TrackWaypoints::planGroupEdit(group, changes, categories,
-                                          track.overview.value(QStringLiteral("waypoints")).toList(), edit)) {
-    case TrackWaypoints::GroupPlanResult::DuplicateName:
-        setError(tr("A waypoint group with this name already exists."));
-        return false;
-    case TrackWaypoints::GroupPlanResult::InvalidColor:
-        setError(tr("Enter a color such as #e6a530."));
-        return false;
-    case TrackWaypoints::GroupPlanResult::Ready:
-        break;
-    }
-    const auto result = TrackWaypoints::writeGroupEdit(path, edit);
-    if (result != TrackWaypoints::Result::Saved) {
-        setError(result == TrackWaypoints::Result::Changed ? tr("The GPX waypoint has changed.")
-                                                            : tr("Could not save the GPX track."));
-        return false;
-    }
-    reloadAfterEdit(row, path);
-    emit waypointsChanged();
-    emit visibilityChanged();
-    return true;
+    return m_waypointWorkflow->updateGroup(fileName, group, changes);
 }
 
 bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
@@ -618,43 +525,6 @@ bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
     }
     reloadAfterEdit(row, path);
     emit visibilityChanged();
-    emit waypointsChanged();
-    return true;
-}
-
-bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement)
-{
-    const int row = rowForFile(fileName);
-    const auto path = managedFilePath(fileName);
-    if (row < 0 || path.isEmpty()) {
-        setError(tr("The saved GPX track is no longer available."));
-        return false;
-    }
-
-    const auto &track = m_tracks.at(row);
-    const bool lastGeometry = track.waypoints.size() == 1
-        && track.segments.isEmpty() && !track.canJoinSegments;
-    switch (TrackWaypoints::edit(path, original, replacement, lastGeometry)) {
-    case TrackWaypoints::EditResult::Changed:
-        setError(tr("The GPX waypoint has changed."));
-        return false;
-    case TrackWaypoints::EditResult::LastGeometry:
-        setError(tr("Delete the track to remove its only waypoint."));
-        return false;
-    case TrackWaypoints::EditResult::InvalidColor:
-        setError(tr("Enter a color such as #e6a530."));
-        return false;
-    case TrackWaypoints::EditResult::InvalidLocation:
-        setError(tr("The waypoint location is invalid."));
-        return false;
-    case TrackWaypoints::EditResult::Failed:
-        setError(tr("Could not save the GPX track."));
-        return false;
-    case TrackWaypoints::EditResult::Saved:
-        break;
-    }
-
-    reloadAfterEdit(row, path);
     emit waypointsChanged();
     return true;
 }
