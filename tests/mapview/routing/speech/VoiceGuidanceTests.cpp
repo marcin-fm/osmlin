@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/routing/progress/StopProgressTestAccess.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -482,7 +483,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
         stale.startGuidance();
         stale.m_progressSession.latestFix() = QGeoPositionInfo({0.005, 0}, QDateTime::currentDateTimeUtc());
         stale.m_reroute.m_requestedStops = 0;
-        stale.m_passedStops = 1;
+        StopProgressTestAccess::setPassed(stale.m_stopProgress, 1);
         stale.m_reroute.m_wait = 4500;
         stale.m_reroute.m_finished.start();
         QSignalSpy errors(&stale, &RoutePlanner::rerouteFailed);
@@ -493,7 +494,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
         QCOMPARE(stale.m_reroute.m_wait, 0);
         QVERIFY(!stale.m_reroute.m_finished.isValid());
         QVERIFY(errors.isEmpty());
-        stale.m_reroute.m_requestedStops = stale.m_passedStops;
+        stale.m_reroute.m_requestedStops = stale.m_stopProgress.passed();
         RouteProvider::Route currentFailure;
         currentFailure.error = QStringLiteral("current error");
         stale.finishReroute(currentFailure);
@@ -548,11 +549,11 @@ void MapViewTest::spacesRecalculationAnnouncements()
     QCOMPARE(failures.size(), 1);
     QCOMPARE(failures.last().first().toString(), failed.error);
     QCOMPARE(planner.points(), original);
-    planner.m_reroute.m_requestedStops = planner.m_passedStops + 1;
+    planner.m_reroute.m_requestedStops = planner.m_stopProgress.passed() + 1;
     planner.finishReroute(failed);
     QCOMPARE(failures.size(), 1);
     QCOMPARE(planner.points(), original);
-    planner.m_reroute.m_requestedStops = planner.m_passedStops;
+    planner.m_reroute.m_requestedStops = planner.m_stopProgress.passed();
     planner.finishReroute(failed);
     QCOMPARE(failures.size(), 2);
     QCOMPARE(planner.points(), original);

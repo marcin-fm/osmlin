@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/routing/progress/StopProgressTestAccess.h"
 #include "routing/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProgress.h"
@@ -448,11 +449,11 @@ void MapViewTest::speaksNamedRouteTurns()
         // A reroute contains only unpassed stops, while the planner retains the
         // complete stop list. The old stop must not enter the association.
         associatedPlanner.m_stops = {{-0.01, 0}, {0.002, 0}};
-        associatedPlanner.m_passedStops = 1;
+        StopProgressTestAccess::setPassed(associatedPlanner.m_stopProgress, 1);
         associatedPlanner.m_reroute.m_requestedStops = 1;
         const auto rerouted = associatedPlanner.m_route;
         associatedPlanner.finishReroute(rerouted);
-        QCOMPARE(associatedPlanner.m_rerouteStopOffset, 1);
+        QCOMPARE(StopProgressTestAccess::routeBase(associatedPlanner.m_stopProgress), 1);
         QVERIFY(associatedPlanner.m_progressSession.matcher().guidanceDirections().has_value());
         QCOMPARE(associatedPlanner.m_progressSession.matcher().guidanceDirections()->stopDirections.size(), 1);
         const auto &associated = *associatedPlanner.m_progressSession.matcher().guidanceDirections();

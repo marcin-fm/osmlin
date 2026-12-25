@@ -756,6 +756,65 @@ void MapViewTest::tracksRouteProgress()
         QCOMPARE(fallbackSpeech.size(), 1);
         QVERIFY(fallbackSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
     }
+    // Neither projected arrival nor a measured off-route fix consumes the stop.
+    {
+        RoutePlanner projected;
+        projected.m_route = route;
+        projected.m_stops = {{0.003, 0}};
+        projected.m_state = RoutePlanner::Ready;
+        projected.setVoiceMuted(true);
+        projected.setOffRouteRecalculation(false);
+        projected.setWrongDirectionRecalculation(false);
+        QSignalSpy intermediate(&projected, &RoutePlanner::intermediateArrived);
+        projected.startGuidance();
+        projected.updatePosition(fix(0.003, 0.001, 0), true);
+        QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
+        QVERIFY(intermediate.isEmpty());
+        const auto away = fix(0.003, 0.02, 0);
+        projected.updatePosition(away);
+        QCOMPARE(projected.m_progressSession.latestFix(), away);
+        QVERIFY(projected.m_progressSession.latest().offRoute);
+        QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
+        QVERIFY(intermediate.isEmpty());
+        projected.updatePosition(fix(0.003, 0.001, 0));
+        QVERIFY(projected.stops().isEmpty());
+        QCOMPARE(intermediate.count(), 1);
+    }
+    // Each accepted replacement reports progress relative to its own route.
+    {
+        RoutePlanner rerouted;
+        rerouted.m_route.points = {{0, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
+        rerouted.m_route.stopIndices = {1, 2, 3};
+        rerouted.m_stops = {{0.003, 0}, {0.006, 0}, {0.009, 0}};
+        rerouted.m_state = RoutePlanner::Ready;
+        rerouted.setVoiceMuted(true);
+        rerouted.setOffRouteRecalculation(false);
+        rerouted.setWrongDirectionRecalculation(false);
+        rerouted.startGuidance();
+        rerouted.updatePosition(fix(0.003, 0, 90));
+        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
+        QVERIFY(rerouted.m_reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
+        rerouted.m_reroute.captureRequest(rerouted.m_stopProgress.passed());
+        auto replacement = rerouted.m_route;
+        replacement.points = {{0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
+        replacement.stopIndices = {1, 2};
+        rerouted.finishReroute(replacement);
+        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
+        rerouted.updatePosition(fix(0.006, 0, 90));
+        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
+        rerouted.pauseGuidance();
+        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
+        rerouted.startGuidance();
+        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
+        rerouted.m_reroute.resetRetry();
+        QVERIFY(rerouted.m_reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
+        rerouted.m_reroute.captureRequest(rerouted.m_stopProgress.passed());
+        replacement.points = {{0.006, 0}, {0.009, 0}, {0.012, 0}};
+        replacement.stopIndices = {1};
+        rerouted.finishReroute(replacement);
+        rerouted.updatePosition(fix(0.009, 0, 90));
+        QVERIFY(rerouted.stops().isEmpty());
+    }
     RoutePlanner planner;
     planner.setSettings(navigationSettings);
     planner.m_route = route;
@@ -768,7 +827,15 @@ void MapViewTest::tracksRouteProgress()
     QSignalSpy stopped(&planner, &RoutePlanner::stopSpeaking);
     QSignalSpy intermediate(&planner, &RoutePlanner::intermediateArrived);
     planner.startGuidance();
+    QStringList arrivalEvents;
+    connect(&planner, &RoutePlanner::nextTargetChanged, &planner, [&] { arrivalEvents << QStringLiteral("target"); });
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { arrivalEvents << QStringLiteral("stops"); });
+    connect(&planner, &RoutePlanner::intermediateArrived, &planner, [&] { arrivalEvents << QStringLiteral("intermediate"); });
+    connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &) { arrivalEvents << QStringLiteral("speech"); });
     planner.updatePosition(fix(0.003, 0.001, 0));
+    QCOMPARE(arrivalEvents, QStringList({QStringLiteral("target"), QStringLiteral("target"),
+                                        QStringLiteral("stops"), QStringLiteral("intermediate"),
+                                        QStringLiteral("speech"), QStringLiteral("target")}));
     QCOMPARE(speech.count(), 1);
     QCOMPARE(speech.last().first().toString(), QStringLiteral("Intermediate destination reached."));
     QVERIFY(planner.guiding());

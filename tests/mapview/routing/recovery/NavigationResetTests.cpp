@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 #include <OsmAndCore/GpxDocument.h>
 
+#include "mapview/routing/progress/StopProgressTestAccess.h"
 #include "mapview/routing/TrackTargetTest.h"
 #include "routing/RoutePlanner.h"
 
@@ -98,7 +99,7 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
     planner.m_guidance = QStringLiteral("turn");
     planner.m_navigation = {{"remaining", 12}};
     planner.m_stops = {{1, 1}, {2, 2}};
-    planner.m_passedStops = 1;
+    StopProgressTestAccess::setPassed(planner.m_stopProgress, 1);
     bool dismissed = false;
     connect(&planner, &RoutePlanner::arrivalPendingChanged, this, [&] {
         dismissed = true;
@@ -123,12 +124,12 @@ void TrackTargetTest::clearCommitsBeforeNestedDraft()
     planner.m_guiding = true;
     planner.m_destinationSet = true;
     planner.m_stops = {{1, 1}, {2, 2}};
-    planner.m_passedStops = 1;
+    StopProgressTestAccess::setPassed(planner.m_stopProgress, 1);
     connect(&planner, &RoutePlanner::resumePendingChanged, this, [&] { planner.beginStopEdit(); });
     planner.clear();
     QVERIFY(planner.m_stopEdit.active());
     QVERIFY(!planner.guiding());
-    QCOMPARE(planner.m_passedStops, 0);
+    QCOMPARE(planner.m_stopProgress.passed(), 0);
     QVERIFY(planner.stops().isEmpty());
     QVERIFY(planner.m_stopEdit.stops().isEmpty());
     QVERIFY(!planner.m_destinationSet);
