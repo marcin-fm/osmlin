@@ -291,6 +291,35 @@ void MapViewTest::selectsMapPoiWithTouch()
     QTRY_VERIFY(copyContact->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), phone);
+    const QVariantList contactChoices{
+        QVariantMap{{QStringLiteral("text"), QStringLiteral("+1 234")},
+                    {QStringLiteral("url"), QStringLiteral("tel:+1234")}},
+        QVariantMap{{QStringLiteral("text"), QStringLiteral("+1 567")},
+                    {QStringLiteral("url"), QStringLiteral("tel:+1567")}}
+    };
+    QVERIFY(panel->setProperty("osmPoi", QVariantMap{
+        {QStringLiteral("contacts"), QVariantList{
+             QVariantMap{{QStringLiteral("kind"), QStringLiteral("phone")},
+                         {QStringLiteral("text"), QStringLiteral("+1 234; +1 567")},
+                         {QStringLiteral("choices"), contactChoices}}
+         }}
+    }));
+    auto *multiChoiceContact = sceneItem(panel, QStringLiteral("poiContact-phone"));
+    QTRY_VERIFY(multiChoiceContact && multiChoiceContact->isVisible());
+    revealControl(multiChoiceContact);
+    QVERIFY(multiChoiceContact->isEnabled());
+    const auto multiChoicePosition = sceneCenter(multiChoiceContact);
+    QTest::touchEvent(window, touch).press(0, multiChoicePosition, window);
+    QTest::touchEvent(window, touch).release(0, multiChoicePosition, window);
+    auto *contactChoicesDialog = window->findChild<QObject *>(QStringLiteral("poiContactChoices"));
+    QVERIFY(contactChoicesDialog);
+    QTRY_VERIFY(contactChoicesDialog->property("visible").toBool());
+    QCOMPARE(contactChoicesDialog->property("choices").toList(), contactChoices);
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("+1 234")));
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("+1 567")));
+    QVERIFY(visibleItemWithText(window, QStringLiteral("+1 234"))->isEnabled());
+    QVERIFY(visibleItemWithText(window, QStringLiteral("+1 567"))->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(contactChoicesDialog, "close"));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
     QVERIFY(layersReady(window));
     close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));

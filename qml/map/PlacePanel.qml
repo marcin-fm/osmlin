@@ -200,30 +200,8 @@ QQC.Pane {
         onCopyRequested: formatted => panel.copyRequested(formatted)
     }
 
-    QQC.Dialog {
+    PlaceContactChoicesDialog {
         id: contactDialog
-        objectName: "poiContactChoices"
-        title: qsTr("Choose contact")
-        modal: true
-        width: Math.min(QQC.Overlay.overlay.width - 2 * Kirigami.Units.largeSpacing,
-                        Kirigami.Units.gridUnit * 24)
-        standardButtons: QQC.Dialog.Cancel
-        property var choices: []
-        contentItem: ColumnLayout {
-            Repeater {
-                model: contactDialog.choices
-                delegate: QQC.Button {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    text: modelData.text
-                    enabled: (modelData.url ?? "").length > 0
-                    onClicked: {
-                        contactDialog.close()
-                        Qt.openUrlExternally(modelData.url)
-                    }
-                }
-            }
-        }
     }
 
     PlaceActionChooser {
@@ -602,8 +580,7 @@ QQC.Pane {
             osmPoi: panel.osmPoi
             onCopyRequested: text => panel.copyRequested(text)
             onContactChoicesRequested: choices => {
-                contactDialog.choices = choices
-                contactDialog.open()
+                contactDialog.showChoices(choices)
             }
         }
 
