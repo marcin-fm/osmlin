@@ -22,6 +22,11 @@ void MapViewTest::editsRouteStopDraft()
     QSignalSpy selectedTargets(&draft, &RoutePlanner::navigationTargetSelected);
     const auto originalRoute = draft.points();
     draft.beginStopEdit();
+    QSignalSpy draftStopsChanged(&draft, &RoutePlanner::draftStopsChanged);
+    QVERIFY(!draft.insertStop(destination, 1));
+    QVERIFY(!draft.insertStop(QPointF(181, 0), 1));
+    QVERIFY(!draft.replaceDraftEndpoint(QPointF(0, 91), false));
+    QCOMPARE(draftStopsChanged.size(), 0);
     QVERIFY(draft.insertStop(last, 1, QStringLiteral("Discarded stop")));
     draft.moveStop(2, 0);
     draft.removeStop(1);

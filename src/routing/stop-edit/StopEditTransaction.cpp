@@ -32,8 +32,12 @@ bool StopEditTransaction::matches(const Snapshot &current) const
         && current.destinationSet == m_original.destinationSet && current.hasStart == m_original.hasStart;
 }
 
-void StopEditTransaction::insert(const QPointF &point, int position, const QString &name, bool address)
+bool StopEditTransaction::insert(const QPointF &point, int position, const QString &name, bool address)
 {
+    if (!m_active || !m_original.destinationSet || !QGeoCoordinate(point.y(), point.x()).isValid()
+        || position < 0 || position > 2 || m_stops.contains(point)
+        || (m_start && *m_start == point) || point == m_end)
+        return false;
     if (position == 0)
         m_stops.prepend(point);
     else if (position == 1)
@@ -52,29 +56,40 @@ void StopEditTransaction::insert(const QPointF &point, int position, const QStri
         m_stopNames.append({point, name});
     if (position != 2 && address)
         m_addressStops.append(point);
+    return true;
 }
 
-void StopEditTransaction::remove(int index)
+bool StopEditTransaction::remove(int index)
 {
+    if (!m_active || index < 0 || index >= m_stops.size())
+        return false;
     const auto removed = m_stops.takeAt(index);
     if (!m_stops.contains(removed)) {
         m_stopNames.removeIf([&removed](const auto &entry) { return entry.first == removed; });
         m_addressStops.removeAll(removed);
     }
+    return true;
 }
 
-void StopEditTransaction::move(int from, int to)
+bool StopEditTransaction::move(int from, int to)
 {
+    if (!m_active || from < 0 || from >= m_stops.size() || to < 0 || to >= m_stops.size() || from == to)
+        return false;
     m_stops.move(from, to);
+    return true;
 }
 
 bool StopEditTransaction::sortByDistance(const QGeoCoordinate &resolvedStart)
 {
+    if (!m_active || m_stops.size() < 2)
+        return false;
     return RouteStopOrder::improve(m_stops, resolvedStart, m_end);
 }
 
-void StopEditTransaction::replaceEndpoint(const QPointF &point, bool replaceStart, const QString &name, bool address)
+bool StopEditTransaction::replaceEndpoint(const QPointF &point, bool replaceStart, const QString &name, bool address)
 {
+    if (!m_active || !m_original.destinationSet || !QGeoCoordinate(point.y(), point.x()).isValid())
+        return false;
     if (replaceStart)
         m_start = point;
     else {
@@ -82,6 +97,7 @@ void StopEditTransaction::replaceEndpoint(const QPointF &point, bool replaceStar
         m_endName = name;
         m_endAddress = address;
     }
+    return true;
 }
 
 StopEditTransaction::Delta StopEditTransaction::delta(const Snapshot &current) const

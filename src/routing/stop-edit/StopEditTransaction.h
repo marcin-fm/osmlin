@@ -45,11 +45,11 @@ public:
     const std::optional<QPointF> &start() const { return m_start; }
     const QPointF &end() const { return m_end; }
     bool destinationSet() const { return m_original.destinationSet; }
-    void insert(const QPointF &point, int position, const QString &name, bool address);
-    void remove(int index);
-    void move(int from, int to);
+    bool insert(const QPointF &point, int position, const QString &name, bool address);
+    bool remove(int index);
+    bool move(int from, int to);
     bool sortByDistance(const QGeoCoordinate &resolvedStart);
-    void replaceEndpoint(const QPointF &point, bool replaceStart, const QString &name, bool address);
+    bool replaceEndpoint(const QPointF &point, bool replaceStart, const QString &name, bool address);
 
 private:
     bool m_active = false;

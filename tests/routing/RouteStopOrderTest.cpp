@@ -28,6 +28,7 @@ private slots:
     void stopEditDeltaPreservesTargetMetadataAndOrder();
     void stopEditClearDiscardsMetadata();
     void stopEditReorderAndRemovalKeepRemainingMetadata();
+    void stopEditRejectsInvalidDraftMutationAtomically();
     void quickActionPromotesTrackBeforeLaterRejection();
     void quickActionDuplicateRulesDependOnBranch();
     void quickActionRemovalChecksArrivalBeforeFix();
@@ -211,6 +212,39 @@ void RouteStopOrderTest::stopEditReorderAndRemovalKeepRemainingMetadata()
     QVERIFY(!delta.selectedTargets[0].address);
     QCOMPARE(delta.selectedTargets[1].name, QString("Third"));
     QVERIFY(delta.selectedTargets[1].address);
+}
+
+void RouteStopOrderTest::stopEditRejectsInvalidDraftMutationAtomically()
+{
+    const StopEditTransaction::Snapshot original{{{2, 0}}, {1, 0}, {3, 0}, "car", true, true};
+    StopEditTransaction edit;
+    QVERIFY(!edit.insert({4, 0}, 1, {}, false));
+    edit.begin(original);
+    const auto unchanged = edit.stops();
+    QVERIFY(!edit.insert({4, 0}, -1, {}, false));
+    QVERIFY(!edit.insert({4, 0}, 3, {}, false));
+    QVERIFY(!edit.insert({2, 0}, 1, QStringLiteral("duplicate"), true));
+    QVERIFY(!edit.insert({1, 0}, 1, {}, false));
+    QVERIFY(!edit.insert({3, 0}, 1, {}, false));
+    QVERIFY(!edit.insert({181, 0}, 1, {}, false));
+    QVERIFY(!edit.insert({4, 0}, 3, {}, false));
+    QVERIFY(!edit.replaceEndpoint({0, 91}, true, {}, false));
+    QVERIFY(!edit.remove(-1));
+    QVERIFY(!edit.remove(edit.stops().size()));
+    QVERIFY(!edit.move(-1, 0));
+    QVERIFY(!edit.move(0, edit.stops().size()));
+    QVERIFY(!edit.move(0, 0));
+    QCOMPARE(edit.stops(), unchanged);
+    QCOMPARE(edit.start(), std::optional<QPointF>{QPointF(1, 0)});
+    QCOMPARE(edit.end(), QPointF(3, 0));
+    QVERIFY(edit.replaceEndpoint({4, 0}, false, QStringLiteral("New destination"), true));
+    QCOMPARE(edit.end(), QPointF(4, 0));
+
+    StopEditTransaction noDestination;
+    noDestination.begin({{}, {}, {3, 0}, "car", false, false});
+    QVERIFY(!noDestination.insert({2, 0}, 1, {}, false));
+    QVERIFY(!noDestination.replaceEndpoint({1, 0}, true, {}, false));
+    QVERIFY(noDestination.stops().isEmpty());
 }
 
 QTEST_APPLESS_MAIN(RouteStopOrderTest)

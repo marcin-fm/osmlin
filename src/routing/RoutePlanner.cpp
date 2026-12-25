@@ -1619,10 +1619,10 @@ bool RoutePlanner::applyStopEdit()
 
 bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name, bool address)
 {
-    if (!m_stopEdit.active() || !m_stopEdit.destinationSet() || m_guiding || m_guidancePaused
-        || followingTrack() || publicTransport() || !geoCoordinate(point).isValid())
+    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport())
         return false;
-    m_stopEdit.replaceEndpoint(point, start, name, address);
+    if (!m_stopEdit.replaceEndpoint(point, start, name, address))
+        return false;
     emit draftEndpointsChanged();
     return true;
 }
