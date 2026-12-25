@@ -56,8 +56,8 @@
   {
     "kind": "file",
     "path": "src/backup/CloudBackup.cpp",
-    "max": 1054,
-    "reason": "Keep pre-send and post-upload synchronous preparation lifetime, consent and sync-generation guards beside the automatic upload state machine until that ownership has a reviewed extraction."
+    "max": 1071,
+    "reason": "Keep the dedicated manual-upload preparation reentry and account-identity guards beside the upload state machine. PlaceBackup::prepareCloudItem emits synchronously; a nested operation must not replace its request state or send a prepared item under a changed account."
   },
   {
     "kind": "file",

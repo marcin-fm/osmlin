@@ -451,12 +451,27 @@ QVariantList CloudBackup::localItems() const
 
 void CloudBackup::upload(const QString &type, const QString &key)
 {
-    if (busy() || m_state != SignedIn || !m_backup)
+    if (busy() || m_syncing || m_manualUploadPreparing || m_state != SignedIn || !m_backup)
         return;
     m_result.clear();
-    auto item = m_backup->prepareCloudItem(type, key);
+    const auto backup = m_backup;
+    const auto syncGeneration = m_syncGeneration;
+    const auto accountEmail = m_email;
+    const auto accountDevice = m_device;
+    const auto accountToken = m_token;
+    m_manualUploadPreparing = true;
+    QPointer<CloudBackup> self(this);
+    auto item = backup->prepareCloudItem(type, key);
+    if (!self)
+        return;
+    m_manualUploadPreparing = false;
+    const bool interrupted = m_state != SignedIn || !backup || m_backup != backup || m_syncing || busy()
+        || m_syncGeneration != syncGeneration || m_email != accountEmail
+        || m_device != accountDevice || m_token != accountToken;
+    if (interrupted)
+        return;
     if (item.data.isEmpty()) {
-        m_error = m_backup->error();
+        m_error = backup->error();
         emit changed();
         return;
     }

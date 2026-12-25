@@ -9,5 +9,11 @@ private slots:
     void postUploadPreparation_data();
     void postUploadPreparation();
     void syncPreparationCanDestroyCloudBackup();
+    void manualUploadDuringSyncPreparation();
+    void manualUploadAfterReentrantRefresh();
+    void manualUploadDuringSignOut();
+    void manualUploadDuringBackupReplacement();
+    void manualUploadAfterCloudDestruction();
+    void manualUploadAfterProviderDestruction();
     void placeBackupDestroyedDuringRestore();
 };
