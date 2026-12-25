@@ -17,6 +17,24 @@ const QByteArray trackGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.c
     <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
 }
 
+void TrackTargetTest::quickActionRetargetAfterPassingStop()
+{
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    const QPointF passed(0.01, 0.005), remaining(0.02, 0.01);
+    QVERIFY(planner.beginThrough({{0, 0}, passed, remaining, {0.03, 0.015}}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.updatePosition(QGeoPositionInfo(QGeoCoordinate(passed.y(), passed.x()), QDateTime::currentDateTimeUtc()));
+    QVERIFY(planner.guiding());
+    QCOMPARE(planner.stops(), (QList<QPointF>{remaining}));
+    const QPointF added(0.025, 0.012);
+    QVERIFY(planner.quickActionPoint(added, 3));
+    QCOMPARE(planner.stops(), (QList<QPointF>{added, remaining}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.nextTarget(), QGeoCoordinate(added.y(), added.x()));
+}
+
 void TrackTargetTest::trackApproachModesAndStartChanges()
 {
     TrackApproachState state;

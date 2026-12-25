@@ -88,6 +88,7 @@ private slots:
     void restoresTrackNavigationTargets();
     void rejectsMalformedSavedTrackStop();
     void quickActionSignalOrderForPendingStart();
+    void quickActionRetargetAfterPassingStop();
     void pausedSimulationRetargetResumesNewRoute();
     void simulationCanceledFromActiveNotification();
     void simulationLocationReplacedDuringStartup();

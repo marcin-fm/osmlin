@@ -32,7 +32,43 @@ private slots:
     void quickActionPromotesTrackBeforeLaterRejection();
     void quickActionDuplicateRulesDependOnBranch();
     void quickActionRemovalChecksArrivalBeforeFix();
+    void quickActionProducesCompleteTargetEdits();
 };
+
+void RouteStopOrderTest::quickActionProducesCompleteTargetEdits()
+{
+    using namespace RouteQuickAction;
+    Snapshot s{State::Other, true, false, false, true, false, false, true, false,
+               true, false, {5, 0}, {}, {{3, 0}}, {{0, 0}, {3, 0}}};
+    const auto from = point(s, {1, 0}, 0);
+    QCOMPARE(from.start, StartSource::Point);
+    QCOMPARE(from.stops, (QList<QPointF>{{3, 0}}));
+    QCOMPARE(from.end, QPointF(5, 0));
+    const auto replace = point(s, {6, 0}, 1);
+    QCOMPARE(replace.start, StartSource::CurrentFix);
+    QCOMPARE(replace.stops, (QList<QPointF>{{3, 0}}));
+    QCOMPARE(replace.end, QPointF(6, 0));
+    const auto append = point(s, {6, 0}, 2);
+    QCOMPARE(append.stops, (QList<QPointF>{{3, 0}, {5, 0}}));
+    QCOMPARE(append.end, QPointF(6, 0));
+    const auto prepend = point(s, {2, 0}, 3);
+    QCOMPARE(prepend.stops, (QList<QPointF>{{2, 0}, {3, 0}}));
+    QCOMPARE(prepend.end, QPointF(5, 0));
+    s.guiding = false;
+    s.state = State::PickStart;
+    const auto beforeStart = point(s, {6, 0}, 2);
+    QCOMPARE(beforeStart.operation, Operation::InsertBeforeStart);
+    QCOMPARE(beforeStart.stops, (QList<QPointF>{{0, 0}, {3, 0}, {5, 0}}));
+    QCOMPARE(beforeStart.end, QPointF(6, 0));
+    s.state = State::Other;
+    s.followingTrack = true;
+    const auto track = point(s, {6, 0}, 3);
+    QCOMPARE(track.operation, Operation::InsertTrackOrTransit);
+    QCOMPARE(track.stops, (QList<QPointF>{{6, 0}, {0, 0}, {3, 0}}));
+    s.followingTrack = false;
+    QCOMPARE(point(s, {6, 0}, 2).operation, Operation::InsertOrdinary);
+    QVERIFY(!point(s, {6, 0}, 2).editTargets);
+}
 
 void RouteStopOrderTest::quickActionPromotesTrackBeforeLaterRejection()
 {

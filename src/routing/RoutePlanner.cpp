@@ -1371,7 +1371,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
                             followingTrack(), m_destinationSet, !m_route.points.isEmpty(),
                             m_calculation.busy(), m_guiding, m_guidancePaused, m_progressSession.latestFix().isValid(),
                             publicTransport(), m_end,
-                            m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops()};
+                            m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops(), m_stops};
     const auto decision = RouteQuickAction::point(snapshot, point, action);
     if (decision.promoteTrackEnd) {
         m_end = m_route.points.constLast();
@@ -1387,19 +1387,13 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     const auto current = [&] {
         return alive && publication == alive->m_resultPublication;
     };
-    const auto insertTarget = [&] {
-        if (action == 2) {
-            m_stops.append(m_end);
-            m_end = point;
-        } else {
-            m_stops.prepend(point);
-        }
-    };
+    if (decision.editTargets) {
+        m_stops = decision.stops;
+        m_end = decision.end;
+    }
     if (decision.operation == Operation::Retarget) {
-        const auto remaining = stops();
-        m_stops = remaining;
         m_progressSession.resetStops();
-        if (action == 0) {
+        if (decision.start == StartSource::Point) {
             m_start = point;
             if (followingTrack()) {
                 m_trackFollowing.approachState().restartFrom(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
@@ -1408,10 +1402,6 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
             m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
             if (followingTrack())
                 m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
-            if (action == 1)
-                m_end = point;
-            else
-                insertTarget();
         }
         emit stopsChanged();
         if (!current())
@@ -1419,7 +1409,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         emit nextTargetChanged();
         if (!current())
             return true;
-        if (action != 0)
+        if (decision.start == StartSource::CurrentFix)
             emit navigationTargetSelected(point);
         if (!current())
             return true;
@@ -1474,7 +1464,6 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         return true;
     }
     if (decision.operation == Operation::InsertBeforeStart) {
-        insertTarget();
         emit stopsChanged();
         if (!current())
             return true;
@@ -1485,7 +1474,6 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         return true;
     }
     if (decision.operation == Operation::InsertTrackOrTransit) {
-        insertTarget();
         emit stopsChanged();
         if (!current())
             return true;

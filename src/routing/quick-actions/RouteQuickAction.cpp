@@ -40,6 +40,23 @@ Decision point(const Snapshot &s, const QPointF &point, int action)
         // insertStop owns draft-specific validation and its observable effects.
         result.operation = Operation::InsertOrdinary;
     }
+    if (result.operation == Operation::Retarget
+        || result.operation == Operation::InsertBeforeStart
+        || result.operation == Operation::InsertTrackOrTransit) {
+        result.editTargets = true;
+        result.end = end;
+        result.stops = result.operation == Operation::Retarget ? s.stops : s.allStops;
+        if (result.operation == Operation::Retarget)
+            result.start = action == 0 ? StartSource::Point : StartSource::CurrentFix;
+        if (action == 1) {
+            result.end = point;
+        } else if (action == 2) {
+            result.stops.append(end);
+            result.end = point;
+        } else if (action == 3) {
+            result.stops.prepend(point);
+        }
+    }
     return result;
 }
 
