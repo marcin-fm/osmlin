@@ -33,7 +33,7 @@ void RoutePlanner::saveNavigation()
     }
     if (m_destinationSet) {
         state.destination = m_end;
-        state.stops = m_stopProgress.remainingStops(m_stops);
+        state.stops = m_progressSession.remainingStops(m_stops);
     }
     const auto saved = NavigationRecovery::serialize(state);
     if (!saved) {
@@ -207,7 +207,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const bool arrived = m_arrivalPending;
     const bool resuming = m_guidanceCalculation.resuming();
     const bool guiding = m_guiding || m_guidancePaused || !m_guidance.isEmpty();
-    const bool trim = (m_guiding || m_guidancePaused) && m_stopProgress.passed() > 0;
+    const bool trim = (m_guiding || m_guidancePaused) && m_progressSession.passed() > 0;
     const bool edge = guiding && m_routeEdge != -1;
     const bool navigation = guiding && !m_navigation.isEmpty();
     const bool track = clearRoute && followingTrack();
@@ -233,7 +233,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     }
     if (trim || clearRoute) {
         m_stops = clearRoute ? QList<QPointF>() : stops();
-        m_stopProgress.reset();
+        m_progressSession.resetStops();
     }
     if (guiding) {
         m_guiding = m_guidancePaused = false;

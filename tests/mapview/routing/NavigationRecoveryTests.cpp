@@ -141,7 +141,7 @@ void TrackTargetTest::arrivalRollbackPublishesRestoredStopsInOrder()
     QVERIFY(reachArrival(planner));
     planner.m_profile = QStringLiteral("car");
     planner.m_stops = {QPointF(0.005, 0.005)};
-    StopProgressTestAccess::setPassed(planner.m_stopProgress, 1);
+    StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     QStringList events;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (planner.state() == RoutePlanner::Ready)
@@ -171,7 +171,7 @@ void TrackTargetTest::arrivalRollbackDeletionDuringStopsNotification()
     QVERIFY(reachArrival(*planner));
     planner->m_profile = QStringLiteral("car");
     planner->m_stops = {QPointF(0.005, 0.005)};
-    StopProgressTestAccess::setPassed(planner->m_stopProgress, 1);
+    StopProgressTestAccess::setPassed(planner->m_progressSession, 1);
     connect(planner, &RoutePlanner::stopsChanged, this, [&] {
         if (planner && planner->state() == RoutePlanner::Ready && !planner->arrivalError().isEmpty())
             delete planner.data();
@@ -337,7 +337,7 @@ void MapViewTest::serializesSavedNavigation()
     planner.m_end = QPointF(3, 4);
     planner.m_destinationSet = true;
     planner.m_stops = {QPointF(0, 0), QPointF(1, 2)};
-    StopProgressTestAccess::setPassed(planner.m_stopProgress, 1);
+    StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     settings.setValue(activeRouteKey, QStringLiteral("unchanged"));
     planner.saveNavigation();
     QCOMPARE(settings.value(activeRouteKey).toString(), QStringLiteral("unchanged"));

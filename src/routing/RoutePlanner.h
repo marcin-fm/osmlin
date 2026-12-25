@@ -9,7 +9,6 @@
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
 #include "progress/RouteProgressSession.h"
-#include "progress/StopProgress.h"
 #include "provider/TrackApproachState.h"
 #include "stop-edit/StopEditTransaction.h"
 #include "recovery/NavigationRecovery.h"
@@ -462,7 +461,6 @@ private:
     StopEditTransaction m_stopEdit;
     void notifyLiveStopsChanged();
     StopEditTransaction::Snapshot stopEditSnapshot() const;
-    StopProgress m_stopProgress;
     bool m_destinationSet = false;
     bool m_waitingForLinkedRouteFix = false;
     State m_state = Idle;

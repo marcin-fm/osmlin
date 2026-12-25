@@ -51,7 +51,7 @@ void MapViewTest::routeRequestSynchronousReentry()
         planner.m_start = {11, 12};
         planner.m_end = {13, 14};
         planner.m_stops = {{15, 16}, {17, 18}};
-        StopProgressTestAccess::setPassed(planner.m_stopProgress, 1);
+        StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
         planner.calculate();
     });
     planner.calculate();
@@ -98,7 +98,7 @@ void MapViewTest::routeRequestReplacementAndClear()
     planner.m_start = {31, 32};
     planner.m_end = {33, 34};
     planner.m_stops = {{35, 36}, {37, 38}};
-    StopProgressTestAccess::setPassed(planner.m_stopProgress, 1);
+    StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     first->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     first->flush();
     QTRY_VERIFY(server.hasPendingConnections());

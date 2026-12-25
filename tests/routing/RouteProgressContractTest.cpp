@@ -22,6 +22,7 @@ private slots:
     void estimatesTunnelBoundaryGeometry();
     void keepsMeasuredAndEstimatedProgressSeparate();
     void resetsSessionWithoutInvalidatingReferences();
+    void couplesRerouteBaseToMatcherStops();
 };
 
 static RouteProvider::Route geometryRoute()
@@ -91,7 +92,7 @@ void RouteProgressContractTest::resetsSessionWithoutInvalidatingReferences()
     session.advance(estimated, true, route, 12, 0);
     QCOMPARE(&session.latest(), address);
     QVERIFY(live.remaining != session.measured().remaining);
-    session.reroute(route, {});
+    session.reroute(route, {}, 0);
     QCOMPARE(&session.latest(), address);
     QCOMPARE(live.remaining, 0.0);
     QCOMPARE(session.latestFix(), measured);
@@ -107,6 +108,34 @@ void RouteProgressContractTest::resetsSessionWithoutInvalidatingReferences()
     QVERIFY(!session.latestFix().isValid());
     QVERIFY(!session.progressFix().isValid());
     QCOMPARE(session.measured().remaining, 0.0);
+}
+
+void RouteProgressContractTest::couplesRerouteBaseToMatcherStops()
+{
+    const auto route = geometryRoute();
+    const QList<QPointF> stops{{1, 1}, {2, 2}, {3, 3}};
+    RouteProgressSession session;
+    session.initialize(route, stops);
+    session.beginGuidance();
+    QCOMPARE(session.passed(), 0);
+
+    session.reroute(route, stops, 1);
+    QCOMPARE(session.passed(), 0);
+    QCOMPARE(session.matcherStopCount(stops), 2);
+    QCOMPARE(session.remainingStops(stops), (QList<QPointF>{{1, 1}, {2, 2}, {3, 3}}));
+    session.beginGuidance();
+    QCOMPARE(session.passed(), 1);
+    QCOMPARE(session.remainingStops(stops), (QList<QPointF>{{2, 2}, {3, 3}}));
+
+    session.observeStops(0, true, false);
+    session.observeStops(0, false, true);
+    QCOMPARE(session.passed(), 1);
+    session.observeStops(1, false, false);
+    QCOMPARE(session.passed(), 2);
+    session.observeStops(0, false, false);
+    QCOMPARE(session.passed(), 2);
+    session.resetStops();
+    QCOMPARE(session.passed(), 0);
 }
 
 void RouteProgressContractTest::associatesIntermediateDirections()
