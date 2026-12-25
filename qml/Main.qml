@@ -399,7 +399,7 @@ Kirigami.ApplicationWindow {
         onProfilesRequested: settingsNavigation.profilesAction.trigger()
         onDisplayLanguageRequested: displayLanguageWorkflow.openDialog()
         readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
-                  placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
+                  backupNavigation.placeBackupAction, backupNavigation.cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
@@ -547,45 +547,20 @@ Kirigami.ApplicationWindow {
         downloads: root.downloads
     }
 
-    Kirigami.Action {
-        id: placeBackupAction
-        objectName: "placeBackupAction"
-        text: qsTr("Backup and restore")
-        icon.name: root.globalDrawer.isMenu ? "document-export" : ""
-        icon.source: root.drawerIconSource("backup")
-        visible: root.placeBackup !== null
-        onTriggered: placeBackupDialog.openManual()
-    }
-
-    PlaceBackupDialog {
-        id: placeBackupDialog
-        parent: QQC.Overlay.overlay
-        backup: root.placeBackup
-        onFirstRunRestoreClosed: offlineNavigation.fileRestoreClosed()
-    }
-
     function openExternalBackup(file, name) {
-        placeBackupDialog.openExternalBackup(file, name)
+        backupNavigation.openExternalBackup(file, name)
     }
 
-    Kirigami.Action {
-        id: cloudBackupAction
-        objectName: "cloudBackupAction"
-        text: qsTr("OsmAnd Cloud")
-        icon.name: "folder-cloud"
-        visible: root.cloudBackup !== null
-        onTriggered: root.pageStack.layers.push(cloudBackupPage)
-    }
-
-    Component {
-        id: cloudBackupPage
-        CloudBackupPage {
-            backup: root.cloudBackup
-            onCloseRequested: {
-                root.pageStack.layers.pop()
-                offlineNavigation.cloudRestoreClosed()
-            }
-        }
+    BackupNavigation {
+        id: backupNavigation
+        placeBackup: root.placeBackup
+        cloudBackup: root.cloudBackup
+        layers: root.pageStack.layers
+        overlay: QQC.Overlay.overlay
+        drawerIsMenu: root.globalDrawer.isMenu
+        backupIcon: root.drawerIconSource("backup")
+        onFileRestoreClosed: offlineNavigation.fileRestoreClosed()
+        onCloudRestoreClosed: offlineNavigation.cloudRestoreClosed()
     }
 
     MediaNotesUi {
@@ -656,13 +631,13 @@ Kirigami.ApplicationWindow {
         externalSensorsAvailable: deviceIntegrations.heartRateActive
         developmentAvailable: root.developmentActive
         recordingAvailable: root.recordingActive && root.recorder !== null
-        localBackupAvailable: placeBackupAction.visible
-        cloudAvailable: cloudBackupAction.visible
+        localBackupAvailable: backupNavigation.placeBackupAction.visible
+        cloudAvailable: backupNavigation.cloudBackupAction.visible
         storageAvailable: storageLocationWorkflow.action.visible
         languageAction: displayLanguageWorkflow.action
         storageAction: storageLocationWorkflow.action
-        placeBackupAction: placeBackupAction
-        cloudBackupAction: cloudBackupAction
+        placeBackupAction: backupNavigation.placeBackupAction
+        cloudBackupAction: backupNavigation.cloudBackupAction
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
@@ -736,8 +711,8 @@ Kirigami.ApplicationWindow {
             root.firstRunCompleted()
         }
         onStorageRequested: storageLocationWorkflow.action.trigger()
-        onFileRestoreRequested: placeBackupDialog.openForFirstRunRestore()
-        onCloudRestoreRequested: root.pageStack.layers.push(cloudBackupPage)
+        onFileRestoreRequested: backupNavigation.openFileRestore()
+        onCloudRestoreRequested: backupNavigation.openCloudRestore()
         onMapRequested: file => map.openMaps([file].concat(root.downloads.installedMaps()))
         onWeatherRequested: file => {
             if (root.weather) {
