@@ -284,7 +284,7 @@ Kirigami.ApplicationWindow {
             return
         switch (action) {
         case "search": searchAction.trigger(); break
-        case "configureMap": configureMapAction.trigger(); break
+        case "configureMap": configureMapWorkflow.action.trigger(); break
         case "navigation.view.showhide":
             placePanel.dismiss()
             if (map.routePlanner.state === RoutePlanner.Idle && !map.routePlanner.resumePending)
@@ -410,12 +410,12 @@ Kirigami.ApplicationWindow {
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
-        compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapAction,
+        compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapWorkflow.action,
                       downloadsAction, travelAction, measureRouteAction, weatherWorkflow.action,
                       dashboardAction, parkingAction, recordingWorkflow.action, mapFilePicker.action]
                   .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
-                      measureRouteAction, parkingAction, recordingWorkflow.action, configureMapAction, downloadsAction,
+                      measureRouteAction, parkingAction, recordingWorkflow.action, configureMapWorkflow.action, downloadsAction,
                       mapFilePicker.action, weatherWorkflow.action, travelAction]
                   .concat(sharedActions)
     }
@@ -839,31 +839,16 @@ Kirigami.ApplicationWindow {
         onEditWaypoint: point => waypointDialog.showFor(point.location, point.name, point.description, "", point)
     }
 
-    Kirigami.Action {
-        id: configureMapAction
-        objectName: "configureMapAction"
-
-        text: qsTr("Configure map")
-        icon.name: root.globalDrawer.isMenu ? "configure" : ""
-        icon.source: root.drawerIconSource("configure")
-        onTriggered: root.pageStack.layers.push(configureMapPage)
-    }
-
-    Component {
-        id: configureMapPage
-
-        ConfigureMapPage {
-            mapView: map
-            compactLayout: !root.globalDrawer.isMenu
-            compactRouteLayers: !root.globalDrawer.isMenu
-            profiles: root.profiles
-            onlineRasterSources: root.onlineRasterSources
-            downloads: root.downloads
-            nauticalEnabled: root.plugins
-                ? root.plugins.activeIds.includes("nauticalPlugin.plugin") : false
-            skiEnabled: root.plugins ? root.plugins.activeIds.includes("skimaps.plugin") : false
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    ConfigureMapWorkflow {
+        id: configureMapWorkflow
+        layers: root.pageStack.layers
+        mapView: map
+        compactLayout: !root.globalDrawer.isMenu
+        profiles: root.profiles
+        onlineRasterSources: root.onlineRasterSources
+        downloads: root.downloads
+        plugins: root.plugins
+        drawerIcon: root.drawerIconSource("configure")
     }
 
     Kirigami.Action {
@@ -932,8 +917,8 @@ Kirigami.ApplicationWindow {
                                             : Kirigami.ApplicationHeaderStyle.ToolBar
         padding: 0
         actions: root.profiles?.dashboardEntry === "dashboard"
-            ? [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, configureMapAction]
-            : [searchAction, routeAction, savedPlaces.myPlacesAction, configureMapAction]
+            ? [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, configureMapWorkflow.action]
+            : [searchAction, routeAction, savedPlaces.myPlacesAction, configureMapWorkflow.action]
 
         MapChromeLayout {
             id: mapChromeLayout
@@ -964,7 +949,7 @@ Kirigami.ApplicationWindow {
             activeProfileColor: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
             searchIcon: map.nightColors ? Qt.resolvedUrl("drawer-search-dark.svg")
                                         : Qt.resolvedUrl("drawer-search-light.svg")
-            onConfigureMapRequested: configureMapAction.trigger()
+            onConfigureMapRequested: configureMapWorkflow.action.trigger()
             onSearchRequested: searchAction.trigger()
         }
 
