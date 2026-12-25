@@ -654,6 +654,7 @@ set(osmlin_qml_files
     qml/storage/StorageMigrationWindow.qml
     qml/tracks/LiveMonitoringDialog.qml
     qml/tracks/RecordingDialog.qml
+    qml/tracks/recording/RecordingWorkflow.qml
     qml/tracks/TrackActivityDialog.qml
     qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackSelectionWorkflow.qml

@@ -96,7 +96,7 @@ Kirigami.ApplicationWindow {
             if (operation === "download")
                 offlineNavigation.openFromNotification()
             else if (operation === "recording")
-                recordingDialog.open()
+                recordingWorkflow.open()
         }
     }
     MapDownloadConsentDialogs {
@@ -136,9 +136,8 @@ Kirigami.ApplicationWindow {
         && (!plugins || plugins.activeIds.includes("osmand.mapillary"))
     readonly property bool parkingActive: favorites !== null
         && (!plugins || plugins.activeIds.includes("osmand.parking.position"))
-    readonly property bool recordingActive: !plugins || plugins.activeIds.includes("osmand.monitoring")
-    readonly property bool recordingAvailable: recorder !== null
-        && (recordingActive || recorder.state !== TrackRecorder.Idle)
+    readonly property bool recordingActive: recordingWorkflow.active
+    readonly property bool recordingAvailable: recordingWorkflow.available
     readonly property bool weatherActive: weather !== null
         && (!plugins || plugins.activeIds.includes("osmand.weather"))
     readonly property bool editingActive: !plugins || plugins.activeIds.includes("osm.editing")
@@ -155,7 +154,7 @@ Kirigami.ApplicationWindow {
         measuring: root.measuring
         recordingAvailable: root.recordingAvailable
         onStopMeasurementRequested: root.stopMeasurement()
-        onRecordingRequested: recordingDialog.open()
+        onRecordingRequested: recordingWorkflow.open()
         onMyPlacesRequested: savedPlaces.openMyPlaces(root.myPlacesTab)
         onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
         onRouteRequested: routeAction.trigger()
@@ -407,10 +406,10 @@ Kirigami.ApplicationWindow {
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
         compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
-                      dashboardAction, parkingAction, recordAction, mapFilePicker.action]
+                      dashboardAction, parkingAction, recordingWorkflow.action, mapFilePicker.action]
                   .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
-                      measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
+                      measureRouteAction, parkingAction, recordingWorkflow.action, configureMapAction, downloadsAction,
                       mapFilePicker.action, weatherAction, travelAction]
                   .concat(sharedActions)
     }
@@ -860,23 +859,14 @@ Kirigami.ApplicationWindow {
         onReminderExportFailed: error => root.showPassiveNotification(error)
     }
 
-    Kirigami.Action {
-        id: recordAction
-        objectName: "recordAction"
-
-        text: qsTr("Trip recording")
-        icon.name: root.globalDrawer.isMenu ? "media-record" : ""
-        icon.source: root.drawerIconSource("record")
-        visible: root.recordingAvailable
-        onTriggered: recordingDialog.open()
-    }
-
-    RecordingDialog {
-        id: recordingDialog
+    RecordingWorkflow {
+        id: recordingWorkflow
         recorder: root.recorder
         liveMonitoring: root.liveMonitoring
-        canStart: root.recordingActive
         profiles: root.profiles
+        plugins: root.plugins
+        drawerIsMenu: root.globalDrawer.isMenu
+        drawerIcon: root.drawerIconSource("record")
         onEditWaypoint: point => waypointDialog.showFor(point.location, point.name, point.description, "", point)
     }
 
@@ -1216,7 +1206,7 @@ Kirigami.ApplicationWindow {
             onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
             onMarkerModeToggleRequested: (widgetId, currentMode) =>
                 root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")
-            onRecordingRequested: recordingDialog.open()
+            onRecordingRequested: recordingWorkflow.open()
             onCoordinatesCopied: root.showPassiveNotification(qsTr("Copied to clipboard"))
         }
 
