@@ -607,104 +607,22 @@ QQC.Pane {
             }
         }
 
-        QQC.Button {
-            id: coordinateHeader
-            objectName: "togglePlaceCoordinates"
-            visible: panel.compactLayout
+        PlaceCoordinates {
+            id: placeCoordinates
             Layout.fillWidth: true
-            Layout.minimumHeight: 56
-            leftPadding: 8
-            rightPadding: 12
-            topPadding: 6
-            bottomPadding: 6
-            flat: true
-            text: panel.primaryCoordinateId.startsWith("epsg:")
-                  ? panel.primaryCoordinateId.toUpperCase() : qsTr("Coordinates")
-            Accessible.name: text + ", " + panel.coordinateSummary
-            Accessible.description: panel.coordinatesExpanded ? qsTr("Expanded") : qsTr("Collapsed")
-            onClicked: panel.coordinatesExpanded = !panel.coordinatesExpanded
-            onPressAndHold: {
-                if (panel.canCopyCoordinates)
-                    panel.copyPrimaryCoordinates()
-            }
-
-            background: Rectangle {
-                color: panel.coordinatesExpanded || coordinateHeader.down || coordinateHeader.visualFocus
-                    ? coordinateHeader.palette.alternateBase : "transparent"
-            }
-
-            contentItem: RowLayout {
-                spacing: 12
-
-                Kirigami.Icon {
-                    Layout.preferredWidth: 24
-                    Layout.preferredHeight: 24
-                    Layout.leftMargin: 4
-                    Layout.rightMargin: 8
-                    source: Qt.resolvedUrl("place-coordinates.svg")
-                    isMask: true
-                    color: coordinateHeader.palette.windowText
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    QQC.Label {
-                        Layout.fillWidth: true
-                        text: coordinateHeader.text
-                        elide: Text.ElideRight
-                    }
-                    QQC.Label {
-                        objectName: panel.compactLayout ? "placeCoordinates" : ""
-                        Layout.fillWidth: true
-                        text: panel.coordinateSummary
-                        font.pixelSize: 16
-                        elide: Text.ElideRight
-                    }
-                }
-                Kirigami.Icon {
-                    Layout.preferredWidth: 16
-                    Layout.preferredHeight: 16
-                    source: Qt.resolvedUrl("drawer-chevron.svg")
-                    isMask: true
-                    color: coordinateHeader.palette.windowText
-                    rotation: panel.coordinatesExpanded ? 180 : 0
-                }
-            }
-        }
-
-        ColumnLayout {
-            visible: panel.compactLayout && panel.coordinatesExpanded
-            Layout.fillWidth: true
-            spacing: 8
-
-            CoordinateCopyRow {
-                objectName: "copyShortPlaceCoordinates"
-                value: panel.shareLatitude + " " + panel.shareLongitude
-            }
-            Repeater {
-                model: panel.profiles?.coordinateFormatIds.slice(1) ?? []
-
-                delegate: CoordinateCopyRow {
-                    required property string modelData
-                    objectName: panel.compactLayout ? "copyFormat-" + modelData : ""
-                    value: panel.profiles?.formatCoordinates(modelData, panel.location) ?? ""
-                    prefix: modelData.startsWith("epsg:") ? modelData.toUpperCase()
-                        : panel.profiles?.coordinateFormatTitle(modelData) ?? ""
-                }
-            }
-            CoordinateCopyRow {
-                objectName: "copyPlaceCoordinatesMapLink"
-                value: panel.shareMapUrl
-            }
-        }
-
-        QQC.Label {
-            objectName: panel.compactLayout ? "" : "placeCoordinates"
-            visible: !panel.compactLayout
-            Layout.fillWidth: true
-            text: panel.coordinateSummary
-            wrapMode: Text.Wrap
+            compactLayout: panel.compactLayout
+            coordinatesExpanded: panel.coordinatesExpanded
+            primaryCoordinateId: panel.primaryCoordinateId
+            coordinateSummary: panel.coordinateSummary
+            canCopyCoordinates: panel.canCopyCoordinates
+            location: panel.location
+            primaryCoordinates: panel.primaryCoordinates
+            profiles: panel.profiles
+            shareLatitude: panel.shareLatitude
+            shareLongitude: panel.shareLongitude
+            shareMapUrl: panel.shareMapUrl
+            onExpansionRequested: expanded => panel.coordinatesExpanded = expanded
+            onCopyRequested: formatted => panel.copyRequested(formatted)
         }
 
         QQC.Button {
@@ -766,6 +684,7 @@ QQC.Pane {
 
                 QQC.Menu {
                     id: formatsMenu
+                    objectName: "formatsMenu"
                     y: otherFormats.height
                     Instantiator {
                         model: panel.profiles?.coordinateFormatIds ?? []

@@ -11,6 +11,7 @@
 
 #include <QAccessible>
 #include <QClipboard>
+#include <QFile>
 #include <QGeoCoordinate>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -309,6 +310,8 @@ void MapViewTest::searchesProjectedCoordinateSystems()
 
 void MapViewTest::opensProjectedCoordinatesWithTouch()
 {
+    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/place-coordinates.svg")));
+    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-chevron.svg")));
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
@@ -408,4 +411,53 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     const auto location = item("placePanel")->property("location").toPointF();
     QVERIFY(std::abs(location.x() - 1) < 1e-6);
     QVERIFY(std::abs(location.y() - 1) < 1e-6);
+    auto *mobileFormatButton = item("copyOtherCoordinateFormat");
+    QVERIFY(!mobileFormatButton || !mobileFormatButton->isVisible());
+
+    struct ClipboardRestore {
+        QString text = QGuiApplication::clipboard()->text();
+        ~ClipboardRestore() { QGuiApplication::clipboard()->setText(text); }
+    } restoreClipboard;
+    window->resize(1200, 720);
+    QTRY_VERIFY(window->width() >= 1200 && window->height() >= 720);
+    auto *formatButton = item("copyOtherCoordinateFormat");
+    QVERIFY(formatButton && formatButton->isVisible());
+    auto *details = item("placeDetailsScroll");
+    QVERIFY(details);
+    const auto formatButtonInViewport = [&] {
+        if (!formatButton->isVisible())
+            return false;
+        const auto bounds = formatButton->mapRectToItem(details, QRectF(0, 0, formatButton->width(),
+                                                                         formatButton->height()));
+        return QRectF(0, 0, details->width(), details->height()).contains(bounds)
+            && QRectF(QPointF(), QSizeF(window->size())).contains(formatButton->mapRectToScene(
+                QRectF(0, 0, formatButton->width(), formatButton->height())));
+    };
+    for (int attempt = 0; attempt < 8 && !formatButtonInViewport(); ++attempt) {
+        const auto before = details->property("contentY").toReal();
+        const auto start = details->mapToScene({details->width() * 0.6, details->height() * 0.8}).toPoint();
+        const auto end = details->mapToScene({details->width() * 0.6, details->height() * 0.2}).toPoint();
+        QVERIFY(QRect(QPoint(), window->size()).contains(start));
+        QVERIFY(QRect(QPoint(), window->size()).contains(end));
+        auto swipe = QTest::touchEvent(window, touch);
+        swipe.press(0, start, window).commit();
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(20);
+            swipe.move(0, start + (end - start) * step / 6, window).commit();
+        }
+        swipe.release(0, end, window).commit();
+        QVERIFY(layersReady(window));
+        QTRY_VERIFY(details->property("contentY").toReal() > before || formatButtonInViewport());
+    }
+    QVERIFY(formatButtonInViewport());
+    saveScreenshot(window, QStringLiteral("desktop-projected-coordinate-copy-visible.png"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, formatButton));
+    auto *formatMenu = window->findChild<QObject *>(QStringLiteral("formatsMenu"));
+    QVERIFY(formatMenu);
+    QTRY_VERIFY(formatMenu->property("opened").toBool());
+    auto *projectedFormat = item("copyFormat-epsg:3857");
+    QVERIFY(projectedFormat && projectedFormat->isVisible());
+    QVERIFY(projectedFormat->property("enabled").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, projectedFormat));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("111 319.49, 111 325.14"));
 }

@@ -535,6 +535,7 @@ set(osmlin_qml_files
     qml/map/MapOptionComboBox.qml
     qml/map/MapRenderAttributesDialog.qml
     qml/map/TerrainSettingsDialog.qml
+    qml/map/place/PlaceCoordinates.qml
     qml/map/PlacePanel.qml
     qml/map/selection/MapPlacePanel.qml
     qml/map/PlaceShareDialog.qml
