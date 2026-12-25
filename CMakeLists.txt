@@ -571,6 +571,7 @@ set(osmlin_qml_files
     qml/places/PlaceLibraryEmptyState.qml
     qml/plugins/PluginsPage.qml
     qml/plugins/PluginDetailsPage.qml
+    qml/plugins/PluginsNavigation.qml
     qml/routing/MeasureRoutePanel.qml
     qml/routing/measurement/MeasurementSegmentDialog.qml
     qml/routing/measurement/MeasurementApproximationDialog.qml

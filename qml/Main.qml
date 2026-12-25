@@ -409,7 +409,7 @@ Kirigami.ApplicationWindow {
                   placeBackupAction, cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
-                  pluginsAction, storageLocationWorkflow.action, languageAction, helpAction]
+                  pluginsNavigation.pluginsAction, storageLocationWorkflow.action, languageAction, helpAction]
         compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, openMapsAction]
@@ -506,33 +506,13 @@ Kirigami.ApplicationWindow {
         onAnnouncementRequested: message => root.showPassiveNotification(message)
     }
 
-    Kirigami.Action {
-        id: pluginsAction
-        objectName: "pluginsAction"
-        text: qsTr("Plugins")
-        icon.name: root.globalDrawer.isMenu ? "preferences-plugin" : ""
-        icon.source: root.drawerIconSource("plugins")
-        visible: root.plugins !== null
-        onTriggered: root.pageStack.layers.push(pluginsPage)
-    }
-
-    Component {
-        id: pluginsPage
-        PluginsPage {
-            plugins: root.plugins
-            pluginPackages: root.pluginPackages
-            compactLayout: !root.globalDrawer.isMenu
-            onDetailsRequested: plugin => root.pageStack.layers.push(pluginDetailsPage, { plugin: plugin })
-            onCloseRequested: root.pageStack.layers.pop()
-        }
-    }
-
-    Component {
-        id: pluginDetailsPage
-        PluginDetailsPage {
-            plugins: root.plugins
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    PluginsNavigation {
+        id: pluginsNavigation
+        pageStack: root.pageStack.layers
+        plugins: root.plugins
+        pluginPackages: root.pluginPackages
+        compactLayout: !root.globalDrawer.isMenu
+        iconSource: root.drawerIconSource("plugins")
     }
 
     Kirigami.Action {
@@ -867,7 +847,7 @@ Kirigami.ApplicationWindow {
         }
         onPluginsRequested: {
             root.pageStack.layers.pop()
-            pluginsAction.trigger()
+            pluginsNavigation.pluginsAction.trigger()
         }
         onDirectionsRequested: location => {
             root.pageStack.layers.clear()
