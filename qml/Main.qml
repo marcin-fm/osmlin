@@ -817,12 +817,6 @@ Kirigami.ApplicationWindow {
         TransportStopPage {
             mapView: map
             onCloseRequested: root.pageStack.layers.pop()
-            onMapRequested: root.pageStack.layers.pop()
-            onStopRequested: location => {
-                map.showTransitLine(selectedLine)
-                map.showPlace(location)
-                root.pageStack.layers.pop()
-            }
         }
     }
 

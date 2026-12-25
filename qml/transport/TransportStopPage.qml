@@ -20,10 +20,14 @@ Kirigami.ScrollablePage {
     property bool loading: true
 
     signal closeRequested
-    signal mapRequested
-    signal stopRequested(point location)
 
     readonly property var line: selectedLine >= 0 ? lines[selectedLine] : null
+    function showSelectedLineOnMap(location) {
+        mapView.showTransitLine(selectedLine)
+        if (location)
+            mapView.showPlace(location)
+        closeRequested()
+    }
     function selectLine(index) {
         selectedLine = index
         selectedStop = -1
@@ -74,12 +78,8 @@ Kirigami.ScrollablePage {
             icon.name: "map-globe"
             visible: page.line !== null
             onTriggered: {
-                if (page.movedBetweenStops && page.selectedStop >= 0)
-                    page.stopRequested(page.line.stops[page.selectedStop].location)
-                else {
-                    page.mapView.showTransitLine(page.selectedLine)
-                    page.mapRequested()
-                }
+                page.showSelectedLineOnMap(page.movedBetweenStops && page.selectedStop >= 0
+                                           ? page.line.stops[page.selectedStop].location : null)
             }
         }
     ]
