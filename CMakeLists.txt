@@ -1391,6 +1391,7 @@ if(BUILD_TESTING)
         tests/mapview/editing/OsmPoiConfirmationTests.cpp
         tests/mapview/editing/OsmEditingTest.h
         tests/mapview/backup/PlaceBackupTests.cpp
+        tests/mapview/backup/manifest/PlaceBackupConflictRestoreTests.cpp
         tests/mapview/backup/roads/AvoidedRoadsBackupTests.cpp
         tests/mapview/backup/manifest/BackupManifestTests.cpp
         tests/mapview/backup/PlaceBackupInvalidProfileTests.cpp
@@ -1488,7 +1489,10 @@ if(BUILD_TESTING)
         tests/mapview/tracks/library/TrackVisibilityReentryTest.cpp
         tests/mapview/tracks/TrackImportTests.cpp
         tests/mapview/tracks/TrackActivityTests.cpp
-        tests/mapview/tracks/TrackRecordingTests.cpp
+        tests/mapview/tracks/recording/TrackRecordingProviderTests.cpp
+        tests/mapview/tracks/recording/TrackRecordingConfigurationTests.cpp
+        tests/mapview/tracks/recording/TrackRecordingJourneyTests.cpp
+        tests/mapview/tracks/recording/TrackRecordingLifecycleTests.cpp
         tests/mapview/tracks/recording/TrackRecordingRecoveryTests.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.cpp
         tests/mapview/tracks/TrackRecordingFilterTest.h
