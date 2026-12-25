@@ -666,7 +666,18 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         const bool downloaded = status == 200 && ok && response.size() <= limit;
         if (operation == ConflictCloudDownload) {
             m_resolvingCloud = false;
-            const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+            const auto generation = m_syncGeneration;
+            const auto consent = m_consentGeneration;
+            const auto requestGeneration = m_request.generation();
+            const auto conflict = m_conflict;
+            const auto backup = m_backup;
+            QPointer<CloudBackup> self(this);
+            const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+            if (!self)
+                return;
+            if (generation != m_syncGeneration || consent != m_consentGeneration || requestGeneration != m_request.generation()
+                || !backup || m_backup != backup || m_state != SignedIn || m_conflict != conflict)
+                return;
             if (!downloaded || local.data.isEmpty()
                 || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
                     != m_conflict.value("hash").toByteArray()) {
@@ -753,7 +764,18 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     const bool hasError = !errorValue.isUndefined() && !errorValue.isNull();
     const auto code = stringField(error.value(QStringLiteral("errorCode"))).toInt();
     if (operation == ConflictCloudList) {
-        const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+        const auto generation = m_syncGeneration;
+        const auto consent = m_consentGeneration;
+        const auto requestGeneration = m_request.generation();
+        const auto conflict = m_conflict;
+        const auto backup = m_backup;
+        QPointer<CloudBackup> self(this);
+        const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+        if (!self)
+            return;
+        if (generation != m_syncGeneration || consent != m_consentGeneration || requestGeneration != m_request.generation()
+            || !backup || m_backup != backup || m_state != SignedIn || m_conflict != conflict)
+            return;
         if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
              || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
                     != m_conflict.value("hash").toByteArray()

@@ -23,6 +23,7 @@ public:
     ~CloudHttpRequest();
 
     bool busy() const { return m_reply != nullptr; }
+    quint64 generation() const { return m_requestId; }
     void get(const QNetworkRequest &request, qsizetype limit, Completion completion);
     void post(const QNetworkRequest &request, const QByteArray &body, qsizetype limit, Completion completion);
     void upload(const QNetworkRequest &request, const QString &filename, const QByteArray &gzip,

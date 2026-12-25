@@ -1302,6 +1302,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/cloud/CloudConflictRecoveryTests.cpp
         tests/mapview/backup/cloud/CloudSearchHistoryBackupTests.cpp
         tests/mapview/backup/cloud/CloudConflictPreparationTests.cpp
+        tests/mapview/backup/cloud/CloudChoiceReentryTests.cpp
         tests/mapview/backup/cloud/CloudReconciliationTest.h
         tests/mapview/backup/cloud/CloudReconciliationTest.cpp
         tests/mapview/backup/navigation/CloudNavigationHistoryTests.cpp
