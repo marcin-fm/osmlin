@@ -656,6 +656,8 @@ void OfflineMapsTest::firstRunSkip()
                             {QStringLiteral("location"), QVariant::fromValue(&location)}});
     auto *window = fixture.window;
     QVERIFY(window);
+    QSignalSpy completed(window, SIGNAL(firstRunCompleted()));
+    QVERIFY(completed.isValid());
     const auto skip = [window] { return sceneItem(window->contentItem(), QStringLiteral("firstRunSkip")); };
     QTRY_VERIFY(skip() && skip()->isVisible());
     auto *touch = QTest::createTouchDevice();
@@ -666,6 +668,8 @@ void OfflineMapsTest::firstRunSkip()
     QTest::touchEvent(window, touch).press(0, point, window);
     QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_VERIFY(!window->property("firstRun").toBool());
+    QTRY_COMPARE(completed.size(), 1);
+    QTRY_VERIFY(QSettings().value(QStringLiteral("firstRun/completed")).toBool());
     QVERIFY(!window->property("firstRunLocating").toBool());
     source->report(QPointF(2.0, 48.0), 1);
     QVERIFY(!window->property("firstRun").toBool());

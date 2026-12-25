@@ -7,7 +7,7 @@ Item {
     objectName: "firstRunController"
 
     required property real windowWidth
-    required property bool firstRun
+    property bool firstRun: false
     required property MapDownloads downloads
     required property MapLocation location
     required property bool storageAvailable
@@ -50,6 +50,7 @@ Item {
             firstRunSettings.setValue("nearby", false)
             firstRunSettings.setValue("nearbyPending", false)
             firstRunSettings.sync()
+            firstRun = false
             completed()
         }
         firstRunDialog.close()

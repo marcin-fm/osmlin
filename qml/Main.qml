@@ -17,7 +17,7 @@ Kirigami.ApplicationWindow {
     property var startupMaps: []
     property var previousRunStarted
     property bool openDashboardOnStartup: true
-    property bool firstRun: false
+    property alias firstRun: offlineNavigation.firstRun
     property alias restartForStorage: storageLocationWorkflow.restartForStorage
     readonly property alias firstRunLocating: offlineNavigation.locating
     readonly property alias firstRunLocationTimedOut: offlineNavigation.locationTimedOut
@@ -725,7 +725,6 @@ Kirigami.ApplicationWindow {
     OfflineMapNavigation {
         id: offlineNavigation
         windowWidth: root.width
-        firstRun: root.firstRun
         layers: root.pageStack.layers
         downloads: root.downloads
         location: root.location
@@ -734,7 +733,6 @@ Kirigami.ApplicationWindow {
         cloudRestoreAvailable: root.cloudBackup !== null
         compactLayout: !root.globalDrawer.isMenu
         onCompleted: {
-            root.firstRun = false
             root.firstRunCompleted()
         }
         onStorageRequested: storageLocationWorkflow.action.trigger()
