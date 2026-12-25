@@ -4,6 +4,7 @@
 #include "map/LocationRadius.h"
 #include "MapViewRendererFactory.h"
 #include "PinLayerOwner.h"
+#include "SelectedPlacePin.h"
 #include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
@@ -105,6 +106,7 @@ public:
 
     ~MapViewRenderer() override
     {
+        m_selectedPlacePin.reset(m_renderer.get());
         if (m_renderer && m_renderer->isRenderingInitialized())
             m_renderer->releaseRendering(!QOpenGLContext::currentContext());
     }
@@ -547,11 +549,7 @@ private:
             return;
         }
 
-        if (m_markers) {
-            m_renderer->removeSymbolsProvider(m_markers);
-            m_markers.reset();
-            m_placeMarker.reset();
-        }
+        m_selectedPlacePin.reset(m_renderer.get());
         m_collection = scan.collection;
         m_poiOverlayRenderer.invalidateMap();
         m_mapObjects = std::make_shared<OsmAnd::ObfMapObjectsProvider>(
@@ -584,13 +582,8 @@ private:
                 m_renderer->removeSymbolsProvider(m_symbols);
         }
         m_poiOverlayRenderer.clearMap(m_renderer.get());
-        if (m_renderer) {
-            if (m_markers)
-                m_renderer->removeSymbolsProvider(m_markers);
-        }
+        m_selectedPlacePin.reset(m_renderer.get());
         m_symbols.reset();
-        m_markers.reset();
-        m_placeMarker.reset();
         m_mapObjects.reset();
         m_collection.reset();
         m_anchor.reset();
@@ -739,29 +732,7 @@ private:
 
     void showPlaceMarker(const OsmAnd::PointI &location, const QString &caption = {})
     {
-        if (!m_markers) {
-            OsmAnd::TextRasterizer::Style captionStyle;
-            captionStyle.setSize(14 * m_scale).setBold(true)
-                .setColor(OsmAnd::ColorARGB(0xff202020u))
-                .setHaloColor(OsmAnd::ColorARGB(0xffffffffu))
-                .setHaloRadius(qRound(2 * m_scale));
-            m_markers = std::make_shared<OsmAnd::MapMarkersCollection>();
-            m_placeMarker = OsmAnd::MapMarkerBuilder()
-                .setPosition(location)
-                .setBaseOrder(-200001)
-                .setPinIcon(placePin(m_scale, QColor(QStringLiteral("#2166ca"))))
-                .setPinIconVerticalAlignment(OsmAnd::MapMarker::Bottom)
-                .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
-                .setCaptionStyle(captionStyle)
-                .setCaptionTopSpace(4 * m_scale)
-                .buildAndAddToCollection(m_markers);
-            m_renderer->addSymbolsProvider(m_markers, true);
-        } else if (m_placeMarker) {
-            m_placeMarker->setPosition(location);
-            m_placeMarker->setIsHidden(false);
-        }
-        if (m_placeMarker)
-            m_placeMarker->setCaption(caption);
+        m_selectedPlacePin.show(*m_renderer, location, caption, m_scale);
     }
 
     void startAutoZoom(const QPointF &position, double distance)
@@ -941,16 +912,12 @@ private:
             m_renderer->setZoom(zoom);
             m_renderer->setTarget({OsmAnd::Utilities::get31TileNumberX(longitude),
                                    north + (south - north) / 2});
-            if (m_placeMarker)
-                m_placeMarker->setIsHidden(true);
+            m_selectedPlacePin.hide(*m_renderer, false);
             break;
         }
         case MapView::Input::HidePlace:
-            if (m_placeMarker && !m_placeMarker->isHidden()) {
-                m_placeMarker->setIsHidden(true);
-                // Reconsider markers that were obscured by the selection pin.
-                m_renderer->refreshSubsections({m_renderer->getSymbolsProviderSubsection(m_markers)});
-            }
+            // Reconsider markers that were obscured by the selection pin.
+            m_selectedPlacePin.hide(*m_renderer, true);
             break;
         }
     }
@@ -986,8 +953,7 @@ private:
     MapPoiOverlayRenderer m_poiOverlayRenderer;
     bool m_stylePending = false;
     std::shared_ptr<OsmAnd::MapObjectsSymbolsProvider> m_symbols;
-    std::shared_ptr<OsmAnd::MapMarkersCollection> m_markers;
-    std::shared_ptr<OsmAnd::MapMarker> m_placeMarker;
+    SelectedPlacePin m_selectedPlacePin;
     LocationRenderer m_locationRenderer;
     RouteRenderer m_routeRenderer;
     PinLayerOwner m_pinLayers;

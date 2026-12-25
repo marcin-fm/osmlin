@@ -61,6 +61,7 @@ set(osmlin_shared_sources
     src/map/render-support/FrameRateMonitor.cpp src/map/render-support/FrameRateMonitor.h
     src/map/render-support/MapViewRendererFactory.h
     src/map/render-support/PinLayerOwner.cpp src/map/render-support/PinLayerOwner.h
+    src/map/render-support/SelectedPlacePin.cpp src/map/render-support/SelectedPlacePin.h
     src/map/navigation/NavigationCamera.cpp src/map/location/LocationRenderer.cpp src/map/gestures/MapViewGestures.cpp
     src/map/ruler/MapViewRuler.cpp
     src/map/ruler/RulerRenderer.cpp
