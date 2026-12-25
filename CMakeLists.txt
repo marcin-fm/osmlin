@@ -1134,6 +1134,14 @@ if(BUILD_TESTING)
     add_test(NAME viewport-bounds COMMAND osmlin-viewport-bounds-test)
     set_tests_properties(viewport-bounds PROPERTIES LABELS "unit;feature:map;qt-test")
 
+    add_executable(osmlin-viewport-publication-test
+        tests/map/ViewportPublicationTest.cpp src/map/viewport/ViewportPublication.h
+        src/map/viewport/ViewportBounds.h)
+    target_include_directories(osmlin-viewport-publication-test PRIVATE src)
+    target_link_libraries(osmlin-viewport-publication-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME viewport-publication COMMAND osmlin-viewport-publication-test)
+    set_tests_properties(viewport-publication PROPERTIES LABELS "unit;feature:map;qt-test")
+
     add_library(osmlin-storage-copy-test-object OBJECT src/storage/StorageCopy.cpp)
     target_include_directories(osmlin-storage-copy-test-object PRIVATE src)
     target_link_libraries(osmlin-storage-copy-test-object PRIVATE Qt6::Core)

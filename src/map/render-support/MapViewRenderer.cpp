@@ -15,7 +15,7 @@
 #include "map/render-support/MapRenderPrimitives.h"
 #include "media/MediaNotes.h"
 #include "offline-maps/MapDownloads.h"
-#include "map/viewport/ViewportBounds.h"
+#include "map/viewport/ViewportPublication.h"
 #include "map/coordinate-grid/CoordinateGrid.h"
 #include "map/open/MapOpenScan.h"
 #include "map/raster/RasterSourceSelection.h"
@@ -490,20 +490,9 @@ private:
         const auto size = framebufferObject()->size();
         const double metersPerPixel = m_renderer->getMapState().metersPerPixel
             * size.width() / m_logicalSize.width();
-        if (center == m_center && zoom == m_zoom && azimuth == m_azimuth
-            && elevation == m_viewportElevation && size == m_viewportSize
-            && qFuzzyCompare(metersPerPixel, m_viewportMetersPerPixel)
-            && m_boundsMinimumZoom == m_reportedBoundsMinimumZoom)
-            return;
-
         m_center = center;
-        m_zoom = zoom;
-        m_azimuth = azimuth;
-        m_viewportElevation = elevation;
-        m_viewportSize = size;
-        m_viewportMetersPerPixel = metersPerPixel;
-        m_reportedBoundsMinimumZoom = m_boundsMinimumZoom;
-        const auto bounds = ViewportBounds::calculate(center, zoom, m_boundsMinimumZoom, size,
+        const auto publication = m_viewportPublication.update(
+            center, zoom, azimuth, elevation, size, metersPerPixel, m_boundsMinimumZoom,
             [this](const QPoint &corner, QPointF &point) {
                 OsmAnd::PointI position;
                 if (!m_renderer->getLocationFromScreenPoint(OsmAnd::PointI(corner.x(), corner.y()), position))
@@ -512,8 +501,12 @@ private:
                 point = QPointF(location.longitude, location.latitude);
                 return true;
             });
+        if (!publication)
+            return;
         const auto request = m_request;
-        QMetaObject::invokeMethod(qApp, [request, center, zoom, azimuth, bounds, metersPerPixel,
+        QMetaObject::invokeMethod(qApp, [request, center = publication->center,
+                                      zoom = publication->zoom, azimuth = publication->azimuth,
+                                      bounds = publication->bounds, metersPerPixel = publication->metersPerPixel,
                                       generation = m_generation] {
             if (request->view && request->view->m_generation == generation)
                 request->view->reportViewport(center, zoom, azimuth, bounds, metersPerPixel);
@@ -1003,9 +996,7 @@ private:
     StreetImageryRenderer m_panoramax{StreetImageryRenderer::Provider::Panoramax};
     StreetImageryRenderer m_mapillary{StreetImageryRenderer::Provider::Mapillary};
     int m_boundsMinimumZoom = std::numeric_limits<int>::max();
-    int m_reportedBoundsMinimumZoom = std::numeric_limits<int>::max();
-    float m_viewportElevation = 90;
-    QSize m_viewportSize;
+    ViewportPublication::State m_viewportPublication;
     TrackRenderer m_trackRenderer;
     QList<MapView::Input> m_inputs;
     QSizeF m_logicalSize;
@@ -1016,13 +1007,10 @@ private:
     bool m_discardPrevious = false;
     qreal m_scale = 1;
     QPointF m_center;
-    float m_zoom = 0;
-    double m_viewportMetersPerPixel = 0;
     QPointF m_restoreCenter;
     float m_restoreZoom = 0;
     float m_gestureZoom = 0;
     float m_gestureAzimuth = 0;
-    float m_azimuth = 0;
     float m_initialAzimuth = 0;
     float m_initialElevation = 90;
     MapView::Orientation m_orientation = MapView::ManualRotation;
