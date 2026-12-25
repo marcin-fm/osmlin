@@ -177,6 +177,8 @@ Kirigami.ApplicationWindow {
         tracks: root.tracks
         compactLayout: !root.globalDrawer.isMenu
         onCloseRequested: root.pageStack.layers.pop()
+        onSearchNavigationRequested: properties =>
+            root.pageStack.layers.push(mapSearchWorkflow.page, properties)
         onHistoryTrackChosen: (row, name) => savedPlaces.openTrackOverview(row, name)
         onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite,
                         historyPoi, coordinateResult, navigationAddress, zoom) => {
@@ -1357,13 +1359,7 @@ Kirigami.ApplicationWindow {
                     root.pageStack.layers.push(routeSettingsWorkflow.optionsPage)
             }
             onShowTransitRequested: map.showTransitRoute()
-            onFindParkingRequested: {
-                map.routePlanner.continueAfterArrival()
-                map.search.browseAddresses(MapSearch.Everywhere)
-                map.search.query = ""
-                map.search.selectCategory("parking")
-                root.pageStack.layers.push(mapSearchWorkflow.page)
-            }
+            onFindParkingRequested: mapSearchWorkflow.openParkingSearch()
         }
 
         MeasureRouteSession {
@@ -1403,14 +1399,7 @@ Kirigami.ApplicationWindow {
             profiles: root.profiles
             onWikipediaRequested: articleReturn.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
             onNotificationRequested: message => root.showPassiveNotification(message)
-            onSearchNearbyRequested: coordinates => {
-                map.search.leaveFavoriteGroup()
-                map.search.category = ""
-                map.search.browseAddresses(MapSearch.Everywhere)
-                map.search.query = ""
-                dismiss()
-                root.pageStack.layers.push(mapSearchWorkflow.page, { nearbyOrigin: coordinates })
-            }
+            onSearchNearbyRequested: coordinates => mapSearchWorkflow.openNearbySearch(coordinates)
             onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
             onParkingRequested: parkingDialog.showFor(location, parkedHere)
             onParkingReminderRequested: parkingDialog.openReminderExport()

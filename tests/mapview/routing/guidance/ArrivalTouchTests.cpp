@@ -94,6 +94,9 @@ void MapViewTest::arrivalParkingTouch()
     planner->startGuidance();
     planner->updatePosition(arrival);
     QVERIFY(planner->arrivalPending());
+    const QGeoCoordinate parkingRouteTarget(0.01, 0.02);
+    QVERIFY(!planner->guiding());
+    QCOMPARE(planner->nextTarget(), parkingRouteTarget);
     planner->m_profile = QStringLiteral("car");
     emit planner->profileChanged();
     QTRY_VERIFY(ready(QStringLiteral("findParkingAfterArrival")));
@@ -105,8 +108,16 @@ void MapViewTest::arrivalParkingTouch()
     };
     QVERIFY(!searchVisible());
     QVERIFY(map->search()->category() != QStringLiteral("parking"));
+    map->search()->setQuery(QStringLiteral("stale parking query"));
+    map->search()->selectCategory("sustenance");
+    QTRY_VERIFY(!map->search()->busy());
+    QCOMPARE(map->search()->query(), QStringLiteral("stale parking query"));
+    QCOMPARE(map->search()->category(), QStringLiteral("sustenance"));
     QVERIFY(tap(QStringLiteral("findParkingAfterArrival")));
     QTRY_COMPARE(map->search()->category(), QStringLiteral("parking"));
     QTRY_VERIFY(searchVisible());
+    QVERIFY(map->search()->query().isEmpty());
     QVERIFY(!planner->arrivalPending());
+    QVERIFY(!planner->guiding());
+    QCOMPARE(planner->nextTarget(), parkingRouteTarget);
 }

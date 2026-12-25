@@ -15,6 +15,7 @@ QtObject {
     required property bool compactLayout
 
     signal closeRequested()
+    signal searchNavigationRequested(var properties)
     signal historyTrackChosen(int row, string name)
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi,
                        bool historical, string address, bool favorite, var historyPoi,
@@ -31,6 +32,23 @@ QtObject {
             else
                 history?.record(title, detail, location)
         }
+    }
+
+    function openNearbySearch(origin) {
+        mapView.search.leaveFavoriteGroup()
+        mapView.search.category = ""
+        mapView.search.browseAddresses(MapSearch.Everywhere)
+        mapView.search.query = ""
+        placePanel.dismiss()
+        searchNavigationRequested({ nearbyOrigin: origin })
+    }
+
+    function openParkingSearch() {
+        mapView.routePlanner.continueAfterArrival()
+        mapView.search.browseAddresses(MapSearch.Everywhere)
+        mapView.search.query = ""
+        mapView.search.selectCategory("parking")
+        searchNavigationRequested({})
     }
 
     property Component page: Component {

@@ -292,6 +292,10 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     file.close();
     Tracks tracks(directory.path());
     SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const QPointF favoriteLocation(24.15, 56.93);
+    for (int index = 0; index < 5; ++index)
+        QVERIFY(favorites.add(QStringLiteral("Camp %1").arg(index), QStringLiteral("Outdoors"), favoriteLocation));
     const QJsonObject track{{"latitude", 51.0}, {"longitude", 13.0},
         {"pointDescription", "gpx_file#Nearby.gpx"}, {"objectType", "GPX_TRACK"},
         {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
@@ -299,7 +303,8 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     SearchMapWindow fixture;
     fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
                         {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
-                        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+                        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                        {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
     if (QTest::currentTestFailed())
         return;
     auto *window = fixture.window;
@@ -318,7 +323,40 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     auto outer = std::make_unique<QObject>();
     const QPointF outerOrigin(13, 51);
     QVERIFY(selected != outerOrigin);
-    QVERIFY(map->search()->query().isEmpty());
+    auto *search = map->search();
+    search->setQuery(QStringLiteral("Outdoors"));
+    QTRY_VERIFY(!search->busy());
+    int favoriteGroupRow = -1;
+    for (int row = 0; row < search->rowCount(); ++row) {
+        if (search->canEnterFavoriteGroup(row)) {
+            favoriteGroupRow = row;
+            break;
+        }
+    }
+    QVERIFY(favoriteGroupRow >= 0);
+    QVERIFY(search->enterFavoriteGroup(favoriteGroupRow));
+    QTRY_COMPARE(search->favoriteScope(), QStringLiteral("Outdoors"));
+    tapPlaceAction(window, touch, "searchNearbyPlace");
+    waitForLayers(window);
+    QTRY_VERIFY(search->favoriteScope().isEmpty());
+    QVERIFY(search->query().isEmpty());
+    QVERIFY(!panel->isVisible());
+    auto *nearbySearchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+    QVERIFY(nearbySearchPage && nearbySearchPage->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(nearbySearchPage, "closeRequested"));
+    waitForLayers(window);
+    QTRY_VERIFY(!nearbySearchPage->isVisible());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(layersReady(window));
+
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(panel->isVisible());
+    QTest::touchEvent(window, touch).release(0, position, window);
+    map->search()->setQuery(QStringLiteral("stale nearby query"));
+    map->search()->selectCategory("sustenance");
+    QTRY_VERIFY(!map->search()->busy());
+    QCOMPARE(map->search()->query(), QStringLiteral("stale nearby query"));
+    QCOMPARE(map->search()->category(), QStringLiteral("sustenance"));
     map->search()->beginOriginSession(outer.get(), outerOrigin, true);
     QTRY_VERIFY(!map->search()->busy()
                 && map->search()->resultOrigin() == outerOrigin
@@ -334,6 +372,7 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
                 && map->search()->resultUsesMapCenter());
     QVERIFY(selected != map->center());
     QVERIFY(map->search()->query().isEmpty());
+    QVERIFY(map->search()->category().isEmpty());
     auto *categories = sceneItem(searchPage, QStringLiteral("searchCategories"));
     QVERIFY(categories && categories->property("checked").toBool());
     QVERIFY(!panel->isVisible());
