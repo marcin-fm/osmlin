@@ -337,6 +337,19 @@ void LocationTest::hudStatusAndOverlapTouch()
     auto *ruler = item("mapWidget-radius_ruler");
     QTRY_VERIFY(status && status->isVisible() && coordinate && coordinate->isVisible()
                 && ruler && ruler->isVisible());
+    auto *articleReturn = item("returnToTravelArticle");
+    auto *articleWorkflow = window->findChild<QObject *>(QStringLiteral("articleReturnWorkflow"));
+    QVERIFY(articleReturn && articleWorkflow);
+    QQmlExpression spacingExpression(qmlContext(articleReturn), articleReturn,
+                                    QStringLiteral("Kirigami.Units.largeSpacing"));
+    const auto largeSpacing = spacingExpression.evaluate().toInt();
+    QVERIFY2(!spacingExpression.hasError(), qPrintable(spacingExpression.error().toString()));
+    QVERIFY(largeSpacing > 0);
+    QVERIFY(articleWorkflow->setProperty("travelContext", QVariant::fromValue(QVariantMap{})));
+    QTRY_VERIFY(articleReturn->isVisible());
+    QTRY_COMPARE(articleReturn->y(), status->y() + status->height() + largeSpacing);
+    QVERIFY(QMetaObject::invokeMethod(articleWorkflow, "cancelTravel"));
+    QTRY_VERIFY(!articleReturn->isVisible());
     QTRY_VERIFY(coordinate->mapToScene(QPointF()).y()
                 >= status->mapToScene(QPointF(0, status->height())).y());
     QGuiApplication::clipboard()->clear();
@@ -387,6 +400,11 @@ void LocationTest::hudStatusAndOverlapTouch()
     QTRY_COMPARE(profiles.radiusRulerMode(), compact ? 2 : 0);
     QCOMPARE(map->zoom(), oldZoom);
     QVERIFY(status->isVisible());
+    source->report({24.159547, 56.92607}, 120);
+    QTRY_VERIFY(!status->isVisible());
+    QVERIFY(articleWorkflow->setProperty("travelContext", QVariant::fromValue(QVariantMap{})));
+    QTRY_VERIFY(articleReturn->isVisible());
+    QTRY_COMPARE(articleReturn->y(), largeSpacing);
 }
 
 void LocationTest::showsCoordinateWidgetsWithTouch()

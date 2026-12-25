@@ -1159,42 +1159,23 @@ Kirigami.ApplicationWindow {
             distanceUnit: root.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
         }
 
-        Rectangle {
-            objectName: "emptyMapBackground"
+        MapAvailability {
+            id: mapAvailability
             anchors.fill: parent
-            visible: !map.mapAvailable
-            color: Kirigami.Theme.backgroundColor
-        }
-
-        Kirigami.PlaceholderMessage {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
-                visible: !map.mapAvailable
-            icon.name: "document-open"
-            text: qsTr("Open an offline map")
-            explanation: qsTr("Download a region or open an existing OsmAnd .obf file.")
-            helpfulAction: root.downloads ? downloadsAction : mapFilePicker.action
-        }
-
-        Kirigami.InlineMessage {
-            id: mapMessage
-            objectName: "mapStatusMessage"
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: Kirigami.Units.largeSpacing
-            anchors.rightMargin: Kirigami.Units.largeSpacing
-            anchors.topMargin: page.compactMapChrome ? 120 : Kirigami.Units.largeSpacing
-            visible: text.length > 0
-            type: map.error.length > 0 ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
-            text: map.error.length > 0 ? map.error : (root.location ? root.location.message : "")
-            Accessible.role: map.error.length > 0 ? Accessible.AlertMessage : Accessible.StaticText
-            Accessible.name: text
+            mapView: map
+            location: root.location
+            compactLayout: page.compactMapChrome
+            downloads: root.downloads
+            downloadsAction: downloadsAction
+            mapFilePickerAction: mapFilePicker.action
         }
 
         QQC.Button {
             objectName: "returnToTravelArticle"
-            anchors.top: mapMessage.visible ? mapMessage.bottom : parent.top
+            y: mapAvailability.statusMessageItem.visible
+               ? mapAvailability.y + mapAvailability.statusMessageItem.y
+                   + mapAvailability.statusMessageItem.height + Kirigami.Units.largeSpacing
+               : Kirigami.Units.largeSpacing
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.margins: Kirigami.Units.largeSpacing
             visible: articleReturn.available
@@ -1272,7 +1253,9 @@ Kirigami.ApplicationWindow {
             recorder: root.recorder
             obd2Adapter: root.obd2Adapter
             orderedWidgets: root.orderedPanelWidgets
-            statusBottom: mapMessage.visible ? mapMessage.y + mapMessage.height : 0
+            statusBottom: mapAvailability.statusMessageItem.visible
+                          ? mapAvailability.statusMessageItem.y
+                              + mapAvailability.statusMessageItem.height : 0
             placeVisible: placePanel.visible
             measuring: root.measuring
             compact: page.compactMapChrome
