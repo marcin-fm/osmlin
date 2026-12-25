@@ -60,11 +60,9 @@
 #include <QSettings>
 #include <QDBusConnection>
 #include <QStandardPaths>
-#include <QTextToSpeech>
 #include <QMediaPlayer>
 #include <QAudioOutput>
-#include <QTemporaryDir>
-#include "routing/RecordedVoice.h"
+#include "routing/announcements/NavigationSpeech.h"
 #include "routing/PointCuePlayer.h"
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
@@ -72,30 +70,7 @@
 #include "desktop/PhonePalette.h"
 #include <memory>
 #include <QWindow>
-#include <QAccessible>
 #include <QUrl>
-
-namespace {
-
-std::unique_ptr<QTextToSpeech> navigationSpeech(const QString &provider)
-{
-    const auto engines = QTextToSpeech::availableEngines();
-    if (provider != QStringLiteral("auto")) {
-        if (!engines.contains(provider))
-            return {};
-        auto engine = std::make_unique<QTextToSpeech>(provider);
-        return engine->state() == QTextToSpeech::Error ? nullptr : std::move(engine);
-    }
-    for (const auto &name : {QStringLiteral("speechd"), QStringLiteral("flite")}) {
-        if (!engines.contains(name))
-            continue;
-        auto engine = std::make_unique<QTextToSpeech>(name);
-        if (engine->state() != QTextToSpeech::Error)
-            return engine;
-    }
-    return {};
-}
-}
 
 int main(int argc, char **argv)
 {
@@ -484,12 +459,10 @@ int main(int argc, char **argv)
         ScreenWake screenWake(profiles, screenWakeBackend);
         BackgroundNotifications backgroundNotifications;
         SatelliteStatus satellites;
+        auto navigationSpeechOwner = std::make_unique<NavigationSpeech>(dataDir.filePath(QStringLiteral("maps")));
         QObject::connect(&recorder, &TrackRecorder::stateChanged, &liveMonitoring, [&] {
             liveMonitoring.setRecording(recorder.state() == TrackRecorder::Recording);
         });
-        std::unique_ptr<QTextToSpeech> speech;
-        RecordedVoice recordedVoice(dataDir.filePath(QStringLiteral("maps")));
-        bool speechInitialized = false;
         QQmlApplicationEngine engine;
         engine.setInitialProperties({
             {QStringLiteral("helpContent"), QVariant::fromValue(&helpContent)},
@@ -554,15 +527,13 @@ int main(int argc, char **argv)
                 map->search()->setSettings(settings);
                 auto *planner = map->routePlanner();
                 auto *search = map->search();
+                navigationSpeechOwner->attach(planner, &navigationInfo, &profiles, &screenWake, map);
                 new NavigationHistoryRecorder(planner, &navigationHistory,
                     [search](const QPointF &point, NavigationHistoryRecorder::Completion complete) {
                         search->lookupAddress(point, std::move(complete));
                     }, map);
-                const auto refreshVoiceProviders = [&, planner] {
-                    auto providers = QTextToSpeech::availableEngines();
-                    for (const auto &name : recordedVoice.providers())
-                        providers.append(QStringLiteral("recorded:") + name);
-                    planner->setAvailableVoiceEngines(providers);
+                const auto refreshVoiceProviders = [owner = navigationSpeechOwner.get()] {
+                    owner->refreshProviders();
                 };
                 refreshVoiceProviders();
                 QObject::connect(&downloads, &MapDownloads::stateChanged, &engine, refreshVoiceProviders);
@@ -592,94 +563,7 @@ int main(int argc, char **argv)
                     }
                     liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
                 });
-                const auto speak = [&, planner, map](const QString &text) {
-                    if (text.isEmpty())
-                        return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                    // Let the active screen reader speak its own announcements, even
-                    // when voice guidance is muted or no TTS engine is installed.
-                    if (QAccessible::isActive()) {
-                        QAccessibleAnnouncementEvent event(map, text);
-                        QAccessible::updateAccessibility(&event);
-                        return;
-                    }
-#endif
-                    if (planner->voiceMuted() || planner->voiceProvider() == QStringLiteral("disabled"))
-                        return;
-                    if (!speechInitialized) {
-                        const auto provider = planner->voiceProvider();
-                        speech = navigationSpeech(provider.startsWith(QLatin1String("recorded:"))
-                                                      ? QStringLiteral("auto") : provider);
-                        speechInitialized = true;
-                    }
-                    if (speech) {
-                        speech->setRate(navigationInfo.enabled()
-                                            ? ApplicationProfiles::qtSpeechRate(profiles.accessibilitySpeechRate())
-                                            : 0.0);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-                        speech->enqueue(text);
-#else
-                        speech->say(text);
-#endif
-                    }
-                };
-                QObject::connect(planner, &RoutePlanner::speak, &engine, [&, planner, speak](const QString &text) {
-                    if (!text.isEmpty() && planner->guiding())
-                        screenWake.instruction();
-                    const auto render = planner->maneuverRenderer();
-                    if (!render) {
-                        speak(text);
-                        return;
-                    }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                    if (QAccessible::isActive()) {
-                        speak(render(QLocale().name()));
-                        return;
-                    }
-#endif
-                    if (!speechInitialized) {
-                        speech = navigationSpeech(planner->voiceProvider());
-                        speechInitialized = true;
-                    }
-                    speak(render(speech && speech->state() != QTextToSpeech::Error
-                                     ? speech->locale().name() : QLocale().name()));
-                });
-                QObject::connect(planner, &RoutePlanner::speakCommands, &engine,
-                                 [&, planner, speak](const QString &text, const QVariantList &commands) {
-                    if (!text.isEmpty() && planner->guiding())
-                        screenWake.instruction();
-                    bool accessible = false;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                    accessible = QAccessible::isActive();
-#endif
-                    const auto render = planner->maneuverRenderer();
-                    if (!render) {
-                        recordedVoice.dispatchCommandsOrSpeak(planner->voiceProvider(), planner->voiceMuted(), accessible,
-                                                              profiles.distanceUnit(), commands, text, speak);
-                        return;
-                    }
-                    const auto renderForOutput = [&, planner, render] {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                        if (QAccessible::isActive())
-                            return render(QLocale().name());
-#endif
-                        if (!speechInitialized) {
-                            const auto provider = planner->voiceProvider();
-                            speech = navigationSpeech(provider.startsWith(QLatin1String("recorded:"))
-                                                          ? QStringLiteral("auto") : provider);
-                            speechInitialized = true;
-                        }
-                        return render(speech && speech->state() != QTextToSpeech::Error
-                                          ? speech->locale().name() : QLocale().name());
-                    };
-                    recordedVoice.dispatchCommandsOrSpeak(planner->voiceProvider(), planner->voiceMuted(), accessible,
-                                                          profiles.distanceUnit(), commands, renderForOutput, speak);
-                });
-                QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&, planner] {
-                    if (!planner->guiding())
-                        screenWake.clearInstruction();
-                });
-                QObject::connect(&navigationInfo, &NavigationInfo::announce, &engine, speak);
+                navigationSpeechOwner->connectSignals(&engine);
                 // This channel is independent of speech, as in Android's SoundPool.
                 auto *pointCue = new PointCuePlayer([](QObject *parent) -> QObject * {
                     auto *player = new QMediaPlayer(parent);
@@ -698,20 +582,8 @@ int main(int argc, char **argv)
                 QObject::connect(planner, &RoutePlanner::playPointCue, &engine, [planner, pointCue] {
                     pointCue->play(planner->voiceMuted(), planner->voiceProvider() != QStringLiteral("disabled"));
                 });
-                QObject::connect(planner, &RoutePlanner::stopSpeaking, &engine, [&] {
-                    recordedVoice.stop();
-                    if (speech)
-                        speech->stop(QTextToSpeech::BoundaryHint::Immediate);
-                });
                 // Android stops the command player on mute or provider changes,
                 // but its separate SoundPool continues already-started cues.
-                QObject::connect(planner, &RoutePlanner::voiceProviderChanged, &engine, [&] {
-                    recordedVoice.stop();
-                    if (speech)
-                        speech->stop(QTextToSpeech::BoundaryHint::Immediate);
-                    speech.reset();
-                    speechInitialized = false;
-                });
                 MapSession session(*map, settings, &profiles, &onlineRasterSources);
                 if (maps.isEmpty())
                     session.restore(installed);

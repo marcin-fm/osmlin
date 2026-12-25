@@ -101,7 +101,8 @@ set(osmlin_shared_sources
     src/map/appearance/MapAppearance.h
     src/routing/RouteLayers.cpp
     src/routing/RouteLayers.h
-    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h src/routing/PointCuePlayer.h
+    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h src/routing/announcements/NavigationSpeech.cpp
+    src/routing/announcements/NavigationSpeech.h src/routing/PointCuePlayer.h
     src/map/MapRenderAttributes.cpp
     src/map/MapRenderAttributes.h
     src/map/MapStyles.cpp
@@ -1558,7 +1559,7 @@ if(BUILD_TESTING)
         osmlin-astronomy-engine
         KF6::ColorScheme
         Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
-        Qt6::Bluetooth Qt6::DBus Qt6::Multimedia OsmAndCore_shared ZLIB::ZLIB
+        Qt6::Bluetooth Qt6::DBus Qt6::Multimedia Qt6::TextToSpeech OsmAndCore_shared ZLIB::ZLIB
     )
     add_dependencies(osmlin-map-test OsmAndCore_ResourcesBundle_shared)
     add_dependencies(osmlin-map-test osmlin_lrelease)
