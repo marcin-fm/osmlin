@@ -61,6 +61,11 @@ private slots:
     void arrivalRollbackStartingGuidanceSupersedesPublication();
     void arrivalRollbackResumingGuidanceSupersedesPublication();
     void arrivalRecalculationResumesSuccessfulRoute();
+    void arrivalRecalculationClearDuringPendingNotification();
+    void arrivalRecalculationReplacementDuringPendingNotification();
+    void arrivalRecalculationDeletionDuringPendingNotification();
+    void arrivalRecalculationClearDuringStopsNotification();
+    void arrivalRecalculationDeletionDuringStopsNotification();
     void arrivalRollbackRetainsQuickActionPurpose();
     void arrivalRollbackRestoresFailedTrackContinuation();
     void arrivalTransactionFollowsSchedulerReplacementAndDiscard();

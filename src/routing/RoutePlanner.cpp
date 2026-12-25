@@ -1069,8 +1069,12 @@ void RoutePlanner::recalculateAfterArrival()
                                       m_progressSession.latestFix().isValid(),
                                       {m_route, m_routeChoices, m_start, m_trackApproach.start(), m_stops}))
         return;
-    ++m_resultPublication;
+    const auto publication = ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     emit arrivalPendingChanged();
+    if (!current())
+        return;
     if (followingTrack())
         m_trackApproach.replaceStart(m_progressSession.latestFix());
     else
@@ -1078,6 +1082,8 @@ void RoutePlanner::recalculateAfterArrival()
     if (m_progressSession.passed() > 0) {
         m_stops = m_progressSession.remainingStops(m_stops);
         emit stopsChanged();
+        if (!current())
+            return;
     }
     m_guidanceCalculation.afterArrival();
     calculate();

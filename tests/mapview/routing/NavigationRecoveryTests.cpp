@@ -237,6 +237,69 @@ void TrackTargetTest::arrivalRecalculationResumesSuccessfulRoute()
     QVERIFY(planner.arrivalError().isEmpty());
 }
 
+void TrackTargetTest::arrivalRecalculationClearDuringPendingNotification()
+{
+    RoutePlanner planner;
+    QVERIFY(reachArrival(planner));
+    connect(&planner, &RoutePlanner::arrivalPendingChanged, &planner, [&] {
+        if (!planner.arrivalPending())
+            planner.clear();
+    });
+    planner.recalculateAfterArrival();
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.m_guidanceCalculation.resuming());
+}
+
+void TrackTargetTest::arrivalRecalculationDeletionDuringPendingNotification()
+{
+    QPointer<RoutePlanner> planner = new RoutePlanner;
+    QVERIFY(reachArrival(*planner));
+    connect(planner, &RoutePlanner::arrivalPendingChanged, this, [&] { delete planner.data(); });
+    planner->recalculateAfterArrival();
+    QVERIFY(planner.isNull());
+}
+
+void TrackTargetTest::arrivalRecalculationReplacementDuringPendingNotification()
+{
+    RoutePlanner planner;
+    QVERIFY(reachArrival(planner));
+    bool replaced = false;
+    connect(&planner, &RoutePlanner::arrivalPendingChanged, &planner, [&] {
+        if (!replaced && !planner.arrivalPending()) {
+            replaced = true;
+            planner.beginTo({0.04, 0.02}, QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
+        }
+    });
+    planner.recalculateAfterArrival();
+    QVERIFY(replaced);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.nextTarget(), QGeoCoordinate(0.02, 0.04));
+    QVERIFY(!planner.guiding());
+}
+
+void TrackTargetTest::arrivalRecalculationClearDuringStopsNotification()
+{
+    RoutePlanner planner;
+    QVERIFY(reachArrival(planner));
+    planner.m_stops = {QPointF(0.005, 0.005)};
+    StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { planner.clear(); });
+    planner.recalculateAfterArrival();
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.m_guidanceCalculation.resuming());
+}
+
+void TrackTargetTest::arrivalRecalculationDeletionDuringStopsNotification()
+{
+    QPointer<RoutePlanner> planner = new RoutePlanner;
+    QVERIFY(reachArrival(*planner));
+    planner->m_stops = {QPointF(0.005, 0.005)};
+    StopProgressTestAccess::setPassed(planner->m_progressSession, 1);
+    connect(planner, &RoutePlanner::stopsChanged, this, [&] { delete planner.data(); });
+    planner->recalculateAfterArrival();
+    QVERIFY(planner.isNull());
+}
+
 void TrackTargetTest::arrivalRollbackRetainsQuickActionPurpose()
 {
     RoutePlanner planner;
