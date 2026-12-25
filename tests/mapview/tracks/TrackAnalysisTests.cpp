@@ -398,6 +398,49 @@ void MapViewTest::joinsSinglePointTrackSegments()
     QFile original(QDir(path).filePath(QStringLiteral("Kept.gpx")));
     QVERIFY(original.open(QIODevice::ReadOnly));
     QCOMPARE(original.readAll(), gpx);
+
+    {
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(directory.filePath(QStringLiteral("survey.gpx")));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/></trkseg>
+        <trkseg><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QCOMPARE(source.write(gpx), gpx.size());
+    source.close();
+
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(root);
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    QVERIFY(tracks.overview(0).value(QStringLiteral("canJoinSegments")).toBool());
+    QVERIFY(tracks.setShown(0, false));
+    QVERIFY(tracks.setShown(0, true));
+    const auto ini = QDir(root).filePath(QStringLiteral("selection.ini"));
+    QFile savedSettings(ini);
+    QVERIFY(savedSettings.open(QIODevice::ReadOnly));
+    const auto savedBytes = savedSettings.readAll();
+    savedSettings.close();
+    QVERIFY(QFile::rename(ini, ini + QStringLiteral(".parked")));
+    QVERIFY(QDir().mkdir(ini));
+
+    bool removed = false;
+    connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        if (!removed && !tracks.error().isEmpty()) {
+            removed = true;
+            QVERIFY(tracks.removeTrackFile(QStringLiteral("survey.gpx")));
+        }
+    });
+    QVERIFY(!tracks.setJoinSegments(0, true));
+    QVERIFY(removed);
+    QCOMPARE(tracks.rowCount(), 0);
+
+    QVERIFY(QDir().rmdir(ini));
+    QVERIFY(QFile::rename(ini + QStringLiteral(".parked"), ini));
+    QFile restoredSettings(ini);
+    QVERIFY(restoredSettings.open(QIODevice::ReadOnly));
+    QCOMPARE(restoredSettings.readAll(), savedBytes);
+}
 }
 
 void MapViewTest::showsImportedTrack()

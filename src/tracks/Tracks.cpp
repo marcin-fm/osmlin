@@ -636,30 +636,37 @@ bool Tracks::setJoinSegments(int row, bool joined)
 {
     if (row < 0 || row >= rowCount())
         return false;
-    auto &track = m_tracks[row];
-    if (track.joinSegments == joined) {
+    const auto file = m_tracks[row].file;
+    if (m_tracks[row].joinSegments == joined) {
         setError({});
         return true;
     }
-    if (!track.canJoinSegments) {
+    if (!m_tracks[row].canJoinSegments) {
         setError(tr("This track does not have multiple segments."));
         return false;
     }
-    const auto path = managedFilePath(track.file);
+    const auto path = managedFilePath(file);
     auto updated = path.isEmpty() ? Track{} : GpxTrackLoader::load(path, nullptr, nullptr, nullptr, joined);
     if (!updated.canJoinSegments) {
         setError(tr("Could not read the track segments."));
         return false;
     }
-    track.joinSegments = joined;
-    saveSettings();
-    if (!m_error.isEmpty()) {
-        track.joinSegments = !joined;
+    m_tracks[row].joinSegments = joined;
+    QString saveError;
+    saveSettings(-1, &saveError);
+    if (!saveError.isEmpty()) {
+        m_tracks[row].joinSegments = !joined;
+        setError(saveError);
         return false;
     }
-    track.replaceContent(std::move(updated));
-    emit dataChanged(index(row), index(row));
-    if (track.shown)
+    setError({});
+    const auto currentRow = rowForFile(file);
+    if (currentRow < 0 || m_tracks[currentRow].joinSegments != joined)
+        return true;
+    m_tracks[currentRow].replaceContent(std::move(updated));
+    emit dataChanged(index(currentRow), index(currentRow));
+    const auto publishedRow = rowForFile(file);
+    if (publishedRow >= 0 && m_tracks[publishedRow].shown)
         emit visibilityChanged();
     return true;
 }
