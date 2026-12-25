@@ -50,29 +50,22 @@ void MapView::measureTwoFingerTap(const QPointF &first, const QPointF &second)
 void MapView::startRulerInput(const Input &input)
 {
     m_inputs.append(input);
-    m_rulerRequested = true;
-    m_rulerTimer.start();
+    m_tapRuler.begin();
     update();
 }
 
 void MapView::clearRuler()
 {
-    if (!m_rulerRequested)
+    if (!m_tapRuler.active())
         return;
-    m_rulerRequested = false;
-    m_rulerTimer.stop();
-    ++m_rulerRevision;
+    m_tapRuler.clear();
     m_inputs.removeIf([](const Input &input) {
         return input.type == Input::MeasureTap || input.type == Input::MeasureTwoFingerTap;
     });
-    reportRuler({});
     update();
 }
 
-void MapView::reportRuler(const MapViewPrivate::RulerDisplay &display)
+void MapView::reportRuler(unsigned revision, const MapViewPrivate::RulerDisplay &display)
 {
-    if (m_rulerDisplay == display)
-        return;
-    m_rulerDisplay = display;
-    emit rulerChanged();
+    m_tapRuler.publish(revision, display);
 }

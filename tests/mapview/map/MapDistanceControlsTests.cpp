@@ -142,6 +142,16 @@ void MapViewTest::measuresDistanceByTap()
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
         MapSession session(*map, settings, &profiles);
+        const auto firstRevision = map->m_tapRuler.begin();
+        map->clearRuler();
+        const auto replacementRevision = map->m_tapRuler.begin();
+        QVERIFY(replacementRevision != firstRevision);
+        map->reportRuler(firstRevision, {{1, 2}, {3, 4}, 5, false});
+        QCOMPARE(map->rulerDistance(), 0.0);
+        map->reportRuler(replacementRevision, {{1, 2}, {3, 4}, 5, false});
+        QCOMPARE(map->rulerDistance(), 5.0);
+        map->clearRuler();
+        QCOMPARE(map->rulerDistance(), 0.0);
         const QPointF center(24.159547, 56.92607);
         map->restoreMaps({testMap()}, center, 16);
         QTRY_COMPARE(map->zoom(), 16);

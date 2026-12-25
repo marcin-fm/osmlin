@@ -6,7 +6,7 @@
 #include "appearance/MapAppearance.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "coordinate-grid/CoordinateGrid.h"
-#include "ruler/RulerDisplay.h"
+#include "ruler/MapTapRuler.h"
 #include "raster/RasterLayers.h"
 #include "render-support/FrameRateMonitor.h"
 #include "routing/RouteLayers.h"
@@ -341,10 +341,10 @@ public:
     bool distanceByTapLarge() const { return m_distanceByTapLarge; }
     void setDistanceByTap(bool enabled);
     void setDistanceByTapLarge(bool large);
-    QPointF rulerStart() const { return m_rulerDisplay.start; }
-    QPointF rulerEnd() const { return m_rulerDisplay.end; }
-    double rulerDistance() const { return m_rulerDisplay.meters; }
-    bool rulerNight() const { return m_rulerDisplay.night; }
+    QPointF rulerStart() const { return m_tapRuler.display().start; }
+    QPointF rulerEnd() const { return m_tapRuler.display().end; }
+    double rulerDistance() const { return m_tapRuler.display().meters; }
+    bool rulerNight() const { return m_tapRuler.display().night; }
     Q_INVOKABLE void measureTap(const QPointF &position);
     Q_INVOKABLE void measureTwoFingerTap(const QPointF &first, const QPointF &second);
     Q_INVOKABLE void clearRuler();
@@ -577,12 +577,9 @@ private:
     RouteLayers m_routeLayers;
     bool m_transliterationConfigured = false;
     MapViewPrivate::CoordinateGrid m_grid;
-    MapViewPrivate::RulerDisplay m_rulerDisplay;
+    MapTapRuler m_tapRuler;
     bool m_distanceByTap = false;
     bool m_distanceByTapLarge = false;
-    bool m_rulerRequested = false;
-    uint m_rulerRevision = 0;
-    QTimer m_rulerTimer;
     QTimer m_radiusFreshnessTimer;
     MapStyles m_styles;
     std::shared_ptr<const OsmAnd::IMapStyle> resolvedStyle() const;
@@ -614,7 +611,8 @@ private:
     void reportCameraDistances(double cameraDistance, double targetDistance);
     void reportMapAvailability(bool available);
     void startRulerInput(const Input &input);
-    void reportRuler(const MapViewPrivate::RulerDisplay &display);
+    void reportRuler(unsigned revision, const MapViewPrivate::RulerDisplay &display);
+    uint rulerRevision() const { return m_tapRuler.revision(); }
     void applyOrientation(Orientation orientation, std::optional<float> restoredAzimuth);
     void rotateTo(float azimuth);
     void elevateTo(float elevation, const std::optional<QPointF> &anchor = {});

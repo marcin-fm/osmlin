@@ -130,9 +130,8 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_raster
             [this](const QPointF &position, double distance) {
         m_inputs.append(Input{Input::AutoZoom, position, distance});
     });
-    m_rulerTimer.setSingleShot(true);
-    m_rulerTimer.setInterval(4000);
-    connect(&m_rulerTimer, &QTimer::timeout, this, &MapView::clearRuler);
+    connect(&m_tapRuler, &MapTapRuler::changed, this, &MapView::rulerChanged);
+    connect(&m_tapRuler, &MapTapRuler::expired, this, &MapView::clearRuler);
     initializeLinkedRoadSpeed();
     connect(&m_routePlanner, &RoutePlanner::profileChanged, this, [this] { m_linkedRoadSpeed->reset(); });
     connect(&m_routePlanner, &RoutePlanner::autoZoomScaleChanged, this, &MapView::resetAutoZoom);

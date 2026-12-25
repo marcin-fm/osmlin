@@ -128,7 +128,7 @@ public:
         }
         m_logicalSize = view->size();
         m_inputs = std::exchange(view->m_inputs, {});
-        m_ruler.synchronize(view->m_rulerRevision);
+        m_ruler.synchronize(view->m_tapRuler.revision());
         m_initialElevation = view->m_elevation;
         m_measurementRenderer.synchronize(view->m_measurementPaths, view->m_measurementPoints,
                                           view->m_measurementSelection);
@@ -364,8 +364,8 @@ private:
         const auto request = m_request;
         QMetaObject::invokeMethod(qApp, [request, display = *display, revision = m_ruler.revision(), generation = m_generation] {
             if (request->view && request->view->m_generation == generation
-                && request->view->m_rulerRevision == revision)
-                request->view->reportRuler(display);
+                && request->view->rulerRevision() == revision)
+                request->view->reportRuler(revision, display);
         }, Qt::QueuedConnection);
     }
 
