@@ -18,4 +18,10 @@ private slots:
     void routePlannerSelectionPublicationStopsActiveGuidance();
     void routePlannerSelectionPublicationPreservesOrdinaryCalculation();
     void routePlannerQuickActionKeepsOrdinaryTargetSignal();
+    void routePlannerQuickActionArrivalPauseClearReentry();
+    void routePlannerQuickActionArrivalPauseDeletion();
+    void routePlannerQuickActionStopRemovalClearReentry();
+    void routePlannerQuickActionStopRemovalDeletion();
+    void routePlannerQuickActionOrdinaryStopRemovalClearReentry();
+    void routePlannerQuickActionOrdinaryStopRemovalDeletion();
 };

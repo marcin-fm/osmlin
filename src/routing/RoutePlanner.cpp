@@ -1017,6 +1017,11 @@ void RoutePlanner::pauseGuidance()
     if (!m_guiding || arrivalPending())
         return;
     ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     ++m_guidanceGeneration;
     resetGpsObservation();
     m_guiding = false;
@@ -1026,10 +1031,16 @@ void RoutePlanner::pauseGuidance()
     if (!m_navigation.isEmpty()) {
         m_navigation.clear();
         emit navigationChanged();
+        if (!current())
+            return;
     }
     m_guidance = tr("Navigation paused");
     emit stopSpeaking();
+    if (!current())
+        return;
     saveNavigation();
+    if (!current())
+        return;
     emit guidanceChanged();
 }
 
@@ -1646,13 +1657,23 @@ bool RoutePlanner::quickActionRemoveNext()
         return false;
     ++m_resultPublication;
     if (decision.operation == RouteQuickAction::Removal::Arrive) {
-        if (m_guiding)
+        const QPointer<RoutePlanner> alive(this);
+        const auto publication = m_resultPublication;
+        const auto wasGuiding = m_guiding;
+        const auto pauseChangesPublication = wasGuiding && !arrivalPending();
+        if (wasGuiding)
             pauseGuidance();
+        if (!alive || alive->m_resultPublication != publication + (pauseChangesPublication ? 1 : 0))
+            return true;
         setArrivalPending(true);
         return true;
     }
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
     m_stops.removeAt(decision.index);
     emit stopsChanged();
+    if (!alive || alive->m_resultPublication != publication)
+        return true;
     if (m_guiding || m_guidancePaused) {
         m_stops = stops();
         m_progressSession.resetStops();

@@ -751,6 +751,125 @@ void RoutePlannerPublicationTest::routePlannerQuickActionKeepsOrdinaryTargetSign
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
 }
 
+void RoutePlannerPublicationTest::routePlannerQuickActionArrivalPauseClearReentry()
+{
+    const QPointF start(0, 0), destination(2, 1);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(start.y(), start.x()), QDateTime::currentDateTimeUtc());
+    planner.beginTo(destination, fix);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.updatePosition(fix);
+    QVERIFY(planner.guiding());
+    connect(&planner, &RoutePlanner::navigationChanged, &planner, [&] { planner.clear(); });
+
+    QVERIFY(planner.quickActionRemoveNext());
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.hasDestination());
+    QVERIFY(!planner.guiding());
+    QVERIFY(!planner.guidancePaused());
+    QVERIFY(!planner.arrivalPending());
+
+    RoutePlanner paused;
+    paused.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(paused.beginThrough({start, destination}));
+    QTRY_COMPARE(paused.state(), RoutePlanner::Ready);
+    paused.startGuidance();
+    paused.updatePosition(fix);
+    QVERIFY(paused.guiding());
+    QSignalSpy pending(&paused, &RoutePlanner::arrivalPendingChanged);
+    QVERIFY(paused.quickActionRemoveNext());
+    QVERIFY(paused.guidancePaused());
+    QVERIFY(paused.arrivalPending());
+    QCOMPARE(pending.size(), 1);
+}
+
+void RoutePlannerPublicationTest::routePlannerQuickActionArrivalPauseDeletion()
+{
+    const QPointF start(0, 0), destination(2, 1);
+    auto *planner = new RoutePlanner;
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(start.y(), start.x()), QDateTime::currentDateTimeUtc());
+    planner->beginTo(destination, fix);
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    planner->updatePosition(fix);
+    QVERIFY(planner->guiding());
+    QPointer<RoutePlanner> alive(planner);
+    connect(planner, &RoutePlanner::stopSpeaking, planner, [planner] { delete planner; });
+
+    QVERIFY(planner->quickActionRemoveNext());
+    QVERIFY(alive.isNull());
+}
+
+void RoutePlannerPublicationTest::routePlannerQuickActionStopRemovalClearReentry()
+{
+    const QPointF start(0, 0), stop(1, 0), destination(2, 1);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(start.y(), start.x()), QDateTime::currentDateTimeUtc());
+    planner.beginThrough({start, stop, destination});
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.updatePosition(fix);
+    QVERIFY(planner.guiding());
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { planner.clear(); });
+
+    QVERIFY(planner.quickActionRemoveNext());
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.hasDestination());
+    QVERIFY(!planner.guiding());
+    QVERIFY(!planner.arrivalPending());
+}
+
+void RoutePlannerPublicationTest::routePlannerQuickActionStopRemovalDeletion()
+{
+    const QPointF start(0, 0), stop(1, 0), destination(2, 1);
+    auto *planner = new RoutePlanner;
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(start.y(), start.x()), QDateTime::currentDateTimeUtc());
+    planner->beginThrough({start, stop, destination});
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    planner->updatePosition(fix);
+    QVERIFY(planner->guiding());
+    QPointer<RoutePlanner> alive(planner);
+    connect(planner, &RoutePlanner::stopsChanged, planner, [planner] { delete planner; });
+
+    QVERIFY(planner->quickActionRemoveNext());
+    QVERIFY(alive.isNull());
+}
+
+void RoutePlannerPublicationTest::routePlannerQuickActionOrdinaryStopRemovalClearReentry()
+{
+    const QPointF start(0, 0), stop(1, 0), destination(2, 1);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    planner.beginThrough({start, stop, destination});
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { planner.clear(); });
+
+    QVERIFY(planner.quickActionRemoveNext());
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.hasDestination());
+    QVERIFY(!planner.arrivalPending());
+}
+
+void RoutePlannerPublicationTest::routePlannerQuickActionOrdinaryStopRemovalDeletion()
+{
+    const QPointF start(0, 0), stop(1, 0), destination(2, 1);
+    auto *planner = new RoutePlanner;
+    planner->setProfile(RouteProvider::aircraftProfile);
+    planner->beginThrough({start, stop, destination});
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QPointer<RoutePlanner> alive(planner);
+    connect(planner, &RoutePlanner::stopsChanged, planner, [planner] { delete planner; });
+
+    QVERIFY(planner->quickActionRemoveNext());
+    QVERIFY(alive.isNull());
+}
+
 void MapViewTest::findsOptimalRouteStopOrder()
 {
     // This ordering is a 2-opt local minimum but not the shortest fixed-end path.
