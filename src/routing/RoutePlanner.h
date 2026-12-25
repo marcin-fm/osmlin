@@ -224,8 +224,8 @@ public:
     QList<qsizetype> simulationTrafficLights() const;
     bool guiding() const;
     bool guidancePaused() const { return m_guidancePaused; }
-    bool arrivalPending() const { return m_arrivalPending; }
-    QString arrivalError() const { return m_arrivalError; }
+    bool arrivalPending() const { return m_arrivalRecalculation.pending(); }
+    QString arrivalError() const { return m_arrivalRecalculation.error(); }
     bool resumePending() const { return m_recovery.pending(); }
     QString resumeProblem() const { return m_recovery.problem(); }
     QString guidance() const;
@@ -452,8 +452,6 @@ private:
     void clearNavigation();
     void setArrivalPending(bool pending);
 
-    bool m_arrivalPending = false;
-    QString m_arrivalError;
     ArrivalRecalculation m_arrivalRecalculation;
     QList<QUrl> m_maps;
     QPointF m_start, m_end;

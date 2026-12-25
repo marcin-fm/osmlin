@@ -204,7 +204,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
     const bool editing = clearRoute && m_stopEdit.active();
-    const bool arrived = m_arrivalPending;
+    const bool arrived = arrivalPending();
     const bool resuming = m_guidanceCalculation.resuming();
     const bool guiding = m_guiding || m_guidancePaused || !m_guidance.isEmpty();
     const bool trim = (m_guiding || m_guidancePaused) && m_progressSession.passed() > 0;
@@ -221,8 +221,6 @@ bool RoutePlanner::resetNavigation(Reset mode)
     m_arrivalRecalculation.cancel();
     ++m_guidanceGeneration;
     resetGpsObservation();
-    m_arrivalError.clear();
-    m_arrivalPending = false;
     if (!preserve)
         m_recovery.cancel();
     if (resuming || clearRoute) {

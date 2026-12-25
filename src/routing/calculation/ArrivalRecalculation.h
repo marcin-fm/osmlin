@@ -6,8 +6,8 @@
 #include <optional>
 #include <utility>
 
-// The scheduler decides which result is delivered. This transaction classifies
-// only delivered results and does not cancel a calculation on publication invalidation.
+// Owns the arrival prompt and its continuation transaction. The scheduler
+// decides which result is delivered; invalidating publication does not cancel it.
 class ArrivalRecalculation
 {
 public:
@@ -24,12 +24,31 @@ public:
         std::optional<Snapshot> previous;
     };
 
-    bool begin(bool pending, bool hasTarget, bool hasFix, Snapshot snapshot)
+    bool pending() const { return m_pending; }
+    QString error() const { return m_error; }
+    bool setPending(bool pending)
     {
-        if (!pending || !hasTarget || !hasFix)
+        if (m_pending == pending)
+            return false;
+        m_pending = pending;
+        return true;
+    }
+    void setError(const QString &error) { m_error = error; }
+    bool begin(bool hasTarget, bool hasFix, Snapshot snapshot)
+    {
+        if (!m_pending || !hasTarget || !hasFix)
             return false;
         m_snapshot = std::move(snapshot);
+        m_error.clear();
+        m_pending = false;
         return true;
+    }
+
+    bool dismiss()
+    {
+        invalidatePublication();
+        m_error.clear();
+        return setPending(false);
     }
 
     Completion complete(bool failed)
@@ -47,11 +66,15 @@ public:
     {
         invalidatePublication();
         m_snapshot.reset();
+        m_pending = false;
+        m_error.clear();
     }
     quint64 publicationGeneration() const { return m_publicationGeneration; }
     bool publicationCurrent(quint64 generation) const { return generation == m_publicationGeneration; }
 
 private:
+    bool m_pending = false;
+    QString m_error;
     std::optional<Snapshot> m_snapshot;
     quint64 m_publicationGeneration = 0;
 };

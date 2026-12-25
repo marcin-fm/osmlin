@@ -93,7 +93,7 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
     settings.setValue(key, QVariantMap{{"profile", "invalid"}});
     RoutePlanner planner;
     planner.setSettings(settings);
-    planner.m_arrivalPending = true;
+    planner.m_arrivalRecalculation.setPending(true);
     planner.m_state = RoutePlanner::Ready;
     planner.m_guiding = true;
     planner.m_guidance = QStringLiteral("turn");

@@ -110,7 +110,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferen
             const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
             m_stops = std::move(previous.stops);
             m_guidanceCalculation.rollbackArrival();
-            m_arrivalError = result.error;
+            m_arrivalRecalculation.setError(result.error);
             const auto generation = m_arrivalRecalculation.publicationGeneration();
             const auto guidanceGeneration = m_guidanceGeneration;
             const QPointer<RoutePlanner> alive(this);
@@ -1014,7 +1014,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
 
 void RoutePlanner::pauseGuidance()
 {
-    if (!m_guiding || m_arrivalPending)
+    if (!m_guiding || arrivalPending())
         return;
     ++m_resultPublication;
     ++m_guidanceGeneration;
@@ -1035,34 +1035,31 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::setArrivalPending(bool pending)
 {
-    if (m_arrivalPending == pending)
+    if (!m_arrivalRecalculation.setPending(pending))
         return;
-    m_arrivalPending = pending;
     emit arrivalPendingChanged();
 }
 
 void RoutePlanner::finishArrival()
 {
-    if (m_arrivalPending)
+    if (arrivalPending())
         clear();
 }
 
 void RoutePlanner::continueAfterArrival()
 {
-    m_arrivalRecalculation.invalidatePublication();
-    m_arrivalError.clear();
-    setArrivalPending(false);
+    if (m_arrivalRecalculation.dismiss())
+        emit arrivalPendingChanged();
 }
 
 void RoutePlanner::recalculateAfterArrival()
 {
-    if (!m_arrivalRecalculation.begin(m_arrivalPending, m_destinationSet || followingTrack(),
+    if (!m_arrivalRecalculation.begin(m_destinationSet || followingTrack(),
                                       m_progressSession.latestFix().isValid(),
                                       {m_route, m_routeChoices, m_start, m_trackApproach.start(), m_stops}))
         return;
     ++m_resultPublication;
-    m_arrivalError.clear();
-    setArrivalPending(false);
+    emit arrivalPendingChanged();
     if (followingTrack())
         m_trackApproach.replaceStart(m_progressSession.latestFix());
     else
@@ -1510,7 +1507,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         : m_state == PickStart ? RouteQuickAction::State::PickStart
         : m_state == PickDestination ? RouteQuickAction::State::PickDestination
                                    : RouteQuickAction::State::Other;
-    const Snapshot snapshot{state, geoCoordinate(point).isValid(), m_arrivalPending,
+    const Snapshot snapshot{state, geoCoordinate(point).isValid(), arrivalPending(),
                             followingTrack(), m_destinationSet, !m_route.points.isEmpty(),
                             m_calculation.busy(), m_guiding, m_guidancePaused, m_progressSession.latestFix().isValid(),
                             publicTransport(), m_end,

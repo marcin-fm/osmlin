@@ -456,7 +456,8 @@ void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
     QPromise<RouteProvider::Route> replacement;
     first.start();
     replacement.start();
-    QVERIFY(arrival.begin(true, true, true, {}));
+    arrival.setPending(true);
+    QVERIFY(arrival.begin(true, true, {}));
     int published = 0;
     connect(&scheduler, &RouteCalculationScheduler::replacementRequested, &scheduler, [&] {
         scheduler.request([&] { return replacement.future(); });
@@ -481,7 +482,8 @@ void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
 
     QPromise<RouteProvider::Route> discarded;
     discarded.start();
-    QVERIFY(arrival.begin(true, true, true, {}));
+    arrival.setPending(true);
+    QVERIFY(arrival.begin(true, true, {}));
     scheduler.request([&] { return discarded.future(); });
     arrival.cancel();
     scheduler.cancelPendingAndDiscard();
