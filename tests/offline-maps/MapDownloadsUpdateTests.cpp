@@ -494,6 +494,63 @@ void MapDownloadsTest::updatesAllRegionsDespiteOneFailedDownload()
     QCOMPARE(MapCatalog::installedTimestamp(validPath), mapTimestamp);
 }
 
+void MapDownloadsTest::batchConsentPresentationAndTransferOrdering()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(fileName);
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto zipPath = directory.filePath(archiveName);
+    QVERIFY(writeFile(path, mapWithDate(mapTimestamp - 60000)));
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    QVERIFY(writeFile(zipPath, zip));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\" containerSize=\"" + QByteArray::number(zip.size())
+        + "\" contentSize=\"" + QByteArray::number(mapBytes.size()) + "\"/>"
+        "</osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
+    downloads.setMeteredConnectionProvider([] { return true; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(1024 * 1024); });
+    downloads.refresh();
+    QTRY_COMPARE(downloads.updateCount(), 1);
+    QStringList events;
+    quint64 metered = 0, space = 0;
+    connect(&downloads, &MapDownloads::meteredDownloadConfirmationRequested, &downloads, [&](quint64 id) {
+        events << QStringLiteral("metered");
+        metered = id;
+    });
+    connect(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested, &downloads, [&](quint64 id) {
+        events << QStringLiteral("space");
+        space = id;
+    });
+    connect(&downloads, &MapDownloads::mapInstalled, &downloads, [&](const QUrl &) {
+        events << QStringLiteral("installed");
+    });
+    downloads.updateAll();
+    QCOMPARE(events, QStringList({QStringLiteral("metered")}));
+    downloads.confirmMeteredDownload(metered, false);
+    downloads.confirmMeteredDownload(metered, true);
+    QVERIFY(downloads.activity().isEmpty());
+    downloads.updateAll();
+    const auto acceptedMetered = metered;
+    QCOMPARE(events, QStringList({QStringLiteral("metered"), QStringLiteral("metered")}));
+    downloads.confirmMeteredDownload(acceptedMetered, true);
+    QCOMPARE(events, QStringList({QStringLiteral("metered"), QStringLiteral("metered"), QStringLiteral("space")}));
+    QVERIFY(space != acceptedMetered);
+    downloads.confirmLowSpaceDownload(acceptedMetered, true);
+    downloads.updateAll();
+    QCOMPARE(events.size(), 3);
+    QVERIFY(downloads.activity().isEmpty());
+    downloads.confirmLowSpaceDownload(space, true);
+    QTRY_VERIFY2(downloads.updateCount() == 0, qPrintable(downloads.error()));
+    QCOMPARE(events, QStringList({QStringLiteral("metered"), QStringLiteral("metered"),
+                                  QStringLiteral("space"), QStringLiteral("installed")}));
+    QCOMPARE(MapCatalog::installedTimestamp(path), mapTimestamp);
+    downloads.confirmLowSpaceDownload(space, true);
+    QCOMPARE(events.size(), 4);
+}
+
 void MapDownloadsTest::updateAllRejectsChangedDeferredBatch()
 {
     for (const int scenario : {0, 1, 2, 4}) {

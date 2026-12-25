@@ -940,23 +940,32 @@ void MapDownloads::updateAll()
         return;
     const auto revision = m_downloadCatalog.revision();
     const auto updates = m_installedInventory.updates();
-    auto batch = MapUpdateBatchPreflight::select(m_downloadCatalog.entries(), updates);
+    auto batch = MapUpdateBatchPreflight::select(m_downloadCatalog.entries(), updates, revision);
     auto &queue = batch.queue;
     if (queue.isEmpty())
         return;
-    if (deferMeteredDownload([this, revision, updates] {
+    const auto meteredBatch = batch.awaitingConsent(MapUpdateBatchPreflight::Snapshot::Consent::Metered);
+    if (deferMeteredDownload([this, meteredBatch] {
             QPointer<MapDownloads> guard(this);
-            const bool changed = rejectChangedBatch(revision, updates);
+            const auto decision = meteredBatch.resumeConsent(
+                MapUpdateBatchPreflight::Snapshot::Consent::Metered, true,
+                m_downloadCatalog.revision(), m_installedInventory.updates());
+            const bool changed = decision == MapUpdateBatchPreflight::Snapshot::ResumeDecision::Changed;
+            if (changed) {
+                m_error = tr("The available updates changed. Review them and try Update all again.");
+                emit stateChanged();
+            }
             if (!guard)
                 return;
             if (changed) {
                 m_consent.resetMetered();
                 return;
             }
-            updateAll();
+            if (decision == MapUpdateBatchPreflight::Snapshot::ResumeDecision::Resume)
+                updateAll();
         }))
         return;
-    if (rejectChangedBatch(revision, updates))
+    if (rejectChangedBatch(batch))
         return;
 
     // Files are installed serially. Account for the previous replacements
@@ -974,17 +983,17 @@ void MapDownloads::updateAll()
                                           : QStorageInfo(directory).bytesAvailable();
     if (!guard)
         return;
-    if (rejectChangedBatch(revision, updates))
+    if (rejectChangedBatch(batch))
         return;
-    if (available >= 0 && peak > available) {
+    const auto decision = batch.decideSpace(peak, available, m_consent.lowSpaceBatchApproved());
+    if (decision == MapUpdateBatchPreflight::Snapshot::SpaceDecision::Reject) {
         m_error = tr("Not enough space for all updates.");
         emit stateChanged();
         return;
     }
-    constexpr qint64 reserve = 10 * 1024 * 1024;
-    if (available >= 0 && peak > 0 && static_cast<long double>(available) - peak < reserve
-        && !m_consent.lowSpaceBatchApproved()) {
-        const auto presentation = m_consent.requestLowSpaceBatch(revision, updates);
+    if (decision == MapUpdateBatchPreflight::Snapshot::SpaceDecision::Confirm) {
+        const auto presentation = m_consent.requestLowSpaceBatch(
+            batch.awaitingConsent(MapUpdateBatchPreflight::Snapshot::Consent::LowSpace));
         emit lowSpaceDownloadConfirmationRequested(presentation);
         return;
     }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../update-batch/MapUpdateBatchPreflight.h"
+
 #include <QSet>
 #include <QString>
 #include <QtGlobal>
@@ -18,8 +20,7 @@ public:
         QString id;
         quint64 revision = 0;
         bool batch = false;
-        quint64 batchRevision = 0;
-        QSet<QString> updates;
+        MapUpdateBatchPreflight::Snapshot batchSnapshot;
     };
     struct Duplicate {
         QString id;
@@ -35,13 +36,11 @@ public:
     quint64 requestMetered(std::function<void()> resume, quint64 revision);
     Metered takeMetered(quint64 presentation);
     quint64 requestLowSpace(const QString &id, quint64 revision);
-    quint64 requestLowSpaceBatch(quint64 revision, const QSet<QString> &updates);
+    quint64 requestLowSpaceBatch(MapUpdateBatchPreflight::Snapshot snapshot);
     LowSpace takeLowSpace(quint64 presentation);
     quint64 requestDuplicate(const QString &id, quint64 revision);
     Duplicate takeDuplicate(quint64 presentation);
     bool manualCatalogChanged(quint64 revision, quint64 currentRevision);
-    bool batchChanged(quint64 revision, const QSet<QString> &updates,
-                      quint64 currentRevision, const QSet<QString> &currentUpdates) const;
 
     bool duplicateApproved(const QString &id) const { return m_duplicateApproved == id; }
     void approveDuplicate(const QString &id) { m_duplicateApproved = id; }

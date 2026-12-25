@@ -231,6 +231,74 @@ void MapDownloadsTest::destructionDuringUpdateAllSpaceCheck()
     QCOMPARE(QDir(maps).entryList({QStringLiteral(".map-*")}, QDir::Files | QDir::Hidden).size(), 0);
 }
 
+void MapDownloadsTest::batchConsentResumeSpaceReentry_data()
+{
+    QTest::addColumn<bool>("destroy");
+    QTest::newRow("catalog-changed") << false;
+    QTest::newRow("requester-destroyed") << true;
+}
+
+void MapDownloadsTest::batchConsentResumeSpaceReentry()
+{
+    QFETCH(bool, destroy);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(fileName);
+    QVERIFY(writeFile(path, mapWithDate(mapTimestamp - 60000)));
+    MapCatalog::Entry entry;
+    entry.fileName = fileName;
+    entry.archiveName = fileName;
+    entry.title = fileName;
+    entry.timestamp = mapTimestamp;
+    entry.downloadSize = 100;
+    entry.installedSize = 100;
+    entry.type = MapCatalog::Type::Standard;
+    entry.regionId = QStringLiteral("plugin:owner/first");
+    entry.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("archive")));
+    QPointer<MapDownloads> downloads = new MapDownloads(directory.path());
+    downloads->setMeteredConnectionProvider([] { return false; });
+    downloads->setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+    QCOMPARE(downloads->updateCount(), 1);
+    bool resume = false;
+    int calls = 0;
+    downloads->setAvailableSpaceProvider([&](const QString &) {
+        ++calls;
+        if (resume) {
+            if (destroy) {
+                delete downloads.data();
+            } else {
+                MapCatalog::Entry other;
+                other.fileName = QStringLiteral("other.gpx");
+                other.type = MapCatalog::Type::Gpx;
+                other.regionId = QStringLiteral("plugin:other/other");
+                other.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.gpx")));
+                downloads->setPluginCatalog(QStringLiteral("other"), {{}, {other}});
+            }
+        }
+        return qint64(1000);
+    });
+    QSignalSpy prompt(downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested);
+    downloads->updateAll();
+    QCOMPARE(prompt.size(), 1);
+    const auto presentation = prompt.first().first().toULongLong();
+    resume = true;
+    downloads->confirmLowSpaceDownload(presentation, true);
+    QCOMPARE(calls, 2);
+    if (destroy) {
+        QVERIFY(downloads.isNull());
+    } else {
+        QVERIFY(downloads);
+        QVERIFY(downloads->activity().isEmpty());
+        QVERIFY(downloads->error().contains(QStringLiteral("changed")));
+        downloads->confirmLowSpaceDownload(presentation, true);
+        QCOMPARE(calls, 2);
+        QVERIFY(downloads->activity().isEmpty());
+        delete downloads.data();
+    }
+    QCOMPARE(MapCatalog::installedTimestamp(path), mapTimestamp - 60000);
+    QCOMPARE(QDir(directory.path()).entryList({QStringLiteral(".map-*")}, QDir::Files | QDir::Hidden).size(), 0);
+}
+
 void MapDownloadsTest::destructionDuringStaleBatchConfirmation_data()
 {
     QTest::addColumn<bool>("metered");

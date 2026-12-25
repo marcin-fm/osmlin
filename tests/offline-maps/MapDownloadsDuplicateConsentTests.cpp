@@ -48,13 +48,14 @@ void MapDownloadsTest::consentTransactionRejectsStalePresentations()
     QVERIFY(consent.confirmationPending());
     QCOMPARE(consent.takeLowSpace(first).id, QStringLiteral("a"));
     const QSet<QString> updates{QStringLiteral("b")};
-    const auto second = consent.requestLowSpaceBatch(10, updates);
+    const auto snapshot = MapUpdateBatchPreflight::select({}, updates, 10);
+    const auto second = consent.requestLowSpaceBatch(snapshot);
     QVERIFY(consent.takeLowSpace(first).id.isEmpty());
     QVERIFY(consent.confirmationPending());
     const auto batch = consent.takeLowSpace(second);
     QVERIFY(batch.batch);
-    QCOMPARE(batch.batchRevision, quint64(10));
-    QCOMPARE(batch.updates, updates);
+    QCOMPARE(batch.batchSnapshot.revision, quint64(10));
+    QCOMPARE(batch.batchSnapshot.updates, updates);
     QVERIFY(!consent.confirmationPending());
 
     const auto duplicate = consent.requestDuplicate(QStringLiteral("a"), 11);
@@ -71,9 +72,16 @@ void MapDownloadsTest::consentTransactionRejectsStalePresentations()
     QVERIFY(consent.duplicateApproved(QStringLiteral("b")));
     QVERIFY(consent.manualCatalogChanged(11, 12));
     QVERIFY(!consent.duplicateApproved(QStringLiteral("b")));
-    QVERIFY(!consent.batchChanged(10, updates, 10, updates));
-    QVERIFY(consent.batchChanged(10, updates, 10, {}));
-    QVERIFY(consent.batchChanged(10, updates, 11, updates));
+    QVERIFY(!snapshot.changed(10, updates));
+    QVERIFY(snapshot.changed(10, {}));
+    QVERIFY(snapshot.changed(11, updates));
+    using Snapshot = MapUpdateBatchPreflight::Snapshot;
+    const auto pending = snapshot.awaitingConsent(Snapshot::Consent::LowSpace);
+    QCOMPARE(pending.resumeConsent(Snapshot::Consent::LowSpace, true, 10, updates), Snapshot::ResumeDecision::Resume);
+    QCOMPARE(pending.resumeConsent(Snapshot::Consent::LowSpace, false, 10, updates), Snapshot::ResumeDecision::Cancel);
+    QCOMPARE(pending.resumeConsent(Snapshot::Consent::LowSpace, true, 11, updates), Snapshot::ResumeDecision::Changed);
+    QCOMPARE(pending.resumeConsent(Snapshot::Consent::Metered, true, 10, updates), Snapshot::ResumeDecision::Cancel);
+    QCOMPARE(snapshot.resumeConsent(Snapshot::Consent::LowSpace, true, 10, updates), Snapshot::ResumeDecision::Cancel);
 }
 
 void MapDownloadsTest::localMapActionsRespectPendingConsent_data()

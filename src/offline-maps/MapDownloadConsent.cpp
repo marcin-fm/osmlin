@@ -7,9 +7,9 @@
 #include <QPointer>
 #include <utility>
 
-bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &updates)
+bool MapDownloads::rejectChangedBatch(const MapUpdateBatchPreflight::Snapshot &batch)
 {
-    if (!m_consent.batchChanged(revision, updates, m_downloadCatalog.revision(), m_installedInventory.updates()))
+    if (!batch.changed(m_downloadCatalog.revision(), m_installedInventory.updates()))
         return false;
     m_error = tr("The available updates changed. Review them and try Update all again.");
     emit stateChanged();
@@ -72,11 +72,19 @@ bool MapDownloads::downloadConfirmationPending() const
 void MapDownloads::confirmLowSpaceDownload(quint64 presentation, bool accepted)
 {
     QPointer<MapDownloads> guard(this);
-    const auto [id, revision, batch, batchRevision, batchUpdates] = m_consent.takeLowSpace(presentation);
+    const auto [id, revision, batch, batchSnapshot] = m_consent.takeLowSpace(presentation);
     const bool manualChanged = accepted && !id.isEmpty() && rejectChangedManualCatalog(revision);
     if (!guard)
         return;
-    const bool batchChanged = accepted && id.isEmpty() && batch && rejectChangedBatch(batchRevision, batchUpdates);
+    using Snapshot = MapUpdateBatchPreflight::Snapshot;
+    const auto batchDecision = id.isEmpty() && batch
+        ? batchSnapshot.resumeConsent(Snapshot::Consent::LowSpace, accepted,
+                                      m_downloadCatalog.revision(), m_installedInventory.updates())
+        : Snapshot::ResumeDecision::Cancel;
+    if (batchDecision == Snapshot::ResumeDecision::Changed) {
+        m_error = tr("The available updates changed. Review them and try Update all again.");
+        emit stateChanged();
+    }
     if (!guard)
         return;
     if (accepted && !id.isEmpty() && !manualChanged) {
@@ -85,7 +93,7 @@ void MapDownloads::confirmLowSpaceDownload(quint64 presentation, bool accepted)
         if (!guard)
             return;
         m_consent.clearLowSpace();
-    } else if (accepted && batch && !batchChanged) {
+    } else if (batch && batchDecision == Snapshot::ResumeDecision::Resume) {
         m_consent.approveLowSpaceBatch(true);
         updateAll();
         if (!guard)

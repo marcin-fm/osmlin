@@ -35,11 +35,10 @@ quint64 DownloadConsentTransaction::requestLowSpace(const QString &id, quint64 r
     return m_lowSpacePresentation = nextPresentation();
 }
 
-quint64 DownloadConsentTransaction::requestLowSpaceBatch(quint64 revision, const QSet<QString> &updates)
+quint64 DownloadConsentTransaction::requestLowSpaceBatch(MapUpdateBatchPreflight::Snapshot snapshot)
 {
     m_lowSpace.batch = true;
-    m_lowSpace.batchRevision = revision;
-    m_lowSpace.updates = updates;
+    m_lowSpace.batchSnapshot = std::move(snapshot);
     return m_lowSpacePresentation = nextPresentation();
 }
 
@@ -71,12 +70,6 @@ bool DownloadConsentTransaction::manualCatalogChanged(quint64 revision, quint64 
         return false;
     clearDuplicate();
     return true;
-}
-
-bool DownloadConsentTransaction::batchChanged(quint64 revision, const QSet<QString> &updates,
-                                               quint64 currentRevision, const QSet<QString> &currentUpdates) const
-{
-    return revision != currentRevision || updates != currentUpdates;
 }
 
 void DownloadConsentTransaction::clearDuplicateIf(const QString &id)

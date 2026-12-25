@@ -280,7 +280,7 @@ private:
     // True only when this call issues a confirmation or starts a transfer.
     bool downloadInternal(const QString &archiveName);
     bool rejectChangedManualCatalog(quint64 revision);
-    bool rejectChangedBatch(quint64 revision, const QSet<QString> &updates);
+    bool rejectChangedBatch(const MapUpdateBatchPreflight::Snapshot &batch);
     bool downloadConfirmationPending() const;
     bool hasDuplicateMap(const MapCatalog::Entry &entry) const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
