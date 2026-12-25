@@ -128,13 +128,10 @@ Kirigami.ApplicationWindow {
     property CyclingSensor temperatureSensor
     property Obd2Adapter obd2Adapter
     property AisReceiver aisReceiver
-    readonly property bool aisActive: aisReceiver !== null
-        && (!plugins || plugins.activeIds.includes("osmand.aistracker"))
-    readonly property bool vehicleMetricsActive: obd2Adapter !== null
-        && (!plugins || plugins.activeIds.includes("osmand.odb"))
+    readonly property bool aisActive: deviceIntegrations.aisActive
+    readonly property bool vehicleMetricsActive: deviceIntegrations.vehicleMetricsActive
     readonly property bool developmentActive: plugins?.activeIds.includes("osmand.development") ?? false
-    readonly property bool heartRateActive: heartRateSensor !== null
-        && (!plugins || plugins.activeIds.includes("osmand.antplus"))
+    readonly property bool heartRateActive: deviceIntegrations.heartRateActive
     readonly property bool accessibilityActive: navigationInfo !== null
         && (!plugins || plugins.activeIds.includes("osmand.accessibility"))
     readonly property bool mediaNotesActive: mediaNotes !== null
@@ -481,10 +478,8 @@ Kirigami.ApplicationWindow {
     DeviceIntegrations {
         id: deviceIntegrations
         aisReceiver: root.aisReceiver
-        aisActive: root.aisActive
+        plugins: root.plugins
         obd2Adapter: root.obd2Adapter
-        vehicleMetricsActive: root.vehicleMetricsActive
-        heartRateActive: root.heartRateActive
         heartRateSensor: root.heartRateSensor
         antHeartRateSensor: root.antHeartRateSensor
         cyclingSensor: root.cyclingSensor
@@ -680,8 +675,8 @@ Kirigami.ApplicationWindow {
         recorder: root.recorder
         plugins: root.plugins
         averageSpeed: root.averageSpeed
-        vehicleMetricsAvailable: root.vehicleMetricsActive
-        externalSensorsAvailable: root.heartRateActive
+        vehicleMetricsAvailable: deviceIntegrations.vehicleMetricsActive
+        externalSensorsAvailable: deviceIntegrations.heartRateActive
         developmentAvailable: root.developmentActive
         recordingAvailable: root.recordingActive && root.recorder !== null
         localBackupAvailable: placeBackupAction.visible
@@ -1153,7 +1148,7 @@ Kirigami.ApplicationWindow {
             markers: root.markers
             osmNotes: root.editingActive ? root.osmNotes : null
             mediaNotes: root.mediaNotesActive ? root.mediaNotes : null
-            aisReceiver: root.aisActive ? root.aisReceiver : null
+            aisReceiver: deviceIntegrations.aisActive ? root.aisReceiver : null
             panoramax: root.panoramaxActive ? root.panoramax : null
             mapillary: root.mapillaryActive ? root.mapillary : null
             tracks: root.tracks
@@ -1324,10 +1319,10 @@ Kirigami.ApplicationWindow {
             compact: page.compactMapChrome
             compassVisible: mapZoomPanel.compassVisible
             compassBottom: mapZoomPanel.compassBottom
-            heartRateActive: root.heartRateActive
+            heartRateActive: deviceIntegrations.heartRateActive
             recordingActive: root.recordingActive
             developmentActive: root.developmentActive
-            vehicleMetricsActive: root.vehicleMetricsActive
+            vehicleMetricsActive: deviceIntegrations.vehicleMetricsActive
             onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
             onMarkerModeToggleRequested: (widgetId, currentMode) =>
                 root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")

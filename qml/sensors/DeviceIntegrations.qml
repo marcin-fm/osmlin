@@ -8,10 +8,14 @@ Item {
     id: integrations
 
     required property var aisReceiver
-    required property bool aisActive
+    property BundledPlugins plugins
+    readonly property bool aisActive: aisReceiver !== null
+        && (!plugins || plugins.activeIds.includes("osmand.aistracker"))
     required property var obd2Adapter
-    required property bool vehicleMetricsActive
-    required property bool heartRateActive
+    readonly property bool vehicleMetricsActive: obd2Adapter !== null
+        && (!plugins || plugins.activeIds.includes("osmand.odb"))
+    readonly property bool heartRateActive: heartRateSensor !== null
+        && (!plugins || plugins.activeIds.includes("osmand.antplus"))
     required property var heartRateSensor
     required property var antHeartRateSensor
     required property var cyclingSensor

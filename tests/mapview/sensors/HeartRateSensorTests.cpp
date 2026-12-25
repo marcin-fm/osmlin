@@ -612,6 +612,26 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
         return QStringLiteral("No ANT+ adapter in the test fixture.");
     });
 
+    {
+        QQmlApplicationEngine fallbackEngine;
+        auto *fallbackWindow = loadMainWindow(fallbackEngine, {
+            {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antSensor)},
+            {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
+            {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
+            {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
+            {QStringLiteral("temperatureSensor"), QVariant::fromValue(&temperatureSensor)},
+            {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)},
+        });
+        QVERIFY(fallbackWindow);
+        QVERIFY(fallbackWindow->property("plugins").isNull());
+        QVERIFY(fallbackWindow->property("heartRateActive").toBool());
+        auto *fallbackAction = fallbackWindow->findChild<QObject *>(
+            QStringLiteral("heartRateSensorAction"));
+        QVERIFY(fallbackAction && fallbackAction->property("visible").toBool());
+        QVERIFY(sensor.enabled() && antSensor.enabled() && cyclingSensor.enabled()
+                && runningSensor.enabled() && powerSensor.enabled() && temperatureSensor.enabled());
+    }
+
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
@@ -622,11 +642,14 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
                                            {QStringLiteral("temperatureSensor"), QVariant::fromValue(&temperatureSensor)},
                                            {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}});
     QVERIFY(window);
+    QVERIFY(window->metaObject()->indexOfProperty("heartRateActive") >= 0);
+    QVERIFY(!window->property("heartRateActive").toBool());
     auto *action = window->findChild<QObject *>(QStringLiteral("heartRateSensorAction"));
     QVERIFY(action);
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(!sensor.enabled());
     QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(window->property("heartRateActive").toBool());
     QTRY_VERIFY(sensor.enabled());
     QTRY_VERIFY(antSensor.enabled());
     QTRY_VERIFY(cyclingSensor.enabled());
@@ -635,10 +658,12 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(temperatureSensor.enabled());
     QVERIFY(action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!window->property("heartRateActive").toBool());
     QTRY_VERIFY(!sensor.enabled() && !antSensor.enabled() && !cyclingSensor.enabled()
                 && !runningSensor.enabled() && !powerSensor.enabled() && !temperatureSensor.enabled());
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(window->property("heartRateActive").toBool());
     QTRY_VERIFY(sensor.enabled() && antSensor.enabled() && cyclingSensor.enabled()
                 && runningSensor.enabled() && powerSensor.enabled() && temperatureSensor.enabled());
     QTRY_VERIFY(action->property("visible").toBool());

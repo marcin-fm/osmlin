@@ -134,7 +134,18 @@ void MapViewTest::pollsObd2AdapterVoltage()
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings);
     Obd2Adapter adapter(settings);
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.odb"), true));
+    const auto pluginId = QStringLiteral("osmand.odb");
+    QVERIFY(!plugins.activeIds().contains(pluginId));
+
+    {
+        QQmlApplicationEngine fallbackEngine;
+        auto *fallbackWindow = loadMainWindow(fallbackEngine, {
+            {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
+        QVERIFY(fallbackWindow);
+        QVERIFY(fallbackWindow->property("plugins").isNull());
+        QVERIFY(fallbackWindow->property("obd2Adapter").value<QObject *>() == &adapter);
+        QVERIFY(fallbackWindow->property("vehicleMetricsActive").toBool());
+    }
 
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 540},
@@ -143,6 +154,10 @@ void MapViewTest::pollsObd2AdapterVoltage()
                                            {QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                            {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
     QVERIFY(window);
+    QVERIFY(window->metaObject()->indexOfProperty("vehicleMetricsActive") >= 0);
+    QVERIFY(!window->property("vehicleMetricsActive").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(window->property("vehicleMetricsActive").toBool());
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -569,11 +584,16 @@ void MapViewTest::configuresObd2WithTouch()
 
     auto *action = window->findChild<QObject *>(QStringLiteral("obd2AdapterAction"));
     QVERIFY(action && !action->property("visible").toBool());
+    QVERIFY(window->metaObject()->indexOfProperty("vehicleMetricsActive") >= 0);
+    QVERIFY(!window->property("vehicleMetricsActive").toBool());
     QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(window->property("vehicleMetricsActive").toBool());
     QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!window->property("vehicleMetricsActive").toBool());
     QTRY_VERIFY(!adapter.enabled() && !action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(window->property("vehicleMetricsActive").toBool());
     QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
