@@ -1,6 +1,7 @@
 #include "options/RecalculationPreferences.h"
 #include "options/RoutingOptionStore.h"
 #include "options/AvoidedRoads.h"
+#include "options/RoutingProfileTransaction.h"
 #pragma once
 
 #include "NavigationZoom.h"
@@ -29,7 +30,7 @@ class NavigationDisplayPreferences;
 class ApplicationProfiles;
 struct NavigationLink;
 
-class RoutePlanner : public QObject
+class RoutePlanner : public QObject, private RoutingProfileTransaction
 {
     Q_OBJECT
     QML_ELEMENT
@@ -464,10 +465,6 @@ private:
     State m_state = Idle;
     quint64 m_resultPublication = 0;
     quint64 m_destinationChoicePublication = 0;
-    quint64 m_profileRevision = 0, m_routerRevision = 0, m_selectionRevision = 0;
-    quint64 m_notifiedSelection = 0;
-    QString m_profile = QStringLiteral("car");
-    QString m_selectedApplicationProfile;
     RouteProvider::Route m_route;
     mutable RouteProvider::AlarmIndex m_alarmIndex;
     QList<RouteProvider::Route> m_routeChoices;

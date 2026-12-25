@@ -621,7 +621,7 @@ void TrackTargetTest::queuedRecovery()
 void TrackTargetTest::directProfileReplacement_data()
 {
     QTest::addColumn<QString>("action");
-    for (const auto *name : {"replace", "external", "absent", "nested", "invalid",
+    for (const auto *name : {"replace", "external", "absent", "nested", "confirm", "invalid",
                              "settings-only", "remove-only", "invalid-only"})
         QTest::newRow(name) << QString::fromLatin1(name);
 }
@@ -654,7 +654,7 @@ void TrackTargetTest::directProfileReplacement()
         if (events.size() != 1)
             return;
         QCOMPARE(settings.value(key).toString(), "bicycle");
-        if (!action.endsWith("-only"))
+        if (!action.endsWith("-only") && action != "confirm")
             planner.beginTo({4, 3}, {});
         if (action == "external" || action == "settings-only")
             settings.setValue(key, "truck");
@@ -664,8 +664,19 @@ void TrackTargetTest::directProfileReplacement()
             settings.setValue(key, QVariant());
         if (action == "nested")
             planner.setSelectedApplicationProfile("truck");
+        if (action == "confirm")
+            planner.setProfile("bicycle");
     });
     planner.setProfile("bicycle");
+    if (action == "confirm") {
+        QCOMPARE(events, (QStringList{"bicycle:car"}));
+        QCOMPARE(planner.selectedApplicationProfile(), "bicycle");
+        QCOMPARE(planner.profile(), "bicycle");
+        QCOMPARE(routers.count(), 1);
+        QCOMPARE(settings.value(key).toString(), "bicycle");
+        QCOMPARE(planner.state(), RoutePlanner::Idle);
+        return;
+    }
     const auto expected = action == "nested" ? QStringLiteral("truck") : QStringLiteral("car");
     QCOMPARE(events, (QStringList{"bicycle:car", expected + ":" + expected}));
     QCOMPARE(planner.selectedApplicationProfile(), expected);

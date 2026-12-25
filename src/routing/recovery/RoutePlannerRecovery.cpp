@@ -199,7 +199,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         ++m_resultPublication;
     const auto publication = m_resultPublication;
     const auto installation = m_recovery.installation();
-    const auto router = m_routerRevision;
+    const auto router = routerRevision();
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
@@ -285,5 +285,5 @@ bool RoutePlanner::resetNavigation(Reset mode)
         // A settings reload owns the saved journey, but the live route still
         // needs its new calculation if neither it nor its router was replaced.
         && (installation == m_recovery.installation()
-            || (mode == Reset::Replan && router == m_routerRevision));
+            || (mode == Reset::Replan && router == routerRevision()));
 }

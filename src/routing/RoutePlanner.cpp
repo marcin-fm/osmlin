@@ -50,15 +50,6 @@ QGeoCoordinate geoCoordinate(const QPointF &point)
 
 using PlannerSignal = void (RoutePlanner::*)();
 
-// A present invalid QVariant is distinct from a missing preference.
-std::optional<QVariant> selectedPreference(const QSettings *settings)
-{
-    const auto key = QStringLiteral("routing/selectedApplicationProfile");
-    if (settings && settings->contains(key))
-        return settings->value(key);
-    return std::nullopt;
-}
-
 template <typename Current>
 bool notifySettings(RoutePlanner &planner, const Current &current, std::initializer_list<PlannerSignal> changes)
 {
@@ -237,16 +228,14 @@ void RoutePlanner::setApplicationProfiles(ApplicationProfiles *profiles)
             ? m_settings->value(QStringLiteral("routing/selectedApplicationProfile")).toString()
             : m_selectedApplicationProfile);
     } else if (!m_selectedApplicationProfile.isEmpty()) {
-        ++m_profileRevision;
-        const auto selection = ++m_selectionRevision;
-        m_selectedApplicationProfile.clear();
+        const auto selection = clearSelection(m_settings, false);
         if (m_recovery.assessing()) {
             const QPointer<RoutePlanner> guard(this);
             interruptRecovery();
             if (!guard)
                 return;
         }
-        if (selection == m_selectionRevision && m_notifiedSelection != selection)
+        if (selectionCurrent(selection) && selectionNeedsNotification())
             publishSelection();
     }
     if (alive && m_applicationProfiles == profiles)
@@ -327,25 +316,21 @@ void RoutePlanner::reconcileApplicationRoutingProfile(const QString &preferred)
         }
     }
     if (!m_selectedApplicationProfile.isEmpty()) {
-        ++m_profileRevision;
-        const auto selection = ++m_selectionRevision;
-        m_selectedApplicationProfile.clear();
-        if (m_settings)
-            m_settings->remove(QStringLiteral("routing/selectedApplicationProfile"));
+        const auto selection = clearSelection(m_settings, true);
         if (m_recovery.assessing()) {
             const QPointer<RoutePlanner> guard(this);
             interruptRecovery();
             if (!guard)
                 return;
         }
-        if (selection == m_selectionRevision && m_notifiedSelection != selection)
+        if (selectionCurrent(selection) && selectionNeedsNotification())
             publishSelection();
     }
 }
 
 void RoutePlanner::publishSelection()
 {
-    m_notifiedSelection = m_selectionRevision;
+    selectionPublished();
     emit selectedApplicationProfileChanged();
 }
 
@@ -372,16 +357,15 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
         || (followingTrack() && profile == RouteProvider::transitProfile))
         return;
     const QPointer<RoutePlanner> alive(this);
-    const auto revision = ++m_profileRevision;
+    const auto revision = beginRequest();
     const auto installation = m_recovery.installation();
-    const auto key = QStringLiteral("routing/selectedApplicationProfile");
     const bool interrupting = !restoring && m_recovery.assessing();
     if (interrupting) {
         // Even a confirmation interrupts recovery. Keep the old selection
         // intact until observers have had a chance to take over the route.
-        const auto stored = selectedPreference(m_settings);
-        if (!interruptRecovery() || !alive || revision != m_profileRevision
-            || installation != m_recovery.installation() || stored != selectedPreference(m_settings))
+        const auto stored = preference(m_settings);
+        if (!interruptRecovery() || !alive || !requestCurrent(revision)
+            || installation != m_recovery.installation() || stored != preference(m_settings))
             return;
     }
     const bool selecting = !applicationId.isEmpty();
@@ -398,54 +382,36 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
     // A confirmation can supersede an uncommitted request. Once committed,
     // the ID notification and router recalculation belong to the fields that
     // changed. A same-router alias replaces only the ID notification.
-    const auto selection = changed ? ++m_selectionRevision : m_selectionRevision;
     const auto publication = m_resultPublication;
-    const auto previousId = m_selectedApplicationProfile;
-    const auto previousPreference = selectedPreference(m_settings);
-    m_selectedApplicationProfile = matching;
-    if (m_settings && (changed || selecting)) {
-        if (matching.isEmpty())
-            m_settings->remove(key);
-        else
-            m_settings->setValue(key, matching);
-    }
+    const auto selection = select(matching, selecting, revision, m_settings);
     // Preserve the established direct setter's selected-before-router order.
     // During recovery both fields must be committed before any observer runs.
     const bool deferSelection = selecting || restoring || interrupting;
     if (changed && !deferSelection) {
-        const auto written = selectedPreference(m_settings);
+        const auto written = preference(m_settings);
         publishSelection();
-        if (!alive || installation != m_recovery.installation() || selection != m_selectionRevision)
+        if (!alive || installation != m_recovery.installation())
             return;
-        if (revision != m_profileRevision && m_profile == profile)
-            return; // A nested call already committed the requested router.
-        const bool stillWritten = written == selectedPreference(m_settings);
-        if (publication != m_resultPublication || !stillWritten || revision != m_profileRevision) {
+        const auto settlement = settleProvisional(selection, profile, written,
+                                                   publication != m_resultPublication, m_settings);
+        if (settlement == Settlement::Superseded)
+            return;
+        if (settlement == Settlement::Withdrawn) {
             // The replacement started on the old router. Withdraw only this
             // provisional selection, leaving an independent settings edit intact.
-            ++m_profileRevision;
-            ++m_selectionRevision;
-            m_selectedApplicationProfile = previousId;
-            if (m_settings && stillWritten) {
-                if (previousPreference)
-                    m_settings->setValue(key, *previousPreference);
-                else
-                    m_settings->remove(key);
-            }
             publishSelection();
             return;
         }
     }
     if (routerChanged) {
-        const auto router = ++m_routerRevision;
+        m_avoidedRoads.discardLookup();
+        const auto router = commitRouter(profile);
         const auto ownsRouter = [&] {
-            return alive && router == m_routerRevision && (!restoring || m_recovery.restoring());
+            return alive && router == routerRevision() && (!restoring || m_recovery.restoring());
         };
         const auto current = [&] {
             return ownsRouter() && installation == m_recovery.installation();
         };
-        m_avoidedRoads.discardLookup();
-        m_profile = profile;
         if (notifySettings(*this, current, {&RoutePlanner::profileChanged, &RoutePlanner::autoZoomScaleChanged})
             && notifySettings(*this, current, profileSettings)) {
             m_announcements.resetSpeedWarning();
@@ -464,7 +430,7 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
     // Ordinary application selection has a final notification of the live ID
     // even after a nested selection. A superseded restore owns no such signal.
     if (changed && deferSelection && alive && installation == m_recovery.installation()
-        && (selection == m_selectionRevision || (!restoring && !interrupting)))
+        && (selectionCurrent(selection.revision) || (!restoring && !interrupting)))
         publishSelection();
 }
 
@@ -785,7 +751,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     }
     // A profileChanged observer can reinstall settings before the corresponding
     // ID notification. Deliver the reconciled ID here, once, on the new store.
-    if (m_notifiedSelection != m_selectionRevision) {
+    if (selectionNeedsNotification()) {
         publishSelection();
         if (!current())
             return;
