@@ -3,6 +3,7 @@
 #include "MapDownloads.h"
 #include "NetworkConnection.h"
 #include "LocalResourceOperation.h"
+#include "update-batch/MapUpdateBatchPreflight.h"
 
 #include <QDebug>
 #include <QCoreApplication>
@@ -942,11 +943,8 @@ void MapDownloads::updateAll()
         return;
     const auto revision = m_downloadCatalog.revision();
     const auto updates = m_installedInventory.updates();
-    QList<MapCatalog::Entry> queue;
-    for (const auto &entry : m_downloadCatalog.entries()) {
-        if (m_installedInventory.updates().contains(entry.fileName))
-            queue.append(entry);
-    }
+    auto batch = MapUpdateBatchPreflight::select(m_downloadCatalog.entries(), updates);
+    auto &queue = batch.queue;
     if (queue.isEmpty())
         return;
     if (deferMeteredDownload([this, revision, updates] {
@@ -967,17 +965,11 @@ void MapDownloads::updateAll()
     // Files are installed serially. Account for the previous replacements
     // still occupying disk while the next archive and extraction are staged.
     // Unknown sizes cannot safely be credited as space freed.
-    long double growth = 0;
-    long double peak = 0;
-    for (const auto &entry : std::as_const(queue)) {
-        const auto compressed = std::max<qint64>(0, entry.downloadSize);
-        const auto expanded = std::max<qint64>(0, entry.installedSize);
-        peak = std::max(peak, growth + static_cast<long double>(compressed) + expanded);
-        if (entry.installedSize > 0) {
-            const auto existing = std::max<qint64>(0, QFileInfo(localPath(entry)).size());
-            growth = std::max<long double>(0, growth + static_cast<long double>(expanded) - existing);
-        }
-    }
+    QList<qint64> existingSizes;
+    existingSizes.reserve(queue.size());
+    for (const auto &entry : std::as_const(queue))
+        existingSizes.append(QFileInfo(localPath(entry)).size());
+    const auto peak = MapUpdateBatchPreflight::peakSpace(batch, existingSizes);
     const auto availableSpace = m_availableSpace;
     const auto directory = m_directory;
     QPointer<MapDownloads> guard(this);

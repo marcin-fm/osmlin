@@ -3,6 +3,7 @@
 #include "MapDownloadsTest.h"
 #include "MapDownloadsTestFixtures.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "offline-maps/update-batch/MapUpdateBatchPreflight.h"
 #include "offline-maps/MapCatalog.h"
 
 #include <QDateTime>
@@ -16,6 +17,7 @@
 #include <QTest>
 #include <QTimeZone>
 #include <QUrl>
+#include <limits>
 
 using MapDownloadFixtures::archiveBytes;
 using MapDownloadFixtures::writeFile;
@@ -729,6 +731,42 @@ void MapDownloadsTest::updateAllWarnsWhenSpaceIsLow()
 
 void MapDownloadsTest::updateAllPreflightsAggregateSpace()
 {
+    {
+        MapCatalog::Entry first;
+        first.fileName = QStringLiteral("first.obf");
+        first.downloadSize = 10;
+        first.installedSize = 100;
+        MapCatalog::Entry unrelated;
+        unrelated.fileName = QStringLiteral("unrelated.obf");
+        unrelated.downloadSize = 500;
+        unrelated.installedSize = 500;
+        MapCatalog::Entry second;
+        second.fileName = QStringLiteral("second.obf");
+        second.downloadSize = 20;
+        second.installedSize = 50;
+        const auto snapshot = MapUpdateBatchPreflight::select(
+            {first, unrelated, second}, {first.fileName, second.fileName});
+        QCOMPARE(snapshot.queue.size(), 2);
+        QCOMPARE(snapshot.queue.at(0).fileName, first.fileName);
+        QCOMPARE(snapshot.queue.at(1).fileName, second.fileName);
+        QCOMPARE(MapUpdateBatchPreflight::peakSpace(snapshot, {40, 100}), 130.0L);
+
+        first.downloadSize = -5;
+        first.installedSize = -10;
+        second.downloadSize = -20;
+        second.installedSize = -30;
+        const auto unknown = MapUpdateBatchPreflight::select(
+            {first, unrelated, second}, {first.fileName, second.fileName});
+        QCOMPARE(MapUpdateBatchPreflight::peakSpace(unknown, {-4}), 0.0L);
+        QCOMPARE(MapUpdateBatchPreflight::peakSpace(unknown, {}), 0.0L);
+
+        first.downloadSize = std::numeric_limits<qint64>::max();
+        first.installedSize = std::numeric_limits<qint64>::max();
+        const auto largest = MapUpdateBatchPreflight::select({first}, {first.fileName});
+        QCOMPARE(MapUpdateBatchPreflight::peakSpace(largest, {0}),
+                 static_cast<long double>(first.downloadSize) + static_cast<long double>(first.installedSize));
+    }
+
     QTemporaryDir directory;
     const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
     const auto oldMap = mapWithDate(mapTimestamp - 60000);
