@@ -49,13 +49,13 @@ void TransitStopLookup::lookup(const QPointF &location, const QString &id)
             QVariantList stops;
             for (qsizetype i = 0; i < line.stopNames.size(); ++i)
                 stops.append(QVariantMap{{QStringLiteral("name"), line.stopNames.at(i)},
-                                         {QStringLiteral("location"), line.geometry.stopLocations.at(i)}});
-            lines.append(QVariantMap{{QStringLiteral("reference"), line.geometry.line},
-                                     {QStringLiteral("type"), line.geometry.type},
+                                         {QStringLiteral("location"), line.stopLocations.at(i)}});
+            lines.append(QVariantMap{{QStringLiteral("reference"), line.reference},
+                                     {QStringLiteral("type"), line.type},
                                      {QStringLiteral("name"), line.name},
                                      {QStringLiteral("nearby"), line.nearby},
                                      {QStringLiteral("stopName"), line.stopName},
-                                     {QStringLiteral("estimated"), line.geometry.estimated},
+                                     {QStringLiteral("estimated"), line.estimated},
                                      {QStringLiteral("stops"), stops}});
         }
         emit loaded(m_stop.name, lines);
@@ -64,9 +64,20 @@ void TransitStopLookup::lookup(const QPointF &location, const QString &id)
                                      QLocale().name().section(QLatin1Char('_'), 0, 0)));
 }
 
-const RouteProvider::TransitLeg *TransitStopLookup::line(int index) const
+std::optional<RouteProvider::TransitLeg> TransitStopLookup::line(int index) const
 {
-    return index >= 0 && index < m_stop.lines.size() ? &m_stop.lines.at(index).geometry : nullptr;
+    if (index < 0 || index >= m_stop.lines.size())
+        return std::nullopt;
+    const auto &line = m_stop.lines.at(index);
+    RouteProvider::TransitLeg leg;
+    leg.line = line.reference;
+    leg.type = line.type;
+    leg.colorAttribute = line.colorAttribute;
+    leg.paths = line.paths;
+    leg.estimated = line.estimated;
+    leg.stopLocations = line.stopLocations;
+    leg.stopNames = line.stopNames;
+    return leg;
 }
 
 void TransitStopLookup::waitForFinished()

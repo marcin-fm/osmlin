@@ -30,25 +30,25 @@ TransportStops::Line makeLine(const OsmAnd::TransportRoute &route, const QString
     line.name = route.getName(language, false);
     line.stopName = stopName;
     line.nearby = nearby;
-    line.geometry.line = route.ref;
-    line.geometry.type = route.type;
-    line.geometry.colorAttribute = route.color;
+    line.reference = route.ref;
+    line.type = route.type;
+    line.colorAttribute = route.color;
     for (const auto &stop : route.forwardStops) {
         if (stop->isMissingStop() || stop->isDeleted())
             continue;
         line.stopNames.append(stop->getName(language, false));
-        line.geometry.stopLocations.append(point(stop->location));
+        line.stopLocations.append(point(stop->location));
     }
     for (const auto &way : route.forwardWays31) {
         QList<QPointF> path;
         for (const auto &position : way)
             path.append(point(OsmAnd::Utilities::convert31ToLatLon(position)));
         if (path.size() > 1)
-            line.geometry.paths.append(std::move(path));
+            line.paths.append(std::move(path));
     }
-    if (line.geometry.paths.isEmpty() && line.geometry.stopLocations.size() > 1) {
-        line.geometry.paths.append(line.geometry.stopLocations);
-        line.geometry.estimated = true;
+    if (line.paths.isEmpty() && line.stopLocations.size() > 1) {
+        line.paths.append(line.stopLocations);
+        line.estimated = true;
     }
     return line;
 }

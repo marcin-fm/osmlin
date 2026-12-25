@@ -32,7 +32,7 @@ bool MapView::transitLineVisible() const
 
 void MapView::showTransitLine(int index)
 {
-    if (const auto *line = m_transitStopLookup->line(index))
+    if (const auto line = m_transitStopLookup->line(index))
         setTransitLine(*line, false);
 }
 

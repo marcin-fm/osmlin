@@ -1,6 +1,7 @@
 #pragma once
 
 #include "transport/TransportStops.h"
+#include "routing/RouteProvider.h"
 
 #include <QFuture>
 #include <QFutureWatcher>
@@ -8,6 +9,7 @@
 #include <QVariantList>
 
 #include <functional>
+#include <optional>
 
 class TransitStopLookup final : public QObject {
     Q_OBJECT
@@ -19,7 +21,7 @@ public:
     void invalidate(uint generation);
     void setMapSnapshot(uint generation, const std::shared_ptr<const OsmAnd::IObfsCollection> &collection);
     void lookup(const QPointF &location, const QString &id);
-    const RouteProvider::TransitLeg *line(int index) const;
+    std::optional<RouteProvider::TransitLeg> line(int index) const;
     void waitForFinished();
 
 signals:

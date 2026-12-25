@@ -1,7 +1,8 @@
 #pragma once
 
-#include "routing/RouteProvider.h"
-
+#include <QList>
+#include <QPointF>
+#include <QString>
 #include <QStringList>
 
 #include <memory>
@@ -14,7 +15,12 @@ class IObfsCollection;
 namespace TransportStops
 {
 struct Line {
-    RouteProvider::TransitLeg geometry;
+    QString reference;
+    QString type;
+    QString colorAttribute;
+    QList<QList<QPointF>> paths;
+    bool estimated = false;
+    QList<QPointF> stopLocations;
     QString name;
     QString stopName;
     bool nearby = false;
