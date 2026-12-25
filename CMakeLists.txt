@@ -162,8 +162,10 @@ set(osmlin_shared_sources
     src/plugins/PluginPackageDecoder.cpp
     src/plugins/PluginPackageInternal.h
     src/plugins/PluginPackages.cpp
+    src/plugins/PluginDownloadFeeds.cpp
     src/plugins/PluginFeedMapping.cpp
     src/plugins/PluginPackages.h
+    src/plugins/PluginDownloadFeeds.h
     src/media/MediaNotes.cpp
     src/media/MediaNotes.h
     src/imagery/StreetImageryLayer.cpp

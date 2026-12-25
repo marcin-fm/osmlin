@@ -1,10 +1,11 @@
 #pragma once
 
+#include "PluginDownloadFeeds.h"
+
 #include <QDir>
 #include <QJsonArray>
 #include <QList>
 #include <QMap>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
@@ -16,7 +17,6 @@ class ApplicationProfiles;
 class MapDownloads;
 class MapView;
 class OnlineRasterSources;
-class QNetworkReply;
 class QSettings;
 
 class PluginPackages final : public QObject
@@ -36,7 +36,7 @@ public:
     QVariantList packages() const;
     QVariantList quickActions() const;
     QString error() const { return m_error; }
-    QString feedError() const { return QStringList(m_feedErrors.values()).join(u'\n'); }
+    QString feedError() const { return m_downloadFeeds.error(); }
     void restoreEnabledStyles(MapView &map, QSettings &settings, OnlineRasterSources *rasterSources = nullptr,
                               ApplicationProfiles *profiles = nullptr, MapDownloads *downloads = nullptr);
 
@@ -96,8 +96,8 @@ private:
                            bool *found = nullptr);
     bool hasConflictingIds(const Package &package) const;
     bool applyStyles(const Package &package, Plugin &plugin, bool enabled, QString &error, bool validateOnly = false);
-    void startDownloadFeeds(Plugin &plugin, bool retry = false);
-    void stopDownloadFeeds(const QString &owner);
+    void publishDownloadFeedCatalog(const QString &owner, const QJsonArray &regions,
+                                    MapDownloads::PluginCatalog catalog);
     bool finish(const QString &error = {});
 
     QDir m_directory;
@@ -107,8 +107,6 @@ private:
     QPointer<ApplicationProfiles> m_profiles;
     QPointer<MapDownloads> m_downloads;
     QPointer<QSettings> m_settings;
-    QNetworkAccessManager m_network;
-    QMultiMap<QString, QNetworkReply *> m_downloadFeeds;
-    QMap<QString, QString> m_feedErrors;
+    PluginDownloadFeeds m_downloadFeeds;
     QString m_error;
 };

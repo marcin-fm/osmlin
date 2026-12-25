@@ -20,7 +20,6 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -36,7 +35,6 @@ namespace {
 using PluginPackageInternal::localized;
 using PluginPackageInternal::maxPackageBytes;
 constexpr qsizetype maxPluginStyleBytes = 24 * 1024 * 1024;
-constexpr qsizetype maxFeedBytes = 2 * 1024 * 1024;
 const auto enabledStylesKey = QStringLiteral("plugins/customRendering");
 
 qint64 androidLong(const QJsonValue &value)
@@ -253,7 +251,10 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
 PluginPackages::PluginPackages(const QString &directory)
     : m_directory(directory)
 {
-    m_network.setTransferTimeout(30000);
+    m_downloadFeeds.setCatalogReader(readDownloadRegions);
+    connect(&m_downloadFeeds, &PluginDownloadFeeds::catalogReady, this,
+            &PluginPackages::publishDownloadFeedCatalog);
+    connect(&m_downloadFeeds, &PluginDownloadFeeds::errorChanged, this, &PluginPackages::feedErrorChanged);
     for (const auto &file : m_directory.entryList({QStringLiteral("*.osf")}, QDir::Files | QDir::NoSymLinks)) {
         auto package = inspect(m_directory.filePath(file));
         if (!package.plugins.isEmpty() && !hasConflictingIds(package))
@@ -265,7 +266,7 @@ PluginPackages::~PluginPackages()
 {
     for (const auto &package : m_packages) {
         for (const auto &plugin : package.plugins) {
-            stopDownloadFeeds(plugin.id);
+            m_downloadFeeds.stop(plugin.id);
             if (plugin.enabled && !plugin.routingPaths.isEmpty())
                 RouteProvider::setPluginRouters(plugin.id, {});
             for (const auto &path : plugin.activeTileFiles)
@@ -631,109 +632,31 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     plugin.quickActions = std::move(quickActions);
     plugin.enabled = enabled;
     if (enabled)
-        startDownloadFeeds(plugin);
+        m_downloadFeeds.start(plugin.id, plugin.name, plugin.downloadRegions);
     else {
-        stopDownloadFeeds(plugin.id);
-        plugin.activeDownloadRegions = {};
+        m_downloadFeeds.stop(plugin.id);
     }
     return true;
 }
 
-void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
-{
-    if (!retry)
-        plugin.activeDownloadRegions = plugin.downloadRegions;
-    for (qsizetype index = 0; index < plugin.downloadRegions.size(); ++index) {
-        const auto region = plugin.downloadRegions.at(index).toObject();
-        const auto feed = region.value(QStringLiteral("items-url")).toObject();
-        const auto url = PluginFeedMapping::downloadUrl(feed);
-        const auto feedKey = plugin.id + u'/' + QString::number(index);
-        const auto pending = m_downloadFeeds.values(plugin.id);
-        const bool inFlight = std::any_of(pending.cbegin(), pending.cend(), [&feedKey](QNetworkReply *reply) {
-            return reply->property("pluginFeedKey").toString() == feedKey;
-        });
-        if (url.isEmpty() || region.value(QStringLiteral("dynamic-items")).isArray()
-            || inFlight || (retry && !m_feedErrors.contains(feedKey)))
-            continue;
-
-        auto *reply = m_network.get(QNetworkRequest(url));
-        reply->setProperty("pluginFeedKey", feedKey);
-        reply->setReadBufferSize(maxFeedBytes + 1);
-        m_downloadFeeds.insert(plugin.id, reply);
-        connect(reply, &QNetworkReply::readyRead, this, [reply] {
-            if (reply->bytesAvailable() > maxFeedBytes)
-                reply->abort();
-        });
-        connect(reply, &QNetworkReply::finished, this, [this, owner = plugin.id, index, feed, reply] {
-            m_downloadFeeds.remove(owner, reply);
-            reply->deleteLater();
-            const auto feedKey = owner + u'/' + QString::number(index);
-            const auto failed = [this, &feedKey] {
-                m_feedErrors.insert(feedKey, tr("Could not load a plugin download catalog. Existing entries remain available."));
-                emit feedErrorChanged();
-            };
-            if (!m_downloads)
-                return;
-            if (reply->error() != QNetworkReply::NoError || reply->bytesAvailable() > maxFeedBytes) {
-                failed();
-                return;
-            }
-            const auto mapped = PluginFeedMapping::decode(reply->readAll(), feed);
-            if (!mapped) {
-                failed();
-                return;
-            }
-            for (auto &package : m_packages) {
-                for (auto &active : package.plugins) {
-                    if (active.id != owner || !active.enabled)
-                        continue;
-                    auto regions = active.activeDownloadRegions;
-                    auto target = regions.at(index).toObject();
-                    target.insert(QStringLiteral("dynamic-items"), *mapped);
-                    regions.replace(index, target);
-                    if (auto catalog = readDownloadRegions(owner, active.name, regions)) {
-                        active.activeDownloadRegions = std::move(regions);
-                        m_downloads->setPluginCatalog(owner, std::move(*catalog));
-                        if (m_feedErrors.remove(feedKey))
-                            emit feedErrorChanged();
-                    } else {
-                        failed();
-                    }
-                    return;
-                }
-            }
-        });
-    }
-}
-
 void PluginPackages::retryDownloadFeeds()
 {
-    for (auto &package : m_packages)
-        for (auto &plugin : package.plugins)
-            if (plugin.enabled)
-                startDownloadFeeds(plugin, true);
+    m_downloadFeeds.retry();
 }
 
-void PluginPackages::stopDownloadFeeds(const QString &owner)
+void PluginPackages::publishDownloadFeedCatalog(const QString &owner, const QJsonArray &regions,
+                                                MapDownloads::PluginCatalog catalog)
 {
-    const auto replies = m_downloadFeeds.values(owner);
-    m_downloadFeeds.remove(owner);
-    for (auto *reply : replies) {
-        reply->disconnect(this);
-        reply->abort();
-        reply->deleteLater();
-    }
-    bool changed = false;
-    for (auto it = m_feedErrors.begin(); it != m_feedErrors.end();) {
-        if (it.key().startsWith(owner + u'/')) {
-            it = m_feedErrors.erase(it);
-            changed = true;
-        } else {
-            ++it;
+    for (auto &package : m_packages) {
+        for (auto &plugin : package.plugins) {
+            if (plugin.id != owner || !plugin.enabled)
+                continue;
+            if (m_downloads)
+                m_downloads->setPluginCatalog(owner, std::move(catalog));
+            Q_UNUSED(regions);
+            return;
         }
     }
-    if (changed)
-        emit feedErrorChanged();
 }
 
 bool PluginPackages::setStylePluginEnabled(const QString &id, bool enabled)

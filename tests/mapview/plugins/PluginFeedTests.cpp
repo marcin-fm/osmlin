@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
@@ -438,6 +439,133 @@ void PluginTest::downloadsPluginFeedGpx()
     QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true));
     QTRY_VERIFY(!fixture.plugins.feedError().isEmpty());
     QVERIFY(QFile::exists(installed));
+}
+
+void PluginTest::cancelsPendingPluginFeedOnDisableAndDestruction()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QList<QPointer<QTcpSocket>> requests;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        while (server.hasPendingConnections()) {
+            auto *socket = server.nextPendingConnection();
+            requests.append(socket);
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] { socket->readAll(); });
+        }
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.pending","name":{"":"Pending"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("pending.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QTRY_COMPARE(requests.size(), 1);
+    const auto disabledRequest = requests.constLast();
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), false));
+    QTRY_VERIFY(!disabledRequest || disabledRequest->state() == QAbstractSocket::UnconnectedState);
+
+    const auto temporaryDirectory = directory.filePath(QStringLiteral("temporary-packages"));
+    QVERIFY(QDir().mkpath(temporaryDirectory));
+    PluginPackages *temporary = new PluginPackages(temporaryDirectory);
+    temporary->restoreEnabledStyles(fixture.map, fixture.settings, nullptr, nullptr, &fixture.downloads);
+    QVERIFY(temporary->importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY(temporary->setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QTRY_COMPARE(requests.size(), 2);
+    const auto destroyedRequest = requests.constLast();
+    delete temporary;
+    QTRY_VERIFY(!destroyedRequest || destroyedRequest->state() == QAbstractSocket::UnconnectedState);
+}
+
+void PluginTest::doesNotRestartPendingPluginFeedOnRepeatedEnable()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QList<QPointer<QTcpSocket>> requests;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        while (server.hasPendingConnections()) {
+            auto *socket = server.nextPendingConnection();
+            requests.append(socket);
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] { socket->readAll(); });
+        }
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.pending","name":{"":"Pending"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","downloadurl":"@url"}}},)"
+        R"({"path":"region-two","name":{"":"Region two"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("pending.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
+
+    fixture.downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    QSignalSpy catalogChanges(&fixture.plugins, &PluginPackages::packagesChanged);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QTRY_COMPARE(requests.size(), 2);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QCOMPARE(requests.size(), 2);
+    QCOMPARE(catalogChanges.size(), 2);
+    const auto currentRequest = requests.constLast();
+    const auto firstRequest = requests.first();
+    const QByteArray currentFeed = QByteArrayLiteral(
+        R"({"tracks":[{"file":"current.gpx","url":"https://example.invalid/current.gpx"}]})");
+    currentRequest->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(currentFeed.size()) + "\r\n\r\n" + currentFeed);
+    currentRequest->disconnectFromHost();
+    QTRY_VERIFY(!currentRequest || currentRequest->state() == QAbstractSocket::UnconnectedState);
+    const auto itemName = [](const QString &path, const QString &fileName) {
+        return QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(
+            QCryptographicHash::hash((QStringLiteral("plugin:example.pending/") + path + u'/' + fileName).toUtf8(),
+                                     QCryptographicHash::Sha256).toHex().left(24)), fileName);
+    };
+    QTRY_VERIFY(!fixture.downloads.itemDetails(itemName(QStringLiteral("region-two"), QStringLiteral("current.gpx"))).isEmpty());
+    QCOMPARE(catalogChanges.size(), 2);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QCOMPARE(requests.size(), 2);
+    QVERIFY(!fixture.downloads.itemDetails(itemName(QStringLiteral("region-two"), QStringLiteral("current.gpx"))).isEmpty());
+    QVERIFY(firstRequest);
+    const QByteArray firstFeed = QByteArrayLiteral(
+        R"({"tracks":[{"file":"first.gpx","url":"https://example.invalid/first.gpx"}]})");
+    firstRequest->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                        + QByteArray::number(firstFeed.size()) + "\r\n\r\n" + firstFeed);
+    firstRequest->disconnectFromHost();
+    QTRY_VERIFY(!firstRequest || firstRequest->state() == QAbstractSocket::UnconnectedState);
+    QTRY_VERIFY(!fixture.downloads.itemDetails(itemName(QStringLiteral("region"), QStringLiteral("first.gpx"))).isEmpty());
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QCOMPARE(requests.size(), 2);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), false));
+    QCOMPARE(catalogChanges.size(), 5);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QTRY_COMPARE(requests.size(), 4);
+    QCOMPARE(catalogChanges.size(), 6);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), true));
+    QCOMPARE(requests.size(), 4);
+    QCOMPARE(catalogChanges.size(), 7);
+    const auto reenabledRequest = requests.constLast();
+    const QByteArray reenabledFeed = QByteArrayLiteral(
+        R"({"tracks":[{"file":"reenabled.gpx","url":"https://example.invalid/reenabled.gpx"}]})");
+    reenabledRequest->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                            + QByteArray::number(reenabledFeed.size()) + "\r\n\r\n" + reenabledFeed);
+    reenabledRequest->disconnectFromHost();
+    QTRY_VERIFY(!reenabledRequest || reenabledRequest->state() == QAbstractSocket::UnconnectedState);
+    QTRY_VERIFY(!fixture.downloads.itemDetails(itemName(QStringLiteral("region-two"), QStringLiteral("reenabled.gpx"))).isEmpty());
+    QCOMPARE(catalogChanges.size(), 7);
+    QVERIFY(fixture.plugins.setStylePluginEnabled(QStringLiteral("example.pending"), false));
+    QCOMPARE(catalogChanges.size(), 8);
 }
 
 void PluginTest::installsPluginFeedGpxInSubfolder()

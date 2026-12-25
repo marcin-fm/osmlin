@@ -24,6 +24,8 @@ private slots:
     void downloadsAndroidPluginMapWithTouch();
     void rejectsDeepPluginFeedMapping();
     void downloadsPluginFeedGpx();
+    void cancelsPendingPluginFeedOnDisableAndDestruction();
+    void doesNotRestartPendingPluginFeedOnRepeatedEnable();
     void installsPluginFeedGpxInSubfolder();
     void rejectsSwappedGpxSubfolderDuringInstall();
     void downloadsPluginFeedGeoTiff();
