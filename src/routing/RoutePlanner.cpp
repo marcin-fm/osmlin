@@ -1374,6 +1374,11 @@ void RoutePlanner::choosePoint(const QPointF &point)
 {
     if (!geoCoordinate(point).isValid())
         return;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     if (m_state == PickStart) {
         m_waitingForLinkedRouteFix = false;
         m_start = point;
@@ -1382,11 +1387,15 @@ void RoutePlanner::choosePoint(const QPointF &point)
         else
             setState(PickDestination);
     } else if (m_state == PickDestination) {
+        ++m_destinationChoicePublication;
         m_end = point;
         m_destinationSet = true;
         emit navigationTargetSelected(point);
+        if (!current())
+            return;
         emit nextTargetChanged();
-        calculate();
+        if (current())
+            calculate();
     }
 }
 
@@ -1415,7 +1424,9 @@ void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, co
         return;
     const QPointer<RoutePlanner> alive(this);
     const auto publication = m_resultPublication;
-    const auto current = [&] { return alive && publication == m_resultPublication; };
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     setState(PickStart);
     if (!current() || m_state != PickStart)
         return;
@@ -1445,19 +1456,42 @@ bool RoutePlanner::beginThrough(const QList<QPointF> &points)
 
     if (!resetNavigation(Reset::Clear))
         return false;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     m_start = waypoints.takeFirst();
     m_end = waypoints.takeLast();
     m_destinationSet = true;
     m_stops = std::move(waypoints);
+    const auto stopsToPublish = m_stops;
     emit navigationTargetSelected(m_end);
-    for (const auto &stop : std::as_const(m_stops))
+    if (!current())
+        return true;
+    for (const auto &stop : stopsToPublish) {
         emit navigationTargetSelected(stop);
-    if (!m_stops.isEmpty()) {
-        if (publicTransport())
-            setProfile(QStringLiteral("car"));
-        emit stopsChanged();
+        if (!current())
+            return true;
     }
-    calculate();
+    if (!m_stops.isEmpty()) {
+        const auto usesPublicTransport = publicTransport();
+        if (!current())
+            return true;
+        if (usesPublicTransport) {
+            setProfile(QStringLiteral("car"));
+            if (!current())
+                return true;
+            // Profile or settings observers may make a nested choice while
+            // the accepted target publication is idle. Continue with the
+            // committed planner state unless they superseded the route.
+        }
+        emit stopsChanged();
+        if (!current())
+            return true;
+    }
+    if (current())
+        calculate();
     return true;
 }
 
@@ -1488,7 +1522,14 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     }
     if (decision.operation == Operation::Reject)
         return false;
+    if (decision.operation == Operation::InsertOrdinary)
+        return insertStop(point, action == 2 ? 2 : 0);
     ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     const auto insertTarget = [&] {
         if (action == 2) {
             m_stops.append(m_end);
@@ -1516,56 +1557,87 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
                 insertTarget();
         }
         emit stopsChanged();
+        if (!current())
+            return true;
         emit nextTargetChanged();
+        if (!current())
+            return true;
         if (action != 0)
             emit navigationTargetSelected(point);
+        if (!current())
+            return true;
         saveNavigation();
+        if (!current())
+            return true;
         m_guidanceCalculation.retarget(m_guidancePaused);
-        calculate();
+        if (current())
+            calculate();
         return true;
     }
     if (decision.operation == Operation::BeginFrom || decision.operation == Operation::SetStart) {
         if (decision.operation == Operation::BeginFrom) {
             beginFrom(point);
+            if (!current())
+                return true;
         } else {
             m_start = point;
             if (followingTrack())
                 m_trackApproach.replaceStart(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
-            if (m_destinationSet)
+            if (m_destinationSet) {
                 calculate();
-            else
+                if (!current())
+                    return true;
+            } else {
                 setState(PickDestination);
+            }
         }
         return true;
     }
     if (decision.operation == Operation::ChooseDestination) {
+        const auto publication = m_resultPublication;
+        const auto choicePublication = m_destinationChoicePublication;
+        const QPointer<RoutePlanner> alive(this);
         choosePoint(point);
-        emit nextTargetChanged();
+        // Keep the historical notification after choosePoint's calculation,
+        // unless a nested callback replaced or cleared this destination.
+        if (alive && alive->m_resultPublication == publication + 2
+            && alive->m_destinationChoicePublication == choicePublication + 1
+            && alive->m_destinationSet && alive->m_end == point)
+            emit nextTargetChanged();
         return true;
     }
     if (decision.operation == Operation::ReplaceDestination) {
         m_end = point;
         emit navigationTargetSelected(point);
+        if (!current())
+            return true;
         emit nextTargetChanged();
-        if (m_state != PickStart)
+        if (current() && m_state != PickStart)
             calculate();
         return true;
     }
     if (decision.operation == Operation::InsertBeforeStart) {
         insertTarget();
         emit stopsChanged();
+        if (!current())
+            return true;
         emit nextTargetChanged();
+        if (!current())
+            return true;
         emit navigationTargetSelected(point);
         return true;
     }
     if (decision.operation == Operation::InsertTrackOrTransit) {
         insertTarget();
         emit stopsChanged();
+        if (!current())
+            return true;
         emit navigationTargetSelected(point);
-        calculate();
+        if (current())
+            calculate();
         return true;
     }
-    return insertStop(point, action == 2 ? 2 : 0);
+    return false;
 }
 
 bool RoutePlanner::quickActionRemoveNext()
@@ -1606,20 +1678,40 @@ bool RoutePlanner::applyStopEdit()
     const auto delta = m_stopEdit.delta(snapshot);
     if (delta.changed())
         ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     if (delta.changed()) {
         m_stops = delta.stops;
         m_end = delta.end;
         if (delta.startChanged)
             m_start = *delta.start;
     }
-    cancelStopEdit();
-    for (const auto &[point, name, address] : delta.selectedTargets)
+    m_stopEdit.clear();
+    emit draftStopsChanged();
+    if (!current())
+        return true;
+    emit draftEndpointsChanged();
+    if (!current())
+        return true;
+    for (const auto &[point, name, address] : delta.selectedTargets) {
         emit navigationTargetSelected(point, name, address);
+        if (!current())
+            return true;
+    }
     if (delta.changed()) {
-        if (delta.stopsDiffer)
+        if (delta.stopsDiffer) {
             emit stopsChanged();
-        if (delta.endChanged)
+            if (!current())
+                return true;
+        }
+        if (delta.endChanged) {
             emit nextTargetChanged();
+            if (!current())
+                return true;
+        }
         if (delta.startChanged || (m_state != PickStart && m_state != PickDestination))
             calculate();
     }

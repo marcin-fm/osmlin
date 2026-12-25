@@ -2,8 +2,8 @@
   {
     "kind": "file",
     "path": "src/routing/RoutePlanner.cpp",
-    "max": 1806,
-    "reason": "Guard route calculation admission, arrival rollback and result publication against synchronous deletion and superseding route or guidance transitions."
+    "max": 1853,
+    "reason": "Keep route publication and stop-edit signal reentry guards with RoutePlanner's route state so synchronous deletion, nested edits and superseding route or guidance transitions cannot publish stale results."
   },
   {
     "kind": "file",

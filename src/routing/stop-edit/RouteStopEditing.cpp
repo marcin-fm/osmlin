@@ -24,6 +24,12 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
         emit draftStopsChanged();
         return true;
     }
+    ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] {
+        return alive && publication == alive->m_resultPublication;
+    };
     if (position == 0)
         m_stops.prepend(point);
     else if (position == 1)
@@ -33,9 +39,14 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
         m_end = point;
     }
     emit navigationTargetSelected(point, name, address);
+    if (!current())
+        return true;
     emit stopsChanged();
+    if (!current())
+        return true;
     emit nextTargetChanged();
-    calculate();
+    if (current())
+        calculate();
     return true;
 }
 
@@ -62,8 +73,12 @@ void RoutePlanner::cancelStopEdit()
 
 void RoutePlanner::notifyLiveStopsChanged()
 {
+    ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
     emit stopsChanged();
-    if (m_state != PickStart && m_state != PickDestination)
+    if (alive && publication == alive->m_resultPublication
+        && m_state != PickStart && m_state != PickDestination)
         calculate();
 }
 

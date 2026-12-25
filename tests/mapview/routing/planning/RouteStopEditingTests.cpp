@@ -1,11 +1,15 @@
 #include "MapViewTest.h"
+#include "RoutePlannerPublicationTest.h"
 
+#include "mapview/TestSupport.h"
 #include "routing/RouteProvider.h"
 #include "routing/RoutePlanner.h"
 
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
+
+using namespace MapViewTestSupport;
 
 void MapViewTest::editsRouteStopDraft()
 {
@@ -74,6 +78,677 @@ void MapViewTest::editsRouteStopDraft()
     QVERIFY(!draft.applyStopEdit());
     draft.cancelStopEdit();
     QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationClear()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+
+    RoutePlanner cleared;
+    cleared.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(cleared.quickActionPoint(start, 0));
+    QStringList clearedOrder;
+    QSignalSpy clearedNext(&cleared, &RoutePlanner::nextTargetChanged);
+    int nestedClearNextCount = 0;
+    connect(&cleared, &RoutePlanner::navigationTargetSelected, &cleared,
+            [&](const QPointF &, const QString &, bool) {
+        clearedOrder.append(QStringLiteral("selected"));
+        cleared.clear();
+        nestedClearNextCount = clearedNext.size();
+    });
+    cleared.choosePoint(destination);
+    QCOMPARE(clearedOrder, (QStringList{QStringLiteral("selected")}));
+    QVERIFY(nestedClearNextCount > 0);
+    QCOMPARE(clearedNext.size(), nestedClearNextCount);
+    QCOMPARE(cleared.state(), RoutePlanner::Idle);
+    QVERIFY(!cleared.hasDestination());
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationReplacementAndIteration()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+    RoutePlanner replaced;
+    replaced.setProfile(RouteProvider::aircraftProfile);
+    QList<QPointF> published;
+    bool replacementStarted = false;
+    connect(&replaced, &RoutePlanner::navigationTargetSelected, &replaced,
+            [&](const QPointF &point, const QString &, bool) {
+        published.append(point);
+        if (point == first && !replacementStarted) {
+            replacementStarted = true;
+            QVERIFY(replaced.beginThrough({{10, 0}, {11, 0}}));
+        }
+    });
+    QVERIFY(replaced.beginThrough({start, first, second, destination}));
+    QCOMPARE(published, (QList<QPointF>{destination, first, {11, 0}}));
+    QCOMPARE(replaced.stops(), QList<QPointF>{});
+    QTRY_COMPARE(replaced.state(), RoutePlanner::Ready);
+    QCOMPARE(replaced.points().first(), QPointF(10, 0));
+    QCOMPARE(replaced.points().last(), QPointF(11, 0));
+
+    const auto map = testMap();
+    const QPointF mappedStart(24.159547, 56.92607);
+    const QPointF mappedEnd(24.169659, 56.923128);
+    const auto baseRoute = RouteProvider::calculate({map}, mappedStart, mappedEnd, QStringLiteral("car"));
+    QVERIFY2(baseRoute.error.isEmpty(), qPrintable(baseRoute.error));
+    const auto firstStop = baseRoute.points.at(baseRoute.points.size() / 3);
+    const auto secondStop = baseRoute.points.at(baseRoute.points.size() * 2 / 3);
+    RoutePlanner moved;
+    moved.setMaps({map});
+    moved.setProfile(QStringLiteral("car"));
+    QStringList moveOrder;
+    QSignalSpy movedStopsChanged(&moved, &RoutePlanner::stopsChanged);
+    QSignalSpy movedSuccesses(&moved, &RoutePlanner::routeCalculationSucceeded);
+    QStringList movedStates;
+    connect(&moved, &RoutePlanner::stateChanged, &moved, [&] {
+        movedStates.append(moved.state() == RoutePlanner::Calculating
+                               ? QStringLiteral("calculating")
+                               : moved.state() == RoutePlanner::Ready
+                                   ? QStringLiteral("ready")
+                                   : QStringLiteral("other"));
+    });
+    bool movedInsidePublication = false;
+    connect(&moved, &RoutePlanner::navigationTargetSelected, &moved,
+            [&](const QPointF &point, const QString &, bool) {
+            moveOrder.append(point == mappedEnd ? QStringLiteral("end")
+                                                   : QStringLiteral("stop:%1").arg(point.x()));
+        if (point == mappedEnd && !movedInsidePublication) {
+            movedInsidePublication = true;
+            moved.moveStop(0, 1);
+        }
+    });
+    connect(&moved, &RoutePlanner::stopsChanged, &moved,
+            [&] {
+        moveOrder.append(QStringLiteral("stopsChanged:%1,%2")
+                             .arg(moved.stops().at(0).x())
+                             .arg(moved.stops().at(1).x()));
+    });
+    QVERIFY(moved.beginThrough({mappedStart, firstStop, secondStop, mappedEnd}));
+    QCOMPARE(moveOrder, (QStringList{QStringLiteral("end"),
+                                     QStringLiteral("stopsChanged:%1,%2").arg(secondStop.x()).arg(firstStop.x())}));
+    QCOMPARE(movedStopsChanged.size(), 1);
+    QCOMPARE(moved.stops(), (QList<QPointF>{secondStop, firstStop}));
+    QTRY_COMPARE(moved.state(), RoutePlanner::Ready);
+    QCOMPARE(movedStates, (QStringList{QStringLiteral("calculating"), QStringLiteral("ready")}));
+    QCOMPARE(movedSuccesses.size(), 1);
+    QVERIFY(QGeoCoordinate(moved.points().first().y(), moved.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(moved.points().last().y(), moved.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationProfileAndSettingsChanges()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+    RoutePlanner profileChanged;
+    profileChanged.setProfile(RouteProvider::aircraftProfile);
+    QList<QPointF> profilePublished;
+    bool changedProfile = false;
+    connect(&profileChanged, &RoutePlanner::navigationTargetSelected, &profileChanged,
+            [&](const QPointF &point, const QString &, bool) {
+        profilePublished.append(point);
+        if (!changedProfile) {
+            changedProfile = true;
+            profileChanged.setProfile(QStringLiteral("car"));
+        }
+    });
+    QVERIFY(profileChanged.beginThrough({start, first, second, destination}));
+    QCOMPARE(profilePublished, (QList<QPointF>{destination, first, second}));
+    QCOMPARE(profileChanged.profile(), QStringLiteral("car"));
+    QCOMPARE(profileChanged.stops(), (QList<QPointF>{first, second}));
+
+    QTemporaryDir settingsDirectory;
+    QVERIFY(settingsDirectory.isValid());
+    QSettings firstSettings(settingsDirectory.filePath(QStringLiteral("first.ini")), QSettings::IniFormat);
+    QSettings secondSettings(settingsDirectory.filePath(QStringLiteral("second.ini")), QSettings::IniFormat);
+    RoutePlanner settingsReplaced;
+    settingsReplaced.setProfile(RouteProvider::aircraftProfile);
+    settingsReplaced.setSettings(firstSettings);
+    QList<QPointF> settingsPublished;
+    bool replacedSettings = false;
+    connect(&settingsReplaced, &RoutePlanner::navigationTargetSelected, &settingsReplaced,
+            [&](const QPointF &point, const QString &, bool) {
+        settingsPublished.append(point);
+        if (!replacedSettings) {
+            replacedSettings = true;
+            settingsReplaced.setSettings(secondSettings);
+        }
+    });
+    QVERIFY(settingsReplaced.beginThrough({start, first, second, destination}));
+    QCOMPARE(settingsPublished, (QList<QPointF>{destination, first, second}));
+    QCOMPARE(settingsReplaced.stops(), (QList<QPointF>{first, second}));
+
+    const auto map = testMap();
+    const QPointF mappedStart(24.159547, 56.92607);
+    const QPointF mappedEnd(24.169659, 56.923128);
+    const QGeoPositionInfo mappedFix(
+        QGeoCoordinate(mappedStart.y(), mappedStart.x()), QDateTime::currentDateTimeUtc());
+    RoutePlanner beginToProfile;
+    beginToProfile.setMaps({map});
+    beginToProfile.setProfile(QStringLiteral("car"));
+    QList<QPointF> beginToPublished;
+    bool changedBeginToProfile = false;
+    connect(&beginToProfile, &RoutePlanner::navigationTargetSelected, &beginToProfile,
+            [&](const QPointF &point, const QString &, bool) {
+        beginToPublished.append(point);
+        if (!changedBeginToProfile) {
+            changedBeginToProfile = true;
+            beginToProfile.setProfile(QStringLiteral("car"));
+        }
+    });
+    beginToProfile.beginTo(mappedEnd, mappedFix);
+    QCOMPARE(beginToProfile.state(), RoutePlanner::Calculating);
+    QCOMPARE(beginToPublished, (QList<QPointF>{mappedEnd}));
+    QTRY_COMPARE(beginToProfile.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(beginToProfile.points().first().y(), beginToProfile.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(beginToProfile.points().last().y(), beginToProfile.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    const auto route = RouteProvider::calculate({map}, mappedStart, mappedEnd, QStringLiteral("car"));
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+
+    RoutePlanner chosen;
+    chosen.setMaps({map});
+    chosen.setProfile(QStringLiteral("car"));
+    chosen.beginFrom(mappedStart);
+    bool confirmedChoiceProfile = false;
+    connect(&chosen, &RoutePlanner::navigationTargetSelected, &chosen,
+            [&](const QPointF &, const QString &, bool) {
+        if (!confirmedChoiceProfile) {
+            confirmedChoiceProfile = true;
+            chosen.setProfile(QStringLiteral("car"));
+        }
+    });
+    QSignalSpy chosenNext(&chosen, &RoutePlanner::nextTargetChanged);
+    chosen.choosePoint(mappedEnd);
+    QVERIFY(confirmedChoiceProfile);
+    QCOMPARE(chosenNext.size(), 2);
+    QCOMPARE(chosen.state(), RoutePlanner::Calculating);
+    QTRY_COMPARE(chosen.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(chosen.points().first().y(), chosen.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(chosen.points().last().y(), chosen.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    RoutePlanner rejectedQuickAction;
+    rejectedQuickAction.setMaps({map});
+    rejectedQuickAction.setProfile(QStringLiteral("car"));
+    rejectedQuickAction.beginFrom(mappedStart);
+    QSignalSpy rejectedNext(&rejectedQuickAction, &RoutePlanner::nextTargetChanged);
+    bool quickActionRejected = false;
+    connect(&rejectedQuickAction, &RoutePlanner::navigationTargetSelected, &rejectedQuickAction,
+            [&](const QPointF &point, const QString &, bool) {
+        if (point == mappedEnd && !quickActionRejected) {
+            quickActionRejected = !rejectedQuickAction.quickActionPoint(mappedEnd, 3);
+        }
+    });
+    rejectedQuickAction.choosePoint(mappedEnd);
+    QVERIFY(quickActionRejected);
+    QCOMPARE(rejectedNext.size(), 2);
+    QCOMPARE(rejectedQuickAction.state(), RoutePlanner::Calculating);
+    QTRY_COMPARE(rejectedQuickAction.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(rejectedQuickAction.points().first().y(), rejectedQuickAction.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(rejectedQuickAction.points().last().y(), rejectedQuickAction.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    RoutePlanner nestedChoice;
+    nestedChoice.setMaps({map});
+    nestedChoice.setProfile(QStringLiteral("car"));
+    nestedChoice.beginFrom(mappedStart);
+    QStringList nestedChoiceOrder;
+    bool nestedChoiceMade = false;
+    connect(&nestedChoice, &RoutePlanner::navigationTargetSelected, &nestedChoice,
+            [&](const QPointF &point, const QString &, bool) {
+        nestedChoiceOrder.append(QStringLiteral("selected"));
+        if (point == mappedEnd && !nestedChoiceMade) {
+            nestedChoiceMade = true;
+            nestedChoice.choosePoint(mappedEnd);
+        }
+    });
+    connect(&nestedChoice, &RoutePlanner::nextTargetChanged, &nestedChoice,
+            [&] { nestedChoiceOrder.append(QStringLiteral("target")); });
+    connect(&nestedChoice, &RoutePlanner::stateChanged, &nestedChoice, [&] {
+        if (nestedChoice.state() == RoutePlanner::Calculating)
+            nestedChoiceOrder.append(QStringLiteral("calculating"));
+    });
+    QVERIFY(nestedChoice.quickActionPoint(mappedEnd, 1));
+    QVERIFY(nestedChoiceMade);
+    QCOMPARE(nestedChoiceOrder,
+             (QStringList{QStringLiteral("selected"), QStringLiteral("selected"),
+                          QStringLiteral("target"), QStringLiteral("calculating"),
+                          QStringLiteral("target")}));
+    QTRY_COMPARE(nestedChoice.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(nestedChoice.points().first().y(), nestedChoice.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(nestedChoice.points().last().y(), nestedChoice.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    RoutePlanner beginToSettings;
+    beginToSettings.setMaps({map});
+    beginToSettings.setProfile(QStringLiteral("car"));
+    beginToSettings.setSettings(firstSettings);
+    bool replacedBeginToSettings = false;
+    connect(&beginToSettings, &RoutePlanner::navigationTargetSelected, &beginToSettings,
+            [&](const QPointF &, const QString &, bool) {
+        if (!replacedBeginToSettings) {
+            replacedBeginToSettings = true;
+            beginToSettings.setSettings(secondSettings);
+        }
+    });
+    beginToSettings.beginTo(mappedEnd, mappedFix);
+    QVERIFY(replacedBeginToSettings);
+    QCOMPARE(beginToSettings.state(), RoutePlanner::Calculating);
+    QTRY_COMPARE(beginToSettings.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(beginToSettings.points().first().y(), beginToSettings.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(beginToSettings.points().last().y(), beginToSettings.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    RoutePlanner inserted;
+    inserted.setMaps({map});
+    inserted.setProfile(QStringLiteral("car"));
+    inserted.beginTo(mappedEnd, mappedFix);
+    QVERIFY(inserted.hasDestination());
+    QTRY_COMPARE(inserted.state(), RoutePlanner::Ready);
+    const auto insertedStop = route.points.at(route.points.size() / 2);
+    bool confirmedInsertProfile = false;
+    QSignalSpy insertedStopsChanged(&inserted, &RoutePlanner::stopsChanged);
+    QSignalSpy insertedNext(&inserted, &RoutePlanner::nextTargetChanged);
+    connect(&inserted, &RoutePlanner::navigationTargetSelected, &inserted,
+            [&](const QPointF &, const QString &, bool) {
+        if (!confirmedInsertProfile) {
+            confirmedInsertProfile = true;
+            inserted.setProfile(QStringLiteral("car"));
+        }
+    });
+    QVERIFY(inserted.insertStop(insertedStop, 1));
+    QVERIFY(confirmedInsertProfile);
+    QCOMPARE(insertedStopsChanged.size(), 1);
+    QCOMPARE(insertedNext.size(), 3);
+    QCOMPARE(inserted.state(), RoutePlanner::Calculating);
+    QTRY_COMPARE(inserted.state(), RoutePlanner::Ready);
+    QVERIFY(inserted.stops().contains(insertedStop));
+    QVERIFY(QGeoCoordinate(inserted.points().first().y(), inserted.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(inserted.points().last().y(), inserted.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    RoutePlanner edited;
+    edited.setMaps({map});
+    edited.setProfile(QStringLiteral("car"));
+    edited.beginTo(mappedEnd, mappedFix);
+    QVERIFY(edited.hasDestination());
+    QTRY_COMPARE(edited.state(), RoutePlanner::Ready);
+    edited.beginStopEdit();
+    QVERIFY(edited.insertStop(insertedStop, 1));
+    bool confirmedEditProfile = false;
+    connect(&edited, &RoutePlanner::navigationTargetSelected, &edited,
+            [&](const QPointF &, const QString &, bool) {
+        if (!confirmedEditProfile) {
+            confirmedEditProfile = true;
+            edited.setProfile(QStringLiteral("car"));
+        }
+    });
+    QVERIFY(edited.applyStopEdit());
+    QVERIFY(confirmedEditProfile);
+    QCOMPARE(edited.state(), RoutePlanner::Calculating);
+    QTRY_COMPARE(edited.state(), RoutePlanner::Ready);
+    QVERIFY(edited.stops().contains(insertedStop));
+    QVERIFY(QGeoCoordinate(edited.points().first().y(), edited.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(edited.points().last().y(), edited.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+
+    RoutePlanner quickAction;
+    quickAction.setMaps({map});
+    quickAction.setProfile(QStringLiteral("car"));
+    QVERIFY(quickAction.quickActionPoint(mappedStart, 0));
+    bool confirmedQuickActionProfile = false;
+    connect(&quickAction, &RoutePlanner::navigationTargetSelected, &quickAction,
+            [&](const QPointF &, const QString &, bool) {
+        if (!confirmedQuickActionProfile) {
+            confirmedQuickActionProfile = true;
+            quickAction.setProfile(QStringLiteral("car"));
+        }
+    });
+    QSignalSpy quickActionNext(&quickAction, &RoutePlanner::nextTargetChanged);
+    QVERIFY(quickAction.quickActionPoint(mappedEnd, 1));
+    QVERIFY(confirmedQuickActionProfile);
+    QCOMPARE(quickActionNext.size(), 3);
+    QCOMPARE(quickAction.state(), RoutePlanner::Calculating);
+    QTRY_COMPARE(quickAction.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(quickAction.points().first().y(), quickAction.points().first().x())
+                .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(quickAction.points().last().y(), quickAction.points().last().x())
+                .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationInsertClear()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+    RoutePlanner insertionCleared;
+    insertionCleared.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(insertionCleared.beginThrough({start, destination}));
+    QTRY_COMPARE(insertionCleared.state(), RoutePlanner::Ready);
+    QStringList insertionOrder;
+    QSignalSpy insertionStops(&insertionCleared, &RoutePlanner::stopsChanged);
+    QSignalSpy insertionNext(&insertionCleared, &RoutePlanner::nextTargetChanged);
+    int nestedClearStopsCount = 0;
+    int nestedClearNextCount = 0;
+    connect(&insertionCleared, &RoutePlanner::navigationTargetSelected, &insertionCleared,
+            [&](const QPointF &, const QString &, bool) {
+        insertionOrder.append(QStringLiteral("selected"));
+        insertionCleared.clear();
+        nestedClearStopsCount = insertionStops.size();
+        nestedClearNextCount = insertionNext.size();
+    });
+    QVERIFY(insertionCleared.insertStop(first, 1));
+    QCOMPARE(insertionOrder, (QStringList{QStringLiteral("selected")}));
+    QCOMPARE(nestedClearStopsCount, 1);
+    QCOMPARE(insertionStops.size(), nestedClearStopsCount);
+    QVERIFY(nestedClearNextCount > 0);
+    QCOMPARE(insertionNext.size(), nestedClearNextCount);
+    QCOMPARE(insertionCleared.state(), RoutePlanner::Idle);
+    QVERIFY(insertionCleared.stops().isEmpty());
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationInsertReplacement()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+    RoutePlanner insertionReplaced;
+    insertionReplaced.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(insertionReplaced.beginThrough({start, destination}));
+    QTRY_COMPARE(insertionReplaced.state(), RoutePlanner::Ready);
+    QStringList replacementOrder;
+    bool replacementStarted = false;
+    connect(&insertionReplaced, &RoutePlanner::navigationTargetSelected, &insertionReplaced,
+            [&](const QPointF &point, const QString &, bool) {
+        replacementOrder.append(point == first ? QStringLiteral("inserted") : QStringLiteral("replacement"));
+        if (point == first && !replacementStarted) {
+            replacementStarted = true;
+            QVERIFY(insertionReplaced.beginThrough({{10, 0}, {10.5, 0}, {11, 0}}));
+        }
+    });
+    connect(&insertionReplaced, &RoutePlanner::stopsChanged, &insertionReplaced,
+            [&] { replacementOrder.append(QStringLiteral("stopsChanged")); });
+    QVERIFY(insertionReplaced.insertStop(first, 1));
+    QCOMPARE(replacementOrder, (QStringList{QStringLiteral("inserted"),
+                                            QStringLiteral("stopsChanged"),
+                                            QStringLiteral("replacement"),
+                                            QStringLiteral("replacement"),
+                                            QStringLiteral("stopsChanged")}));
+    QTRY_COMPARE(insertionReplaced.state(), RoutePlanner::Ready);
+    QCOMPARE(insertionReplaced.stops(), (QList<QPointF>{{10.5, 0}}));
+    QCOMPARE(insertionReplaced.points().first(), QPointF(10, 0));
+    QCOMPARE(insertionReplaced.points().last(), QPointF(11, 0));
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationApplyClear()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+    RoutePlanner edited;
+    edited.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(edited.beginThrough({start, first, destination}));
+    QTRY_COMPARE(edited.state(), RoutePlanner::Ready);
+    edited.beginStopEdit();
+    QVERIFY(edited.insertStop(second, 1));
+    QStringList editOrder;
+    QSignalSpy editedStops(&edited, &RoutePlanner::stopsChanged);
+    int nestedClearStopsCount = 0;
+    connect(&edited, &RoutePlanner::navigationTargetSelected, &edited,
+            [&](const QPointF &, const QString &, bool) {
+        editOrder.append(QStringLiteral("selected"));
+        edited.clear();
+        nestedClearStopsCount = editedStops.size();
+    });
+    QVERIFY(edited.applyStopEdit());
+    QCOMPARE(editOrder, (QStringList{QStringLiteral("selected")}));
+    QCOMPARE(nestedClearStopsCount, 1);
+    QCOMPARE(editedStops.size(), nestedClearStopsCount);
+    QCOMPARE(edited.state(), RoutePlanner::Idle);
+    QVERIFY(edited.stops().isEmpty());
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationTransitProfile()
+{
+    const QPointF start(0, 0), first(1, 0), destination(3, 0);
+    QTemporaryDir settingsDirectory;
+    QVERIFY(settingsDirectory.isValid());
+    QSettings firstSettings(settingsDirectory.filePath(QStringLiteral("first.ini")), QSettings::IniFormat);
+    QSettings secondSettings(settingsDirectory.filePath(QStringLiteral("second.ini")), QSettings::IniFormat);
+    const QPointF transitStart(24.159547, 56.92607);
+    const QPointF transitEnd(24.169659, 56.923128);
+    const auto transitMap = testMap();
+    const QPointF coveredStart = transitStart;
+    const QPointF coveredEnd = transitEnd;
+    const auto directCarRoute = RouteProvider::calculate(
+        {transitMap}, coveredStart, coveredEnd, QStringLiteral("car"));
+    QVERIFY2(directCarRoute.error.isEmpty(), qPrintable(directCarRoute.error));
+    QVERIFY(directCarRoute.points.size() > 2);
+    const auto transitStop = directCarRoute.points.at(directCarRoute.points.size() / 2);
+    const auto expectedTransitRoute = RouteProvider::calculate(
+        {transitMap}, coveredStart, coveredEnd, QStringLiteral("car"), {transitStop});
+    QVERIFY2(expectedTransitRoute.error.isEmpty(), qPrintable(expectedTransitRoute.error));
+    QCOMPARE(expectedTransitRoute.stopIndices.size(), 1);
+    QCOMPARE(expectedTransitRoute.points.at(expectedTransitRoute.stopIndices.first()), transitStop);
+
+    RoutePlanner transit;
+    transit.setMaps({transitMap});
+    transit.setProfile(RouteProvider::transitProfile);
+    QVERIFY(transit.beginThrough({transitStart, transitStop, transitEnd}));
+    QCOMPARE(transit.profile(), QStringLiteral("car"));
+    QTRY_COMPARE(transit.state(), RoutePlanner::Ready);
+    QCOMPARE(transit.stops(), (QList<QPointF>{transitStop}));
+    QCOMPARE(transit.points(), expectedTransitRoute.points);
+
+    RoutePlanner transitProfileReplaced;
+    transitProfileReplaced.setMaps({transitMap});
+    transitProfileReplaced.setProfile(RouteProvider::transitProfile);
+    QStringList transitProfileOrder;
+    connect(&transitProfileReplaced, &RoutePlanner::profileChanged, &transitProfileReplaced, [&] {
+        transitProfileOrder.append(transitProfileReplaced.profile());
+        if (transitProfileReplaced.profile() == QStringLiteral("car"))
+            transitProfileReplaced.setProfile(QStringLiteral("bicycle"));
+    });
+    QVERIFY(transitProfileReplaced.beginThrough({coveredStart, transitStop, coveredEnd}));
+    QCOMPARE(transitProfileOrder, (QStringList{QStringLiteral("car"), QStringLiteral("bicycle")}));
+    QCOMPARE(transitProfileReplaced.profile(), QStringLiteral("bicycle"));
+    QCOMPARE(transitProfileReplaced.state(), RoutePlanner::Calculating);
+    QVERIFY(transitProfileReplaced.hasDestination());
+    QTRY_COMPARE(transitProfileReplaced.state(), RoutePlanner::Ready);
+    QCOMPARE(transitProfileReplaced.profile(), QStringLiteral("bicycle"));
+    QVERIFY(QGeoCoordinate(transitProfileReplaced.points().first().y(), transitProfileReplaced.points().first().x())
+                .distanceTo(QGeoCoordinate(coveredStart.y(), coveredStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(transitProfileReplaced.points().last().y(), transitProfileReplaced.points().last().x())
+                .distanceTo(QGeoCoordinate(coveredEnd.y(), coveredEnd.x())) < 1);
+
+    RoutePlanner transitSettingsReplaced;
+    transitSettingsReplaced.setMaps({transitMap});
+    transitSettingsReplaced.setProfile(RouteProvider::transitProfile);
+    transitSettingsReplaced.setSettings(firstSettings);
+    int transitSettingsProfileChanges = 0;
+    connect(&transitSettingsReplaced, &RoutePlanner::profileChanged, &transitSettingsReplaced, [&] {
+        ++transitSettingsProfileChanges;
+        if (transitSettingsProfileChanges == 1)
+            transitSettingsReplaced.setSettings(secondSettings);
+    });
+    QVERIFY(transitSettingsReplaced.beginThrough({coveredStart, transitStop, coveredEnd}));
+    QCOMPARE(transitSettingsProfileChanges, 1);
+    QCOMPARE(transitSettingsReplaced.profile(), QStringLiteral("car"));
+    QCOMPARE(transitSettingsReplaced.state(), RoutePlanner::Calculating);
+    QVERIFY(transitSettingsReplaced.hasDestination());
+    QTRY_COMPARE(transitSettingsReplaced.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(transitSettingsReplaced.points().first().y(), transitSettingsReplaced.points().first().x())
+                .distanceTo(QGeoCoordinate(coveredStart.y(), coveredStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(transitSettingsReplaced.points().last().y(), transitSettingsReplaced.points().last().x())
+                .distanceTo(QGeoCoordinate(coveredEnd.y(), coveredEnd.x())) < 1);
+
+    RoutePlanner idleSameProfile;
+    idleSameProfile.setMaps({transitMap});
+    idleSameProfile.setProfile(RouteProvider::transitProfile);
+    connect(&idleSameProfile, &RoutePlanner::profileChanged, &idleSameProfile, [&] {
+        idleSameProfile.setProfile(QStringLiteral("car"));
+    });
+    QVERIFY(idleSameProfile.beginThrough({coveredStart, transitStop, coveredEnd}));
+    QCOMPARE(idleSameProfile.profile(), QStringLiteral("car"));
+    QVERIFY(idleSameProfile.hasDestination());
+    QTRY_COMPARE(idleSameProfile.state(), RoutePlanner::Ready);
+    QVERIFY(QGeoCoordinate(idleSameProfile.points().first().y(), idleSameProfile.points().first().x())
+                .distanceTo(QGeoCoordinate(coveredStart.y(), coveredStart.x())) < 1);
+    QVERIFY(QGeoCoordinate(idleSameProfile.points().last().y(), idleSameProfile.points().last().x())
+                .distanceTo(QGeoCoordinate(coveredEnd.y(), coveredEnd.x())) < 1);
+
+    RoutePlanner transitCancelled;
+    transitCancelled.setProfile(RouteProvider::transitProfile);
+    QStringList transitCancelOrder;
+    connect(&transitCancelled, &RoutePlanner::profileChanged, &transitCancelled, [&] {
+        transitCancelOrder.append(QStringLiteral("profile"));
+        transitCancelled.clear();
+    });
+    QVERIFY(transitCancelled.beginThrough({start, first, destination}));
+    QCOMPARE(transitCancelOrder, (QStringList{QStringLiteral("profile")}));
+    QCOMPARE(transitCancelled.state(), RoutePlanner::Idle);
+    QVERIFY(!transitCancelled.hasDestination());
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationDeletion()
+{
+    const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
+    auto *throughDoomed = new RoutePlanner;
+    throughDoomed->setProfile(RouteProvider::aircraftProfile);
+    QPointer<RoutePlanner> throughGuard(throughDoomed);
+    QStringList throughDeletionOrder;
+    connect(throughDoomed, &RoutePlanner::navigationTargetSelected, throughDoomed,
+            [&](const QPointF &, const QString &, bool) {
+        throughDeletionOrder.append(QStringLiteral("selected"));
+        delete throughDoomed;
+    });
+    QVERIFY(throughDoomed->beginThrough({start, first, destination}));
+    QVERIFY(throughGuard.isNull());
+    QCOMPARE(throughDeletionOrder, (QStringList{QStringLiteral("selected")}));
+
+    auto *editDoomed = new RoutePlanner;
+    editDoomed->setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(editDoomed->beginThrough({start, first, destination}));
+    QTRY_COMPARE(editDoomed->state(), RoutePlanner::Ready);
+    editDoomed->beginStopEdit();
+    QVERIFY(editDoomed->insertStop(second, 1));
+    QPointer<RoutePlanner> editGuard(editDoomed);
+    QStringList editDeletionOrder;
+    connect(editDoomed, &RoutePlanner::navigationTargetSelected, editDoomed,
+            [&](const QPointF &, const QString &, bool) {
+        editDeletionOrder.append(QStringLiteral("selected"));
+        delete editDoomed;
+    });
+    QVERIFY(editDoomed->applyStopEdit());
+    QVERIFY(editGuard.isNull());
+    QCOMPARE(editDeletionOrder, (QStringList{QStringLiteral("selected")}));
+
+    auto *doomed = new RoutePlanner;
+    doomed->setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(doomed->quickActionPoint(start, 0));
+    QPointer<RoutePlanner> guarded(doomed);
+    QStringList deletionOrder;
+    connect(doomed, &RoutePlanner::navigationTargetSelected, doomed,
+            [&](const QPointF &, const QString &, bool) {
+        deletionOrder.append(QStringLiteral("selected"));
+        delete doomed;
+    });
+    doomed->choosePoint(destination);
+    QVERIFY(guarded.isNull());
+    QCOMPARE(deletionOrder, (QStringList{QStringLiteral("selected")}));
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationStopsActiveGuidance()
+{
+    const QPointF start(0, 0), destination(2, 1), replacement(4, 3);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(start.y(), start.x()), QDateTime::currentDateTimeUtc());
+    planner.beginTo(destination, fix);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.updatePosition(fix);
+    QVERIFY(planner.guiding());
+    const auto route = planner.points();
+
+    QSignalSpy selected(&planner, &RoutePlanner::navigationTargetSelected);
+    QSignalSpy targets(&planner, &RoutePlanner::nextTargetChanged);
+    QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
+    int nestedTargetCount = -1;
+    connect(&planner, &RoutePlanner::navigationTargetSelected, &planner,
+            [&](const QPointF &, const QString &, bool) {
+        planner.stopGuidance();
+        nestedTargetCount = targets.size();
+    });
+
+    QVERIFY(planner.quickActionPoint(replacement, 1));
+    QCOMPARE(selected.size(), 1);
+    QVERIFY(nestedTargetCount >= 1);
+    QCOMPARE(targets.size(), nestedTargetCount);
+    QCOMPARE(successes.size(), 0);
+    QCOMPARE(planner.state(), RoutePlanner::Ready);
+    QVERIFY(!planner.guiding());
+    QVERIFY(!planner.guidancePaused());
+    QCOMPARE(planner.points(), route);
+}
+
+void RoutePlannerPublicationTest::routePlannerSelectionPublicationPreservesOrdinaryCalculation()
+{
+    const QPointF start(0, 0), destination(2, 1);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    QStringList states;
+    QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
+    bool stopped = false;
+    connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
+        if (planner.state() == RoutePlanner::Calculating) {
+            states.append(QStringLiteral("calculating"));
+            if (!stopped) {
+            stopped = true;
+            planner.stopGuidance();
+            }
+        } else if (planner.state() == RoutePlanner::Ready) {
+            states.append(QStringLiteral("ready"));
+        }
+    });
+
+    planner.beginThrough({start, destination});
+    QVERIFY(stopped);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(states, (QStringList{QStringLiteral("calculating"), QStringLiteral("ready")}));
+    QCOMPARE(successes.size(), 1);
+    QVERIFY(!planner.guiding());
+    QVERIFY(!planner.guidancePaused());
+    QCOMPARE(planner.points().first(), start);
+    QCOMPARE(planner.points().last(), destination);
+}
+
+void RoutePlannerPublicationTest::routePlannerQuickActionKeepsOrdinaryTargetSignal()
+{
+    const QPointF start(0, 0), destination(2, 1);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(planner.quickActionPoint(start, 0));
+    QStringList events;
+    connect(&planner, &RoutePlanner::navigationTargetSelected, &planner,
+            [&](const QPointF &, const QString &, bool) { events.append(QStringLiteral("selected")); });
+    connect(&planner, &RoutePlanner::nextTargetChanged, &planner,
+            [&] { events.append(QStringLiteral("target")); });
+    connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
+        if (planner.state() == RoutePlanner::Calculating)
+            events.append(QStringLiteral("calculating"));
+    });
+
+    QVERIFY(planner.quickActionPoint(destination, 1));
+    QCOMPARE(events, (QStringList{QStringLiteral("selected"),
+                                  QStringLiteral("target"),
+                                  QStringLiteral("calculating"),
+                                  QStringLiteral("target"),
+                                  QStringLiteral("target")}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
 }
 
 void MapViewTest::findsOptimalRouteStopOrder()

@@ -15,6 +15,7 @@
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/routing/TrackTargetTest.h"
 #include "mapview/routing/presentation/RouteOverviewTest.h"
+#include "mapview/routing/planning/RoutePlannerPublicationTest.h"
 #include "mapview/routing/places/RoutePoiSearchLifetimeTest.h"
 #include "mapview/tracks/TrackChartTest.h"
 #include "mapview/help/HelpTest.h"
@@ -245,6 +246,7 @@ int main(int argc, char **argv)
              return std::make_unique<CloudNavigationHistoryTest>();
          }},
         {"route-overview", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteOverviewTest>(); }},
+        {"route-planner-publication", []() -> std::unique_ptr<QObject> { return std::make_unique<RoutePlannerPublicationTest>(); }},
         {"route-poi-search-lifetime-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RoutePoiSearchLifetimeTest>(); }},
         {"media-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MediaNotesTest>(); }},
         {"offline-maps-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OfflineMapsTest>(); }},

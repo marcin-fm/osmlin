@@ -465,6 +465,7 @@ private:
     bool m_waitingForLinkedRouteFix = false;
     State m_state = Idle;
     quint64 m_resultPublication = 0;
+    quint64 m_destinationChoicePublication = 0;
     quint64 m_profileRevision = 0, m_routerRevision = 0, m_selectionRevision = 0;
     quint64 m_notifiedSelection = 0;
     QString m_profile = QStringLiteral("car");
