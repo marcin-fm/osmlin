@@ -909,6 +909,14 @@ QList<MapSearch::Result> MapSearch::localResults() const
     return LocalSearchResults::build(snapshot);
 }
 
+QList<MapSearch::Result> MapSearch::assembleResults(QList<Result> results) const
+{
+    const LocalSearchResults::Snapshot snapshot{
+        m_query, m_addressMode, m_category, m_favoriteGroup, *m_filterStore, *m_pluginFilters, m_favorites,
+        tr("POI category"), tr("Favorites"), tr("Favorite group")};
+    return LocalSearchResults::assemble(snapshot, std::move(results));
+}
+
 void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
 {
     m_lifecycle->queue(openingLastCity, preserveResults);

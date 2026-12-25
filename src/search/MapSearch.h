@@ -195,6 +195,7 @@ private:
 
     using Origin = SearchOriginSessions::Origin;
     QList<Result> localResults() const;
+    QList<Result> assembleResults(QList<Result> results) const;
 
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
                 CoordinateResult, NavigationAddress };
