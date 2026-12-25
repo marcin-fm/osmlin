@@ -243,7 +243,7 @@ signals:
     void duplicateMapConfirmationRequested(quint64 presentation);
 
 private:
-    std::function<QString(const QUrl &)> m_localOperationGuard;
+    std::shared_ptr<std::function<QString(const QUrl &)>> m_localOperationGuard;
     std::function<StagedValidator(const QUrl &)> m_beginWeatherReplacement;
     std::function<void(bool)> m_finishWeatherReplacement;
     QString m_regionBoundariesPath;

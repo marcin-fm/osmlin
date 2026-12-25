@@ -5,6 +5,7 @@
 #include <QUrl>
 #include <QVariantList>
 #include <functional>
+#include <memory>
 #include <utility>
 
 class LocalMapOperations
@@ -12,8 +13,9 @@ class LocalMapOperations
 public:
     using LocalPath = std::function<QString(const QString &)>;
     using Guard = std::function<QString(const QUrl &)>;
-    using GuardLookup = std::function<Guard &()>;
+    using GuardLookup = std::function<std::shared_ptr<Guard>()>;
     using Busy = std::function<bool()>;
+    using Alive = std::function<bool()>;
     using Recovered = std::function<void(const LocalResourceOperation::Request &,
                                          LocalResourceOperation::Result)>;
 
@@ -27,7 +29,7 @@ public:
     };
 
     LocalMapOperations(QString directory, LocalPath localPath, GuardLookup guard,
-                       Busy busy, Recovered recovered);
+                       Busy busy, Alive alive, Recovered recovered);
     Result change(const QString &name, bool backedUp, LocalResourceOperation::Operation operation);
     Result change(const QVariantList &items, LocalResourceOperation::Operation operation);
 
@@ -42,5 +44,6 @@ private:
     LocalPath m_localPath;
     GuardLookup m_guard;
     Busy m_busy;
+    Alive m_alive;
     Recovered m_recovered;
 };

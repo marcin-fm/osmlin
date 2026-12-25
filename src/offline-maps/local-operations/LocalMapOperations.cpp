@@ -5,9 +5,10 @@
 #include <QFileInfo>
 
 LocalMapOperations::LocalMapOperations(QString directory, LocalPath localPath, GuardLookup guard,
-                                       Busy busy, Recovered recovered)
+                                       Busy busy, Alive alive, Recovered recovered)
     : m_directory(std::move(directory)), m_localPath(std::move(localPath)),
-      m_guard(std::move(guard)), m_busy(std::move(busy)), m_recovered(std::move(recovered))
+      m_guard(std::move(guard)), m_busy(std::move(busy)), m_alive(std::move(alive)),
+      m_recovered(std::move(recovered))
 {
 }
 
@@ -44,10 +45,10 @@ QString LocalMapOperations::apply(const QString &name, bool backedUp,
     const auto preflightError = LocalResourceOperation::journalPreflight(request());
     if (!preflightError.isEmpty())
         return preflightError;
-    auto &guard = m_guard();
-    if (!backedUp && guard) {
-        const auto error = guard(activeUrl(name));
-        if (!error.isEmpty())
+    const auto guard = m_guard();
+    if (!backedUp && guard && *guard) {
+        const auto error = (*guard)(activeUrl(name));
+        if (!m_alive() || !error.isEmpty())
             return error;
     }
     const auto current = request();
@@ -66,6 +67,8 @@ LocalMapOperations::Result LocalMapOperations::change(
         return result;
     }
     result.error = apply(name, backedUp, operation);
+    if (!m_alive())
+        return result;
     if (result.error.isEmpty()) {
         if (operation == LocalResourceOperation::Restore || !backedUp)
             result.changedActiveMaps.append(activeUrl(name));
@@ -90,6 +93,8 @@ LocalMapOperations::Result LocalMapOperations::change(
             error = QCoreApplication::translate("MapDownloads", "Invalid map or operation.");
         else
             error = apply(name, backedUp, operation);
+        if (!m_alive())
+            break;
         if (!error.isEmpty()) {
             result.failures.append(QVariantMap{{QStringLiteral("name"), name},
                                                {QStringLiteral("backedUp"), backedUp},

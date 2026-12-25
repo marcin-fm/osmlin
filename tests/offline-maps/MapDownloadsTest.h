@@ -122,6 +122,9 @@ private slots:
     void managesLocalMapsInBatch();
     void publishesLocalMapBatchInLegacyOrder();
     void localMapGuardKeepsCallableStateAndReentrantReplacement();
+    void localMapDeletionDuringPublication();
+    void localMapDeletionDuringRecovery();
+    void localMapDeletionInsideGuard();
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
     void localRowsUseFirstMatchingCatalogEntry();

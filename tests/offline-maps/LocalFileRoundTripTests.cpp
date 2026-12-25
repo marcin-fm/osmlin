@@ -271,3 +271,108 @@ void MapDownloadsTest::localMapGuardKeepsCallableStateAndReentrantReplacement()
                  .value(QStringLiteral("error")).toString(), QStringLiteral("replacement guard blocked"));
     QVERIFY(QFile::exists(secondMapPath));
 }
+
+void MapDownloadsTest::localMapDeletionDuringPublication()
+{
+    for (const int signal : {0, 1, 2, 3}) {
+        QTemporaryDir directory;
+        const auto maps = directory.filePath(QStringLiteral("maps"));
+        const auto tracks = directory.filePath(QStringLiteral("tracks"));
+        QVERIFY(QDir().mkpath(maps));
+        QVERIFY(QDir().mkpath(tracks));
+        QVERIFY(MapDownloadFixtures::writeFile(QDir(tracks).filePath(QStringLiteral("a.gpx")), "track"));
+        auto *downloads = new MapDownloads(maps);
+        QPointer<MapDownloads> weak(downloads);
+        int calls = 0;
+        const auto destroy = [&] { ++calls; delete downloads; };
+        if (signal == 0)
+            connect(downloads, &QAbstractItemModel::modelAboutToBeReset, destroy);
+        if (signal == 1)
+            connect(downloads, &MapDownloads::localOperationsRefreshing, destroy);
+        if (signal == 2)
+            connect(downloads, &MapDownloads::mapRemoved, [&](const QUrl &) { destroy(); });
+        if (signal == 3)
+            connect(downloads, &MapDownloads::gpxMetadataChanged, destroy);
+        downloads->changeLocalMap(QStringLiteral("a.gpx"), false, MapDownloads::Backup);
+        QVERIFY(weak.isNull());
+        QCOMPARE(calls, 1);
+        QVERIFY(QFile::exists(QDir(maps).filePath(QStringLiteral("backup/a.gpx"))));
+    }
+}
+
+void MapDownloadsTest::localMapDeletionDuringRecovery()
+{
+    for (const int signal : {0, 1, 2, 3}) {
+        QTemporaryDir directory;
+        const auto maps = directory.filePath(QStringLiteral("maps"));
+        const auto tracks = directory.filePath(QStringLiteral("tracks"));
+        QVERIFY(QDir().mkpath(maps));
+        QVERIFY(QDir().mkpath(tracks));
+        const auto first = QDir(tracks).filePath(QStringLiteral("first.gpx"));
+        const auto second = QDir(maps).filePath(QStringLiteral("second.obf"));
+        QVERIFY(MapDownloadFixtures::writeFile(first, "track"));
+        QVERIFY(MapDownloadFixtures::writeFile(second, "map"));
+        auto *downloads = new MapDownloads(maps);
+        QPointer<MapDownloads> weak(downloads);
+        downloads->setLocalOperationGuard([&](const QUrl &) {
+            if (!QFile::rename(first, QDir(tracks).filePath(QStringLiteral("moved.gpx")))
+                || !MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("markers.json.gpx-journal")), "broken"))
+                return QStringLiteral("setup failed");
+            return QString();
+        });
+        int calls = 0;
+        const auto destroy = [&] { ++calls; delete downloads; };
+        if (signal == 0 || signal == 3)
+            connect(downloads, &MapDownloads::gpxMetadataChanged, destroy);
+        // The malformed journal produces MetadataOnly; the other rows test
+        // deletion after a successful operation's corresponding public signal.
+        if (signal == 1)
+            connect(downloads, &MapDownloads::localOperationsRefreshing, destroy);
+        if (signal == 2)
+            connect(downloads, &MapDownloads::mapRemoved, [&](const QUrl &) { destroy(); });
+        if (signal == 1 || signal == 2) {
+            downloads->setLocalOperationGuard({});
+            downloads->changeLocalMap(QStringLiteral("first.gpx"), false, MapDownloads::Backup);
+        } else if (signal == 3) {
+            downloads->changeLocalMap(QStringLiteral("first.gpx"), false, MapDownloads::Backup);
+            QVERIFY(QFile::exists(second));
+        } else {
+            const auto result = downloads->changeLocalMaps({
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("first.gpx")}, {QStringLiteral("backedUp"), false}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("second.obf")}, {QStringLiteral("backedUp"), false}}},
+                MapDownloads::Backup);
+            QVERIFY(result.value(QStringLiteral("succeeded")).toList().isEmpty());
+            QVERIFY(QFile::exists(second));
+        }
+        QVERIFY(weak.isNull());
+        QCOMPARE(calls, 1);
+    }
+}
+
+void MapDownloadsTest::localMapDeletionInsideGuard()
+{
+    QTemporaryDir directory;
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(maps));
+    const auto first = QDir(maps).filePath(QStringLiteral("first.obf"));
+    const auto second = QDir(maps).filePath(QStringLiteral("second.obf"));
+    QVERIFY(MapDownloadFixtures::writeFile(first, "first"));
+    QVERIFY(MapDownloadFixtures::writeFile(second, "second"));
+    auto *downloads = new MapDownloads(maps);
+    QPointer<MapDownloads> weak(downloads);
+    bool returned = false;
+    downloads->setLocalOperationGuard([&, token = std::make_shared<int>(42)](const QUrl &) {
+        delete downloads;
+        returned = *token == 42;
+        return QString();
+    });
+    const auto result = downloads->changeLocalMaps({
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("first.obf")}, {QStringLiteral("backedUp"), false}},
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("second.obf")}, {QStringLiteral("backedUp"), false}}},
+        MapDownloads::Delete);
+    QVERIFY(weak.isNull());
+    QVERIFY(returned);
+    QVERIFY(result.value(QStringLiteral("succeeded")).toList().isEmpty());
+    QVERIFY(QFile::exists(first));
+    QVERIFY(QFile::exists(second));
+}
