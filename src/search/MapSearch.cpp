@@ -170,7 +170,9 @@ MapSearch::MapSearch(QObject *parent)
       m_filterStore(std::make_unique<PoiFilterStore>(poiFilterRules())),
       m_pluginFilters(std::make_unique<PluginPoiFilters>(poiFilterRules(), sharedPoiCatalog().rules.conditions)),
       m_originSessions([this] { return m_mapCenter; },
-                       [this](const Origin &previous, const Origin &current) { refreshSearchOrigin(previous, current); })
+                       [this](const Origin &previous, const Origin &current) {
+                           m_lifecycle->originChanged(previous, current);
+                       })
 {
     connect(m_filterStore.get(), &PoiFilterStore::errorChanged, this, &MapSearch::filterErrorChanged);
     connect(m_filterStore.get(), &PoiFilterStore::recentChanged, this, &MapSearch::categoriesChanged);
@@ -796,14 +798,6 @@ void MapSearch::beginOriginSession(QObject *owner, const QPointF &origin, bool m
 void MapSearch::searchAround(QObject *owner, const QPointF &origin, bool mapCenter)
 {
     m_originSessions.update(owner, origin, mapCenter);
-}
-
-void MapSearch::refreshSearchOrigin(const Origin &previous, const Origin &current)
-{
-    resetSearchRadius();
-    queueSearch(m_lifecycle->openingLastCity(), true);
-    if (previous.mapCenter != current.mapCenter)
-        emit searchOriginChanged();
 }
 
 void MapSearch::setFavorites(Favorites *favorites)

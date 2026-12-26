@@ -112,6 +112,14 @@ void SearchLifecycle::queue(bool openingLastCity, bool preserveResults)
         m_debounce.stop();
 }
 
+void SearchLifecycle::originChanged(const MapSearch::Origin &previous, const MapSearch::Origin &current)
+{
+    m_search.resetSearchRadius();
+    queue(m_openingLastCity, true);
+    if (previous.mapCenter != current.mapCenter)
+        emit m_search.searchOriginChanged();
+}
+
 void SearchLifecycle::start()
 {
     if (m_controller || !m_queued)

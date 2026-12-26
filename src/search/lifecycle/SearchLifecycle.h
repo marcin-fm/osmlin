@@ -13,6 +13,7 @@ public:
     ~SearchLifecycle();
 
     void queue(bool openingLastCity = false, bool preserveResults = false);
+    void originChanged(const MapSearch::Origin &previous, const MapSearch::Origin &current);
     bool busy() const { return m_busy; }
     bool openingLastCity() const { return m_openingLastCity; }
 

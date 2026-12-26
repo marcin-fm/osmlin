@@ -207,7 +207,6 @@ private:
     bool coordinatesAllowed() const;
     void queueSearch(bool openingLastCity = false, bool preserveResults = false);
     Origin searchOrigin() const;
-    void refreshSearchOrigin(const Origin &previous, const Origin &current);
     void setResults(QList<Result> results, const Origin &origin);
 
     std::unique_ptr<SearchLifecycle> m_lifecycle;
