@@ -753,22 +753,11 @@ Kirigami.ApplicationWindow {
             markers: root.markers
             favorites: root.favorites
             tracks: root.tracks
-            canPlanRoute: map.mapName.length > 0
             canStartFromLocation: root.location !== null
-            planRoute: (rows, fromLocation, roundTrip) => {
-                const error = map.routeThroughMarkers(rows, fromLocation, roundTrip)
-                if (error.length === 0)
-                    placePanel.dismiss()
-                return error
-            }
-            onSortRequested: order => root.markers.sortActive(order, map.markerSortReference())
-            onTrackSaved: row => savedPlaces.openTrackOverview(row, root.tracks.name(row))
-            onCloseRequested: root.pageStack.layers.pop()
-            onMarkerChosen: (location, title) => {
-                root.pageStack.layers.pop()
-                map.showPlace(location)
-                placePanel.show(location, title, "", false)
-            }
+            mapView: map
+            layers: root.pageStack.layers
+            placePanel: placePanel
+            savedPlaces: savedPlaces
         }
     }
 

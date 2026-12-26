@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QLineF>
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -202,11 +203,21 @@ void MapMarkerTest::managesMapMarkersWithTouch()
     QVERIFY(tapCircleMargin(passButton()));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QTRY_VERIFY(flag() && flag()->property("color").value<QColor>() == MapMarkers::color(0));
+    QPointer<QObject> selectedMarkersPage(window->findChild<QObject *>(QStringLiteral("markersPage")));
+    QVERIFY(selectedMarkersPage);
+    bool markerTransitionCompletedBeforePageDestruction = false;
+    connect(selectedMarkersPage, &QObject::destroyed, window, [&] {
+        markerTransitionCompletedBeforePageDestruction =
+            QLineF(map->center(), selected).length() < 0.00001
+            && panel() && panel()->isVisible();
+    });
     QVERIFY(tap("mapMarkerEntry"));
-    QTRY_VERIFY(QLineF(map->center(), selected).length() < 0.00001);
     waitForLayers(window);
     if (QTest::currentTestFailed())
         return;
+    QTRY_VERIFY(selectedMarkersPage.isNull());
+    QVERIFY(markerTransitionCompletedBeforePageDestruction);
+    QTRY_VERIFY(QLineF(map->center(), selected).length() < 0.00001);
     QTRY_VERIFY(panel() && panel()->isVisible());
     for (int i = 0; i < 24; ++i)
         QVERIFY(markers.add(QStringLiteral("Marker %1").arg(i), {24.0 + i * 0.001, 56.9}));

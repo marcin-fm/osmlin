@@ -11,15 +11,42 @@ Kirigami.ScrollablePage {
     objectName: "markersPage"
 
     required property MapMarkers markers
-    property Favorites favorites
-    property Tracks tracks
-    property bool canPlanRoute: false
-    property bool canStartFromLocation: false
-    property var planRoute
-    signal markerChosen(point location, string title)
-    signal sortRequested(int order)
-    signal trackSaved(int row)
-    signal closeRequested()
+    required property Favorites favorites
+    required property Tracks tracks
+    required property var mapView
+    required property var layers
+    required property var placePanel
+    required property var savedPlaces
+    required property bool canStartFromLocation
+
+    function closeRequested() {
+        layers.pop()
+    }
+
+    function planRoute(rows, fromLocation, roundTrip) {
+        const error = mapView.routeThroughMarkers(rows, fromLocation, roundTrip)
+        if (error.length === 0)
+            placePanel.dismiss()
+        return error
+    }
+
+    function sortMarkers(order) {
+        markers.sortActive(order, mapView.markerSortReference())
+    }
+
+    function openSavedTrack(row) {
+        savedPlaces.openTrackOverview(row, tracks.name(row))
+    }
+
+    function showMarker(location, title) {
+        // Keep the window-owned dependencies live if popping releases this page.
+        const pageLayers = layers
+        const map = mapView
+        const panel = placePanel
+        pageLayers.pop()
+        map.showPlace(location)
+        panel.show(location, title, "", false)
+    }
 
     title: qsTr("Map markers")
     actions: [
@@ -27,7 +54,7 @@ Kirigami.ScrollablePage {
             objectName: "planMarkerRouteAction"
             text: qsTr("Plan route")
             icon.name: "map-globe"
-            visible: page.canPlanRoute
+            visible: page.mapView.mapName.length > 0
             enabled: page.markers.hasActive
             onTriggered: routeDialog.open()
         },
@@ -243,7 +270,7 @@ Kirigami.ScrollablePage {
                 return
             }
             close()
-            page.trackSaved(row)
+            page.openSavedTrack(row)
         }
 
         contentItem: ColumnLayout {
@@ -303,7 +330,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     text: modelData.label
                     onClicked: {
-                        page.sortRequested(modelData.order)
+                        page.sortMarkers(modelData.order)
                         sortDialog.close()
                     }
                 }
@@ -469,7 +496,7 @@ Kirigami.ScrollablePage {
             implicitHeight: Kirigami.Units.gridUnit * 2.5
             rightPadding: controls.width + Kirigami.Units.largeSpacing
             text: markerName || qsTr("%1, %2").arg(markerLocation.y.toFixed(5)).arg(markerLocation.x.toFixed(5))
-            onClicked: page.markerChosen(markerLocation, text)
+            onClicked: page.showMarker(markerLocation, text)
 
             contentItem: RowLayout {
                 Kirigami.Icon {
