@@ -221,85 +221,35 @@ Kirigami.ApplicationWindow {
         { name: qsTr("Compass direction"), mode: MapView.CompassDirection, icon: "direction" },
         { name: qsTr("North is up"), mode: MapView.NorthUp, icon: "north" }
     ]
-    QuickActionCatalog {
-        id: quickActionCatalog
+    QuickActionWorkflow {
+        id: quickActionWorkflow
         mapView: map
         profiles: root.profiles
         tracks: root.tracks
-        routeQuickActions: routeQuickActions
-        trackVisibility: quickTrackVisibility
-        gpxSimulationQuickAction: gpxSimulationQuickAction
-    }
-
-    MapAppearanceQuickActions {
-        id: mapAppearanceActions
-        mapView: map
-        profiles: root.profiles
+        recorder: root.recorder
         onlineRasterSources: root.onlineRasterSources
         orientationModes: root.orientationModes
         nauticalEnabled: root.plugins?.activeIds.includes("nauticalPlugin.plugin") ?? false
-        catalog: quickActionCatalog
-        onChooserRequested: mapActionChooser.open()
+        developmentActive: root.developmentActive
+        fileDialogWindow: root
+        dialogParent: root.contentItem
+        windowWidth: root.width
+        pointPicker: pointPicker
+        profileWorkflow: applicationProfileWorkflow
+        onSearchRequested: searchAction.trigger()
+        onConfigureMapRequested: configureMapWorkflow.action.trigger()
+        onNavigationRequested: routeAction.trigger()
+        onDismissPlaceRequested: placePanel.dismiss()
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
-    MapQuickActionChooser {
-        id: mapActionChooser
-        windowWidth: root.width
-        actionId: mapAppearanceActions.pendingAction
-        title: quickActionCatalog.name(mapActionChooser.actionId)
-        choices: {
-            root.profiles?.quickActions
-            return mapAppearanceActions.availableChoices(mapActionChooser.actionId)
-        }
-        onOptionChosen: (action, option) => mapAppearanceActions.choose(action, option)
+    // Public entry point used by programmatic callers.
+    function runQuickAction(id, confirmStop, manualLocation, simulationOptions, chosenOption) {
+        quickActionWorkflow.run(id, confirmStop, manualLocation, simulationOptions, chosenOption)
     }
 
     function runKeyboardAction(action) {
-        if (mapControlActions.keyboardPan(action)) {
-            return
-        } else if (action === "navigation") {
-            routeAction.trigger()
-        } else if (action) {
-            root.runQuickAction(action, true)
-        }
-    }
-
-    function runQuickAction(id, confirmStop, manualLocation, simulationOptions, chosenOption) {
-        if (mapAppearanceActions.dispatch(id, chosenOption))
-            return
-        // Keep the original ID for profile options and pending selections.
-        const action = quickActionCatalog.canonicalize(id)
-        if (routeQuickActions.run(action, confirmStop))
-            return
-        if (mapControlActions.dispatch(action, id))
-            return
-        if (quickTrackVisibility.dispatchQuickAction(action))
-            return
-        switch (action) {
-        case "search": searchAction.trigger(); break
-        case "configureMap": configureMapWorkflow.action.trigger(); break
-        case "navigation.view.showhide":
-            placePanel.dismiss()
-            if (map.routePlanner.state === RoutePlanner.Idle && !map.routePlanner.resumePending)
-                routeAction.trigger()
-            break
-        case "favorites.showhide": if (root.profiles) root.profiles.showFavorites = !root.profiles.showFavorites; break
-        case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
-        case "location.simulation":
-            gpxSimulationQuickAction.run(simulationOptions)
-            break
-        case "change.profile.next": applicationProfileWorkflow.cycle(1); break
-        case "change.profile.previous": applicationProfileWorkflow.cycle(-1); break
-        default:
-            pointPicker.dispatchQuickAction(action, id, manualLocation)
-            break
-        }
-    }
-
-    MapControlQuickActions {
-        id: mapControlActions
-        mapView: map
+        quickActionWorkflow.keyboardAction(action)
     }
 
     property alias navigationPointAction: pointPicker.action
@@ -316,36 +266,8 @@ Kirigami.ApplicationWindow {
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
-    TrackVisibilityDialog {
-        id: quickTrackVisibility
-        objectName: "quickTrackVisibilityDialog"
-        parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        tracks: root.tracks
-        recorder: root.recorder
-        profiles: root.profiles
-        onNotificationRequested: message => root.showPassiveNotification(message)
-    }
-
-    GpxSimulationQuickAction {
-        id: gpxSimulationQuickAction
-        mapView: map
-        profiles: root.profiles
-        developmentActive: root.developmentActive
-        fileDialogWindow: root
-        onNotificationRequested: message => root.showPassiveNotification(message)
-    }
-
     function applyNavigationPoint() {
         pointPicker.apply()
-    }
-
-    RouteQuickActions {
-        id: routeQuickActions
-        planner: map.routePlanner
-        profiles: root.profiles
-        onRoutePlannerRequested: routeAction.trigger()
-        onNotificationRequested: message => root.showPassiveNotification(message)
     }
 
     // Called by the application when opening an imported track.
@@ -597,10 +519,10 @@ Kirigami.ApplicationWindow {
         fileDialogWindow: root
         orientationModes: root.orientationModes
         routeOptionsPage: routeSettingsWorkflow.optionsPage
-        quickActionChoices: quickActionCatalog.choices
-        quickActionName: quickActionCatalog.name
-        mapActionOptions: id => mapAppearanceActions.options(id)
-        gpxSimulationPicker: gpxSimulationQuickAction
+        quickActionChoices: quickActionWorkflow.catalog.choices
+        quickActionName: quickActionWorkflow.catalog.name
+        mapActionOptions: id => quickActionWorkflow.appearance.options(id)
+        gpxSimulationPicker: quickActionWorkflow.simulationPicker
         tracks: root.tracks
         recorder: root.recorder
         plugins: root.plugins
@@ -1017,7 +939,7 @@ Kirigami.ApplicationWindow {
             z: 50
             profiles: root.profiles
             planner: map.routePlanner
-            canonicalize: quickActionCatalog.canonicalize
+            canonicalize: quickActionWorkflow.catalog.canonicalize
             mapView: map
             favorites: root.favorites
             markers: root.markers
@@ -1053,8 +975,8 @@ Kirigami.ApplicationWindow {
                 pluginPackages: root.pluginPackages
                 overlayParent: root.contentItem
                 mapWidth: map.width
-                actionName: quickActionCatalog.runName
-                actionEnabled: quickActionCatalog.actionEnabled
+                actionName: quickActionWorkflow.catalog.runName
+                actionEnabled: quickActionWorkflow.catalog.actionEnabled
                 onActionSelected: (type, confirmStop, manualLocation, simulation) =>
                     root.runQuickAction(type, confirmStop, manualLocation, simulation)
             }

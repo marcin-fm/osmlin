@@ -301,6 +301,14 @@ void MapActionTest::disabledRasterLayerQuickActions()
         QVERIFY(map->rasterOverlay());
         QVERIFY(map->rasterUnderlay());
     }
+    // An explicit choice bypasses the chooser and applies the requested layer.
+    QVERIFY(QMetaObject::invokeMethod(window, "runQuickAction",
+        Q_ARG(QVariant, QStringLiteral("mapoverlay.change")), Q_ARG(QVariant, false),
+        Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QStringLiteral("none"))));
+    QVERIFY(!chooser->property("visible").toBool());
+    QVERIFY(!map->rasterOverlay());
+    QVERIFY(map->rasterUnderlay());
+    map->setRasterOverlay(true);
     map->setRasterLayersEnabled(false);
     QVERIFY(!map->rasterLayersEnabled());
     QVERIFY(map->rasterOverlay());

@@ -31,6 +31,8 @@ private slots:
     void disabledRasterLayerQuickActions();
     void firstIntermediateActionCreatesMissingDestination();
     void quickActionPointPickerDispatchContract();
+    void quickActionWorkflowDispatchContract();
+    void quickActionWorkflowRouteAndControlDispatch();
     void transitNavigationConfirmationAvailability();
     void programmaticPointSelectionReadsCenterAfterClear();
     void cyclesAvailableProfilesWithQuickActions();

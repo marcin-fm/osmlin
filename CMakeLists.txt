@@ -550,6 +550,7 @@ set(osmlin_qml_files
     qml/map/MapAppearanceQuickActions.qml
     qml/map/MapControlQuickActions.qml
     qml/quickactions/QuickActionCatalog.qml
+    qml/quickactions/QuickActionWorkflow.qml
     qml/routing/quickactions/RouteQuickActions.qml
     qml/map/MapQuickActionChooser.qml
     qml/map/MapQuickActionsOverlay.qml
