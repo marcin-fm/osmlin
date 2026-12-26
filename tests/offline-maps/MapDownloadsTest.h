@@ -98,6 +98,7 @@ private slots:
     void retainsMultipleFailedDownloadsAcrossRestart();
     void reportsRecoveryDiscardSettingsFailure();
     void retriesRecoveryAfterSettingsDirectoryReturns();
+    void recoveryRetryPreservesNotificationAndErrorOrdering();
     void successfulRecoveryInstallStaysSuccessfulWhenCleanupSyncFails();
     void failedPartialDownloadAndCancellation();
     void retriesNetworkFailureAfterRestart();

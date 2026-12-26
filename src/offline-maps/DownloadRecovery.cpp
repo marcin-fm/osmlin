@@ -149,16 +149,6 @@ bool DownloadRecovery::validate(const MapCatalog::Entry &entry, const QList<MapC
                               && owners.value(id).toString() == recoveryOwner(entry, endpoint));
 }
 
-bool MapDownloads::validateRecoveryOwner(const MapCatalog::Entry &entry)
-{
-    if (m_recovery.validate(entry, m_downloadCatalog.entries(), m_endpoint))
-        return true;
-    m_consent.clearDuplicate();
-    m_error = tr("The original download source is unavailable. Discard this recovery entry and select the item again.");
-    emit stateChanged();
-    return false;
-}
-
 bool MapDownloads::beginDownloadRecovery(const MapCatalog::Entry &entry)
 {
     const auto result = m_recovery.begin(entry, m_downloadCatalog.entries(), m_endpoint);
@@ -214,20 +204,37 @@ bool DownloadRecovery::finish(bool cancelled, bool hasError)
     return save(ids, owners);
 }
 
+DownloadRecovery::Retry DownloadRecovery::retry(bool busy, const QList<MapCatalog::Entry> &entries,
+                                               const QUrl &endpoint) const
+{
+    const auto id = first();
+    if (id.isEmpty() || busy)
+        return {RetryResult::Ignored, {}};
+    const auto [entry, ambiguous] = MapCatalog::findEntry(entries, id);
+    if (!entry || entry->deprecated || ambiguous)
+        return {RetryResult::Unavailable, {}};
+    if (!validate(*entry, entries, endpoint))
+        return {RetryResult::SourceUnavailable, {}};
+    return {RetryResult::Ready, id};
+}
+
 bool MapDownloads::retryRecoverableDownload()
 {
-    const auto id = recoverableDownload();
-    if (id.isEmpty() || !m_activity.isEmpty())
+    const auto retry = m_recovery.retry(!m_activity.isEmpty(), m_downloadCatalog.entries(), m_endpoint);
+    if (retry.result == DownloadRecovery::RetryResult::Ignored)
         return false;
-    const auto [entry, ambiguous] = MapCatalog::findEntry(m_downloadCatalog.entries(), id);
-    if (!entry || entry->deprecated || ambiguous) {
+    if (retry.result == DownloadRecovery::RetryResult::Unavailable) {
         m_error = tr("This map is unavailable in the current catalog. Refresh the catalog and try again.");
         emit stateChanged();
         return false;
     }
-    if (!validateRecoveryOwner(*entry))
+    if (retry.result == DownloadRecovery::RetryResult::SourceUnavailable) {
+        m_consent.clearDuplicate();
+        m_error = tr("The original download source is unavailable. Discard this recovery entry and select the item again.");
+        emit stateChanged();
         return false;
-    return downloadInternal(id);
+    }
+    return downloadInternal(retry.id);
 }
 
 void MapDownloads::discardRecoverableDownload()

@@ -287,7 +287,6 @@ private:
     bool startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
     void finishDownload(QString error = {});
     void finish(QString error = {}, bool transfer = false);
-    bool validateRecoveryOwner(const MapCatalog::Entry &entry);
     bool beginDownloadRecovery(const MapCatalog::Entry &entry);
     QString localPath(const MapCatalog::Entry &entry) const;
     void rememberInstalledSource(const MapCatalog::Entry &entry);

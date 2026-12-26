@@ -519,6 +519,42 @@ void MapDownloadsTest::reportsRecoveryDiscardSettingsFailure()
     QCOMPARE(persisted.value(idsKey).toStringList(), QStringList{});
 }
 
+void MapDownloadsTest::recoveryRetryPreservesNotificationAndErrorOrdering()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, catalog(1, mapTimestamp, mapBytes.size())));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("downloads/recoverableCatalogId"), QStringLiteral("missing.obf.zip"));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(indexPath));
+    downloads.setSettings(settings);
+    QVERIFY(!downloads.retryRecoverableDownload());
+    const auto unavailable = downloads.error();
+    QVERIFY(!unavailable.isEmpty());
+    QSignalSpy changed(&downloads, &MapDownloads::stateChanged);
+    downloads.download(QStringLiteral("missing.obf.zip"));
+    QCOMPARE(downloads.error(), unavailable);
+    QCOMPARE(changed.size(), 0);
+
+    QStringList observedActivities;
+    connect(&downloads, &MapDownloads::stateChanged, &downloads, [&] {
+        observedActivities.append(downloads.activity());
+    });
+    downloads.refresh();
+    QVERIFY(!downloads.activity().isEmpty());
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(observedActivities.size(), 1);
+    QCOMPARE(observedActivities.constFirst(), downloads.activity());
+    QVERIFY(downloads.error().isEmpty());
+    QVERIFY(!downloads.retryRecoverableDownload());
+    QVERIFY(downloads.error().isEmpty());
+    QCOMPARE(changed.size(), 1);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.retryRecoverableDownload());
+    QCOMPARE(downloads.error(), unavailable);
+}
+
 void MapDownloadsTest::retriesRecoveryAfterSettingsDirectoryReturns()
 {
     QTemporaryDir directory;

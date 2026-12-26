@@ -14,9 +14,15 @@ class DownloadRecovery
 public:
     enum class BeginResult { Started, SourceUnavailable, SaveFailed };
     enum class DiscardResult { Ignored, Saved, SaveFailed };
+    enum class RetryResult { Ignored, Unavailable, SourceUnavailable, Ready };
+    struct Retry {
+        RetryResult result;
+        QString id;
+    };
 
     void setSettings(QSettings *settings) { m_settings = settings; }
     QString first() const;
+    Retry retry(bool busy, const QList<MapCatalog::Entry> &entries, const QUrl &endpoint) const;
     bool validate(const MapCatalog::Entry &entry, const QList<MapCatalog::Entry> &entries,
                   const QUrl &endpoint) const;
     BeginResult begin(const MapCatalog::Entry &entry, const QList<MapCatalog::Entry> &entries,
