@@ -99,10 +99,8 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
             auto previous = std::move(*arrival.previous);
             m_route = std::move(previous.route);
             m_routeChoices = std::move(previous.alternatives);
-            m_start = previous.start;
+            const bool stopsChangedDuringRecalculation = restoreDeparture(previous.start, std::move(previous.stops));
             m_trackFollowing.approachState().replaceStart(previous.trackStart);
-            const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
-            m_stops = std::move(previous.stops);
             m_guidanceCalculation.rollbackArrival();
             m_arrivalRecalculation.setError(result.error);
             const auto generation = m_arrivalRecalculation.publicationGeneration();
@@ -786,15 +784,12 @@ void RoutePlanner::setSettings(QSettings &settings)
 
 QList<QPointF> RoutePlanner::stops() const
 {
-    return m_progressSession.remainingStops(m_stops, m_guiding || m_guidancePaused);
+    return m_progressSession.remainingStops(allStops(), m_guiding || m_guidancePaused);
 }
 
 QList<QPointF> RoutePlanner::navigationTargets() const
 {
-    auto targets = stops();
-    if (m_destinationSet)
-        targets.append(m_end);
-    return targets;
+    return itinerary(stops());
 }
 
 const RouteProgress::Update *RoutePlanner::progressForFix(const QGeoPositionInfo &fix) const
@@ -806,30 +801,28 @@ const RouteProgress::Update *RoutePlanner::progressForFix(const QGeoPositionInfo
 QGeoCoordinate RoutePlanner::nextTarget() const
 {
     const auto nextStop = m_guiding || m_guidancePaused ? m_progressSession.passed() : 0;
-    if (nextStop < m_stops.size())
-        return geoCoordinate(m_stops.at(nextStop));
+    if (nextStop < allStops().size())
+        return nextExplicitTarget(nextStop);
     return accessibilityDestination();
 }
 
 QGeoCoordinate RoutePlanner::bearingTarget() const
 {
     const auto nextStop = m_guiding || m_guidancePaused ? m_progressSession.passed() : 0;
-    if (nextStop < m_stops.size())
-        return geoCoordinate(m_stops.at(nextStop));
-    return m_destinationSet ? geoCoordinate(m_end) : QGeoCoordinate();
+    return nextExplicitTarget(nextStop);
 }
 
 QGeoCoordinate RoutePlanner::routeStart() const
 {
-    if (!m_destinationSet || m_state == Idle || m_state == PickStart || followingTrack())
+    if (!destinationSet() || m_state == Idle || m_state == PickStart || followingTrack())
         return {};
-    return geoCoordinate(m_start);
+    return geoCoordinate(start());
 }
 
 QGeoCoordinate RoutePlanner::accessibilityDestination() const
 {
-    if (m_destinationSet)
-        return geoCoordinate(m_end);
+    if (destinationSet())
+        return geoCoordinate(end());
     if (followingTrack() && !m_route.points.isEmpty()) {
         const auto &point = m_route.points.constLast();
         return geoCoordinate(point);
@@ -948,7 +941,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     if (!current())
         return;
     m_avoidedRoads.discardLookup();
-    m_progressSession.initialize(m_route, m_stops);
+    m_progressSession.initialize(m_route, allStops());
     m_trackFollowing.approachState().checkpoint(m_route.distance);
     m_announcements.reset();
     m_announcements.resetSpeedWarning();
@@ -1037,9 +1030,9 @@ void RoutePlanner::continueAfterArrival()
 
 void RoutePlanner::recalculateAfterArrival()
 {
-    if (!m_arrivalRecalculation.begin(m_destinationSet || followingTrack(),
+    if (!m_arrivalRecalculation.begin(destinationSet() || followingTrack(),
                                       m_progressSession.latestFix().isValid(),
-                                      {m_route, m_routeChoices, m_start, m_trackFollowing.approachState().start(), m_stops}))
+                                      {m_route, m_routeChoices, start(), m_trackFollowing.approachState().start(), allStops()}))
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -1050,9 +1043,9 @@ void RoutePlanner::recalculateAfterArrival()
     if (followingTrack())
         m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
     else
-        m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
+        chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
     if (m_progressSession.passed() > 0) {
-        m_stops = m_progressSession.remainingStops(m_stops);
+        retainStops(m_progressSession.remainingStops(allStops()));
         emit stopsChanged();
         if (!current())
             return;
@@ -1199,7 +1192,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
         if (againstMovement)
             m_reroute.againstMovement();
         m_route = std::move(route);
-        m_progressSession.reroute(m_route, m_stops, m_reroute.requestedStops());
+        m_progressSession.reroute(m_route, allStops(), m_reroute.requestedStops());
         setRouteEdge(-1);
         m_announcements.reset();
         resetRouteWarnings();
@@ -1241,15 +1234,14 @@ void RoutePlanner::choosePoint(const QPointF &point)
     };
     if (m_state == PickStart) {
         m_waitingForLinkedRouteFix = false;
-        m_start = point;
-        if (m_destinationSet)
+        chooseStart(point);
+        if (destinationSet())
             calculate();
         else
             setState(PickDestination);
     } else if (m_state == PickDestination) {
         ++m_destinationChoicePublication;
-        m_end = point;
-        m_destinationSet = true;
+        chooseEnd(point);
         emit navigationTargetSelected(point);
         if (!current())
             return;
@@ -1290,8 +1282,7 @@ void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, co
     setState(PickStart);
     if (!current() || m_state != PickStart)
         return;
-    m_end = point;
-    m_destinationSet = true;
+    chooseEnd(point);
     emit navigationTargetSelected(point, name, address);
     if (!current())
         return;
@@ -1304,14 +1295,8 @@ void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, co
 
 bool RoutePlanner::beginThrough(const QList<QPointF> &points)
 {
-    QList<QPointF> waypoints;
-    for (const auto &point : points) {
-        if (!geoCoordinate(point).isValid())
-            return false;
-        if (waypoints.isEmpty() || waypoints.constLast() != point)
-            waypoints.append(point);
-    }
-    if (waypoints.size() < 2)
+    auto targets = RouteTargets::through(points);
+    if (!targets)
         return false;
 
     if (!resetNavigation(Reset::Clear))
@@ -1321,12 +1306,9 @@ bool RoutePlanner::beginThrough(const QList<QPointF> &points)
     const auto current = [&] {
         return alive && publication == alive->m_resultPublication;
     };
-    m_start = waypoints.takeFirst();
-    m_end = waypoints.takeLast();
-    m_destinationSet = true;
-    m_stops = std::move(waypoints);
-    const auto stopsToPublish = m_stops;
-    emit navigationTargetSelected(m_end);
+    RouteTargets::operator=(std::move(*targets));
+    const auto stopsToPublish = allStops();
+    emit navigationTargetSelected(end());
     if (!current())
         return true;
     for (const auto &stop : stopsToPublish) {
@@ -1334,7 +1316,7 @@ bool RoutePlanner::beginThrough(const QList<QPointF> &points)
         if (!current())
             return true;
     }
-    if (!m_stops.isEmpty()) {
+    if (!allStops().isEmpty()) {
         const auto usesPublicTransport = publicTransport();
         if (!current())
             return true;
@@ -1371,15 +1353,12 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         : m_state == PickDestination ? RouteQuickAction::State::PickDestination
                                    : RouteQuickAction::State::Other;
     const Snapshot snapshot{state, geoCoordinate(point).isValid(), arrivalPending(),
-                            followingTrack(), m_destinationSet, !m_route.points.isEmpty(),
+                            followingTrack(), destinationSet(), !m_route.points.isEmpty(),
                             m_calculation.busy(), m_guiding, m_guidancePaused, m_progressSession.latestFix().isValid(),
-                            publicTransport(), m_end,
-                            m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops(), m_stops};
+                            publicTransport(), end(),
+                            m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops(), allStops()};
     const auto decision = RouteQuickAction::point(snapshot, point, action);
-    if (decision.promoteTrackEnd) {
-        m_end = m_route.points.constLast();
-        m_destinationSet = true;
-    }
+    applyQuickAction(decision, snapshot.trackEnd);
     if (decision.operation == Operation::Reject)
         return false;
     if (decision.operation == Operation::InsertOrdinary)
@@ -1390,19 +1369,15 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     const auto current = [&] {
         return alive && publication == alive->m_resultPublication;
     };
-    if (decision.editTargets) {
-        m_stops = decision.stops;
-        m_end = decision.end;
-    }
     if (decision.operation == Operation::Retarget) {
         m_progressSession.resetStops();
         if (decision.start == StartSource::Point) {
-            m_start = point;
+            chooseStart(point);
             if (followingTrack()) {
                 m_trackFollowing.approachState().restartFrom(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
             }
         } else {
-            m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
+            chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
             if (followingTrack())
                 m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
         }
@@ -1430,10 +1405,10 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
             if (!current())
                 return true;
         } else {
-            m_start = point;
+            chooseStart(point);
             if (followingTrack())
                 m_trackFollowing.approachState().replaceStart(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
-            if (m_destinationSet) {
+            if (destinationSet()) {
                 calculate();
                 if (!current())
                     return true;
@@ -1452,12 +1427,12 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         // unless a nested callback replaced or cleared this destination.
         if (alive && alive->m_resultPublication == publication + 2
             && alive->m_destinationChoicePublication == choicePublication + 1
-            && alive->m_destinationSet && alive->m_end == point)
+            && alive->destinationSet() && alive->end() == point)
             emit nextTargetChanged();
         return true;
     }
     if (decision.operation == Operation::ReplaceDestination) {
-        m_end = point;
+        chooseEnd(point);
         emit navigationTargetSelected(point);
         if (!current())
             return true;
@@ -1492,7 +1467,7 @@ bool RoutePlanner::quickActionRemoveNext()
 {
     const auto decision = RouteQuickAction::removeNext(
         m_state == Ready, hasDestination(), m_guiding, m_guidancePaused,
-        m_progressSession.latestFix().isValid(), m_calculation.busy(), m_progressSession.passed(), m_stops.size());
+        m_progressSession.latestFix().isValid(), m_calculation.busy(), m_progressSession.passed(), allStops().size());
     if (decision.operation == RouteQuickAction::Removal::Reject)
         return false;
     ++m_resultPublication;
@@ -1510,14 +1485,14 @@ bool RoutePlanner::quickActionRemoveNext()
     }
     const QPointer<RoutePlanner> alive(this);
     const auto publication = m_resultPublication;
-    m_stops.removeAt(decision.index);
+    removeWaypoint(decision.index);
     emit stopsChanged();
     if (!alive || alive->m_resultPublication != publication)
         return true;
     if (m_guiding || m_guidancePaused) {
-        m_stops = stops();
+        retainStops(stops());
         m_progressSession.resetStops();
-        m_start = {m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()};
+        chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
         if (followingTrack())
             m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
         saveNavigation();
@@ -1541,12 +1516,8 @@ bool RoutePlanner::applyStopEdit()
     const auto current = [&] {
         return alive && publication == alive->m_resultPublication;
     };
-    if (delta.changed()) {
-        m_stops = delta.stops;
-        m_end = delta.end;
-        if (delta.startChanged)
-            m_start = *delta.start;
-    }
+    if (delta.changed())
+        commitDraft(delta);
     m_stopEdit.clear();
     emit draftStopsChanged();
     if (!current())
@@ -1603,10 +1574,10 @@ void RoutePlanner::reverse()
         return;
     ++m_resultPublication;
     if (followingTrack()) {
-        if (m_destinationSet) {
-            const auto destination = TrackReverseDestination::replacement(m_trackFollowing.selection(), m_end);
+        if (destinationSet()) {
+            const auto destination = TrackReverseDestination::replacement(m_trackFollowing.selection(), end());
             if (destination) {
-                m_end = *destination;
+                chooseEnd(*destination);
                 emit nextTargetChanged();
             }
         }
@@ -1615,11 +1586,8 @@ void RoutePlanner::reverse()
         calculate();
         return;
     }
-    qSwap(m_start, m_end);
-    if (m_stops.size() > 1) {
-        std::reverse(m_stops.begin(), m_stops.end());
+    if (reverseItinerary())
         emit stopsChanged();
-    }
     emit nextTargetChanged();
     calculate();
 }
@@ -1648,7 +1616,7 @@ void RoutePlanner::calculate(Reset mode)
     if (!current())
         return;
     if (!m_recovery.restoring() || recoveryCurrent(m_recovery.attempt()))
-        startCalculation(m_start, true);
+        startCalculation(start(), true);
 }
 
 void RoutePlanner::startCalculation(const QPointF &start, bool replacementRequest)
@@ -1659,16 +1627,16 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
         if (followingTrack()) {
             const auto request = m_trackFollowing.calculationRequest(
                 m_progressSession.latestFix(), m_reroute.active(), m_guidanceCalculation.resuming());
-            if (m_destinationSet)
+            if (destinationSet())
                 return QtConcurrent::run(RouteProvider::followTrackWithTargets, request.selection, m_maps, m_profile,
-                                         request.approach, std::move(options), m_end,
-                                         m_stops.sliced(m_reroute.requestedStops()));
+                                         request.approach, std::move(options), end(),
+                                         allStops().sliced(m_reroute.requestedStops()));
             return QtConcurrent::run(RouteProvider::followTrack, request.selection, m_maps, m_profile,
                                      request.approach, std::move(options));
         }
-        auto stops = publicTransport() ? QList<QPointF>() : m_stops.sliced(m_reroute.requestedStops());
+        auto stops = publicTransport() ? QList<QPointF>() : allStops().sliced(m_reroute.requestedStops());
         auto walkingOptions = publicTransport() ? optionsForProfile(QStringLiteral("pedestrian")) : RouteProvider::Options();
-        return QtConcurrent::run(RouteProvider::calculate, m_maps, start, m_end, m_profile,
+        return QtConcurrent::run(RouteProvider::calculate, m_maps, start, end(), m_profile,
                                  std::move(stops), std::move(options), std::move(walkingOptions));
     };
     if (replacementRequest)

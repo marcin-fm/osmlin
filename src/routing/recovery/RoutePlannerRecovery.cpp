@@ -28,12 +28,12 @@ void RoutePlanner::saveNavigation()
         state.routeConnections = m_trackFollowing.routeConnections();
         state.connectRoutePointsStraight = m_trackFollowing.connectRoutePointsStraight();
         state.remaining = m_trackFollowing.approachState().savedRemaining();
-        if (!m_destinationSet && !m_route.points.isEmpty())
+        if (!destinationSet() && !m_route.points.isEmpty())
             state.trackDestination = m_route.points.constLast();
     }
-    if (m_destinationSet) {
-        state.destination = m_end;
-        state.stops = m_progressSession.remainingStops(m_stops);
+    if (destinationSet()) {
+        state.destination = end();
+        state.stops = m_progressSession.remainingStops(allStops());
     }
     const auto saved = NavigationRecovery::serialize(state);
     if (!saved) {
@@ -108,13 +108,12 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
         m_trackFollowing.setFile(file);
         m_trackFollowing.approachState().restoreRemaining(saved.value(QStringLiteral("remaining")));
     } else {
-        m_start = {start.coordinate().longitude(), start.coordinate().latitude()};
+        chooseStart({start.coordinate().longitude(), start.coordinate().latitude()});
     }
     if (!followingTrack() || saved.value(QStringLiteral("trackTargets")).toBool()) {
-        m_end = destination.toPointF();
-        m_destinationSet = true;
+        chooseEnd(destination.toPointF());
         for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
-            m_stops.append(stop.toPointF());
+            appendWaypoint(stop.toPointF());
         emit stopsChanged();
         if (!current())
             return;
@@ -211,7 +210,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const bool edge = guiding && m_routeEdge != -1;
     const bool navigation = guiding && !m_navigation.isEmpty();
     const bool track = clearRoute && followingTrack();
-    const bool stopsRemoved = (clearRoute && !m_stops.isEmpty()) || trim;
+    const bool stopsRemoved = (clearRoute && !allStops().isEmpty()) || trim;
     const auto previous = m_state;
 
     // Commit the entire stop before the first synchronous observer. A nested
@@ -230,7 +229,10 @@ bool RoutePlanner::resetNavigation(Reset mode)
             m_state = Idle;
     }
     if (trim || clearRoute) {
-        m_stops = clearRoute ? QList<QPointF>() : stops();
+        if (clearRoute)
+            clearItinerary();
+        else
+            retainStops(stops());
         m_progressSession.resetStops();
     }
     if (guiding) {
@@ -241,7 +243,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         m_navigation.clear();
     }
     if (clearRoute) {
-        m_destinationSet = m_waitingForLinkedRouteFix = false;
+        m_waitingForLinkedRouteFix = false;
         m_trackFollowing.clear();
         m_route = {};
         m_routeChoices.clear();

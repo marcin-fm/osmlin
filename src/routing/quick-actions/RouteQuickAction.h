@@ -3,8 +3,8 @@
 #include <QList>
 #include <QPointF>
 
-// Decisions before any signals are emitted. RoutePlanner owns all mutations
-// and deliberately continues to observe live state after synchronous signals.
+// RouteTargets commits the decision before RoutePlanner publishes signals.
+// The planner observes live state again after synchronous callbacks.
 namespace RouteQuickAction {
 enum class State { Idle, PickStart, PickDestination, Other };
 enum class Operation {

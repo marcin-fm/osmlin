@@ -10,7 +10,7 @@
 #include "announcements/VoicePreferences.h"
 #include "progress/RouteProgressSession.h"
 #include "provider/TrackFollowingState.h"
-#include "stop-edit/StopEditTransaction.h"
+#include "stop-edit/RouteTargets.h"
 #include "recovery/NavigationRecovery.h"
 #include "RouteProximity.h"
 #include "calculation/RouteCalculationScheduler.h"
@@ -30,7 +30,7 @@ class RecalculationPreferences;
 class ApplicationProfiles;
 struct NavigationLink;
 
-class RoutePlanner : public QObject, private RoutingProfileTransaction
+class RoutePlanner : public QObject, private RoutingProfileTransaction, private RouteTargets
 {
     Q_OBJECT
     QML_ELEMENT
@@ -278,7 +278,7 @@ public:
     bool restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error);
     QList<QPointF> stops() const;
     QList<QPointF> navigationTargets() const;
-    bool hasDestination() const { return m_destinationSet || (followingTrack() && !m_route.points.isEmpty()); }
+    bool hasDestination() const { return destinationSet() || (followingTrack() && !m_route.points.isEmpty()); }
     QGeoCoordinate routeStart() const;
     QList<QPointF> draftStops() const { return m_stopEdit.stops(); }
     QGeoCoordinate draftStart() const;
@@ -458,12 +458,9 @@ private:
 
     ArrivalRecalculation m_arrivalRecalculation;
     QList<QUrl> m_maps;
-    QPointF m_start, m_end;
-    QList<QPointF> m_stops;
     StopEditTransaction m_stopEdit;
     void notifyLiveStopsChanged();
     StopEditTransaction::Snapshot stopEditSnapshot() const;
-    bool m_destinationSet = false;
     bool m_waitingForLinkedRouteFix = false;
     State m_state = Idle;
     quint64 m_resultPublication = 0;

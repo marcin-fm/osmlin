@@ -1,7 +1,5 @@
 #include "routing/RoutePlanner.h"
 
-#include "routing/ordering/RouteStopOrder.h"
-
 void RoutePlanner::addStop(const QPointF &point)
 {
     insertStop(point, 1);
@@ -19,9 +17,7 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
         emit draftStopsChanged();
         return true;
     }
-    if (!QGeoCoordinate(point.y(), point.x()).isValid() || m_stops.contains(point)
-        || (m_state != PickStart && m_start == point) || !m_destinationSet || point == m_end
-        || position < 0 || position > 2)
+    if (!insertWaypoint(point, position, m_state != PickStart))
         return false;
     ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -29,14 +25,6 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
     const auto current = [&] {
         return alive && publication == alive->m_resultPublication;
     };
-    if (position == 0)
-        m_stops.prepend(point);
-    else if (position == 1)
-        m_stops.append(point);
-    else {
-        m_stops.append(m_end);
-        m_end = point;
-    }
     emit navigationTargetSelected(point, name, address);
     if (!current())
         return true;
@@ -51,7 +39,7 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
 
 StopEditTransaction::Snapshot RoutePlanner::stopEditSnapshot() const
 {
-    return {m_stops, m_start, m_end, m_profile, m_destinationSet, m_state != PickStart};
+    return snapshot(m_profile, m_state != PickStart);
 }
 
 void RoutePlanner::beginStopEdit()
@@ -83,7 +71,6 @@ void RoutePlanner::notifyLiveStopsChanged()
 
 void RoutePlanner::moveStop(int from, int to)
 {
-    const auto &stops = m_stopEdit.active() ? m_stopEdit.stops() : m_stops;
     if (m_guiding || m_guidancePaused)
         return;
     if (m_stopEdit.active()) {
@@ -91,25 +78,22 @@ void RoutePlanner::moveStop(int from, int to)
             emit draftStopsChanged();
         return;
     }
-    if (from < 0 || from >= stops.size() || to < 0 || to >= stops.size() || from == to)
-        return;
-    m_stops.move(from, to);
-    notifyLiveStopsChanged();
+    if (moveWaypoint(from, to))
+        notifyLiveStopsChanged();
 }
 
 void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 {
-    const auto &stops = m_stopEdit.active() ? m_stopEdit.stops() : m_stops;
-    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport() || !m_destinationSet || stops.size() < 2)
+    const auto &stops = m_stopEdit.active() ? m_stopEdit.stops() : allStops();
+    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport() || !destinationSet() || stops.size() < 2)
         return;
 
     const QPointF fallbackStart = m_stopEdit.active() ? m_stopEdit.start().value_or(stops.first())
-        : m_state == PickStart ? stops.first() : m_start;
-    const QPointF end = m_stopEdit.active() ? m_stopEdit.end() : m_end;
+        : m_state == PickStart ? stops.first() : start();
     const auto resolvedStart = currentLocation.isValid()
         ? currentLocation : QGeoCoordinate(fallbackStart.y(), fallbackStart.x());
     if (!(m_stopEdit.active() ? m_stopEdit.sortByDistance(resolvedStart)
-                         : RouteStopOrder::improve(m_stops, resolvedStart, end)))
+                              : orderWaypoints(resolvedStart)))
         return;
     if (m_stopEdit.active()) {
         emit draftStopsChanged();
@@ -120,7 +104,6 @@ void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 
 void RoutePlanner::removeStop(int index)
 {
-    const auto &stops = m_stopEdit.active() ? m_stopEdit.stops() : m_stops;
     if (m_guiding || m_guidancePaused)
         return;
     if (m_stopEdit.active()) {
@@ -128,55 +111,34 @@ void RoutePlanner::removeStop(int index)
             emit draftStopsChanged();
         return;
     }
-    if (index < 0 || index >= stops.size())
-        return;
-    m_stops.takeAt(index);
-    notifyLiveStopsChanged();
+    if (removeWaypoint(index))
+        notifyLiveStopsChanged();
 }
 
 bool RoutePlanner::canEditRouteTargets() const
 {
-    return m_destinationSet && !m_stopEdit.active() && !m_guiding && !m_guidancePaused
+    return destinationSet() && !m_stopEdit.active() && !m_guiding && !m_guidancePaused
         && !followingTrack() && !publicTransport();
 }
 
 bool RoutePlanner::moveRouteTarget(int index, int direction)
 {
-    const auto destinationIndex = m_stops.size();
-    if (!canEditRouteTargets() || index < 0 || index > destinationIndex
-        || (direction != -1 && direction != 1))
+    if (!canEditRouteTargets() || !moveTarget(index, direction))
         return false;
-    const auto nextIndex = index + direction;
-    if (nextIndex < 0 || nextIndex > destinationIndex)
-        return false;
-    if (nextIndex < destinationIndex && index < destinationIndex) {
-        moveStop(index, nextIndex);
-        return true;
-    }
-    const auto stopIndex = qMin(index, nextIndex);
-    qSwap(m_end, m_stops[stopIndex]);
     notifyLiveStopsChanged();
     return true;
 }
 
 bool RoutePlanner::removeRouteTarget(int index, const QPointF &expected)
 {
-    const auto destinationIndex = m_stops.size();
-    if (!canEditRouteTargets() || index < 0 || index > destinationIndex)
+    if (!canEditRouteTargets())
         return false;
-    if (index < destinationIndex) {
-        if (m_stops.at(index) != expected)
-            return false;
-        removeStop(index);
-        return true;
-    }
-    if (m_end != expected)
+    const auto result = removeTarget(index, expected);
+    if (result == Removal::Rejected)
         return false;
-    if (m_stops.isEmpty()) {
+    if (result == Removal::ClearRoute)
         clear();
-        return true;
-    }
-    m_end = m_stops.takeLast();
-    notifyLiveStopsChanged();
+    else
+        notifyLiveStopsChanged();
     return true;
 }
