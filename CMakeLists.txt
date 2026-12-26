@@ -744,7 +744,10 @@ foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)
     set_source_files_properties("${source}" PROPERTIES QT_RESOURCE_ALIAS "${resource_name}")
 endforeach()
 
-add_library(osmlin-map-catalog-reader STATIC src/offline-maps/MapCatalogReader.cpp)
+add_library(osmlin-map-catalog-reader STATIC
+    src/offline-maps/MapCatalogReader.cpp
+    src/offline-maps/catalog/CatalogResourceCompatibility.cpp
+    src/offline-maps/catalog/CatalogResourceCompatibility.h)
 target_link_libraries(osmlin-map-catalog-reader PUBLIC Qt6::Core LibArchive::LibArchive)
 
 # Keep the headers on each executable: AUTOMOC and the QML type registrar

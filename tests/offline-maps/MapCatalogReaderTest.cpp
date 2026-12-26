@@ -25,6 +25,7 @@ class MapCatalogReaderTest : public QObject {
 private slots:
     void parsesOrdinaryMapEntries();
     void readsNestedAndDeprecatedEntries();
+    void continuesAfterUnknownCatalogTypesAndLimitsDeletedMaps();
     void parsesSpecializedMaps();
     void resourceDownloadQuery_data();
     void resourceDownloadQuery();
@@ -91,6 +92,40 @@ void MapCatalogReaderTest::readsNestedAndDeprecatedEntries()
         "<osmand_regions><group><region type=\"map\" name=\"France_2.obf.zip\"/></osmand_regions>", true));
     QVERIFY(!malformed.error.isEmpty());
     QVERIFY(malformed.entries.isEmpty());
+}
+
+void MapCatalogReaderTest::continuesAfterUnknownCatalogTypesAndLimitsDeletedMaps()
+{
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
+        "<osmand_regions>"
+        "<region type=\"deleted_map\" name=\"Raster_2.sqlitedb\"/>"
+        "<region type=\"deleted_map\" name=\"France_2.obf.zip\"/>"
+        "<region type=\"deleted_map\" name=\"France_2.road.obf.zip\"/>"
+        "<region type=\"future_map_type\" name=\"Ignored_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Germany_2.obf.zip\"/>"
+        "</osmand_regions>", true));
+    QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
+    QCOMPARE(index.entries.size(), 3);
+
+    const auto entryNamed = [&index](const QString &archiveName) {
+        return std::find_if(index.entries.cbegin(), index.entries.cend(), [&archiveName](const auto &entry) {
+            return entry.archiveName == archiveName;
+        });
+    };
+    const auto deletedStandard = entryNamed(QStringLiteral("France_2.obf.zip"));
+    QVERIFY(deletedStandard != index.entries.cend());
+    QVERIFY(deletedStandard->deprecated);
+    QCOMPARE(deletedStandard->type, MapCatalog::Type::Standard);
+
+    const auto deletedRoads = entryNamed(QStringLiteral("France_2.road.obf.zip"));
+    QVERIFY(deletedRoads != index.entries.cend());
+    QVERIFY(deletedRoads->deprecated);
+    QCOMPARE(deletedRoads->type, MapCatalog::Type::Roads);
+
+    const auto continuedMap = entryNamed(QStringLiteral("Germany_2.obf.zip"));
+    QVERIFY(continuedMap != index.entries.cend());
+    QVERIFY(!continuedMap->deprecated);
+    QCOMPARE(continuedMap->type, MapCatalog::Type::Standard);
 }
 
 void MapCatalogReaderTest::parsesSpecializedMaps()

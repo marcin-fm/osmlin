@@ -1,8 +1,8 @@
 #include "MapCatalog.h"
+#include "catalog/CatalogResourceCompatibility.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
-#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrlQuery>
@@ -133,26 +133,6 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
     if (!xml.readNextStartElement() || xml.name() != QLatin1String("osmand_regions"))
         return {{}, tr("The server did not return an OsmAnd map catalog.")};
 
-    static const QRegularExpression obfName(
-        QStringLiteral(R"(^([A-Za-z0-9][A-Za-z0-9_.-]*)_2(\.(?:road|srtm|srtmf|wiki|depth|travel))?\.obf\.zip$)"));
-    const QHash<QString, Type> types{
-        {QStringLiteral("map"), Type::Standard},
-        {QStringLiteral("road_map"), Type::Roads},
-        {QStringLiteral("srtm_map"), Type::Contours},
-        {QStringLiteral("wikimap"), Type::Wikipedia},
-        {QStringLiteral("depthmap"), Type::Depth},
-        {QStringLiteral("depth"), Type::DepthContour},
-        {QStringLiteral("travel"), Type::Travel},
-        {QStringLiteral("starmap"), Type::StarMap},
-        {QStringLiteral("fonts"), Type::Font},
-        {QStringLiteral("hillshade"), Type::Hillshade},
-        {QStringLiteral("slope"), Type::Slope},
-        {QStringLiteral("sqlite"), Type::Sqlite},
-        {QStringLiteral("geotiff"), Type::GeoTiff},
-        {QStringLiteral("gpx"), Type::Gpx},
-        {QStringLiteral("weather"), Type::Weather},
-        {QStringLiteral("voice"), Type::Voice},
-    };
     Index index;
     QSet<QString> seen;
     while (!xml.atEnd()) {
@@ -161,128 +141,19 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
             continue;
         const auto attributes = xml.attributes();
         const auto tag = attributes.value(QStringLiteral("type")).toString();
-        const auto type = types.constFind(tag);
-        if ((type != types.cend() || tag == QLatin1String("deleted_map"))
-            && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
-            const auto name = attributes.value(QStringLiteral("name")).toString();
-            if (type != types.cend() && *type == Type::Voice) {
-                static const QRegularExpression voiceName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_-]*_0\.voice\.zip\z)"));
-                if (voiceName.match(name).hasMatch() && !seen.contains(name)) {
-                    seen.insert(name);
-                    index.entries.append({fileTitle(name), name, name,
-                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Voice, false,
-                        attributes.value(QStringLiteral("description")).toString()});
-                }
-                continue;
-            }
-            if (type != types.cend() && *type == Type::Weather) {
-                static const QRegularExpression weatherName(QStringLiteral(R"(\AWeather_[A-Za-z0-9][A-Za-z0-9_.-]*\.tifsqlite\.zip\z)"));
-                if (weatherName.match(name).hasMatch() && !seen.contains(name)) {
-                    seen.insert(name);
-                    const auto localName = name.mid(8).chopped(4);
-                    index.entries.append({fileTitle(localName), name, localName,
-                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Weather, false,
-                        attributes.value(QStringLiteral("description")).toString()});
-                }
-                continue;
-            }
-            if (type != types.cend() && *type == Type::Gpx) {
-                static const QRegularExpression gpxName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.gpx\z)"));
-                if (gpxName.match(name).hasMatch() && !seen.contains(name)) {
-                    seen.insert(name);
-                    index.entries.append({fileTitle(name), name, name,
-                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Gpx, false,
-                        attributes.value(QStringLiteral("description")).toString()});
-                }
-                continue;
-            }
-            if (type != types.cend() && *type == Type::GeoTiff) {
-                static const QRegularExpression tifName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.tif\z)"));
-                if (tifName.match(name).hasMatch() && !seen.contains(name)) {
-                    seen.insert(name);
-                    auto localName = name;
-                    localName.replace(u'_', u' ');
-                    index.entries.append({fileTitle(localName), name, localName,
-                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::GeoTiff, false,
-                        attributes.value(QStringLiteral("description")).toString()});
-                }
-                continue;
-            }
-            if (type != types.cend() && (*type == Type::Hillshade || *type == Type::Slope
-                                        || *type == Type::Sqlite || *type == Type::Standard)) {
-                static const QRegularExpression sqliteName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.sqlitedb\z)"));
-                if (sqliteName.match(name).hasMatch()) {
-                    if (!seen.contains(name)) {
-                        seen.insert(name);
-                        const auto resourceType = *type == Type::Standard ? Type::Sqlite : *type;
-                        auto localName = name;
-                        if (resourceType == Type::Hillshade || resourceType == Type::Slope) {
-                            const auto prefix = resourceType == Type::Hillshade ? QStringLiteral("Hillshade") : QStringLiteral("Slope");
-                            auto base = name.chopped(9);
-                            if (base.startsWith(prefix + u'_', Qt::CaseSensitive))
-                                base.remove(0, prefix.size() + 1);
-                            localName = prefix + u' ' + base.replace(u'_', u' ') + QStringLiteral(".sqlitedb");
-                        }
-                        index.entries.append({fileTitle(localName), name, localName,
-                            attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                            attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                            attributes.value(QStringLiteral("timestamp")).toLongLong(), resourceType, false,
-                            attributes.value(QStringLiteral("description")).toString()});
-                    }
-                    continue;
-                }
-            }
-            if (type != types.cend() && *type == Type::Font) {
-                static const QRegularExpression fontName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.otf\.zip\z)"));
-                if (fontName.match(name).hasMatch() && !seen.contains(name)) {
-                    seen.insert(name);
-                    const auto localName = name.chopped(4);
-                    index.entries.append({fileTitle(localName), name, localName,
-                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Font, false,
-                        attributes.value(QStringLiteral("description")).toString()});
-                }
-                continue;
-            }
-            if (type != types.cend() && *type == Type::StarMap) {
-                static const QRegularExpression starName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.stardb\.gz\z)"));
-                if (starName.match(name).hasMatch() && !seen.contains(name)) {
-                    seen.insert(name);
-                    const auto localName = name.chopped(3);
-                    index.entries.append({fileTitle(localName), name, localName,
-                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::StarMap, false,
-                        attributes.value(QStringLiteral("description")).toString()});
-                }
-                continue;
-            }
-            const auto match = obfName.match(name);
-            const auto localName = match.captured(1) + match.captured(2) + QStringLiteral(".obf");
-            const auto resourceType = fileType(localName);
-            const bool accepted = tag == QLatin1String("deleted_map")
-                ? (resourceType == Type::Standard || resourceType == Type::Roads)
-                : resourceType == *type || (*type == Type::DepthContour && resourceType == Type::Standard);
-            if (match.hasMatch() && accepted && !seen.contains(name)) {
-                seen.insert(name);
-                index.entries.append({fileTitle(localName), name, localName,
-                    attributes.value(QStringLiteral("containerSize")).toLongLong(),
-                    attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                    attributes.value(QStringLiteral("timestamp")).toLongLong(),
-                    tag == QLatin1String("depth") ? Type::DepthContour : resourceType, false,
-                    attributes.value(QStringLiteral("description")).toString()});
-                index.entries.last().deprecated = tag == QLatin1String("deleted_map");
-            }
-        }
+        if (attributes.value(QStringLiteral("isHidden")) == QLatin1String("true"))
+            continue;
+        const auto name = attributes.value(QStringLiteral("name")).toString();
+        const auto resource = CatalogResourceCompatibility::classify(tag, name);
+        if (!resource || seen.contains(name))
+            continue;
+        seen.insert(name);
+        index.entries.append({fileTitle(resource->fileName), resource->archiveName, resource->fileName,
+            attributes.value(QStringLiteral("containerSize")).toLongLong(),
+            attributes.value(QStringLiteral("contentSize")).toLongLong(),
+            attributes.value(QStringLiteral("timestamp")).toLongLong(), resource->type, false,
+            attributes.value(QStringLiteral("description")).toString()});
+        index.entries.last().deprecated = resource->deprecated;
     }
     if (xml.hasError())
         return {{}, xml.errorString()};
