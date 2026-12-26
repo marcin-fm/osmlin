@@ -578,11 +578,6 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    MediaCaptureDialog {
-        id: mediaCaptureDialog
-        capture: root.mediaCapture
-    }
-
     OsmEditingUi {
         id: osmEditing
         notes: root.osmNotes
@@ -790,19 +785,6 @@ Kirigami.ApplicationWindow {
         favorites: root.favorites
         compactLayout: !root.globalDrawer.isMenu
         onSaved: placePanel.saved = true
-    }
-
-    ParkingDialog {
-        id: parkingDialog
-        favorites: root.favorites
-        fileDialogWindow: root
-        onParkingSaved: (position, removing) => {
-            if (removing)
-                placePanel.dismiss()
-            else
-                placePanel.show(position, qsTr("Parking position"), "", true)
-        }
-        onReminderExportFailed: error => root.showPassiveNotification(error)
     }
 
     RecordingWorkflow {
@@ -1189,26 +1171,20 @@ Kirigami.ApplicationWindow {
             anchors.bottom: parent.bottom
             width: compactLayout ? parent.width : Math.min(parent.width, Kirigami.Units.gridUnit * 26)
             z: detailsExpanded ? 50 : 0
-            favoritesAvailable: root.favorites !== null
+            dialogWindow: root
+            favorites: root.favorites
+            mediaCapture: root.mediaCapture
             parkingAvailable: root.parkingActive
             audioNoteAvailable: root.mediaNotesActive && root.mediaCapture !== null
             trackWaypointsAvailable: (root.tracks?.count ?? 0) > 0 || waypointDialog.recordingAvailable
             osmNotesAvailable: root.editingActive && root.osmNotes !== null
             osmPoiEditsAvailable: root.editingActive && root.osmPoiEdits !== null
-            parkedHere: root.parkingActive && root.favorites?.parking.location === location
-            parkingPickup: root.favorites?.parking.pickup ?? null
-            parkingReminderAvailable: parkedHere && !isNaN(root.favorites?.parking.pickup?.getTime())
             profiles: root.profiles
             onWikipediaRequested: articleReturn.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
             onNotificationRequested: message => root.showPassiveNotification(message)
             onSearchNearbyRequested: coordinates => mapSearchWorkflow.openNearbySearch(coordinates)
             onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
-            onParkingRequested: parkingDialog.showFor(location, parkedHere)
-            onParkingReminderRequested: parkingDialog.openReminderExport()
             onTrackWaypointRequested: waypointDialog.showFor(location, placeName, detail, waypointFile, trackWaypoint)
-            onAudioNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Audio, location)
-            onPhotoNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Photo, location)
-            onVideoNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Video, location)
             onOsmNoteRequested: osmEditing.newNote(location)
             onOsmPoiRequested: osmEditing.editPoi(location, osmPoi)
             onOsmPoiDeletionRequested: osmEditing.deletePoi(location, osmPoi)

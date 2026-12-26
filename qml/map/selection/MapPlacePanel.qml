@@ -3,12 +3,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Osmlin
 
-// Owns the selected-place actions that operate directly on the map.
+// Owns actions and dialogs specific to the selected map location.
 PlacePanel {
     id: panel
 
     required property MapView mapView
     required property MeasureRouteSession measurementSession
+    required property Window dialogWindow
+    required property Favorites favorites
+    required property MediaCapture mediaCapture
     property MapMarkers markers
 
     signal notificationRequested(string message)
@@ -20,6 +23,37 @@ PlacePanel {
         && (mapView.routePlanner.state === RoutePlanner.Ready || mapView.routePlanner.state === RoutePlanner.Failed)
     roadAvoidanceAvailable: mapView.routePlanner.canAvoidRoad
     measurementAvailable: !mapView.routePlanner.guiding
+
+    favoritesAvailable: favorites !== null
+    parkedHere: parkingAvailable && favorites?.parking.location === location
+    parkingPickup: favorites?.parking.pickup ?? null
+    parkingReminderAvailable: parkedHere && !isNaN(favorites?.parking.pickup?.getTime())
+    onParkingRequested: parkingDialog.showFor(location, parkedHere)
+    onParkingReminderRequested: parkingDialog.openReminderExport()
+
+    ParkingDialog {
+        id: parkingDialog
+        parent: panel.dialogWindow.contentItem
+        favorites: panel.favorites
+        fileDialogWindow: panel.dialogWindow
+        onParkingSaved: (position, removing) => {
+            if (removing)
+                panel.dismiss()
+            else
+                panel.show(position, qsTranslate("Main", "Parking position"), "", true)
+        }
+        onReminderExportFailed: error => panel.notificationRequested(error)
+    }
+
+    onAudioNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Audio, location)
+    onPhotoNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Photo, location)
+    onVideoNoteRequested: mediaCaptureDialog.showFor(MediaCaptureDialog.Video, location)
+
+    MediaCaptureDialog {
+        id: mediaCaptureDialog
+        parent: panel.dialogWindow.contentItem
+        capture: panel.mediaCapture
+    }
 
     onMeasureRequested: measurementSession.start(location)
     onClosed: mapView.clearSelectedPlace()
