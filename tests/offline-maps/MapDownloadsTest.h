@@ -90,6 +90,7 @@ private slots:
     void rejectsChangedCatalogDuringDuplicateConfirmation();
     void warnsBeforeDownloadLeavesLittleSpace();
     void setPluginCatalogStopsAfterCancellationDestruction();
+    void setPluginCatalogStopsAfterInventoryNotificationDestruction();
     void setPluginCatalogKeepsNestedReplacementAfterCancellation();
     void rejectsReplacedPluginDuringConfirmation();
     void invalidatesActivePluginReplacement();

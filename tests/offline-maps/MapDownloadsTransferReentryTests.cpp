@@ -2,8 +2,10 @@
 #include "MapDownloadsTestFixtures.h"
 #include "fixtures/MapDownloadFixtures.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDevice>
 #include <QFileInfo>
 #include <QPointer>
 #include <QSettings>
@@ -12,6 +14,8 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
+#include <memory>
 
 using OfflineMapsTestFixtures::mapBytes;
 using OfflineMapsTestFixtures::fileName;
@@ -279,6 +283,60 @@ void MapDownloadsTest::setPluginCatalogStopsAfterCancellationDestruction()
     QVERIFY(destroyedDuringCancellation);
     QVERIFY(guard.isNull());
     QVERIFY(!regionChanged);
+}
+
+void MapDownloadsTest::setPluginCatalogStopsAfterInventoryNotificationDestruction()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("tracks")));
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("maps")));
+    const auto path = directory.filePath(QStringLiteral("tracks/installed.gpx"));
+    QVERIFY(writeFile(path, "installed"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    constexpr qint64 installedTime = 1700000000000;
+    QVERIFY(file.setFileTime(QDateTime::fromMSecsSinceEpoch(installedTime, QTimeZone::UTC),
+                             QFileDevice::FileModificationTime));
+    file.close();
+
+    MapCatalog::Entry entry;
+    entry.fileName = QStringLiteral("installed.gpx");
+    entry.type = MapCatalog::Type::Gpx;
+    entry.regionId = QStringLiteral("plugin:owner/region");
+    entry.sourceUrl = QUrl(QStringLiteral("https://example.test/installed.gpx"));
+    entry.timestamp = installedTime + 120000;
+
+    for (const bool destroy : {false, true}) {
+        QObject observer;
+        QStringList events;
+        auto downloads = std::make_unique<MapDownloads>(directory.filePath(QStringLiteral("maps")));
+        QPointer<MapDownloads> guard(downloads.get());
+        connect(downloads.get(), &QAbstractItemModel::modelReset, &observer,
+                [&] { events.append(QStringLiteral("reset")); }, Qt::DirectConnection);
+        connect(downloads.get(), &MapDownloads::updateCountChanged, &observer, [&] {
+            events.append(QStringLiteral("updates"));
+            if (destroy)
+                downloads.reset();
+        }, Qt::DirectConnection);
+        connect(downloads.get(), &QObject::destroyed, &observer,
+                [&] { events.append(QStringLiteral("destroyed")); }, Qt::DirectConnection);
+        connect(downloads.get(), &MapDownloads::regionChanged, &observer,
+                [&] { events.append(QStringLiteral("region")); }, Qt::DirectConnection);
+
+        downloads->setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+        if (destroy) {
+            QVERIFY(guard.isNull());
+            QCOMPARE(events, QStringList({QStringLiteral("reset"), QStringLiteral("updates"),
+                                          QStringLiteral("destroyed")}));
+        } else {
+            QVERIFY(!guard.isNull());
+            QCOMPARE(downloads->updateCount(), 1);
+            QCOMPARE(events, QStringList({QStringLiteral("reset"), QStringLiteral("updates"),
+                                          QStringLiteral("region")}));
+        }
+        downloads.reset();
+    }
 }
 
 void MapDownloadsTest::setPluginCatalogKeepsNestedReplacementAfterCancellation()

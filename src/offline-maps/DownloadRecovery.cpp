@@ -56,6 +56,8 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
             rememberInstalledSource(entry);
     m_regionBrowser.trimMissingPath();
     checkInstalledMaps();
+    if (!guard)
+        return;
     emit regionChanged();
 }
 
