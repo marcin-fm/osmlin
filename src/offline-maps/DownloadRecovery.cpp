@@ -37,14 +37,18 @@ QString recoveryOwner(const MapCatalog::Entry &entry, const QUrl &endpoint)
 
 void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
 {
+    QPointer<MapDownloads> guard(this);
     if (catalog.entries.isEmpty())
         m_transfer.removeQueuedOwner(owner);
     const auto *active = m_transfer.transferring() ? &m_installing : nullptr;
     // Publish before abort: abort may synchronously reenter setPluginCatalog.
     const bool stale = m_downloadCatalog.setPlugin(owner, std::move(catalog), active);
+    const auto publishedRevision = m_downloadCatalog.revision();
     m_regionBrowser.regions = m_downloadCatalog.regions();
     if (stale)
         cancel();
+    if (!guard || m_downloadCatalog.revision() != publishedRevision)
+        return;
     for (const auto &entry : m_downloadCatalog.entries())
         if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
             && (QFileInfo::exists(localPath(entry))

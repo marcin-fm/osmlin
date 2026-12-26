@@ -89,6 +89,8 @@ private slots:
     void duplicateApprovalClearedWhenEntryDisappears();
     void rejectsChangedCatalogDuringDuplicateConfirmation();
     void warnsBeforeDownloadLeavesLittleSpace();
+    void setPluginCatalogStopsAfterCancellationDestruction();
+    void setPluginCatalogKeepsNestedReplacementAfterCancellation();
     void rejectsReplacedPluginDuringConfirmation();
     void invalidatesActivePluginReplacement();
     void preservesIndexRefreshAfterPluginReplacement();

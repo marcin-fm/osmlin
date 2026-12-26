@@ -231,6 +231,113 @@ void MapDownloadsTest::destructionDuringUpdateAllSpaceCheck()
     QCOMPARE(QDir(maps).entryList({QStringLiteral(".map-*")}, QDir::Files | QDir::Hidden).size(), 0);
 }
 
+void MapDownloadsTest::setPluginCatalogStopsAfterCancellationDestruction()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+
+    MapCatalog::Entry entry;
+    entry.fileName = QStringLiteral("cancel.gpx");
+    entry.title = QStringLiteral("Cancel");
+    entry.type = MapCatalog::Type::Gpx;
+    entry.regionId = QStringLiteral("plugin:owner/cancel");
+    entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/cancel").arg(server.serverPort()));
+
+    auto *downloads = new MapDownloads(directory.path());
+    QPointer<MapDownloads> guard(downloads);
+    downloads->setMeteredConnectionProvider([] { return false; });
+    downloads->setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+    downloads->setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+
+    bool destroyedDuringCancellation = false;
+    bool setCatalogCallActive = false;
+    bool regionChanged = false;
+    connect(downloads, &MapDownloads::stateChanged, downloads, [&] {
+        if (setCatalogCallActive && downloads->activity().isEmpty() && !destroyedDuringCancellation) {
+            destroyedDuringCancellation = true;
+            delete downloads;
+        }
+    }, Qt::DirectConnection);
+    connect(downloads, &MapDownloads::regionChanged, downloads, [&] { regionChanged = true; },
+            Qt::DirectConnection);
+
+    downloads->download(entry.catalogId());
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *request = server.nextPendingConnection();
+    QVERIFY(request);
+    QTRY_VERIFY(request->bytesAvailable() > 0);
+    request->readAll();
+
+    auto replacement = entry;
+    replacement.sourceUrl.setPath(QStringLiteral("/replacement"));
+    setCatalogCallActive = true;
+    downloads->setPluginCatalog(QStringLiteral("owner"), {{}, {replacement}});
+    setCatalogCallActive = false;
+
+    QVERIFY(destroyedDuringCancellation);
+    QVERIFY(guard.isNull());
+    QVERIFY(!regionChanged);
+}
+
+void MapDownloadsTest::setPluginCatalogKeepsNestedReplacementAfterCancellation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+
+    MapCatalog::Entry entry;
+    entry.fileName = QStringLiteral("cancel.gpx");
+    entry.title = QStringLiteral("Original");
+    entry.type = MapCatalog::Type::Gpx;
+    entry.regionId = QStringLiteral("plugin:owner/cancel");
+    entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/original").arg(server.serverPort()));
+
+    MapDownloads downloads(directory.path());
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+    downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+    downloads.download(entry.catalogId());
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *request = server.nextPendingConnection();
+    QVERIFY(request);
+    QTRY_VERIFY(request->bytesAvailable() > 0);
+    request->readAll();
+
+    auto outerReplacement = entry;
+    outerReplacement.sourceUrl.setPath(QStringLiteral("/outer"));
+    outerReplacement.title = QStringLiteral("Outer");
+    auto nestedReplacement = entry;
+    nestedReplacement.sourceUrl.setPath(QStringLiteral("/nested"));
+    nestedReplacement.title = QStringLiteral("Nested");
+
+    bool nested = false;
+    int regionChangedCount = 0;
+    QStringList titlesAtRegionChanged;
+    QObject connectionOwner;
+    connect(&downloads, &MapDownloads::stateChanged, &connectionOwner, [&] {
+        if (!nested && downloads.activity().isEmpty()) {
+            nested = true;
+            downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {nestedReplacement}});
+        }
+    }, Qt::DirectConnection);
+    connect(&downloads, &MapDownloads::regionChanged, &connectionOwner, [&] {
+        ++regionChangedCount;
+        titlesAtRegionChanged.append(
+            downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString());
+    }, Qt::DirectConnection);
+
+    downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {outerReplacement}});
+
+    QVERIFY(nested);
+    QCOMPARE(regionChangedCount, 1);
+    QCOMPARE(titlesAtRegionChanged, QStringList({nestedReplacement.title}));
+    QCOMPARE(downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString(),
+             nestedReplacement.title);
+}
+
 void MapDownloadsTest::batchConsentResumeSpaceReentry_data()
 {
     QTest::addColumn<bool>("destroy");
