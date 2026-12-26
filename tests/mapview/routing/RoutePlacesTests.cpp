@@ -901,22 +901,6 @@ void MapViewTest::replacesRoutePlacesPlannerObserverSafely()
     QVERIFY(!observer.places().isEmpty());
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 void MapViewTest::showsFavoritesAlongRouteWithTouch()
 {
     QTemporaryDir directory;
@@ -987,7 +971,12 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
             window, touch, flickable, item, [](QQuickItem *control) { revealControl(control); }, name);
     };
     QVERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
-    QVERIFY(tapPositionedOption("visibleRouteAlarm-cameras"));
+    auto *camera = RoutingTestSupport::waitForCameraRow(window, flickable);
+    QVERIFY(camera);
+    QSignalSpy cameraClicks(camera, SIGNAL(clicked()));
+    QVERIFY(cameraClicks.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, camera));
+    QTRY_COMPARE(cameraClicks.size(), 1);
     QTRY_VERIFY(places.visibleAlarmTypes() & RoutePlaces::Cameras);
     settings.sync();
     QSettings reloadedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
