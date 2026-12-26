@@ -1,19 +1,23 @@
 #pragma once
 
+#include "../RouteProvider.h"
+
 #include <QElapsedTimer>
 #include <QtGlobal>
 
 class RouteCalculationScheduler;
 
-// Owns the location-driven retry and its relationship with the shared scheduler.
+// Owns location-driven admission, retry and non-notifying result decisions.
 // Route installation and signals remain with RoutePlanner.
 class RerouteLifecycle
 {
 public:
     struct Completion {
-        bool obsolete;
+        enum Outcome { Obsolete, Pending, Retain, Install };
+        Outcome outcome;
         qsizetype requestedStops;
         quint64 calculationGeneration;
+        bool againstMovement;
     };
 
     bool active() const { return m_active; }
@@ -25,7 +29,9 @@ public:
     void captureRequest(qsizetype passedStops);
     qsizetype requestedStops() const { return m_requestedStops; }
     Completion complete(qsizetype passedStops, quint64 calculationGeneration);
-    void againstMovement();
+    bool needsEmptyRouteError(const RouteProvider::Route &route) const;
+    void decide(Completion &completion, const RouteProvider::Route &route,
+                const QGeoPositionInfo &fix, qsizetype passedStops);
     bool mayReport(const Completion &completion, qsizetype passedStops,
                    quint64 calculationGeneration) const;
 

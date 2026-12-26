@@ -6,7 +6,6 @@
 #include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
 #include "options/RecalculationPreferences.h"
-#include "calculation/RerouteDirectionPolicy.h"
 #include "presentation/RouteDisplayPositionPolicy.h"
 #include "recovery/NavigationRecovery.h"
 #include "options/SettingsProfileFlags.h"
@@ -1177,19 +1176,17 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
             && alive->m_guidanceGeneration == guidanceGeneration
             && alive->m_calculation.generation() == calculationGeneration;
     };
-    const auto completion = m_reroute.complete(m_progressSession.passed(), m_calculation.generation());
-    if (completion.obsolete) {
+    auto completion = m_reroute.complete(m_progressSession.passed(), m_calculation.generation());
+    if (completion.outcome == RerouteLifecycle::Completion::Obsolete) {
         // A changed target list must not inherit the obsolete request's delay.
         updatePosition(m_progressSession.latestFix());
         return;
     }
-    if (route.error.isEmpty() && route.points.size() < 2)
+    if (m_reroute.needsEmptyRouteError(route))
         route.error = tr("Empty route calculated.");
     const QString failure = route.error;
-    if (route.error.isEmpty() && m_reroute.requestedStops() == m_progressSession.passed()) {
-        const bool againstMovement = RerouteDirectionPolicy::isAgainstMovement(route, m_progressSession.latestFix());
-        if (againstMovement)
-            m_reroute.againstMovement();
+    m_reroute.decide(completion, route, m_progressSession.latestFix(), m_progressSession.passed());
+    if (completion.outcome == RerouteLifecycle::Completion::Install) {
         m_route = std::move(route);
         m_progressSession.reroute(m_route, allStops(), m_reroute.requestedStops());
         setRouteEdge(-1);
@@ -1207,7 +1204,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
         if (!current())
             return;
         m_deviationRepeatAfter = 0;
-        if (m_announcements.recalculationDue(m_progressSession.latestFix().timestamp().toMSecsSinceEpoch(), againstMovement))
+        if (m_announcements.recalculationDue(m_progressSession.latestFix().timestamp().toMSecsSinceEpoch(), completion.againstMovement))
             announceRoute(true);
         if (!current())
             return;

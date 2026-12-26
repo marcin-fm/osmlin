@@ -1,6 +1,7 @@
 #include "routing/calculation/RerouteLifecycle.h"
 #include "routing/calculation/RouteCalculationScheduler.h"
 
+#include <QDateTime>
 #include <QPromise>
 #include <QSignalSpy>
 #include <QtTest>
@@ -14,6 +15,8 @@ private slots:
     void obsoleteTargetsResetRetry();
     void completedRequestIsGuardedAcrossReentry();
     void cancellationPreservesQueuedReplacement();
+    void distinguishesFailureAndInstallation();
+    void retainsWhenStopsChangeBeforeDecision();
 };
 
 void RerouteLifecycleTest::onlyStartsEligibleMeasuredFixes()
@@ -48,13 +51,13 @@ void RerouteLifecycleTest::obsoleteTargetsResetRetry()
     QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
     reroute.captureRequest(1);
     auto completed = reroute.complete(1, scheduler.generation());
-    QVERIFY(!completed.obsolete);
+    QVERIFY(completed.outcome != RerouteLifecycle::Completion::Obsolete);
     QVERIFY(!reroute.begin(false, true, true, false, false, false, scheduler));
     reroute.resetRetry();
     QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
     reroute.captureRequest(1);
     completed = reroute.complete(2, scheduler.generation());
-    QVERIFY(completed.obsolete);
+    QCOMPARE(completed.outcome, RerouteLifecycle::Completion::Obsolete);
     QVERIFY(!reroute.mayReport(completed, 2, scheduler.generation()));
     QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
 }
@@ -75,6 +78,73 @@ void RerouteLifecycleTest::completedRequestIsGuardedAcrossReentry()
     replacement.addResult({});
     replacement.finish();
     QTRY_VERIFY(!scheduler.busy());
+}
+
+void RerouteLifecycleTest::distinguishesFailureAndInstallation()
+{
+    RouteCalculationScheduler scheduler;
+    RerouteLifecycle reroute;
+    QGeoPositionInfo fix({0, 0.0005}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::Direction, 270);
+    RouteProvider::Route route;
+    route.points = {{0, 0}, {0.001, 0}};
+    QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
+    reroute.captureRequest(0);
+    auto completion = reroute.complete(0, scheduler.generation());
+    QVERIFY(!reroute.needsEmptyRouteError(route));
+    reroute.decide(completion, route, fix, 0);
+    QCOMPARE(completion.outcome, RerouteLifecycle::Completion::Install);
+    QVERIFY(completion.againstMovement);
+    QVERIFY(!reroute.active());
+    QVERIFY(!reroute.begin(false, true, true, false, false, false, scheduler));
+
+    reroute.resetRetry();
+    QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
+    reroute.captureRequest(0);
+    route.error = QStringLiteral("unavailable");
+    route.points.clear();
+    completion = reroute.complete(0, scheduler.generation());
+    QVERIFY(!reroute.needsEmptyRouteError(route));
+    reroute.decide(completion, route, fix, 0);
+    QCOMPARE(completion.outcome, RerouteLifecycle::Completion::Retain);
+    QVERIFY(!completion.againstMovement);
+
+    reroute.resetRetry();
+    QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
+    reroute.captureRequest(0);
+    route.error.clear();
+    route.points = {{0, 0}};
+    completion = reroute.complete(0, scheduler.generation());
+    QVERIFY(reroute.needsEmptyRouteError(route));
+    route.error = QStringLiteral("empty route");
+    reroute.decide(completion, route, fix, 0);
+    QCOMPARE(completion.outcome, RerouteLifecycle::Completion::Retain);
+    QVERIFY(!completion.againstMovement);
+
+    reroute.resetRetry();
+    QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
+    reroute.captureRequest(0);
+    route.error.clear();
+    route.points = {{0, 0}, {0.001, 0}};
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    completion = reroute.complete(0, scheduler.generation());
+    reroute.decide(completion, route, fix, 0);
+    QCOMPARE(completion.outcome, RerouteLifecycle::Completion::Install);
+    QVERIFY(!completion.againstMovement);
+}
+
+void RerouteLifecycleTest::retainsWhenStopsChangeBeforeDecision()
+{
+    RouteCalculationScheduler scheduler;
+    RerouteLifecycle reroute;
+    QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
+    reroute.captureRequest(1);
+    auto completion = reroute.complete(1, scheduler.generation());
+    RouteProvider::Route route;
+    route.points = {{0, 0}, {0.001, 0}};
+    reroute.decide(completion, route, {}, 2);
+    QCOMPARE(completion.outcome, RerouteLifecycle::Completion::Retain);
+    QVERIFY(!reroute.mayReport(completion, 2, scheduler.generation()));
 }
 
 void RerouteLifecycleTest::cancellationPreservesQueuedReplacement()

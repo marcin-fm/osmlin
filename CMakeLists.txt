@@ -1105,6 +1105,7 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-reroute-lifecycle-test tests/routing/RerouteLifecycleTest.cpp
         src/routing/calculation/RerouteLifecycle.cpp
+        src/routing/calculation/RerouteDirectionPolicy.cpp
         src/routing/calculation/RouteCalculationScheduler.cpp
         src/routing/calculation/RouteCalculationScheduler.h)
     target_include_directories(osmlin-reroute-lifecycle-test PRIVATE src)
