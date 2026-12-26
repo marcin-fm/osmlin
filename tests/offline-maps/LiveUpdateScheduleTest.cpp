@@ -16,6 +16,7 @@ private slots:
     void retriesTwiceWithoutMovingRegularAlarm();
     void hourlyFailureWaitsForRegularAlarm();
     void hourlyRepeatsKeepElapsedAnchor();
+    void selectsDueAttemptAndWifiDeferral();
 };
 
 using namespace LiveUpdateSchedule;
@@ -205,6 +206,19 @@ void LiveUpdateScheduleTest::hourlyRepeatsKeepElapsedAnchor()
     const auto dst = afterAttempt(beforeDst, hourly, {beforeDst, {}, 0}, true);
     QCOMPARE(dst.next, beforeDst.addSecs(3600));
     QCOMPARE(dst.next.time(), QTime(3, 30));
+}
+
+void LiveUpdateScheduleTest::selectsDueAttemptAndWifiDeferral()
+{
+    const QDateTime now(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
+    const Preferences daily{Daily, Morning, true};
+    QCOMPARE(attemptFor(now, {Off}, {}), Attempt::NotDue);
+    QCOMPARE(attemptFor(now, daily, {now.addSecs(1), {}, 0}), Attempt::NotDue);
+    QCOMPARE(attemptFor(now, daily, {now.addSecs(-1), {}, 0}), Attempt::RequiresWifi);
+    QCOMPARE(attemptFor(now, daily, {{}, now.addSecs(-1), 1}), Attempt::RequiresWifi);
+    QCOMPARE(attemptFor(now, daily, {{}, now.addSecs(1), 1}), Attempt::NotDue);
+    QCOMPARE(attemptFor(now, daily, {now, {}, 0}), Attempt::RequiresWifi);
+    QCOMPARE(attemptFor(now, {Hourly, Morning, false}, {{}, {}, 0}), Attempt::Start);
 }
 
 QTEST_APPLESS_MAIN(LiveUpdateScheduleTest)

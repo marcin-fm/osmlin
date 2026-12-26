@@ -148,6 +148,9 @@ private slots:
     void checksDueLiveMapsAfterRestart();
     void scheduleSignalCanDeletePreferencesOwner();
     void scheduleSignalCanDeleteDueOwner();
+    void dueUpdatesFinishWithoutSettings();
+    void wifiDeferralRereadsSchedule_data();
+    void wifiDeferralRereadsSchedule();
     void scheduleSignalCanDeleteFinishingOwner();
     void scheduleSignalCanDeleteOwnerDuringTransferCompletion();
     void dueScheduleSignalCanReplaceSettings();

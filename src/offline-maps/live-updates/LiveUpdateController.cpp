@@ -166,10 +166,11 @@ void LiveUpdateController::checkDueLiveUpdates()
         const auto preferences = livePreferences(key);
         if (preferences.frequency == LiveUpdateSchedule::Off)
             continue;
-        const auto due = LiveUpdateSchedule::nextAttempt(readLiveSchedule(key));
-        if (due.isValid() && due > now)
+        const auto check = readLiveSchedule(key);
+        const auto attempt = LiveUpdateSchedule::attemptFor(now, preferences, check);
+        if (attempt == LiveUpdateSchedule::Attempt::NotDue)
             continue;
-        if (preferences.wifiOnly && !(m_dependencies.wifi())) {
+        if (attempt == LiveUpdateSchedule::Attempt::RequiresWifi && !m_dependencies.wifi()) {
             QPointer<LiveUpdateController> guard(this);
             writeLiveSchedule(key, LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(key), false));
             if (!guard)

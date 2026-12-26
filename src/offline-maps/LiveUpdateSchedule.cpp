@@ -99,4 +99,14 @@ QDateTime nextAttempt(const Check &check)
     return check.next;
 }
 
+Attempt attemptFor(const QDateTime &now, const Preferences &preferences, const Check &check)
+{
+    if (preferences.frequency == Off)
+        return Attempt::NotDue;
+    const auto due = nextAttempt(check);
+    if (due.isValid() && due > now)
+        return Attempt::NotDue;
+    return preferences.wifiOnly ? Attempt::RequiresWifi : Attempt::Start;
+}
+
 }
