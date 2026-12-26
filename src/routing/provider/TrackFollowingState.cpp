@@ -16,12 +16,14 @@ TrackFollowingState::CalculationRequest TrackFollowingState::calculationRequest(
 
 void TrackFollowingState::replace(RouteProvider::TrackSelection selection, const QGeoPositionInfo &start)
 {
+    ++m_selectionRevision;
     m_selection = std::move(selection);
     m_approach.replaceStart(start);
 }
 
 void TrackFollowingState::clear()
 {
+    ++m_selectionRevision;
     m_selection = {};
     m_file.clear();
     m_approach.clear();

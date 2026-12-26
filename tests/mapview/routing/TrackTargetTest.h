@@ -7,6 +7,18 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void savedTrackSelectionPublishesFileIdentity();
+    void inMemoryTrackSelectionDoesNotPersistIdentity();
+    void nestedTrackSelectionKeepsReplacementIdentity_data();
+    void nestedTrackSelectionKeepsReplacementIdentity();
+    void trackPolicyReentryKeepsSelectionNotifications_data();
+    void trackPolicyReentryKeepsSelectionNotifications();
+    void trackSelectionClearStopsOuterPublication_data();
+    void trackSelectionClearStopsOuterPublication();
+    void stopDuringTrackSelectionStillCalculates_data();
+    void stopDuringTrackSelectionStillCalculates();
+    void trackSettingsReloadAfterNestedCalculation();
+    void transitProfileStopDuringTrackSelection();
     void positionReentrySupersedesPublication();
     void clearReentryBoundaries_data();
     void clearReentryBoundaries();

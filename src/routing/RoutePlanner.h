@@ -422,6 +422,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix, const QString &file);
     enum class Reset { Stop, Clear, Restore, Plan, Replan };
     bool resetNavigation(Reset mode);
     bool recoveryCurrent(quint64 attempt);

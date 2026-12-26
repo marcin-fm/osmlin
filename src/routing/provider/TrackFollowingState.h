@@ -16,6 +16,7 @@ public:
 
     const RouteProvider::TrackSelection &selection() const { return m_selection; }
     const QString &file() const { return m_file; }
+    quint64 selectionRevision() const { return m_selectionRevision; }
     void setFile(QString file) { m_file = std::move(file); }
 
     bool active() const { return bool(m_selection.document); }
@@ -44,12 +45,13 @@ public:
     TrackApproachState &approachState() { return m_approach; }
     const TrackApproachState &approachState() const { return m_approach; }
     void replace(RouteProvider::TrackSelection selection, const QGeoPositionInfo &start);
-    void setSelection(RouteProvider::TrackSelection selection) { m_selection = std::move(selection); }
+    void setSelection(RouteProvider::TrackSelection selection) { ++m_selectionRevision; m_selection = std::move(selection); }
     void clear();
 
 private:
     RouteProvider::TrackSelection m_selection;
     QString m_file;
+    quint64 m_selectionRevision = 0;
     TrackApproachState m_approach;
     bool m_fromBeginning = false;
     bool m_routeConnections = true;

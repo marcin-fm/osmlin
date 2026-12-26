@@ -1047,11 +1047,8 @@ bool RoutePlanner::exportDirections(const QUrl &file) const
 
 bool RoutePlanner::followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix)
 {
-    const auto file = tracks ? tracks->fileName(row) : QString();
-    if (!followTrack({tracks ? tracks->document(row) : nullptr, segment, route}, fix))
-        return false;
-    m_trackFollowing.setFile(file);
-    return true;
+    return followTrack({tracks ? tracks->document(row) : nullptr, segment, route}, fix,
+                       tracks ? tracks->fileName(row) : QString());
 }
 
 QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
@@ -1070,18 +1067,37 @@ QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
 
 bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix)
 {
+    return followTrack(std::move(selection), fix, {});
+}
+
+bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix, const QString &file)
+{
     selection.recalculateReverseRoute = m_trackFollowing.recalculateReverse();
     if (!RouteProvider::hasNavigableTrackSelection(selection))
         return false;
     if (!resetNavigation(Reset::Clear))
         return false;
+    const QPointer<RoutePlanner> alive(this);
+    const auto beforeProfile = m_trackFollowing.selectionRevision();
     if (publicTransport())
         setProfile(QStringLiteral("pedestrian"));
+    if (!alive || alive->m_trackFollowing.selectionRevision() != beforeProfile)
+        return false;
     m_trackFollowing.replace(std::move(selection), fix);
+    m_trackFollowing.setFile(file);
+    const auto selectionRevision = m_trackFollowing.selectionRevision();
+    const auto selectionCurrent = [&] {
+        return alive && alive->m_trackFollowing.selectionRevision() == selectionRevision;
+    };
     emit trackSelectionChanged();
+    if (!selectionCurrent())
+        return true;
     emit trackChanged();
+    if (!selectionCurrent())
+        return true;
     emit trackConnectRoutePointsStraightChanged();
-    calculate();
+    if (selectionCurrent())
+        calculate();
     return true;
 }
 
