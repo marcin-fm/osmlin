@@ -15,6 +15,7 @@
 #include "RouteProximity.h"
 #include "calculation/RouteCalculationScheduler.h"
 #include "calculation/ArrivalRecalculation.h"
+#include "calculation/RouteAlternatives.h"
 #include "calculation/RerouteLifecycle.h"
 #include <QHash>
 #include <QObject>
@@ -199,7 +200,7 @@ public:
     bool onlineGpxFallback() const;
     void setOnlineGpxFallback(bool value);
     QVariantList routeAlternatives() const;
-    int routeAlternativeIndex() const { return m_routeAlternativeIndex; }
+    int routeAlternativeIndex() const { return m_routeAlternatives.index(); }
     void setRouteAlternativeIndex(int index);
     QVariantList avoidedRoads() const;
     bool canAvoidRoad() const;
@@ -467,8 +468,7 @@ private:
     quint64 m_destinationChoicePublication = 0;
     RouteProvider::Route m_route;
     mutable RouteProvider::AlarmIndex m_alarmIndex;
-    QList<RouteProvider::Route> m_routeChoices;
-    int m_routeAlternativeIndex = 0;
+    RouteAlternatives m_routeAlternatives;
     int m_transitIndex = 0;
     TrackFollowingState m_trackFollowing;
     NavigationRecovery::Session m_recovery;

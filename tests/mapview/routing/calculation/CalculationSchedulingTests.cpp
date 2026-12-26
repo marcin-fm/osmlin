@@ -671,3 +671,57 @@ void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
     QCOMPARE(published, 1);
     QCOMPARE(arrival.complete(true).outcome, ArrivalRecalculation::Outcome::Ordinary);
 }
+
+void TrackTargetTest::arrivalRollbackRestoresAlternativesUntilNextResult()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("osrm"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
+    const QGeoPositionInfo start(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    planner.beginTo({0.02, 0.01}, start);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *initial = server.nextPendingConnection();
+    QTRY_VERIFY(initial->canReadLine());
+    const QByteArray alternatives = R"({"code":"Ok","routes":[{"distance":2500,"duration":250,"geometry":{"type":"LineString","coordinates":[[0,0],[0.02,0.01]]},"legs":[]},{"distance":2600,"duration":260,"geometry":{"type":"LineString","coordinates":[[0,0],[0.01,0.005],[0.02,0.01]]},"legs":[]}]})";
+    initial->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(alternatives.size())
+                   + "\r\nConnection: close\r\n\r\n" + alternatives);
+    initial->flush();
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.routeAlternatives().size(), 2);
+    planner.setRouteAlternativeIndex(1);
+    QCOMPARE(planner.routeAlternativeIndex(), 1);
+    QCOMPARE(planner.points(), (QList<QPointF>{{0, 0}, {0.01, 0.005}, {0.02, 0.01}}));
+
+    planner.startGuidance();
+    planner.updatePosition(QGeoPositionInfo(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc()));
+    QVERIFY(planner.arrivalPending());
+    planner.recalculateAfterArrival();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *failed = server.nextPendingConnection();
+    QTRY_VERIFY(failed->canReadLine());
+    failed->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    failed->flush();
+    QTRY_VERIFY(planner.arrivalPending());
+    QVERIFY(!planner.arrivalError().isEmpty());
+    QCOMPARE(planner.routeAlternatives().size(), 2);
+    QCOMPARE(planner.routeAlternativeIndex(), 1);
+    QCOMPARE(planner.points(), (QList<QPointF>{{0, 0}, {0.01, 0.005}, {0.02, 0.01}}));
+
+    planner.beginTo({0.02, 0.01}, start);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *next = server.nextPendingConnection();
+    QTRY_VERIFY(next->canReadLine());
+    const QByteArray single = R"({"code":"Ok","routes":[{"distance":2500,"duration":250,"geometry":{"type":"LineString","coordinates":[[0,0],[0.02,0.01]]},"legs":[]}]})";
+    next->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(single.size())
+                + "\r\nConnection: close\r\n\r\n" + single);
+    next->flush();
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.routeAlternativeIndex(), 0);
+    QVERIFY(planner.routeAlternatives().isEmpty());
+}

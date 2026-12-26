@@ -54,6 +54,7 @@ private slots:
     void arrivalRollbackReplacementSupersedesPublication();
     void arrivalRollbackDeletionStopsPublication();
     void arrivalRollbackPublishesInOrder();
+    void arrivalRollbackRestoresAlternativesUntilNextResult();
     void arrivalRollbackDismissalSupersedesPublication();
     void arrivalRollbackDeletionDuringRouteNotification();
     void arrivalRollbackPublishesRestoredStopsInOrder();

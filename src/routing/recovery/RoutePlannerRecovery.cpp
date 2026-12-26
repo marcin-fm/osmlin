@@ -246,7 +246,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         m_waitingForLinkedRouteFix = false;
         m_trackFollowing.clear();
         m_route = {};
-        m_routeChoices.clear();
+        m_routeAlternatives.clear();
         m_alarmIndex = {};
     }
 

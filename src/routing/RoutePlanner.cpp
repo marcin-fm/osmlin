@@ -98,7 +98,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
         if (arrival.outcome == ArrivalRecalculation::Outcome::Rollback) {
             auto previous = std::move(*arrival.previous);
             m_route = std::move(previous.route);
-            m_routeChoices = std::move(previous.alternatives);
+            m_routeAlternatives.restore(std::move(previous.alternatives));
             const bool stopsChangedDuringRecalculation = restoreDeparture(previous.start, std::move(previous.stops));
             m_trackFollowing.approachState().replaceStart(previous.trackStart);
             m_guidanceCalculation.rollbackArrival();
@@ -127,13 +127,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
             return;
         }
         m_route = result;
-        m_routeChoices.clear();
-        m_routeAlternativeIndex = 0;
-        if (m_route.error.isEmpty() && !m_route.alternatives.isEmpty()) {
-            auto alternatives = std::move(m_route.alternatives);
-            m_routeChoices.append(m_route);
-            m_routeChoices.append(alternatives);
-        }
+        m_routeAlternatives.install(m_route);
         m_transitIndex = 0;
         m_progressSession.installFullRoute();
         const auto publication = ++m_resultPublication;
@@ -438,7 +432,7 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
 QVariantList RoutePlanner::routeAlternatives() const
 {
     QVariantList choices;
-    for (const auto &route : m_routeChoices)
+    for (const auto &route : m_routeAlternatives.choices())
         choices.append(QVariantMap{{QStringLiteral("label"), tr("%1 km · %2").arg(
             QLocale().toString(route.distance / 1000, 'f', 1),
             RoutePresentation::formatDuration(route.duration))}});
@@ -447,12 +441,9 @@ QVariantList RoutePlanner::routeAlternatives() const
 
 void RoutePlanner::setRouteAlternativeIndex(int index)
 {
-    if (m_guiding || m_guidancePaused || m_state != Ready || index < 0 || index >= m_routeChoices.size()
-        || index == m_routeAlternativeIndex)
+    if (!m_routeAlternatives.select(index, !m_guiding && !m_guidancePaused && m_state == Ready, m_route))
         return;
     ++m_resultPublication;
-    m_routeAlternativeIndex = index;
-    m_route = m_routeChoices.at(index);
     emit routeChanged();
 }
 
@@ -1032,7 +1023,7 @@ void RoutePlanner::recalculateAfterArrival()
 {
     if (!m_arrivalRecalculation.begin(destinationSet() || followingTrack(),
                                       m_progressSession.latestFix().isValid(),
-                                      {m_route, m_routeChoices, start(), m_trackFollowing.approachState().start(), allStops()}))
+                                      {m_route, m_routeAlternatives.choices(), start(), m_trackFollowing.approachState().start(), allStops()}))
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -1635,7 +1626,7 @@ void RoutePlanner::calculate(Reset mode)
     }
     m_route = {};
     m_alarmIndex = {};
-    m_routeChoices.clear();
+    m_routeAlternatives.clear();
     setState(Calculating);
     if (!current())
         return;
