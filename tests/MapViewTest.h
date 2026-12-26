@@ -1,10 +1,8 @@
 #pragma once
-
 #include <QObject>
 class MapViewTest : public QObject
 {
     Q_OBJECT
-
 private slots:
     void cleanup();
     void effectiveAppTheme();
@@ -171,6 +169,8 @@ private slots:
     void reversesOrdinaryTrackDestination_data();
     void reversesOrdinaryTrackDestination();
     void reversesOrdinaryTrackDestinationVariants();
+    void reversalYieldsToTargetObserver_data();
+    void reversalYieldsToTargetObserver();
     void joinsSavedGpxRouteAhead();
     void announcesConsecutiveTrackTurns_data();
     void announcesConsecutiveTrackTurns();

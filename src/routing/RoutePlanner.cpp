@@ -1572,24 +1572,33 @@ void RoutePlanner::reverse()
 {
     if (m_state != Ready || m_guiding || m_guidancePaused)
         return;
-    ++m_resultPublication;
+    const auto publication = ++m_resultPublication;
+    const QPointer<RoutePlanner> alive(this);
+    const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     if (followingTrack()) {
         if (destinationSet()) {
             const auto destination = TrackReverseDestination::replacement(m_trackFollowing.selection(), end());
             if (destination) {
                 chooseEnd(*destination);
                 emit nextTargetChanged();
+                if (!current())
+                    return;
             }
         }
         m_trackFollowing.toggleReverse();
         emit trackChanged();
-        calculate();
+        if (current())
+            calculate();
         return;
     }
-    if (reverseItinerary())
+    if (reverseItinerary()) {
         emit stopsChanged();
+        if (!current())
+            return;
+    }
     emit nextTargetChanged();
-    calculate();
+    if (current())
+        calculate();
 }
 
 void RoutePlanner::calculate(Reset mode)

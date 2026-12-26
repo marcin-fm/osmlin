@@ -440,6 +440,66 @@ void MapViewTest::reversesOrdinaryTrackDestination()
     QTRY_VERIFY(!planner.m_calculation.m_busy);
 }
 
+void MapViewTest::reversalYieldsToTargetObserver_data()
+{
+    QTest::addColumn<QString>("boundary");
+    QTest::addColumn<bool>("destroy");
+    for (const auto name : {"stops", "destination", "track-destination", "track"}) {
+        QTest::newRow(qPrintable(QString::fromLatin1(name) + "-replace")) << QString::fromLatin1(name) << false;
+        QTest::newRow(qPrintable(QString::fromLatin1(name) + "-delete")) << QString::fromLatin1(name) << true;
+    }
+}
+
+void MapViewTest::reversalYieldsToTargetObserver()
+{
+    QFETCH(QString, boundary);
+    QFETCH(bool, destroy);
+    auto owner = std::make_unique<RoutePlanner>();
+    auto *planner = owner.get();
+    planner->m_state = RoutePlanner::Ready;
+    planner->m_destinationSet = true;
+    planner->m_end = {0.01, 0};
+    auto signal = &RoutePlanner::nextTargetChanged;
+    if (boundary.startsWith("track")) {
+        using Document = OsmAnd::GpxDocument;
+        auto document = std::make_shared<Document>();
+        auto track = std::make_shared<Document::Track>();
+        auto segment = std::make_shared<Document::TrkSegment>();
+        for (const double longitude : {0.0, 0.01}) {
+            auto point = std::make_shared<Document::WptPt>();
+            point->position = {0, longitude};
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
+        planner->trackFollowingState().setSelection({document});
+        if (boundary == "track")
+            signal = &RoutePlanner::trackChanged;
+    } else if (boundary == "stops") {
+        planner->m_stops = {{0.003, 0}, {0.006, 0}};
+        signal = &RoutePlanner::stopsChanged;
+    }
+
+    bool observed = false;
+    connect(planner, signal, this, [&] {
+        observed = true;
+        if (destroy)
+            owner.reset();
+        else
+            planner->beginTo({4, 3}, {});
+    }, Qt::SingleShotConnection);
+    planner->reverse();
+    QVERIFY(observed);
+    if (destroy) {
+        QVERIFY(!owner);
+        return;
+    }
+    QCOMPARE(planner->state(), RoutePlanner::PickStart);
+    QCOMPARE(planner->nextTarget(), QGeoCoordinate(3, 4));
+    QVERIFY(!planner->followingTrack());
+    QVERIFY(!planner->m_calculation.m_busy);
+}
+
 void MapViewTest::reversesOrdinaryTrackDestinationVariants()
 {
     using Document = OsmAnd::GpxDocument;
