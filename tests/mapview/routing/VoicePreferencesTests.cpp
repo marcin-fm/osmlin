@@ -4,10 +4,17 @@
 #include "routing/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
 
+#include <QPointer>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+
+namespace {
+void voiceCatalogTracksSelectionAndEngineOrder();
+void voiceCatalogFollowsProfile();
+void voiceCatalogNotificationAllowsReplacementAndDeletion(QObject *context);
+}
 
 void MapViewTest::spokenStreetNames()
 {
@@ -141,6 +148,21 @@ void MapViewTest::persistsVoiceProviderPreferences()
     QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("mock"));
     QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
              QStringLiteral("mock"));
+    QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("mock (unavailable)"));
+    QSignalSpy restoredCatalogSpy(&voiceRestored, &RoutePlanner::voiceProvidersChanged);
+    voiceRestored.setAvailableVoiceEngines({QStringLiteral("mock")});
+    QCOMPARE(restoredCatalogSpy.count(), 1);
+    QCOMPARE(voiceRestored.voiceProviders().size(), 3);
+    QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("mock"));
+    voiceRestored.setAvailableVoiceEngines({QStringLiteral("mock")});
+    QCOMPARE(restoredCatalogSpy.count(), 1);
+    voiceRestored.setAvailableVoiceEngines({});
+    QCOMPARE(restoredCatalogSpy.count(), 2);
+    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("mock"));
+    QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("mock (unavailable)"));
     voicePlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
     QCOMPARE(voiceProviderSpy.count(), 2);
     QCOMPARE(voiceProvidersSpy.count(), 2);
@@ -187,4 +209,102 @@ void MapViewTest::persistsVoiceProviderPreferences()
     QCOMPARE(profileEvents, QStringList({QStringLiteral("stop:custom"), QStringLiteral("stop:nested"),
                                         QStringLiteral("provider:nested"), QStringLiteral("catalog:nested"),
                                         QStringLiteral("provider:nested"), QStringLiteral("catalog:nested")}));
+    voiceCatalogTracksSelectionAndEngineOrder();
+    voiceCatalogFollowsProfile();
+    voiceCatalogNotificationAllowsReplacementAndDeletion(this);
+}
+
+namespace {
+void voiceCatalogTracksSelectionAndEngineOrder()
+{
+    RoutePlanner planner;
+    const auto entry = [](const QString &value, const QString &label) {
+        return QVariant(QVariantMap{{QStringLiteral("value"), value}, {QStringLiteral("label"), label}});
+    };
+    const auto automatic = entry(QStringLiteral("auto"), QStringLiteral("Automatic"));
+    const auto disabled = entry(QStringLiteral("disabled"), QStringLiteral("Do not use"));
+    const auto alpha = entry(QStringLiteral("alpha"), QStringLiteral("alpha"));
+    const auto beta = entry(QStringLiteral("beta"), QStringLiteral("beta"));
+    const auto missing = entry(QStringLiteral("alpha"), QStringLiteral("alpha (unavailable)"));
+    QSignalSpy changes(&planner, &RoutePlanner::voiceProvidersChanged);
+
+    QCOMPARE(planner.voiceProviders(), QVariantList({automatic, disabled}));
+    planner.setAvailableVoiceEngines({QStringLiteral("alpha"), QStringLiteral("beta")});
+    QCOMPARE(planner.voiceProviders(), QVariantList({automatic, disabled, alpha, beta}));
+    planner.setVoiceProvider(QStringLiteral("alpha"));
+    planner.setAvailableVoiceEngines({QStringLiteral("beta")});
+    QCOMPARE(planner.voiceProvider(), QStringLiteral("alpha"));
+    QCOMPARE(planner.voiceProviders(), QVariantList({automatic, disabled, beta, missing}));
+    planner.setVoiceProvider(QStringLiteral("invalid"));
+    QCOMPARE(planner.voiceProvider(), QStringLiteral("alpha"));
+    QCOMPARE(planner.voiceProviders(), QVariantList({automatic, disabled, beta, missing}));
+    planner.setAvailableVoiceEngines({QStringLiteral("beta"), QStringLiteral("alpha")});
+    QCOMPARE(planner.voiceProviders(), QVariantList({automatic, disabled, beta, alpha}));
+    planner.setAvailableVoiceEngines({QStringLiteral("alpha"), QStringLiteral("beta")});
+    QCOMPARE(planner.voiceProviders(), QVariantList({automatic, disabled, alpha, beta}));
+    planner.setAvailableVoiceEngines({QStringLiteral("alpha"), QStringLiteral("beta")});
+    QCOMPARE(changes.count(), 5);
+}
+
+void voiceCatalogFollowsProfile()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setAvailableVoiceEngines({QStringLiteral("car-voice"), QStringLiteral("cycle-voice")});
+    planner.setVoiceProvider(QStringLiteral("car-voice"));
+    planner.setAutoFollowProfile(QStringLiteral("bicycle"));
+    planner.setVoiceProvider(QStringLiteral("cycle-voice"));
+    QCOMPARE(settings.value(QStringLiteral("navigation/voiceProvider/car")).toString(), QStringLiteral("car-voice"));
+    QCOMPARE(settings.value(QStringLiteral("navigation/voiceProvider/bicycle")).toString(), QStringLiteral("cycle-voice"));
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QCOMPARE(restored.voiceProvider(), QStringLiteral("car-voice"));
+    QCOMPARE(restored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("car-voice (unavailable)"));
+    restored.setAutoFollowProfile(QStringLiteral("bicycle"));
+    QCOMPARE(restored.voiceProvider(), QStringLiteral("cycle-voice"));
+    QCOMPARE(restored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("cycle-voice (unavailable)"));
+    restored.setAvailableVoiceEngines({QStringLiteral("cycle-voice")});
+    QCOMPARE(restored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("cycle-voice"));
+    restored.setAutoFollowProfile(QString());
+    QCOMPARE(restored.voiceProvider(), QStringLiteral("car-voice"));
+    QCOMPARE(restored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("car-voice (unavailable)"));
+}
+
+void voiceCatalogNotificationAllowsReplacementAndDeletion(QObject *context)
+{
+    RoutePlanner planner;
+    QStringList seen;
+    QObject::connect(&planner, &RoutePlanner::voiceProvidersChanged, &planner, [&] {
+        const auto catalog = planner.voiceProviders();
+        const auto last = catalog.last().toMap().value(QStringLiteral("value")).toString();
+        seen.append(last);
+        if (last == QStringLiteral("first"))
+            planner.setAvailableVoiceEngines({QStringLiteral("replacement")});
+    });
+    planner.setAvailableVoiceEngines({QStringLiteral("first")});
+    QCOMPARE(seen, QStringList({QStringLiteral("first"), QStringLiteral("replacement")}));
+    QCOMPARE(planner.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
+             QStringLiteral("replacement"));
+
+    QPointer<RoutePlanner> doomed = new RoutePlanner;
+    int calls = 0;
+    QObject::connect(doomed, &RoutePlanner::voiceProvidersChanged, context, [&] {
+        ++calls;
+        if (calls == 1)
+            doomed->setAvailableVoiceEngines({QStringLiteral("replacement")});
+        else
+            delete doomed.data();
+    });
+    doomed->setAvailableVoiceEngines({QStringLiteral("first")});
+    QCOMPARE(calls, 2);
+    QVERIFY(doomed.isNull());
+}
 }

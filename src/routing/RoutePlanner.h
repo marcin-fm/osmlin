@@ -483,7 +483,6 @@ private:
     RoutingOptionStore m_routingOptions;
     std::unique_ptr<RecalculationPreferences> m_recalculationPreferences;
     VoicePreferences m_voicePreferences;
-    QStringList m_voiceEngines;
     GpsObservation m_gpsObservation;
     bool m_simulatedNavigation = false;
     std::optional<qint64> m_lastSpokenAt;

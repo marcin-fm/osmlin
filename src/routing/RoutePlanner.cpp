@@ -578,7 +578,7 @@ void RoutePlanner::setShowIntermediateArrivalTime(bool show)
 
 void RoutePlanner::setVoiceProvider(const QString &provider)
 {
-    if (!m_voicePreferences.acceptsProvider(provider, m_voiceEngines, m_profile, autoFollowProfile()))
+    if (!m_voicePreferences.acceptsProvider(provider, m_profile, autoFollowProfile()))
         return;
     m_announcements.clearPendingSpeedWarning();
     m_voicePreferences.setProvider(autoFollowProfile(), provider, m_settings);
@@ -589,25 +589,13 @@ void RoutePlanner::setVoiceProvider(const QString &provider)
 
 void RoutePlanner::setAvailableVoiceEngines(const QStringList &engines)
 {
-    if (m_voiceEngines == engines)
-        return;
-    m_voiceEngines = engines;
-    emit voiceProvidersChanged();
+    if (m_voicePreferences.setAvailableEngines(engines))
+        emit voiceProvidersChanged();
 }
 
 QVariantList RoutePlanner::voiceProviders() const
 {
-    QVariantList result = {
-        QVariantMap{{QStringLiteral("value"), QStringLiteral("auto")}, {QStringLiteral("label"), tr("Automatic")}},
-        QVariantMap{{QStringLiteral("value"), QStringLiteral("disabled")}, {QStringLiteral("label"), tr("Do not use")}}
-    };
-    for (const auto &name : m_voiceEngines)
-        result.append(QVariantMap{{QStringLiteral("value"), name}, {QStringLiteral("label"), name}});
-    if (voiceProvider() != QStringLiteral("auto") && voiceProvider() != QStringLiteral("disabled")
-        && !m_voiceEngines.contains(voiceProvider()))
-        result.append(QVariantMap{{QStringLiteral("value"), voiceProvider()},
-                                  {QStringLiteral("label"), tr("%1 (unavailable)").arg(voiceProvider())}});
-    return result;
+    return m_voicePreferences.providers(m_profile, autoFollowProfile());
 }
 
 double RoutePlanner::speedLimitTolerance() const

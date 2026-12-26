@@ -2,6 +2,7 @@
 #include "routing/RoutePlanner.h"
 #include "routing/options/SettingsProfileFlags.h"
 
+#include <QCoreApplication>
 #include <QSettings>
 
 #include <algorithm>
@@ -108,10 +109,36 @@ QString VoicePreferences::provider(const QString &profile, const QString &follow
     return voiceValue(m_providers, follow, profile, QStringLiteral("auto"));
 }
 
-bool VoicePreferences::acceptsProvider(const QString &value, const QStringList &engines,
-                                       const QString &profile, const QString &follow) const
+bool VoicePreferences::setAvailableEngines(const QStringList &engines)
 {
-    return (value == QStringLiteral("auto") || value == QStringLiteral("disabled") || engines.contains(value))
+    if (m_engines == engines)
+        return false;
+    m_engines = engines;
+    return true;
+}
+
+QVariantList VoicePreferences::providers(const QString &profile, const QString &follow) const
+{
+    QVariantList result = {
+        QVariantMap{{QStringLiteral("value"), QStringLiteral("auto")},
+                    {QStringLiteral("label"), QCoreApplication::translate("RoutePlanner", "Automatic")}},
+        QVariantMap{{QStringLiteral("value"), QStringLiteral("disabled")},
+                    {QStringLiteral("label"), QCoreApplication::translate("RoutePlanner", "Do not use")}}
+    };
+    for (const auto &name : m_engines)
+        result.append(QVariantMap{{QStringLiteral("value"), name}, {QStringLiteral("label"), name}});
+    const auto selected = provider(profile, follow);
+    if (selected != QStringLiteral("auto") && selected != QStringLiteral("disabled")
+        && !m_engines.contains(selected))
+        result.append(QVariantMap{{QStringLiteral("value"), selected},
+                                  {QStringLiteral("label"), QCoreApplication::translate(
+                                       "RoutePlanner", "%1 (unavailable)").arg(selected)}});
+    return result;
+}
+
+bool VoicePreferences::acceptsProvider(const QString &value, const QString &profile, const QString &follow) const
+{
+    return (value == QStringLiteral("auto") || value == QStringLiteral("disabled") || m_engines.contains(value))
         && value != provider(profile, follow);
 }
 
