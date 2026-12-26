@@ -8,6 +8,7 @@ class CloudReconciliationTest : public QObject
 private slots:
     void cloudChoicePreparationInterruption_data();
     void cloudChoicePreparationInterruption();
+    void cloudChoiceImportLifetime();
     void postUploadPreparation_data();
     void postUploadPreparation();
     void syncPreparationCanDestroyCloudBackup();

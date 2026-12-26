@@ -702,10 +702,20 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             } else {
                 const bool navigation = local.type == u"NAVIGATION_HISTORY";
                 const bool history = local.type == u"SEARCH_HISTORY" || navigation;
-                const bool restored = history ? m_backup->importCloudHistory(data, navigation)
-                                              : m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString());
+                const bool restored = history ? backup->importCloudHistory(data, navigation)
+                                              : backup->replaceCloudFavorites(data, conflict.value("key").toString());
+                if (!self)
+                    return;
+                if (generation != m_syncGeneration || consent != m_consentGeneration
+                    || requestGeneration != m_request.generation() || m_backup != backup
+                    || m_state != SignedIn || m_conflict != conflict)
+                    return;
+                if (!backup) {
+                    emit changed();
+                    return;
+                }
                 if (!restored)
-                    m_error = m_backup->error();
+                    m_error = backup->error();
                 else {
                     m_conflict.clear();
                     m_result = history

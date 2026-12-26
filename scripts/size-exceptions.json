@@ -44,8 +44,8 @@
   {
     "kind": "file",
     "path": "src/backup/CloudBackup.cpp",
-    "max": 1091,
-    "reason": "Keep preparation reentry and account-identity guards beside the cloud upload and conflict state machines. PlaceBackup::prepareCloudItem emits synchronously; a nested operation must not replace request state or act under a changed account."
+    "max": 1101,
+    "reason": "Keep preparation and conflict import reentry guards beside the cloud state machines. Synchronous notifications can destroy the owner or provider or change the account and request."
   },
   {
     "kind": "file",

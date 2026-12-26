@@ -7,14 +7,118 @@
 #include "backup/CloudGpx.h"
 #include "backup/PlaceBackup.h"
 #include "places/Favorites.h"
+#include "search/SearchHistory.h"
 #include "tracks/Tracks.h"
 
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+
 using CloudBackupTestSupport::CloudServer;
 using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
+
+void CloudReconciliationTest::cloudChoiceImportLifetime()
+{
+    const auto scenario = qEnvironmentVariable("OSMLIN_CONFLICT_IMPORT_LIFETIME");
+    if (scenario.isEmpty()) {
+        for (const auto *name : {"history-provider", "history-cloud", "favorites-provider", "favorites-cloud",
+                                 "history-signout", "favorites-signout", "history-replace", "favorites-replace"}) {
+            QProcess child;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("OSMLIN_CONFLICT_IMPORT_LIFETIME", QString::fromLatin1(name));
+            child.setProcessEnvironment(environment);
+            child.setProcessChannelMode(QProcess::MergedChannels);
+            child.start(QCoreApplication::applicationFilePath(),
+                        {"--suite", "cloud-reconciliation-gui", "cloudChoiceImportLifetime"});
+            QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
+            QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
+            const auto output = child.readAll();
+            QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
+        }
+        return;
+    }
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory history(directory.filePath("history.json"));
+    auto local = std::make_unique<PlaceBackup>(favorites, tracks);
+    Favorites otherFavorites(directory.filePath("other.gpx"));
+    Tracks otherTracks(directory.filePath("other-tracks"));
+    PlaceBackup other(otherFavorites, otherTracks);
+    const bool isHistory = scenario.startsWith("history");
+    if (isHistory) {
+        local->setSearchHistory(&history);
+        QVERIFY(history.record("Local", "", QPointF(24.11, 56.94)));
+    } else {
+        QVERIFY(favorites.add("Local", "personal", {24.11, 56.94}));
+    }
+    const QByteArray inventory = isHistory
+        ? R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":1235}]})"
+        : R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
+    const QByteArray remote = isHistory
+        ? R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#Cloud","displayName":"Cloud","source":"SEARCH","lastAccessedTime":1234}]})"
+        : R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud</name><type>personal</type></wpt></gpx>)";
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {{"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(remote)}};
+    auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
+    cloud->setLocalBackup(*local);
+    cloud->begin("reentry@example.org", true);
+    QTRY_VERIFY(cloud->state() == CloudBackup::SignedIn && !cloud->busy());
+    cloud->setSyncCategoryEnabled(isHistory ? "SEARCH_HISTORY" : "FAVOURITES", true);
+    cloud->setAutoSync(true);
+    cloud->syncNow();
+    QTRY_VERIFY(!cloud->busy() && !cloud->conflict().isEmpty());
+    const auto conflict = cloud->conflict();
+    QSignalSpy changes(cloud.get(), &CloudBackup::changed);
+    bool interrupted = false;
+    int changesAtInterruption = 0;
+    const auto interrupt = [&] {
+        interrupted = true;
+        if (scenario.endsWith("provider"))
+            local.reset();
+        else if (scenario.endsWith("cloud"))
+            cloud.reset();
+        else if (scenario.endsWith("signout"))
+            cloud->signOut();
+        else
+            cloud->setLocalBackup(other);
+        changesAtInterruption = changes.size();
+    };
+    if (isHistory)
+        connect(&history, &QAbstractItemModel::modelReset, &history, interrupt);
+    else
+        connect(local.get(), &PlaceBackup::cloudFavoritesStaged, &favorites, interrupt);
+    cloud->resolveConflictWithCloud();
+    QTRY_VERIFY(interrupted);
+    if (cloud) {
+        if (scenario.endsWith("signout")) {
+            QCOMPARE(cloud->state(), CloudBackup::SignedOut);
+            QVERIFY(cloud->conflict().isEmpty());
+            QVERIFY(cloud->result().isEmpty());
+            QCOMPARE(changes.size(), changesAtInterruption);
+        } else {
+            QCOMPARE(cloud->state(), CloudBackup::SignedIn);
+            QCOMPARE(cloud->conflict(), conflict);
+            QVERIFY(!cloud->autoSync());
+            QVERIFY(cloud->result().isEmpty());
+            if (scenario.endsWith("provider"))
+                QVERIFY(changes.size() > changesAtInterruption);
+            else
+                QCOMPARE(changes.size(), changesAtInterruption);
+        }
+    }
+}
 
 void CloudReconciliationTest::cloudChoicePreparationInterruption_data()
 {
