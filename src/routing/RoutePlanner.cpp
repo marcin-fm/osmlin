@@ -1178,6 +1178,14 @@ void RoutePlanner::repeatDirection()
 void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
     const auto guidanceGeneration = m_guidanceGeneration;
+    const auto publication = m_resultPublication;
+    const auto calculationGeneration = m_calculation.generation();
+    const QPointer<RoutePlanner> alive(this);
+    const auto current = [&] {
+        return alive && alive->m_resultPublication == publication
+            && alive->m_guidanceGeneration == guidanceGeneration
+            && alive->m_calculation.generation() == calculationGeneration;
+    };
     const auto completion = m_reroute.complete(m_progressSession.passed(), m_calculation.generation());
     if (completion.obsolete) {
         // A changed target list must not inherit the obsolete request's delay.
@@ -1194,17 +1202,27 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
         m_route = std::move(route);
         m_progressSession.reroute(m_route, allStops(), m_reroute.requestedStops());
         setRouteEdge(-1);
+        if (!current())
+            return;
         m_announcements.reset();
         resetRouteWarnings();
         emit stopSpeaking();
+        if (!current())
+            return;
         emit routeCalculationSucceeded();
+        if (!current())
+            return;
         emit routeChanged();
+        if (!current())
+            return;
         m_deviationRepeatAfter = 0;
         if (m_announcements.recalculationDue(m_progressSession.latestFix().timestamp().toMSecsSinceEpoch(), againstMovement))
             announceRoute(true);
+        if (!current())
+            return;
     }
     updatePosition(m_progressSession.latestFix());
-    if (!failure.isEmpty() && m_guiding && m_guidanceGeneration == guidanceGeneration
+    if (current() && !failure.isEmpty() && m_guiding
         && m_reroute.mayReport(completion, m_progressSession.passed(), m_calculation.generation()))
         emit rerouteFailed(failure);
 }

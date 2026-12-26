@@ -76,6 +76,11 @@ private slots:
     void supersededCalculationAdmission();
     void deletedDuringCalculationAdmission_data();
     void deletedDuringCalculationAdmission();
+    void rerouteSuccessObserverTakeover_data();
+    void rerouteSuccessObserverTakeover();
+    void rerouteSuccessNotificationOrder();
+    void rerouteSpeechObserverTakeover();
+    void rerouteFailurePositionObserverTakeover();
     void failedResultChangeDestinationSupersedesPublication();
     void quickActionInitializationSupersedesPublication();
     void quickActionInitializationDeletionStopsPublication();

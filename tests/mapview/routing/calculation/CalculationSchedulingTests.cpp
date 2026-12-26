@@ -152,6 +152,184 @@ void TrackTargetTest::deletedDuringCalculationAdmission()
     QVERIFY(!planner);
 }
 
+void TrackTargetTest::rerouteSuccessObserverTakeover_data()
+{
+    QTest::addColumn<int>("boundary");
+    QTest::addColumn<int>("action");
+    const char *names[] = {"edge", "stop-speaking", "success", "route"};
+    const char *actions[] = {"clear", "replace", "delete"};
+    for (int boundary = 0; boundary < 4; ++boundary) {
+        for (int action = 0; action < 3; ++action) {
+            const auto name = QByteArray(names[boundary]) + "-" + actions[action];
+            QTest::newRow(name.constData()) << boundary << action;
+        }
+    }
+}
+
+void TrackTargetTest::rerouteSuccessObserverTakeover()
+{
+    QFETCH(int, boundary);
+    QFETCH(int, action);
+    QPointer<RoutePlanner> planner = new RoutePlanner;
+    planner->m_state = RoutePlanner::Ready;
+    planner->m_guiding = true;
+    planner->m_routeEdge = 0;
+    planner->m_route.points = {{0, 0}, {0, 0.02}};
+    auto result = planner->m_route;
+    bool taken = false;
+    bool completed = false;
+    int staleSignals = 0;
+    auto takeover = [&] {
+        if (taken)
+            return;
+        taken = true;
+        if (action == 2)
+            delete planner.data();
+        else if (action == 1)
+            planner->beginFrom({1, 2});
+        else
+            planner->clear();
+        completed = true;
+    };
+    using Signal = void (RoutePlanner::*)();
+    const Signal notifications[] = {&RoutePlanner::routeEdgeChanged, &RoutePlanner::stopSpeaking,
+                                    &RoutePlanner::routeCalculationSucceeded, &RoutePlanner::routeChanged};
+    // Observe the triggering emission before the takeover runs. Any later
+    // emission after takeover has completed belongs to stale continuation.
+    for (auto signal : notifications)
+        connect(planner, signal, this, [&] { if (completed) ++staleSignals; });
+    connect(planner, notifications[boundary], this, takeover);
+    planner->finishReroute(result);
+    QVERIFY(taken);
+    QVERIFY(completed);
+    QCOMPARE(staleSignals, 0);
+    if (action == 2) {
+        QVERIFY(!planner);
+    } else {
+        QVERIFY(planner);
+        QCOMPARE(planner->state(), action == 1 ? RoutePlanner::PickDestination : RoutePlanner::Idle);
+        QVERIFY(!planner->guiding());
+        delete planner.data();
+    }
+}
+
+void TrackTargetTest::rerouteSuccessNotificationOrder()
+{
+    RoutePlanner planner;
+    planner.m_state = RoutePlanner::Ready;
+    planner.m_guiding = true;
+    planner.m_routeEdge = 0;
+    planner.m_route.points = {{0, 0}, {0, 0.02}};
+    QStringList events;
+    connect(&planner, &RoutePlanner::routeEdgeChanged, this, [&] { events << "edge"; });
+    connect(&planner, &RoutePlanner::stopSpeaking, this, [&] { events << "stop"; });
+    connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { events << "success"; });
+    connect(&planner, &RoutePlanner::routeChanged, this, [&] { events << "route"; });
+    planner.finishReroute(planner.m_route);
+    QCOMPARE(events, QStringList({"edge", "stop", "success", "route"}));
+}
+
+void TrackTargetTest::rerouteSpeechObserverTakeover()
+{
+    for (const auto &provider : {QStringLiteral("auto"), QStringLiteral("recorded:en_0.voice.zip")}) {
+        for (bool destroy : {false, true}) {
+            QPointer<RoutePlanner> planner = new RoutePlanner;
+            planner->setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+            planner->setVoiceProvider(provider);
+            QCOMPARE(planner->voiceProvider(), provider);
+            planner->setVoiceMuted(false);
+            planner->setSpokenWarning(RoutePlanner::RouteRecalculation, true);
+            planner->m_state = RoutePlanner::Ready;
+            planner->m_guiding = true;
+            planner->m_route.points = {{0, 0}, {0, 0.02}};
+            planner->m_route.distance = 100;
+            planner->m_progressSession.latestFix() =
+                QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
+            const auto result = planner->m_route;
+            bool spoken = false;
+            bool completed = false;
+            int textSignals = 0;
+            int commandSignals = 0;
+            int staleSignals = 0;
+            connect(planner, &RoutePlanner::speak, this, [&](const QString &) {
+                ++textSignals;
+                if (completed) ++staleSignals;
+            });
+            connect(planner, &RoutePlanner::speakCommands, this, [&](const QString &, const QVariantList &) {
+                ++commandSignals;
+                if (completed) ++staleSignals;
+            });
+            connect(planner, &RoutePlanner::guidanceChanged, this, [&] {
+                if (completed) ++staleSignals;
+            });
+            connect(planner, &RoutePlanner::measuredRouteProgress, this, [&](const QGeoPositionInfo &) {
+                if (completed) ++staleSignals;
+            });
+            auto takeover = [&] {
+                spoken = true;
+                if (destroy)
+                    delete planner.data();
+                else
+                    planner->clear();
+                completed = true;
+            };
+            connect(planner, &RoutePlanner::speak, this, [&](const QString &) { takeover(); });
+            connect(planner, &RoutePlanner::speakCommands, this,
+                    [&](const QString &, const QVariantList &) { takeover(); });
+            planner->finishReroute(result);
+            QVERIFY(spoken);
+            QCOMPARE(textSignals, provider == QStringLiteral("auto") ? 1 : 0);
+            QCOMPARE(commandSignals, provider == QStringLiteral("auto") ? 0 : 1);
+            QCOMPARE(staleSignals, 0);
+            if (destroy)
+                QVERIFY(!planner);
+            else {
+                QVERIFY(planner);
+                QCOMPARE(planner->state(), RoutePlanner::Idle);
+                delete planner.data();
+            }
+        }
+    }
+}
+
+void TrackTargetTest::rerouteFailurePositionObserverTakeover()
+{
+    for (bool destroy : {false, true}) {
+        QPointer<RoutePlanner> planner = new RoutePlanner;
+        planner->m_state = RoutePlanner::Ready;
+        planner->m_route.points = {{0, 0}, {0.003, 0}};
+        planner->setVoiceMuted(true);
+        planner->startGuidance();
+        planner->m_routeEdge = -1;
+        planner->m_progressSession.latestFix() =
+            QGeoPositionInfo(QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc());
+        bool taken = false;
+        int failures = 0;
+        connect(planner, &RoutePlanner::rerouteFailed, this, [&](const QString &) { ++failures; });
+        connect(planner, &RoutePlanner::routeEdgeChanged, this, [&] {
+            if (taken)
+                return;
+            taken = true;
+            if (destroy)
+                delete planner.data();
+            else
+                planner->clear();
+        });
+        RouteProvider::Route failure;
+        failure.error = QStringLiteral("failure");
+        planner->finishReroute(failure);
+        QVERIFY(taken);
+        QCOMPARE(failures, 0);
+        if (destroy)
+            QVERIFY(!planner);
+        else {
+            QVERIFY(planner);
+            QCOMPARE(planner->state(), RoutePlanner::Idle);
+            delete planner.data();
+        }
+    }
+}
+
 void TrackTargetTest::failedResultChangeDestinationSupersedesPublication()
 {
     RoutePlanner planner;
