@@ -316,177 +316,26 @@ Kirigami.ScrollablePage {
             text: page.formatPlotValue(page.valueRange.high)
         }
 
-        Canvas {
+        TrackChartPlot {
             id: plot
-            objectName: "trackChartPlot"
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 9
-
-            readonly property real inset: Kirigami.Units.smallSpacing
-            readonly property color ink: Kirigami.Theme.textColor
-            readonly property color highlight: Kirigami.Theme.highlightColor
-
-            function plotX(value: real): real {
-                return page.extent > 0 ? inset + (value - page.axisStart) / page.extent * (width - 2 * inset) : width / 2
-            }
-
-            function plotY(value: real): real {
-                const range = page.valueRange.high - page.valueRange.low
-                return range > 0
-                    ? height - inset - (page.plotValue(value) - page.valueRange.low) / range * (height - 2 * inset)
-                    : height / 2
-            }
-
-            function slopeY(value: real): real {
-                const range = page.slopeRange.high - page.slopeRange.low
-                return range > 0
-                    ? height - inset - (value - page.slopeRange.low) / range * (height - 2 * inset)
-                    : height / 2
-            }
-
-            function lowerBound(section: var, value: real): int {
-                let left = 0
-                let right = section.length
-                while (left < right) {
-                    const mid = Math.floor((left + right) / 2)
-                    if (plotX(section[mid][page.axis]) < value)
-                        left = mid + 1
-                    else
-                        right = mid
-                }
-                return left
-            }
-
-            function select(position: point) {
-                let closest = null
-                let distanceX = Infinity
-                let distanceY = Infinity
-                let useSlope = false
-                if (page.combined) {
-                    const covered = page.sections.some(section => section.length
-                        && position.x >= plotX(section[0][page.axis])
-                        && position.x <= plotX(section[section.length - 1][page.axis]))
-                    useSlope = !covered && page.slopeSections.some(section => section.length
-                        && position.x >= plotX(section[0][page.axis])
-                        && position.x <= plotX(section[section.length - 1][page.axis]))
-                }
-                for (const section of useSlope ? page.slopeSections : page.sections) {
-                    // Find the adjacent x positions and distinguish coincident samples by height.
-                    const right = lowerBound(section, position.x)
-                    const start = right > 0 ? lowerBound(section, plotX(section[right - 1][page.axis])) : 0
-                    for (let index = start; index < section.length; ++index) {
-                        const sample = section[index]
-                        const dx = Math.abs(plotX(sample[page.axis]) - position.x)
-                        if (dx > distanceX && index >= right)
-                            break
-                        const dy = Math.abs((useSlope ? slopeY(sample.value) : plotY(sample.value)) - position.y)
-                        if (dx < distanceX || (dx === distanceX && dy < distanceY)) {
-                            closest = sample
-                            distanceX = dx
-                            distanceY = dy
-                        }
-                    }
-                }
-                page.selectedSlope = useSlope && closest !== null
-                page.selected = closest
-            }
-
-            function selectValue(value: real) {
-                select(Qt.point(plotX(value), height / 2))
-            }
-
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = ink
-                ctx.globalAlpha = 0.25
-                ctx.strokeRect(inset, inset, width - 2 * inset, height - 2 * inset)
-                ctx.globalAlpha = 1
-                ctx.lineWidth = 2
-                ctx.lineJoin = "round"
-                ctx.strokeStyle = highlight
-                ctx.fillStyle = highlight
-                for (const section of page.sections) {
-                    ctx.beginPath()
-                    for (let index = 0; index < section.length; ++index) {
-                        const sample = section[index]
-                        const px = plotX(sample[page.axis])
-                        const py = plotY(sample.value)
-                        if (section.length === 1)
-                            ctx.arc(px, py, 3, 0, 2 * Math.PI)
-                        else if (index === 0)
-                            ctx.moveTo(px, py)
-                        else
-                            ctx.lineTo(px, py)
-                    }
-                    if (section.length === 1) {
-                        ctx.fill()
-                    } else {
-                        ctx.stroke()
-                        if (page.metric === "elevation") {
-                            const baseline = height - inset
-                            ctx.lineTo(plotX(section[section.length - 1][page.axis]), baseline)
-                            ctx.lineTo(plotX(section[0][page.axis]), baseline)
-                            ctx.closePath()
-                            ctx.globalAlpha = 0.5
-                            ctx.fill()
-                            ctx.globalAlpha = 1
-                        }
-                    }
-                }
-                if (page.combined) {
-                    ctx.strokeStyle = ink
-                    for (const section of page.slopeSections) {
-                        ctx.beginPath()
-                        for (let index = 0; index < section.length; ++index) {
-                            const sample = section[index]
-                            const px = plotX(sample[page.axis])
-                            const py = slopeY(sample.value)
-                            if (index === 0)
-                                ctx.moveTo(px, py)
-                            else
-                                ctx.lineTo(px, py)
-                        }
-                        ctx.stroke()
-                    }
-                }
-                if (page.selected) {
-                    const px = plotX(page.selected[page.axis])
-                    ctx.strokeStyle = ink
-                    ctx.beginPath()
-                    ctx.moveTo(px, inset)
-                    ctx.lineTo(px, height - inset)
-                    ctx.stroke()
-                    ctx.beginPath()
-                    ctx.arc(px, page.selectedSlope && page.combined ? slopeY(page.selected.value) : plotY(page.selected.value), 4, 0, 2 * Math.PI)
-                    ctx.fill()
-                }
-            }
-
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onInkChanged: requestPaint()
-            onHighlightChanged: requestPaint()
-            Connections {
-                target: page
-                function onAxisChanged() { plot.requestPaint() }
-                function onSectionsChanged() { plot.requestPaint() }
-                function onSelectedChanged() { plot.requestPaint() }
-                function onValueRangeChanged() { plot.requestPaint() }
-                function onCombinedChanged() { plot.requestPaint() }
-                function onSlopeSectionsChanged() { plot.requestPaint() }
-            }
-
-            TapHandler {
-                onTapped: point => plot.select(point.position)
-            }
-            DragHandler {
-                target: null
-                yAxis.enabled: false
-                onCentroidChanged: {
-                    if (active)
-                        plot.select(centroid.position)
-                }
+            sections: page.sections
+            slopeSections: page.slopeSections
+            axis: page.axis
+            axisStart: page.axisStart
+            extent: page.extent
+            valueRange: page.valueRange
+            slopeRange: page.slopeRange
+            pace: page.metric === "speed" && (page.speedUnit === UnitFormatter.MinutesPerKilometer
+                || page.speedUnit === UnitFormatter.MinutesPerMile)
+            combined: page.combined
+            metric: page.metric
+            selected: page.selected
+            selectedSlope: page.selectedSlope
+            onSampleSelected: (sample, slope) => {
+                page.selectedSlope = slope
+                page.selected = sample
             }
         }
 

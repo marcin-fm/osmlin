@@ -26,8 +26,8 @@
   {
     "kind": "directory",
     "path": "qml/tracks",
-    "max": 21,
-    "reason": "Keep the selection workflow with the track library while the existing track components await a cohesive directory migration."
+    "max": 22,
+    "reason": "Keep the selection workflow and independently owned chart plotting component with the track library while the existing track components await a cohesive directory migration."
   },
   {
     "kind": "directory",

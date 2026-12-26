@@ -670,6 +670,7 @@ set(osmlin_qml_files
     qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackSelectionWorkflow.qml
     qml/tracks/TrackAnalysisPage.qml
+    qml/tracks/TrackChartPlot.qml
     qml/tracks/TrackChartOptionsSheet.qml
     qml/tracks/BatchTrackAppearanceDialog.qml
     qml/tracks/TrackAppearanceChoice.qml
