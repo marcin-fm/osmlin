@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/MapSession.h"
+#include "offline-maps/MapDownloads.h"
 #include "routing/RoutePlanner.h"
 #include "settings/ApplicationProfiles.h"
 #include "settings/InterfaceLocale.h"
@@ -164,6 +165,42 @@ void HelpTest::updatesDesktopDrawerIconWithPalette()
         const QString icon = dark ? QStringLiteral("/menu-dark.svg") : QStringLiteral("/menu.svg");
         QTRY_VERIFY(QQmlProperty::read(drawer, QStringLiteral("handleClosedIcon.source"))
                         .toUrl().path().endsWith(icon));
+    }
+}
+
+void HelpTest::offlineMapsDrawerIconMatchesLayout()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapDownloads downloads(directory.path());
+
+    {
+        QQmlApplicationEngine engine;
+        auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                               {QStringLiteral("width"), 1100}, {QStringLiteral("height"), 800}});
+        QVERIFY(window);
+        auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+        auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+        QVERIFY(drawer && action);
+        QTRY_VERIFY(drawer->property("isMenu").toBool());
+        QCOMPARE(QQmlProperty::read(action, QStringLiteral("icon.name")).toString(),
+                 QStringLiteral("folder-download"));
+        QCOMPARE(QQmlProperty::read(action, QStringLiteral("icon.source")).toUrl(), QUrl());
+    }
+
+    {
+        QQmlApplicationEngine engine;
+        auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                               {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        QVERIFY(window);
+        auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+        auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+        QVERIFY(drawer && action);
+        QTRY_VERIFY(!drawer->property("isMenu").toBool());
+        QCOMPARE(QQmlProperty::read(action, QStringLiteral("icon.name")).toString(), QString());
+        const auto source = QQmlProperty::read(action, QStringLiteral("icon.source")).toUrl().path();
+        QVERIFY(source.endsWith(QStringLiteral("/drawer-download-light.svg"))
+                || source.endsWith(QStringLiteral("/drawer-download-dark.svg")));
     }
 }
 

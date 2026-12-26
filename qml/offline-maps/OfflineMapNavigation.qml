@@ -1,5 +1,6 @@
 import QtQuick
 import QtCore
+import org.kde.kirigami as Kirigami
 import Osmlin
 
 Item {
@@ -14,7 +15,10 @@ Item {
     required property bool fileRestoreAvailable
     required property bool cloudRestoreAvailable
     required property bool compactLayout
+    required property string drawerIconSource
     required property var layers
+
+    property alias drawerAction: downloadsAction
 
     property bool locating: false
     property bool locationTimedOut: false
@@ -67,6 +71,20 @@ Item {
     function openFromDrawer() {
         downloads.openBrowser()
         openPage()
+    }
+
+    Kirigami.Action {
+        id: downloadsAction
+        objectName: "offlineMapsAction"
+
+        text: controller.downloads?.drawerUpdateCount > 0
+              ? qsTranslate("Main", "%1 (%L2)", "Drawer action with the number of available updates")
+                    .arg(qsTranslate("Main", "Offline maps")).arg(controller.downloads.drawerUpdateCount)
+              : qsTranslate("Main", "Offline maps")
+        icon.name: !controller.compactLayout ? "folder-download" : ""
+        icon.source: controller.drawerIconSource
+        visible: controller.downloads !== null
+        onTriggered: controller.openFromDrawer()
     }
 
     function openWikipedia(location, title) {

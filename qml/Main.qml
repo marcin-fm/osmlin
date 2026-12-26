@@ -411,11 +411,11 @@ Kirigami.ApplicationWindow {
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
         compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapWorkflow.action,
-                      downloadsAction, travelAction, measureRouteAction, weatherWorkflow.action,
+                      offlineNavigation.drawerAction, travelAction, measureRouteAction, weatherWorkflow.action,
                       dashboardAction, parkingAction, recordingWorkflow.action, mapFilePicker.action]
                   .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
-                      measureRouteAction, parkingAction, recordingWorkflow.action, configureMapWorkflow.action, downloadsAction,
+                       measureRouteAction, parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
                       mapFilePicker.action, weatherWorkflow.action, travelAction]
                   .concat(sharedActions)
     }
@@ -679,20 +679,6 @@ Kirigami.ApplicationWindow {
         downloads: root.downloads
     }
 
-    Kirigami.Action {
-        id: downloadsAction
-        objectName: "offlineMapsAction"
-
-        text: root.downloads?.drawerUpdateCount > 0
-              ? qsTr("%1 (%L2)", "Drawer action with the number of available updates")
-                    .arg(qsTr("Offline maps")).arg(root.downloads.drawerUpdateCount)
-              : qsTr("Offline maps")
-        icon.name: root.globalDrawer.isMenu ? "folder-download" : ""
-        icon.source: root.drawerIconSource("download")
-        visible: root.downloads !== null
-        onTriggered: offlineNavigation.openFromDrawer()
-    }
-
     function openWikipediaDownloads(location, title) {
         offlineNavigation.openWikipedia(location, title)
     }
@@ -707,6 +693,7 @@ Kirigami.ApplicationWindow {
         fileRestoreAvailable: root.placeBackup !== null
         cloudRestoreAvailable: root.cloudBackup !== null
         compactLayout: !root.globalDrawer.isMenu
+        drawerIconSource: root.drawerIconSource("download")
         onCompleted: {
             root.firstRunCompleted()
         }
@@ -1058,7 +1045,7 @@ Kirigami.ApplicationWindow {
             location: root.location
             compactLayout: page.compactMapChrome
             downloads: root.downloads
-            downloadsAction: downloadsAction
+            downloadsAction: offlineNavigation.drawerAction
             mapFilePickerAction: mapFilePicker.action
         }
 

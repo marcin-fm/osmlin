@@ -11,6 +11,7 @@ private slots:
     void opensDirectionsOverRenderedMap();
     void dismissesDrawerOverSearchWithTouch();
     void updatesDesktopDrawerIconWithPalette();
+    void offlineMapsDrawerIconMatchesLayout();
     void drawerInterceptsMapTouch();
     void drawerDismissalDoesNotTapMap_data();
     void drawerDismissalDoesNotTapMap();
