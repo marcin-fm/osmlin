@@ -411,11 +411,11 @@ Kirigami.ApplicationWindow {
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
         compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapWorkflow.action,
-                      offlineNavigation.drawerAction, travelAction, measureRouteAction, weatherWorkflow.action,
+                      offlineNavigation.drawerAction, travelAction, measurementPanel.action, weatherWorkflow.action,
                       dashboardAction, parkingAction, recordingWorkflow.action, mapFilePicker.action]
                   .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
-                       measureRouteAction, parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
+                       measurementPanel.action, parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
                       mapFilePicker.action, weatherWorkflow.action, travelAction]
                   .concat(sharedActions)
     }
@@ -647,16 +647,6 @@ Kirigami.ApplicationWindow {
 
     function stopMeasurement() {
         measurementPanel.stop()
-    }
-
-    Kirigami.Action {
-        id: measureRouteAction
-        objectName: "measureRouteAction"
-        text: qsTr("Plan a route")
-        icon.name: root.globalDrawer.isMenu ? "draw-polyline" : ""
-        icon.source: root.drawerIconSource("plan")
-        enabled: map.mapAvailable && !root.measuring && !map.routePlanner.guiding
-        onTriggered: root.startMeasurement()
     }
 
     width: 900
@@ -1184,6 +1174,8 @@ Kirigami.ApplicationWindow {
         MeasureRouteSession {
             id: measurementPanel
             compactLayout: !root.globalDrawer.isMenu
+            drawerIsMenu: root.globalDrawer.isMenu
+            drawerIconSource: root.drawerIconSource
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)

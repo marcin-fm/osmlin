@@ -1,15 +1,20 @@
 pragma ComponentBehavior: Bound
+pragma Translator: "Main"
 
 import QtQuick
+import org.kde.kirigami as Kirigami
 import Osmlin
 
 MeasureRoutePanel {
     id: session
 
     required property MapView mapView
+    required property bool drawerIsMenu
+    required property var drawerIconSource
     property PluginPackages pluginPackages
     property Tracks tracks
     property bool active: false
+    readonly property alias action: measureRouteAction
 
     signal dismissPlaceRequested
 
@@ -48,6 +53,16 @@ MeasureRoutePanel {
     function stop() {
         active = false
         measurement.reset()
+    }
+
+    Kirigami.Action {
+        id: measureRouteAction
+        objectName: "measureRouteAction"
+        text: qsTr("Plan a route")
+        icon.name: session.drawerIsMenu ? "draw-polyline" : ""
+        icon.source: session.drawerIconSource("plan")
+        enabled: session.mapView.mapAvailable && !session.active && !session.mapView.routePlanner.guiding
+        onTriggered: session.start()
     }
 
     function pickPoint(coordinates) {
