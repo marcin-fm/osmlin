@@ -8,6 +8,8 @@ class TrackTargetTest : public QObject
 
 private slots:
     void savedTrackSelectionPublishesFileIdentity();
+    void recoveryTrackSelectionPublishesPolicyAndIdentityInOrder();
+    void recoverySettingsReplacementAtPolicyNotificationStopsInstallation();
     void inMemoryTrackSelectionDoesNotPersistIdentity();
     void nestedTrackSelectionKeepsReplacementIdentity_data();
     void nestedTrackSelectionKeepsReplacementIdentity();

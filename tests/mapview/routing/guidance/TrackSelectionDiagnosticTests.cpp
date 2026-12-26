@@ -62,6 +62,96 @@ void TrackTargetTest::savedTrackSelectionPublishesFileIdentity()
     QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")).toMap().value(QStringLiteral("track")).toString(), file);
 }
 
+void TrackTargetTest::recoveryTrackSelectionPublishesPolicyAndIdentityInOrder()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importDiagnosticTrack(tracks, directory.filePath(QStringLiteral("saved.gpx")),
+        QByteArrayLiteral("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.01\"/>")));
+    const auto file = tracks.fileName(0);
+    QVERIFY(!file.isEmpty());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+        QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                    {QStringLiteral("track"), file},
+                    {QStringLiteral("segment"), -1}, {QStringLiteral("route"), -1},
+                    {QStringLiteral("paused"), true},
+                    {QStringLiteral("fromBeginning"), true},
+                    {QStringLiteral("routeConnections"), false}});
+    RoutePlanner planner;
+    planner.setSettings(settings);
+
+    QStringList boundaries;
+    QStringList files;
+    const auto observe = [&](const QString &boundary) {
+        boundaries.append(boundary);
+        files.append(planner.trackFollowingState().file());
+    };
+    connect(&planner, &RoutePlanner::trackFromBeginningChanged, this,
+            [&] { observe(QStringLiteral("from-beginning")); });
+    connect(&planner, &RoutePlanner::trackRouteConnectionsChanged, this,
+            [&] { observe(QStringLiteral("route-connections")); });
+    connect(&planner, &RoutePlanner::trackSelectionChanged, this,
+            [&] { observe(QStringLiteral("selection")); });
+    connect(&planner, &RoutePlanner::trackChanged, this,
+            [&] { observe(QStringLiteral("track")); });
+    connect(&planner, &RoutePlanner::trackConnectRoutePointsStraightChanged, this,
+            [&] { observe(QStringLiteral("straight")); });
+
+    planner.restoreNavigation(&tracks,
+        QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
+    QCOMPARE(boundaries, (QStringList{QStringLiteral("from-beginning"),
+                                      QStringLiteral("route-connections"),
+                                      QStringLiteral("selection"),
+                                      QStringLiteral("track"),
+                                      QStringLiteral("straight")}));
+    QCOMPARE(files, (QStringList{QString(), QString(), file, file, file}));
+    QVERIFY(planner.followingTrack());
+    QCOMPARE(planner.trackFollowingState().file(), file);
+    QVERIFY(planner.trackFromBeginning());
+    QVERIFY(!planner.trackRouteConnections());
+    QTRY_VERIFY(planner.guidancePaused());
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+}
+
+void TrackTargetTest::recoverySettingsReplacementAtPolicyNotificationStopsInstallation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importDiagnosticTrack(tracks, directory.filePath(QStringLiteral("saved.gpx")),
+        QByteArrayLiteral("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.01\"/>")));
+    const auto file = tracks.fileName(0);
+    QVERIFY(!file.isEmpty());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+        QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                    {QStringLiteral("track"), file},
+                    {QStringLiteral("segment"), -1}, {QStringLiteral("route"), -1},
+                    {QStringLiteral("paused"), true}});
+    QSettings replacement(directory.filePath(QStringLiteral("replacement.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    int selectionSignals = 0;
+    bool settingsReloaded = false;
+    connect(&planner, &RoutePlanner::trackFromBeginningChanged, this, [&] {
+        if (settingsReloaded)
+            return;
+        settingsReloaded = true;
+        planner.setSettings(replacement);
+    });
+    connect(&planner, &RoutePlanner::trackSelectionChanged, this, [&] { ++selectionSignals; });
+
+    planner.restoreNavigation(&tracks,
+        QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
+    QVERIFY(settingsReloaded);
+    QCOMPARE(selectionSignals, 0);
+    QVERIFY(!planner.followingTrack());
+    QVERIFY(planner.trackFollowingState().file().isEmpty());
+    QVERIFY(!planner.resumePending());
+}
+
 void TrackTargetTest::inMemoryTrackSelectionDoesNotPersistIdentity()
 {
     QTemporaryDir directory;
