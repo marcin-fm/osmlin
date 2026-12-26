@@ -30,6 +30,7 @@ private slots:
     void opensAndAcceptsGpxSimulationPickerFromSettings();
     void disabledRasterLayerQuickActions();
     void firstIntermediateActionCreatesMissingDestination();
+    void quickActionPointPickerDispatchContract();
     void transitNavigationConfirmationAvailability();
     void programmaticPointSelectionReadsCenterAfterClear();
     void cyclesAvailableProfilesWithQuickActions();

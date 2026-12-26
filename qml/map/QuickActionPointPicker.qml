@@ -6,13 +6,16 @@ import Osmlin
 
 Item {
     id: picker
+    objectName: "quickActionPointPicker"
 
     property string action: ""
     required property var profiles
     required property var planner
     required property var canonicalize
     required property var mapView
+    required property var favorites
     required property var markers
+    required property var tracks
     required property var placeActions
 
     signal dismissPlaceRequested()
@@ -36,6 +39,23 @@ Item {
     }
 
     onSelected: (selectedAction, index) => executeSelection(selectedAction, index)
+
+    function dispatchQuickAction(actionId, originalId, manualLocation) {
+        if (actionId === "add.favorite" || actionId === "add.marker" || actionId === "gpx.add") {
+            if ((originalId === "add.favorite" && favorites) || (originalId === "add.marker" && markers)
+                    || (originalId === "gpx.add" && tracks)) {
+                begin(originalId, manualLocation)
+                return true
+            }
+            return false
+        }
+        if (actionId === "nav.directions" || actionId === "nav.destination.replace"
+                || actionId === "nav.destination.add" || actionId === "nav.intermediate.add") {
+            begin(originalId, manualLocation)
+            return true
+        }
+        return false
+    }
 
     function begin(actionId, manualLocation) {
         action = actionId

@@ -297,19 +297,8 @@ Kirigami.ApplicationWindow {
             break
         case "change.profile.next": applicationProfileWorkflow.cycle(1); break
         case "change.profile.previous": applicationProfileWorkflow.cycle(-1); break
-        case "add.favorite":
-        case "add.marker":
-        case "gpx.add":
-            if ((id === "add.favorite" && root.favorites) || (id === "add.marker" && root.markers)
-                    || (id === "gpx.add" && root.tracks)) {
-                pointPicker.begin(id, manualLocation)
-            }
-            break
-        case "nav.directions":
-        case "nav.destination.replace":
-        case "nav.destination.add":
-        case "nav.intermediate.add":
-            pointPicker.begin(id, manualLocation)
+        default:
+            pointPicker.dispatchQuickAction(action, id, manualLocation)
             break
         }
     }
@@ -1036,7 +1025,9 @@ Kirigami.ApplicationWindow {
             planner: map.routePlanner
             canonicalize: quickActionCatalog.canonicalize
             mapView: map
+            favorites: root.favorites
             markers: root.markers
+            tracks: root.tracks
             placeActions: quickPlaceActions
             onDismissPlaceRequested: placePanel.dismiss()
             onNotificationRequested: message => root.showPassiveNotification(message)

@@ -1488,6 +1488,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/QuickActionOverlayTests.cpp
         tests/mapview/map/MapControlQuickActionsTests.cpp
         tests/mapview/settings/MapActionTests.cpp
+        tests/mapview/settings/QuickActionPointPickerDispatchTests.cpp
         tests/mapview/settings/ProfileWorkflowTests.cpp
         tests/mapview/settings/GpxSimulationPickerTests.cpp
         tests/mapview/settings/QuickAddressDialogTests.cpp
