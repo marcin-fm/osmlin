@@ -23,27 +23,12 @@ Kirigami.ScrollablePage {
         layers.pop()
     }
 
-    function planRoute(rows, fromLocation, roundTrip) {
-        const error = mapView.routeThroughMarkers(rows, fromLocation, roundTrip)
-        if (error.length === 0)
-            placePanel.dismiss()
-        return error
-    }
-
-    function sortMarkers(order) {
-        markers.sortActive(order, mapView.markerSortReference())
-    }
-
     function openSavedTrack(row) {
         savedPlaces.openTrackOverview(row, tracks.name(row))
     }
 
     function showMarker(location, title) {
-        // Keep the window-owned dependencies live if popping releases this page.
-        const pageLayers = layers
-        const panel = placePanel
-        pageLayers.pop()
-        panel.selectSavedPlace(location, title, "", false)
+        savedPlaces.showMarker(location, title)
     }
 
     title: qsTr("Map markers")
@@ -236,7 +221,8 @@ Kirigami.ScrollablePage {
                 text: qsTr("Navigate")
                 enabled: routeDialog.selected.length >= (fromLocation.checked ? 1 : 2)
                 onClicked: {
-                    const error = page.planRoute(routeDialog.selected, fromLocation.checked, roundTrip.checked)
+                    const error = page.savedPlaces.planMarkerRoute(
+                        routeDialog.selected, fromLocation.checked, roundTrip.checked)
                     if (error.length > 0) {
                         routeDialog.error = error
                         return
@@ -328,7 +314,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     text: modelData.label
                     onClicked: {
-                        page.sortMarkers(modelData.order)
+                        page.savedPlaces.sortMarkers(modelData.order)
                         sortDialog.close()
                     }
                 }

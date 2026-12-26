@@ -13,6 +13,7 @@ QtObject {
     required property var mapLocation
     required property var mapView
     required property var placePanel
+    required property var markers
     required property var measurementPanel
     required property bool compactLayout
     required property bool menuLayout
@@ -27,6 +28,22 @@ QtObject {
         visible: workflow.favorites !== null || workflow.tracks !== null
         onTriggered: workflow.openMyPlaces(workflow.myPlacesTab)
     }
+    property var markersAction: Kirigami.Action {
+        objectName: "markersAction"
+        text: qsTranslate("Main", "Map markers")
+        icon.name: workflow.menuLayout ? "flag" : ""
+        icon.source: workflow.drawerIconSource("marker")
+        visible: workflow.markers !== null
+        onTriggered: workflow.openMarkers()
+    }
+    property var parkingAction: Kirigami.Action {
+        objectName: "parkingAction"
+        text: qsTranslate("Main", "Parking position")
+        icon.name: "car"
+        visible: workflow.parkingActive && workflow.favorites?.parking.location !== undefined
+        onTriggered: workflow.openParking(text)
+    }
+    required property bool parkingActive
     property var favoritesAction: Kirigami.Action {
         objectName: "favoritesAction"
         text: qsTranslate("Main", "Favorites")
@@ -45,6 +62,11 @@ QtObject {
     signal notificationRequested(string message)
 
     function openFavorites() { layers.push(favoritesPage) }
+    function openMarkers() { layers.push(markersPage) }
+    function openParking(title) {
+        workflow.layers.clear()
+        workflow.placePanel.selectSavedPlace(workflow.favorites.parking.location, title, "", true)
+    }
     function openTracks() { layers.push(tracksPage) }
     function openTrackOverview(row, title, travelContext = null) {
         layers.push(trackOverviewPage, {trackRow: row, entryIdentity: tracks.entryIdentity(row),
@@ -68,6 +90,25 @@ QtObject {
     function showSavedPlace(location, title, detail, favorite, address = undefined) {
         workflow.layers.clear()
         workflow.placePanel.selectSavedPlace(location, title, detail, favorite, address)
+    }
+
+    function showMarker(location, title) {
+        // Popping can destroy the page, so keep its window-owned dependencies live.
+        const pageLayers = workflow.layers
+        const panel = workflow.placePanel
+        pageLayers.pop()
+        panel.selectSavedPlace(location, title, "", false)
+    }
+
+    function planMarkerRoute(rows, fromLocation, roundTrip) {
+        const error = workflow.mapView.routeThroughMarkers(rows, fromLocation, roundTrip)
+        if (error.length === 0)
+            workflow.placePanel.dismiss()
+        return error
+    }
+
+    function sortMarkers(order) {
+        workflow.markers.sortActive(order, workflow.mapView.markerSortReference())
     }
 
     function chooseFavoriteRouteTarget(location, target) {
@@ -113,6 +154,19 @@ QtObject {
             onPlaceChosen: (location, title, detail, address) =>
                 workflow.showSavedPlace(location, title, detail, true, address)
             onTrackChosen: (row, title) => workflow.openTrackOverview(row, title)
+        }
+    }
+
+    readonly property Component markersPage: Component {
+        MapMarkersPage {
+            markers: workflow.markers
+            favorites: workflow.favorites
+            tracks: workflow.tracks
+            canStartFromLocation: workflow.mapLocation !== null
+            mapView: workflow.mapView
+            layers: workflow.layers
+            placePanel: workflow.placePanel
+            savedPlaces: workflow
         }
     }
 

@@ -208,6 +208,8 @@ Kirigami.ApplicationWindow {
         mapLocation: root.location
         mapView: map
         placePanel: placePanel
+        markers: root.markers
+        parkingActive: root.parkingActive
         measurementPanel: measurementPanel
         compactLayout: !root.globalDrawer.isMenu
         menuLayout: root.globalDrawer.isMenu
@@ -315,12 +317,12 @@ Kirigami.ApplicationWindow {
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
-        compactActions: [markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapWorkflow.action,
-                      offlineNavigation.drawerAction, travelAction, measurementPanel.action, weatherWorkflow.action,
-                      dashboardAction, parkingAction, recordingWorkflow.action, mapFilePicker.action]
-                  .concat(sharedActions)
-        desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, markersAction,
-                       measurementPanel.action, parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
+        compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapWorkflow.action,
+                       offlineNavigation.drawerAction, travelAction, measurementPanel.action, weatherWorkflow.action,
+                       dashboardAction, savedPlaces.parkingAction, recordingWorkflow.action, mapFilePicker.action]
+                   .concat(sharedActions)
+        desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, savedPlaces.markersAction,
+                        measurementPanel.action, savedPlaces.parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
                       mapFilePicker.action, weatherWorkflow.action, travelAction]
                   .concat(sharedActions)
     }
@@ -397,15 +399,6 @@ Kirigami.ApplicationWindow {
         pluginPackages: root.pluginPackages
         compactLayout: !root.globalDrawer.isMenu
         iconSource: root.drawerIconSource("plugins")
-    }
-
-    Kirigami.Action {
-        id: parkingAction
-        objectName: "parkingAction"
-        text: qsTr("Parking position")
-        icon.name: "car"
-        visible: root.parkingActive && root.favorites?.parking.location !== undefined
-        onTriggered: savedPlaces.showSavedPlace(root.favorites.parking.location, text, "", true)
     }
 
     function openTravelGuide() {
@@ -639,31 +632,6 @@ Kirigami.ApplicationWindow {
         }
         onSavedPlaceRequested: (location, title, detail, favorite) =>
             savedPlaces.showSavedPlace(location, title, detail, favorite)
-    }
-
-    Kirigami.Action {
-        id: markersAction
-        objectName: "markersAction"
-        text: qsTr("Map markers")
-        icon.name: root.globalDrawer.isMenu ? "flag" : ""
-        icon.source: root.drawerIconSource("marker")
-        visible: root.markers !== null
-        onTriggered: root.pageStack.layers.push(markersPage)
-    }
-
-    Component {
-        id: markersPage
-
-        MapMarkersPage {
-            markers: root.markers
-            favorites: root.favorites
-            tracks: root.tracks
-            canStartFromLocation: root.location !== null
-            mapView: map
-            layers: root.pageStack.layers
-            placePanel: placePanel
-            savedPlaces: savedPlaces
-        }
     }
 
     Component {
