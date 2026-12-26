@@ -678,6 +678,7 @@ set(osmlin_qml_files
     qml/tracks/folders/TrackFolderManagementDialog.qml
     qml/tracks/TrackOrganizationDialog.qml
     qml/tracks/TrackOverviewPage.qml
+    qml/tracks/intervals/TrackIntervalWorkflow.qml
     qml/tracks/SavedTrackOverview.qml
     qml/tracks/TrackOverviewMoveDialog.qml
     qml/tracks/TrackSortDialog.qml

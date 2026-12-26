@@ -18,13 +18,11 @@ Kirigami.ScrollablePage {
     required property bool mapAvailable
     required property bool navigationActive
     property int overviewRevision: 0
-    property string segmentError: ""
     readonly property var overview: {
         overviewRevision
         return tracks.overview(trackRow)
     }
     readonly property int distanceUnit: profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
-    property var trackIntervals: tracks.intervals(trackRow)
     readonly property var waypointGroups: {
         overviewRevision
         return tracks.waypointGroups(trackRow)
@@ -197,158 +195,15 @@ Kirigami.ScrollablePage {
         pageHeight: page.height
     }
 
-    QQC.Dialog {
-        id: splitDialog
-        objectName: "trackSplitDialog"
-        title: qsTr("Split interval")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        property var saved: ({})
-        property var segmentChoice: null
-        onAboutToShow: {
-            saved = page.tracks.splitOptions(page.trackRow)
-            splitType.currentIndex = Math.max(0, splitType.indexOfValue(saved.type ?? "no_split"))
-            splitInterval.currentIndex = Math.max(0, splitInterval.indexOfValue(saved.interval ?? 0))
-        }
-
-        contentItem: ColumnLayout {
-            QQC.Label { text: qsTr("Split by") }
-            QQC.ComboBox {
-                id: splitType
-                objectName: "trackSplitType"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Split by")
-                textRole: "name"
-                valueRole: "value"
-                model: [
-                    { name: qsTr("No split"), value: "no_split" },
-                    { name: qsTr("Distance"), value: "distance" },
-                     { name: qsTr("Time"), value: "time" },
-                     { name: qsTr("Uphill and downhill"), value: "uphill_downhill" }
-                ]
-                delegate: QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "trackSplitType-" + modelData.value
-                    width: splitType.width
-                    text: modelData.name
-                }
-                onActivated: splitInterval.currentIndex = 0
-            }
-            QQC.Label {
-                visible: splitInterval.visible
-                text: qsTr("Interval")
-            }
-            QQC.ComboBox {
-                id: splitInterval
-                objectName: "trackSplitInterval"
-                Layout.fillWidth: true
-                Accessible.name: splitType.currentValue === "distance" ? qsTr("Distance interval")
-                    : splitType.currentValue === "time" ? qsTr("Time interval") : qsTr("Interval")
-                 visible: splitType.currentValue === "distance" || splitType.currentValue === "time"
-                textRole: "name"
-                valueRole: "value"
-                model: {
-                    if (!visible)
-                        return []
-                    const byDistance = splitType.currentValue === "distance"
-                    const values = byDistance ? Array.from(UnitFormatter.trackDistanceIntervals(page.distanceUnit))
-                        : [15, 30, 60, 120, 150, 300, 600, 900, 1800, 3600]
-                    const saved = splitDialog.saved
-                    if (saved.type === splitType.currentValue && !values.includes(saved.interval)) {
-                        values.push(saved.interval)
-                        values.sort((a, b) => a - b)
-                    }
-                    return values.map(value => ({
-                        name: byDistance ? UnitFormatter.distance(value, page.distanceUnit)
-                            : page.durationText(value),
-                        value: value
-                    }))
-                }
-            }
-            Kirigami.InlineMessage {
-                objectName: "trackSplitError"
-                Layout.fillWidth: true
-                visible: page.tracks.error.length > 0
-                text: page.tracks.error
-                type: Kirigami.MessageType.Error
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            QQC.Button {
-                objectName: "saveTrackSplit"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Apply")
-                enabled: !splitDialog.segmentChoice || splitType.currentValue !== "no_split"
-                onClicked: {
-                    const interval = splitInterval.visible ? splitInterval.currentValue : 0
-                    if (splitDialog.segmentChoice) {
-                        const result = page.tracks.segmentIntervals(page.trackRow, splitDialog.segmentChoice,
-                                                                   splitType.currentValue, interval)
-                        splitDialog.close()
-                        if (result.rows !== undefined) {
-                            page.segmentError = ""
-                            intervalsDialog.segmentResults = result
-                            intervalsDialog.forSegment = true
-                            intervalsDialog.open()
-                        } else {
-                            page.segmentError = qsTr("The track has changed. Reopen it to analyze this segment.")
-                        }
-                    } else if (page.tracks.setSplitOptions(page.trackRow, splitType.currentValue, interval)) {
-                        page.trackIntervals = page.tracks.intervals(page.trackRow)
-                        splitDialog.close()
-                    }
-                }
-            }
-        }
-    }
-
-    QQC.Dialog {
-        id: intervalsDialog
-        objectName: "trackIntervalsDialog"
-        title: qsTr("Track intervals")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        modal: true
-        standardButtons: QQC.Dialog.Close
-        property bool forSegment: false
-        property var segmentResults: ({})
-
-        contentItem: ListView {
-            id: intervalList
-            implicitHeight: Math.min(contentHeight, page.height / 2)
-            clip: true
-            model: (intervalsDialog.forSegment ? intervalsDialog.segmentResults.rows : page.trackIntervals.rows) ?? []
-            header: Kirigami.InlineMessage {
-                width: intervalList.width
-                visible: (intervalsDialog.forSegment ? intervalsDialog.segmentResults.truncated : page.trackIntervals.truncated) ?? false
-                height: visible ? implicitHeight : 0
-                type: Kirigami.MessageType.Warning
-                text: qsTr("Only the first %1 intervals are shown.").arg(intervalList.count)
-            }
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property var modelData
-                readonly property string title: modelData.title ?? qsTr("Interval %1").arg(index + 1)
-                readonly property string details: {
-                    const parts = [UnitFormatter.distance(modelData.distance, page.distanceUnit)]
-                    if (modelData.time > 0)
-                        parts.push(page.durationText(modelData.time))
-                    if (modelData.grade !== undefined)
-                        parts.push(qsTr("%1%").arg(Number(modelData.grade).toLocaleString(Qt.locale(), 'f', 1)))
-                    return parts.join(qsTr(" · "))
-                }
-                objectName: "trackInterval-" + index
-                width: intervalList.width
-                enabled: page.mapAvailable
-                text: qsTr("%1: %2").arg(title).arg(details)
-                onClicked: {
-                    intervalsDialog.close()
-                    page.intervalChosen(modelData.start, title, details)
-                }
-            }
-        }
+    TrackIntervalWorkflow {
+        id: intervalWorkflow
+        tracks: page.tracks
+        trackRow: page.trackRow
+        distanceUnit: page.distanceUnit
+        mapAvailable: page.mapAvailable
+        pageWidth: page.width
+        pageHeight: page.height
+        onIntervalChosen: (location, title, description) => page.intervalChosen(location, title, description)
     }
 
     QQC.Dialog {
@@ -368,7 +223,7 @@ Kirigami.ScrollablePage {
         onAccepted: {
             if (page.tracks.removeSegment(fileName, choice)) {
                 ++page.overviewRevision
-                page.trackIntervals = page.tracks.intervals(page.trackRow)
+                intervalWorkflow.refresh()
             }
         }
     }
@@ -588,7 +443,7 @@ Kirigami.ScrollablePage {
                 onToggled: {
                     if (page.tracks.setJoinSegments(page.trackRow, checked)) {
                         ++page.overviewRevision
-                        page.trackIntervals = page.tracks.intervals(page.trackRow)
+                        intervalWorkflow.refresh()
                     } else {
                         checked = Qt.binding(() => page.overview.joinSegments ?? false)
                     }
@@ -604,8 +459,8 @@ Kirigami.ScrollablePage {
             Kirigami.InlineMessage {
                 objectName: "trackSegmentAnalysisError"
                 Layout.fillWidth: true
-                visible: page.segmentError.length > 0
-                text: page.segmentError
+                visible: intervalWorkflow.segmentError.length > 0
+                text: intervalWorkflow.segmentError
                 type: Kirigami.MessageType.Warning
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
@@ -632,10 +487,10 @@ Kirigami.ScrollablePage {
                         onClicked: {
                             const analysis = page.tracks.segmentChart(page.trackRow, modelData)
                             if (analysis.elevation?.length || analysis.speed?.length) {
-                                page.segmentError = ""
+                                intervalWorkflow.segmentError = ""
                                 page.analysisRequested(analysis)
                             } else {
-                                page.segmentError = analysis.distance === undefined
+                                intervalWorkflow.segmentError = analysis.distance === undefined
                                     ? qsTr("The track has changed. Reopen it to analyze this segment.")
                                     : qsTr("This segment has no elevation or speed data to chart.")
                             }
@@ -646,8 +501,7 @@ Kirigami.ScrollablePage {
                         text: qsTr("Split")
                         Accessible.name: qsTr("Split %1").arg(modelData.label)
                         onClicked: {
-                            splitDialog.segmentChoice = modelData
-                            splitDialog.open()
+                            intervalWorkflow.split(modelData)
                         }
                     }
                 }
@@ -682,23 +536,21 @@ Kirigami.ScrollablePage {
                 text: qsTr("Split interval")
                 icon.name: "edit-cut"
                 onClicked: {
-                    splitDialog.segmentChoice = null
-                    splitDialog.open()
+                    intervalWorkflow.split(null)
                 }
             }
             QQC.Button {
                 objectName: "openTrackIntervals"
                 Layout.fillWidth: true
-                visible: (page.trackIntervals.rows?.length ?? 0) > 0
-                text: qsTr("Track intervals (%1)").arg(page.trackIntervals.rows?.length ?? 0)
+                visible: (intervalWorkflow.trackIntervals.rows?.length ?? 0) > 0
+                text: qsTr("Track intervals (%1)").arg(intervalWorkflow.trackIntervals.rows?.length ?? 0)
                 onClicked: {
-                    intervalsDialog.forSegment = false
-                    intervalsDialog.open()
+                    intervalWorkflow.showIntervals()
                 }
             }
             QQC.Label {
                 Layout.fillWidth: true
-                visible: page.trackIntervals.rows !== undefined && !page.trackIntervals.rows.length
+                visible: intervalWorkflow.trackIntervals.rows !== undefined && !intervalWorkflow.trackIntervals.rows.length
                 text: qsTr("There are no intervals for this split.")
                 wrapMode: Text.Wrap
             }
