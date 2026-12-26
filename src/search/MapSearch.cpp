@@ -39,6 +39,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSet>
 #include <QSettings>
 #include <QtConcurrentRun>
@@ -464,12 +465,23 @@ bool MapSearch::clearSearchHistory(SearchHistory *history)
 {
     if (!history)
         return false;
+    const QPointer<MapSearch> self(this);
+    const QPointer<SearchHistory> target(history);
     const auto previous = m_filterStore->recent();
-    if (!previous.isEmpty() && !saveRecentCategories({}))
+    if (previous.isEmpty())
+        return history->clear();
+
+    // The clear commits once before notifying listeners. Even an edit back
+    // to an empty list supersedes our right to restore the previous filters.
+    const auto clearedRevision = m_filterStore->recentRevision() + 1;
+    if (!saveRecentCategories({}) || !self)
         return false;
-    if (history->clear())
+    if (target && target->clear())
         return true;
-    if (!previous.isEmpty() && !saveRecentCategories(previous))
+    const auto stillCleared = [self, clearedRevision] {
+        return self && self->m_filterStore->recentRevision() == clearedRevision;
+    };
+    if (stillCleared() && !saveRecentCategories(previous) && stillCleared())
         m_filterStore->setError(tr("Could not restore recent POI filters after clearing history failed."));
     return false;
 }

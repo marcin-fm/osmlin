@@ -7,6 +7,13 @@ class PoiFilterTest : public QObject
     Q_OBJECT
 
 private slots:
+    void coupledClearPreservesFilterEdits_data();
+    void coupledClearPreservesFilterEdits();
+    void filterEditDuringErrorRecoverySupersedesClear();
+    void failedClearRespectsSettingsReload();
+    void failedClearReportsFilterRestoreFailure();
+    void historyLostDuringFilterClear();
+    void searchLostDuringFilterRecovery();
     void storesCustomPoiFilters();
     void observesFailedFilterWriteBeforeRollback();
     void observesFilterRemovalNotifications();

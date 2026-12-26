@@ -1,6 +1,7 @@
 #include "PoiFilterStore.h"
 
 #include <QCoreApplication>
+#include <QPointer>
 #include <QSettings>
 
 PoiFilterStore::PoiFilterStore(const PoiFilterRules &rules) : m_rules(rules)
@@ -86,13 +87,23 @@ bool PoiFilterStore::remove(const QString &id)
     return true;
 }
 
+void PoiFilterStore::setLoadedRecent(const QStringList &recent)
+{
+    m_recent = recent;
+    ++m_recentRevision;
+}
+
 bool PoiFilterStore::saveRecent(const QStringList &recent)
 {
+    const QPointer<PoiFilterStore> self(this);
+    const auto revision = m_recentRevision;
     setError({});
+    if (!self || revision != m_recentRevision)
+        return false;
     if (m_settings && !saveSetting(QStringLiteral("search/recentPoiFilters"), recent,
                                    QCoreApplication::translate("MapSearch", "Could not save recent POI filters.")))
         return false;
-    m_recent = recent;
+    setLoadedRecent(recent);
     emit recentChanged();
     return true;
 }

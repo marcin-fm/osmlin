@@ -18,7 +18,8 @@ public:
     void setSettings(QSettings &settings);
     const QMap<QString, MapSearch::CustomFilter> &filters() const { return m_filters; }
     const QStringList &recent() const { return m_recent; }
-    void setLoadedRecent(const QStringList &recent) { m_recent = recent; }
+    quint64 recentRevision() const { return m_recentRevision; }
+    void setLoadedRecent(const QStringList &recent);
     QString error() const { return m_error; }
     void setError(const QString &error);
     QVariantMap filter(const QString &id) const;
@@ -39,5 +40,6 @@ private:
     QSettings *m_settings = nullptr;
     QMap<QString, MapSearch::CustomFilter> m_filters;
     QStringList m_recent;
+    quint64 m_recentRevision = 0;
     QString m_error;
 };
