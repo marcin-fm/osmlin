@@ -6,8 +6,6 @@ QtObject {
     required property var mapView
     required property var profiles
     required property var favorites
-    required property var tracks
-    required property var recorder
     required property var search
     required property var favoriteDialog
     required property var waypointDialog
@@ -29,21 +27,14 @@ QtObject {
                                     pending.options.color ?? "")
             }
         } else {
-            const options = pending.options
-            const appearance = { category: options.category ?? "", color: options.color ?? "",
-                                 icon: options.icon ?? "", background: options.background ?? "" }
-            const file = options.track ?? ""
-            if (!forceEditor && name && file === "@current-recording" && actions.waypointDialog.recordingAvailable) {
-                if (!actions.recorder.addWaypoint(pending.location, name, options.category ?? "", options.description ?? "", appearance))
-                    actions.notificationRequested(actions.recorder.error)
-            } else if (!forceEditor && name && file && actions.tracks.rowForFile(file) >= 0) {
-                if (!actions.tracks.addWaypoint(file, pending.location, name, options.category ?? "", options.description ?? "", appearance))
-                    actions.notificationRequested(actions.tracks.error)
-            } else if (!forceEditor && name) {
-                actions.waypointDialog.showForPredefined(pending.location, name, options.description ?? "", appearance)
-            } else {
-                actions.waypointDialog.showFor(pending.location, name, options.description ?? "", file, appearance)
-            }
+            actions.waypointDialog.finishQuickAddress(pending, name, forceEditor)
+        }
+    }
+
+    property Connections waypointRequests: Connections {
+        target: actions.waypointDialog
+        function onAddressRequested(options) {
+            actions.addressDialog.lookup("gpx.add", options, actions.mapView.center)
         }
     }
 
@@ -64,46 +55,7 @@ QtObject {
             return
         }
         if (action === "gpx.add") {
-            if ((actions.tracks?.count ?? 0) === 0 && !actions.waypointDialog.recordingAvailable) {
-                actions.notificationRequested(qsTranslate("Main", "No track or current recording is available."))
-                return
-            }
-            const options = actions.profiles?.savedQuickActionOptions(action) ?? {}
-            if (options.predefined && !options.name && !options.address) {
-                actions.addressDialog.lookup(action, options, actions.mapView.center)
-                return
-            }
-            const file = options.track ?? ""
-            if (options.predefined && file === "@current-recording"
-                    && actions.waypointDialog.recordingAvailable && (options.name || options.address)) {
-                const appearance = { color: options.color ?? "", icon: options.icon ?? "",
-                                     background: options.background ?? "",
-                                     address: options.name ? (options.address ?? "") : "" }
-                if (!actions.recorder.addWaypoint(actions.mapView.center, options.name || options.address,
-                                               options.category ?? "", options.description ?? "", appearance))
-                    actions.notificationRequested(actions.recorder.error)
-                return
-            }
-            if (options.predefined && file && actions.tracks.rowForFile(file) >= 0
-                    && (options.name || options.address)) {
-                const appearance = { color: options.color ?? "", icon: options.icon ?? "",
-                                     background: options.background ?? "",
-                                     address: options.name ? (options.address ?? "") : "" }
-                if (!actions.tracks.addWaypoint(file, actions.mapView.center, options.name || options.address,
-                                             options.category ?? "", options.description ?? "", appearance))
-                    actions.notificationRequested(actions.tracks.error)
-                return
-            }
-            const waypoint = options.predefined
-                ? { category: options.category ?? "", color: options.color ?? "",
-                    icon: options.icon ?? "", background: options.background ?? "",
-                    address: options.name ? (options.address ?? "") : "" }
-                : {}
-            if (options.predefined && (options.name || options.address))
-                actions.waypointDialog.showForPredefined(actions.mapView.center, options.name || options.address,
-                                                 options.description ?? "", waypoint)
-            else
-                actions.waypointDialog.showFor(actions.mapView.center, "", "", file, waypoint)
+            actions.waypointDialog.createQuickWaypoint(actions.profiles, actions.mapView)
             return
         }
     }

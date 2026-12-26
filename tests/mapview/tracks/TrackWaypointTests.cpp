@@ -18,10 +18,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <memory>
 
 using namespace MapViewTestSupport;
 
@@ -710,8 +713,40 @@ void MapViewTest::addsTrackWaypointWithTouch()
     for (const char key : QByteArray("#123456"))
         QTest::keyClick(window, key);
     saveScreenshot(window, QStringLiteral("phone-add-track-waypoint.png"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("trackWaypointDialog"));
+    QVERIFY(dialog);
+    QQmlComponent observerComponent(&engine);
+    observerComponent.setData(R"(
+        import QtQuick
+        QtObject {
+            id: observer
+            required property var watched
+            property bool received: false
+            property bool openedWhenSaved: false
+            property bool editingWhenSaved: true
+            property string savedFile: ""
+            property var observer: Connections {
+                target: watched
+                function onSaved(fileName) {
+                    observer.openedWhenSaved = observer.watched.opened
+                    observer.editingWhenSaved = observer.watched.editing
+                    observer.savedFile = fileName
+                    observer.received = true
+                }
+            }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> observer(observerComponent.createWithInitialProperties(
+        {{QStringLiteral("watched"), QVariant::fromValue(dialog)}}));
+    QVERIFY2(observer, qPrintable(observerComponent.errorString()));
     QVERIFY(tap("saveTrackWaypoint"));
     QTRY_COMPARE(trackWaypoints(tracks).size(), 2);
+    QVERIFY(observer->property("received").toBool());
+    QVERIFY(observer->property("openedWhenSaved").toBool());
+    QVERIFY(!observer->property("editingWhenSaved").toBool());
+    QCOMPARE(observer->property("savedFile").toString(), trackName);
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Waypoint saved to River.gpx")));
     const auto appended = trackWaypoints(tracks).last().toMap();
     QCOMPARE(appended.value(QStringLiteral("name")).toString(), QStringLiteral("field report"));
     QCOMPARE(appended.value(QStringLiteral("category")).toString(), QStringLiteral("walk"));
@@ -824,6 +859,7 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     tap(sceneCenter(save));
     QTRY_COMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
                  QStringLiteral("edited bridge"));
+    QTRY_VERIFY(!panel->isVisible());
 }
 
 void MapViewTest::hidesAndRestoresTrackWaypointInRenderedFrame()

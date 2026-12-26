@@ -40,4 +40,7 @@ private slots:
     void quickAddressRequestLifecycle();
     void quickPlaceCreationUsesCurrentCenter();
     void quickPlaceResolvedAddressAndWaypointFallback();
+    void quickWaypointLookupAndDirectSave();
+    void namedWaypointDoesNotCancelPendingFavoriteLookup();
+    void invalidQuickWaypointReportsFailure();
 };

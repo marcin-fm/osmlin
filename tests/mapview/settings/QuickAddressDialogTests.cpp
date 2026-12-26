@@ -1,10 +1,14 @@
 #include "MapActionTest.h"
+#include "tracks/Tracks.h"
 
+#include <QFile>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 #include <QJSValue>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <memory>
@@ -147,8 +151,6 @@ void MapActionTest::quickPlaceCreationUsesCurrentCenter()
                 mapView: harness
                 profiles: harness.profiles
                 favorites: harness.favorites
-                tracks: null
-                recorder: null
                 search: null
                 favoriteDialog: null
                 waypointDialog: null
@@ -165,7 +167,16 @@ void MapActionTest::quickPlaceCreationUsesCurrentCenter()
 
 void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
 {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("present.gpx")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
+    file.close();
+    Tracks tracks(directory.path());
+    QCOMPARE(tracks.rowCount(), 1);
     QQmlEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("testTracks"), &tracks);
     QQmlComponent component(&engine);
     component.setData(R"(
         import QtQuick
@@ -196,32 +207,15 @@ void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
                     return true
                 }
             }
-            QtObject {
-                id: fakeTracks
-                property int count: 1
-                function rowForFile(file) { return -1 }
-            }
-            QtObject {
+            TrackWaypointDialog {
                 id: waypoint
-                property bool recordingAvailable: false
-                function showForPredefined(location, name, description, appearance) {
-                    harness.recorded = location
-                    harness.recordedName = name
-                    harness.destination = "predefined"
-                }
-                function showFor(location, name, description, file, appearance) {
-                    harness.recorded = location
-                    harness.recordedName = name
-                    harness.destination = "editor:" + file
-                }
+                tracks: testTracks
             }
             QuickPlaceActions {
                 id: actions
                 mapView: harness
                 profiles: fakeProfiles
                 favorites: fakeFavorites
-                tracks: fakeTracks
-                recorder: null
                 search: fakeSearch
                 favoriteDialog: null
                 waypointDialog: waypoint
@@ -253,7 +247,178 @@ void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
     QCOMPARE(object->property("recorded").toPointF(), QPointF(9, 10));
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(object.get(), "requestWaypoint"));
-    QCOMPARE(object->property("destination").toString(), QStringLiteral("predefined"));
-    QCOMPARE(object->property("recordedName").toString(), QStringLiteral("Spring"));
-    QCOMPARE(object->property("recorded").toPointF(), QPointF(9, 10));
+    auto *waypoint = object->findChild<QObject *>(QStringLiteral("trackWaypointDialog"));
+    QVERIFY(waypoint);
+    QTRY_VERIFY(waypoint->property("opened").toBool());
+    QVERIFY(waypoint->property("predefinedAutomatic").toBool());
+    auto *name = object->findChild<QObject *>(QStringLiteral("trackWaypointName"));
+    QVERIFY(name);
+    QCOMPARE(name->property("text").toString(), QStringLiteral("Spring"));
+    QCOMPARE(waypoint->property("location").toPointF(), QPointF(9, 10));
+}
+
+namespace {
+struct QuickWaypointFixture {
+    QTemporaryDir directory;
+    QFile file{directory.filePath(QStringLiteral("present.gpx"))};
+    std::unique_ptr<Tracks> tracks;
+    QQmlEngine engine;
+    QQmlComponent component{&engine};
+    std::unique_ptr<QObject> object;
+
+    void open()
+    {
+        QVERIFY(directory.isValid());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
+        file.close();
+        tracks = std::make_unique<Tracks>(directory.path());
+        QCOMPARE(tracks->rowCount(), 1);
+        engine.rootContext()->setContextProperty(QStringLiteral("testTracks"), tracks.get());
+        component.setData(R"(
+        import QtQuick
+        Window {
+            id: harness
+            width: 600; height: 400; visible: true
+            property point center: Qt.point(1, 2)
+            property var options: ({})
+            property int requestId: 0
+            property string favoriteName: ""
+            property point favoriteLocation
+            property string notice: ""
+            QtObject {
+                id: fakeSearch
+                signal quickActionAddressReady(int requestId, string address)
+                function lookupQuickActionAddress(location, requestId) { harness.requestId = requestId }
+            }
+            QtObject {
+                id: fakeProfiles
+                function savedQuickActionOptions(action) { return harness.options }
+            }
+            QtObject {
+                id: fakeFavorites
+                function addFavorite(name, category, location, a, b, appearance) {
+                    harness.favoriteName = name
+                    harness.favoriteLocation = location
+                    return true
+                }
+            }
+            TrackWaypointDialog {
+                id: waypoint
+                tracks: testTracks
+                onNotificationRequested: message => harness.notice = message
+            }
+            QuickPlaceActions {
+                id: actions
+                mapView: harness
+                profiles: fakeProfiles
+                favorites: fakeFavorites
+                search: fakeSearch
+                favoriteDialog: null
+                waypointDialog: waypoint
+            }
+            function startFavorite() { options = {dialog: false}; actions.create("add.favorite") }
+            function startWaypoint() { options = {predefined: true, track: "present.gpx", category: "Water"}; actions.create("gpx.add") }
+            function namedWaypoint(color) {
+                options = {predefined: true, track: "present.gpx", name: "Spring", address: "Named address", color: color}
+                actions.create("gpx.add")
+            }
+            function respond(id, value) { fakeSearch.quickActionAddressReady(id, value) }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/QuickWaypointOwnerTest.qml")));
+        object.reset(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    }
+};
+}
+
+void MapActionTest::quickWaypointLookupAndDirectSave()
+{
+    QuickWaypointFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto &object = fixture.object;
+    auto &tracks = *fixture.tracks;
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "startFavorite"));
+    const int first = object->property("requestId").toInt();
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "startWaypoint"));
+    const int second = object->property("requestId").toInt();
+    QVERIFY(second > first);
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "respond", Q_ARG(QVariant, first),
+                                      Q_ARG(QVariant, QStringLiteral("stale"))));
+    QVERIFY(object->property("favoriteName").toString().isEmpty());
+    QCOMPARE(tracks.waypoints(0).size(), 0);
+    QVERIFY(object->setProperty("center", QPointF(9, 10)));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "respond", Q_ARG(QVariant, second),
+                                      Q_ARG(QVariant, QStringLiteral("Resolved"))));
+    QCOMPARE(tracks.waypoints(0).size(), 1);
+    QCOMPARE(tracks.waypoints(0).first().name, QStringLiteral("Resolved"));
+    QCOMPARE(tracks.waypoints(0).first().category, QStringLiteral("Water"));
+    QCOMPARE(tracks.waypoints(0).first().location, QPointF(9, 10));
+}
+
+void MapActionTest::namedWaypointDoesNotCancelPendingFavoriteLookup()
+{
+    QuickWaypointFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto &object = fixture.object;
+    auto &tracks = *fixture.tracks;
+    auto &file = fixture.file;
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "startWaypoint"));
+    QVERIFY(object->setProperty("center", QPointF(9, 10)));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "respond",
+                                      Q_ARG(QVariant, object->property("requestId")),
+                                      Q_ARG(QVariant, QStringLiteral("Resolved"))));
+    QCOMPARE(tracks.waypoints(0).size(), 1);
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "startFavorite"));
+    const int pending = object->property("requestId").toInt();
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "namedWaypoint", Q_ARG(QVariant, QStringLiteral("#123456"))));
+    QCOMPARE(tracks.waypoints(0).size(), 2);
+    QCOMPARE(tracks.waypoints(0).last().name, QStringLiteral("Spring"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray saved = file.readAll();
+    file.close();
+    QVERIFY(saved.contains("Named address"));
+    QCOMPARE(saved.count("Named address"), 1);
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "respond", Q_ARG(QVariant, pending),
+                                      Q_ARG(QVariant, QStringLiteral("Favorite address"))));
+    QCOMPARE(object->property("favoriteName").toString(), QStringLiteral("Favorite address"));
+    QCOMPARE(object->property("favoriteLocation").toPointF(), QPointF(9, 10));
+}
+
+void MapActionTest::invalidQuickWaypointReportsFailure()
+{
+    QuickWaypointFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto &object = fixture.object;
+    auto &tracks = *fixture.tracks;
+    auto &file = fixture.file;
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "startWaypoint"));
+    QVERIFY(object->setProperty("center", QPointF(9, 10)));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "respond",
+                                      Q_ARG(QVariant, object->property("requestId")),
+                                      Q_ARG(QVariant, QStringLiteral("Resolved"))));
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "namedWaypoint",
+                                      Q_ARG(QVariant, QStringLiteral("#123456"))));
+    QCOMPARE(tracks.waypoints(0).size(), 2);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray before = file.readAll();
+    file.close();
+    QVERIFY(QMetaObject::invokeMethod(object.get(), "namedWaypoint", Q_ARG(QVariant, QStringLiteral("invalid-color"))));
+    QCOMPARE(tracks.waypoints(0).size(), 2);
+    QVERIFY(!object->property("notice").toString().isEmpty());
+    QCOMPARE(object->property("notice").toString(), tracks.error());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), before);
+    file.close();
+    Tracks reopened(fixture.directory.path());
+    QCOMPARE(reopened.rowCount(), 1);
+    QCOMPARE(reopened.waypoints(0).size(), 2);
 }

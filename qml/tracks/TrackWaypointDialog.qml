@@ -13,6 +13,7 @@ QQC.Dialog {
 
     required property Tracks tracks
     property TrackRecorder recorder
+    property var quickRecorder: recorder
     property bool compactLayout: false
     readonly property bool recordingAvailable: recorder !== null && recorder.state !== TrackRecorder.Idle
     property point location
@@ -31,6 +32,8 @@ QQC.Dialog {
     readonly property string markerIcon: iconField.text.trim() || original.effective_icon || "special_star"
 
     signal saved(string fileName)
+    signal addressRequested(var options)
+    signal notificationRequested(string message)
 
     title: confirmingDelete ? qsTr("Delete waypoint?")
         : editing ? (compactLayout ? qsTr("Edit") : qsTr("Edit waypoint"))
@@ -42,6 +45,66 @@ QQC.Dialog {
     height: compactLayout && editingFields ? parent.height : Math.min(implicitHeight, parent.height - 2 * margins)
     x: (parent.width - width) / 2
     y: (parent.height - height) / 2
+
+    function createQuickWaypoint(profiles, mapView) {
+        if ((tracks?.count ?? 0) === 0 && !recordingAvailable) {
+            notificationRequested(qsTranslate("Main", "No track or current recording is available."))
+            return
+        }
+        const options = profiles?.savedQuickActionOptions("gpx.add") ?? {}
+        if (options.predefined && !options.name && !options.address) {
+            addressRequested(options)
+            return
+        }
+        const file = options.track ?? ""
+        if (options.predefined && file === "@current-recording"
+                && recordingAvailable && (options.name || options.address)) {
+            const appearance = { color: options.color ?? "", icon: options.icon ?? "",
+                                 background: options.background ?? "",
+                                 address: options.name ? (options.address ?? "") : "" }
+            if (!quickRecorder.addWaypoint(mapView.center, options.name || options.address,
+                                           options.category ?? "", options.description ?? "", appearance))
+                notificationRequested(quickRecorder.error)
+            return
+        }
+        if (options.predefined && file && tracks.rowForFile(file) >= 0
+                && (options.name || options.address)) {
+            const appearance = { color: options.color ?? "", icon: options.icon ?? "",
+                                 background: options.background ?? "",
+                                 address: options.name ? (options.address ?? "") : "" }
+            if (!tracks.addWaypoint(file, mapView.center, options.name || options.address,
+                                    options.category ?? "", options.description ?? "", appearance))
+                notificationRequested(tracks.error)
+            return
+        }
+        const waypoint = options.predefined
+            ? { category: options.category ?? "", color: options.color ?? "",
+                icon: options.icon ?? "", background: options.background ?? "",
+                address: options.name ? (options.address ?? "") : "" }
+            : {}
+        if (options.predefined && (options.name || options.address))
+            showForPredefined(mapView.center, options.name || options.address, options.description ?? "", waypoint)
+        else
+            showFor(mapView.center, "", "", file, waypoint)
+    }
+
+    function finishQuickAddress(pending, name, forceEditor) {
+        const options = pending.options
+        const appearance = { category: options.category ?? "", color: options.color ?? "",
+                             icon: options.icon ?? "", background: options.background ?? "" }
+        const file = options.track ?? ""
+        if (!forceEditor && name && file === "@current-recording" && recordingAvailable) {
+            if (!quickRecorder.addWaypoint(pending.location, name, options.category ?? "", options.description ?? "", appearance))
+                notificationRequested(quickRecorder.error)
+        } else if (!forceEditor && name && file && tracks.rowForFile(file) >= 0) {
+            if (!tracks.addWaypoint(file, pending.location, name, options.category ?? "", options.description ?? "", appearance))
+                notificationRequested(tracks.error)
+        } else if (!forceEditor && name) {
+            showForPredefined(pending.location, name, options.description ?? "", appearance)
+        } else {
+            showFor(pending.location, name, options.description ?? "", file, appearance)
+        }
+    }
 
     function showFor(coordinates: point, name: string, description: string, fileName: string, waypoint: var) {
         predefinedAutomatic = false

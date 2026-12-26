@@ -260,8 +260,6 @@ Kirigami.ApplicationWindow {
         mapView: map
         profiles: root.profiles
         favorites: root.favorites
-        tracks: root.tracks
-        recorder: root.recorder
         search: map.search
         favoriteDialog: addFavorite
         waypointDialog: waypointDialog
@@ -1059,7 +1057,9 @@ Kirigami.ApplicationWindow {
         id: waypointDialog
         tracks: root.tracks
         recorder: root.recordingAvailable ? root.recorder : null
+        quickRecorder: root.recorder
         compactLayout: !root.globalDrawer.isMenu
+        onNotificationRequested: message => root.showPassiveNotification(message)
         onSaved: fileName => {
             if (editing) {
                 placePanel.dismiss()
