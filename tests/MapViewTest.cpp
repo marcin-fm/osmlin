@@ -28,6 +28,7 @@
 #include "mapview/tracks/library/TrackVisibilityFailureTest.h"
 #include <sys/resource.h>
 #include <signal.h>
+#include "mapview/tracks/library/TrackLibraryChangeTest.h"
 #include "mapview/tracks/library/TrackVisibilityReentryTest.h"
 #include "mapview/tracks/filter/TrackFilterReentryTest.h"
 #include "mapview/plugins/PluginFilterTest.h"
@@ -273,6 +274,7 @@ int main(int argc, char **argv)
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
         {"track-visibility-failure-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityFailureTest>(); }},
+        {"track-library-change-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackLibraryChangeTest>(); }},
         {"track-visibility-reentry-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityReentryTest>(); }},
         {"track-filter-reentry-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterReentryTest>(); }},
         {"plugin-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginTest>(); }},

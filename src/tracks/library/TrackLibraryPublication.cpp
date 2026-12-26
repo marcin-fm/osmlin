@@ -16,6 +16,10 @@
 
 #include <optional>
 #include <utility>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 TrackLibraryPublication::ImportResult TrackLibraryPublication::importFile(
     const Tracks &tracks, const QUrl &file, const QString &destination, qint64 sourceTime)
@@ -73,6 +77,19 @@ TrackLibraryPublication::ImportResult TrackLibraryPublication::importFile(
     return result;
 }
 
+bool TrackLibraryPublication::publishNewExport(const QString &target,
+                                                const std::function<bool(const QString &)> &write)
+{
+    // Stage on the destination filesystem. A late arrival must win, even
+    // when the export had to rewrite appearance extensions first.
+    QTemporaryDir staging(QFileInfo(target).dir().filePath(QStringLiteral(".osmlin-export-XXXXXX")));
+    if (!staging.isValid())
+        return false;
+    const auto path = staging.filePath(QStringLiteral("track.gpx"));
+    return write(path) && syscall(SYS_renameat2, AT_FDCWD, QFile::encodeName(path).constData(),
+                                  AT_FDCWD, QFile::encodeName(target).constData(), RENAME_NOREPLACE) == 0;
+}
+
 QString TrackLibraryPublication::exportFile(const Tracks &tracks, const QString &fileName,
                                             const QUrl &destination, bool basicAppearanceInMetadata)
 {
@@ -81,17 +98,26 @@ QString TrackLibraryPublication::exportFile(const Tracks &tracks, const QString 
         return Tracks::tr("Choose a saved track and a local file.");
     const auto &track = tracks.m_tracks.at(row);
     const auto source = tracks.managedFilePath(track.file);
-    const auto target = destination.toLocalFile();
-    const auto canonicalTarget = QFileInfo(target).canonicalFilePath();
-    if (!canonicalTarget.isEmpty() && canonicalTarget == QFileInfo(source).canonicalFilePath())
+    const QFileInfo output(destination.toLocalFile());
+    const auto root = QDir(tracks.m_directory).canonicalPath();
+    const auto parent = output.dir().canonicalPath();
+    const auto target = output.exists() || output.isSymLink()
+        ? output.canonicalFilePath() : QDir(parent).filePath(output.fileName());
+    if (root.isEmpty() || parent.isEmpty() || target.isEmpty() || output.fileName().isEmpty())
+        return Tracks::tr("Choose a different file for the exported track.");
+    // Export cannot replace a managed file without publishing a new model entry.
+    const auto relative = QDir(root).relativeFilePath(target);
+    const bool managed = relative != u".." && !relative.startsWith(QLatin1String("../"));
+    if (managed && (output.exists() || tracks.rowForFile(relative) >= 0))
         return Tracks::tr("Choose a different file for the exported track.");
     const auto overrides = TrackExport::overrides(track.appearance, track.importedAppearance,
                                                   basicAppearanceInMetadata);
-    const bool exported = !source.isEmpty()
-        && (overrides.isEmpty() && track.splitOverride.isEmpty()
-            ? TrackFileCopy::publish(source, target)
-            : TrackExport::writeStyledGpx(source, target, overrides, track.splitOverride));
-    if (!exported)
+    const auto write = [&](const QString &path) {
+        return overrides.isEmpty() && track.splitOverride.isEmpty()
+            ? TrackFileCopy::publish(source, path)
+            : TrackExport::writeStyledGpx(source, path, overrides, track.splitOverride);
+    };
+    if (source.isEmpty() || !(managed ? publishNewExport(target, write) : write(target)))
         return Tracks::tr("Could not export the GPX track.");
     return {};
 }

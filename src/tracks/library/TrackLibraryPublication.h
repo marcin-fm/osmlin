@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tracks/Tracks.h"
+#include <functional>
 
 // File publication policy; Tracks remains responsible for model changes and signals.
 class TrackLibraryPublication
@@ -17,4 +18,5 @@ public:
                                    const QString &destination, qint64 sourceTime);
     static QString exportFile(const Tracks &tracks, const QString &fileName,
                               const QUrl &destination, bool basicAppearanceInMetadata);
+    static bool publishNewExport(const QString &target, const std::function<bool(const QString &)> &write);
 };

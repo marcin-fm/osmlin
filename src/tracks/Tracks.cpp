@@ -727,6 +727,16 @@ bool Tracks::exportGpx(const QString &fileName, const QUrl &destination)
     return exportGpx(fileName, destination, false);
 }
 
+bool Tracks::exportGpxForIdentity(const QString &identity, const QUrl &destination)
+{
+    const int row = rowForIdentity(identity);
+    if (row < 0 || rowForFile(fileName(row)) != row) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+    return exportGpx(fileName(row), destination);
+}
+
 bool Tracks::exportBackupGpx(const QString &fileName, const QUrl &destination)
 {
     return exportGpx(fileName, destination, true);

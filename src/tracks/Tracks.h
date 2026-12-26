@@ -189,6 +189,7 @@ public:
     bool importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved,
                                  QString *importedFile = nullptr);
     Q_INVOKABLE bool exportGpx(const QString &fileName, const QUrl &destination);
+    Q_INVOKABLE bool exportGpxForIdentity(const QString &identity, const QUrl &destination);
     bool exportBackupGpx(const QString &fileName, const QUrl &destination);
     Q_INVOKABLE QString renameTrack(int row, const QString &name);
     Q_INVOKABLE bool removeTrack(int row);

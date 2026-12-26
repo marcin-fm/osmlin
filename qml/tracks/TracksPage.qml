@@ -28,7 +28,7 @@ Kirigami.ScrollablePage {
     readonly property int selectionCount: selectionWorkflow.selectionCount
     readonly property int selectableCount: files.groups.length > 0
         ? files.groups.length : files.count + subfolders.length
-    property alias selectionError: selectionWorkflow.selectionError
+    readonly property string selectionError: selectionWorkflow.selectionError
     readonly property SmartTrackFolders smartFolders: browsing.smartFolders
     readonly property var savedSmartFolders: browsing.savedSmartFolders
     readonly property bool supportedSmartFolder: browsing.supportedSmartFolder
@@ -271,7 +271,7 @@ Kirigami.ScrollablePage {
                     if (selected.length > 0)
                         uploadSelection.choose(selected)
                     else
-                        page.selectionError = qsTr("There are no tracks in the selection.")
+                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
                 }
             }
             QQC.ItemDelegate {
@@ -294,7 +294,7 @@ Kirigami.ScrollablePage {
                     if (selected.length > 0) {
                         batchAppearance.start(selected)
                     } else {
-                        page.selectionError = qsTr("There are no tracks in the selection.")
+                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
                     }
                 }
             }
@@ -309,7 +309,7 @@ Kirigami.ScrollablePage {
                         selectionActivity.pendingFiles = selected
                         selectionActivity.open()
                     } else {
-                        page.selectionError = qsTr("There are no tracks in the selection.")
+                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
                     }
                 }
             }
@@ -368,13 +368,29 @@ Kirigami.ScrollablePage {
     FileDialog {
         id: exportPicker
         objectName: "exportTrackPicker"
-        property string sourceFile
+        property var request: null
+
+        function selectSource(fileName: string) {
+            request = { identity: page.tracks.entryIdentity(page.tracks.rowForFile(fileName)),
+                        failure: selectionWorkflow.selectionFailure }
+        }
 
         title: qsTr("Export track")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "gpx"
         nameFilters: [qsTr("GPX files (*.gpx)")]
-        onAccepted: page.tracks.exportGpx(sourceFile, selectedFile)
+        onRejected: request = null
+        onAccepted: {
+            const pending = request
+            if (!pending)
+                return
+            const destination = selectedFile
+            request = null
+            // Only retire the selection error that preceded this picker.
+            if (pending.failure === selectionWorkflow.selectionFailure)
+                selectionWorkflow.selectionFailure = null
+            page.tracks.exportGpxForIdentity(pending.identity, destination)
+        }
     }
 
     FileDialog {
@@ -481,7 +497,7 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         const selected = selectionWorkflow.selectedFiles()
                         if (selected.length === 0)
-                            page.selectionError = qsTr("There are no tracks in the selection.")
+                            selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
                         else if (page.tracks.showFiles(selected))
                             selectionWorkflow.finishSelection()
                     }
@@ -742,7 +758,7 @@ Kirigami.ScrollablePage {
                 visible: !page.selecting
                 Accessible.name: qsTr("Export %1").arg(entry.name)
                 onClicked: {
-                    exportPicker.sourceFile = entry.fileName
+                    exportPicker.selectSource(entry.fileName)
                     exportPicker.open()
                 }
             }

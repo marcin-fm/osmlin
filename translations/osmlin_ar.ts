@@ -170,6 +170,8 @@
 <message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>ملفات المسارات (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
 </context>
 <context><name>Tracks</name>
+<message><source>The saved GPX track is no longer available.</source><translation>لم يعد مسار GPX المحفوظ متاحًا.</translation></message>
+<message><source>Choose a different file for the exported track.</source><translation>اختر ملفًا آخر للمسار المُصدّر.</translation></message>
 <message><source>Could not import the KML or KMZ file.</source><translation>تعذّر استيراد ملف KML أو KMZ.</translation></message>
 </context>
 <context><name>ProfilesPage</name>

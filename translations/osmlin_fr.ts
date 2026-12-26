@@ -170,6 +170,8 @@
 <message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>Fichiers de traces (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
 </context>
 <context><name>Tracks</name>
+<message><source>The saved GPX track is no longer available.</source><translation>La trace GPX enregistrée n’est plus disponible.</translation></message>
+<message><source>Choose a different file for the exported track.</source><translation>Choisissez un autre fichier pour la trace exportée.</translation></message>
 <message><source>Could not import the KML or KMZ file.</source><translation>Impossible d’importer le fichier KML ou KMZ.</translation></message>
 </context>
 <context><name>ProfilesPage</name>

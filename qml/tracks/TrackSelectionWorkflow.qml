@@ -10,13 +10,19 @@ QtObject {
     required property var subfolders
     required property int selectableCount
     property var selection: null
-    property string selectionError: ""
+    property var selectionFailure: null
+    readonly property string selectionError: selectionFailure?.message ?? ""
     readonly property bool selecting: selection !== null
     readonly property int selectionCount: selecting
         ? selection.tracks.length + selection.folders.length + selection.groups.length : 0
 
+    function reportSelectionError(message: string) {
+        // A second failure can have exactly the same translated message.
+        selectionFailure = message ? { message: message } : null
+    }
+
     function startSelection() {
-        selectionError = ""
+        selectionFailure = null
         selection = { tracks: [], folders: [], groups: [] }
     }
 
@@ -26,7 +32,7 @@ QtObject {
                 return
             startSelection()
         }
-        selectionError = ""
+        selectionFailure = null
         const next = Object.assign({}, selection)
         const current = next[kind]
         next[kind] = current.includes(key) ? current.filter(item => item !== key) : current.concat(key)
@@ -40,9 +46,9 @@ QtObject {
     }
 
     function exportFiles(files: var, fromSelection: bool, picker: var) {
-        selectionError = ""
+        selectionFailure = null
         if (files.length === 0) {
-            selectionError = qsTr("There are no tracks in the selection.")
+            reportSelectionError(qsTr("There are no tracks in the selection."))
             return
         }
         picker.sourceFiles = files.slice()
@@ -54,7 +60,7 @@ QtObject {
         if (selectionCount === selectableCount) {
             startSelection()
         } else {
-            selectionError = ""
+            selectionFailure = null
             selection = groups.length > 0
                 ? { tracks: [], folders: [], groups: groups.map(group => group.key) }
                 : { tracks: trackList.fileNames(), folders: subfolders, groups: [] }
@@ -62,7 +68,7 @@ QtObject {
     }
 
     function finishSelection() {
-        selectionError = ""
+        selectionFailure = null
         selection = null
     }
 
@@ -71,7 +77,7 @@ QtObject {
             finishSelection()
         } else {
             selection = { tracks: remainingTracks, folders: remainingFolders, groups: remainingGroups }
-            selectionError = error
+            reportSelectionError(error)
         }
     }
 
@@ -108,7 +114,7 @@ QtObject {
             if (picker.selectionSnapshot !== null && selection === picker.selectionSnapshot)
                 finishSelection()
         } else {
-            selectionError = backup.error
+            reportSelectionError(backup.error)
         }
     }
 
