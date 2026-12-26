@@ -12,6 +12,7 @@ private slots:
     void loadsMapillaryWithFilters();
     void persistsMapillaryProviderAcrossPluginRestart();
     void keepsStandalonePictureSequenceUnavailable();
+    void cancelsSequenceStartedDuringLoadingNotification();
     void navigatesLoadedImagerySequence();
     void retriesFailedImageryTile();
     void opensMapillaryPictureWithTouch();

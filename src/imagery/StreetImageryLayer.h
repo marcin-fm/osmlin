@@ -120,7 +120,7 @@ private:
     bool acceptsPicture(const StreetImagery::Picture &picture) const;
     void stopRequest();
     void setStatus(bool loading, const QString &error = {});
-    void requestSequencePage(const QUrl &url, int page);
+    void requestSequencePage(const QUrl &url, int page, quint64 generation);
     void startSequence(const QString &pictureId, bool force);
 
     QSettings &m_settings;
@@ -144,6 +144,7 @@ private:
     QString m_sequenceId;
     QString m_sequenceError;
     bool m_sequenceLoading = false;
+    quint64 m_sequenceGeneration = 0;
     QByteArray m_response;
     QList<TileKey> m_tiles;
     QList<TileKey> m_pending;

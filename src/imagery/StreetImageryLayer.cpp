@@ -285,6 +285,7 @@ void StreetImageryLayer::lookupContributor(const QString &name)
 void StreetImageryLayer::clearCache()
 {
     stopRequest();
+    ++m_sequenceGeneration;
     if (m_sequenceReply) {
         disconnect(m_sequenceReply, nullptr, this, nullptr);
         m_sequenceReply->abort();
@@ -486,6 +487,7 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
     const QString sequence = details.value(QStringLiteral("sequenceId")).toString();
     if (!force && sequence == m_sequenceId && (m_sequenceLoading || m_sequenceError.isEmpty()))
         return;
+    const quint64 generation = ++m_sequenceGeneration;
     if (m_sequenceReply) {
         disconnect(m_sequenceReply, nullptr, this, nullptr);
         m_sequenceReply->abort();
@@ -505,6 +507,8 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
     }
     m_sequenceLoading = true;
     emit sequenceChanged();
+    if (generation != m_sequenceGeneration || !m_sequenceLoading)
+        return;
     const QString encoded = QString::fromLatin1(QUrl::toPercentEncoding(sequence));
     QUrl url = m_provider == PanoramaxProvider
         ? m_sequenceEndpoint.resolved(QUrl(QStringLiteral("collections/%1/items").arg(encoded)))
@@ -516,11 +520,13 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
         query.addQueryItem(QStringLiteral("fields"), QStringLiteral("id,geometry,captured_at,compass_angle,is_pano,sequence"));
     }
     url.setQuery(query);
-    requestSequencePage(url, 0);
+    requestSequencePage(url, 0, generation);
 }
 
-void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
+void StreetImageryLayer::requestSequencePage(const QUrl &url, int page, quint64 generation)
 {
+    if (generation != m_sequenceGeneration || !m_sequenceLoading)
+        return;
     m_sequencePages.insert(url);
     QNetworkRequest request(url);
     request.setRawHeader("User-Agent", "osmlin");
@@ -536,7 +542,9 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
         if (body->size() > 2 * 1024 * 1024)
             reply->abort();
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, body, url, page] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, body, url, page, generation] {
+        if (generation != m_sequenceGeneration)
+            return;
         body->append(reply->read(2 * 1024 * 1024 + 1 - body->size()));
         const auto document = QJsonDocument::fromJson(*body);
         const bool ok = reply->error() == QNetworkReply::NoError
@@ -650,7 +658,8 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99
             && !truncated && m_sequencePictures.size() < 10000) {
             emit sequenceChanged();
-            requestSequencePage(next, page + 1);
+            if (generation == m_sequenceGeneration && m_sequenceLoading)
+                requestSequencePage(next, page + 1, generation);
             return;
         }
         m_sequenceLoading = false;

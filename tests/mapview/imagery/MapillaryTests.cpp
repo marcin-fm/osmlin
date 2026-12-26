@@ -55,6 +55,36 @@ void StreetImageryTest::keepsStandalonePictureSequenceUnavailable()
     QCOMPARE(server.requests.size(), requests);
 }
 
+void StreetImageryTest::cancelsSequenceStartedDuringLoadingNotification()
+{
+    StreetImageryTileServer server(sampleMapillaryTile(true, "river+&=test"), QStringLiteral("/tiles/"));
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, nullptr, {}, server.endpoint());
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    layer.setEnabled(true);
+    layer.setShowOnMap(true);
+    layer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+    QTRY_COMPARE(layer.features().pictures.size(), 2);
+
+    const QString first = QStringLiteral("9007199254740993");
+    const auto requests = server.requests.size();
+    bool cleared = false;
+    connect(&layer, &StreetImageryLayer::sequenceChanged, &layer, [&] {
+        if (!cleared && layer.sequenceStatus(first).contains(QStringLiteral("Loading"))) {
+            cleared = true;
+            layer.clearCache();
+        }
+    });
+    layer.loadSequence(first);
+    QVERIFY(cleared);
+    QTest::qWait(50);
+    QCOMPARE(server.requests.size(), requests);
+    QVERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
+}
+
 void StreetImageryTest::navigatesLoadedImagerySequence()
 {
     StreetImageryTileServer server(sampleMapillaryTile(true, "river+&=test"), QStringLiteral("/tiles/"));
