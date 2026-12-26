@@ -247,7 +247,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         m_trackFollowing.clear();
         m_route = {};
         m_routeAlternatives.clear();
-        m_alarmIndex = {};
+        m_alarmGuidance.clearIndex();
     }
 
     using Signal = void (RoutePlanner::*)();

@@ -8,6 +8,7 @@
 #include "gps/GpsObservation.h"
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
+#include "announcements/RouteAlarmGuidance.h"
 #include "progress/RouteProgressSession.h"
 #include "provider/TrackFollowingState.h"
 #include "stop-edit/RouteTargets.h"
@@ -467,7 +468,7 @@ private:
     quint64 m_resultPublication = 0;
     quint64 m_destinationChoicePublication = 0;
     RouteProvider::Route m_route;
-    mutable RouteProvider::AlarmIndex m_alarmIndex;
+    RouteAlarmGuidance m_alarmGuidance;
     RouteAlternatives m_routeAlternatives;
     int m_transitIndex = 0;
     TrackFollowingState m_trackFollowing;
@@ -478,9 +479,6 @@ private:
     qint64 m_deviationAnnouncedAt = 0;
     qint64 m_deviationRepeatAfter = 0;
     bool m_turnAroundAnnounced = false;
-    qsizetype m_nextAlarm = 0;
-    QSet<qsizetype> m_seenAlarms;
-    QHash<RouteProvider::AlarmType, QPair<qsizetype, qint64>> m_recentAlarms;
     QSettings *m_settings = nullptr;
     RoutingOptionStore m_routingOptions;
     std::unique_ptr<RecalculationPreferences> m_recalculationPreferences;

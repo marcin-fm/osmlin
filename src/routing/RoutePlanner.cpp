@@ -1625,7 +1625,7 @@ void RoutePlanner::calculate(Reset mode)
             return;
     }
     m_route = {};
-    m_alarmIndex = {};
+    m_alarmGuidance.clearIndex();
     m_routeAlternatives.clear();
     setState(Calculating);
     if (!current())

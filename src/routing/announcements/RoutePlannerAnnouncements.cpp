@@ -330,33 +330,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
 
 QSet<qsizetype> RoutePlanner::duplicateAlarmIndexes() const
 {
-    if (m_alarmIndex.points.isSharedWith(m_route.points) && m_alarmIndex.alarms.isSharedWith(m_route.alarms))
-        return m_alarmIndex.duplicates;
-    m_alarmIndex = {m_route.points, m_route.alarms, {}};
-    // Android groups cameras together and railway crossings separately,
-    // comparing each candidate with the last accepted alarm in its group.
-    auto &duplicates = m_alarmIndex.duplicates;
-    std::optional<QGeoCoordinate> previousCamera;
-    std::optional<QGeoCoordinate> previousRailway;
-    for (qsizetype index = 0; index < m_route.alarms.size(); ++index) {
-        const auto &alarm = m_route.alarms.at(index);
-        const bool camera = alarm.type == RouteProvider::AlarmType::SpeedCamera
-            || alarm.type == RouteProvider::AlarmType::RedLightCamera;
-        const bool railway = alarm.type == RouteProvider::AlarmType::RailwayCrossing;
-        if ((!camera && !railway) || alarm.first < 0 || alarm.last < alarm.first
-            || alarm.last >= m_route.points.size())
-            continue;
-        const auto point = m_route.points.at(alarm.first);
-        const QGeoCoordinate location(point.y(), point.x());
-        if (!location.isValid())
-            continue;
-        auto &previous = camera ? previousCamera : previousRailway;
-        if (previous && previous->distanceTo(location) < (camera ? 150.0 : 50.0))
-            duplicates.insert(index);
-        else
-            previous = location;
-    }
-    return duplicates;
+    return m_alarmGuidance.duplicateIndexes(m_route);
 }
 
 void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
@@ -396,82 +370,15 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
     };
     const double longRadius = alarmRadius(12);
     const double shortRadius = alarmRadius(7);
-    const auto &alarms = m_route.alarms;
-    const auto duplicateAlarms = duplicateAlarmIndexes();
-    QStringList messages;
-    QVariantList alertCommands;
+    const auto selected = m_alarmGuidance.update(m_route, m_progressSession.matcher(), progress, timestamp,
+        longRadius, shortRadius, {audible, bool(warnings & TrafficWarnings), bool(warnings & Cameras),
+                                  bool(warnings & Pedestrians), bool(warnings & Tunnels)});
+    if (!selected)
+        return;
     using AlarmType = RouteProvider::AlarmType;
-    for (auto index = m_nextAlarm; index < alarms.size(); ++index) {
-        const auto &alarm = alarms.at(index);
-        if (m_seenAlarms.contains(index))
-            continue;
-        if (duplicateAlarms.contains(index)) {
-            m_seenAlarms.insert(index);
-            continue;
-        }
-        if (alarm.first < 0 || alarm.last < alarm.first || alarm.last >= m_route.points.size()) {
-            m_seenAlarms.insert(index);
-            continue;
-        }
-        if (alarm.last <= progress.matchedEdge
-            || (alarm.type == AlarmType::Tunnel && alarm.terminalTunnel && alarm.first < progress.currentNode)) {
-            m_seenAlarms.insert(index);
-            continue;
-        }
-        if (alarm.type == AlarmType::Tunnel && !alarm.terminalTunnel && alarm.first > progress.currentNode
-            && alarm.last > progress.currentNode)
-            continue;
-        const double distance = m_progressSession.matcher().distanceToPoint(progress, alarm.first);
-        if (distance > longRadius)
-            break;
-        const bool shortWarning = alarm.type == AlarmType::TrafficCalming || alarm.type == AlarmType::Hazard;
-        const bool roundaboutPedestrian = alarm.type == AlarmType::PedestrianCrossing && index > 0
-            && progress.immediateStep >= 0 && progress.immediateStep < m_route.steps.size()
-            && (m_route.steps.at(progress.immediateStep).turn.startsWith(QLatin1String("RNDB"))
-                || m_route.steps.at(progress.immediateStep).turn.startsWith(QLatin1String("RNLB")));
-        if ((shortWarning || roundaboutPedestrian) && distance > shortRadius)
-            continue;
-        m_seenAlarms.insert(index);
-
-        int preference = TrafficWarnings;
-        switch (alarm.type) {
-        case AlarmType::SpeedCamera:
-        case AlarmType::RedLightCamera:
-            preference = Cameras;
-            break;
-        case AlarmType::PedestrianCrossing:
-            preference = Pedestrians;
-            break;
-        case AlarmType::Tunnel:
-            preference = Tunnels;
-            break;
-        default:
-            break;
-        }
-        if (!audible || !(warnings & preference))
-            continue;
-        if (shortWarning) {
-            auto prior = m_recentAlarms.find(alarm.type);
-            if (prior != m_recentAlarms.end()) {
-                if (timestamp < prior->second)
-                    prior->second = timestamp;
-                const auto [point, time] = *prior;
-                const auto location = m_route.points.at(alarm.first);
-                const auto previous = m_route.points.at(point);
-                if (timestamp - time < 30'000 || QGeoCoordinate(location.y(), location.x())
-                        .distanceTo({previous.y(), previous.x()}) <= shortRadius)
-                    continue;
-            }
-        }
-        // WaypointHelper marks all eligible alarms announced, then dispatches
-        // only the first approach alarm in this location update.
-        if (!messages.isEmpty())
-            continue;
-        if (shortWarning)
-            m_recentAlarms.insert(alarm.type, {alarm.first, timestamp});
-        messages.append(tr("Attention: %1.").arg(RouteProvider::alarmName(alarm.type)));
-        QString type;
-        switch (alarm.type) {
+    const auto text = tr("Attention: %1.").arg(RouteProvider::alarmName(*selected));
+    QString type;
+    switch (*selected) {
         case AlarmType::SpeedCamera: type = QStringLiteral("SPEED_CAMERA"); break;
         case AlarmType::RedLightCamera: type = QStringLiteral("RED_LIGHT_CAMERA"); break;
         case AlarmType::Stop: type = QStringLiteral("STOP"); break;
@@ -482,27 +389,18 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         case AlarmType::RailwayCrossing: type = QStringLiteral("RAILWAY"); break;
         case AlarmType::PedestrianCrossing: type = QStringLiteral("PEDESTRIAN"); break;
         case AlarmType::Tunnel: type = QStringLiteral("TUNNEL"); break;
-        }
-        alertCommands << QVariantMap{{QStringLiteral("name"), QStringLiteral("attention")},
-                                     {QStringLiteral("args"), QVariantList{type}}};
     }
-    while (m_seenAlarms.remove(m_nextAlarm))
-        ++m_nextAlarm;
-    if (!messages.isEmpty()) {
-        const auto text = messages.join(QLatin1Char(' '));
-        if (voiceProvider().startsWith(QLatin1String("recorded:")))
-            emit speakCommands(text, alertCommands);
-        else
-            emit speak(text);
-    }
+    if (voiceProvider().startsWith(QLatin1String("recorded:")))
+        emit speakCommands(text, {QVariantMap{{QStringLiteral("name"), QStringLiteral("attention")},
+                                              {QStringLiteral("args"), QVariantList{type}}}});
+    else
+        emit speak(text);
 }
 
 void RoutePlanner::resetRouteWarnings()
 {
     m_turnAroundAnnounced = false;
-    m_nextAlarm = 0;
-    m_seenAlarms.clear();
-    m_recentAlarms.clear();
+    m_alarmGuidance.reset();
 }
 
 void RoutePlanner::announceRoute(bool recalculated)

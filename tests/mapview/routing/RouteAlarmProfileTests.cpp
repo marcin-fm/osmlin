@@ -137,6 +137,28 @@ void MapViewTest::filtersCameraAndRailCrossings()
     QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{2, 4}));
     duplicates.m_route.alarms[1].type = Alarm::Stop;
     QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{4}));
+    // Both eligible alarms must be marked before synchronous speech reentry.
+    RoutePlanner planner;
+    planner.m_route.points = {{0, 0}, {0.0002, 0}, {0.0003, 0}, {0.01, 0}};
+    planner.m_route.alarms = {{Alarm::Stop, 1, 1}, {Alarm::TollBooth, 2, 2}};
+    planner.m_progressSession.matcher().reset(planner.m_route);
+    QGeoPositionInfo fix({0, 0}, QDateTime::fromMSecsSinceEpoch(100000));
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_route, 12);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    int calls = 0;
+    connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &) {
+        if (++calls == 1)
+            planner.announceWarnings(progress, fix);
+    });
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.first().first().toString().contains(RouteProvider::alarmName(Alarm::Stop)));
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.size(), 1);
+    planner.resetRouteWarnings();
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.size(), 2);
 }
 
 void MapViewTest::waitsForTunnelEntrance()
