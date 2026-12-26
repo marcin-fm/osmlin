@@ -5,6 +5,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "quick-actions/RouteQuickAction.h"
 #include "options/NavigationDisplayPreferences.h"
+#include "options/RecalculationPreferences.h"
 #include "calculation/RerouteDirectionPolicy.h"
 #include "presentation/RouteDisplayPositionPolicy.h"
 #include "recovery/NavigationRecovery.h"
@@ -71,7 +72,9 @@ const std::initializer_list<PlannerSignal> profileSettings{
 
 }
 
-RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent), m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
+RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
+    m_recalculationPreferences(std::make_unique<RecalculationPreferences>()),
+    m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
     m_calculation(this), m_avoidedRoads(this, avoidedRoadsContext())
 {
     m_gpsObservation.connectLossClock(this, [this] {

@@ -1,4 +1,3 @@
-#include "options/RecalculationPreferences.h"
 #include "options/RoutingOptionStore.h"
 #include "options/AvoidedRoads.h"
 #include "options/RoutingProfileTransaction.h"
@@ -27,6 +26,7 @@
 #include <memory>
 
 class NavigationDisplayPreferences;
+class RecalculationPreferences;
 class ApplicationProfiles;
 struct NavigationLink;
 
@@ -486,7 +486,7 @@ private:
     QHash<RouteProvider::AlarmType, QPair<qsizetype, qint64>> m_recentAlarms;
     QSettings *m_settings = nullptr;
     RoutingOptionStore m_routingOptions;
-    RecalculationPreferences m_recalculationPreferences;
+    std::unique_ptr<RecalculationPreferences> m_recalculationPreferences;
     VoicePreferences m_voicePreferences;
     QStringList m_voiceEngines;
     GpsObservation m_gpsObservation;
