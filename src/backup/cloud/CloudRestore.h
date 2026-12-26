@@ -13,7 +13,7 @@ class QSettings;
 class CloudRestore
 {
 public:
-    CloudRestore(QSettings &settings, QPointer<PlaceBackup> &backup, QString &error, QString &result,
+    CloudRestore(QObject *owner, QSettings &settings, QPointer<PlaceBackup> &backup, QString &error, QString &result,
                  std::function<QString()> syncKey);
 
     void begin(const QVariantMap &row);
@@ -22,11 +22,12 @@ public:
     void clear();
     void saveDownload(QByteArray body);
     QByteArray takeDownload();
-    void complete(const QByteArray &body, const QByteArray &info = {}, bool expectedInfo = false);
+    bool complete(const QByteArray &body, const QByteArray &info = {}, bool expectedInfo = false);
 
 private:
     void recordManualRestore();
 
+    QPointer<QObject> m_owner;
     QSettings &m_settings;
     QPointer<PlaceBackup> &m_backup;
     QString &m_error;

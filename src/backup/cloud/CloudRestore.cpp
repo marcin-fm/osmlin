@@ -9,9 +9,9 @@
 
 #include <utility>
 
-CloudRestore::CloudRestore(QSettings &settings, QPointer<PlaceBackup> &backup, QString &error, QString &result,
+CloudRestore::CloudRestore(QObject *owner, QSettings &settings, QPointer<PlaceBackup> &backup, QString &error, QString &result,
                            std::function<QString()> syncKey)
-    : m_settings(settings), m_backup(backup), m_error(error), m_result(result), m_syncKey(std::move(syncKey))
+    : m_owner(owner), m_settings(settings), m_backup(backup), m_error(error), m_result(result), m_syncKey(std::move(syncKey))
 {
 }
 
@@ -49,35 +49,53 @@ void CloudRestore::recordManualRestore()
         m_error = QCoreApplication::translate("CloudBackup", "The restore succeeded, but its completion time could not be saved.");
 }
 
-void CloudRestore::complete(const QByteArray &body, const QByteArray &info, bool expectedInfo)
+bool CloudRestore::complete(const QByteArray &body, const QByteArray &info, bool expectedInfo)
 {
     const auto row = std::exchange(m_row, {});
     if (!m_backup) {
         m_error = QCoreApplication::translate("CloudBackup", "Local backup storage is no longer available.");
-        return;
+        return true;
     }
     const auto name = row.value(QStringLiteral("name")).toString();
     const auto type = row.value(QStringLiteral("type")).toString();
+    const auto owner = m_owner;
+    const auto backup = m_backup;
     if (type == u"SEARCH_HISTORY" || type == u"NAVIGATION_HISTORY") {
         const bool navigation = type == u"NAVIGATION_HISTORY";
         const auto data = CloudGpx::decodeGzip(body, CloudGpx::downloadLimit);
         if (data.isEmpty())
             m_error = QCoreApplication::translate("CloudBackup", "The cloud download is not complete compressed history.");
-        else if (!m_backup->importCloudHistory(data, navigation))
-            m_error = m_backup->error();
         else {
+            const bool imported = backup->importCloudHistory(data, navigation);
+            if (!owner)
+                return false;
+            if (!backup) {
+                m_error = QCoreApplication::translate("CloudBackup", "Local backup storage is no longer available.");
+                return true;
+            }
+            if (!imported) {
+                m_error = backup->error();
+                return true;
+            }
             m_result = navigation ? QCoreApplication::translate("CloudBackup", "Merged navigation history from OsmAnd Cloud.")
                                   : QCoreApplication::translate("CloudBackup", "Merged search history from OsmAnd Cloud.");
             recordManualRestore();
         }
-        return;
+        return true;
     }
     const auto appearance = expectedInfo ? CloudGpx::decodeAppearance(name, info) : std::nullopt;
     bool appearanceSaved = true;
     bool timeSaved = true;
-    m_error = CloudGpx::restore(row.value(QStringLiteral("type")).toString(), name, body,
-                                appearance.value_or(CloudGpx::Appearance{}), *m_backup, appearanceSaved,
-                                row.value(QStringLiteral("sourceModified")).toLongLong(), timeSaved);
+    const auto error = CloudGpx::restore(type, name, body,
+                                        appearance.value_or(CloudGpx::Appearance{}), *backup, appearanceSaved,
+                                        row.value(QStringLiteral("sourceModified")).toLongLong(), timeSaved);
+    if (!owner)
+        return false;
+    if (!backup) {
+        m_error = QCoreApplication::translate("CloudBackup", "Local backup storage is no longer available.");
+        return true;
+    }
+    m_error = error;
     if (m_error.isEmpty()) {
         m_result = expectedInfo && (!appearance || !appearanceSaved)
             ? QCoreApplication::translate("CloudBackup", "Restored the GPX track, but its appearance settings were unavailable.")
@@ -87,4 +105,5 @@ void CloudRestore::complete(const QByteArray &body, const QByteArray &info, bool
         if (timeSaved && (!expectedInfo || (appearance && appearanceSaved)))
             recordManualRestore();
     }
+    return true;
 }

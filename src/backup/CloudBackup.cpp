@@ -45,7 +45,7 @@ CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
                  [this] { return syncKey(); }, [this] { syncNow(); })
     , m_endpoint(std::move(endpoint))
     , m_nativeDevice(settings.value(QStringLiteral("cloud/deviceId")).toString())
-    , m_restore(settings, m_backup, m_error, m_result, [this] { return syncKey(); })
+    , m_restore(this, settings, m_backup, m_error, m_result, [this] { return syncKey(); })
 {
     if (m_nativeDevice.isEmpty()) {
         m_nativeDevice = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -728,8 +728,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             return;
         }
         if (operation == DownloadInfo) {
-            m_restore.complete(m_restore.takeDownload(), downloaded ? response : QByteArray{}, true);
-            emit changed();
+            if (m_restore.complete(m_restore.takeDownload(), downloaded ? response : QByteArray{}, true))
+                emit changed();
             return;
         }
         if (operation == DownloadFile && downloaded) {
@@ -740,8 +740,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                              QStringLiteral("GPX"), infoVersion);
                 return;
             }
-            m_restore.complete(response);
-            emit changed();
+            if (m_restore.complete(response))
+                emit changed();
             return;
         }
         m_restore.clearRow();

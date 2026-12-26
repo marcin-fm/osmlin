@@ -25,11 +25,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
-#include <QScopedValueRollback>
 #include <QSet>
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 const auto favoritesType = QStringLiteral("FAVOURITES");
@@ -290,37 +290,55 @@ bool PlaceBackup::exportTracks(const QStringList &files, const QUrl &destination
 }
 
 bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QString &folder,
-                                const CloudGpx::Appearance &appearance, bool &appearanceSaved,
-                                qint64 sourceTime, bool &timeSaved)
+                                 const CloudGpx::Appearance &appearance, bool &appearanceSaved,
+                                 qint64 sourceTime, bool &timeSaved)
 {
+    QPointer<PlaceBackup> self(this);
     if (favorites) {
         const auto document = Gpx::loadFrom(path);
         if (!document || (document->points.isEmpty() && document->pointsGroups.isEmpty()))
             return finish(tr("The cloud file contains no valid favorites."));
-        if (!m_favorites.importBackup({document}))
+        const bool imported = m_favorites.importBackup({document});
+        if (!self)
+            return false;
+        if (!imported)
             return finish(m_favorites.error());
     } else {
         if (!Tracks::canImportGpx(path))
             return finish(tr("The cloud file contains no valid track geometry or waypoints."));
         QStringList created;
         QString importedFile;
-        if (!m_tracks.ensureFolder(folder, created)
-            || !m_tracks.importGpxWithSourceTime(QUrl::fromLocalFile(path), folder, sourceTime, timeSaved, &importedFile)) {
+        const bool folderReady = m_tracks.ensureFolder(folder, created);
+        if (!self)
+            return false;
+        const bool imported = folderReady
+            && m_tracks.importGpxWithSourceTime(QUrl::fromLocalFile(path), folder, sourceTime, timeSaved, &importedFile);
+        if (!self)
+            return false;
+        if (!imported) {
             const auto error = m_tracks.error();
-            for (auto it = created.crbegin(); it != created.crend(); ++it)
+            for (auto it = created.crbegin(); it != created.crend(); ++it) {
                 m_tracks.removeEmptyFolder(*it);
+                if (!self)
+                    return false;
+            }
             return finish(error);
         }
-        const QScopedValueRollback<bool> importing(m_importingCloudTrackSettings, true);
+        const bool wasImporting = std::exchange(m_importingCloudTrackSettings, true);
         const auto row = m_tracks.rowForFile(importedFile);
         const auto restoredAppearance = TrackAppearancePolicy::restoredAppearance(appearance.color, appearance.width);
         appearanceSaved = !restoredAppearance.hasValue
             || m_tracks.setAppearance(row, restoredAppearance.color, restoredAppearance.width);
+        if (!self)
+            return false;
         if (appearance.split) {
             const auto &split = *appearance.split;
             const bool splitSaved = m_tracks.setSplitOptions(row, split.type, split.interval);
+            if (!self)
+                return false;
             appearanceSaved = appearanceSaved && splitSaved;
         }
+        m_importingCloudTrackSettings = wasImporting;
     }
     return finish({}, tr("Restored a local copy from OsmAnd Cloud."));
 }

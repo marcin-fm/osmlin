@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -135,7 +136,10 @@ QString CloudGpx::restore(const QString &type, const QString &name, const QByteA
 
     const auto separator = name.lastIndexOf(u'/');
     const auto folder = separator < 0 ? QString() : name.left(separator);
-    return backup.importCloudGpx(path, type == u"FAVOURITES", folder,
-                                  appearance, appearanceSaved, sourceTime, timeSaved)
-        ? QString() : backup.error();
+    QPointer<PlaceBackup> guarded(&backup);
+    const bool imported = backup.importCloudGpx(path, type == u"FAVOURITES", folder,
+                                                appearance, appearanceSaved, sourceTime, timeSaved);
+    if (!guarded)
+        return QCoreApplication::translate("CloudBackup", "Local backup storage is no longer available.");
+    return imported ? QString() : guarded->error();
 }
