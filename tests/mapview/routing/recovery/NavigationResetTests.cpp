@@ -27,7 +27,7 @@ void TrackTargetTest::clearReentryBoundaries()
     QFETCH(int, boundary);
     QFETCH(int, action);
     QPointer<RoutePlanner> planner = new RoutePlanner;
-    planner->m_profile = RouteProvider::aircraftProfile;
+    planner->m_profileTransaction.m_router = RouteProvider::aircraftProfile;
     planner->m_state = RoutePlanner::Ready;
     planner->m_destinationSet = true;
     planner->m_stops = {{1, 1}};

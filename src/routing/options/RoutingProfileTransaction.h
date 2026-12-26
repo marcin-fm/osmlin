@@ -5,8 +5,12 @@
 #include <QVariant>
 #include <optional>
 
-// Owns the selected application ID, router and their publication revisions.
+// Owns selection decisions, the selected application ID, router and publication revisions.
 // The planner remains responsible for recovery, signals and route calculation.
+class ApplicationProfiles;
+class MapViewTest;
+class TrackTargetTest;
+
 class RoutingProfileTransaction
 {
 private:
@@ -27,6 +31,17 @@ public:
 
     enum class Settlement { Continue, Superseded, Withdrawn };
 
+    const QString &router() const { return m_router; }
+    const QString &selected() const { return m_selection; }
+    QString matching(const ApplicationProfiles *profiles, const QString &router,
+                     const QString &requestedId) const;
+
+    void persistSelection(QSettings *settings) const
+    {
+        if (settings)
+            settings->setValue(preferenceKey(), m_selection);
+    }
+
     quint64 beginRequest() { return ++m_requestRevision; }
     bool requestCurrent(quint64 revision) const { return revision == m_requestRevision; }
     quint64 routerRevision() const { return m_routerRevision; }
@@ -46,9 +61,9 @@ public:
 
     Selection select(const QString &id, bool selecting, quint64 request, QSettings *settings)
     {
-        const bool changed = id != m_selectedApplicationProfile;
+        const bool changed = id != m_selection;
         const auto selection = changed ? ++m_selectionRevision : m_selectionRevision;
-        Selection result{selection, request, m_selectedApplicationProfile, preference(settings)};
+        Selection result{selection, request, m_selection, preference(settings)};
         m_selection = id;
         if (settings && (changed || selecting)) {
             if (id.isEmpty())
@@ -65,7 +80,7 @@ public:
     {
         if (selection.revision != m_selectionRevision)
             return Settlement::Superseded;
-        if (!requestCurrent(selection.request) && m_profile == router)
+        if (!requestCurrent(selection.request) && m_router == router)
             return Settlement::Superseded;
         const bool stillWritten = written == preference(settings);
         if (!publicationChanged && stillWritten && requestCurrent(selection.request))
@@ -96,11 +111,9 @@ public:
         return std::nullopt;
     }
 
-protected:
-    QString &m_profile = m_router;
-    const QString &m_selectedApplicationProfile = m_selection;
-
 private:
+    friend class MapViewTest;
+    friend class TrackTargetTest;
     static QString preferenceKey() { return QStringLiteral("routing/selectedApplicationProfile"); }
     quint64 m_requestRevision = 0;
     quint64 m_routerRevision = 0;

@@ -67,7 +67,7 @@ void MapViewTest::arrivalParkingTouch()
     planner->startGuidance();
     planner->updatePosition(arrival);
     QVERIFY(planner->arrivalPending());
-    planner->m_profile = QStringLiteral("car");
+    planner->m_profileTransaction.m_router = QStringLiteral("car");
     emit planner->profileChanged();
     QVERIFY(tap(QStringLiteral("recalculateAfterArrival")));
     QTRY_VERIFY(!planner->arrivalError().isEmpty());
@@ -81,7 +81,7 @@ void MapViewTest::arrivalParkingTouch()
     QCOMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(0.01, 0.02));
     saveScreenshot(window, QStringLiteral("phone-arrival-recalculate-error.png"));
-    planner->m_profile = RouteProvider::aircraftProfile;
+    planner->m_profileTransaction.m_router = RouteProvider::aircraftProfile;
     emit planner->profileChanged();
     QVERIFY(tap(QStringLiteral("recalculateAfterArrival")));
     QTRY_VERIFY(planner->guiding());
@@ -97,7 +97,7 @@ void MapViewTest::arrivalParkingTouch()
     const QGeoCoordinate parkingRouteTarget(0.01, 0.02);
     QVERIFY(!planner->guiding());
     QCOMPARE(planner->nextTarget(), parkingRouteTarget);
-    planner->m_profile = QStringLiteral("car");
+    planner->m_profileTransaction.m_router = QStringLiteral("car");
     emit planner->profileChanged();
     QTRY_VERIFY(ready(QStringLiteral("findParkingAfterArrival")));
     window->grabWindow();

@@ -201,77 +201,77 @@ bool VoicePreferences::setSpokenWarning(const QString &profile, const QString &f
 
 QString RoutePlanner::voiceProvider() const
 {
-    return m_voicePreferences.provider(m_profile, autoFollowProfile());
+    return m_voicePreferences.provider(m_profileTransaction.router(), autoFollowProfile());
 }
 
 bool RoutePlanner::voiceMuted() const
 {
-    return m_voicePreferences.flag(VoicePreferences::Muted, m_profile, autoFollowProfile());
+    return m_voicePreferences.flag(VoicePreferences::Muted, m_profileTransaction.router(), autoFollowProfile());
 }
 
 bool RoutePlanner::speakStreetNames() const
 {
-    return m_voicePreferences.flag(VoicePreferences::StreetNames, m_profile, autoFollowProfile());
+    return m_voicePreferences.flag(VoicePreferences::StreetNames, m_profileTransaction.router(), autoFollowProfile());
 }
 
 void RoutePlanner::setSpeakStreetNames(bool enabled)
 {
-    if (m_voicePreferences.setFlag(VoicePreferences::StreetNames, m_profile, autoFollowProfile(), enabled, m_settings))
+    if (m_voicePreferences.setFlag(VoicePreferences::StreetNames, m_profileTransaction.router(), autoFollowProfile(), enabled, m_settings))
         emit speakStreetNamesChanged();
 }
 
 bool RoutePlanner::speakExitNumbers() const
 {
-    return m_voicePreferences.flag(VoicePreferences::ExitNumbers, m_profile, autoFollowProfile());
+    return m_voicePreferences.flag(VoicePreferences::ExitNumbers, m_profileTransaction.router(), autoFollowProfile());
 }
 
 void RoutePlanner::setSpeakExitNumbers(bool enabled)
 {
-    if (m_voicePreferences.setFlag(VoicePreferences::ExitNumbers, m_profile, autoFollowProfile(), enabled, m_settings))
+    if (m_voicePreferences.setFlag(VoicePreferences::ExitNumbers, m_profileTransaction.router(), autoFollowProfile(), enabled, m_settings))
         emit speakExitNumbersChanged();
 }
 
 bool RoutePlanner::turnByTurnDirections() const
 {
-    return m_voicePreferences.flag(VoicePreferences::Directions, m_profile, autoFollowProfile());
+    return m_voicePreferences.flag(VoicePreferences::Directions, m_profileTransaction.router(), autoFollowProfile());
 }
 
 void RoutePlanner::setTurnByTurnDirections(bool enabled)
 {
-    if (m_voicePreferences.setFlag(VoicePreferences::Directions, m_profile, autoFollowProfile(), enabled, m_settings))
+    if (m_voicePreferences.setFlag(VoicePreferences::Directions, m_profileTransaction.router(), autoFollowProfile(), enabled, m_settings))
         emit turnByTurnDirectionsChanged();
 }
 
 bool RoutePlanner::speakGpsStatus() const
 {
-    return m_voicePreferences.flag(VoicePreferences::GpsStatus, m_profile, autoFollowProfile());
+    return m_voicePreferences.flag(VoicePreferences::GpsStatus, m_profileTransaction.router(), autoFollowProfile());
 }
 
 void RoutePlanner::setSpeakGpsStatus(bool enabled)
 {
-    if (m_voicePreferences.setFlag(VoicePreferences::GpsStatus, m_profile, autoFollowProfile(), enabled, m_settings))
+    if (m_voicePreferences.setFlag(VoicePreferences::GpsStatus, m_profileTransaction.router(), autoFollowProfile(), enabled, m_settings))
         emit speakGpsStatusChanged();
 }
 
 int RoutePlanner::keepInforming() const
 {
-    return m_voicePreferences.keepInforming(m_profile, autoFollowProfile());
+    return m_voicePreferences.keepInforming(m_profileTransaction.router(), autoFollowProfile());
 }
 
 void RoutePlanner::setKeepInforming(int minutes)
 {
-    if (m_voicePreferences.setKeepInforming(m_profile, autoFollowProfile(), minutes, m_settings))
+    if (m_voicePreferences.setKeepInforming(m_profileTransaction.router(), autoFollowProfile(), minutes, m_settings))
         emit keepInformingChanged();
 }
 
 int RoutePlanner::spokenWarnings() const
 {
-    return m_voicePreferences.spokenWarnings(m_profile, autoFollowProfile(), m_settings);
+    return m_voicePreferences.spokenWarnings(m_profileTransaction.router(), autoFollowProfile(), m_settings);
 }
 
 void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
 {
-    if (!m_voicePreferences.setSpokenWarning(m_profile, autoFollowProfile(), warning, enabled, m_settings))
+    if (!m_voicePreferences.setSpokenWarning(m_profileTransaction.router(), autoFollowProfile(), warning, enabled, m_settings))
         return;
     if (warning == RouteDeviation)
         m_deviationRepeatAfter = 0;

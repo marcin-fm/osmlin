@@ -121,7 +121,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
             return;
     } else if (m_reroute.begin(estimated, progress.offRoute, offRouteRecalculation(),
                                progress.wrongDirection, wrongDirectionRecalculation(),
-                               m_profile == RouteProvider::aircraftProfile, m_calculation)) {
+                               m_profileTransaction.router() == RouteProvider::aircraftProfile, m_calculation)) {
         const auto location = fix.coordinate();
         startCalculation({location.longitude(), location.latitude()});
         if (!current())
@@ -145,7 +145,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
     if (!current())
         return;
     if (progress.turnAround && !progress.arrived && !m_turnAroundAnnounced
-        && m_profile != RouteProvider::aircraftProfile && !m_reroute.active()
+        && m_profileTransaction.router() != RouteProvider::aircraftProfile && !m_reroute.active()
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
         m_turnAroundAnnounced = true;
         emit stopSpeaking();

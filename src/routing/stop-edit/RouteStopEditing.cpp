@@ -39,7 +39,7 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
 
 StopEditTransaction::Snapshot RoutePlanner::stopEditSnapshot() const
 {
-    return snapshot(m_profile, m_state != PickStart);
+    return snapshot(m_profileTransaction.router(), m_state != PickStart);
 }
 
 void RoutePlanner::beginStopEdit()

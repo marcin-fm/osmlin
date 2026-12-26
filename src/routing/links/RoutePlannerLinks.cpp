@@ -41,7 +41,7 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
     if (link.parameters.isEmpty() || availableParameters().isEmpty())
         return;
 
-    m_routingOptions.clearLinkedOverrides(m_profile, m_settings);
+    m_routingOptions.clearLinkedOverrides(m_profileTransaction.router(), m_settings);
 
     for (const auto &[id, value] : link.parameters) {
         if (id == link.profile)
@@ -62,7 +62,7 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
             setRoutingChoice(id, value);
         } else {
             const bool enabled = value != QLatin1String("false");
-            m_routingOptions.setLinkedSwitch(m_profile, *parameter, enabled, m_settings);
+            m_routingOptions.setLinkedSwitch(m_profileTransaction.router(), *parameter, enabled, m_settings);
         }
     }
     emit routingOptionsChanged();

@@ -215,22 +215,22 @@ void RoutePlanner::setApplicationProfiles(ApplicationProfiles *profiles)
         connect(profiles, &ApplicationProfiles::unitsChanged, this, &RoutePlanner::refreshUnits);
     if (profiles) {
         connect(profiles, &ApplicationProfiles::availabilityChanged, this, [this, alive] {
-            reconcileApplicationRoutingProfile(m_selectedApplicationProfile);
+            reconcileApplicationRoutingProfile(m_profileTransaction.selected());
             if (alive)
                 emit applicationProfilesChanged();
         });
         reconcileApplicationRoutingProfile(m_settings
             ? m_settings->value(QStringLiteral("routing/selectedApplicationProfile")).toString()
-            : m_selectedApplicationProfile);
-    } else if (!m_selectedApplicationProfile.isEmpty()) {
-        const auto selection = clearSelection(m_settings, false);
+            : m_profileTransaction.selected());
+    } else if (!m_profileTransaction.selected().isEmpty()) {
+        const auto selection = m_profileTransaction.clearSelection(m_settings, false);
         if (m_recovery.assessing()) {
             const QPointer<RoutePlanner> guard(this);
             interruptRecovery();
             if (!guard)
                 return;
         }
-        if (selectionCurrent(selection) && selectionNeedsNotification())
+        if (m_profileTransaction.selectionCurrent(selection) && m_profileTransaction.selectionNeedsNotification())
             publishSelection();
     }
     if (alive && m_applicationProfiles == profiles)
@@ -253,7 +253,7 @@ QString RoutePlanner::formatDistance(double distance) const
 QString RoutePlanner::guidanceText(const RouteProgress::Update &progress) const
 {
     return NavigationPresentation::guidanceText(
-        progress, m_reroute.active(), m_profile == RouteProvider::aircraftProfile,
+        progress, m_reroute.active(), m_profileTransaction.router() == RouteProvider::aircraftProfile,
         m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters);
 }
 
@@ -278,7 +278,7 @@ RoutePlanner::State RoutePlanner::state() const
 
 QString RoutePlanner::profile() const
 {
-    return m_profile;
+    return m_profileTransaction.router();
 }
 
 QVariantList RoutePlanner::applicationRoutingProfiles() const
@@ -301,31 +301,30 @@ void RoutePlanner::reconcileApplicationRoutingProfile(const QString &preferred)
         if (choice) {
             // Availability and settings notifications can repeat the current
             // choice without expressing a new user decision.
-            if (choice->id == m_selectedApplicationProfile && choice->routingProfile == m_profile) {
-                if (m_settings)
-                    m_settings->setValue(QStringLiteral("routing/selectedApplicationProfile"), choice->id);
+            if (choice->id == m_profileTransaction.selected() && choice->routingProfile == m_profileTransaction.router()) {
+                m_profileTransaction.persistSelection(m_settings);
                 return;
             }
             setSelectedApplicationProfile(choice->id);
             return;
         }
     }
-    if (!m_selectedApplicationProfile.isEmpty()) {
-        const auto selection = clearSelection(m_settings, true);
+    if (!m_profileTransaction.selected().isEmpty()) {
+        const auto selection = m_profileTransaction.clearSelection(m_settings, true);
         if (m_recovery.assessing()) {
             const QPointer<RoutePlanner> guard(this);
             interruptRecovery();
             if (!guard)
                 return;
         }
-        if (selectionCurrent(selection) && selectionNeedsNotification())
+        if (m_profileTransaction.selectionCurrent(selection) && m_profileTransaction.selectionNeedsNotification())
             publishSelection();
     }
 }
 
 void RoutePlanner::publishSelection()
 {
-    selectionPublished();
+    m_profileTransaction.selectionPublished();
     emit selectedApplicationProfileChanged();
 }
 
@@ -352,46 +351,43 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
         || (followingTrack() && profile == RouteProvider::transitProfile))
         return;
     const QPointer<RoutePlanner> alive(this);
-    const auto revision = beginRequest();
+    const auto revision = m_profileTransaction.beginRequest();
     const auto installation = m_recovery.installation();
     const bool interrupting = !restoring && m_recovery.assessing();
     if (interrupting) {
         // Even a confirmation interrupts recovery. Keep the old selection
         // intact until observers have had a chance to take over the route.
-        const auto stored = preference(m_settings);
-        if (!interruptRecovery() || !alive || !requestCurrent(revision)
-            || installation != m_recovery.installation() || stored != preference(m_settings))
+        const auto stored = m_profileTransaction.preference(m_settings);
+        if (!interruptRecovery() || !alive || !m_profileTransaction.requestCurrent(revision)
+            || installation != m_recovery.installation() || stored != m_profileTransaction.preference(m_settings))
             return;
     }
     const bool selecting = !applicationId.isEmpty();
-    const auto matching = m_applicationProfiles ? ApplicationRoutingSelection::matching(
-        ApplicationRoutingSelection::supported(m_applicationProfiles), profile,
-        selecting ? applicationId : m_selectedApplicationProfile, m_applicationProfiles->active())
-        : QString();
+    const auto matching = m_profileTransaction.matching(m_applicationProfiles, profile, applicationId);
     if (selecting && matching != applicationId)
         return; // Choice removed or remapped by an interruption observer.
-    const bool changed = matching != m_selectedApplicationProfile;
-    const bool routerChanged = m_profile != profile;
+    const bool changed = matching != m_profileTransaction.selected();
+    const bool routerChanged = m_profileTransaction.router() != profile;
     if (!changed && !routerChanged && !selecting)
         return;
     // A confirmation can supersede an uncommitted request. Once committed,
     // the ID notification and router recalculation belong to the fields that
     // changed. A same-router alias replaces only the ID notification.
     const auto publication = m_resultPublication;
-    const auto selection = select(matching, selecting, revision, m_settings);
+    const auto selection = m_profileTransaction.select(matching, selecting, revision, m_settings);
     // Preserve the established direct setter's selected-before-router order.
     // During recovery both fields must be committed before any observer runs.
     const bool deferSelection = selecting || restoring || interrupting;
     if (changed && !deferSelection) {
-        const auto written = preference(m_settings);
+        const auto written = m_profileTransaction.preference(m_settings);
         publishSelection();
         if (!alive || installation != m_recovery.installation())
             return;
-        const auto settlement = settleProvisional(selection, profile, written,
+        const auto settlement = m_profileTransaction.settleProvisional(selection, profile, written,
                                                    publication != m_resultPublication, m_settings);
-        if (settlement == Settlement::Superseded)
+        if (settlement == RoutingProfileTransaction::Settlement::Superseded)
             return;
-        if (settlement == Settlement::Withdrawn) {
+        if (settlement == RoutingProfileTransaction::Settlement::Withdrawn) {
             // The replacement started on the old router. Withdraw only this
             // provisional selection, leaving an independent settings edit intact.
             publishSelection();
@@ -400,9 +396,9 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
     }
     if (routerChanged) {
         m_avoidedRoads.discardLookup();
-        const auto router = commitRouter(profile);
+        const auto router = m_profileTransaction.commitRouter(profile);
         const auto ownsRouter = [&] {
-            return alive && router == routerRevision() && (!restoring || m_recovery.restoring());
+            return alive && router == m_profileTransaction.routerRevision() && (!restoring || m_recovery.restoring());
         };
         const auto current = [&] {
             return ownsRouter() && installation == m_recovery.installation();
@@ -425,7 +421,7 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
     // Ordinary application selection has a final notification of the live ID
     // even after a nested selection. A superseded restore owns no such signal.
     if (changed && deferSelection && alive && installation == m_recovery.installation()
-        && (selectionCurrent(selection.revision) || (!restoring && !interrupting)))
+        && (m_profileTransaction.selectionCurrent(selection.revision) || (!restoring && !interrupting)))
         publishSelection();
 }
 
@@ -449,12 +445,12 @@ void RoutePlanner::setRouteAlternativeIndex(int index)
 
 bool RoutePlanner::snapToRoad() const
 {
-    return m_displayPreferences->snapToRoad(m_profile);
+    return m_displayPreferences->snapToRoad(m_profileTransaction.router());
 }
 
 void RoutePlanner::setSnapToRoad(bool enabled)
 {
-    if (m_displayPreferences->setSnapToRoad(m_profile, enabled, m_settings))
+    if (m_displayPreferences->setSnapToRoad(m_profileTransaction.router(), enabled, m_settings))
         emit snapToRoadChanged();
 }
 
@@ -519,7 +515,7 @@ QList<double> RoutePlanner::simulationSpeeds() const
     for (qsizetype edge = 0; edge + 1 < m_route.points.size(); ++edge)
         speedLimits.append(m_route.maximumSpeedAt(edge));
     return SimulationSpeedPolicy::edgeSpeeds(m_route.points, m_route.edgeTimes, speedLimits,
-                                               RouteProvider::profileSpeed(m_profile));
+                                               RouteProvider::profileSpeed(m_profileTransaction.router()));
 }
 
 QList<qsizetype> RoutePlanner::simulationTrafficLights() const
@@ -544,41 +540,41 @@ QVariantMap RoutePlanner::navigation() const
 
 bool RoutePlanner::showArrivalTime() const
 {
-    return m_displayPreferences->showArrivalTime(m_profile);
+    return m_displayPreferences->showArrivalTime(m_profileTransaction.router());
 }
 
 RoutePlanner::ArrivalDistance RoutePlanner::arrivalDistance() const
 {
-    return ArrivalDistance(m_displayPreferences->arrivalDistance(m_profile, autoFollowProfile()));
+    return ArrivalDistance(m_displayPreferences->arrivalDistance(m_profileTransaction.router(), autoFollowProfile()));
 }
 
 void RoutePlanner::setArrivalDistance(ArrivalDistance choice)
 {
-    if (m_displayPreferences->setArrivalDistance(m_profile, autoFollowProfile(), int(choice), m_settings))
+    if (m_displayPreferences->setArrivalDistance(m_profileTransaction.router(), autoFollowProfile(), int(choice), m_settings))
         emit arrivalDistanceChanged();
 }
 
 
 void RoutePlanner::setShowArrivalTime(bool show)
 {
-    if (m_displayPreferences->setShowArrivalTime(m_profile, show, m_settings))
+    if (m_displayPreferences->setShowArrivalTime(m_profileTransaction.router(), show, m_settings))
         emit showArrivalTimeChanged();
 }
 
 bool RoutePlanner::showIntermediateArrivalTime() const
 {
-    return m_displayPreferences->showIntermediateArrivalTime(m_profile);
+    return m_displayPreferences->showIntermediateArrivalTime(m_profileTransaction.router());
 }
 
 void RoutePlanner::setShowIntermediateArrivalTime(bool show)
 {
-    if (m_displayPreferences->setShowIntermediateArrivalTime(m_profile, show, m_settings))
+    if (m_displayPreferences->setShowIntermediateArrivalTime(m_profileTransaction.router(), show, m_settings))
         emit showIntermediateArrivalTimeChanged();
 }
 
 void RoutePlanner::setVoiceProvider(const QString &provider)
 {
-    if (!m_voicePreferences.acceptsProvider(provider, m_profile, autoFollowProfile()))
+    if (!m_voicePreferences.acceptsProvider(provider, m_profileTransaction.router(), autoFollowProfile()))
         return;
     m_announcements.clearPendingSpeedWarning();
     m_voicePreferences.setProvider(autoFollowProfile(), provider, m_settings);
@@ -595,27 +591,27 @@ void RoutePlanner::setAvailableVoiceEngines(const QStringList &engines)
 
 QVariantList RoutePlanner::voiceProviders() const
 {
-    return m_voicePreferences.providers(m_profile, autoFollowProfile());
+    return m_voicePreferences.providers(m_profileTransaction.router(), autoFollowProfile());
 }
 
 double RoutePlanner::speedLimitTolerance() const
 {
-    return m_displayPreferences->speedLimitTolerance(m_profile, autoFollowProfile());
+    return m_displayPreferences->speedLimitTolerance(m_profileTransaction.router(), autoFollowProfile());
 }
 
 double RoutePlanner::minimumSpeedLimitTolerance() const
 {
-    return std::max(-10.0, -RouteProvider::profileSpeed(m_profile) * 1.8);
+    return std::max(-10.0, -RouteProvider::profileSpeed(m_profileTransaction.router()) * 1.8);
 }
 
 double RoutePlanner::maximumSpeedLimitTolerance() const
 {
-    return std::min(20.0, RouteProvider::profileSpeed(m_profile) * 3.6);
+    return std::min(20.0, RouteProvider::profileSpeed(m_profileTransaction.router()) * 3.6);
 }
 
 void RoutePlanner::setSpeedLimitTolerance(double value)
 {
-    if (m_displayPreferences->setSpeedLimitTolerance(m_profile, autoFollowProfile(), value,
+    if (m_displayPreferences->setSpeedLimitTolerance(m_profileTransaction.router(), autoFollowProfile(), value,
             minimumSpeedLimitTolerance(), maximumSpeedLimitTolerance(), m_settings,
             [this] { m_announcements.clearPendingSpeedWarning(); }))
         emit speedLimitToleranceChanged();
@@ -623,28 +619,28 @@ void RoutePlanner::setSpeedLimitTolerance(double value)
 
 bool RoutePlanner::alwaysShowSpeedLimit() const
 {
-    return m_displayPreferences->alwaysShowSpeedLimit(m_profile, autoFollowProfile());
+    return m_displayPreferences->alwaysShowSpeedLimit(m_profileTransaction.router(), autoFollowProfile());
 }
 
 void RoutePlanner::setAlwaysShowSpeedLimit(bool always)
 {
-    if (m_displayPreferences->setAlwaysShowSpeedLimit(m_profile, autoFollowProfile(), always, m_settings))
+    if (m_displayPreferences->setAlwaysShowSpeedLimit(m_profileTransaction.router(), autoFollowProfile(), always, m_settings))
         emit alwaysShowSpeedLimitChanged();
 }
 
 RoutePlanner::AutoZoomScale RoutePlanner::autoZoomScale() const
 {
-    return AutoZoomScale(m_displayPreferences->autoZoomScale(m_profile));
+    return AutoZoomScale(m_displayPreferences->autoZoomScale(m_profileTransaction.router()));
 }
 
 int RoutePlanner::autoFollowDelay() const
 {
-    return m_displayPreferences->autoFollowDelay(m_profile, autoFollowProfile());
+    return m_displayPreferences->autoFollowDelay(m_profileTransaction.router(), autoFollowProfile());
 }
 
 QString RoutePlanner::autoFollowProfile() const
 {
-    return m_autoFollowProfile.isEmpty() ? m_profile : m_autoFollowProfile;
+    return m_autoFollowProfile.isEmpty() ? m_profileTransaction.router() : m_autoFollowProfile;
 }
 
 void RoutePlanner::setAutoFollowProfile(const QString &profile)
@@ -671,26 +667,26 @@ void RoutePlanner::setAutoFollowProfile(const QString &profile)
 
 void RoutePlanner::setAutoFollowDelay(int seconds)
 {
-    if (m_displayPreferences->setAutoFollowDelay(m_profile, autoFollowProfile(), seconds, m_settings))
+    if (m_displayPreferences->setAutoFollowDelay(m_profileTransaction.router(), autoFollowProfile(), seconds, m_settings))
         emit autoFollowDelayChanged();
 }
 
 void RoutePlanner::setAutoZoomScale(AutoZoomScale scale)
 {
-    if (m_displayPreferences->setAutoZoomScale(m_profile, int(scale), m_settings))
+    if (m_displayPreferences->setAutoZoomScale(m_profileTransaction.router(), int(scale), m_settings))
         emit autoZoomScaleChanged();
 }
 
 void RoutePlanner::toggleQuickActionAutoZoom()
 {
-    if (m_displayPreferences->toggleAutoZoom(m_profile, m_settings))
+    if (m_displayPreferences->toggleAutoZoom(m_profileTransaction.router(), m_settings))
         emit autoZoomScaleChanged();
 }
 
 int RoutePlanner::manualZoomPauseMs() const
 {
-    return m_profile == QLatin1String("car") || m_profile == QLatin1String("truck")
-        || m_profile == QLatin1String("motorcycle") || m_profile == QLatin1String("bicycle") ? 15000 : 4500;
+    return m_profileTransaction.router() == QLatin1String("car") || m_profileTransaction.router() == QLatin1String("truck")
+        || m_profileTransaction.router() == QLatin1String("motorcycle") || m_profileTransaction.router() == QLatin1String("bicycle") ? 15000 : 4500;
 }
 
 std::optional<NavigationZoom::Maneuver> RoutePlanner::autoZoomManeuver() const
@@ -705,7 +701,7 @@ void RoutePlanner::setVoiceMuted(bool muted)
     if (muted == voiceMuted())
         return;
     m_announcements.clearPendingSpeedWarning();
-    m_voicePreferences.setFlag(VoicePreferences::Muted, m_profile, autoFollowProfile(), muted, m_settings);
+    m_voicePreferences.setFlag(VoicePreferences::Muted, m_profileTransaction.router(), autoFollowProfile(), muted, m_settings);
     if (muted)
         emit stopSpeaking();
     emit voiceMutedChanged();
@@ -731,7 +727,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     }
     // A profileChanged observer can reinstall settings before the corresponding
     // ID notification. Deliver the reconciled ID here, once, on the new store.
-    if (selectionNeedsNotification()) {
+    if (m_profileTransaction.selectionNeedsNotification()) {
         publishSelection();
         if (!current())
             return;
@@ -1232,7 +1228,7 @@ void RoutePlanner::setMaps(const QList<QUrl> &maps)
     });
     m_maps = maps;
     emit canAvoidRoadChanged();
-    if (coverageRemoved && !m_recovery.pending() && m_profile != RouteProvider::aircraftProfile)
+    if (coverageRemoved && !m_recovery.pending() && m_profileTransaction.router() != RouteProvider::aircraftProfile)
         clear();
 }
 
@@ -1644,21 +1640,21 @@ void RoutePlanner::calculate(Reset mode)
 void RoutePlanner::startCalculation(const QPointF &start, bool replacementRequest)
 {
     const auto factory = [this, start] {
-        auto options = optionsForProfile(m_profile);
+        auto options = optionsForProfile(m_profileTransaction.router());
         m_reroute.captureRequest(m_progressSession.passed());
         if (followingTrack()) {
             const auto request = m_trackFollowing.calculationRequest(
                 m_progressSession.latestFix(), m_reroute.active(), m_guidanceCalculation.resuming());
             if (destinationSet())
-                return QtConcurrent::run(RouteProvider::followTrackWithTargets, request.selection, m_maps, m_profile,
+                return QtConcurrent::run(RouteProvider::followTrackWithTargets, request.selection, m_maps, m_profileTransaction.router(),
                                          request.approach, std::move(options), end(),
                                          allStops().sliced(m_reroute.requestedStops()));
-            return QtConcurrent::run(RouteProvider::followTrack, request.selection, m_maps, m_profile,
+            return QtConcurrent::run(RouteProvider::followTrack, request.selection, m_maps, m_profileTransaction.router(),
                                      request.approach, std::move(options));
         }
         auto stops = publicTransport() ? QList<QPointF>() : allStops().sliced(m_reroute.requestedStops());
         auto walkingOptions = publicTransport() ? optionsForProfile(QStringLiteral("pedestrian")) : RouteProvider::Options();
-        return QtConcurrent::run(RouteProvider::calculate, m_maps, start, end(), m_profile,
+        return QtConcurrent::run(RouteProvider::calculate, m_maps, start, end(), m_profileTransaction.router(),
                                  std::move(stops), std::move(options), std::move(walkingOptions));
     };
     if (replacementRequest)

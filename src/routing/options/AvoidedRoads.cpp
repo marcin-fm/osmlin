@@ -242,7 +242,7 @@ bool AvoidedRoads::restore(const QJsonArray &items, QStringList &unsupported, QS
 AvoidedRoads::Context RoutePlanner::avoidedRoadsContext()
 {
     return {
-        [this] { return m_profile; },
+        [this] { return m_profileTransaction.router(); },
         [this] { return m_maps; },
         [this]() -> const RouteProvider::Route & { return m_route; },
         [this] { return canAvoidRoad(); },
@@ -258,7 +258,7 @@ AvoidedRoads::Context RoutePlanner::avoidedRoadsContext()
     };
 }
 
-QVariantList RoutePlanner::avoidedRoads() const { return m_avoidedRoads.rows(m_profile); }
+QVariantList RoutePlanner::avoidedRoads() const { return m_avoidedRoads.rows(m_profileTransaction.router()); }
 bool RoutePlanner::canAvoidRoad() const
 {
     return !m_maps.isEmpty() && !m_guiding && !m_guidancePaused && !m_avoidedRoads.pending() && usesOfflineRouter();

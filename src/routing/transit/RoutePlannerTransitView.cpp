@@ -3,7 +3,7 @@
 
 bool RoutePlanner::publicTransport() const
 {
-    return m_profile == RouteProvider::transitProfile;
+    return m_profileTransaction.router() == RouteProvider::transitProfile;
 }
 
 QVariantList RoutePlanner::transitChoices() const

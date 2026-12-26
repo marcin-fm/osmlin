@@ -31,7 +31,7 @@ void TrackTargetTest::arrivalRollbackClearSupersedesPublication()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     bool cleared = false;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (!cleared && planner.state() == RoutePlanner::Ready) {
@@ -50,7 +50,7 @@ void TrackTargetTest::arrivalRollbackReplacementSupersedesPublication()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     bool replaced = false;
     connect(&planner, &RoutePlanner::routeChanged, &planner, [&] {
         if (!replaced && planner.state() == RoutePlanner::Ready && !planner.arrivalError().isEmpty()) {
@@ -70,7 +70,7 @@ void TrackTargetTest::arrivalRollbackDeletionStopsPublication()
 {
     QPointer<RoutePlanner> planner = new RoutePlanner;
     QVERIFY(reachArrival(*planner));
-    planner->m_profile = QStringLiteral("car");
+    planner->m_profileTransaction.m_router = QStringLiteral("car");
     connect(planner, &RoutePlanner::stateChanged, this, [&] {
         if (planner && planner->state() == RoutePlanner::Ready)
             delete planner.data();
@@ -83,7 +83,7 @@ void TrackTargetTest::arrivalRollbackPublishesInOrder()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     QStringList events;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (planner.state() == RoutePlanner::Ready)
@@ -107,7 +107,7 @@ void TrackTargetTest::arrivalRollbackDismissalSupersedesPublication()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     bool dismissed = false;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (!dismissed && planner.state() == RoutePlanner::Ready && !planner.arrivalError().isEmpty()) {
@@ -126,7 +126,7 @@ void TrackTargetTest::arrivalRollbackDeletionDuringRouteNotification()
 {
     QPointer<RoutePlanner> planner = new RoutePlanner;
     QVERIFY(reachArrival(*planner));
-    planner->m_profile = QStringLiteral("car");
+    planner->m_profileTransaction.m_router = QStringLiteral("car");
     connect(planner, &RoutePlanner::routeChanged, this, [&] {
         if (planner && planner->state() == RoutePlanner::Ready && !planner->arrivalError().isEmpty())
             delete planner.data();
@@ -139,7 +139,7 @@ void TrackTargetTest::arrivalRollbackPublishesRestoredStopsInOrder()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     planner.m_stops = {QPointF(0.005, 0.005)};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     QStringList events;
@@ -169,7 +169,7 @@ void TrackTargetTest::arrivalRollbackDeletionDuringStopsNotification()
 {
     QPointer<RoutePlanner> planner = new RoutePlanner;
     QVERIFY(reachArrival(*planner));
-    planner->m_profile = QStringLiteral("car");
+    planner->m_profileTransaction.m_router = QStringLiteral("car");
     planner->m_stops = {QPointF(0.005, 0.005)};
     StopProgressTestAccess::setPassed(planner->m_progressSession, 1);
     connect(planner, &RoutePlanner::stopsChanged, this, [&] {
@@ -184,7 +184,7 @@ void TrackTargetTest::arrivalRollbackStartingGuidanceSupersedesPublication()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     bool started = false;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (!started && planner.state() == RoutePlanner::Ready && !planner.arrivalError().isEmpty()) {
@@ -209,7 +209,7 @@ void TrackTargetTest::arrivalRollbackResumingGuidanceSupersedesPublication()
     planner.updatePosition(QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
     QVERIFY(planner.quickActionRemoveNext());
     QVERIFY(planner.arrivalPending());
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     bool resumed = false;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (!resumed && planner.state() == RoutePlanner::Ready && !planner.arrivalError().isEmpty()) {
@@ -305,7 +305,7 @@ void TrackTargetTest::arrivalRollbackRetainsQuickActionPurpose()
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
     planner.m_guidanceCalculation.retarget(true);
-    planner.m_profile = QStringLiteral("car");
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
     planner.recalculateAfterArrival();
     QTRY_VERIFY(planner.arrivalPending());
     QVERIFY(!planner.arrivalError().isEmpty());
@@ -398,7 +398,7 @@ void MapViewTest::serializesSavedNavigation()
     QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
     RoutePlanner planner;
     planner.setSettings(settings);
-    planner.m_profile = QStringLiteral("aircraft");
+    planner.m_profileTransaction.m_router = QStringLiteral("aircraft");
     planner.m_end = QPointF(3, 4);
     planner.m_destinationSet = true;
     planner.m_stops = {QPointF(0, 0), QPointF(1, 2)};
@@ -467,7 +467,7 @@ void MapViewTest::resumesActiveNavigation()
     restored.updatePosition(arrival);
     QVERIFY(restored.arrivalPending());
     // A failed continuation must leave the arrived route and its actions available.
-    restored.m_profile = QStringLiteral("car");
+    restored.m_profileTransaction.m_router = QStringLiteral("car");
     restored.m_maps.clear();
     const auto arrivedStart = restored.m_start;
     restored.recalculateAfterArrival();
@@ -476,7 +476,7 @@ void MapViewTest::resumesActiveNavigation()
     QVERIFY(!restored.arrivalError().isEmpty());
     QCOMPARE(restored.m_start, arrivedStart);
     QCOMPARE(restored.nextTarget(), QGeoCoordinate(0.01, 0.02));
-    restored.m_profile = RouteProvider::aircraftProfile;
+    restored.m_profileTransaction.m_router = RouteProvider::aircraftProfile;
     restored.finishArrival();
     QCOMPARE(restored.state(), RoutePlanner::Idle);
     QVERIFY(!restored.arrivalPending());

@@ -19,7 +19,7 @@ QVariantMap choiceRow(const QString &id, const QString &name)
 
 QVariantList RoutePlanner::routingOptions() const
 {
-    const auto saved = optionsForProfile(m_profile);
+    const auto saved = optionsForProfile(m_profileTransaction.router());
     const auto &parameters = availableParameters();
     QSet<QString> shownGroups;
     QVariantList result;
@@ -49,7 +49,7 @@ QVariantList RoutePlanner::routingOptions() const
             row.insert(QStringLiteral("enabled"), saved.switches.value(parameter.id, parameter.enabledByDefault));
             if (parameter.id == QLatin1String("short_way"))
                 row.insert(QStringLiteral("name"),
-                    m_profile == QLatin1String("car") ? tr("Fuel-efficient way") : tr("Short way"));
+                    m_profileTransaction.router() == QLatin1String("car") ? tr("Fuel-efficient way") : tr("Short way"));
         } else {
             if (shownGroups.contains(parameter.group))
                 continue;
@@ -82,7 +82,7 @@ void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
 {
     if (m_guiding || m_guidancePaused)
         return;
-    if (m_routingOptions.setSwitch(m_profile, id, enabled, m_settings))
+    if (m_routingOptions.setSwitch(m_profileTransaction.router(), id, enabled, m_settings))
         routingOptionChanged();
 }
 
@@ -90,7 +90,7 @@ void RoutePlanner::setRoutingChoice(const QString &group, const QString &id)
 {
     if (m_guiding || m_guidancePaused)
         return;
-    if (m_routingOptions.setChoice(m_profile, group, id, m_settings))
+    if (m_routingOptions.setChoice(m_profileTransaction.router(), group, id, m_settings))
         routingOptionChanged();
 }
 
@@ -98,38 +98,38 @@ void RoutePlanner::setRoutingDimension(const QString &id, double value)
 {
     if (m_guiding || m_guidancePaused)
         return;
-    if (m_routingOptions.setDimension(m_profile, id, value, m_settings))
+    if (m_routingOptions.setDimension(m_profileTransaction.router(), id, value, m_settings))
         routingOptionChanged();
 }
 
 const QList<RouteProvider::Parameter> &RoutePlanner::availableParameters() const
 {
-    return m_routingOptions.parameters(m_profile);
+    return m_routingOptions.parameters(m_profileTransaction.router());
 }
 
 RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
 {
-    return static_cast<CalculationMethod>(optionsForProfile(m_profile).calculationMethod);
+    return static_cast<CalculationMethod>(optionsForProfile(m_profileTransaction.router()).calculationMethod);
 }
 
 void RoutePlanner::setCalculationMethod(CalculationMethod method)
 {
     if (m_guiding || m_guidancePaused)
         return;
-    if (m_routingOptions.setCalculationMethod(m_profile, static_cast<RouteProvider::CalculationMethod>(method), m_settings))
+    if (m_routingOptions.setCalculationMethod(m_profileTransaction.router(), static_cast<RouteProvider::CalculationMethod>(method), m_settings))
         routingOptionChanged();
 }
 
 bool RoutePlanner::considerTemporaryLimitations() const
 {
-    return optionsForProfile(m_profile).considerTemporaryLimitations;
+    return optionsForProfile(m_profileTransaction.router()).considerTemporaryLimitations;
 }
 
 void RoutePlanner::setConsiderTemporaryLimitations(bool enabled)
 {
     if (m_guiding || m_guidancePaused)
         return;
-    if (m_routingOptions.setTemporaryLimitations(m_profile, enabled, m_settings))
+    if (m_routingOptions.setTemporaryLimitations(m_profileTransaction.router(), enabled, m_settings))
         routingOptionChanged();
 }
 

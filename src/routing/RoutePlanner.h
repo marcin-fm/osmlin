@@ -32,7 +32,7 @@ class RecalculationPreferences;
 class ApplicationProfiles;
 struct NavigationLink;
 
-class RoutePlanner : public QObject, private RoutingProfileTransaction, private RouteTargets
+class RoutePlanner : public QObject, private RouteTargets
 {
     Q_OBJECT
     QML_ELEMENT
@@ -158,13 +158,13 @@ public:
     State state() const;
     QString profile() const;
     void setProfile(const QString &profile);
-    QString selectedApplicationProfile() const { return m_selectedApplicationProfile; }
+    QString selectedApplicationProfile() const { return m_profileTransaction.selected(); }
     void setSelectedApplicationProfile(const QString &id);
     QVariantList profiles() const { return RouteProvider::profiles(); }
     Q_INVOKABLE QVariantList applicationRoutingProfiles() const;
-    bool usesOfflineRouter() const { return RouteProvider::usesOfflineRouter(m_profile); }
-    bool fastProfile() const { return RouteProvider::profileSpeed(m_profile) > 10; }
-    bool supportsFastRouting() const { return RouteProvider::supportsFastRouting(m_profile); }
+    bool usesOfflineRouter() const { return RouteProvider::usesOfflineRouter(m_profileTransaction.router()); }
+    bool fastProfile() const { return RouteProvider::profileSpeed(m_profileTransaction.router()) > 10; }
+    bool supportsFastRouting() const { return RouteProvider::supportsFastRouting(m_profileTransaction.router()); }
     CalculationMethod calculationMethod() const;
     void setCalculationMethod(CalculationMethod method);
     bool considerTemporaryLimitations() const;
@@ -422,6 +422,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    RoutingProfileTransaction m_profileTransaction;
     bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix, const QString &file);
     enum class Reset { Stop, Clear, Restore, Plan, Replan };
     bool resetNavigation(Reset mode);

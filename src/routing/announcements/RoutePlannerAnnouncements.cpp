@@ -30,14 +30,14 @@ QString speakableExit(QString ref)
 
 double RoutePlanner::pointAnnouncementRadius(double speed, int seconds) const
 {
-    const double base = RouteProvider::profileSpeed(m_profile);
+    const double base = RouteProvider::profileSpeed(m_profileTransaction.router());
     return int(seconds * base * arrivalDistanceFactors[arrivalDistance()])
         * (std::isfinite(speed) ? std::max(base, speed) : base) / base;
 }
 
 double RoutePlanner::arrivalRadius() const
 {
-    const double base = std::round(std::max(12.0, RouteProvider::profileSpeed(m_profile) * 5));
+    const double base = std::round(std::max(12.0, RouteProvider::profileSpeed(m_profileTransaction.router()) * 5));
     return int(base * arrivalDistanceFactors[arrivalDistance()]);
 }
 
@@ -62,10 +62,10 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const bool periodic = std::isfinite(progress.spokenDistance) && progress.spokenDistance > 0
         && keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled");
-    const auto prompt = repeat ? RouteAnnouncements::repeat(progress.spokenDistance, speed, m_profile,
+    const auto prompt = repeat ? RouteAnnouncements::repeat(progress.spokenDistance, speed, m_profileTransaction.router(),
                                                              arrivalDistanceFactors[arrivalDistance()])
         : periodic ? RouteAnnouncements::Continue
-        : m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep,
+        : m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profileTransaction.router(), keep,
                                  arrivalDistanceFactors[arrivalDistance()]);
     if (prompt == RouteAnnouncements::Now)
         m_deviationRepeatAfter = 0;
@@ -73,7 +73,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         return;
     const auto distance = formatDistance(progress.spokenDistance);
     const auto *following = progress.followingStep >= 0
-        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance, speed, m_profile,
+        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance, speed, m_profileTransaction.router(),
                                                       arrivalDistanceFactors[arrivalDistance()])
         ? &directions->at(progress.followingStep) : nullptr;
     const bool followingIntermediate = prompt == RouteAnnouncements::Now && step
@@ -81,17 +81,17 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         && m_progressSession.matcher().guidanceDirections() && progress.followingStep >= 0
         && m_progressSession.matcher().guidanceDirections()->stopDirections.contains(progress.followingStep)
         && directions->at(progress.followingStep).turn == QLatin1String("C")
-        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance / 1.2, 0, m_profile);
+        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance / 1.2, 0, m_profileTransaction.router());
     const auto lastSpokenStep = step && std::none_of(directions->cbegin() + progress.spokenStep + 1,
         directions->cend(), [](const auto &direction) { return !direction.skipSpeech; });
     const double destinationDistance = std::max(0.0, progress.remaining - progress.spokenDistance);
     const bool followingDestination = prompt == RouteAnnouncements::Now && step && lastSpokenStep
         && step->turn != QLatin1String("C") && progress.followingStep < 0
         && destinationDistance > 0
-        && RouteAnnouncements::includesFollowingTurn(prompt, destinationDistance / 1.2, 0, m_profile);
+        && RouteAnnouncements::includesFollowingTurn(prompt, destinationDistance / 1.2, 0, m_profileTransaction.router());
     const bool intermediateTurnArrival = progress.guidanceIntermediate && step
         && step->turn != QLatin1String("C")
-        && m_announcements.intermediateTurnArrival(progress.spokenStep, progress.spokenDistance, m_profile, prompt, repeat);
+        && m_announcements.intermediateTurnArrival(progress.spokenStep, progress.spokenDistance, m_profileTransaction.router(), prompt, repeat);
     const bool straightIntermediate = progress.guidanceIntermediate && step && step->turn == QLatin1String("C");
     const bool straightArrival = straightIntermediate
         && m_announcements.intermediateStraightArrival(progress.spokenStep, prompt, repeat);
@@ -363,7 +363,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
             return;
     }
 
-    const double defaultSpeed = RouteProvider::profileSpeed(m_profile);
+    const double defaultSpeed = RouteProvider::profileSpeed(m_profileTransaction.router());
     const double approachSpeed = std::isfinite(speed) ? std::max(defaultSpeed, speed) : defaultSpeed;
     const auto alarmRadius = [&](int seconds) {
         return int(seconds * defaultSpeed * arrivalDistanceFactors[arrivalDistance()]) * approachSpeed / defaultSpeed;
@@ -431,7 +431,7 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
         || voiceProvider() == QStringLiteral("disabled") || progress.matchedEdge < 0)
         return;
 
-    const double threshold = 20 * RouteProvider::profileSpeed(m_profile)
+    const double threshold = 20 * RouteProvider::profileSpeed(m_profileTransaction.router())
         * (2 - arrivalDistanceFactors[arrivalDistance()]);
     if (progress.distanceFromRoute > threshold) {
         if (m_deviationRepeatAfter && timestamp < m_deviationAnnouncedAt) {

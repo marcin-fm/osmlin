@@ -102,7 +102,7 @@ void MapViewTest::roundsWaypointAnnouncementEdgesBeforeSumming()
     RoutePlaces places(settings, profiles, favorites);
     RoutePlanner planner;
     planner.setSettings(settings);
-    planner.m_profile = QStringLiteral("pedestrian");
+    planner.m_profileTransaction.m_router = QStringLiteral("pedestrian");
     planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
     planner.m_guiding = true;
     planner.m_progressSession.measured().currentNode = 1;

@@ -819,7 +819,7 @@ void MapViewTest::tracksRouteProgress()
     planner.setSettings(navigationSettings);
     planner.m_route = route;
     planner.m_stops = {{0.003, 0}};
-    planner.m_profile = QStringLiteral("pedestrian");
+    planner.m_profileTransaction.m_router = QStringLiteral("pedestrian");
     planner.m_end = {0.003, 0.003};
     planner.m_destinationSet = true;
     planner.m_state = RoutePlanner::Ready;
