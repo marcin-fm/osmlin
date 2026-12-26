@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 #include "RouteInfoClassifier.h"
+#include "RouteInfoRangeLookup.h"
 
 #include <OsmAndCore/Map/MapStyleBuiltinValueDefinitions.h>
 #include <OsmAndCore/Map/MapStyleEvaluationResult.h>

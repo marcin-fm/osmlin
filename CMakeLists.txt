@@ -422,6 +422,7 @@ set(osmlin_shared_sources
     src/places/MapMarkers.cpp
     src/places/MapMarkers.h
     src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
+    src/tracks/route-info/RouteInfoRangeLookup.h
     src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h
     src/tracks/rendering/TrackRenderer.cpp
     src/tracks/Tracks.cpp
@@ -1059,6 +1060,7 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-route-info-test tests/tracks/RouteInfoClassifierTest.cpp
         src/tracks/route-info/RouteInfoClassifier.cpp src/tracks/route-info/RouteInfoClassifier.h
+        src/tracks/route-info/RouteInfoRangeLookup.h
         src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h)
     target_include_directories(osmlin-route-info-test PRIVATE src)
     target_link_libraries(osmlin-route-info-test PRIVATE Qt6::Test OsmAndCore_shared)

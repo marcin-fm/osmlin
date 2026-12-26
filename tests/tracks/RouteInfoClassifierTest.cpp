@@ -4,6 +4,7 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 #include "tracks/route-info/RouteInfoClassifier.h"
+#include "tracks/route-info/RouteInfoRangeLookup.h"
 #include "tracks/route-info/RouteInfoSegments.h"
 #include <QBuffer>
 #include <QtTest>
