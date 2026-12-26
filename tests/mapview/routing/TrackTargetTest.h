@@ -19,6 +19,8 @@ private slots:
     void stopDuringTrackSelectionStillCalculates();
     void trackSettingsReloadAfterNestedCalculation();
     void transitProfileStopDuringTrackSelection();
+    void transitVoiceCatalogReentry_data();
+    void transitVoiceCatalogReentry();
     void positionReentrySupersedesPublication();
     void clearReentryBoundaries_data();
     void clearReentryBoundaries();

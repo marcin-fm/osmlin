@@ -404,3 +404,72 @@ void TrackTargetTest::transitProfileStopDuringTrackSelection()
     QCOMPARE(planner.trackFollowingState().file(), tracks.fileName(0));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
 }
+
+void TrackTargetTest::transitVoiceCatalogReentry_data()
+{
+    QTest::addColumn<int>("action");
+    QTest::newRow("saved-replacement") << 0;
+    QTest::newRow("memory-replacement") << 1;
+    QTest::newRow("clear") << 2;
+    QTest::newRow("settings-reload") << 3;
+}
+
+void TrackTargetTest::transitVoiceCatalogReentry()
+{
+    QFETCH(int, action);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks outer(directory.filePath(QStringLiteral("outer")));
+    Tracks replacement(directory.filePath(QStringLiteral("replacement")));
+    QVERIFY(importDiagnosticTrack(outer, directory.filePath(QStringLiteral("a.gpx")),
+        QByteArrayLiteral("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.01\"/>")));
+    QVERIFY(importDiagnosticTrack(replacement, directory.filePath(QStringLiteral("b.gpx")),
+        QByteArrayLiteral("<trkpt lat=\"1\" lon=\"1\"/><trkpt lat=\"1\" lon=\"1.02\"/>")));
+    const auto outerFile = outer.fileName(0);
+    const auto replacementFile = replacement.fileName(0);
+    const auto document = replacement.document(0);
+    QVERIFY(!outerFile.isEmpty());
+    QVERIFY(!replacementFile.isEmpty());
+    QVERIFY(document);
+    QSettings settings(directory.filePath(QStringLiteral("route.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("routing/gpxPassWholeRoute"), true);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::transitProfile);
+    QCOMPARE(planner.profile(), RouteProvider::transitProfile);
+    bool entered = false, nestedAccepted = false, sawPedestrian = false;
+    connect(&planner, &RoutePlanner::voiceProvidersChanged, this, [&] {
+        if (entered) return;
+        entered = true;
+        sawPedestrian = planner.profile() == QStringLiteral("pedestrian");
+        if (action == 0)
+            nestedAccepted = planner.followTrack(&replacement, 0, -1, -1, {});
+        else if (action == 1)
+            nestedAccepted = planner.followTrack({document}, {});
+        else if (action == 2)
+            planner.clear();
+        else
+            planner.setSettings(settings);
+    });
+    const bool outerAccepted = planner.followTrack(&outer, 0, -1, -1, {});
+    QVERIFY(entered);
+    QVERIFY(sawPedestrian);
+    if (action == 0 || action == 1) {
+        QVERIFY(nestedAccepted);
+        QVERIFY(!outerAccepted);
+        QVERIFY(planner.followingTrack());
+        QCOMPARE(planner.trackFollowingState().file(), action == 0 ? replacementFile : QString());
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        QCOMPARE(planner.m_route.points.constLast(), QPointF(1.02, 1));
+    } else if (action == 2) {
+        QVERIFY(!outerAccepted);
+        QVERIFY(!planner.followingTrack());
+        QVERIFY(planner.trackFollowingState().file().isEmpty());
+    } else {
+        QVERIFY(outerAccepted);
+        QVERIFY(planner.followingTrack());
+        QCOMPARE(planner.trackFollowingState().file(), outerFile);
+        QVERIFY(planner.trackFromBeginning());
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        QCOMPARE(planner.m_route.points.constLast(), QPointF(0.01, 0));
+    }
+}
