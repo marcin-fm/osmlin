@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 #include "MapMarkers.h"
+#include "FavoriteGroupJournal.h"
 #include "MarkerHistoryTransaction.h"
 #include "LinkedGpxArchive.h"
 #include "settings/UnitFormatter.h"
@@ -61,25 +62,16 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
     if (m_favorites) {
         connect(m_favorites, &Favorites::locationsChanged, this, [this] {
             if (!m_history->changing() && !m_refreshingLocalOperations) {
-                auto groups = m_favoriteGroups;
                 const auto changes = m_favorites->markerGroupChanges();
-                for (int i = qMin(m_favoriteGroupRevision, int(changes.size())); i < changes.size(); ++i) {
-                    const auto &change = changes.at(i);
-                    const auto index = groups.indexOf(change.first);
-                    if (index >= 0) {
-                        if (change.second.isNull())
-                            groups.removeAt(index);
-                        else
-                            groups[index] = change.second;
-                    }
-                }
+                auto replay = FavoriteGroupJournal::replay(m_favoriteGroups, changes, m_favoriteGroupRevision);
+                auto groups = std::move(replay.groups);
                 auto markers = synchronizedMarkers(groups, m_trackGroups);
                 if (!save(markers, groups, m_trackGroups)) {
                     if (m_favoriteGroups != groups) {
                         m_favoriteGroups = groups;
                         emit favoriteGroupsChanged();
                     }
-                    m_favoriteGroupRevision = changes.size();
+                    m_favoriteGroupRevision = replay.revision;
                     apply(std::move(markers));
                 }
             }
@@ -144,18 +136,11 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         }
         if (m_favorites && m_favorites->error().isEmpty()) {
             const auto changes = m_favorites->markerGroupChanges();
-            const auto revision = qBound(0, root.value(QStringLiteral("favoriteGroupRevision")).toInt(), int(changes.size()));
-            for (int i = revision; i < changes.size(); ++i) {
-                const auto &change = changes.at(i);
-                const auto index = m_favoriteGroups.indexOf(change.first);
-                if (index >= 0) {
-                    if (change.second.isNull())
-                        m_favoriteGroups.removeAt(index);
-                    else
-                        m_favoriteGroups[index] = change.second;
-                }
-            }
-            m_favoriteGroupRevision = changes.size();
+            auto replay = FavoriteGroupJournal::replay(
+                std::move(m_favoriteGroups), changes,
+                root.value(QStringLiteral("favoriteGroupRevision")).toInt());
+            m_favoriteGroups = std::move(replay.groups);
+            m_favoriteGroupRevision = replay.revision;
         }
         const auto trackGroups = root.value(QStringLiteral("trackGroups")).toObject();
         for (auto group = trackGroups.begin(); group != trackGroups.end(); ++group) {

@@ -1,11 +1,10 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "FavoriteGroups.h"
+#include "FavoriteGroupJournal.h"
 #include "FavoriteGpx.h"
 #include "Favorites.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -138,29 +137,18 @@ int FavoriteGroups::removableCount(const Document &document, const QString &grou
 
 QList<QPair<QString, QString>> FavoriteGroups::changes(const Document &document)
 {
-    QList<QPair<QString, QString>> result;
-    const auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
-        document.getValues().value(markerGroupJournal).toString().toLatin1())).array();
-    for (const auto &value : changes) {
-        const auto change = value.toArray();
-        if (change.size() == 2 && change.at(0).isString()
-            && (change.at(1).isString() || change.at(1).isNull()))
-            result.append(QPair<QString, QString>{change.at(0).toString(),
-                change.at(1).isNull() ? QString() : change.at(1).toString()});
-    }
-    return result;
+    return FavoriteGroupJournal::decode(document.getValues().value(markerGroupJournal).toString());
 }
 
 void FavoriteGroups::recordChange(Document &document, const QString &oldName,
                                   const std::optional<QString> &newName)
 {
-    auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
-        document.getValues().value(markerGroupJournal).toString().toLatin1())).array();
-    changes.append(QJsonArray{oldName, newName ? QJsonValue(*newName) : QJsonValue()});
+    const auto encoded = FavoriteGroupJournal::append(
+        document.getValues().value(markerGroupJournal).toString(), oldName, newName);
     document.removeExtension(markerGroupJournal);
     auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
     extension->name = markerGroupJournal;
-    extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
+    extension->value = encoded;
     document.addExtension(extension);
 }
 

@@ -11,4 +11,5 @@ private slots:
     void rejectsInvalidFavoriteAppearance();
     void favoriteGroupTransactionsPublishOnlyAfterSave();
     void renameCallerIdentityDuringReset();
+    void favoriteGroupJournalReplaysFromRevision();
 };

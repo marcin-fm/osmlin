@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "mapview/places/FavoriteAppearanceTest.h"
+#include "places/FavoriteGroupJournal.h"
 #include "places/Favorites.h"
 
 #include <QDir>
@@ -78,4 +79,46 @@ void FavoriteAppearanceTest::renameCallerIdentityDuringReset()
     QCOMPARE(favorites.markerGroupChanges().at(0).first, QStringLiteral("Trips"));
     QCOMPARE(emittedOld, QStringLiteral("Other"));
     QCOMPARE(emittedNew, QStringLiteral("Walks"));
+}
+
+void FavoriteAppearanceTest::favoriteGroupJournalReplaysFromRevision()
+{
+    const auto encoded = FavoriteGroupJournal::append({}, QStringLiteral("旅行"),
+                                                       QStringLiteral("散歩 🚶"));
+    const auto renamed = FavoriteGroupJournal::decode(encoded);
+    QCOMPARE(renamed.size(), 1);
+    QCOMPARE(renamed.first(), qMakePair(QStringLiteral("旅行"), QStringLiteral("散歩 🚶")));
+
+    const auto deleted = FavoriteGroupJournal::append(encoded, QStringLiteral("散歩 🚶"), std::nullopt);
+    const auto changes = FavoriteGroupJournal::decode(deleted);
+    QCOMPARE(changes.size(), 2);
+
+    const auto once = FavoriteGroupJournal::replay({QStringLiteral("旅行")}, changes, 0);
+    QVERIFY(once.groups.isEmpty());
+    QCOMPARE(once.revision, 2);
+
+    const auto repeated = FavoriteGroupJournal::replay(once.groups, changes, once.revision);
+    QCOMPARE(repeated.groups, once.groups);
+    QCOMPARE(repeated.revision, once.revision);
+
+    const auto afterDelete = FavoriteGroupJournal::replay({QStringLiteral("散歩 🚶")}, changes, 1);
+    QVERIFY(afterDelete.groups.isEmpty());
+    QCOMPARE(afterDelete.revision, 2);
+
+    const auto duplicate = FavoriteGroupJournal::replay(
+        {QStringLiteral("旅行"), QStringLiteral("旅行")}, renamed, -1);
+    QCOMPARE(duplicate.groups, (QStringList{QStringLiteral("散歩 🚶"), QStringLiteral("旅行")}));
+    QCOMPARE(duplicate.revision, 1);
+
+    const auto future = FavoriteGroupJournal::replay({QStringLiteral("旅行")}, changes, 99);
+    QCOMPARE(future.groups, (QStringList{QStringLiteral("旅行")}));
+    QCOMPARE(future.revision, 2);
+
+    const auto malformed = QString::fromLatin1(
+        QByteArray(R"([["a","b"],["bad"],["c",null],["x",4],42])").toBase64());
+    const auto valid = FavoriteGroupJournal::decode(malformed);
+    QCOMPARE(valid.size(), 2);
+    QCOMPARE(valid.at(0), qMakePair(QStringLiteral("a"), QStringLiteral("b")));
+    QCOMPARE(valid.at(1).first, QStringLiteral("c"));
+    QVERIFY(valid.at(1).second.isNull());
 }

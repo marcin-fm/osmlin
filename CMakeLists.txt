@@ -397,6 +397,8 @@ set(osmlin_shared_sources
     src/places/ParkingReminderIcs.cpp
     src/places/ParkingReminderIcs.h
     src/places/Favorites.h
+    src/places/FavoriteGroupJournal.cpp
+    src/places/FavoriteGroupJournal.h
     src/places/FavoriteGpx.cpp
     src/places/FavoriteGpx.h
     src/places/FavoriteGroups.cpp
