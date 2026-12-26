@@ -19,7 +19,10 @@ QtObject {
     signal placeChosen(var location, string title, string detail, bool favorite)
 
     function open() {
-        sheet.open()
+        if (compactLayout)
+            sheet.open()
+        else
+            pageStack.push(optionsPage)
     }
 
     property RouteSettingsSheet sheet: RouteSettingsSheet {

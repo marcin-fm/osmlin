@@ -17,6 +17,12 @@ QtObject {
     signal placeChosen(var location, string title, string detail, bool favorite)
     signal notificationRequested(string message)
 
+    function open() {
+        if (mapView.routePlanner.publicTransport && mapView.transitLineVisible)
+            mapView.showTransitRoute()
+        pageStack.push(page)
+    }
+
     property Component page: Component {
         RouteDirectionsPage {
             planner: workflow.mapView.routePlanner

@@ -1154,19 +1154,10 @@ Kirigami.ApplicationWindow {
             simulating: map.simulateNavigation && map.routePlanner.guiding
             visible: !root.measuring && !placePanel.visible
                      && (map.routePlanner.state !== RoutePlanner.Idle || map.routePlanner.resumePending)
-            onDirectionsRequested: {
-                if (map.routePlanner.publicTransport && map.transitLineVisible)
-                    map.showTransitRoute()
-                root.pageStack.layers.push(directionsWorkflow.page)
-            }
+            onDirectionsRequested: directionsWorkflow.open()
             onStopsRequested: root.pageStack.layers.push(routePointWorkflow.stopsPage)
             onEditRoutePointRequested: point => routePointWorkflow.openChooser(point, true)
-            onOptionsRequested: {
-                if (page.compactMapChrome)
-                    routeSettingsWorkflow.open()
-                else
-                    root.pageStack.layers.push(routeSettingsWorkflow.optionsPage)
-            }
+            onOptionsRequested: routeSettingsWorkflow.open()
             onShowTransitRequested: map.showTransitRoute()
             onFindParkingRequested: mapSearchWorkflow.openParkingSearch()
         }
