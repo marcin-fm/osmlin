@@ -89,7 +89,19 @@ Tracks::Tracks(const QString &directory, QObject *parent)
             snapshot.append({track.file, track.segments, track.gpsFilter, track.appearance, track.joinSegments});
         }
         return snapshot;
-    }, [this] { emit visibilityChanged(); });
+    }, [this] {
+        // The first direct visibilityChanged connection consumes this marker.
+        // Keep it alive even if an observer destroys Tracks during emission.
+        const auto pending = m_displayNotificationPending;
+        struct NotificationGuard {
+            std::shared_ptr<bool> pending;
+            bool previous;
+            explicit NotificationGuard(std::shared_ptr<bool> value)
+                : pending(std::move(value)), previous(std::exchange(*pending, true)) {}
+            ~NotificationGuard() { *pending = previous; }
+        } guard(pending);
+        emit visibilityChanged();
+    });
     m_quickActionVisibility = std::make_unique<QuickActionVisibility>(*this);
     m_waypointWorkflow = std::make_unique<TrackWaypointWorkflow>(*this);
     connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
@@ -114,10 +126,13 @@ Tracks::Tracks(const QString &directory, QObject *parent)
     connect(this, &Tracks::rowsInserted, this, &Tracks::refreshFilteredDisplay);
     connect(this, &Tracks::rowsRemoved, this, &Tracks::refreshFilteredDisplay);
     connect(this, &Tracks::tracksRelocated, this, &Tracks::refreshFilteredDisplay);
+    // Install before Tracks escapes its constructor: Qt invokes direct slots in
+    // connection order, so only the coordinator's own emission consumes the
+    // marker. Reentrant emissions from later observers must refresh normally.
     connect(this, &Tracks::visibilityChanged, this, [this] {
-        if (!m_display->publishing())
+        if (!std::exchange(*m_displayNotificationPending, false))
             refreshFilteredDisplay();
-    });
+    }, Qt::DirectConnection);
     refreshFilteredDisplay();
 }
 
@@ -294,6 +309,8 @@ bool Tracks::setGpsFilterSettings(const QString &fileName, const QVariantMap &op
     if (!alive || commit != m_gpsFilterCommit)
         return true;
     refreshFilteredDisplay();
+    if (!alive || commit != m_gpsFilterCommit)
+        return true;
     m_display->publishVisibility();
     return true;
 }

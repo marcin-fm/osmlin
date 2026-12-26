@@ -26,7 +26,7 @@ public:
     void refreshSlope();
     void stopSlope();
     void publishVisibility();
-    bool publishing() const { return m_publishing; }
+    bool publishing() const { return *m_publicationDepth != 0; }
     QList<Tracks::Segment> visibleSegments() const;
 
     FilteredTrackDisplay &filterForTesting() { return *m_filter; }
@@ -41,5 +41,6 @@ private:
     std::function<void()> m_publish;
     std::unique_ptr<FilteredTrackDisplay> m_filter;
     std::unique_ptr<TrackSlopeDisplay> m_slope;
-    bool m_publishing = false;
+    std::shared_ptr<unsigned> m_publicationDepth = std::make_shared<unsigned>(0);
+    std::shared_ptr<const bool> m_lifetime = std::make_shared<const bool>(true);
 };

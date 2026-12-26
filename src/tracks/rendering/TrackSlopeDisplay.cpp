@@ -13,7 +13,8 @@ TrackSlopeDisplay::TrackSlopeDisplay()
         if (m_workerGeneration == m_generation && m_cancel
             && !m_cancel->load(std::memory_order_relaxed)) {
             m_results = m_worker.result();
-            publish();
+            const auto notify = publish;
+            notify();
         } else {
             start();
         }

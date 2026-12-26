@@ -236,6 +236,7 @@ private:
     friend class PlaceBackup;
     friend class LocalBackupImport;
     friend class MapViewTest;
+    friend class TrackFilterReentryTest;
     enum Role { Name = Qt::UserRole + 1, Shown, Start, FileName, Modified, Created, Distance, Duration };
 
     struct Track {
@@ -313,6 +314,7 @@ private:
     mutable std::optional<QHash<QString, int>> m_rowsByFile;
     QString m_error;
     quint64 m_gpsFilterCommit = 0;
+    std::shared_ptr<bool> m_displayNotificationPending = std::make_shared<bool>(false);
     SortMode m_sortMode = LastModified;
     std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
     std::unique_ptr<QuickActionVisibility> m_quickActionVisibility;

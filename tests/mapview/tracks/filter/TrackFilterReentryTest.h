@@ -11,4 +11,9 @@ private slots:
     void filterSaveFailureReentrantUpdate();
     void filterSaveSuccessReentrantUpdate();
     void filterSaveSuccessReentrantDestruction();
+    void nestedTrackDisplayPublicationRetainsGuard();
+    void filteredDisplayPublicationAllowsOwnerDestruction();
+    void nestedFilterCommitDuringDisplayRefresh();
+    void publicationGuardRestoredAfterException();
+    void nestedPublicationDoesNotSuppressAppearanceRefresh();
 };

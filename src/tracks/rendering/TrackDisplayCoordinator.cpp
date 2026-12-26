@@ -33,9 +33,16 @@ void TrackDisplayCoordinator::stopSlope()
 
 void TrackDisplayCoordinator::publishVisibility()
 {
-    m_publishing = true;
-    m_publish();
-    m_publishing = false;
+    // Both the callback and its nesting state must outlive a synchronous
+    // observer that destroys the coordinator.
+    const auto depth = m_publicationDepth;
+    const auto publish = m_publish;
+    struct PublicationGuard {
+        std::shared_ptr<unsigned> depth;
+        explicit PublicationGuard(std::shared_ptr<unsigned> value) : depth(std::move(value)) { ++*depth; }
+        ~PublicationGuard() { --*depth; }
+    } guard(depth);
+    publish();
 }
 
 void TrackDisplayCoordinator::refresh()
@@ -46,8 +53,12 @@ void TrackDisplayCoordinator::refresh()
             requests.append({track.file, track.filter, track.joined});
     const bool hadFilteredSegments = m_filter->refresh(m_directory, requests);
     refreshSlope();
-    if (hadFilteredSegments)
+    if (hadFilteredSegments) {
+        const std::weak_ptr<const bool> alive = m_lifetime;
         publishVisibility();
+        if (alive.expired())
+            return;
+    }
     m_filter->start();
 }
 

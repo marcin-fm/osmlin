@@ -130,8 +130,9 @@ void FilteredTrackDisplay::start()
                 result.first.remove(it.key());
         }
         m_results = result.first;
-        if (publish)
-            publish();
+        const auto notify = publish;
+        if (notify)
+            notify();
     });
     static auto *pool = [] { auto *p = new QThreadPool; p->setMaxThreadCount(2); return p; }();
     watcher->setFuture(QtConcurrent::run(pool, [directory, requests, testHook, loadedTestHook] {
