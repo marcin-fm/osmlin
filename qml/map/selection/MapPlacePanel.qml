@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Osmlin
 
-// Owns actions and dialogs specific to the selected map location.
+// Owns map selection, including when to move the camera and publish source metadata.
 PlacePanel {
     id: panel
 
@@ -15,6 +15,62 @@ PlacePanel {
     property MapMarkers markers
 
     signal notificationRequested(string message)
+
+    // show() resets the previous selection and can synchronously notify observers.
+    // Map picks already have a map position. Don't recenter or break following.
+    function selectAisTarget(coordinates: point, target) {
+        const name = target.name || qsTranslate("Main", "AIS object with MMSI %1").arg(target.mmsi)
+        let description = qsTranslate("Main", "MMSI: %1").arg(target.mmsi)
+        if (target.speed !== undefined)
+            description += "\n" + qsTranslate("Main", "Speed: %1 kn").arg(target.speed)
+        if (target.course !== undefined)
+            description += "\n" + qsTranslate("Main", "Course: %1°").arg(target.course)
+        show(coordinates, name, description, false)
+    }
+
+    function selectPoi(coordinates: point, name: string, category: string, hasWikipedia: bool, poi) {
+        show(coordinates, name, category, false)
+        wikipedia = hasWikipedia
+        osmPoi = poi
+    }
+
+    function selectTrackWaypoint(fileName: string, waypoint) {
+        show(waypoint.location, waypoint.name, waypoint.description, false)
+        waypointFile = fileName
+        trackWaypoint = waypoint
+    }
+
+    function selectSavedWaypoint(fileName: string, waypoint) {
+        mapView.showPlace(waypoint.location)
+        selectTrackWaypoint(fileName, waypoint)
+    }
+
+    // My Places and markers move the map first. Standalone Favorites and
+    // search publish the complete selection before unlinking the camera.
+    function selectSavedPlace(coordinates, name, description, favorite, address = undefined) {
+        mapView.showPlace(coordinates)
+        show(coordinates, name, description, favorite)
+        if (address !== undefined)
+            placeAddress = address
+    }
+
+    function selectFavorite(coordinates, name, description, address) {
+        show(coordinates, name, description, true)
+        placeAddress = address
+        mapView.showPlace(coordinates)
+    }
+
+    function selectSearchPlace(coordinates: point, name: string, description: string, favorite: bool,
+                               address: string, navigationName: string, hasWikipedia: bool,
+                               poi, isHistorical: bool, zoom: int) {
+        show(coordinates, name, description, favorite)
+        placeAddress = address
+        navigationAddress = navigationName
+        wikipedia = hasWikipedia
+        osmPoi = poi
+        historical = isHistorical
+        mapView.showLinkedPlace(coordinates, zoom)
+    }
 
     mapZoom: Math.round(mapView.zoom)
     markersAvailable: markers !== null

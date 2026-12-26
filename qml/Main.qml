@@ -179,12 +179,6 @@ Kirigami.ApplicationWindow {
         onSearchNavigationRequested: properties =>
             root.pageStack.layers.push(mapSearchWorkflow.page, properties)
         onHistoryTrackChosen: (row, name) => savedPlaces.openTrackOverview(row, name)
-        onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite,
-                        historyPoi, coordinateResult, navigationAddress, zoom) => {
-            root.pageStack.layers.pop()
-            mapSearchWorkflow.commitPlace(location, title, detail, wikipedia, osmPoi, historical,
-                                          address, favorite, historyPoi, coordinateResult, navigationAddress, zoom)
-        }
     }
     ArticleReturnWorkflow {
         id: articleReturn

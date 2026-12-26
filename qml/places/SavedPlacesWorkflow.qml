@@ -65,10 +65,9 @@ QtObject {
         }
     }
 
-    function showSavedPlace(location, title, detail, favorite) {
+    function showSavedPlace(location, title, detail, favorite, address = undefined) {
         workflow.layers.clear()
-        workflow.mapView.showPlace(location)
-        workflow.placePanel.show(location, title, detail, favorite)
+        workflow.placePanel.selectSavedPlace(location, title, detail, favorite, address)
     }
 
     function chooseFavoriteRouteTarget(location, target) {
@@ -111,10 +110,8 @@ QtObject {
             }
             onCloseRequested: workflow.layers.pop()
             onRouteTargetRequested: (location, target) => workflow.chooseFavoriteRouteTarget(location, target)
-            onPlaceChosen: (location, title, detail, address) => {
-                workflow.showSavedPlace(location, title, detail, true)
-                workflow.placePanel.placeAddress = address
-            }
+            onPlaceChosen: (location, title, detail, address) =>
+                workflow.showSavedPlace(location, title, detail, true, address)
             onTrackChosen: (row, title) => workflow.openTrackOverview(row, title)
         }
     }
@@ -129,9 +126,7 @@ QtObject {
             onRouteTargetRequested: (location, target) => workflow.chooseFavoriteRouteTarget(location, target)
             onPlaceChosen: (location, title, detail, address) => {
                 workflow.layers.pop()
-                workflow.placePanel.show(location, title, detail, true)
-                workflow.placePanel.placeAddress = address
-                workflow.mapView.showPlace(location)
+                workflow.placePanel.selectFavorite(location, title, detail, address)
             }
         }
     }

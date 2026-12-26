@@ -52,11 +52,9 @@ TrackOverviewPage {
         layers.clear()
     }
     onWaypointChosen: (fileName, waypoint) => {
+        const panel = placePanel
         layers.clear()
-        mapView.showPlace(waypoint.location)
-        placePanel.show(waypoint.location, waypoint.name, waypoint.description, false)
-        placePanel.waypointFile = fileName
-        placePanel.trackWaypoint = waypoint
+        panel.selectSavedWaypoint(fileName, waypoint)
     }
     onIntervalChosen: (location, title, description) => {
         tracks.setShown(trackRow, true)

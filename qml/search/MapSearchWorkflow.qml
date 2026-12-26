@@ -29,9 +29,6 @@ QtObject {
     signal closeRequested()
     signal searchNavigationRequested(var properties)
     signal historyTrackChosen(int row, string name)
-    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi,
-                       bool historical, string address, bool favorite, var historyPoi,
-                       bool coordinateResult, string navigationAddress, int zoom)
 
     required property var pageDepth
     required property bool isMenu
@@ -40,10 +37,10 @@ QtObject {
     signal searchRequested()
 
     function commitPlace(location, title, detail, wikipedia, osmPoi, historical,
-                         address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) {
+                         address, favorite, historyPoi, navigationAddress, zoom) {
+        closeRequested()
         placePanel.selectSearchPlace(location, title, detail, favorite, address, navigationAddress,
-                                     wikipedia, osmPoi, historical)
-        mapView.showLinkedPlace(location, zoom)
+                                     wikipedia, osmPoi, historical, zoom)
         if (!historical) {
             if (historyPoi && Object.keys(historyPoi).length)
                 history?.recordPoi(title, detail, location, historyPoi)
@@ -83,8 +80,8 @@ QtObject {
             onHistoryTrackChosen: (row, name) => workflow.historyTrackChosen(row, name)
             onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite,
                             historyPoi, coordinateResult, navigationAddress, zoom) =>
-                workflow.placeChosen(location, title, detail, wikipedia, osmPoi, historical,
-                                     address, favorite, historyPoi, coordinateResult, navigationAddress, zoom)
+                workflow.commitPlace(location, title, detail, wikipedia, osmPoi, historical,
+                                     address, favorite, historyPoi, navigationAddress, zoom)
         }
     }
 }

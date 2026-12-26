@@ -1397,6 +1397,7 @@ if(BUILD_TESTING)
         tests/mapview/map/MapBasicsTests.cpp
         tests/mapview/places/MapMarkerHistoryTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
+        tests/mapview/places/PlaceSelectionOrderTests.cpp
         tests/mapview/places/MapMarkerTouchTests.cpp
         tests/mapview/places/MapMarkerOrderTests.cpp
         tests/mapview/places/MapMarkerWidgetTests.cpp

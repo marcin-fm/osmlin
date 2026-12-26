@@ -143,39 +143,6 @@ QQC.Pane {
         opened = true
     }
 
-    function selectAisTarget(coordinates: point, target) {
-        const name = target.name || qsTranslate("Main", "AIS object with MMSI %1").arg(target.mmsi)
-        let description = qsTranslate("Main", "MMSI: %1").arg(target.mmsi)
-        if (target.speed !== undefined)
-            description += "\n" + qsTranslate("Main", "Speed: %1 kn").arg(target.speed)
-        if (target.course !== undefined)
-            description += "\n" + qsTranslate("Main", "Course: %1°").arg(target.course)
-        show(coordinates, name, description, false)
-    }
-
-    function selectPoi(coordinates: point, name: string, category: string, hasWikipedia: bool, poi) {
-        show(coordinates, name, category, false)
-        wikipedia = hasWikipedia
-        osmPoi = poi
-    }
-
-    function selectTrackWaypoint(fileName: string, waypoint) {
-        show(waypoint.location, waypoint.name, waypoint.description, false)
-        waypointFile = fileName
-        trackWaypoint = waypoint
-    }
-
-    function selectSearchPlace(coordinates: point, name: string, description: string, favorite: bool,
-                               address: string, navigationName: string, hasWikipedia: bool,
-                               poi, isHistorical: bool) {
-        show(coordinates, name, description, favorite)
-        placeAddress = address
-        navigationAddress = navigationName
-        wikipedia = hasWikipedia
-        osmPoi = poi
-        historical = isHistorical
-    }
-
     function dismiss() {
         if (opened) {
             detailsExpanded = false

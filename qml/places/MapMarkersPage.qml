@@ -41,11 +41,9 @@ Kirigami.ScrollablePage {
     function showMarker(location, title) {
         // Keep the window-owned dependencies live if popping releases this page.
         const pageLayers = layers
-        const map = mapView
         const panel = placePanel
         pageLayers.pop()
-        map.showPlace(location)
-        panel.show(location, title, "", false)
+        panel.selectSavedPlace(location, title, "", false)
     }
 
     title: qsTr("Map markers")
