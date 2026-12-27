@@ -59,6 +59,16 @@ void RouteTargets::retainStops(QList<QPointF> remaining)
     m_stops = std::move(remaining);
 }
 
+RouteQuickAction::Removal RouteTargets::removeNext(bool ready, bool hasDestination, bool guiding, bool paused,
+                                                   bool validFix, bool busy, qsizetype passed)
+{
+    const auto decision = RouteQuickAction::removeNext(ready, hasDestination, guiding, paused,
+                                                        validFix, busy, passed, m_stops.size());
+    if (decision.operation == RouteQuickAction::Removal::Remove)
+        removeWaypoint(decision.index);
+    return decision.operation;
+}
+
 bool RouteTargets::restoreDeparture(QPointF start, QList<QPointF> stops)
 {
     const bool changed = stops != m_stops;

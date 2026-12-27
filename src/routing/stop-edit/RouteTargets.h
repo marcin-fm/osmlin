@@ -2,9 +2,10 @@
 
 #include "StopEditTransaction.h"
 
-namespace RouteQuickAction { struct Decision; enum class StartSource; }
+namespace RouteQuickAction { struct Decision; enum class StartSource; enum class Removal; }
 class QGeoPositionInfo;
 class TrackApproachState;
+class RouteProgressSession;
 
 // Committed itinerary. The planner owns publication, guidance and the
 // progress cursor; a draft is a separate, uncommitted transaction.
@@ -31,6 +32,10 @@ public:
                           QPointF trackEnd, const QList<QPointF> &remainingStops);
     void retargetStart(RouteQuickAction::StartSource source, QPointF point,
                        const QGeoPositionInfo &fix, TrackApproachState *track);
+    RouteQuickAction::Removal removeNext(bool ready, bool hasDestination, bool guiding, bool paused,
+                                         bool validFix, bool busy, qsizetype passed);
+    bool resumeAfterRemoval(bool guiding, bool paused, RouteProgressSession &progress,
+                            TrackApproachState *track);
     void commitDraft(const StopEditTransaction::Delta &delta);
     bool reverseItinerary();
 

@@ -126,3 +126,34 @@ void RoutePlannerPublicationTest::routePlannerArrivalGuidanceChangedOrdinary()
     QVERIFY(planner.arrivalPending());
     QCOMPARE(arrivals.size(), 1);
 }
+
+void RoutePlannerPublicationTest::routePlannerQuickActionStopRemovalUsesCallbackFix()
+{
+    const QPointF start(0, 0), stop(1, 0), destination(2, 1);
+    const QGeoPositionInfo first(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    const QGeoPositionInfo updated(QGeoCoordinate(0.1, 0.1), QDateTime::currentDateTimeUtc());
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(planner.beginThrough({start, stop, destination}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.updatePosition(first);
+    QVERIFY(planner.guiding());
+    planner.pauseGuidance();
+    QStringList events;
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] {
+        events.append(QStringLiteral("stops"));
+        QCOMPARE(planner.stops().size(), 0);
+        planner.updatePosition(updated);
+    });
+    connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
+        if (planner.state() != RoutePlanner::Ready)
+            events.append(QStringLiteral("calculation"));
+    });
+
+    QVERIFY(planner.quickActionRemoveNext());
+    QCOMPARE(events, (QStringList{QStringLiteral("stops"), QStringLiteral("calculation")}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.points().first(), QPointF(0.1, 0.1));
+    QVERIFY(planner.guidancePaused());
+}

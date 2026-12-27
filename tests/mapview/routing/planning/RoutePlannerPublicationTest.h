@@ -26,6 +26,7 @@ private slots:
     void routePlannerArrivalGuidanceChangedOrdinary();
     void routePlannerQuickActionStopRemovalClearReentry();
     void routePlannerQuickActionStopRemovalDeletion();
+    void routePlannerQuickActionStopRemovalUsesCallbackFix();
     void routePlannerQuickActionOrdinaryStopRemovalClearReentry();
     void routePlannerQuickActionOrdinaryStopRemovalDeletion();
 };

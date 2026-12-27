@@ -1220,13 +1220,13 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
 
 bool RoutePlanner::quickActionRemoveNext()
 {
-    const auto decision = RouteQuickAction::removeNext(
+    const auto operation = m_planning.targets.removeNext(
         m_state == Ready, hasDestination(), m_calculationLifecycle.live().guiding(), m_calculationLifecycle.live().paused(),
-        m_progressSession.latestFix().isValid(), m_calculationLifecycle.scheduler.busy(), m_progressSession.passed(), m_planning.targets.allStops().size());
-    if (decision.operation == RouteQuickAction::Removal::Reject)
+        m_progressSession.latestFix().isValid(), m_calculationLifecycle.scheduler.busy(), m_progressSession.passed());
+    if (operation == RouteQuickAction::Removal::Reject)
         return false;
     ++m_resultPublication;
-    if (decision.operation == RouteQuickAction::Removal::Arrive) {
+    if (operation == RouteQuickAction::Removal::Arrive) {
         const QPointer<RoutePlanner> alive(this);
         const auto publication = m_resultPublication;
         const auto wasGuiding = m_calculationLifecycle.live().guiding();
@@ -1238,16 +1238,12 @@ bool RoutePlanner::quickActionRemoveNext()
     }
     const QPointer<RoutePlanner> alive(this);
     const auto publication = m_resultPublication;
-    m_planning.targets.removeWaypoint(decision.index);
     emit stopsChanged();
     if (!alive || alive->m_resultPublication != publication)
         return true;
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused()) {
-        m_planning.targets.retainStops(stops());
-        m_progressSession.resetStops();
-        m_planning.targets.retargetStart(RouteQuickAction::StartSource::CurrentFix, {},
-                                         m_progressSession.latestFix(),
-                                         followingTrack() ? &m_trackFollowing.approachState() : nullptr);
+    if (m_planning.targets.resumeAfterRemoval(m_calculationLifecycle.live().guiding(),
+                                               m_calculationLifecycle.live().paused(), m_progressSession,
+                                               followingTrack() ? &m_trackFollowing.approachState() : nullptr)) {
         saveNavigation();
         m_calculationLifecycle.guidance.retarget(m_calculationLifecycle.live().paused());
     }
