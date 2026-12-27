@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QPointF>
+#include <QPointer>
 #include <QStringList>
 #include <QtQmlIntegration>
 #include <memory>
@@ -79,7 +80,7 @@ public:
     Q_INVOKABLE bool setFavoriteGroupEnabled(const QString &group, bool enabled);
     Q_INVOKABLE QStringList waypointCategories(const QString &fileName) const;
     Q_INVOKABLE QStringList selectedWaypointCategories(const QString &fileName) const;
-    Q_INVOKABLE bool setWaypointCategories(const QString &fileName, const QStringList &categories);
+    Q_INVOKABLE bool setWaypointCategories(QString fileName, const QStringList &categories);
     Q_INVOKABLE QVariantList activeRouteChoices() const;
     QList<QPointF> selectedActiveLocations(const QList<int> &rows) const;
     void reloadAfterGpxMove();
@@ -100,7 +101,8 @@ private:
     using TrackGroups = QMap<QString, QStringList>;
 
     bool save(QList<Marker> markers);
-    bool save(QList<Marker> markers, const QStringList &groups, const TrackGroups &trackGroups);
+    bool save(QList<Marker> markers, QStringList groups, TrackGroups trackGroups,
+              const QString *selectionFile = nullptr, quint64 *selectionRevision = nullptr);
     void apply(QList<Marker> markers);
     QList<Marker> synchronizedMarkers(const QStringList &groups, const TrackGroups &trackGroups,
                                       const QMap<QString, QString> &relocated = {},
@@ -110,15 +112,18 @@ private:
     QString m_path;
     QJsonObject m_archivedTracks;
     QString m_error;
-    Favorites *m_favorites;
-    Tracks *m_tracks;
+    QPointer<Favorites> m_favorites;
+    QPointer<Tracks> m_tracks;
     QStringList m_favoriteGroups;
     TrackGroups m_trackGroups;
+    QMap<QString, quint64> m_waypointRevisions;
+    quint64 m_commitRevision = 0;
     QList<Marker> m_markers;
     QList<Marker> m_lastHistoryMove;
     int m_lastHistoryPosition = 0;
     bool m_refreshingLocalOperations = false;
     bool m_loadFailed = false;
     int m_favoriteGroupRevision = 0;
+    quint64 m_errorRevision = 0;
     std::unique_ptr<MarkerHistoryTransaction> m_history;
 };

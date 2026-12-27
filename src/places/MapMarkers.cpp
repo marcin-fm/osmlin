@@ -81,9 +81,11 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         connect(m_tracks, &Tracks::visibilityChanged, this, [this] {
             if (m_refreshingLocalOperations)
                 return;
+            const QPointer<MapMarkers> alive(this);
             if (!m_trackGroups.isEmpty())
                 apply(synchronizedMarkers(m_favoriteGroups, m_trackGroups));
-            emit waypointTracksChanged();
+            if (alive)
+                emit waypointTracksChanged();
         });
         connect(m_tracks, &Tracks::waypointsChanged, this, [this] {
             if (!m_history->changing() && !m_refreshingLocalOperations)
@@ -278,7 +280,7 @@ QStringList MapMarkers::selectedWaypointCategories(const QString &fileName) cons
     return m_trackGroups.value(fileName);
 }
 
-bool MapMarkers::setWaypointCategories(const QString &fileName, const QStringList &categories)
+bool MapMarkers::setWaypointCategories(QString fileName, const QStringList &categories)
 {
     const auto available = waypointCategories(fileName);
     if (available.isEmpty())
@@ -290,15 +292,23 @@ bool MapMarkers::setWaypointCategories(const QString &fileName, const QStringLis
     }
     if (selected.size() != categories.size())
         return fail(tr("The waypoint categories have changed."));
+    const QPointer<Tracks> tracks(m_tracks);
+    const auto identity = tracks ? tracks->entryIdentity(tracks->rowForFile(fileName)) : QString();
     auto groups = m_trackGroups;
     if (selected.isEmpty())
         groups.remove(fileName);
     else
         groups.insert(fileName, selected);
-    if (!save(synchronizedMarkers(m_favoriteGroups, groups), m_favoriteGroups, groups))
+    quint64 revision = 0;
+    const QPointer<MapMarkers> alive(this);
+    if (!save(synchronizedMarkers(m_favoriteGroups, groups), m_favoriteGroups, groups, &fileName, &revision))
         return false;
-    if (!selected.isEmpty())
-        m_tracks->setShown(m_tracks->rowForFile(fileName), true);
+    if (!selected.isEmpty() && alive && tracks && m_tracks == tracks
+        && m_waypointRevisions.value(fileName) == revision) {
+        const int row = tracks->rowForIdentity(identity);
+        if (row >= 0 && row == tracks->rowForFile(fileName))
+            tracks->setShown(row, true);
+    }
     return true;
 }
 
@@ -686,7 +696,8 @@ bool MapMarkers::save(QList<Marker> markers)
     return save(std::move(markers), m_favoriteGroups, m_trackGroups);
 }
 
-bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const TrackGroups &trackGroups)
+bool MapMarkers::save(QList<Marker> markers, QStringList groups, TrackGroups trackGroups,
+                      const QString *selectionFile, quint64 *selectionRevision)
 {
     if (m_loadFailed || QFileInfo::exists(m_path + QStringLiteral(".gpx-journal")))
         return false;
@@ -734,15 +745,33 @@ bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const Tr
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
         return fail(tr("Could not save map markers: %1").arg(file.errorString()));
 
+    const QPointer<MapMarkers> alive(this);
+    const auto commitRevision = ++m_commitRevision;
+    const auto errorRevision = m_errorRevision;
+    const auto previousTracks = m_trackGroups;
+    for (auto it = previousTracks.cbegin(); it != previousTracks.cend(); ++it) {
+        if (trackGroups.value(it.key()) != it.value())
+            ++m_waypointRevisions[it.key()];
+    }
+    for (auto it = trackGroups.cbegin(); it != trackGroups.cend(); ++it) {
+        if (!previousTracks.contains(it.key()))
+            ++m_waypointRevisions[it.key()];
+    }
+    if (selectionFile) {
+        *selectionRevision = ++m_waypointRevisions[*selectionFile];
+    }
+    m_trackGroups = trackGroups;
     if (m_favoriteGroups != groups) {
         m_favoriteGroups = groups;
         emit favoriteGroupsChanged();
+        if (!alive || m_commitRevision != commitRevision)
+            return true;
     }
-    m_trackGroups = trackGroups;
     if (m_favorites)
         m_favoriteGroupRevision = m_favorites->markerGroupChanges().size();
     apply(std::move(markers));
-    if (!m_error.isEmpty()) {
+    if (alive && m_commitRevision == commitRevision && m_errorRevision == errorRevision
+        && !m_error.isEmpty()) {
         m_error.clear();
         emit errorChanged();
     }
@@ -760,6 +789,8 @@ void MapMarkers::reloadAfterGpxMove()
     }
     const bool groupsChanged = m_favoriteGroups != reloaded.m_favoriteGroups;
     m_favoriteGroups = reloaded.m_favoriteGroups;
+    for (auto it = m_trackGroups.cbegin(); it != m_trackGroups.cend(); ++it)
+        ++m_waypointRevisions[it.key()];
     m_trackGroups = reloaded.m_trackGroups;
     m_archivedTracks = reloaded.m_archivedTracks;
     m_favoriteGroupRevision = reloaded.m_favoriteGroupRevision;
@@ -785,18 +816,24 @@ void MapMarkers::apply(QList<Marker> markers)
         return;
     const bool hadActive = hasActive();
     const auto previousLocation = firstActiveLocation();
+    const QPointer<MapMarkers> alive(this);
     beginResetModel();
+    if (!alive)
+        return;
     m_markers = std::move(markers);
     endResetModel();
+    if (!alive)
+        return;
     emit sideMarkersChanged();
-    if (hasActive() != hadActive)
+    if (alive && hasActive() != hadActive)
         emit hasActiveChanged();
-    if (firstActiveLocation() != previousLocation)
+    if (alive && firstActiveLocation() != previousLocation)
         emit firstActiveLocationChanged();
 }
 
 bool MapMarkers::fail(const QString &message)
 {
+    ++m_errorRevision;
     if (m_error != message) {
         m_error = message;
         emit errorChanged();

@@ -2,6 +2,7 @@
 #include "TrackVisibilityFailureTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "fixtures/WaypointGroup.h"
+#include "places/MapMarkers.h"
 #include "tracks/Tracks.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -11,6 +12,200 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <memory>
+
+void TrackVisibilityFailureTest::waypointCommitReentry_data()
+{
+    QTest::addColumn<QString>("action");
+    for (const auto *action : {"clear", "replace", "same", "invalid", "unrelated"})
+        QTest::newRow(action) << QString::fromLatin1(action);
+}
+
+void TrackVisibilityFailureTest::waypointCommitReentry()
+{
+    QFETCH(QString, action);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath("tracks");
+    for (const auto *name : {"Keep.gpx", "Other.gpx"}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
+    }
+    Tracks tracks(root);
+    for (const auto *name : {"Keep.gpx", "Other.gpx"})
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(directory.filePath(name))));
+    const auto row = tracks.rowForFile("Keep.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, false));
+    const auto path = directory.filePath("markers.json");
+    MapMarkers markers(path, nullptr, &tracks);
+    QVERIFY(!markers.setWaypointCategories("Keep.gpx", {"Absent"}));
+    bool called = false;
+    bool nested = false;
+    QObject context;
+    connect(&markers, &MapMarkers::errorChanged, &context, [&] {
+        if (called || !markers.error().isEmpty())
+            return;
+        called = true;
+        QVERIFY(!tracks.isShown(row));
+        MapMarkers committed(path, nullptr, &tracks);
+        QCOMPARE(committed.selectedWaypointCategories("Keep.gpx"), QStringList{"Walks"});
+        const auto name = action == "unrelated" ? "Other.gpx" : "Keep.gpx";
+        const QStringList selection = action == "clear" ? QStringList{}
+            : action == "replace" || action == "unrelated" ? QStringList{QString()}
+            : action == "invalid" ? QStringList{"Absent"} : QStringList{"Walks"};
+        nested = markers.setWaypointCategories(name, selection);
+    });
+    QVERIFY(markers.setWaypointCategories("Keep.gpx", {"Walks"}));
+    QVERIFY(called);
+    QCOMPARE(nested, action != "invalid");
+    const QStringList expected = action == "clear" ? QStringList{}
+        : action == "replace" ? QStringList{QString()} : QStringList{"Walks"};
+    QCOMPARE(markers.selectedWaypointCategories("Keep.gpx"), expected);
+    QCOMPARE(tracks.isShown(row), action != "clear");
+    QCOMPARE(markers.error().isEmpty(), action != "invalid");
+    Tracks reopened(root);
+    QCOMPARE(reopened.isShown(reopened.rowForFile("Keep.gpx")), action != "clear");
+    MapMarkers restored(path, nullptr, &reopened);
+    QCOMPARE(restored.selectedWaypointCategories("Keep.gpx"), expected);
+    QCOMPARE(restored.selectedWaypointCategories("Other.gpx"),
+             action == "unrelated" ? QStringList{QString()} : QStringList{});
+}
+
+void TrackVisibilityFailureTest::waypointCommitOwnerLoss_data()
+{
+    QTest::addColumn<QString>("owner");
+    QTest::newRow("tracks") << QStringLiteral("tracks");
+    QTest::newRow("markers") << QStringLiteral("markers");
+}
+
+void TrackVisibilityFailureTest::waypointCommitOwnerLoss()
+{
+    QFETCH(QString, owner);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath("tracks");
+    const auto source = directory.filePath("Keep.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
+    auto tracks = std::make_unique<Tracks>(root);
+    QVERIFY(tracks->importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks->setShown(0, false));
+    const auto path = directory.filePath("markers.json");
+    auto markers = std::make_unique<MapMarkers>(path, nullptr, tracks.get());
+    QVERIFY(!markers->setWaypointCategories("Keep.gpx", {"Absent"}));
+    QObject context;
+    bool called = false;
+    connect(markers.get(), &MapMarkers::errorChanged, &context, [&] {
+        called = true;
+        QVERIFY(QFile::exists(path));
+        QVERIFY(!tracks->isShown(0));
+        if (owner == "tracks")
+            tracks.reset();
+        else
+            markers.reset();
+    });
+    QVERIFY(markers->setWaypointCategories("Keep.gpx", {"Walks"}));
+    QVERIFY(called);
+    Tracks reopened(root);
+    QVERIFY(!reopened.isShown(0));
+    MapMarkers restored(path, nullptr, &reopened);
+    QCOMPARE(restored.selectedWaypointCategories("Keep.gpx"), QStringList{"Walks"});
+}
+
+void TrackVisibilityFailureTest::waypointRevealFailureKeepsCommit()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath("tracks");
+    const auto source = directory.filePath("Keep.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
+    Tracks tracks(root);
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.setShown(0, false));
+    const auto selection = QDir(root).filePath("selection.ini");
+    QVERIFY(QFile::rename(selection, selection + ".saved"));
+    QVERIFY(QDir().mkdir(selection));
+    const auto path = directory.filePath("markers.json");
+    MapMarkers markers(path, nullptr, &tracks);
+    QVERIFY(markers.setWaypointCategories("Keep.gpx", {"Walks"}));
+    QCOMPARE(tracks.error(), Tracks::tr("Could not save track settings."));
+    QVERIFY(!tracks.isShown(0));
+    QVERIFY(markers.error().isEmpty());
+    MapMarkers restored(path, nullptr, &tracks);
+    QCOMPARE(restored.selectedWaypointCategories("Keep.gpx"), QStringList{"Walks"});
+}
+
+void TrackVisibilityFailureTest::markerNotificationsSurviveReentry_data()
+{
+    QTest::addColumn<bool>("replace");
+    QTest::newRow("unrelated-save") << false;
+    QTest::newRow("nested-replacement") << true;
+}
+
+void TrackVisibilityFailureTest::markerNotificationsSurviveReentry()
+{
+    QFETCH(bool, replace);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("Other.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    const auto path = directory.filePath("markers.json");
+    MapMarkers markers(path, nullptr, &tracks);
+    QStringList notifications;
+    bool called = false;
+    bool nested = false;
+    connect(&markers, &MapMarkers::sideMarkersChanged, &markers, [&] {
+        notifications.append("side");
+        if (called)
+            return;
+        called = true;
+        nested = replace ? markers.add("Second", QPointF(3, 4))
+                         : markers.setWaypointCategories("Other.gpx", {});
+    });
+    connect(&markers, &MapMarkers::hasActiveChanged, &markers, [&] { notifications.append("active"); });
+    connect(&markers, &MapMarkers::firstActiveLocationChanged, &markers, [&] { notifications.append("location"); });
+
+    QVERIFY(markers.add("First", QPointF(1, 2)));
+    QVERIFY(called);
+    QVERIFY(nested);
+    QCOMPARE(notifications, replace ? (QStringList{"side", "side", "location", "active", "location"})
+                                    : (QStringList{"side", "active", "location"}));
+    QVERIFY(markers.hasActive());
+    QCOMPARE(markers.firstActiveLocation(), replace ? QGeoCoordinate(4, 3) : QGeoCoordinate(2, 1));
+    MapMarkers restored(path, nullptr, &tracks);
+    QCOMPARE(restored.rowCount(), replace ? 2 : 1);
+    QCOMPARE(restored.firstActiveLocation(), replace ? QGeoCoordinate(4, 3) : QGeoCoordinate(2, 1));
+}
+
+void TrackVisibilityFailureTest::failedNestedSelectionKeepsError()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("Keep.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    const auto path = directory.filePath("markers.json");
+    MapMarkers markers(path, nullptr, &tracks);
+    bool called = false;
+    bool nested = true;
+    connect(&markers, &MapMarkers::sideMarkersChanged, &markers, [&] {
+        if (called)
+            return;
+        called = true;
+        nested = markers.setWaypointCategories("Keep.gpx", {"Absent"});
+    });
+
+    QVERIFY(markers.add("Outer", QPointF(1, 2)));
+    QVERIFY(called);
+    QVERIFY(!nested);
+    QCOMPARE(markers.error(), QStringLiteral("The waypoint categories have changed."));
+    QCOMPARE(markers.rowCount(), 1);
+    MapMarkers restored(path, nullptr, &tracks);
+    QCOMPARE(restored.rowCount(), 1);
+}
 
 void TrackVisibilityFailureTest::persistentLimitExperiment_data()
 {
