@@ -23,6 +23,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLineF>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -341,11 +342,18 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     QTRY_VERIFY(search->favoriteScope().isEmpty());
     QVERIFY(search->query().isEmpty());
     QVERIFY(!panel->isVisible());
-    auto *nearbySearchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+    QPointer<QQuickItem> nearbySearchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
     QVERIFY(nearbySearchPage && nearbySearchPage->isVisible());
+    auto *pageStack = window->property("pageStack").value<QObject *>();
+    QVERIFY(pageStack);
+    auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    const int nearbyDepth = layers->property("depth").toInt();
+    QVERIFY(nearbyDepth > 1);
     QVERIFY(QMetaObject::invokeMethod(nearbySearchPage, "closeRequested"));
     waitForLayers(window);
-    QTRY_VERIFY(!nearbySearchPage->isVisible());
+    QTRY_COMPARE(layers->property("depth").toInt(), nearbyDepth - 1);
+    QTRY_VERIFY(!nearbySearchPage || !nearbySearchPage->isVisible());
     QVERIFY(!panel->isVisible());
     QVERIFY(layersReady(window));
 
@@ -365,7 +373,7 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     tapPlaceAction(window, touch, "searchNearbyPlace");
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-place-nearby-search.png"));
-    auto *searchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+    QPointer<QQuickItem> searchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
     QVERIFY(searchPage && searchPage->isVisible());
     QTRY_VERIFY(!map->search()->busy()
                 && map->search()->resultOrigin() == selected
@@ -397,7 +405,7 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     auto *back = window->findChild<QObject *>(QStringLiteral("closeTrackOverviewAction"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);
-    QVERIFY(searchPage->isVisible());
+    QVERIFY(searchPage && searchPage->isVisible());
     QCOMPARE(map->search()->query(), QStringLiteral("Nearby"));
     QCOMPARE(map->search()->resultOrigin(), selected);
     QVERIFY(QMetaObject::invokeMethod(searchPage, "closeRequested"));
