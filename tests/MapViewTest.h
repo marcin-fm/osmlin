@@ -117,6 +117,8 @@ private slots:
     void showsSilentTurnLanesDuringGuidance();
     void tracksRouteProgress();
     void announcesDestinationAfterLastTurn();
+    void resumeYieldsToReentrantChanges_data();
+    void resumeYieldsToReentrantChanges();
     void advisesTurnAroundAfterSustainedWrongDirection();
     void estimatesTunnelPositionDuringGpsLoss();
     void spacesRecalculationAnnouncements();

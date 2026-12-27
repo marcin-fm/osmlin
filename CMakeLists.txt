@@ -1388,6 +1388,7 @@ if(BUILD_TESTING)
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/routing/guidance/ResumePublicationTests.cpp
         tests/mapview/routing/speech/VoiceGuidanceTests.cpp
         tests/mapview/routing/guidance/TrackGuidanceTests.cpp
         tests/mapview/routing/guidance/TrackSelectionDiagnosticTests.cpp

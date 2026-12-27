@@ -781,13 +781,20 @@ void RoutePlanner::startGuidance()
         return;
     }
 
+    const QPointer<RoutePlanner> alive(this);
+    const auto publication = m_resultPublication;
+    const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     m_calculationLifecycle.resumeGuidance();
     m_presentation.setGuidance(tr("Waiting for your location…"));
     m_announcements.resetRecalculation();
     m_announcements.resetSpeedWarning();
     saveNavigation();
     emit guidanceChanged();
+    if (!current())
+        return;
     emit guidanceResumed();
+    if (!current())
+        return;
     if (m_calculationLifecycle.live().guiding() && m_progressSession.latestFix().isValid())
         updatePosition(m_progressSession.latestFix());
 }
