@@ -126,7 +126,8 @@ bool PlaceBackup::importCloudHistory(const QByteArray &data, bool navigation)
     return finish({});
 }
 
-bool PlaceBackup::replaceCloudFavorites(const QByteArray &data, const QString &group)
+bool PlaceBackup::replaceCloudFavorites(const QByteArray &data, const QString &group,
+                                        const std::function<bool()> &canContinue)
 {
     const QTemporaryDir directory;
     if (!directory.isValid())
@@ -140,6 +141,9 @@ bool PlaceBackup::replaceCloudFavorites(const QByteArray &data, const QString &g
     QPointer<PlaceBackup> self(this);
     emit cloudFavoritesStaged();
     if (!self)
+        return false;
+    const bool authorized = !canContinue || canContinue();
+    if (!self || !authorized)
         return false;
     const bool replaced = m_favorites.replaceCloudGroup(document, group);
     if (!self)

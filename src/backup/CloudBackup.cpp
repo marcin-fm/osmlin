@@ -672,11 +672,13 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             const auto conflict = m_conflict;
             const auto backup = m_backup;
             QPointer<CloudBackup> self(this);
+            const auto current = [self, backup, generation, consent, requestGeneration, conflict] {
+                return self && generation == self->m_syncGeneration && consent == self->m_consentGeneration
+                    && requestGeneration == self->m_request.generation() && self->m_backup == backup
+                    && self->m_state == SignedIn && self->m_conflict == conflict;
+            };
             const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
-            if (!self)
-                return;
-            if (generation != m_syncGeneration || consent != m_consentGeneration || requestGeneration != m_request.generation()
-                || !backup || m_backup != backup || m_state != SignedIn || m_conflict != conflict)
+            if (!backup || !current())
                 return;
             if (!downloaded || local.data.isEmpty()
                 || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
@@ -703,12 +705,9 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                 const bool navigation = local.type == u"NAVIGATION_HISTORY";
                 const bool history = local.type == u"SEARCH_HISTORY" || navigation;
                 const bool restored = history ? backup->importCloudHistory(data, navigation)
-                                              : backup->replaceCloudFavorites(data, conflict.value("key").toString());
-                if (!self)
-                    return;
-                if (generation != m_syncGeneration || consent != m_consentGeneration
-                    || requestGeneration != m_request.generation() || m_backup != backup
-                    || m_state != SignedIn || m_conflict != conflict)
+                    : backup->replaceCloudFavorites(data, conflict.value("key").toString(),
+                        [backup, current] { return backup && current(); });
+                if (!current())
                     return;
                 if (!backup) {
                     emit changed();

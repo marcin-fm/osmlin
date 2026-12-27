@@ -9,6 +9,8 @@ private slots:
     void cloudChoicePreparationInterruption_data();
     void cloudChoicePreparationInterruption();
     void cloudChoiceImportLifetime();
+    void cloudChoiceRestoresFavoritesWithCurrentAuthority();
+    void cloudChoiceDoesNotReplaceFavoritesAfterAuthorityChanges();
     void postUploadPreparation_data();
     void postUploadPreparation();
     void syncPreparationCanDestroyCloudBackup();
