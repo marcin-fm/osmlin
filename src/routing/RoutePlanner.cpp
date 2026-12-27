@@ -930,20 +930,6 @@ bool RoutePlanner::exportDirections(const QUrl &file) const
                                    [this] { return summary(); });
 }
 
-QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
-{
-    QList<RouteProximity::Place> result;
-    if (!m_trackFollowing.selection().document)
-        return result;
-    for (qsizetype i = 0; i < m_trackFollowing.selection().document->points.size(); ++i) {
-        const auto &point = m_trackFollowing.selection().document->points.at(i);
-        const auto &position = point->position;
-        if (QGeoCoordinate(position.latitude, position.longitude).isValid())
-            result.append({point->name, point->type, {position.longitude, position.latitude}, point->description, i});
-    }
-    return result;
-}
-
 QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
 {
     if (!m_calculationLifecycle.live().guiding() || m_calculationLifecycle.reroute.active())

@@ -293,7 +293,6 @@ public:
     QGeoCoordinate accessibilityDirectionTarget() const;
     const RouteProgress::Update *progressForFix(const QGeoPositionInfo &fix) const;
     bool followingTrack() const;
-    QList<RouteProximity::Place> trackWaypoints() const;
     bool trackFromBeginning() const { return m_trackFollowing.fromBeginning(); }
     const RouteProvider::TrackSelection &trackSelection() const { return m_trackFollowing.selection(); }
     TrackFollowingState &trackFollowingState() { return m_trackFollowing; }

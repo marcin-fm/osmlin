@@ -40,11 +40,16 @@ void MapViewTest::showsFollowedTrackWaypoints()
     RoutePlacesFixture route(directory);
     route.setEquatorialTrack({0.0, 0.001, 0.01, 0.02});
     route.addRestAndFarWaypoints();
+    auto invalidWaypoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    invalidWaypoint->name = QStringLiteral("Invalid");
+    invalidWaypoint->position = {0, std::numeric_limits<double>::quiet_NaN()};
+    route.document->points.prepend(invalidWaypoint);
     QVERIFY(route.planner.followTrack({route.document}, {}));
     QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
     QCOMPARE(route.places.places().size(), 1);
     QCOMPARE(route.places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
     QVERIFY(route.places.places().first().toMap().value(QStringLiteral("waypoint")).toBool());
+    QCOMPARE(route.places.m_waypointMatches.first().place.occurrence, 1);
     route.places.dismiss(0);
     QVERIFY(route.places.places().isEmpty());
     QSignalSpy announcementOptions(&route.places, &RoutePlaces::optionsChanged);

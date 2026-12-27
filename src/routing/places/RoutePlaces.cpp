@@ -1,4 +1,5 @@
 #include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/GpxDocument.h>
 
 #include "routing/places/RoutePlaces.h"
 
@@ -422,8 +423,21 @@ void RoutePlaces::rebuild()
 void RoutePlaces::rebuildWaypoints()
 {
     m_waypointMatches.clear();
-    if (showWaypoints() && m_planner && m_route.size() >= 2)
-        m_waypointMatches = RouteProximity::find(m_route, m_planner->trackWaypoints(), radius());
+    if (!showWaypoints() || !m_planner || m_route.size() < 2)
+        return;
+
+    QList<RouteProximity::Place> waypoints;
+    const auto &document = m_planner->trackSelection().document;
+    if (document) {
+        for (qsizetype i = 0; i < document->points.size(); ++i) {
+            const auto &point = document->points.at(i);
+            const auto &position = point->position;
+            if (QGeoCoordinate(position.latitude, position.longitude).isValid())
+                waypoints.append({point->name, point->type, {position.longitude, position.latitude},
+                                  point->description, i});
+        }
+    }
+    m_waypointMatches = RouteProximity::find(m_route, waypoints, radius());
 }
 
 void RoutePlaces::rebuildFavorites()
