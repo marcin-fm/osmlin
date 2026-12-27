@@ -746,6 +746,7 @@ void MapViewTest::addsTrackWaypointWithTouch()
     QVERIFY(!observer->property("editingWhenSaved").toBool());
     QCOMPARE(observer->property("savedFile").toString(), trackName);
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(item("placePanel")->isVisible());
     QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Waypoint saved to River.gpx")));
     const auto appended = trackWaypoints(tracks).last().toMap();
     QCOMPARE(appended.value(QStringLiteral("name")).toString(), QStringLiteral("field report"));
@@ -851,6 +852,7 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     tap(sceneCenter(save));
     auto *error = sceneItem(window->contentItem(), QStringLiteral("trackWaypointError"));
     QTRY_VERIFY(error && error->isVisible());
+    QVERIFY(panel->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(error);
     QVERIFY(accessibleError);
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);

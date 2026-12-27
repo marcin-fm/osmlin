@@ -34,6 +34,7 @@ QQC.Dialog {
     signal saved(string fileName)
     signal addressRequested(var options)
     signal notificationRequested(string message)
+    signal dismissPlaceRequested()
 
     title: confirmingDelete ? qsTr("Delete waypoint?")
         : editing ? (compactLayout ? qsTr("Edit") : qsTr("Edit waypoint"))
@@ -161,6 +162,14 @@ QQC.Dialog {
         else
             changed = tracks.addWaypoint(file, location, name, category.text, description, appearance)
         if (changed) {
+            if (editing) {
+                dismissPlaceRequested()
+            } else {
+                const savedFile = recording ? "" : file
+                notificationRequested(savedFile
+                    ? qsTranslate("Main", "Waypoint saved to %1").arg(savedFile)
+                    : qsTranslate("Main", "Waypoint saved to the current recording"))
+            }
             saved(recording ? "" : file)
             close()
         } else {

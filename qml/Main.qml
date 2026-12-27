@@ -1038,13 +1038,6 @@ Kirigami.ApplicationWindow {
         quickRecorder: root.recorder
         compactLayout: !root.globalDrawer.isMenu
         onNotificationRequested: message => root.showPassiveNotification(message)
-        onSaved: fileName => {
-            if (editing) {
-                placePanel.dismiss()
-            } else {
-                root.showPassiveNotification(fileName ? qsTr("Waypoint saved to %1").arg(fileName)
-                    : qsTr("Waypoint saved to the current recording"))
-            }
-        }
+        onDismissPlaceRequested: placePanel.dismiss()
     }
 }
