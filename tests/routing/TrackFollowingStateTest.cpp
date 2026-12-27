@@ -55,7 +55,7 @@ private slots:
         QVERIFY(!state.recalculateReverse());
         QVERIFY(state.selection().recalculateReverseRoute);
 
-        state.setRecalculateReverse(false);
+        state.setRecalculateReverse(false, nullptr);
         QVERIFY(!state.selection().recalculateReverseRoute);
     }
 };

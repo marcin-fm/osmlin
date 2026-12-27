@@ -639,13 +639,7 @@ void RoutePlanner::setSettings(QSettings &settings)
         if (!current())
             return;
     }
-    const bool trackFromBeginning =
-        settings.value(QStringLiteral("routing/gpxPassWholeRoute"), false).toBool();
-    const bool trackRouteConnections =
-        settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
-    const bool trackRecalculateReverse =
-        settings.value(QStringLiteral("routing/gpxRecalculateReverse"), true).toBool();
-    m_trackFollowing.loadPolicy(trackFromBeginning, trackRouteConnections, trackRecalculateReverse);
+    m_trackFollowing.loadPolicy(settings);
     loadRoutingOptions(settings);
     m_voicePreferences.load(settings);
     m_displayPreferences->load(settings);
@@ -736,9 +730,7 @@ void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 {
     if (m_guiding || m_guidancePaused || m_trackFollowing.recalculateReverse() == enabled)
         return;
-    m_trackFollowing.setRecalculateReverse(enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("routing/gpxRecalculateReverse"), enabled);
+    m_trackFollowing.setRecalculateReverse(enabled, m_settings);
     emit trackReverseStrategyChanged();
     if (followingTrack() && m_trackFollowing.reverse() && trackHasSavedRoute())
         calculate();
@@ -758,9 +750,7 @@ void RoutePlanner::setTrackFromBeginning(bool enabled)
 {
     if (m_guiding || m_guidancePaused || m_trackFollowing.fromBeginning() == enabled)
         return;
-    m_trackFollowing.setFromBeginning(enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("routing/gpxPassWholeRoute"), enabled);
+    m_trackFollowing.setFromBeginning(enabled, m_settings);
     emit trackFromBeginningChanged();
     if (followingTrack())
         calculate();
@@ -770,9 +760,7 @@ void RoutePlanner::setTrackRouteConnections(bool enabled)
 {
     if (m_guiding || m_guidancePaused || m_trackFollowing.routeConnections() == enabled)
         return;
-    m_trackFollowing.setRouteConnections(enabled);
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("routing/gpxCalculateRouteParts"), enabled);
+    m_trackFollowing.setRouteConnections(enabled, m_settings);
     emit trackRouteConnectionsChanged();
     if (followingTrack())
         calculate();

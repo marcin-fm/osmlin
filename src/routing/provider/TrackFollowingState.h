@@ -4,6 +4,8 @@
 
 #include <QString>
 
+class QSettings;
+
 // Owns the selected GPX route, its follow policy and approach checkpoint.
 // RoutePlanner remains responsible for when a request starts and is published.
 class TrackFollowingState
@@ -28,18 +30,15 @@ public:
     bool reverse() const { return m_selection.reverse; }
     bool recalculateReverse() const { return m_recalculateReverse; }
 
-    void setFromBeginning(bool enabled) { m_fromBeginning = enabled; }
-    void setRouteConnections(bool enabled) { m_routeConnections = enabled; }
+    void setFromBeginning(bool enabled, QSettings *settings);
+    void setRouteConnections(bool enabled, QSettings *settings);
     void setConnectRoutePointsStraight(bool enabled) { m_selection.connectRoutePointsStraight = enabled; }
     void toggleReverse() { m_selection.reverse = !m_selection.reverse; }
     void loadRecalculateReversePolicy(bool enabled) { m_recalculateReverse = enabled; }
-    void setRecalculateReverse(bool enabled)
-    {
-        m_recalculateReverse = enabled;
-        m_selection.recalculateReverseRoute = enabled;
-    }
+    void setRecalculateReverse(bool enabled, QSettings *settings);
 
     void loadPolicy(bool fromBeginning, bool routeConnections, bool recalculateReverse);
+    void loadPolicy(QSettings &settings);
     CalculationRequest calculationRequest(const QGeoPositionInfo &latestFix, bool rerouting,
                                           bool resuming) const;
     TrackApproachState &approachState() { return m_approach; }
