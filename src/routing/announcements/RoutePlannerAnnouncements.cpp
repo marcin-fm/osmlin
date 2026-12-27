@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace {
 constexpr double arrivalDistanceFactors[] = {1.5, 1.0, 0.5, 0.25};
@@ -68,7 +67,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         : m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profileTransaction.router(), keep,
                                  arrivalDistanceFactors[arrivalDistance()]);
     if (prompt == RouteAnnouncements::Now)
-        m_deviationRepeatAfter = 0;
+        m_deviationAnnouncements.reset();
     if (voiceMuted() || voiceProvider() == QStringLiteral("disabled") || prompt == RouteAnnouncements::None)
         return;
     const auto distance = formatDistance(progress.spokenDistance);
@@ -433,27 +432,11 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
 
     const double threshold = 20 * RouteProvider::profileSpeed(m_profileTransaction.router())
         * (2 - arrivalDistanceFactors[arrivalDistance()]);
-    if (progress.distanceFromRoute > threshold) {
-        if (m_deviationRepeatAfter && timestamp < m_deviationAnnouncedAt) {
-            m_deviationAnnouncedAt = timestamp;
-            return;
-        }
-        if (m_deviationRepeatAfter
-            && quint64(timestamp) - quint64(m_deviationAnnouncedAt) <= quint64(m_deviationRepeatAfter))
-            return;
-        if (!m_deviationRepeatAfter) {
-            m_deviationRepeatAfter = 60'000;
-        } else {
-            // Java's long *= 2.5 converts through double, then saturates on overflow.
-            const double next = double(m_deviationRepeatAfter) * 2.5;
-            const auto max = std::numeric_limits<qint64>::max();
-            m_deviationRepeatAfter = next >= double(max) ? max : qint64(next);
-        }
-        m_deviationAnnouncedAt = timestamp;
+    const auto event = m_deviationAnnouncements.update(progress.distanceFromRoute, threshold, timestamp);
+    if (event == RouteDeviationAnnouncements::OffRoute) {
         announceCommand(tr("You are %1 off route.").arg(formatDistance(progress.distanceFromRoute)),
                         QStringLiteral("off_route"), {progress.distanceFromRoute});
-    } else if (m_deviationRepeatAfter && progress.distanceFromRoute < 0.3 * threshold) {
-        m_deviationRepeatAfter = 0;
+    } else if (event == RouteDeviationAnnouncements::BackOnRoute) {
         announceCommand(tr("You are back on the route."), QStringLiteral("back_on_route"));
     }
 }

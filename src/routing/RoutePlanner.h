@@ -9,6 +9,7 @@
 #include "RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
 #include "announcements/RouteAlarmGuidance.h"
+#include "announcements/RouteDeviationAnnouncements.h"
 #include "progress/RouteProgressSession.h"
 #include "provider/TrackFollowingState.h"
 #include "stop-edit/RouteTargets.h"
@@ -485,8 +486,7 @@ private:
     NavigationRecovery::GuidanceCalculation m_guidanceCalculation;
     RouteProgressSession m_progressSession;
     RouteAnnouncements m_announcements;
-    qint64 m_deviationAnnouncedAt = 0;
-    qint64 m_deviationRepeatAfter = 0;
+    RouteDeviationAnnouncements m_deviationAnnouncements;
     bool m_turnAroundAnnounced = false;
     QSettings *m_settings = nullptr;
     RoutingOptionStore m_routingOptions;

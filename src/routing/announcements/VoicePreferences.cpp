@@ -274,7 +274,7 @@ void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
     if (!m_voicePreferences.setSpokenWarning(m_profileTransaction.router(), autoFollowProfile(), warning, enabled, m_settings))
         return;
     if (warning == RouteDeviation)
-        m_deviationRepeatAfter = 0;
+        m_deviationAnnouncements.reset();
     if (warning == SpeedLimit)
         m_announcements.resetSpeedWarning();
     emit spokenWarningsChanged();

@@ -361,6 +361,8 @@ set(osmlin_shared_sources
     src/routing/options/RecalculationPreferences.h
     src/routing/links/RoutePlannerLinks.cpp
     src/routing/announcements/RoutePlannerAnnouncements.cpp
+    src/routing/announcements/RouteDeviationAnnouncements.cpp
+    src/routing/announcements/RouteDeviationAnnouncements.h
     src/routing/announcements/RouteAlarmGuidance.cpp
     src/routing/announcements/VoicePreferences.cpp
     src/routing/announcements/VoicePreferences.h

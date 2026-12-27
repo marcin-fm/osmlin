@@ -141,7 +141,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
         emit routeChanged();
         if (!current())
             return;
-        m_deviationRepeatAfter = 0;
+        m_deviationAnnouncements.reset();
         if (m_announcements.recalculationDue(m_progressSession.latestFix().timestamp().toMSecsSinceEpoch(), completion.againstMovement))
             announceRoute(true);
         if (!current())

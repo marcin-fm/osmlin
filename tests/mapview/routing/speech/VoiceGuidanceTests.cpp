@@ -405,11 +405,11 @@ void MapViewTest::speaksRouteChanges()
     RouteProgress::Update deviation;
     deviation.matchedEdge = 0;
     deviation.distanceFromRoute = 10000;
-    planner.m_deviationRepeatAfter = 3'000'000;
-    planner.m_deviationAnnouncedAt = 1000;
+    planner.m_deviationAnnouncements.m_repeatAfter = 3'000'000;
+    planner.m_deviationAnnouncements.m_announcedAt = 1000;
     planner.announceDeviation(deviation, 3'001'001);
     QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationRepeatAfter, qint64(7'500'000));
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(7'500'000));
     speech.clear();
     planner.announceDeviation(deviation, 10'501'001);
     QVERIFY(speech.isEmpty());
@@ -419,35 +419,35 @@ void MapViewTest::speaksRouteChanges()
     deviation.distanceFromRoute = 0;
     planner.announceDeviation(deviation, 10'501'003);
     QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationRepeatAfter, qint64(0));
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(0));
     speech.clear();
     deviation.distanceFromRoute = 10000;
     planner.announceDeviation(deviation, 10'501'004);
     QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationRepeatAfter, qint64(60'000));
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(60'000));
     speech.clear();
-    planner.m_deviationRepeatAfter = std::numeric_limits<qint64>::max() / 2;
-    planner.m_deviationAnnouncedAt = 0;
+    planner.m_deviationAnnouncements.m_repeatAfter = std::numeric_limits<qint64>::max() / 2;
+    planner.m_deviationAnnouncements.m_announcedAt = 0;
     planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
     QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationRepeatAfter, std::numeric_limits<qint64>::max());
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, std::numeric_limits<qint64>::max());
     speech.clear();
     planner.announceDeviation(deviation, 1); // Clock rollback rebases without announcing.
     QVERIFY(speech.isEmpty());
-    QCOMPARE(planner.m_deviationAnnouncedAt, qint64(1));
+    QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(1));
     planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
     QVERIFY(speech.isEmpty());
-    planner.m_deviationAnnouncedAt = -1;
+    planner.m_deviationAnnouncements.m_announcedAt = -1;
     planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
     QCOMPARE(speech.count(), 1); // Unsigned elapsed comparison avoids signed overflow.
-    QCOMPARE(planner.m_deviationRepeatAfter, std::numeric_limits<qint64>::max());
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, std::numeric_limits<qint64>::max());
     speech.clear();
     // Java rounds to double before multiplying and narrowing back to long.
-    planner.m_deviationRepeatAfter = 9'007'199'254'740'993LL;
-    planner.m_deviationAnnouncedAt = 0;
+    planner.m_deviationAnnouncements.m_repeatAfter = 9'007'199'254'740'993LL;
+    planner.m_deviationAnnouncements.m_announcedAt = 0;
     planner.announceDeviation(deviation, 9'007'199'254'740'994LL);
     QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationRepeatAfter, qint64(22'517'998'136'852'480LL));
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(22'517'998'136'852'480LL));
     speech.clear();
 
     auto route = planner.m_route;
@@ -467,6 +467,105 @@ void MapViewTest::speaksRouteChanges()
     restored.setSettings(settings);
     restored.setProfile(QStringLiteral("car"));
     QCOMPARE(restored.spokenWarnings(), int(RoutePlanner::Cameras));
+    {
+        // Boundaries and callbacks are part of the same deviation journey.
+        for (const bool recorded : {false, true}) {
+            RoutePlanner planner;
+            planner.setProfile(QStringLiteral("car"));
+            planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
+            if (recorded) {
+                planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+                planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+            }
+            RouteProgress::Update progress;
+            progress.matchedEdge = 0;
+            QSignalSpy text(&planner, &RoutePlanner::speak);
+            QSignalSpy commands(&planner, &RoutePlanner::speakCommands);
+            const auto count = [&] { return text.size() + commands.size(); };
+            // Car speed 12.5 and normal arrival factor 1 give a threshold of 250.
+            progress.distanceFromRoute = 250;
+            planner.announceDeviation(progress, 1000);
+            QCOMPARE(count(), 0);
+            progress.distanceFromRoute = std::nextafter(250.0, 1000.0);
+            bool reentered = false;
+            bool backStateVisible = false;
+            const auto onSpeech = [&] {
+                if (reentered) {
+                    backStateVisible = planner.m_deviationAnnouncements.m_repeatAfter == 0
+                        && planner.m_deviationAnnouncements.m_announcedAt == 1000;
+                    return;
+                }
+                reentered = true;
+                QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(60'000));
+                QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(1000));
+                planner.announceDeviation(progress, 1000);
+            };
+            if (recorded)
+                connect(&planner, &RoutePlanner::speakCommands, &planner, onSpeech);
+            else
+                connect(&planner, &RoutePlanner::speak, &planner, onSpeech);
+            planner.announceDeviation(progress, 1000);
+            QVERIFY(reentered);
+            QCOMPARE(count(), 1);
+            if (recorded)
+                QCOMPARE(commands.first().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("off_route"));
+            progress.distanceFromRoute = 75;
+            planner.announceDeviation(progress, 1001);
+            QCOMPARE(count(), 1);
+            progress.distanceFromRoute = std::nextafter(75.0, 0.0);
+            planner.announceDeviation(progress, 1002);
+            QCOMPARE(count(), 2);
+            QVERIFY(backStateVisible);
+            QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(0));
+            if (recorded)
+                QCOMPARE(commands.last().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("back_on_route"));
+            else
+                QCOMPARE(text.last().first().toString(), QStringLiteral("You are back on the route."));
+        }
+
+        RoutePlanner planner;
+        planner.setOffRouteRecalculation(false);
+        planner.m_route.points = {{0, 0}, {0.01, 0}};
+        planner.m_state = RoutePlanner::Ready;
+        planner.startGuidance();
+        planner.m_deviationAnnouncements.m_repeatAfter = 60'000;
+        planner.m_deviationAnnouncements.m_announcedAt = 123;
+        bool sawRouteChanged = false;
+        connect(&planner, &RoutePlanner::routeChanged, &planner, [&] {
+            sawRouteChanged = true;
+            QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(60'000));
+            QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(123));
+        });
+        planner.finishReroute(planner.m_route);
+        QVERIFY(sawRouteChanged);
+        QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(0));
+        QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(123));
+
+        planner.m_deviationAnnouncements.m_repeatAfter = 60'000;
+        bool warningResetVisible = false;
+        connect(&planner, &RoutePlanner::spokenWarningsChanged, &planner, [&] {
+            warningResetVisible = planner.m_deviationAnnouncements.m_repeatAfter == 0
+                && planner.m_deviationAnnouncements.m_announcedAt == 123;
+        });
+        planner.setSpokenWarning(RoutePlanner::RouteDeviation, false);
+        QVERIFY(warningResetVisible);
+
+        auto *doomed = new RoutePlanner;
+        doomed->setProfile(QStringLiteral("car"));
+        doomed->setOffRouteRecalculation(false);
+        doomed->m_route.points = {{0, 0}, {0.01, 0}};
+        doomed->m_route.distance = 1112;
+        doomed->m_route.duration = 90;
+        doomed->m_state = RoutePlanner::Ready;
+        doomed->startGuidance();
+        QPointer<RoutePlanner> alive(doomed);
+        connect(doomed, &RoutePlanner::speak, doomed, [doomed](const QString &message) {
+            if (message.contains(QStringLiteral("off route.")))
+                delete doomed;
+        });
+        doomed->updatePosition({{0.01, 0.001}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC)});
+        QVERIFY(alive.isNull());
+    }
 }
 
 void MapViewTest::spacesRecalculationAnnouncements()

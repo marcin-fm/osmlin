@@ -824,7 +824,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     m_announcements.resetSpeedWarning();
     m_announcements.resetRecalculation();
     resetRouteWarnings();
-    m_deviationRepeatAfter = 0;
+    m_deviationAnnouncements.reset();
     emit stopSpeaking();
     if (!current())
         return;

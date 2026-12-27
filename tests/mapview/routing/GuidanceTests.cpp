@@ -694,11 +694,11 @@ void MapViewTest::recalculatesWrongDirectionIndependently()
     fix.setAttribute(QGeoPositionInfo::Direction, 89);
     planner.updatePosition(fix);
     planner.setVoiceMuted(true);
-    planner.m_deviationRepeatAfter = 60000;
+    planner.m_deviationAnnouncements.m_repeatAfter = 60000;
     fix.setAttribute(QGeoPositionInfo::Direction, 270);
     planner.updatePosition(fix);
     QVERIFY(planner.guidance() != QStringLiteral("Recalculating route…"));
-    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, 60000);
     planner.setWrongDirectionRecalculation(true);
     fix.setAttribute(QGeoPositionInfo::Direction, 90);
     planner.updatePosition(fix);
@@ -706,7 +706,7 @@ void MapViewTest::recalculatesWrongDirectionIndependently()
     fix.setAttribute(QGeoPositionInfo::Direction, 270);
     planner.updatePosition(fix);
     QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
-    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, 60000);
 }
 
 void MapViewTest::recalculatesAnOfflineRoute()
