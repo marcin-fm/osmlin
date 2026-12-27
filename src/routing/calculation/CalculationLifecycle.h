@@ -15,6 +15,20 @@ public:
         std::optional<ArrivalRecalculation::Snapshot> previous;
     };
 
+    // Reroutes have already passed the busy/eligibility check. A replacement
+    // may still be pending while the finished signal is being dispatched.
+    void schedule(const RouteCalculationScheduler::Factory &factory, bool replacementRequest)
+    {
+        if (replacementRequest) {
+            if (scheduler.busy()) {
+                scheduler.replaceWhenFinished();
+                return;
+            }
+            scheduler.publish();
+        }
+        scheduler.start(factory);
+    }
+
     bool beginCalculation()
     {
         arrival.invalidatePublication();

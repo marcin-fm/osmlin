@@ -1352,10 +1352,7 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
             {m_maps, m_planning.targets, m_profileTransaction, m_routingOptions, m_avoidedRoads, m_settings,
              m_trackFollowing, m_progressSession, m_calculationLifecycle.reroute, m_calculationLifecycle.guidance}, start);
     };
-    if (replacementRequest)
-        m_calculationLifecycle.scheduler.request(factory);
-    else
-        m_calculationLifecycle.scheduler.start(factory);
+    m_calculationLifecycle.schedule(factory, replacementRequest);
 }
 
 void RoutePlanner::setState(State state)

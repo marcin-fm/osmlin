@@ -16,10 +16,6 @@ public:
     explicit RouteCalculationScheduler(QObject *parent = nullptr);
     ~RouteCalculationScheduler() override;
 
-    void request(const Factory &factory);
-    // Reroute starts only after the planner's busy check and leaves a pending
-    // replacement untouched, as a reentrant completion can already have one.
-    void start(const Factory &factory);
     void discardCurrent()
     {
         if (m_completion != Completion::Replace)
@@ -35,7 +31,11 @@ signals:
     void resultReady(const RouteProvider::Route &route);
 
 private:
+    friend class CalculationLifecycle;
     friend class MapViewTest;
+    void replaceWhenFinished() { m_completion = Completion::Replace; }
+    void publish() { m_completion = Completion::Publish; }
+    void start(const Factory &factory);
     QFutureWatcher<RouteProvider::Route> m_worker;
     bool m_busy = false;
     enum class Completion { Publish, Discard, Replace };

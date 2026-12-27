@@ -19,16 +19,6 @@ RouteCalculationScheduler::~RouteCalculationScheduler()
     waitForFinished();
 }
 
-void RouteCalculationScheduler::request(const Factory &factory)
-{
-    if (m_busy) {
-        m_completion = Completion::Replace;
-        return;
-    }
-    m_completion = Completion::Publish;
-    start(factory);
-}
-
 void RouteCalculationScheduler::start(const Factory &factory)
 {
     ++m_generation;

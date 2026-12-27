@@ -62,7 +62,7 @@ void TrackTargetTest::supersededCalculationAdmission()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     if (busy)
-        planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+        planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
     bool reentered = false;
     auto act = [&] {
         if (reentered)
@@ -390,7 +390,7 @@ void TrackTargetTest::failedResultChangeDestinationSupersedesPublication()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     planner.m_state = RoutePlanner::Calculating;
-    planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+    planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
     int routes = 0;
     int targets = 0;
     connect(&planner, &RoutePlanner::routeChanged, this, [&] { ++routes; });
@@ -416,7 +416,7 @@ void TrackTargetTest::quickActionInitializationSupersedesPublication()
     planner.m_state = RoutePlanner::Calculating;
     planner.m_calculationLifecycle.guidance.retarget(true);
     planner.m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
-    planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+    planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
     int guidanceRoutes = 0;
     bool cleared = false;
     const QGeoPositionInfo replacement(QGeoCoordinate(3, 4), QDateTime::currentDateTimeUtc());
@@ -445,7 +445,7 @@ void TrackTargetTest::quickActionInitializationDeletionStopsPublication()
         planner->m_state = RoutePlanner::Calculating;
         planner->m_calculationLifecycle.guidance.retarget(true);
         planner->m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
-        planner->m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+        planner->m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
         connect(planner, &RoutePlanner::stopSpeaking, this, [&] {
             if (boundary == 0)
                 delete planner.data();
@@ -471,7 +471,7 @@ void TrackTargetTest::ordinaryResultStopsAfterDeletion()
         QPromise<RouteProvider::Route> pending;
         pending.start();
         planner->m_state = RoutePlanner::Calculating;
-        planner->m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+        planner->m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
         int targets = 0;
         connect(planner, &RoutePlanner::stateChanged, this, [&] {
             if (boundary == 0 && planner && planner->state() == RoutePlanner::Ready)
@@ -499,7 +499,7 @@ void TrackTargetTest::ordinaryResultPreservesReplacementIntent()
             QPromise<RouteProvider::Route> pending;
             pending.start();
             planner.m_state = RoutePlanner::Calculating;
-            planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+            planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
             bool replaced = false;
             int targets = 0;
             auto replace = [&] {
@@ -544,7 +544,7 @@ void TrackTargetTest::ordinaryResultNotificationOrder()
         QPromise<RouteProvider::Route> pending;
         pending.start();
         planner.m_state = RoutePlanner::Calculating;
-        planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+        planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
         QStringList events;
         connect(&planner, &RoutePlanner::stateChanged, this, [&] { events << QStringLiteral("state"); });
         connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { events << QStringLiteral("success"); });
@@ -580,7 +580,7 @@ void TrackTargetTest::queuedCalculationUsesCurrentRequest()
     planner.m_planning.targets.m_end = {3, 4};
     QPromise<RouteProvider::Route> pending;
     pending.start();
-    planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+    planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
     planner.startCalculation(planner.m_planning.targets.start(), true);
     planner.m_calculationLifecycle.scheduler.discardCurrent();
     planner.m_profileTransaction.commitRouter(QStringLiteral("bicycle"));
@@ -613,7 +613,7 @@ void TrackTargetTest::clearingQueuedCalculationCancelsReplacement()
     RoutePlanner planner;
     QPromise<RouteProvider::Route> pending;
     pending.start();
-    planner.m_calculationLifecycle.scheduler.request([&] { return pending.future(); });
+    planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
     planner.startCalculation({1, 2}, true);
     QStringList events;
     connect(&planner.m_calculationLifecycle.scheduler, &RouteCalculationScheduler::replacementRequested, this,
@@ -627,6 +627,75 @@ void TrackTargetTest::clearingQueuedCalculationCancelsReplacement()
     QCOMPARE(events, QStringList());
     QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), quint64(1));
     QCOMPARE(planner.state(), RoutePlanner::Idle);
+}
+
+void TrackTargetTest::clearDuringReplacementDispatchStopsAdmission()
+{
+    RoutePlanner planner;
+    QPromise<RouteProvider::Route> pending;
+    pending.start();
+    planner.m_state = RoutePlanner::Calculating;
+    planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
+    planner.startCalculation({1, 2}, true);
+    bool cleared = false;
+    int successes = 0, failedStates = 0;
+    connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { ++successes; });
+    connect(&planner, &RoutePlanner::stateChanged, this, [&] {
+        if (planner.state() == RoutePlanner::Failed)
+            ++failedStates;
+    });
+    connect(&planner, &RoutePlanner::resumePendingChanged, this, [&] {
+        if (cleared)
+            return;
+        cleared = true;
+        QVERIFY(!planner.m_calculationLifecycle.scheduler.busy());
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), quint64(1));
+        planner.clear();
+    });
+    RouteProvider::Route stale;
+    stale.error = QStringLiteral("stale failure");
+    pending.addResult(stale);
+    pending.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(cleared, 15000);
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.m_calculationLifecycle.scheduler.busy());
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), quint64(1));
+    QCOMPARE(successes, 0);
+    QCOMPARE(failedStates, 0);
+}
+
+void TrackTargetTest::deletionDuringReplacementDispatchStopsAdmission()
+{
+    QPointer<RoutePlanner> planner = new RoutePlanner;
+    QPromise<RouteProvider::Route> pending;
+    pending.start();
+    planner->m_state = RoutePlanner::Calculating;
+    planner->m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
+    planner->startCalculation({1, 2}, true);
+    bool entered = false, idleAtDispatch = false;
+    quint64 generationAtDispatch = 0;
+    int successes = 0, failedStates = 0;
+    connect(planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { ++successes; });
+    connect(planner, &RoutePlanner::stateChanged, this, [&] {
+        if (planner && planner->state() == RoutePlanner::Failed)
+            ++failedStates;
+    });
+    connect(planner, &RoutePlanner::resumePendingChanged, this, [&] {
+        entered = true;
+        idleAtDispatch = !planner->m_calculationLifecycle.scheduler.busy();
+        generationAtDispatch = planner->m_calculationLifecycle.scheduler.generation();
+        delete planner.data();
+    });
+    RouteProvider::Route stale;
+    stale.error = QStringLiteral("stale failure");
+    pending.addResult(stale);
+    pending.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(entered, 15000);
+    QVERIFY(!planner);
+    QVERIFY(idleAtDispatch);
+    QCOMPARE(generationAtDispatch, quint64(1));
+    QCOMPARE(successes, 0);
+    QCOMPARE(failedStates, 0);
 }
 
 void MapViewTest::observesQueuedCalculationDuringStopGuidanceReentry()
@@ -716,7 +785,8 @@ void MapViewTest::distinguishesPausedAndClearedQueuedCalculations()
 
 void MapViewTest::coalescesRouteCalculationsAndRestartsOnCompletion()
 {
-    RouteCalculationScheduler scheduler;
+    CalculationLifecycle lifecycle;
+    auto &scheduler = lifecycle.scheduler;
     QPromise<RouteProvider::Route> first;
     QPromise<RouteProvider::Route> second;
     first.start();
@@ -726,13 +796,13 @@ void MapViewTest::coalescesRouteCalculationsAndRestartsOnCompletion()
     int results = 0;
     connect(&scheduler, &RouteCalculationScheduler::replacementRequested, &scheduler, [&] {
         ++replacements;
-        scheduler.request([&] { ++factories; return second.future(); });
+        lifecycle.schedule([&] { ++factories; return second.future(); }, true);
     });
     connect(&scheduler, &RouteCalculationScheduler::resultReady, &scheduler,
             [&](const RouteProvider::Route &) { ++results; });
-    scheduler.request([&] { ++factories; return first.future(); });
-    scheduler.request([&] { ++factories; return second.future(); });
-    scheduler.request([&] { ++factories; return second.future(); });
+    lifecycle.schedule([&] { ++factories; return first.future(); }, true);
+    lifecycle.schedule([&] { ++factories; return second.future(); }, true);
+    lifecycle.schedule([&] { ++factories; return second.future(); }, true);
     scheduler.discardCurrent();
     QCOMPARE(factories, 1);
     first.addResult(RouteProvider::Route{});
@@ -749,7 +819,8 @@ void MapViewTest::coalescesRouteCalculationsAndRestartsOnCompletion()
 
 void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
 {
-    RouteCalculationScheduler scheduler;
+    CalculationLifecycle lifecycle;
+    auto &scheduler = lifecycle.scheduler;
     ArrivalRecalculation arrival;
     QPromise<RouteProvider::Route> first;
     QPromise<RouteProvider::Route> replacement;
@@ -759,15 +830,15 @@ void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
     QVERIFY(arrival.begin(true, true, {}));
     int published = 0;
     connect(&scheduler, &RouteCalculationScheduler::replacementRequested, &scheduler, [&] {
-        scheduler.request([&] { return replacement.future(); });
+        lifecycle.schedule([&] { return replacement.future(); }, true);
     });
     connect(&scheduler, &RouteCalculationScheduler::resultReady, &scheduler,
             [&](const RouteProvider::Route &result) {
         ++published;
         QCOMPARE(arrival.complete(!result.error.isEmpty()).outcome, ArrivalRecalculation::Outcome::Rollback);
     });
-    scheduler.request([&] { return first.future(); });
-    scheduler.request([&] { return replacement.future(); });
+    lifecycle.schedule([&] { return first.future(); }, true);
+    lifecycle.schedule([&] { return replacement.future(); }, true);
     RouteProvider::Route failed;
     failed.error = QStringLiteral("failed");
     first.addResult(failed);
@@ -783,7 +854,7 @@ void TrackTargetTest::arrivalTransactionFollowsSchedulerReplacementAndDiscard()
     discarded.start();
     arrival.setPending(true);
     QVERIFY(arrival.begin(true, true, {}));
-    scheduler.request([&] { return discarded.future(); });
+    lifecycle.schedule([&] { return discarded.future(); }, true);
     arrival.cancel();
     scheduler.cancelPendingAndDiscard();
     discarded.addResult(failed);
@@ -856,7 +927,7 @@ void TrackTargetTest::arrivalRollbackRestoresAlternativesUntilNextResult()
 void TrackTargetTest::calculationLifecyclePrioritizesArrivalRollback()
 {
     CalculationLifecycle lifecycle;
-    RouteCalculationScheduler scheduler;
+    auto &scheduler = lifecycle.scheduler;
     QVERIFY(lifecycle.reroute.begin(false, true, true, false, false, false, scheduler));
     lifecycle.arrival.setPending(true);
     ArrivalRecalculation::Snapshot snapshot;
