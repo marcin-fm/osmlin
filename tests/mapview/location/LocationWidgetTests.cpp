@@ -233,11 +233,17 @@ void LocationTest::showsLiveLocationWidgets()
                  UnitFormatter::azimuth(compassValue, profiles.angleUnit()));
     QVERIFY(std::isnan(location.relativeBearing(target, nan, now)));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("relative_bearing"), false));
+    QVERIFY(!map->relativeBearingEnabled());
     QCOMPARE(factory.backend->stops, 1);
     QVERIFY(std::isnan(map->compassHeading()));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("relative_bearing"), true));
+    QVERIFY(map->relativeBearingEnabled());
     QTRY_COMPARE(factory.backend->starts, 2);
     QTRY_VERIFY(!item("mapWidget-relative_bearing")->isVisible());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("max_speed"), true));
+    QVERIFY(map->maximumSpeedWidgetEnabled());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("max_speed"), false));
+    QVERIFY(!map->maximumSpeedWidgetEnabled());
     QCOMPARE(location.magneticBearing(QGeoCoordinate(0, -1), QGeoCoordinate(0, 0), 1577836800000LL), 94.0);
     QVERIFY(std::isnan(location.magneticBearing(QGeoCoordinate(), QGeoCoordinate(0, 0), 1577836800000LL)));
     auto *bearingAccessible = QAccessible::queryAccessibleInterface(item("mapWidget-trueBearing"));

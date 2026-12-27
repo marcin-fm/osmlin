@@ -57,12 +57,6 @@ Kirigami.ApplicationWindow {
     property HelpContent helpContent
     property WeatherForecast weather
     property ApplicationProfiles profiles
-    readonly property var orderedPanelWidgets: {
-        if (!profiles)
-            return []
-        const revision = profiles.widgets
-        return profiles.widgetsForLayout(width > height ? "landscape" : "portrait")
-    }
     property BundledPlugins plugins
     property PluginPackages pluginPackages
     property MediaNotes mediaNotes
@@ -799,8 +793,8 @@ Kirigami.ApplicationWindow {
             weather: root.weatherActive ? root.weather : null
             recorder: root.recordingAvailable ? root.recorder : null
             routePlanner.applicationProfiles: root.profiles
-            relativeBearingEnabled: root.profiles?.widgets.some(widget => widget.id === "relative_bearing" && widget.enabled) ?? false
-            maximumSpeedWidgetEnabled: root.profiles?.widgets.some(widget => widget.id === "max_speed" && widget.enabled) ?? false
+            relativeBearingEnabled: mapWidgetHud.relativeBearingEnabled
+            maximumSpeedWidgetEnabled: mapWidgetHud.maximumSpeedWidgetEnabled
             measureFrameRate: mapWidgetHud.measureFrameRate
             measureCameraDistances: mapWidgetHud.measureCameraDistances
             onMapPointSelected: location => placePanel.show(location, "", "", false)
@@ -943,7 +937,6 @@ Kirigami.ApplicationWindow {
             runningSensor: root.runningSensor
             recorder: root.recorder
             obd2Adapter: root.obd2Adapter
-            orderedWidgets: root.orderedPanelWidgets
             statusBottom: mapAvailability.statusMessageItem.visible
                           ? mapAvailability.statusMessageItem.y
                               + mapAvailability.statusMessageItem.height : 0

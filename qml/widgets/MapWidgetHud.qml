@@ -20,7 +20,6 @@ Item {
     required property var runningSensor
     required property var recorder
     required property var obd2Adapter
-    required property var orderedWidgets
     required property real statusBottom
     required property bool placeVisible
     required property bool measuring
@@ -43,6 +42,18 @@ Item {
 
     readonly property bool available: mapView.mapAvailable && mapView.error.length === 0
         && !placeVisible && !measuring
+    // Keep map behavior demand independent from the HUD's visual availability.
+    // The map's camera/profile changes can occur while overlays are obscured.
+    readonly property var orderedWidgets: {
+        if (!profiles)
+            return []
+        const revision = profiles.widgets
+        return profiles.widgetsForLayout(width > height ? "landscape" : "portrait")
+    }
+    readonly property bool relativeBearingEnabled: profiles?.widgets.some(widget =>
+        widget.id === "relative_bearing" && widget.enabled) ?? false
+    readonly property bool maximumSpeedWidgetEnabled: profiles?.widgets.some(widget =>
+        widget.id === "max_speed" && widget.enabled) ?? false
     readonly property bool coordinatesVisible: coordinateWidgets.visible && coordinateWidgets.height > 0
     readonly property real rightStart: coordinatesVisible ? coordinateWidgets.y + coordinateWidgets.height : 0
     readonly property bool measureFrameRate: (rightDevice.visible && rightDevice.showsFrameRate)
