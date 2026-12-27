@@ -56,7 +56,7 @@ void TrackTargetTest::supersededCalculationAdmission()
     planner.m_planning.targets.m_start = {1, 2};
     planner.m_planning.targets.m_end = {3, 4};
     if (boundary == AdmissionBoundary::RouteEdge) {
-        planner.m_liveGuidance.initialize(false);
+        planner.m_calculationLifecycle.finishInitialization(false);
         planner.m_presentation.setEdge(0);
     }
     QPromise<RouteProvider::Route> pending;
@@ -197,7 +197,7 @@ void TrackTargetTest::deletedDuringCalculationAdmission()
         connect(planner, &RoutePlanner::routeChanged, this, destroy);
         break;
     case AdmissionBoundary::RouteEdge:
-        planner->m_liveGuidance.initialize(false);
+        planner->m_calculationLifecycle.finishInitialization(false);
         planner->m_presentation.setEdge(0);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, destroy);
         break;
@@ -226,7 +226,7 @@ void TrackTargetTest::rerouteSuccessObserverTakeover()
     QFETCH(int, action);
     QPointer<RoutePlanner> planner = new RoutePlanner;
     planner->m_state = RoutePlanner::Ready;
-    planner->m_liveGuidance.initialize(false);
+    planner->m_calculationLifecycle.finishInitialization(false);
     planner->m_presentation.setEdge(0);
     planner->m_result.m_route.points = {{0, 0}, {0, 0.02}};
     auto result = planner->m_result.m_route;
@@ -271,7 +271,7 @@ void TrackTargetTest::rerouteSuccessNotificationOrder()
 {
     RoutePlanner planner;
     planner.m_state = RoutePlanner::Ready;
-    planner.m_liveGuidance.initialize(false);
+    planner.m_calculationLifecycle.finishInitialization(false);
     planner.m_presentation.setEdge(0);
     planner.m_result.m_route.points = {{0, 0}, {0, 0.02}};
     QStringList events;
@@ -294,7 +294,7 @@ void TrackTargetTest::rerouteSpeechObserverTakeover()
             planner->setVoiceMuted(false);
             planner->setSpokenWarning(RoutePlanner::RouteRecalculation, true);
             planner->m_state = RoutePlanner::Ready;
-            planner->m_liveGuidance.initialize(false);
+            planner->m_calculationLifecycle.finishInitialization(false);
             planner->m_result.m_route.points = {{0, 0}, {0, 0.02}};
             planner->m_result.m_route.distance = 100;
             planner->m_progressSession.latestFix() =
@@ -422,7 +422,7 @@ void TrackTargetTest::quickActionInitializationSupersedesPublication()
     const QGeoPositionInfo replacement(QGeoCoordinate(3, 4), QDateTime::currentDateTimeUtc());
     connect(&planner, &RoutePlanner::guidanceRouteChanged, this, [&] { ++guidanceRoutes; });
     connect(&planner, &RoutePlanner::guidanceChanged, this, [&] {
-        if (!cleared && planner.m_liveGuidance.paused()) {
+        if (!cleared && planner.m_calculationLifecycle.live().paused()) {
             cleared = true;
             planner.clear();
             planner.m_progressSession.latestFix() = replacement;
@@ -764,7 +764,7 @@ void MapViewTest::distinguishesPausedAndClearedQueuedCalculations()
         using Completion = RouteCalculationScheduler::Completion;
         planner.m_calculationLifecycle.scheduler.m_completion = Completion::Replace;
         planner.m_calculationLifecycle.reroute.m_active = true;
-        planner.m_liveGuidance.initialize(false);
+        planner.m_calculationLifecycle.finishInitialization(false);
         planner.m_calculationLifecycle.scheduler.m_worker.setFuture(pending.future());
         if (clear)
             planner.clear();

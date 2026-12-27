@@ -185,7 +185,7 @@ void MapViewTest::speaksNamedRouteTurns()
         const auto provider = QStringLiteral("recorded:en_0.voice.zip");
         repeatPlanner.setAvailableVoiceEngines({provider});
         repeatPlanner.setVoiceProvider(provider);
-        repeatPlanner.m_liveGuidance.initialize(false);
+        repeatPlanner.m_calculationLifecycle.finishInitialization(false);
         repeatPlanner.m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         repeatPlanner.m_turnAroundAnnounced = true;
         QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
@@ -213,7 +213,7 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.setVoiceProvider(QStringLiteral("disabled"));
         QVERIFY(!repeatPlanner.voiceMuted());
         QCOMPARE(repeatPlanner.voiceProvider(), QStringLiteral("disabled"));
-        QVERIFY(repeatPlanner.m_liveGuidance.guiding());
+        QVERIFY(repeatPlanner.m_calculationLifecycle.live().guiding());
         QVERIFY(repeatPlanner.m_progressSession.latestFix().isValid());
         QVERIFY(repeatPlanner.m_turnAroundAnnounced);
         QCOMPARE(speech.size(), 0);
@@ -226,7 +226,7 @@ void MapViewTest::speaksNamedRouteTurns()
         const auto provider = QStringLiteral("recorded:en_0.voice.zip");
         repeatPlanner.setAvailableVoiceEngines({provider});
         repeatPlanner.setVoiceProvider(provider);
-        repeatPlanner.m_liveGuidance.initialize(false);
+        repeatPlanner.m_calculationLifecycle.finishInitialization(false);
         repeatPlanner.m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         repeatPlanner.m_progressSession.latestFix().setAttribute(QGeoPositionInfo::GroundSpeed, 35.0);
         repeatPlanner.m_result.m_route.steps = {

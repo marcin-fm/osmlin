@@ -354,11 +354,11 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         const QPointer<RoutePlanner> alive(this);
         const auto revision = m_positionRevision;
         const auto publication = m_resultPublication;
-        const auto generation = m_liveGuidance.publication();
+        const auto generation = m_calculationLifecycle.live().publication();
         announceCommand(tr("Speed limit: %1.").arg(UnitFormatter::speedLimit(limit, unit, true)),
                          QStringLiteral("speed_alarm"), {qRound(limit * 3.6 / (imperial ? 1.6 : 1.0)), speed});
         if (!alive || alive->m_positionRevision != revision || alive->m_resultPublication != publication
-            || alive->m_liveGuidance.publication() != generation)
+            || alive->m_calculationLifecycle.live().publication() != generation)
             return;
     }
 

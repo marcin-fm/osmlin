@@ -228,7 +228,7 @@ public:
     QList<double> simulationSpeeds() const;
     QList<qsizetype> simulationTrafficLights() const;
     bool guiding() const;
-    bool guidancePaused() const { return m_liveGuidance.paused(); }
+    bool guidancePaused() const { return m_calculationLifecycle.live().paused(); }
     bool arrivalPending() const { return m_calculationLifecycle.arrival.pending(); }
     QString arrivalError() const { return m_calculationLifecycle.arrival.error(); }
     bool resumePending() const { return m_recovery.pending(); }
@@ -466,6 +466,7 @@ private:
     void routingOptionChanged();
     void saveNavigation();
     void initializeGuidance(bool paused, bool restarting = true);
+    std::optional<quint64> pauseGuidanceTransaction();
     void clearNavigation();
     void setArrivalPending(bool pending);
 
@@ -497,7 +498,6 @@ private:
     std::unique_ptr<NavigationDisplayPreferences> m_displayPreferences;
     QString m_autoFollowProfile;
     NavigationPresentation::State m_presentation;
-    LiveGuidance m_liveGuidance;
     quint64 m_positionRevision = 0;
     QPointer<ApplicationProfiles> m_applicationProfiles;
     AvoidedRoads m_avoidedRoads;

@@ -246,7 +246,7 @@ AvoidedRoads::Context RoutePlanner::avoidedRoadsContext()
         [this] { return m_maps; },
         [this]() -> const RouteProvider::Route & { return m_result.m_route; },
         [this] { return canAvoidRoad(); },
-        [this] { return m_liveGuidance.guiding() || m_liveGuidance.paused(); },
+        [this] { return m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused(); },
         [this] { return m_settings; },
         [this] { emit canAvoidRoadChanged(); },
         [this] {
@@ -261,7 +261,7 @@ AvoidedRoads::Context RoutePlanner::avoidedRoadsContext()
 QVariantList RoutePlanner::avoidedRoads() const { return m_avoidedRoads.rows(m_profileTransaction.router()); }
 bool RoutePlanner::canAvoidRoad() const
 {
-    return !m_maps.isEmpty() && !m_liveGuidance.guiding() && !m_liveGuidance.paused() && !m_avoidedRoads.pending() && usesOfflineRouter();
+    return !m_maps.isEmpty() && !m_calculationLifecycle.live().guiding() && !m_calculationLifecycle.live().paused() && !m_avoidedRoads.pending() && usesOfflineRouter();
 }
 void RoutePlanner::avoidRoad(const QPointF &point, double radius) { m_avoidedRoads.avoid(point, radius); }
 void RoutePlanner::removeAvoidedRoad(int index) { m_avoidedRoads.remove(index); }

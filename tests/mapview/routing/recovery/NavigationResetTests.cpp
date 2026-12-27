@@ -95,7 +95,7 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
     planner.setSettings(settings);
     planner.m_calculationLifecycle.arrival.setPending(true);
     planner.m_state = RoutePlanner::Ready;
-    planner.m_liveGuidance.initialize(false);
+    planner.m_calculationLifecycle.finishInitialization(false);
     planner.m_presentation.setGuidance(QStringLiteral("turn"));
     planner.m_presentation.setNavigation({{"remaining", 12}});
     planner.m_planning.targets.m_stops = {{1, 1}, {2, 2}};
@@ -121,7 +121,7 @@ void TrackTargetTest::clearCommitsBeforeNestedDraft()
 {
     RoutePlanner planner;
     planner.m_state = RoutePlanner::Ready;
-    planner.m_liveGuidance.initialize(false);
+    planner.m_calculationLifecycle.finishInitialization(false);
     planner.m_planning.targets.m_destinationSet = true;
     planner.m_planning.targets.m_stops = {{1, 1}, {2, 2}};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);

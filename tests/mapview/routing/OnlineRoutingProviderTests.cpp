@@ -290,13 +290,13 @@ void MapViewTest::onlineRoutingProvider()
     configured.setSettings(settings);
     QCOMPARE(configured.onlineRoutingInstance(), instanceId);
     const auto instanceName = configured.onlineRoutingInstanceName();
-    configured.m_liveGuidance.initialize(true);
+    configured.m_calculationLifecycle.finishInitialization(true);
     configured.setOnlineRoutingInstanceName(QStringLiteral("Changed"));
     configured.removeOnlineRoutingInstance();
     QCOMPARE(configured.onlineRoutingInstance(), instanceId);
     QCOMPARE(configured.onlineRoutingInstanceName(), instanceName);
     QCOMPARE(configured.onlineRoutingInstances(), pausedInstances);
-    configured.m_liveGuidance.reset();
+    configured.m_calculationLifecycle.resetPresentation(true);
     configured.removeOnlineRoutingInstance();
     QVERIFY(configured.onlineRoutingInstance().isEmpty());
     QVERIFY(!configured.onlineRoutingInstances().contains(instanceId));
@@ -648,7 +648,7 @@ void MapViewTest::onlineRoutingEngines()
     QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
     QVERIFY(third.onlineGpxTimestamps());
     QVERIFY(third.onlineGpxFallback());
-    third.m_liveGuidance.initialize(true);
+    third.m_calculationLifecycle.finishInitialization(true);
     third.setOnlineGpxApproximate(false);
     third.setOnlineGpxTimestamps(false);
     third.setOnlineGpxFallback(false);
@@ -657,7 +657,7 @@ void MapViewTest::onlineRoutingEngines()
     QVERIFY(third.onlineGpxTimestamps());
     QVERIFY(third.onlineGpxFallback());
     QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
-    third.m_liveGuidance.reset();
+    third.m_calculationLifecycle.resetPresentation(true);
     third.setOnlineGpxApproximate(false);
     third.setOnlineGpxTimestamps(false);
     third.setOnlineGpxFallback(false);

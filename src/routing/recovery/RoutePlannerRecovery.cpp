@@ -15,11 +15,11 @@ void RoutePlanner::clearNavigation()
 
 void RoutePlanner::saveNavigation()
 {
-    if (!m_settings || (!m_liveGuidance.guiding() && !m_liveGuidance.paused()))
+    if (!m_settings || (!m_calculationLifecycle.live().guiding() && !m_calculationLifecycle.live().paused()))
         return;
     NavigationRecovery::SavedNavigation state;
     state.profile = m_profileTransaction.router();
-    state.paused = m_liveGuidance.paused();
+    state.paused = m_calculationLifecycle.live().paused();
     state.followingTrack = followingTrack();
     if (state.followingTrack) {
         state.trackFile = m_trackFollowing.file();
@@ -194,9 +194,8 @@ bool RoutePlanner::resetNavigation(Reset mode)
     // Stopping guidance leaves ordinary planning in progress. This includes
     // the interval between a worker finishing and its replacement starting.
     // A new plan, clear or cancelled resume always supersedes admission.
-    const bool guidanceActive = m_liveGuidance.guiding() || m_liveGuidance.paused();
+    const bool guidanceActive = m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused();
     const bool arrived = arrivalPending();
-    m_liveGuidance.beginReset();
     const auto calculation = m_calculationLifecycle.reset(mode == Reset::Stop, clearRoute,
                                                           m_state == Calculating, guidanceActive);
     if (!calculation.preservePublication)
@@ -209,7 +208,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
     const bool editing = clearRoute && m_planning.draft.active();
     const bool resuming = calculation.resuming;
-    const bool trim = (m_liveGuidance.guiding() || m_liveGuidance.paused()) && m_progressSession.passed() > 0;
+    const bool trim = (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused()) && m_progressSession.passed() > 0;
     const bool track = clearRoute && followingTrack();
     const bool stopsRemoved = (clearRoute && !m_planning.targets.allStops().isEmpty()) || trim;
     const auto previous = m_state;
@@ -231,10 +230,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         m_progressSession.resetStops();
     }
     const auto presentation = m_presentation.reset(guidanceActive);
-    if (presentation.guidance) {
-        m_liveGuidance.reset();
-        m_calculationLifecycle.resetPresentation(presentation.guidance);
-    }
+    m_calculationLifecycle.resetPresentation(presentation.guidance);
     if (clearRoute) {
         m_waitingForLinkedRouteFix = false;
         m_trackFollowing.clear();

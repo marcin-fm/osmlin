@@ -6,23 +6,23 @@
 void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
 {
     const auto rollbackArrival = [&](ArrivalRecalculation::Snapshot snapshot, const QString &error) {
-        const bool stopsChangedDuringRecalculation = m_calculationLifecycle.arrival.restore(
-            std::move(snapshot), error, m_result, m_planning.targets, m_trackFollowing, m_calculationLifecycle.guidance);
+        const bool stopsChangedDuringRecalculation = m_calculationLifecycle.restoreArrival(
+            std::move(snapshot), error, m_result, m_planning.targets, m_trackFollowing);
         const auto generation = m_calculationLifecycle.arrival.publicationGeneration();
-        const auto guidanceGeneration = m_liveGuidance.publication();
+        const auto guidanceGeneration = m_calculationLifecycle.live().publication();
         const QPointer<RoutePlanner> alive(this);
         setState(Ready);
         if (!alive || !alive->m_calculationLifecycle.arrival.publicationCurrent(generation)
-            || alive->m_liveGuidance.publication() != guidanceGeneration)
+            || alive->m_calculationLifecycle.live().publication() != guidanceGeneration)
             return;
         emit routeChanged();
         if (!alive || !alive->m_calculationLifecycle.arrival.publicationCurrent(generation)
-            || alive->m_liveGuidance.publication() != guidanceGeneration)
+            || alive->m_calculationLifecycle.live().publication() != guidanceGeneration)
             return;
         if (stopsChangedDuringRecalculation)
             emit stopsChanged();
         if (!alive || !alive->m_calculationLifecycle.arrival.publicationCurrent(generation)
-            || alive->m_liveGuidance.publication() != guidanceGeneration)
+            || alive->m_calculationLifecycle.live().publication() != guidanceGeneration)
             return;
         setArrivalPending(true);
     };
@@ -64,13 +64,13 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
             if (!current())
                 return;
             if (quickAction && fix.isValid()) {
-                if (m_liveGuidance.guiding())
+                if (m_calculationLifecycle.live().guiding())
                     updatePosition(fix);
                 else
                     m_progressSession.acceptFix(fix);
             }
         } else {
-            if (m_liveGuidance.calculationFailed(quickAction) == LiveGuidance::FailedCalculation::PublishStopped) {
+            if (m_calculationLifecycle.calculationFailed(quickAction) == LiveGuidance::FailedCalculation::PublishStopped) {
                 emit guidanceChanged();
                 if (!current())
                     return;
@@ -98,13 +98,13 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
 
 void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
-    const auto guidanceGeneration = m_liveGuidance.publication();
+    const auto guidanceGeneration = m_calculationLifecycle.live().publication();
     const auto publication = m_resultPublication;
     const auto calculationGeneration = m_calculationLifecycle.scheduler.generation();
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] {
         return alive && alive->m_resultPublication == publication
-            && alive->m_liveGuidance.publication() == guidanceGeneration
+            && alive->m_calculationLifecycle.live().publication() == guidanceGeneration
             && alive->m_calculationLifecycle.scheduler.generation() == calculationGeneration;
     };
     auto completion = m_calculationLifecycle.reroute.complete(m_progressSession.passed(), m_calculationLifecycle.scheduler.generation());
@@ -141,7 +141,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
             return;
     }
     updatePosition(m_progressSession.latestFix());
-    if (current() && !failure.isEmpty() && m_liveGuidance.guiding()
+    if (current() && !failure.isEmpty() && m_calculationLifecycle.live().guiding()
         && m_calculationLifecycle.reroute.mayReport(completion, m_progressSession.passed(), m_calculationLifecycle.scheduler.generation()))
         emit rerouteFailed(failure);
 }

@@ -14,15 +14,6 @@ public:
     bool paused() const { return m_phase == Phase::Paused; }
     quint64 publication() const { return m_publication; }
 
-    Start start(bool routeReady, bool publicTransport)
-    {
-        if (!routeReady || guiding() || publicTransport)
-            return Start::Ignore;
-        if (!paused())
-            return Start::Initialize;
-        return Start::Resume;
-    }
-
     void beginInitialization() { ++m_publication; }
     void initialize(bool paused) { m_phase = paused ? Phase::Paused : Phase::Guiding; }
     void resume() { m_phase = Phase::Guiding; }

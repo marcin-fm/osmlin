@@ -20,6 +20,10 @@ private slots:
     void routePlannerQuickActionKeepsOrdinaryTargetSignal();
     void routePlannerQuickActionArrivalPauseClearReentry();
     void routePlannerQuickActionArrivalPauseDeletion();
+    void routePlannerArrivalGuidanceChangedClear();
+    void routePlannerArrivalGuidanceChangedReplacement();
+    void routePlannerArrivalGuidanceChangedDeletion();
+    void routePlannerArrivalGuidanceChangedOrdinary();
     void routePlannerQuickActionStopRemovalClearReentry();
     void routePlannerQuickActionStopRemovalDeletion();
     void routePlannerQuickActionOrdinaryStopRemovalClearReentry();
