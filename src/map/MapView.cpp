@@ -34,6 +34,7 @@
 #include "Track3DPolicy.h"
 #include "desktop/GeoLink.h"
 #include "editing/OsmPoiEdits.h"
+#include "editing/OsmNotes.h"
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "tracks/rendering/TrackRenderer.h"
@@ -853,6 +854,11 @@ void MapView::reportMap(const QString &name, const QString &error, const QList<Q
         m_linkedRoadSpeed->reset();
     if (wasLoading)
         emit mapsLoadingChanged();
+}
+
+OsmNotes *MapView::osmNotes() const
+{
+    return m_osmNotes;
 }
 
 void MapView::setOsmNotes(OsmNotes *notes)

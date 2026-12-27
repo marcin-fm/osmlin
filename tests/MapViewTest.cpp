@@ -62,6 +62,7 @@
 #include "sensors/Obd2Adapter.h"
 #include "map/OnlineRasterSources.h"
 #include "editing/OsmPoiEdits.h"
+#include "editing/OsmNotes.h"
 #include "editing/OsmBulkUpload.h"
 #include "editing/OsmGpxUpload.h"
 #include "backup/PlaceBackup.h"

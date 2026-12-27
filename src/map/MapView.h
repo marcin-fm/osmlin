@@ -15,7 +15,6 @@
 #include "search/MapSearch.h"
 #include "map/poi/PoiOverlayConfiguration.h"
 #include "MapStyles.h"
-#include "editing/OsmNotes.h"
 #include "photo-layers/MapPhotoLayers.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteSimulation.h"
@@ -42,6 +41,7 @@ class MeasureRoute;
 class RasterSourceSelection;
 class TransitStopLookup;
 class OnlineRasterSources;
+class OsmNotes;
 class WeatherForecast;
 class WikipediaLookup;
 
@@ -58,6 +58,7 @@ Q_MOC_INCLUDE("imagery/StreetImageryLayer.h")
 Q_MOC_INCLUDE("routing/MeasureRoute.h")
 Q_MOC_INCLUDE("weather/WeatherForecast.h")
 Q_MOC_INCLUDE("articles/WikipediaLookup.h")
+Q_MOC_INCLUDE("editing/OsmNotes.h")
 
 class MapView : public QQuickFramebufferObject
 {
@@ -271,7 +272,7 @@ public:
     Q_INVOKABLE void stopGpxSimulation();
     MapMarkers *markers() const;
     void setMarkers(MapMarkers *markers);
-    OsmNotes *osmNotes() const { return m_osmNotes; }
+    OsmNotes *osmNotes() const;
     void setOsmNotes(OsmNotes *notes);
     MediaNotes *mediaNotes() const;
     void setMediaNotes(MediaNotes *notes);
