@@ -1131,16 +1131,8 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
     };
     if (decision.operation == Operation::Retarget) {
         m_progressSession.resetStops();
-        if (decision.start == StartSource::Point) {
-            m_planning.targets.chooseStart(point);
-            if (followingTrack()) {
-                m_trackFollowing.approachState().restartFrom(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
-            }
-        } else {
-            m_planning.targets.chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
-            if (followingTrack())
-                m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
-        }
+        m_planning.targets.retargetStart(decision.start, point, m_progressSession.latestFix(),
+                                         followingTrack() ? &m_trackFollowing.approachState() : nullptr);
         emit stopsChanged();
         if (!current())
             return true;
@@ -1252,9 +1244,9 @@ bool RoutePlanner::quickActionRemoveNext()
     if (m_liveGuidance.guiding() || m_liveGuidance.paused()) {
         m_planning.targets.retainStops(stops());
         m_progressSession.resetStops();
-        m_planning.targets.chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
-        if (followingTrack())
-            m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
+        m_planning.targets.retargetStart(RouteQuickAction::StartSource::CurrentFix, {},
+                                         m_progressSession.latestFix(),
+                                         followingTrack() ? &m_trackFollowing.approachState() : nullptr);
         saveNavigation();
         m_calculationLifecycle.guidance.retarget(m_liveGuidance.paused());
     }

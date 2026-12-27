@@ -1,5 +1,6 @@
 #include "TrackTargetTest.h"
 #include "routing/RoutePlanner.h"
+#include "routing/quick-actions/RouteQuickAction.h"
 #include "tracks/Tracks.h"
 
 #include <QDateTime>
@@ -57,6 +58,17 @@ void TrackTargetTest::trackApproachModesAndStartChanges()
     QCOMPARE(state.remaining(), 123.0);
     state.restartFrom(start);
     QCOMPARE(state.start(), start);
+    QCOMPARE(state.remaining(), -1.0);
+    RouteTargets targets;
+    state.checkpoint(80);
+    targets.retargetStart(RouteQuickAction::StartSource::CurrentFix, {}, latest, &state);
+    QCOMPARE(targets.start(), QPointF(4, 3));
+    QCOMPARE(state.start(), latest);
+    QCOMPARE(state.remaining(), 80.0);
+    targets.retargetStart(RouteQuickAction::StartSource::Point, {6, 5}, latest, &state);
+    QCOMPARE(targets.start(), QPointF(6, 5));
+    QCOMPARE(state.start().coordinate(), QGeoCoordinate(5, 6));
+    QVERIFY(state.start().timestamp().isValid());
     QCOMPARE(state.remaining(), -1.0);
     state.checkpoint(99);
     state.clear();
