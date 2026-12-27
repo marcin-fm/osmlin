@@ -337,6 +337,8 @@ set(osmlin_shared_sources
     src/routing/quick-actions/RouteQuickAction.h
     src/routing/gps/GpsObservation.cpp
     src/routing/calculation/RouteCalculationScheduler.cpp
+    src/routing/calculation/RouteCalculationRequest.cpp
+    src/routing/calculation/RouteCalculationRequest.h
     src/routing/options/NavigationDisplayPreferences.cpp
     src/routing/options/NavigationDisplayPreferences.h
     src/routing/recovery/NavigationRecovery.cpp

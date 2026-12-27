@@ -17,6 +17,7 @@
 #include "presentation/DirectionsPdfExport.h"
 #include "provider/TrackReverseDestination.h"
 #include "calculation/SimulationSpeedPolicy.h"
+#include "calculation/RouteCalculationRequest.h"
 
 #include "tracks/Tracks.h"
 #include "tracks/analysis/TrackAnalysisService.h"
@@ -29,7 +30,6 @@
 #include <QSettings>
 #include <QThread>
 #include <QUuid>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <iterator>
@@ -1628,22 +1628,9 @@ void RoutePlanner::calculate(Reset mode)
 void RoutePlanner::startCalculation(const QPointF &start, bool replacementRequest)
 {
     const auto factory = [this, start] {
-        auto options = optionsForProfile(m_profileTransaction.router());
-        m_reroute.captureRequest(m_progressSession.passed());
-        if (followingTrack()) {
-            const auto request = m_trackFollowing.calculationRequest(
-                m_progressSession.latestFix(), m_reroute.active(), m_guidanceCalculation.resuming());
-            if (destinationSet())
-                return QtConcurrent::run(RouteProvider::followTrackWithTargets, request.selection, m_maps, m_profileTransaction.router(),
-                                         request.approach, std::move(options), end(),
-                                         allStops().sliced(m_reroute.requestedStops()));
-            return QtConcurrent::run(RouteProvider::followTrack, request.selection, m_maps, m_profileTransaction.router(),
-                                     request.approach, std::move(options));
-        }
-        auto stops = publicTransport() ? QList<QPointF>() : allStops().sliced(m_reroute.requestedStops());
-        auto walkingOptions = publicTransport() ? optionsForProfile(QStringLiteral("pedestrian")) : RouteProvider::Options();
-        return QtConcurrent::run(RouteProvider::calculate, m_maps, start, end(), m_profileTransaction.router(),
-                                 std::move(stops), std::move(options), std::move(walkingOptions));
+        return RouteCalculationRequest::start(
+            {m_maps, *this, m_profileTransaction, m_routingOptions, m_avoidedRoads, m_settings,
+             m_trackFollowing, m_progressSession, m_reroute, m_guidanceCalculation}, start);
     };
     if (replacementRequest)
         m_calculation.request(factory);
