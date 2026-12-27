@@ -487,7 +487,7 @@ Kirigami.ApplicationWindow {
         mapView: map
         fileDialogWindow: root
         orientationModes: root.orientationModes
-        routeOptionsPage: routeSettingsWorkflow.optionsPage
+        routeOptionsPage: directionsWorkflow.optionsPage
         quickActionChoices: quickActionWorkflow.catalog.choices
         quickActionName: quickActionWorkflow.catalog.name
         mapActionOptions: id => quickActionWorkflow.appearance.options(id)
@@ -577,7 +577,7 @@ Kirigami.ApplicationWindow {
         mapView: map
         searchPage: mapSearchWorkflow.page
         directionsPage: directionsWorkflow.page
-        routeStopsPage: routePointWorkflow.stopsPage
+        routeStopsPage: directionsWorkflow.stopsPage
         pageDepth: root.pageStack.layers.depth
         firstRun: root.firstRun
         downloadsAvailable: root.downloads !== null
@@ -655,40 +655,17 @@ Kirigami.ApplicationWindow {
         dialogParent: root.contentItem
         tracks: root.tracks
         profiles: root.profiles
+        routePlaces: root.routePlaces
+        history: root.searchHistory
+        navigationHistory: root.navigationHistory
+        simulationAvailable: root.location !== null
         drawerIsMenu: root.globalDrawer.isMenu
         drawerIcon: root.drawerIconSource("directions")
         onDismissPlaceRequested: placePanel.dismiss()
         onPlaceChosen: (location, title, detail, favorite) =>
             savedPlaces.showSavedPlace(location, title, detail, favorite)
         onNotificationRequested: message => root.showPassiveNotification(message)
-    }
-
-    RouteSettingsWorkflow {
-        id: routeSettingsWorkflow
-        pageStack: root.pageStack.layers
-        mapView: map
-        routePlaces: root.routePlaces
-        tracksAvailable: root.tracks !== null
-        simulationAvailable: root.location !== null
-        speedUnit: root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
-        compactLayout: !root.globalDrawer.isMenu
         onTracksRequested: savedPlaces.tracksAction.trigger()
-        onPlaceChosen: (location, title, detail, favorite) =>
-            savedPlaces.showSavedPlace(location, title, detail, favorite)
-    }
-
-    RoutePointWorkflow {
-        id: routePointWorkflow
-        pageStack: root.pageStack.layers
-        planner: map.routePlanner
-        search: map.search
-        profiles: root.profiles
-        history: root.searchHistory
-        navigationHistory: root.navigationHistory
-        historyMapCenter: map.center
-        historyLocation: map.location
-        compactLayout: !root.globalDrawer.isMenu
-        onSortRequested: map.sortRouteStopsByDistance()
     }
 
     pageStack.globalToolBar.style: !root.globalDrawer.isMenu && root.pageStack.layers.depth === 1
@@ -760,7 +737,7 @@ Kirigami.ApplicationWindow {
             id: map
             anchors.fill: parent
             focus: true
-            enabled: !routeSettingsWorkflow.blocksMapInput
+            enabled: !directionsWorkflow.blocksMapInput
             placeActionsPanel: placePanel
             keyboardProfiles: root.profiles
             navigationInfo: root.navigationInfo
@@ -962,9 +939,9 @@ Kirigami.ApplicationWindow {
             visible: !root.measuring && !placePanel.visible
                      && (map.routePlanner.state !== RoutePlanner.Idle || map.routePlanner.resumePending)
             onDirectionsRequested: directionsWorkflow.open()
-            onStopsRequested: root.pageStack.layers.push(routePointWorkflow.stopsPage)
-            onEditRoutePointRequested: point => routePointWorkflow.openChooser(point, true)
-            onOptionsRequested: routeSettingsWorkflow.open()
+            onStopsRequested: root.pageStack.layers.push(directionsWorkflow.stopsPage)
+            onEditRoutePointRequested: point => directionsWorkflow.choosePlannerPoint(point)
+            onOptionsRequested: directionsWorkflow.openOptions()
             onShowTransitRequested: map.showTransitRoute()
             onFindParkingRequested: mapSearchWorkflow.openParkingSearch()
         }

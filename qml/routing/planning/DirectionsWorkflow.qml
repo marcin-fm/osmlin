@@ -14,13 +14,21 @@ QtObject {
     required property var dialogParent
     required property var tracks
     required property var profiles
+    required property var routePlaces
+    required property var history
+    required property var navigationHistory
+    required property bool simulationAvailable
     required property bool drawerIsMenu
     required property url drawerIcon
     readonly property alias action: routeAction
+    readonly property alias optionsPage: settingsWorkflow.optionsPage
+    readonly property alias stopsPage: pointWorkflow.stopsPage
+    readonly property bool blocksMapInput: settingsWorkflow.blocksMapInput
 
     signal placeChosen(var location, string title, string detail, bool favorite)
     signal notificationRequested(string message)
     signal dismissPlaceRequested()
+    signal tracksRequested()
 
     property Kirigami.Action routeAction: Kirigami.Action {
         id: routeAction
@@ -98,5 +106,41 @@ QtObject {
         planner: workflow.mapView.routePlanner
         tracks: workflow.tracks
         onRouteSaved: name => workflow.notificationRequested(qsTr("Route saved as %1").arg(name))
+    }
+
+    property RouteSettingsWorkflow settingsWorkflow: RouteSettingsWorkflow {
+        id: settingsWorkflow
+        pageStack: workflow.pageStack
+        mapView: workflow.mapView
+        routePlaces: workflow.routePlaces
+        tracksAvailable: workflow.tracks !== null
+        simulationAvailable: workflow.simulationAvailable
+        speedUnit: workflow.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
+        compactLayout: !workflow.drawerIsMenu
+        onTracksRequested: workflow.tracksRequested()
+        onPlaceChosen: (location, title, detail, favorite) =>
+            workflow.placeChosen(location, title, detail, favorite)
+    }
+
+    property RoutePointWorkflow pointWorkflow: RoutePointWorkflow {
+        id: pointWorkflow
+        pageStack: workflow.pageStack
+        planner: workflow.mapView.routePlanner
+        search: workflow.mapView.search
+        profiles: workflow.profiles
+        history: workflow.history
+        navigationHistory: workflow.navigationHistory
+        historyMapCenter: workflow.mapView.center
+        historyLocation: workflow.mapView.location
+        compactLayout: !workflow.drawerIsMenu
+        onSortRequested: workflow.mapView.sortRouteStopsByDistance()
+    }
+
+    function openOptions() {
+        settingsWorkflow.open()
+    }
+
+    function choosePlannerPoint(point: string) {
+        pointWorkflow.openChooser(point, true)
     }
 }
