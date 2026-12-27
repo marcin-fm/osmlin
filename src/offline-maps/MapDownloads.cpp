@@ -5,13 +5,13 @@
 #include "NetworkConnection.h"
 #include "LocalResourceOperation.h"
 #include "update-batch/MapUpdateBatchPreflight.h"
+#include "transfer/MapDownloadStorage.h"
 
 #include <QDebug>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QHash>
-#include <QLocale>
 #include <QPointer>
 #include <QSaveFile>
 #include <QSet>
@@ -21,25 +21,12 @@
 
 
 #include <algorithm>
-#include <limits>
 #include <utility>
 
 namespace {
 const auto mapFilter = QStringList{QStringLiteral("*.obf")};
 const auto backupFolder = QStringLiteral("backup");
 const auto liveFolder = QStringLiteral("live");
-
-QString existingStoragePath(const QString &path)
-{
-    auto directory = QDir::cleanPath(QDir(path).absolutePath());
-    while (!QDir(directory).exists()) {
-        const auto parent = QFileInfo(directory).absolutePath();
-        if (parent == directory)
-            break;
-        directory = parent;
-    }
-    return directory;
-}
 
 }
 
@@ -122,22 +109,7 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
 
 QVariantMap MapDownloads::storageSummary() const
 {
-    QFileInfo directory(m_directory);
-    // On first use, the maps directory may not exist yet. Only use its data
-    // directory, so an unavailable storage location cannot show another volume.
-    if (!directory.exists() && !directory.isSymLink())
-        directory.setFile(directory.absolutePath());
-    if (!directory.isDir() || !directory.isReadable())
-        return {};
-
-    const QStorageInfo storage(directory.absoluteFilePath());
-    const auto total = storage.bytesTotal();
-    const auto available = storage.bytesAvailable();
-    if (!storage.isValid() || !storage.isReady() || total <= 0 || available < 0 || available > total)
-        return {};
-
-    return {{QStringLiteral("freeSpace"), QLocale().formattedDataSize(available)},
-            {QStringLiteral("usedFraction"), 1.0 - double(available) / double(total)}};
+    return MapDownloadStorage::summary(m_directory);
 }
 
 void MapDownloads::loadRegionBoundaries()
@@ -806,10 +778,9 @@ bool MapDownloads::downloadInternal(const QString &archiveName)
         return meteredPromptIssued;
     const auto compressed = std::max<qint64>(0, selectedEntry.downloadSize);
     const auto expanded = std::max<qint64>(0, selectedEntry.installedSize);
-    const auto max = std::numeric_limits<qint64>::max();
-    const auto required = compressed > max - expanded ? max : compressed + expanded;
+    const auto required = MapDownloadStorage::requiredSpace(compressed, expanded);
     const auto directory = QFileInfo(localPath(selectedEntry)).absolutePath();
-    const auto spacePath = existingStoragePath(directory);
+    const auto spacePath = MapDownloadStorage::existingPath(directory);
     const auto availableSpace = m_availableSpace;
     QPointer<MapDownloads> guard(this);
     const auto available = availableSpace ? (*availableSpace)(spacePath) : QStorageInfo(spacePath).bytesAvailable();
@@ -941,8 +912,7 @@ bool MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, 
     // Unknown catalog sizes contribute no estimate, rather than blocking downloads.
     const auto compressed = std::max<qint64>(0, entry.downloadSize);
     const auto expanded = std::max<qint64>(0, entry.installedSize);
-    const auto max = std::numeric_limits<qint64>::max();
-    const auto required = compressed > max - expanded ? max : compressed + expanded;
+    const auto required = MapDownloadStorage::requiredSpace(compressed, expanded);
     const auto availableSpace = m_availableSpace;
     QPointer<MapDownloads> guard(this);
     const auto available = availableSpace ? (*availableSpace)(directory) : QStorageInfo(directory).bytesAvailable();
