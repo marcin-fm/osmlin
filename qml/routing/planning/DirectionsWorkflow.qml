@@ -3,6 +3,7 @@ pragma Translator: "Main"
 
 import QtQuick
 import QtQuick.Dialogs
+import org.kde.kirigami as Kirigami
 import Osmlin
 
 QtObject {
@@ -13,9 +14,26 @@ QtObject {
     required property var dialogParent
     required property var tracks
     required property var profiles
+    required property bool drawerIsMenu
+    required property url drawerIcon
+    readonly property alias action: routeAction
 
     signal placeChosen(var location, string title, string detail, bool favorite)
     signal notificationRequested(string message)
+    signal dismissPlaceRequested()
+
+    property Kirigami.Action routeAction: Kirigami.Action {
+        id: routeAction
+        objectName: "routeAction"
+        text: qsTr("Directions")
+        icon.name: workflow.drawerIsMenu ? "map-globe" : ""
+        icon.source: workflow.drawerIcon
+        enabled: workflow.mapView.mapAvailable && workflow.pageStack.depth === 1
+        onTriggered: {
+            workflow.dismissPlaceRequested()
+            workflow.mapView.routePlanner.begin()
+        }
+    }
 
     function open() {
         if (mapView.routePlanner.publicTransport && mapView.transitLineVisible)

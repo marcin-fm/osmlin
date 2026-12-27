@@ -159,7 +159,7 @@ Kirigami.ApplicationWindow {
         onRecordingRequested: recordingWorkflow.open()
         onMyPlacesRequested: savedPlaces.openMyPlaces(root.myPlacesTab)
         onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
-        onRouteRequested: routeAction.trigger()
+        onRouteRequested: directionsWorkflow.action.trigger()
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
     MapSearchWorkflow {
@@ -224,7 +224,7 @@ Kirigami.ApplicationWindow {
         profileWorkflow: applicationProfileWorkflow
         onSearchRequested: searchAction.trigger()
         onConfigureMapRequested: configureMapWorkflow.action.trigger()
-        onNavigationRequested: routeAction.trigger()
+        onNavigationRequested: directionsWorkflow.action.trigger()
         onDismissPlaceRequested: placePanel.dismiss()
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
@@ -299,11 +299,11 @@ Kirigami.ApplicationWindow {
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
-        compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, routeAction, configureMapWorkflow.action,
+        compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, directionsWorkflow.action, configureMapWorkflow.action,
                        offlineNavigation.drawerAction, travelAction, measurementPanel.action, weatherWorkflow.action,
                        dashboardAction, savedPlaces.parkingAction, recordingWorkflow.action, mapFilePicker.action]
                    .concat(sharedActions)
-        desktopActions: [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, savedPlaces.markersAction,
+        desktopActions: [dashboardAction, searchAction, directionsWorkflow.action, savedPlaces.myPlacesAction, savedPlaces.markersAction,
                         measurementPanel.action, savedPlaces.parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
                       mapFilePicker.action, weatherWorkflow.action, travelAction]
                   .concat(sharedActions)
@@ -654,20 +654,6 @@ Kirigami.ApplicationWindow {
         drawerIcon: root.drawerIconSource("configure")
     }
 
-    Kirigami.Action {
-        id: routeAction
-        objectName: "routeAction"
-
-        text: qsTr("Directions")
-        icon.name: root.globalDrawer.isMenu ? "map-globe" : ""
-        icon.source: root.drawerIconSource("directions")
-        enabled: map.mapAvailable && root.pageStack.layers.depth === 1
-        onTriggered: {
-            placePanel.dismiss()
-            map.routePlanner.begin()
-        }
-    }
-
     DirectionsWorkflow {
         id: directionsWorkflow
         pageStack: root.pageStack.layers
@@ -675,6 +661,9 @@ Kirigami.ApplicationWindow {
         dialogParent: root.contentItem
         tracks: root.tracks
         profiles: root.profiles
+        drawerIsMenu: root.globalDrawer.isMenu
+        drawerIcon: root.drawerIconSource("directions")
+        onDismissPlaceRequested: placePanel.dismiss()
         onPlaceChosen: (location, title, detail, favorite) =>
             savedPlaces.showSavedPlace(location, title, detail, favorite)
         onNotificationRequested: message => root.showPassiveNotification(message)
@@ -720,8 +709,8 @@ Kirigami.ApplicationWindow {
                                             : Kirigami.ApplicationHeaderStyle.ToolBar
         padding: 0
         actions: root.profiles?.dashboardEntry === "dashboard"
-            ? [dashboardAction, searchAction, routeAction, savedPlaces.myPlacesAction, configureMapWorkflow.action]
-            : [searchAction, routeAction, savedPlaces.myPlacesAction, configureMapWorkflow.action]
+            ? [dashboardAction, searchAction, directionsWorkflow.action, savedPlaces.myPlacesAction, configureMapWorkflow.action]
+            : [searchAction, directionsWorkflow.action, savedPlaces.myPlacesAction, configureMapWorkflow.action]
 
         MapChromeLayout {
             id: mapChromeLayout
@@ -741,7 +730,7 @@ Kirigami.ApplicationWindow {
         CompactMapActions {
             actionsVisible: mapChromeLayout.compactActionsVisible
             nightColors: map.nightColors
-            routeAction: routeAction
+            routeAction: directionsWorkflow.action
             onMenuRequested: root.globalDrawer.open()
         }
 
