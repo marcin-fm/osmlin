@@ -46,8 +46,6 @@ static void checkExternalEntriesDrainInOrder()
                 mapView: harness.map
                 layers: harness.layers
                 placePanel: harness.panel
-                favorites: null
-                location: null
                 measuring: false
                 recordingAvailable: false
                 onSearchRequested: {
