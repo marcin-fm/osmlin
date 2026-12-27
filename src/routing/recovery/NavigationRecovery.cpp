@@ -105,13 +105,21 @@ bool Session::requestResume()
     return true;
 }
 
-void Session::calculationFailed(const QString &problem)
+bool Session::complete(Completion outcome, bool savedRoutePresent, const QString &problem)
 {
+    if (outcome == Completion::GuidanceStarted) {
+        if (m_restoring)
+            finish();
+        return false;
+    }
+    if (!savedRoutePresent)
+        return false;
     finish();
     m_pending = true;
     m_requested = false;
     m_blocked = true;
     m_problem = problem;
+    return true;
 }
 
 void Session::cancel()

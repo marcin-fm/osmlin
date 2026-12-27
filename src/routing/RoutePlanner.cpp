@@ -819,8 +819,8 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     if (m_recovery.restoring()) {
         if (!recoveryCurrent(m_recovery.attempt()))
             return;
-        m_recovery.finish();
     }
+    m_recovery.complete(NavigationRecovery::Session::Completion::GuidanceStarted, false);
     m_progressSession.beginGuidance();
     m_reroute.resetRetry();
     m_guiding = !paused;

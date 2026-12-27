@@ -97,7 +97,9 @@ public:
     bool restoring() const { return m_restoring; }
     void finish() { m_saved.reset(); m_restoring = false; }
     bool requestResume();
-    void calculationFailed(const QString &problem);
+    enum class Completion { GuidanceStarted, CalculationFailed };
+    // Returns whether failure changed the externally published recovery state.
+    bool complete(Completion outcome, bool savedRoutePresent, const QString &problem = {});
     void cancel();
 
 private:

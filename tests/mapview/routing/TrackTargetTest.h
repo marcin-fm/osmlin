@@ -53,6 +53,8 @@ private slots:
     void directProfileReplacement();
     void recoveryDelayedResult_data();
     void recoveryDelayedResult();
+    void recoveryCalculationFailure_data();
+    void recoveryCalculationFailure();
     void recoverySuperseded_data();
     void recoverySuperseded();
     void settingsObserverDeletion_data();

@@ -83,8 +83,9 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
                 if (!current())
                     return;
             }
-            if (m_settings && m_settings->contains(NavigationRecovery::activeRouteKey)) {
-                m_recovery.calculationFailed(m_route.error);
+            if (m_recovery.complete(NavigationRecovery::Session::Completion::CalculationFailed,
+                                    m_settings && m_settings->contains(NavigationRecovery::activeRouteKey),
+                                    m_route.error)) {
                 emit resumePendingChanged();
             }
         }

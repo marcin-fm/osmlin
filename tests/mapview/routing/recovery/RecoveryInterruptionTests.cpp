@@ -762,6 +762,75 @@ void TrackTargetTest::recoveryDelayedResult()
     }
 }
 
+void TrackTargetTest::recoveryCalculationFailure_data()
+{
+    QTest::addColumn<QString>("action");
+    for (const auto *name : {"failure", "state-edit", "route-edit", "state-reload", "route-reload"})
+        QTest::newRow(name) << QString::fromLatin1(name);
+}
+
+void TrackTargetTest::recoveryCalculationFailure()
+{
+    QFETCH(QString, action);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings original(directory.filePath("original.ini"), QSettings::IniFormat);
+    QSettings replacement(directory.filePath("replacement.ini"), QSettings::IniFormat);
+    const auto key = QStringLiteral("navigation/activeRoute");
+    const QVariantMap saved{{"profile", RouteProvider::aircraftProfile}, {"destination", QPointF(2, 1)}};
+    const QVariantMap edited{{"profile", RouteProvider::aircraftProfile}, {"destination", QPointF(6, 5)}};
+    original.setValue(key, saved);
+    replacement.setValue(key, edited);
+    RoutePlanner planner;
+    planner.setSettings(original);
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    planner.restoreNavigation(nullptr, fix);
+    QCOMPARE(planner.state(), RoutePlanner::Calculating);
+    planner.m_calculation.waitForFinished();
+    planner.m_calculation.discardCurrent();
+
+    bool replaced = false;
+    const auto interrupt = [&](const QString &boundary) {
+        if (replaced || !action.startsWith(boundary))
+            return;
+        replaced = true;
+        if (action.endsWith("edit"))
+            original.setValue(key, edited);
+        else
+            planner.setSettings(replacement);
+    };
+    connect(&planner, &RoutePlanner::stateChanged, this, [&] {
+        if (planner.state() == RoutePlanner::Failed)
+            interrupt("state");
+    });
+    connect(&planner, &RoutePlanner::routeChanged, this, [&] {
+        if (planner.state() == RoutePlanner::Failed)
+            interrupt("route");
+    });
+    QSignalSpy started(&planner, &RoutePlanner::guidanceStarted);
+    RouteProvider::Route failure;
+    failure.error = QStringLiteral("calculation failed");
+    planner.acceptCalculationResult(failure);
+    QCOMPARE(replaced, action != "failure");
+    QVERIFY(!planner.guiding());
+    QCOMPARE(started.count(), 0);
+    QVERIFY(planner.resumePending());
+    if (action == "failure") {
+        QCOMPARE(planner.state(), RoutePlanner::Failed);
+        QCOMPARE(planner.resumeProblem(), QStringLiteral("calculation failed"));
+        QCOMPARE(original.value(key).toMap(), saved);
+        planner.restoreNavigation(nullptr, fix);
+        QCOMPARE(planner.state(), RoutePlanner::Failed);
+        QVERIFY(planner.resumePending());
+        QVERIFY(planner.resumeProblem().isEmpty());
+    } else {
+        QCOMPARE(planner.state(), RoutePlanner::Idle);
+        QVERIFY(planner.resumeProblem().isEmpty());
+        QCOMPARE(original.value(key).toMap(), action.endsWith("edit") ? edited : saved);
+        QCOMPARE(replacement.value(key).toMap(), edited);
+    }
+}
+
 void TrackTargetTest::recoverySuperseded_data()
 {
     QTest::addColumn<QString>("boundary");
