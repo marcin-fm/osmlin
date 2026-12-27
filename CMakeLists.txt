@@ -656,6 +656,7 @@ set(osmlin_qml_files
     qml/settings/ProfileImportChoice.qml
     qml/settings/ProfileBackupDialogs.qml
     qml/settings/ProfileUnitSheet.qml
+    qml/settings/ProfileStartupSheet.qml
     qml/settings/ProfilesPage.qml
     qml/profiles/ApplicationProfileWorkflow.qml
     qml/settings/QuickActionsPage.qml

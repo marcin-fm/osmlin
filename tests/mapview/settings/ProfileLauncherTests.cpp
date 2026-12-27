@@ -563,6 +563,23 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(profiles.rememberLast());
     QCOMPARE(profiles.startup(), QStringLiteral("car"));
     QTRY_VERIFY(!startupSheet->property("opened").toBool());
+
+    QSignalSpy sameStartupSignals(&profiles, &ApplicationProfiles::startupChanged);
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("profileStartupMobile")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    startupCar = sceneItem(choices, QStringLiteral("profileStartupChoice-car"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, startupCar));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QCOMPARE(profiles.startup(), QStringLiteral("car"));
+    QVERIFY(!profiles.rememberLast());
+    QCOMPARE(sameStartupSignals.count(), 1);
+    settings.sync();
+    QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles reopened(reopenedSettings);
+    QCOMPARE(reopened.startup(), QStringLiteral("car"));
+    QVERIFY(!reopened.rememberLast());
+    profiles.setRememberLast(true);
+
     saveScreenshot(window, QStringLiteral("phone-profiles.png"));
 
     editAndResetProfileWidgets(window, touch, profiles, settings);

@@ -47,32 +47,6 @@ Kirigami.ScrollablePage {
         Layout.fillWidth: true
     }
 
-    component StartupChoice: QQC.RadioDelegate {
-        id: startupChoice
-        Layout.fillWidth: true
-        implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
-        indicator: Rectangle {
-            x: startupChoice.mirrored ? startupChoice.leftPadding : startupChoice.width - width - startupChoice.rightPadding
-            y: (startupChoice.height - height) / 2
-            implicitWidth: 20
-            implicitHeight: 20
-            radius: width / 2
-            color: "transparent"
-            border.width: 2
-            border.color: startupChoice.checked ? (page.activeProfile?.color ?? Kirigami.Theme.highlightColor)
-                                                : Qt.alpha(Kirigami.Theme.textColor, 0.55)
-            Accessible.ignored: true
-            Rectangle {
-                anchors.centerIn: parent
-                width: 10
-                height: width
-                radius: width / 2
-                color: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
-                visible: startupChoice.checked
-            }
-        }
-    }
-
     component CompactUnitRow: QQC.ItemDelegate {
         id: unitRow
         required property string kind
@@ -132,56 +106,11 @@ Kirigami.ScrollablePage {
         background: Rectangle { color: Kirigami.Theme.backgroundColor }
     }
 
-    ProfileMobileSheet {
+    ProfileStartupSheet {
         id: startupSheet
-        objectName: "profileStartupSheet"
-        contentItem: QQC.ScrollView {
-            clip: true
-            contentWidth: availableWidth
-            ColumnLayout {
-                width: parent.width
-                spacing: 0
-                QQC.Label {
-                    text: qsTr("Default profile")
-                    font.bold: true
-                    Layout.fillWidth: true
-                    Layout.margins: 16
-                }
-                QQC.Label {
-                    text: qsTr("Select the profile that will be used on application start.")
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 16
-                    Layout.rightMargin: 16
-                    Layout.bottomMargin: 8
-                }
-                StartupChoice {
-                    objectName: "profileStartupLastUsed"
-                    text: qsTr("Last used")
-                    checked: page.profiles.rememberLast
-                    Layout.fillWidth: true
-                    onClicked: {
-                        page.profiles.rememberLast = true
-                        startupSheet.close()
-                    }
-                }
-                Repeater {
-                    model: page.availableProfileOptions
-                    StartupChoice {
-                        required property var modelData
-                        objectName: "profileStartupChoice-" + modelData.id
-                        text: modelData.label
-                        checked: !page.profiles.rememberLast && page.profiles.startup === modelData.id
-                        Layout.fillWidth: true
-                        onClicked: {
-                            page.profiles.startup = modelData.id
-                            page.profiles.rememberLast = false
-                            startupSheet.close()
-                        }
-                    }
-                }
-            }
-        }
+        profiles: page.profiles
+        availableProfileOptions: page.availableProfileOptions
+        selectionColor: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
     }
 
     ProfileMobileSheet {
