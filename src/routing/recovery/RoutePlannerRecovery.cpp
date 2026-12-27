@@ -194,9 +194,12 @@ bool RoutePlanner::resetNavigation(Reset mode)
     // Stopping guidance leaves ordinary planning in progress. This includes
     // the interval between a worker finishing and its replacement starting.
     // A new plan, clear or cancelled resume always supersedes admission.
-    const auto calculation = m_liveGuidance.beginReset(mode == Reset::Stop, clearRoute,
-                                                       m_state == Calculating, m_calculationLifecycle.guidance.resuming());
-    if (calculation != LiveGuidance::ResetCalculation::PreservePlanning)
+    const bool guidanceActive = m_liveGuidance.guiding() || m_liveGuidance.paused();
+    const bool arrived = arrivalPending();
+    m_liveGuidance.beginReset();
+    const auto calculation = m_calculationLifecycle.reset(mode == Reset::Stop, clearRoute,
+                                                          m_state == Calculating, guidanceActive);
+    if (!calculation.preservePublication)
         ++m_resultPublication;
     const auto publication = m_resultPublication;
     const auto installation = m_recovery.installation();
@@ -205,9 +208,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
     const bool editing = clearRoute && m_planning.draft.active();
-    const bool arrived = arrivalPending();
-    const bool resuming = m_calculationLifecycle.guidance.resuming();
-    const bool guidanceActive = m_liveGuidance.guiding() || m_liveGuidance.paused();
+    const bool resuming = calculation.resuming;
     const bool trim = (m_liveGuidance.guiding() || m_liveGuidance.paused()) && m_progressSession.passed() > 0;
     const bool track = clearRoute && followingTrack();
     const bool stopsRemoved = (clearRoute && !m_planning.targets.allStops().isEmpty()) || trim;
@@ -217,15 +218,11 @@ bool RoutePlanner::resetNavigation(Reset mode)
     // route can take over publication without inheriting half of the old one.
     if (editing)
         m_planning.draft.clear();
-    m_calculationLifecycle.cancel(calculation == LiveGuidance::ResetCalculation::Cancel);
     resetGpsObservation();
     if (!preserve)
         m_recovery.cancel();
-    if (calculation == LiveGuidance::ResetCalculation::Cancel) {
-        m_calculation.cancelPendingAndDiscard();
-        if (m_state == Calculating || clearRoute)
-            m_state = Idle;
-    }
+    if (calculation.idle)
+        m_state = Idle;
     if (trim || clearRoute) {
         if (clearRoute)
             m_planning.targets.clearItinerary();
@@ -236,7 +233,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const auto presentation = m_presentation.reset(guidanceActive);
     if (presentation.guidance) {
         m_liveGuidance.reset();
-        m_calculationLifecycle.reroute.cancel(m_calculation);
+        m_calculationLifecycle.resetPresentation(presentation.guidance);
     }
     if (clearRoute) {
         m_waitingForLinkedRouteFix = false;

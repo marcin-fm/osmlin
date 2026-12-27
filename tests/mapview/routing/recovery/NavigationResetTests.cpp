@@ -161,7 +161,7 @@ void TrackTargetTest::stopDuringGuidanceRetarget()
     if (paused)
         planner.pauseGuidance();
     QVERIFY(settings.contains(key));
-    const auto generation = planner.m_calculation.generation();
+    const auto generation = planner.m_calculationLifecycle.scheduler.generation();
     QSignalSpy restarted(&planner, &RoutePlanner::guidanceRouteChanged);
     QSignalSpy succeeded(&planner, &RoutePlanner::routeCalculationSucceeded);
     QList<RoutePlanner::State> states;
@@ -177,8 +177,8 @@ void TrackTargetTest::stopDuringGuidanceRetarget()
     QVERIFY(planner.quickActionPoint({4, 3}, 1));
     QCOMPARE(states, (QList<RoutePlanner::State>{RoutePlanner::Calculating, RoutePlanner::Idle}));
     QCOMPARE(planner.state(), RoutePlanner::Idle);
-    QCOMPARE(planner.m_calculation.generation(), generation);
-    QVERIFY(!planner.m_calculation.busy());
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), generation);
+    QVERIFY(!planner.m_calculationLifecycle.scheduler.busy());
     QVERIFY(!planner.m_calculationLifecycle.guidance.resuming());
     QVERIFY(!planner.guiding());
     QVERIFY(!planner.guidancePaused());
@@ -193,16 +193,16 @@ void TrackTargetTest::deletionDuringQueuedReplan()
     planner->setProfile(RouteProvider::aircraftProfile);
     planner->beginTo({2, 1}, QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
     // Keep completion queued while the new requests coalesce.
-    planner->m_calculation.waitForFinished();
+    planner->m_calculationLifecycle.scheduler.waitForFinished();
     planner->setProfile("car");
     planner->setProfile(RouteProvider::aircraftProfile);
-    QVERIFY(planner->m_calculation.busy());
-    QCOMPARE(planner->m_calculation.generation(), 1);
+    QVERIFY(planner->m_calculationLifecycle.scheduler.busy());
+    QCOMPARE(planner->m_calculationLifecycle.scheduler.generation(), 1);
     QSignalSpy successes(planner, &RoutePlanner::routeCalculationSucceeded);
     QSignalSpy routes(planner, &RoutePlanner::routeChanged);
     connect(planner, &RoutePlanner::resumePendingChanged, this, [&] {
-        QVERIFY(!planner->m_calculation.busy());
-        QCOMPARE(planner->m_calculation.generation(), 1);
+        QVERIFY(!planner->m_calculationLifecycle.scheduler.busy());
+        QCOMPARE(planner->m_calculationLifecycle.scheduler.generation(), 1);
         QCOMPARE(planner->state(), RoutePlanner::Calculating);
         delete planner.data();
     });

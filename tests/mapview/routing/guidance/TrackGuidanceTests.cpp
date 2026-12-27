@@ -428,16 +428,16 @@ void MapViewTest::reversesOrdinaryTrackDestination()
     const QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
     QVERIFY(planner.followTrack({document}, fix));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!planner.m_calculation.m_busy);
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.m_busy);
     QVERIFY(planner.quickActionPoint(destination, 1));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!planner.m_calculation.m_busy);
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.m_busy);
     QCOMPARE(planner.m_planning.targets.m_end, destination);
     const auto originalStart = planner.trackFollowingState().approachState().start();
     planner.reverse();
     QCOMPARE(planner.m_planning.targets.m_end, moves ? first : destination);
     QCOMPARE(planner.trackFollowingState().approachState().start(), originalStart);
-    QTRY_VERIFY(!planner.m_calculation.m_busy);
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.m_busy);
 }
 
 void MapViewTest::reversalYieldsToTargetObserver_data()
@@ -497,7 +497,7 @@ void MapViewTest::reversalYieldsToTargetObserver()
     QCOMPARE(planner->state(), RoutePlanner::PickStart);
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(3, 4));
     QVERIFY(!planner->followingTrack());
-    QVERIFY(!planner->m_calculation.m_busy);
+    QVERIFY(!planner->m_calculationLifecycle.scheduler.m_busy);
 }
 
 void MapViewTest::reversesOrdinaryTrackDestinationVariants()
@@ -533,7 +533,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QCOMPARE(planner.m_planning.targets.m_destinationSet, destination);
         QCOMPARE(planner.trackFollowingState().approachState().start(), start);
         QCOMPARE(planner.m_planning.targets.m_stops, stops);
-        QTRY_VERIFY(!planner.m_calculation.m_busy);
+        QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.m_busy);
     };
     run({document}, d, true, a, {b, c}); // whole track; explicit intermediates
     run({document, 1}, d, true, c);       // selected non-empty segment
@@ -570,7 +570,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QVERIFY(!empty.m_result.m_route.error.isEmpty());
         QCOMPARE(empty.m_planning.targets.m_end, b);
         QVERIFY(empty.trackFollowingState().reverse());
-        QTRY_VERIFY(!empty.m_calculation.m_busy);
+        QTRY_VERIFY(!empty.m_calculationLifecycle.scheduler.m_busy);
     }
 
     RoutePlanner explicitStart;
@@ -578,21 +578,21 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     QVERIFY(explicitStart.followTrack({document}, QGeoPositionInfo(
         QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc())));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
     explicitStart.trackFollowingState().approachState().checkpoint(321);
     QVERIFY(explicitStart.quickActionPoint(QPointF(0.004, 0.004), 0));
     QCOMPARE(explicitStart.trackFollowingState().approachState().start().coordinate(), QGeoCoordinate(0.004, 0.004));
     QCOMPARE(explicitStart.trackFollowingState().approachState().remaining(), 321.0);
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
     QVERIFY(explicitStart.quickActionPoint(d, 1));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
     const auto explicitPosition = explicitStart.trackFollowingState().approachState().start();
     explicitStart.reverse();
     QCOMPARE(explicitStart.m_planning.targets.m_end, a);
     QCOMPARE(explicitStart.trackFollowingState().approachState().start(), explicitPosition); // outside 10m of old start
-    QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
 }
 
 void MapViewTest::joinsSavedGpxRouteAhead()

@@ -373,10 +373,10 @@ void TrackTargetTest::recoveryCommittedProfile()
     if (restoring) {
         QCOMPARE(planner.state(), RoutePlanner::Idle);
         QVERIFY(!planner.nextTarget().isValid());
-        QCOMPARE(planner.m_calculation.generation(), 0);
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 0);
     } else {
         QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-        QCOMPARE(planner.m_calculation.generation(), 1);
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 1);
         QCOMPARE(planner.nextTarget(), QGeoCoordinate(3, 4));
     }
     QVERIFY(!planner.guiding());
@@ -435,14 +435,14 @@ void TrackTargetTest::replanSettingsReload()
     if (replace) {
         QCOMPARE(planner.state(), RoutePlanner::PickStart);
         QCOMPARE(planner.nextTarget(), QGeoCoordinate(5, 6));
-        QCOMPARE(planner.m_calculation.generation(), 0);
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 0);
         QCOMPARE(successes.count(), 0);
         QVERIFY(!other.contains(key));
     } else {
         QTRY_COMPARE(successes.count(), 1);
         QCOMPARE(planner.state(), RoutePlanner::Ready);
         QCOMPARE(planner.nextTarget(), QGeoCoordinate(3, 4));
-        QCOMPARE(planner.m_calculation.generation(), 1);
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 1);
         QCOMPARE(other.value(key).toMap(), saved);
     }
     QCOMPARE(planner.resumePending(), !replace);
@@ -485,8 +485,8 @@ void TrackTargetTest::replanTakenOver()
     });
     planner.setProfile(RouteProvider::aircraftProfile);
     QVERIFY(reloaded);
-    QTRY_VERIFY(!planner.m_calculation.busy());
-    QCOMPARE(planner.m_calculation.generation(), 1);
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.busy());
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 1);
     QCOMPARE(planner.guiding(), restore);
     QCOMPARE(planner.resumePending(), !restore);
     if (restore) {
@@ -521,18 +521,18 @@ void TrackTargetTest::queuedLiveReplan()
     RoutePlanner planner;
     planner.setProfile(RouteProvider::aircraftProfile);
     planner.beginTo({4, 3}, QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
-    planner.m_calculation.waitForFinished();
+    planner.m_calculationLifecycle.scheduler.waitForFinished();
     settings.setValue(key, saved);
     planner.setSettings(settings);
     planner.setProfile("car");
     planner.setProfile(RouteProvider::aircraftProfile);
-    QVERIFY(planner.m_calculation.busy());
-    QCOMPARE(planner.m_calculation.generation(), 1);
+    QVERIFY(planner.m_calculationLifecycle.scheduler.busy());
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 1);
     QStringList events;
     const auto interrupt = [&] {
         events << "interrupt";
-        QCOMPARE(planner.m_calculation.busy(), action.startsWith("busy"));
-        QCOMPARE(planner.m_calculation.generation(), 1);
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.busy(), action.startsWith("busy"));
+        QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 1);
         if (action.endsWith("reload"))
             planner.setSettings(settings);
         else if (action.endsWith("stop"))
@@ -545,18 +545,18 @@ void TrackTargetTest::queuedLiveReplan()
         if (events.isEmpty())
             interrupt();
     });
-    connect(&planner.m_calculation, &RouteCalculationScheduler::replacementRequested, this, [&] { events << "replacement"; });
+    connect(&planner.m_calculationLifecycle.scheduler, &RouteCalculationScheduler::replacementRequested, this, [&] { events << "replacement"; });
     connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { events << "success"; });
     QSignalSpy started(&planner, &RoutePlanner::guidanceStarted);
     if (action.startsWith("busy"))
         interrupt();
-    QTRY_VERIFY(!planner.m_calculation.busy());
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.busy());
     const bool clear = action.endsWith("clear");
     QStringList expected{"interrupt", "returned", "replacement"};
     if (!clear)
         expected << "success";
     QCOMPARE(events, expected);
-    QCOMPARE(planner.m_calculation.generation(), clear ? 1 : 2);
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), clear ? 1 : 2);
     QCOMPARE(planner.state(), clear ? RoutePlanner::Idle : RoutePlanner::Ready);
     QCOMPARE(planner.nextTarget(), clear ? QGeoCoordinate() : QGeoCoordinate(3, 4));
     QCOMPARE(started.count(), 0);
@@ -586,29 +586,29 @@ void TrackTargetTest::queuedRecovery()
     RoutePlanner planner;
     planner.setProfile(RouteProvider::aircraftProfile);
     planner.beginTo({4, 3}, fix);
-    planner.m_calculation.waitForFinished();
+    planner.m_calculationLifecycle.scheduler.waitForFinished();
     settings.setValue(key, saved);
     planner.setSettings(settings);
     planner.restoreNavigation(nullptr, fix);
-    QVERIFY(planner.m_calculation.busy());
-    QCOMPARE(planner.m_calculation.generation(), 1);
+    QVERIFY(planner.m_calculationLifecycle.scheduler.busy());
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), 1);
     QCOMPARE(planner.state(), RoutePlanner::Calculating);
     QVERIFY(!planner.resumePending());
     QStringList events;
-    connect(&planner.m_calculation, &RouteCalculationScheduler::replacementRequested, this, [&] { events << "replacement"; });
+    connect(&planner.m_calculationLifecycle.scheduler, &RouteCalculationScheduler::replacementRequested, this, [&] { events << "replacement"; });
     connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { events << "success"; });
     connect(&planner, &RoutePlanner::guidanceStarted, this, [&] { events << "guidance"; });
     if (action == "stop")
         planner.stopGuidance();
     else if (action == "reload")
         planner.setSettings(settings);
-    QTRY_VERIFY(!planner.m_calculation.busy());
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.busy());
     const bool resumed = action == "resume";
     if (resumed)
         QCOMPARE(events, (QStringList{"replacement", "success", "guidance"}));
     else
         QVERIFY(events.isEmpty());
-    QCOMPARE(planner.m_calculation.generation(), resumed ? 2 : 1);
+    QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), resumed ? 2 : 1);
     QCOMPARE(planner.state(), resumed ? RoutePlanner::Ready : RoutePlanner::Idle);
     QCOMPARE(planner.nextTarget(), resumed ? QGeoCoordinate(1, 2) : QGeoCoordinate());
     QCOMPARE(planner.guiding(), resumed);
@@ -730,8 +730,8 @@ void TrackTargetTest::recoveryDelayedResult()
     planner.restoreNavigation(nullptr, fix);
     QCOMPARE(planner.state(), RoutePlanner::Calculating);
     // Finish the worker without delivering its queued completion to the planner.
-    planner.m_calculation.waitForFinished();
-    QVERIFY(planner.m_calculation.busy());
+    planner.m_calculationLifecycle.scheduler.waitForFinished();
+    QVERIFY(planner.m_calculationLifecycle.scheduler.busy());
     if (action == "stop")
         planner.stopGuidance();
     else if (action == "reload")
@@ -742,7 +742,7 @@ void TrackTargetTest::recoveryDelayedResult()
         planner.setProfile("car");
     else
         planner.beginTo({4, 3}, fix);
-    QTRY_VERIFY(!planner.m_calculation.busy());
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.busy());
     QCOMPARE(started.count(), 0);
     QVERIFY(!planner.guiding());
     QCOMPARE(successes.count(), action == "replace" ? 1 : 0);
@@ -786,8 +786,8 @@ void TrackTargetTest::recoveryCalculationFailure()
     const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
     planner.restoreNavigation(nullptr, fix);
     QCOMPARE(planner.state(), RoutePlanner::Calculating);
-    planner.m_calculation.waitForFinished();
-    planner.m_calculation.discardCurrent();
+    planner.m_calculationLifecycle.scheduler.waitForFinished();
+    planner.m_calculationLifecycle.scheduler.discardCurrent();
 
     bool replaced = false;
     const auto interrupt = [&](const QString &boundary) {

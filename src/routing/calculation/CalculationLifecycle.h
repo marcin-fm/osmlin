@@ -2,9 +2,10 @@
 
 #include "ArrivalRecalculation.h"
 #include "RerouteLifecycle.h"
+#include "RouteCalculationScheduler.h"
 #include "routing/recovery/NavigationRecovery.h"
 
-// Owns the logical calculation transaction, not worker scheduling or publication.
+// Owns scheduling and the logical calculation transaction; the planner publishes effects.
 class CalculationLifecycle
 {
 public:
@@ -28,14 +29,32 @@ public:
         return {reroute.active() ? Outcome::Reroute : Outcome::Install, std::nullopt};
     }
 
-    // Stopping guidance can preserve an ordinary planning request.
-    void cancel(bool cancelGuidance)
+    struct ResetEffects {
+        bool preservePublication;
+        bool resuming;
+        bool idle;
+    };
+
+    ResetEffects reset(bool stopping, bool clearing, bool calculating, bool guidanceActive)
     {
+        const bool resuming = guidance.resuming();
+        const bool preserve = stopping && calculating && !resuming && !guidanceActive;
+        const bool cancel = resuming || clearing;
         arrival.cancel();
-        if (cancelGuidance)
+        if (cancel) {
             guidance = {};
+            scheduler.cancelPendingAndDiscard();
+        }
+        return {preserve, resuming, cancel && (calculating || clearing)};
     }
 
+    void resetPresentation(bool guidanceChanged)
+    {
+        if (guidanceChanged)
+            reroute.cancel(scheduler);
+    }
+
+    RouteCalculationScheduler scheduler;
     ArrivalRecalculation arrival;
     RerouteLifecycle reroute;
     NavigationRecovery::GuidanceCalculation guidance;

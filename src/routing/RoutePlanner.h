@@ -500,6 +500,5 @@ private:
     LiveGuidance m_liveGuidance;
     quint64 m_positionRevision = 0;
     QPointer<ApplicationProfiles> m_applicationProfiles;
-    RouteCalculationScheduler m_calculation;
     AvoidedRoads m_avoidedRoads;
 };

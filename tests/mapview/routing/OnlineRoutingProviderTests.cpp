@@ -65,7 +65,7 @@ void MapViewTest::routeRequestSynchronousReentry()
              QStringLiteral("/route/v1/car/11.000000,12.000000;15.000000,16.000000;17.000000,18.000000;13.000000,14.000000"));
     socket->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     socket->flush();
-    QTRY_VERIFY(!planner.m_calculation.busy());
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.busy());
     QVERIFY(!server.hasPendingConnections());
 }
 
@@ -111,7 +111,7 @@ void MapViewTest::routeRequestReplacementAndClear()
     planner.clear();
     replacement->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     replacement->flush();
-    QTRY_VERIFY(!planner.m_calculation.busy());
+    QTRY_VERIFY(!planner.m_calculationLifecycle.scheduler.busy());
     QCOMPARE(planner.state(), RoutePlanner::Idle);
     QVERIFY(!server.hasPendingConnections());
 }

@@ -750,7 +750,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QCOMPARE(planner.state(), RoutePlanner::Idle);
     QVERIFY(!planner.guiding());
     QVERIFY(planner.points().isEmpty());
-    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.m_busy, 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculationLifecycle.scheduler.m_busy, 15000);
     QCOMPARE(rerouteFailures.size(), 1); // The cleared calculation must not report an error.
     // Hold a failed result at the existing watcher boundary until after clear,
     // independent of worker scheduling and map fixture speed.
@@ -762,16 +762,16 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QSignalSpy canceledFailures(&canceled, &RoutePlanner::rerouteFailed);
     QPromise<RouteProvider::Route> pending;
     pending.start();
-    canceled.m_calculation.m_busy = true;
+    canceled.m_calculationLifecycle.scheduler.m_busy = true;
     canceled.m_calculationLifecycle.reroute.m_active = true;
-    canceled.m_calculation.m_worker.setFuture(pending.future());
+    canceled.m_calculationLifecycle.scheduler.m_worker.setFuture(pending.future());
     canceled.clear();
-    QCOMPARE(canceled.m_calculation.m_completion, RouteCalculationScheduler::Completion::Discard);
+    QCOMPARE(canceled.m_calculationLifecycle.scheduler.m_completion, RouteCalculationScheduler::Completion::Discard);
     RouteProvider::Route canceledResult;
     canceledResult.error = QStringLiteral("canceled result");
     pending.addResult(canceledResult);
     pending.finish();
-    QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculation.m_busy, 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculationLifecycle.scheduler.m_busy, 15000);
     QVERIFY(canceledFailures.isEmpty());
     QVERIFY(canceled.points().isEmpty());
     planner.begin();

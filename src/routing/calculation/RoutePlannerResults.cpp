@@ -100,14 +100,14 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
     const auto guidanceGeneration = m_liveGuidance.publication();
     const auto publication = m_resultPublication;
-    const auto calculationGeneration = m_calculation.generation();
+    const auto calculationGeneration = m_calculationLifecycle.scheduler.generation();
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] {
         return alive && alive->m_resultPublication == publication
             && alive->m_liveGuidance.publication() == guidanceGeneration
-            && alive->m_calculation.generation() == calculationGeneration;
+            && alive->m_calculationLifecycle.scheduler.generation() == calculationGeneration;
     };
-    auto completion = m_calculationLifecycle.reroute.complete(m_progressSession.passed(), m_calculation.generation());
+    auto completion = m_calculationLifecycle.reroute.complete(m_progressSession.passed(), m_calculationLifecycle.scheduler.generation());
     if (completion.outcome == RerouteLifecycle::Completion::Obsolete) {
         // A changed target list must not inherit the obsolete request's delay.
         updatePosition(m_progressSession.latestFix());
@@ -142,6 +142,6 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
     }
     updatePosition(m_progressSession.latestFix());
     if (current() && !failure.isEmpty() && m_liveGuidance.guiding()
-        && m_calculationLifecycle.reroute.mayReport(completion, m_progressSession.passed(), m_calculation.generation()))
+        && m_calculationLifecycle.reroute.mayReport(completion, m_progressSession.passed(), m_calculationLifecycle.scheduler.generation()))
         emit rerouteFailed(failure);
 }

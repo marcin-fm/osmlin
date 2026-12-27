@@ -74,7 +74,7 @@ const std::initializer_list<PlannerSignal> profileSettings{
 RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
     m_recalculationPreferences(std::make_unique<RecalculationPreferences>()),
     m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
-    m_calculation(this), m_avoidedRoads(this, avoidedRoadsContext())
+    m_avoidedRoads(this, avoidedRoadsContext())
 {
     m_gpsObservation.connectLossClock(this, [this] {
             return m_liveGuidance.guiding() && !m_simulatedNavigation && !m_gpsObservation.tunnelEstimateActive()
@@ -90,16 +90,16 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
     connect(this, &RoutePlanner::routeChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::canAvoidRoadChanged);
-    connect(&m_calculation, &RouteCalculationScheduler::replacementRequested, this,
+    connect(&m_calculationLifecycle.scheduler, &RouteCalculationScheduler::replacementRequested, this,
             [this] { calculate(Reset::Replan); });
-    connect(&m_calculation, &RouteCalculationScheduler::resultReady,
+    connect(&m_calculationLifecycle.scheduler, &RouteCalculationScheduler::resultReady,
             this, &RoutePlanner::acceptCalculationResult);
 }
 
 RoutePlanner::~RoutePlanner()
 {
     m_avoidedRoads.waitForFinished();
-    m_calculation.waitForFinished();
+    m_calculationLifecycle.scheduler.waitForFinished();
 }
 
 QVariantMap RoutePlanner::elevationChart() const
@@ -854,7 +854,7 @@ void RoutePlanner::pauseGuidance()
     resetGpsObservation();
     m_liveGuidance.pause();
     m_calculationLifecycle.guidance.pause();
-    m_calculationLifecycle.reroute.cancel(m_calculation);
+    m_calculationLifecycle.reroute.cancel(m_calculationLifecycle.scheduler);
     if (m_presentation.setNavigation({})) {
         emit navigationChanged();
         if (!current())
@@ -1114,7 +1114,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
                                    : RouteQuickAction::State::Other;
     const Snapshot snapshot{state, geoCoordinate(point).isValid(), arrivalPending(),
                             followingTrack(), m_planning.targets.destinationSet(), !m_result.m_route.points.isEmpty(),
-                            m_calculation.busy(), m_liveGuidance.guiding(), m_liveGuidance.paused(), m_progressSession.latestFix().isValid(),
+                            m_calculationLifecycle.scheduler.busy(), m_liveGuidance.guiding(), m_liveGuidance.paused(), m_progressSession.latestFix().isValid(),
                             publicTransport(), m_planning.targets.end(),
                              m_result.m_route.points.isEmpty() ? QPointF{} : m_result.m_route.points.constLast(), stops()};
     const auto decision = RouteQuickAction::point(snapshot, point, action);
@@ -1227,7 +1227,7 @@ bool RoutePlanner::quickActionRemoveNext()
 {
     const auto decision = RouteQuickAction::removeNext(
         m_state == Ready, hasDestination(), m_liveGuidance.guiding(), m_liveGuidance.paused(),
-        m_progressSession.latestFix().isValid(), m_calculation.busy(), m_progressSession.passed(), m_planning.targets.allStops().size());
+        m_progressSession.latestFix().isValid(), m_calculationLifecycle.scheduler.busy(), m_progressSession.passed(), m_planning.targets.allStops().size());
     if (decision.operation == RouteQuickAction::Removal::Reject)
         return false;
     ++m_resultPublication;
@@ -1361,9 +1361,9 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
              m_trackFollowing, m_progressSession, m_calculationLifecycle.reroute, m_calculationLifecycle.guidance}, start);
     };
     if (replacementRequest)
-        m_calculation.request(factory);
+        m_calculationLifecycle.scheduler.request(factory);
     else
-        m_calculation.start(factory);
+        m_calculationLifecycle.scheduler.start(factory);
 }
 
 void RoutePlanner::setState(State state)

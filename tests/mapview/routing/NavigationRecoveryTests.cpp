@@ -535,7 +535,7 @@ void MapViewTest::resumesActiveNavigation()
     QVERIFY(restored.arrivalPending());
     restored.recalculateAfterArrival();
     restored.clear();
-    restored.m_calculation.m_worker.waitForFinished();
+    restored.m_calculationLifecycle.scheduler.m_worker.waitForFinished();
     QCoreApplication::processEvents();
     QCOMPARE(restored.state(), RoutePlanner::Idle);
     QVERIFY(!restored.guiding());

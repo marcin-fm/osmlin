@@ -100,7 +100,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
     }
     if (progress.arrived) {
         clearNavigation();
-        m_calculationLifecycle.reroute.cancel(m_calculation);
+        m_calculationLifecycle.reroute.cancel(m_calculationLifecycle.scheduler);
         m_liveGuidance.arrive();
         if (m_progressSession.passed() > 0) {
             m_planning.targets.retainStops(m_progressSession.remainingStops(m_planning.targets.allStops()));
@@ -122,7 +122,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
             return;
     } else if (m_calculationLifecycle.reroute.begin(estimated, progress.offRoute, offRouteRecalculation(),
                                progress.wrongDirection, wrongDirectionRecalculation(),
-                               m_profileTransaction.router() == RouteProvider::aircraftProfile, m_calculation)) {
+                               m_profileTransaction.router() == RouteProvider::aircraftProfile, m_calculationLifecycle.scheduler)) {
         const auto location = fix.coordinate();
         startCalculation({location.longitude(), location.latitude()});
         if (!current())

@@ -9,7 +9,6 @@ public:
     enum class Start { Ignore, Initialize, Resume };
     enum class Arrival { Complete, Confirm };
     enum class FailedCalculation { Ignore, PublishStopped };
-    enum class ResetCalculation { PreservePlanning, Keep, Cancel };
 
     bool guiding() const { return m_phase == Phase::Guiding; }
     bool paused() const { return m_phase == Phase::Paused; }
@@ -57,14 +56,7 @@ public:
         return FailedCalculation::PublishStopped;
     }
 
-    ResetCalculation beginReset(bool stopping, bool clearing, bool calculating, bool resuming)
-    {
-        const bool preservePlanning = stopping && calculating && !resuming && !guiding() && !paused();
-        ++m_publication;
-        if (resuming || clearing)
-            return ResetCalculation::Cancel;
-        return preservePlanning ? ResetCalculation::PreservePlanning : ResetCalculation::Keep;
-    }
+    void beginReset() { ++m_publication; }
     void reset() { m_phase = Phase::Inactive; }
 
 private:
