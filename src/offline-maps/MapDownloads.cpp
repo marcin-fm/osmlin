@@ -1,6 +1,8 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapDownloads.h"
+#include "presentation/LocalMapOrder.h"
+#include "presentation/MapRowPresentation.h"
 #include "NetworkConnection.h"
 #include "LocalResourceOperation.h"
 #include "update-batch/MapUpdateBatchPreflight.h"
@@ -199,41 +201,15 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
         const auto path = localPath(entry);
         return !row.backedUp && QFileInfo::exists(path) ? QUrl::fromLocalFile(path) : QUrl();
     }
-    case Size:
-        return entry.downloadSize > 0 ? QLocale().formattedDataSize(entry.downloadSize) : QString();
-    case LocalSize:
-        return row.localSize >= 0 ? QLocale().formattedDataSize(row.localSize) : QString();
+    case Size: return MapRowPresentation::sizeLabel(entry.downloadSize);
+    case LocalSize: return MapRowPresentation::sizeLabel(row.localSize, true);
     case UpdateAvailable: return !row.backedUp && m_installedInventory.updates().contains(entry.fileName);
     case FileName: return entry.fileName;
     case BackedUp: return row.backedUp;
-    case TypeLabel: return entry.type == MapCatalog::Type::Standard ? QString() : MapCatalog::typeLabel(entry.type);
+    case TypeLabel: return MapRowPresentation::typeLabel(entry);
     case SourceName: return entry.sourceName;
-    case SubName: {
-        QStringList names;
-        if (!entry.firstSubName.isEmpty())
-            names.append(entry.firstSubName);
-        if (!entry.secondSubName.isEmpty())
-            names.append(entry.secondSubName);
-        return names.join(QStringLiteral(" • "));
-    }
-    case LocalGroup: {
-        QString group;
-        switch (LocalMapOrder::groupFor(entry.type)) {
-        case LocalMapOrder::Group::Standard: group = tr("Standard maps"); break;
-        case LocalMapOrder::Group::Roads: group = tr("Roads only"); break;
-        case LocalMapOrder::Group::Terrain: group = tr("Terrain"); break;
-        case LocalMapOrder::Group::Nautical: group = tr("Nautical maps"); break;
-        case LocalMapOrder::Group::Travel: group = tr("Wikipedia and travel maps"); break;
-        case LocalMapOrder::Group::Stars: group = tr("Star maps"); break;
-        case LocalMapOrder::Group::Fonts: group = tr("Fonts"); break;
-        case LocalMapOrder::Group::Online: group = tr("Online maps"); break;
-        case LocalMapOrder::Group::Tracks: group = tr("GPX tracks"); break;
-        case LocalMapOrder::Group::Weather: group = tr("Weather forecasts"); break;
-        case LocalMapOrder::Group::Voices: group = tr("Recorded voices"); break;
-        case LocalMapOrder::Group::Unknown: break;
-        }
-        return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
-    }
+    case SubName: return MapRowPresentation::subName(entry);
+    case LocalGroup: return MapRowPresentation::localGroup(entry, row.backedUp);
     case LiveAvailable: return m_view == LocalMaps && !row.backedUp && !MapCatalog::liveRegion(entry.fileName).isEmpty();
     default: return {};
     }

@@ -220,6 +220,7 @@ set(osmlin_shared_sources
     src/offline-maps/local-operations/LocalMapOperations.cpp
     src/offline-maps/local-operations/LocalMapOperations.h
     src/offline-maps/MapDownloads.cpp
+    src/offline-maps/presentation/MapRowPresentation.cpp
     src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp
     src/offline-maps/update-batch/MapUpdateBatchPreflight.h
     src/offline-maps/transfer/MapTransfer.cpp
@@ -239,6 +240,8 @@ set(osmlin_shared_sources
     src/offline-maps/region-coverage/RegionCoverage.h
     src/offline-maps/RegionBoundaryDownload.h
     src/offline-maps/MapDownloads.h
+    src/offline-maps/presentation/MapRowPresentation.h
+    src/offline-maps/presentation/LocalMapOrder.h
     src/offline-maps/LiveUpdateSchedule.cpp
     src/offline-maps/LiveUpdateSchedule.h
     src/search/MapSearch.cpp src/search/local-results/LocalSearchResults.cpp src/search/local-results/LocalSearchResults.h
@@ -1731,7 +1734,7 @@ if(BUILD_TESTING)
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
         tests/offline-maps/live-updates/MapDownloadsDueScheduleTests.cpp
         tests/offline-maps/LiveMapInventoryTests.cpp
-         src/offline-maps/MapCatalog.cpp src/offline-maps/file-discovery/MapFileDiscovery.cpp src/offline-maps/LiveMapInventory.cpp src/offline-maps/InstalledMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.h src/offline-maps/transfer/MapTransfer.cpp src/offline-maps/transfer/MapTransfer.h src/offline-maps/MapDownloadConsent.cpp src/offline-maps/consent/DownloadConsentTransaction.cpp src/offline-maps/consent/DownloadConsentTransaction.h src/offline-maps/LocalResourceOperation.cpp src/offline-maps/local-operations/LocalMapOperations.cpp src/offline-maps/InstalledSource.cpp src/offline-maps/live-updates/LiveUpdateController.cpp
+         src/offline-maps/MapCatalog.cpp src/offline-maps/file-discovery/MapFileDiscovery.cpp src/offline-maps/LiveMapInventory.cpp src/offline-maps/InstalledMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/presentation/MapRowPresentation.cpp src/offline-maps/presentation/MapRowPresentation.h src/offline-maps/presentation/LocalMapOrder.h src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.h src/offline-maps/transfer/MapTransfer.cpp src/offline-maps/transfer/MapTransfer.h src/offline-maps/MapDownloadConsent.cpp src/offline-maps/consent/DownloadConsentTransaction.cpp src/offline-maps/consent/DownloadConsentTransaction.h src/offline-maps/LocalResourceOperation.cpp src/offline-maps/local-operations/LocalMapOperations.cpp src/offline-maps/InstalledSource.cpp src/offline-maps/live-updates/LiveUpdateController.cpp
         src/offline-maps/DownloadRecovery.cpp src/offline-maps/catalog/DownloadCatalog.cpp
         src/offline-maps/MapRegionBrowser.cpp src/offline-maps/RegionGeometry.cpp src/offline-maps/RegionBoundaryDownload.cpp src/offline-maps/region-coverage/RegionCoverage.cpp
         src/offline-maps/LiveUpdateSchedule.cpp)

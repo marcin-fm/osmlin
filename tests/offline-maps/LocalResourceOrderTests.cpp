@@ -1,5 +1,6 @@
 #include "MapDownloadsTest.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "offline-maps/presentation/LocalMapOrder.h"
 
 #include <QDir>
 #include <QSettings>
