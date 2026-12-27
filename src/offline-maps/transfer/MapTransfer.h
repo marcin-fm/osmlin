@@ -34,6 +34,8 @@ public:
 
     void fetchIndex(const QUrl &url,
                     std::function<void(QByteArray, QUrl, QString, bool)> finished);
+    static qint64 expandedSeriesSize(const QList<MapCatalog::Entry> &entries);
+    static bool exceedsSeriesSpaceLimit(qint64 expandedSize, qint64 available);
     bool start(const QUrl &url, const MapCatalog::Entry &entry, const QString &directory);
     void cancel();
     void clear();

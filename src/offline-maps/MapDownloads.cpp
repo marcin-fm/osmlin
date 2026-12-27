@@ -754,19 +754,14 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
         } else if (!index.entries.isEmpty()) {
             // Android limits the aggregate expanded live series to 40% of
             // available space. Keep the per-file staging check as well.
-            qint64 total = 0;
-            const auto max = std::numeric_limits<qint64>::max();
-            for (const auto &entry : std::as_const(index.entries)) {
-                const auto size = std::max<qint64>(0, entry.installedSize);
-                total = size > max - total ? max : total + size;
-            }
+            const auto total = MapTransfer::expandedSeriesSize(index.entries);
             const auto availableSpace = m_availableSpace;
             const auto directory = m_directory;
             const auto available = availableSpace ? (*availableSpace)(directory)
                                                   : QStorageInfo(directory).bytesAvailable();
             if (!guard)
                 return;
-            if (available > 0 && total > (available / 5 * 2 + available % 5 * 2 / 5)) {
+            if (MapTransfer::exceedsSeriesSpaceLimit(total, available)) {
                 finish(tr("Not enough space for live updates."));
                 return;
             }

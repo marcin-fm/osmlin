@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <limits>
 
 MapTransfer::MapTransfer(Callbacks callbacks)
     : m_callbacks(std::move(callbacks)), m_network(std::make_shared<QNetworkAccessManager>())
@@ -80,6 +81,23 @@ void MapTransfer::fetchIndex(const QUrl &url,
         }
         notify(m_indexBytes, m_reply->url(), {}, false);
     });
+}
+
+qint64 MapTransfer::expandedSeriesSize(const QList<MapCatalog::Entry> &entries)
+{
+    qint64 total = 0;
+    constexpr auto maximum = std::numeric_limits<qint64>::max();
+    for (const auto &entry : entries) {
+        const auto size = std::max<qint64>(0, entry.installedSize);
+        total = size > maximum - total ? maximum : total + size;
+    }
+    return total;
+}
+
+bool MapTransfer::exceedsSeriesSpaceLimit(qint64 expandedSize, qint64 available)
+{
+    // Android limits the expanded live series to 40% of available space.
+    return available > 0 && expandedSize > (available / 5 * 2 + available % 5 * 2 / 5);
 }
 
 bool MapTransfer::start(const QUrl &url, const MapCatalog::Entry &entry, const QString &directory)
