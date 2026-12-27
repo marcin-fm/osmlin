@@ -17,7 +17,6 @@
 #include <QSet>
 #include <QSettings>
 #include <QStorageInfo>
-#include <QTextDocument>
 #include <QTimeZone>
 
 
@@ -29,20 +28,6 @@ namespace {
 const auto mapFilter = QStringList{QStringLiteral("*.obf")};
 const auto backupFolder = QStringLiteral("backup");
 const auto liveFolder = QStringLiteral("live");
-
-QString displayDescription(const QString &regionId, const QString &description)
-{
-    if (description.isEmpty() || !regionId.startsWith(QLatin1String("plugin:")))
-        return description;
-
-    // Android plugin descriptions contain HTML. The Linux labels show plain
-    // text, and reading a description must not load its embedded resources.
-    class DescriptionDocument final : public QTextDocument {
-        QVariant loadResource(int, const QUrl &) override { return {}; }
-    } document;
-    document.setHtml(description);
-    return document.toPlainText().remove(QChar::ObjectReplacementCharacter).trimmed();
-}
 
 QString existingStoragePath(const QString &path)
 {
@@ -240,7 +225,7 @@ QString MapDownloads::regionTitle() const
 QString MapDownloads::regionDescription() const
 {
     const auto *region = currentRegion();
-    return region ? displayDescription(region->id, region->description) : QString();
+    return region ? MapRowPresentation::displayDescription(region->id, region->description) : QString();
 }
 bool MapDownloads::canGoBack() const { return supportsRegionBrowsing() && !m_regionBrowser.path().isEmpty(); }
 
@@ -330,43 +315,14 @@ void MapDownloads::openBrowser()
 
 QStringList MapDownloads::catalogTypes() const
 {
-    using MapCatalog::Type;
-    return {MapCatalog::typeLabel(Type::Standard), MapCatalog::typeLabel(Type::Roads),
-            MapCatalog::typeLabel(Type::Contours), MapCatalog::typeLabel(Type::Wikipedia),
-            MapCatalog::typeLabel(Type::Depth), MapCatalog::typeLabel(Type::Travel),
-            MapCatalog::typeLabel(Type::StarMap), MapCatalog::typeLabel(Type::Font),
-            MapCatalog::typeLabel(Type::Hillshade), MapCatalog::typeLabel(Type::Slope),
-            MapCatalog::typeLabel(Type::Sqlite), MapCatalog::typeLabel(Type::DepthContour),
-            MapCatalog::typeLabel(Type::GeoTiff), MapCatalog::typeLabel(Type::Gpx),
-            MapCatalog::typeLabel(Type::Weather), MapCatalog::typeLabel(Type::Voice)};
+    return MapRowPresentation::catalogTypes();
 }
 
 QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
 {
-    if (archiveName.isEmpty())
-        return {};
-    const auto [item, ambiguous] = MapCatalog::findEntry(m_downloadCatalog.entries(), archiveName);
-    if (!item || ambiguous)
-        return {};
-    const auto path = localPath(*item);
-    return {{QStringLiteral("title"), item->title},
-            {QStringLiteral("archiveName"), item->catalogId()},
-            {QStringLiteral("fileName"), item->fileName},
-            {QStringLiteral("type"), MapCatalog::typeLabel(item->type)},
-            {QStringLiteral("description"), displayDescription(item->regionId, item->description)},
-            {QStringLiteral("descriptionLinks"), item->descriptionLinks},
-            {QStringLiteral("regionId"), item->regionId},
-            {QStringLiteral("downloadActionLabel"), item->downloadActionLabel},
-            {QStringLiteral("sourceName"), item->sourceName},
-            {QStringLiteral("deprecated"), item->deprecated},
-            {QStringLiteral("firstSubName"), item->firstSubName},
-            {QStringLiteral("secondSubName"), item->secondSubName},
-            {QStringLiteral("downloadSize"), item->downloadSize > 0 ? QLocale().formattedDataSize(item->downloadSize) : QString()},
-            {QStringLiteral("installedSize"), item->installedSize > 0 ? QLocale().formattedDataSize(item->installedSize) : QString()},
-            {QStringLiteral("timestamp"), item->timestamp > 0 ? QDateTime::fromMSecsSinceEpoch(item->timestamp) : QDateTime()},
-            {QStringLiteral("installed"), QFileInfo::exists(path)},
-            {QStringLiteral("updateAvailable"), m_installedInventory.updates().contains(item->fileName)},
-            {QStringLiteral("localUrl"), QFileInfo::exists(path) ? QUrl::fromLocalFile(path) : QUrl()}};
+    return MapRowPresentation::itemDetails(archiveName, m_downloadCatalog.entries(),
+                                           m_installedInventory.updates(),
+                                           [this](const auto &entry) { return localPath(entry); });
 }
 
 bool MapDownloads::isStandardMap(const QUrl &file) const
