@@ -634,6 +634,81 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     QCOMPARE(rollbackSearch.backupEntries(), before);
     SearchHistory rollbackReloaded(directory.filePath("rollback/search.json"));
     QCOMPARE(rollbackReloaded.backupEntries(), before);
+
+    // A separate history provider may replace the file while a later save fails.
+    const auto concurrentPath = directory.filePath("concurrent/search.json");
+    SearchHistory concurrentSearch(concurrentPath);
+    QVERIFY(concurrentSearch.record("Existing", {}, {4.0, 5.0}));
+    SearchHistory independentWriter(concurrentPath);
+    SearchHistory failingNavigation(blockedParent + "/other-navigation.json", nullptr, nullptr,
+                                    SearchHistory::Source::Navigation);
+    PlaceBackup concurrentBackup(rollbackFavorites, rollbackTracks);
+    concurrentBackup.setSearchHistory(&concurrentSearch);
+    concurrentBackup.setNavigationHistory(&failingNavigation);
+    bool writerRan = false;
+    bool writerSaved = false;
+    QJsonArray independentContents;
+    connect(&failingNavigation, &SearchHistory::errorChanged, &concurrentBackup, [&] {
+        writerRan = true;
+        writerSaved = independentWriter.record("Independent", {}, {7.0, 8.0});
+        SearchHistory onDisk(concurrentPath);
+        independentContents = onDisk.backupEntries();
+    });
+    QVERIFY(!concurrentBackup.importSelected(archive, false, false, false, false, true, false, false, false, true));
+    QVERIFY(writerRan);
+    QVERIFY(writerSaved);
+    QCOMPARE(independentContents.size(), 2);
+    QCOMPARE(independentWriter.matching("Independent").size(), 1);
+    SearchHistory afterConcurrentFailure(concurrentPath);
+    QCOMPARE(afterConcurrentFailure.backupEntries(), independentContents);
+    QCOMPARE(afterConcurrentFailure.matching("Independent").size(), 1);
+    QVERIFY(concurrentBackup.error().contains(QStringLiteral("could not be rolled back")));
+
+    // Replacing the registered provider must not restore the old snapshot to it.
+    SearchHistory original(directory.filePath("provider/original.json"));
+    QVERIFY(original.record("Original", {}, {4.0, 5.0}));
+    const auto originalBefore = original.backupEntries();
+    SearchHistory replacement(directory.filePath("provider/replacement.json"));
+    QVERIFY(replacement.record("Replacement", {}, {7.0, 8.0}));
+    const auto replacementBefore = replacement.backupEntries();
+    SearchHistory failingAfterReplacement(blockedParent + "/replacement-navigation.json", nullptr, nullptr,
+                                          SearchHistory::Source::Navigation);
+    PlaceBackup replacementBackup(rollbackFavorites, rollbackTracks);
+    replacementBackup.setSearchHistory(&original);
+    replacementBackup.setNavigationHistory(&failingAfterReplacement);
+    bool replaced = false;
+    connect(&failingAfterReplacement, &SearchHistory::errorChanged, &replacementBackup, [&] {
+        replaced = true;
+        replacementBackup.setSearchHistory(&replacement);
+    });
+    QVERIFY(!replacementBackup.importSelected(archive, false, false, false, false, true, false, false, false, true));
+    QVERIFY(replaced);
+    QVERIFY(!replacementBackup.error().contains(QStringLiteral("could not be rolled back")));
+    QCOMPARE(replacement.backupEntries(), replacementBefore);
+    SearchHistory replacementReloaded(directory.filePath("provider/replacement.json"));
+    QCOMPARE(replacementReloaded.backupEntries(), replacementBefore);
+    SearchHistory originalReloaded(directory.filePath("provider/original.json"));
+    QCOMPARE(originalReloaded.backupEntries(), originalBefore);
+
+    // A newer write through the same provider is also independent of the import.
+    SearchHistory reentrantSearch(directory.filePath("reentrant/search.json"));
+    QVERIFY(reentrantSearch.record("Existing", {}, {4.0, 5.0}));
+    SearchHistory failingAfterEdit(blockedParent + "/edit-navigation.json", nullptr, nullptr,
+                                   SearchHistory::Source::Navigation);
+    PlaceBackup editedBackup(rollbackFavorites, rollbackTracks);
+    editedBackup.setSearchHistory(&reentrantSearch);
+    editedBackup.setNavigationHistory(&failingAfterEdit);
+    bool editSaved = false;
+    connect(&failingAfterEdit, &SearchHistory::errorChanged, &editedBackup, [&] {
+        editSaved = reentrantSearch.record("Newer", {}, {9.0, 10.0});
+    });
+    QVERIFY(!editedBackup.importSelected(archive, false, false, false, false, true, false, false, false, true));
+    QVERIFY(editSaved);
+    QVERIFY(editedBackup.error().contains(QStringLiteral("could not be rolled back")));
+    QCOMPARE(reentrantSearch.matching("Newer").size(), 1);
+    SearchHistory editedReloaded(directory.filePath("reentrant/search.json"));
+    QCOMPARE(editedReloaded.backupEntries(), reentrantSearch.backupEntries());
+    QCOMPARE(editedReloaded.matching("Newer").size(), 1);
 }
 
 

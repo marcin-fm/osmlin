@@ -27,6 +27,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QScopedValueRollback>
 #include <QSaveFile>
 #include <QSet>
@@ -419,13 +420,33 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
         return finish(QCoreApplication::translate("PlaceBackup", "Restore map resources separately from other categories to protect existing data."));
     auto *smartFolders = m_dependencies.tracks.smartFolders();
     const auto originalFolders = smartFolders->m_folders;
-    const auto originalHistory = m_dependencies.searchHistory ? m_dependencies.searchHistory->m_entries : QList<SearchHistory::Entry>{};
-    const auto originalNavigationHistory = m_dependencies.navigationHistory ? m_dependencies.navigationHistory->m_entries : QList<SearchHistory::Entry>{};
+    QPointer<SearchHistory> historyProvider = m_dependencies.searchHistory;
+    QPointer<SearchHistory> navigationProvider = m_dependencies.navigationHistory;
+    QList<SearchHistory::Entry> originalHistory;
+    QList<SearchHistory::Entry> originalNavigationHistory;
+    QByteArray writtenHistory;
+    QByteArray writtenNavigationHistory;
     bool restoredSmartFolders = false;
     bool restoredHistory = false;
     bool restoredNavigationHistory = false;
     const int firstTrack = m_dependencies.tracks.rowCount();
     QStringList createdFolders;
+    const auto rollbackHistory = [](const QPointer<SearchHistory> &provider,
+                                    const QByteArray &written, const QList<SearchHistory::Entry> &original) {
+        // Do not compensate over a newer model or file. This is a best-effort
+        // check, not an atomic compare-and-swap against independent writers.
+        if (!provider || SearchHistory::serialize(provider->m_entries) != written)
+            return false;
+        const QFileInfo target(provider->m_path);
+        QFile file(provider->m_path);
+        if (target.isSymLink() || !file.open(QIODevice::ReadOnly))
+            return false;
+        const auto contents = file.readAll();
+        if (file.error() != QFileDevice::NoError || contents != written)
+            return false;
+        file.close();
+        return provider->save(original);
+    };
     const auto rollback = [&] {
         bool removed = true;
         if (metadataWritten)
@@ -442,9 +463,9 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
         if (restoredSmartFolders)
             removed = smartFolders->commit(originalFolders) && removed;
         if (restoredHistory)
-            removed = m_dependencies.searchHistory->save(originalHistory) && removed;
+            removed = rollbackHistory(historyProvider, writtenHistory, originalHistory) && removed;
         if (restoredNavigationHistory)
-            removed = m_dependencies.navigationHistory->save(originalNavigationHistory) && removed;
+            removed = rollbackHistory(navigationProvider, writtenNavigationHistory, originalNavigationHistory) && removed;
         return removed;
     };
     if (!styles.isEmpty() || !maps.isEmpty()) {
@@ -494,15 +515,29 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
         restoredSmartFolders = true;
     }
     if (!history.isEmpty()) {
-        if (!m_dependencies.searchHistory->importBackup(history)) {
-            const auto error = m_dependencies.searchHistory->error();
+        QList<SearchHistory::Entry> planned;
+        if (!historyProvider || m_dependencies.searchHistory != historyProvider
+            || !historyProvider->planBackup(history, planned))
+            return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Search history is not available.")
+                                     : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
+        originalHistory = historyProvider->m_entries;
+        writtenHistory = SearchHistory::serialize(planned);
+        if (!historyProvider->save(std::move(planned))) {
+            const auto error = historyProvider ? historyProvider->error() : QString();
             return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
         }
         restoredHistory = true;
     }
     if (!navigationHistory.isEmpty()) {
-        if (!m_dependencies.navigationHistory->importBackup(navigationHistory)) {
-            const auto error = m_dependencies.navigationHistory->error();
+        QList<SearchHistory::Entry> planned;
+        if (!navigationProvider || m_dependencies.navigationHistory != navigationProvider
+            || !navigationProvider->planBackup(navigationHistory, planned))
+            return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Navigation history is not available.")
+                                     : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
+        originalNavigationHistory = navigationProvider->m_entries;
+        writtenNavigationHistory = SearchHistory::serialize(planned);
+        if (!navigationProvider->save(std::move(planned))) {
+            const auto error = navigationProvider ? navigationProvider->error() : QString();
             return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
         }
         restoredNavigationHistory = true;
