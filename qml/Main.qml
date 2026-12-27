@@ -180,22 +180,6 @@ Kirigami.ApplicationWindow {
             root.pageStack.layers.push(mapSearchWorkflow.page, properties)
         onHistoryTrackChosen: (row, name) => savedPlaces.openTrackOverview(row, name)
     }
-    ArticleReturnWorkflow {
-        id: articleReturn
-        layers: root.pageStack.layers
-        guide: root.travelGuide
-        downloads: root.downloads
-        tracks: root.tracks
-        mapView: map
-        compactLayout: !root.globalDrawer.isMenu
-        onSavedPlaceRequested: (location, title, detail) => savedPlaces.showSavedPlace(location, title, detail, false)
-        onGeoLinkRequested: target => root.openGeoLink(target)
-        onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
-        onMapDownloadsRequested: offlineNavigation.openFromArticle()
-        onTrackOverviewRequested: (row, title, travelContext) => savedPlaces.openTrackOverview(row, title, travelContext)
-        onNotificationRequested: message => root.showPassiveNotification(message)
-        onArticleRemoved: (message, action, undo) => root.showPassiveNotification(message, "long", action, undo)
-    }
     property alias myPlacesTab: savedPlaces.myPlacesTab
     SavedPlacesWorkflow {
         id: savedPlaces
@@ -881,22 +865,27 @@ Kirigami.ApplicationWindow {
             mapFilePickerAction: mapFilePicker.action
         }
 
-        QQC.Button {
-            objectName: "returnToTravelArticle"
-            y: mapAvailability.statusMessageItem.visible
-               ? mapAvailability.y + mapAvailability.statusMessageItem.y
-                   + mapAvailability.statusMessageItem.height + Kirigami.Units.largeSpacing
-               : Kirigami.Units.largeSpacing
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.margins: Kirigami.Units.largeSpacing
-            visible: articleReturn.available
-            z: 51
-            text: articleReturn.wikipediaContext ? qsTr("Return to Wikipedia article") : qsTr("Return to travel article")
-            icon.name: "go-previous"
-            onClicked: {
-                placePanel.dismiss()
-                articleReturn.returnToArticle(root.downloads !== null)
-            }
+        ArticleReturnWorkflow {
+            id: articleReturn
+            layers: root.pageStack.layers
+            guide: root.travelGuide
+            downloads: root.downloads
+            tracks: root.tracks
+            mapView: map
+            compactLayout: !root.globalDrawer.isMenu
+            statusMessageVisible: mapAvailability.statusMessageItem.visible
+            statusMessageY: mapAvailability.y + mapAvailability.statusMessageItem.y
+            statusMessageHeight: mapAvailability.statusMessageItem.height
+            onDismissPlaceRequested: placePanel.dismiss()
+            onSavedPlaceRequested: (location, title, detail) =>
+                savedPlaces.showSavedPlace(location, title, detail, false)
+            onGeoLinkRequested: target => root.openGeoLink(target)
+            onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
+            onMapDownloadsRequested: offlineNavigation.openFromArticle()
+            onTrackOverviewRequested: (row, title, travelContext) =>
+                savedPlaces.openTrackOverview(row, title, travelContext)
+            onNotificationRequested: message => root.showPassiveNotification(message)
+            onArticleRemoved: (message, action, undo) => root.showPassiveNotification(message, "long", action, undo)
         }
 
         QuickActionPointPicker {

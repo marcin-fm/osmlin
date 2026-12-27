@@ -1,9 +1,13 @@
 import QtQuick
+import QtQuick.Controls as QQC
+import org.kde.kirigami as Kirigami
 import Osmlin
 
-QtObject {
+Item {
     id: workflow
     objectName: "articleReturnWorkflow"
+    anchors.fill: parent
+    z: 51
 
     required property var layers
     required property var guide
@@ -11,6 +15,9 @@ QtObject {
     required property var tracks
     required property var mapView
     required property bool compactLayout
+    required property bool statusMessageVisible
+    required property real statusMessageY
+    required property real statusMessageHeight
     signal savedPlaceRequested(var location, string title, string detail)
     signal geoLinkRequested(var target)
     signal wikipediaDownloadsRequested(var location, string title)
@@ -18,9 +25,28 @@ QtObject {
     signal trackOverviewRequested(int row, string title, var travelContext)
     signal notificationRequested(string message)
     signal articleRemoved(string message, string action, var undo)
+    signal dismissPlaceRequested()
     property var travelContext: null
     property var wikipediaContext: null
     readonly property bool available: travelContext !== null || wikipediaContext !== null
+
+    QQC.Button {
+        objectName: "returnToTravelArticle"
+        y: workflow.statusMessageVisible
+           ? workflow.statusMessageY + workflow.statusMessageHeight + Kirigami.Units.largeSpacing
+           : Kirigami.Units.largeSpacing
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.margins: Kirigami.Units.largeSpacing
+        visible: workflow.available
+        text: workflow.wikipediaContext
+              ? qsTranslate("Main", "Return to Wikipedia article")
+              : qsTranslate("Main", "Return to travel article")
+        icon.name: "go-previous"
+        onClicked: {
+            workflow.dismissPlaceRequested()
+            workflow.returnToArticle(workflow.downloads !== null)
+        }
+    }
 
     function openGuide() {
         if (guide)
