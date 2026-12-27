@@ -15,6 +15,7 @@ Item {
     required property var tracks
     required property var mapView
     required property bool compactLayout
+    required property var drawerIconSource
     required property bool statusMessageVisible
     required property real statusMessageY
     required property real statusMessageHeight
@@ -29,6 +30,17 @@ Item {
     property var travelContext: null
     property var wikipediaContext: null
     readonly property bool available: travelContext !== null || wikipediaContext !== null
+    readonly property alias guideAction: guideAction
+
+    Kirigami.Action {
+        id: guideAction
+        objectName: "travelGuideAction"
+        text: qsTranslate("Main", "Travel guides")
+        icon.name: workflow.compactLayout ? "" : "help-contents"
+        icon.source: workflow.drawerIconSource("travel")
+        visible: workflow.guide !== null
+        onTriggered: workflow.openGuide()
+    }
 
     QQC.Button {
         objectName: "returnToTravelArticle"

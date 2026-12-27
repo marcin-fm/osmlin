@@ -294,12 +294,12 @@ Kirigami.ApplicationWindow {
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
         compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, directionsWorkflow.action, configureMapWorkflow.action,
-                       offlineNavigation.drawerAction, travelAction, measurementPanel.action, weatherWorkflow.action,
+                       offlineNavigation.drawerAction, articleReturn.guideAction, measurementPanel.action, weatherWorkflow.action,
                        dashboardAction, savedPlaces.parkingAction, recordingWorkflow.action, mapFilePicker.action]
                    .concat(sharedActions)
         desktopActions: [dashboardAction, searchAction, directionsWorkflow.action, savedPlaces.myPlacesAction, savedPlaces.markersAction,
                         measurementPanel.action, savedPlaces.parkingAction, recordingWorkflow.action, configureMapWorkflow.action, offlineNavigation.drawerAction,
-                      mapFilePicker.action, weatherWorkflow.action, travelAction]
+                      mapFilePicker.action, weatherWorkflow.action, articleReturn.guideAction]
                   .concat(sharedActions)
     }
 
@@ -379,16 +379,6 @@ Kirigami.ApplicationWindow {
 
     function openTravelGuide() {
         articleReturn.openGuide()
-    }
-
-    Kirigami.Action {
-        id: travelAction
-        objectName: "travelGuideAction"
-        text: qsTr("Travel guides")
-        icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
-        icon.source: root.drawerIconSource("travel")
-        visible: root.travelGuide !== null
-        onTriggered: root.openTravelGuide()
     }
 
     Kirigami.Action {
@@ -819,6 +809,7 @@ Kirigami.ApplicationWindow {
             tracks: root.tracks
             mapView: map
             compactLayout: !root.globalDrawer.isMenu
+            drawerIconSource: root.drawerIconSource
             statusMessageVisible: mapAvailability.statusMessageItem.visible
             statusMessageY: mapAvailability.y + mapAvailability.statusMessageItem.y
             statusMessageHeight: mapAvailability.statusMessageItem.height
