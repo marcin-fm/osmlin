@@ -92,96 +92,8 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::canAvoidRoadChanged);
     connect(&m_calculation, &RouteCalculationScheduler::replacementRequested, this,
             [this] { calculate(Reset::Replan); });
-    connect(&m_calculation, &RouteCalculationScheduler::resultReady, this, [this](const RouteProvider::Route &result) {
-        auto arrival = m_arrivalRecalculation.complete(!result.error.isEmpty());
-        if (arrival.outcome == ArrivalRecalculation::Outcome::Rollback) {
-            auto previous = std::move(*arrival.previous);
-            m_route = std::move(previous.route);
-            m_routeAlternatives.restore(std::move(previous.alternatives));
-            const bool stopsChangedDuringRecalculation = restoreDeparture(previous.start, std::move(previous.stops));
-            m_trackFollowing.approachState().replaceStart(previous.trackStart);
-            m_guidanceCalculation.rollbackArrival();
-            m_arrivalRecalculation.setError(result.error);
-            const auto generation = m_arrivalRecalculation.publicationGeneration();
-            const auto guidanceGeneration = m_guidanceGeneration;
-            const QPointer<RoutePlanner> alive(this);
-            setState(Ready);
-            if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
-                || alive->m_guidanceGeneration != guidanceGeneration)
-                return;
-            emit routeChanged();
-            if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
-                || alive->m_guidanceGeneration != guidanceGeneration)
-                return;
-            if (stopsChangedDuringRecalculation)
-                emit stopsChanged();
-            if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
-                || alive->m_guidanceGeneration != guidanceGeneration)
-                return;
-            setArrivalPending(true);
-            return;
-        }
-        if (m_reroute.active()) {
-            finishReroute(result);
-            return;
-        }
-        m_route = result;
-        m_routeAlternatives.install(m_route);
-        m_transitIndex = 0;
-        m_progressSession.installFullRoute();
-        const auto publication = ++m_resultPublication;
-        const QPointer<RoutePlanner> alive(this);
-        const auto current = [&] { return alive && alive->m_resultPublication == publication; };
-        if (m_recovery.restoring() && !recoveryCurrent(m_recovery.attempt()))
-            return;
-        setState(m_route.error.isEmpty() ? Ready : Failed);
-        if (!current())
-            return;
-        if (m_route.error.isEmpty())
-            emit routeCalculationSucceeded();
-        if (!current())
-            return;
-        emit routeChanged();
-        if (!current())
-            return;
-        emit nextTargetChanged();
-        if (!current())
-            return;
-        if (m_guidanceCalculation.resuming()) {
-            if (m_recovery.restoring() && !recoveryCurrent(m_recovery.attempt()))
-                return;
-            const auto guidance = std::exchange(m_guidanceCalculation, NavigationRecovery::GuidanceCalculation{});
-            const auto fix = m_progressSession.latestFix();
-            const bool quickAction = guidance.quickAction();
-            if (m_state == Ready) {
-                initializeGuidance(guidance.paused(), !quickAction);
-                if (!current())
-                    return;
-                if (quickAction)
-                    emit guidanceRouteChanged();
-                if (!current())
-                    return;
-                if (quickAction && fix.isValid()) {
-                    if (m_guiding)
-                        updatePosition(fix);
-                    else
-                        m_progressSession.acceptFix(fix);
-                }
-            } else {
-                if (quickAction) {
-                    m_guiding = false;
-                    m_guidancePaused = false;
-                    emit guidanceChanged();
-                    if (!current())
-                        return;
-                }
-                if (m_settings && m_settings->contains(NavigationRecovery::activeRouteKey)) {
-                    m_recovery.calculationFailed(m_route.error);
-                    emit resumePendingChanged();
-                }
-            }
-        }
-    });
+    connect(&m_calculation, &RouteCalculationScheduler::resultReady,
+            this, &RoutePlanner::acceptCalculationResult);
 }
 
 RoutePlanner::~RoutePlanner()
@@ -1156,55 +1068,6 @@ void RoutePlanner::repeatDirection()
 
 
 
-void RoutePlanner::finishReroute(RouteProvider::Route route)
-{
-    const auto guidanceGeneration = m_guidanceGeneration;
-    const auto publication = m_resultPublication;
-    const auto calculationGeneration = m_calculation.generation();
-    const QPointer<RoutePlanner> alive(this);
-    const auto current = [&] {
-        return alive && alive->m_resultPublication == publication
-            && alive->m_guidanceGeneration == guidanceGeneration
-            && alive->m_calculation.generation() == calculationGeneration;
-    };
-    auto completion = m_reroute.complete(m_progressSession.passed(), m_calculation.generation());
-    if (completion.outcome == RerouteLifecycle::Completion::Obsolete) {
-        // A changed target list must not inherit the obsolete request's delay.
-        updatePosition(m_progressSession.latestFix());
-        return;
-    }
-    if (m_reroute.needsEmptyRouteError(route))
-        route.error = tr("Empty route calculated.");
-    const QString failure = route.error;
-    m_reroute.decide(completion, route, m_progressSession.latestFix(), m_progressSession.passed());
-    if (completion.outcome == RerouteLifecycle::Completion::Install) {
-        m_route = std::move(route);
-        m_progressSession.reroute(m_route, allStops(), m_reroute.requestedStops());
-        setRouteEdge(-1);
-        if (!current())
-            return;
-        m_announcements.reset();
-        resetRouteWarnings();
-        emit stopSpeaking();
-        if (!current())
-            return;
-        emit routeCalculationSucceeded();
-        if (!current())
-            return;
-        emit routeChanged();
-        if (!current())
-            return;
-        m_deviationRepeatAfter = 0;
-        if (m_announcements.recalculationDue(m_progressSession.latestFix().timestamp().toMSecsSinceEpoch(), completion.againstMovement))
-            announceRoute(true);
-        if (!current())
-            return;
-    }
-    updatePosition(m_progressSession.latestFix());
-    if (current() && !failure.isEmpty() && m_guiding
-        && m_reroute.mayReport(completion, m_progressSession.passed(), m_calculation.generation()))
-        emit rerouteFailed(failure);
-}
 
 void RoutePlanner::setMaps(const QList<QUrl> &maps)
 {

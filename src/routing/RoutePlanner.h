@@ -442,6 +442,7 @@ private:
     void refreshUnits();
     void calculate(Reset mode = Reset::Plan);
     void startCalculation(const QPointF &start, bool replacementRequest = false);
+    void acceptCalculationResult(const RouteProvider::Route &result);
     void finishReroute(RouteProvider::Route route);
     void setState(State state);
     void announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix, bool repeat = false);
