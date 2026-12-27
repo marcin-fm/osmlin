@@ -118,17 +118,17 @@ QtObject {
             source.accessEntry(token)
     }
     function removeRows(selected) {
-        const searchRows = []
-        const navigationRows = []
+        const searchTokens = []
+        const navigationTokens = []
         for (const index of selected) {
             const entry = combined[index]
             if (entry)
-                (entry.historyNavigation ? navigationRows : searchRows).push(entry.historySourceRow)
+                (entry.historyNavigation ? navigationTokens : searchTokens).push(entry.historyEntryToken)
         }
-        if (searchRows.length)
-            history.removeSelected(searchRows)
-        if (navigationRows.length && navigationHistory)
-            navigationHistory.removeSelected(navigationRows)
+        if (searchTokens.length)
+            history.removeSelectedTokens(searchTokens)
+        if (navigationTokens.length && navigationHistory)
+            navigationHistory.removeSelectedTokens(navigationTokens)
     }
     function sourceChanged(enabledChanged) {
         revision++

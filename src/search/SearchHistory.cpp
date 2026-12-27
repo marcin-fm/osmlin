@@ -611,6 +611,32 @@ bool SearchHistory::removeSelected(const QVariantList &rows)
     return save(std::move(entries));
 }
 
+bool SearchHistory::removeSelectedTokens(const QVariantList &tokens)
+{
+    if (QThread::currentThread() != thread() || tokens.isEmpty())
+        return false;
+    QList<int> indices;
+    for (const auto &value : tokens) {
+        const auto token = value.toString();
+        if (token.isEmpty())
+            return false;
+        const auto found = std::find_if(m_entries.cbegin(), m_entries.cend(), [&](const Entry &entry) {
+            return entry.token == token;
+        });
+        if (found == m_entries.cend())
+            return false;
+        const int index = int(std::distance(m_entries.cbegin(), found));
+        if (indices.contains(index))
+            return false;
+        indices.append(index);
+    }
+    std::sort(indices.begin(), indices.end(), std::greater<int>());
+    auto entries = m_entries;
+    for (int index : indices)
+        entries.removeAt(index);
+    return save(std::move(entries));
+}
+
 bool SearchHistory::clear()
 {
     if (QThread::currentThread() != thread())

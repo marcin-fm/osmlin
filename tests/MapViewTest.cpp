@@ -24,6 +24,7 @@
 #include "mapview/imagery/StreetImageryTest.h"
 #include "mapview/settings/MapActionTest.h"
 #include "mapview/search/PoiFilterTest.h"
+#include "mapview/search/SearchHistoryDeletionTest.h"
 #include "mapview/tracks/TrackRecoveryTest.h"
 #include "mapview/tracks/library/TrackVisibilityFailureTest.h"
 #include <sys/resource.h>
@@ -273,6 +274,7 @@ int main(int argc, char **argv)
         {"raster-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RasterTest>(); }},
         {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
+        {"search-history-deletion-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryDeletionTest>(); }},
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
         {"track-visibility-failure-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityFailureTest>(); }},
         {"track-library-change-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackLibraryChangeTest>(); }},

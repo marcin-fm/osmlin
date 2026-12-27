@@ -51,6 +51,7 @@ public:
                                               const QGeoCoordinate &origin, Tracks *tracks = nullptr) const;
     Q_INVOKABLE bool remove(int row);
     Q_INVOKABLE bool removeSelected(const QVariantList &rows);
+    Q_INVOKABLE bool removeSelectedTokens(const QVariantList &tokens);
     Q_INVOKABLE bool clear();
     QJsonArray backupEntries() const;
     bool importBackup(const QJsonArray &items, bool validateOnly = false);

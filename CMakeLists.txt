@@ -1543,6 +1543,8 @@ if(BUILD_TESTING)
         tests/mapview/search/SearchHistoryTests.cpp
         tests/mapview/search/SearchHistoryTouchTests.cpp
         tests/mapview/search/SearchHistorySelectionTests.cpp
+        tests/mapview/search/SearchHistoryDeletionTest.h
+        tests/mapview/search/SearchHistoryDeletionTests.cpp
         tests/mapview/search/PoiModalTouchTests.cpp
         tests/mapview/search/CoordinateSearchTests.cpp
         tests/mapview/search/SearchCollectionTests.cpp
@@ -1668,6 +1670,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(media-gui media)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)
+    add_map_gui_suite(search-history-deletion-gui search)
     add_map_gui_suite(article-image-gui articles)
     add_map_gui_suite(track-recovery-gui tracks)
     add_map_gui_suite(track-visibility-failure-gui tracks)
