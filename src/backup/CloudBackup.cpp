@@ -191,7 +191,7 @@ void CloudBackup::nextSyncItem()
             return;
         if (!m_syncPreferences.current(preparation)
             || !m_syncing || !autoSync()
-            || m_state != SignedIn || m_backup != backup || !syncCategoryEnabled(type)) {
+            || m_state != SignedIn || !backup || m_backup != backup || !syncCategoryEnabled(type)) {
             m_syncing = false;
             m_syncItems.clear();
             m_resolvingConflict = false;

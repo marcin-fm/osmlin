@@ -10,6 +10,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -18,6 +19,12 @@
 using CloudBackupTestSupport::CloudServer;
 using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
 using CloudBackupTestSupport::uploadedData;
+
+namespace {
+void rejectsFavoriteReplacementDuringPreparation();
+void rejectsFavoriteCollisionDuringExport();
+void settlesSyncWhenBackupDiesDuringPreparation();
+}
 
 void MapViewTest::clearsCloudRetryConsentOnSignOut()
 {
@@ -225,6 +232,144 @@ void MapViewTest::reviewsReusedCloudFavoriteFilename()
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 11);
     QCOMPARE(cloud.conflict().value("key").toString(), QStringLiteral("Trips_%_North"));
+
+    rejectsFavoriteReplacementDuringPreparation();
+    QVERIFY(!QTest::currentTestFailed());
+    rejectsFavoriteCollisionDuringExport();
+    QVERIFY(!QTest::currentTestFailed());
+    settlesSyncWhenBackupDiesDuringPreparation();
+}
+
+namespace {
+void rejectsFavoriteReplacementDuringPreparation()
+{
+    // A synchronous result observer replaces the group after its GPX has
+    // been exported. The old payload must not be sent under the reused name.
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray first = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips_%_North.gpx","filesize":100,"updatetimems":1234}]})";
+    const QTemporaryDir reentrantDirectory;
+    QVERIFY(reentrantDirectory.isValid());
+    QSettings reentrantSettings(reentrantDirectory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites reentrantFavorites(reentrantDirectory.filePath("favorites.gpx"));
+    Tracks reentrantTracks(reentrantDirectory.filePath("tracks"));
+    PlaceBackup reentrantLocal(reentrantFavorites, reentrantTracks);
+    QVERIFY(reentrantFavorites.add("Original", "Trips/North", {24.11, 56.94}));
+    CloudServer reentrantServer;
+    QVERIFY(reentrantServer.listen(QHostAddress::LocalHost));
+    reentrantServer.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", first}
+    };
+    CloudBackup reentrantCloud(reentrantSettings, reentrantServer.endpoint());
+    reentrantCloud.setLocalBackup(reentrantLocal);
+    prepareCloudFavoriteAutoSync(reentrantCloud, "reentrant@example.org");
+    QVERIFY(!QTest::currentTestFailed());
+    bool replaced = false;
+    const auto connection = QObject::connect(&reentrantLocal, &PlaceBackup::resultChanged, &reentrantLocal, [&] {
+        if (replaced)
+            return;
+        replaced = true;
+        QVERIFY(reentrantFavorites.removeGroup("Trips/North"));
+        QVERIFY(reentrantFavorites.add("Replacement", "Trips_%_North", {24.12, 56.95}));
+    });
+    reentrantCloud.syncNow();
+    QTRY_VERIFY(!reentrantCloud.busy());
+    QVERIFY(replaced);
+    QVERIFY2(reentrantCloud.error().contains("Favorites changed"), qPrintable(reentrantCloud.error()));
+    QCOMPARE(reentrantServer.requests.size(), 3); // List only; no stale upload.
+    QVERIFY(reentrantSettings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$"))).isEmpty());
+    QObject::disconnect(connection);
+    reentrantCloud.syncNow();
+    QTRY_VERIFY(!reentrantCloud.busy());
+    QVERIFY2(reentrantCloud.error().isEmpty(), qPrintable(reentrantCloud.error()));
+    QCOMPARE(reentrantServer.requests.size(), 6);
+    QCOMPARE(reentrantServer.requests.at(4).path, QStringLiteral("/userdata/upload-file"));
+    const auto replacement = uploadedData(reentrantServer.requests.at(4), "favorites-Trips_%_North.gpx");
+    QVERIFY(replacement.contains("Replacement"));
+    QVERIFY(!replacement.contains("Original"));
+    const auto reentrantOwners = reentrantSettings.allKeys().filter(
+        QRegularExpression(QStringLiteral("/items/[^/]+/localKey$")));
+    QCOMPARE(reentrantOwners.size(), 1);
+    QCOMPARE(reentrantSettings.value(reentrantOwners.constFirst()).toString(), QStringLiteral("Trips_%_North"));
+    QVERIFY(reentrantSettings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$"))).isEmpty());
+}
+
+void rejectsFavoriteCollisionDuringExport()
+{
+    // exportGroupGpx can also emit errorChanged while clearing an earlier
+    // error, before PlaceBackup emits resultChanged.
+    const QTemporaryDir reentrantDirectory;
+    QVERIFY(reentrantDirectory.isValid());
+    Favorites reentrantFavorites(reentrantDirectory.filePath("favorites.gpx"));
+    Tracks reentrantTracks(reentrantDirectory.filePath("tracks"));
+    PlaceBackup reentrantLocal(reentrantFavorites, reentrantTracks);
+    QVERIFY(reentrantFavorites.add("Replacement", "Trips_%_North", {24.12, 56.95}));
+    QVERIFY(!reentrantFavorites.exportGroupGpx("Missing", reentrantDirectory.filePath("missing.gpx")));
+    bool addedCollision = false;
+    const auto errorConnection = QObject::connect(&reentrantFavorites, &Favorites::errorChanged, &reentrantFavorites, [&] {
+        if (addedCollision || !reentrantFavorites.error().isEmpty())
+            return;
+        addedCollision = true;
+        QVERIFY(reentrantFavorites.add("Collision", "Trips/North", {24.13, 56.96}));
+    });
+    const auto interrupted = reentrantLocal.prepareCloudItem("FAVOURITES", "Trips_%_North");
+    QVERIFY(addedCollision);
+    QVERIFY(interrupted.data.isEmpty());
+    QVERIFY(reentrantLocal.error().contains("Favorites changed"));
+    QObject::disconnect(errorConnection);
+    const auto collision = reentrantLocal.prepareCloudItem("FAVOURITES", "Trips_%_North");
+    QVERIFY(collision.data.isEmpty());
+    QVERIFY(reentrantLocal.error().contains("same cloud filename"));
+}
+
+void settlesSyncWhenBackupDiesDuringPreparation()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    auto *local = new PlaceBackup(favorites, tracks);
+    QPointer<PlaceBackup> alive(local);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(*local);
+    prepareCloudFavoriteAutoSync(cloud, "destroy@example.org");
+    QVERIFY(!QTest::currentTestFailed());
+    bool destroyedDuringPreparation = false;
+    QObject::connect(local, &PlaceBackup::resultChanged, &cloud, [&] {
+        destroyedDuringPreparation = true;
+        delete local;
+        local = nullptr;
+    });
+    cloud.syncNow();
+    QTRY_VERIFY(destroyedDuringPreparation);
+    QVERIFY(alive.isNull());
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 3);
+    QVERIFY(settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/"))).isEmpty());
+    QCOMPARE(cloud.lastSyncTime(), qint64(0));
+
+    // A replacement can start and complete another sync: the interrupted
+    // operation did not leave the private syncing state latched.
+    PlaceBackup replacement(favorites, tracks);
+    cloud.setLocalBackup(replacement);
+    cloud.syncNow();
+    QTRY_COMPARE(server.requests.size(), 6);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.at(4).path, QStringLiteral("/userdata/upload-file"));
+}
 }
 
 void MapViewTest::reviewsReplacedFavoriteGroupBeforeRetry()

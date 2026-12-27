@@ -99,4 +99,5 @@ private:
     QString m_metadataFile;
     QString m_error;
     QString m_result;
+    quint64 m_favoritesRevision = 0;
 };

@@ -38,7 +38,10 @@ using Gpx = OsmAnd::GpxDocument;
 PlaceBackup::PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfiles *profiles)
     : m_favorites(favorites), m_tracks(tracks), m_cloudGpxImport(this, favorites, tracks), m_profiles(profiles)
 {
-    connect(&m_favorites, &Favorites::locationsChanged, this, &PlaceBackup::cloudItemsChanged);
+    connect(&m_favorites, &Favorites::locationsChanged, this, [this] {
+        ++m_favoritesRevision;
+        emit cloudItemsChanged();
+    });
     connect(&m_tracks, &Tracks::rowsInserted, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::rowsRemoved, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::modelReset, this, &PlaceBackup::cloudItemsChanged);
@@ -209,6 +212,8 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
     }
     const auto path = staging.filePath(QStringLiteral("backup.gpx"));
     QString exportError;
+    const auto favoritesRevision = m_favoritesRevision;
+    QPointer<PlaceBackup> self(this);
     if (type == favoritesType) {
         item.name = BackupNaming::favoriteGroupFilename(key);
         for (const auto &other : m_favorites.groups()) {
@@ -219,8 +224,13 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
             }
         }
         item.modified = m_favorites.modifiedTime();
-        if (CloudGpx::validPath(item.name) && !m_favorites.exportGroupGpx(key, path))
-            exportError = m_favorites.error();
+        if (CloudGpx::validPath(item.name)) {
+            const bool exported = m_favorites.exportGroupGpx(key, path);
+            if (!self)
+                return {};
+            if (!exported)
+                exportError = m_favorites.error();
+        }
     } else if (type == u"GPX") {
         item.name = key;
         const auto row = m_tracks.rowForFile(key);
@@ -267,6 +277,12 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
         return {};
     }
     finish({});
+    if (!self)
+        return {};
+    if (type == favoritesType && favoritesRevision != m_favoritesRevision) {
+        finish(tr("Favorites changed while preparing the cloud backup. Try again."));
+        return {};
+    }
     return item;
 }
 
