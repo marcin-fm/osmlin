@@ -7,6 +7,7 @@ class TrackFilterReentryTest : public QObject
     Q_OBJECT
 private slots:
     void filterSaveFailureReentrantDeletion();
+    void filterSaveFailureRestoresBeforeErrorWithoutPublishing();
     void filterSaveSuccessReentrantRelocation();
     void filterSaveFailureReentrantUpdate();
     void filterSaveSuccessReentrantUpdate();

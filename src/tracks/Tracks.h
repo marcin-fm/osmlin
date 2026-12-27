@@ -24,6 +24,7 @@ class NearestTrackCities;
 class GpxTrackLoader;
 class TrackFolderLifecycle;
 class TrackWaypointWorkflow;
+class TrackGpsFilterTransaction;
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; }
 
@@ -233,6 +234,7 @@ private:
     friend class TrackRecordingPublication;
     friend class TrackLibraryPublication;
     friend class TrackWaypointWorkflow;
+    friend class TrackGpsFilterTransaction;
     friend class TrackList;
     friend class PlaceBackup;
     friend class CloudGpxImport;
@@ -315,12 +317,12 @@ private:
     // Invalidate on path changes and row shifts before notifying observers.
     mutable std::optional<QHash<QString, int>> m_rowsByFile;
     QString m_error;
-    quint64 m_gpsFilterCommit = 0;
     std::shared_ptr<bool> m_displayNotificationPending = std::make_shared<bool>(false);
     SortMode m_sortMode = LastModified;
     std::unique_ptr<TrackFolderLifecycle> m_folderLifecycle;
     std::unique_ptr<QuickActionVisibility> m_quickActionVisibility;
     std::unique_ptr<TrackWaypointWorkflow> m_waypointWorkflow;
+    std::unique_ptr<TrackGpsFilterTransaction> m_gpsFilterTransaction;
     std::unique_ptr<NearestTrackCities> m_nearestCities;
     std::unique_ptr<TrackDisplayCoordinator> m_display;
     std::function<void()> m_filteredCopyPublishTestHook;

@@ -4,6 +4,7 @@
 #include "library/GpxTrackLoader.h"
 #include "library/TrackFolderLifecycle.h"
 #include "library/TrackLibraryPublication.h"
+#include "filter/TrackGpsFilterTransaction.h"
 #include "library/FilteredTrackCopy.h"
 #include "TrackWaypoints.h"
 #include "library/GpxEdit.h"
@@ -34,7 +35,6 @@
 #include <QJsonDocument>
 #include <QMap>
 #include <QLocale>
-#include <QPointer>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSet>
@@ -104,6 +104,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
     });
     m_quickActionVisibility = std::make_unique<QuickActionVisibility>(*this);
     m_waypointWorkflow = std::make_unique<TrackWaypointWorkflow>(*this);
+    m_gpsFilterTransaction = std::make_unique<TrackGpsFilterTransaction>(*this);
     connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
         m_quickActionVisibility->relocate(paths);
     });
@@ -285,34 +286,7 @@ QVariantMap Tracks::gpsFilterSettings(const QString &fileName) const
 
 bool Tracks::setGpsFilterSettings(const QString &fileName, const QVariantMap &options)
 {
-    const int row = rowForFile(fileName);
-    if (row < 0 || managedFilePath(fileName).isEmpty()) {
-        setError(tr("The saved GPX track is no longer available."));
-        return false;
-    }
-    if (!options.isEmpty() && !TrackFilter::parseOptions(options)) {
-        setError(tr("Check the GPS filter limits."));
-        return false;
-    }
-    auto &track = m_tracks[row];
-    const auto previous = std::exchange(track.gpsFilter, options);
-    QString error;
-    saveSettings(-1, &error);
-    if (!error.isEmpty()) {
-        track.gpsFilter = previous;
-        setError(error);
-        return false;
-    }
-    const auto commit = ++m_gpsFilterCommit;
-    const QPointer<Tracks> alive(this);
-    setError({});
-    if (!alive || commit != m_gpsFilterCommit)
-        return true;
-    refreshFilteredDisplay();
-    if (!alive || commit != m_gpsFilterCommit)
-        return true;
-    m_display->publishVisibility();
-    return true;
+    return m_gpsFilterTransaction->set(fileName, options);
 }
 
 QVariantMap Tracks::previewGpsFilter(const QString &fileName, const QVariantMap &options) const

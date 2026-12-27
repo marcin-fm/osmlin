@@ -15,6 +15,39 @@
 
 using namespace TrackFilterTestSupport;
 
+void TrackFilterReentryTest::filterSaveFailureRestoresBeforeErrorWithoutPublishing()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(root);
+    QVERIFY(importFixture(directory, tracks));
+    const QString file = QStringLiteral("morning.gpx");
+    const QVariantMap original{{QStringLiteral("hdop"), 3.0}};
+    QVERIFY(tracks.setGpsFilterSettings(file, original));
+    QTRY_VERIFY(!tracks.m_display->filterForTesting().running());
+
+    const auto ini = root + QStringLiteral("/selection.ini");
+    QVERIFY(QFile::rename(ini, ini + QStringLiteral(".parked")));
+    QVERIFY(QDir().mkdir(ini));
+    int publications = 0;
+    QVariantMap observed;
+    connect(&tracks, &Tracks::visibilityChanged, &tracks, [&] { ++publications; });
+    connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        if (!tracks.error().isEmpty())
+            observed = tracks.gpsFilterSettings(file);
+    });
+    QVERIFY(!tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
+    QCOMPARE(observed, original);
+    QCOMPARE(tracks.gpsFilterSettings(file), original);
+    QCOMPARE(publications, 0);
+    QVERIFY(!tracks.m_display->filterForTesting().running());
+    QVERIFY(QDir().rmdir(ini));
+    QVERIFY(QFile::rename(ini + QStringLiteral(".parked"), ini));
+    Tracks reopened(root);
+    QCOMPARE(reopened.gpsFilterSettings(file), original);
+}
+
 void TrackFilterReentryTest::filterSaveFailureReentrantDeletion()
 {
     const QTemporaryDir directory;
