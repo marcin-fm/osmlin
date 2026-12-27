@@ -303,12 +303,25 @@ bool TrackFolderLifecycle::remove(const QString &folder)
         }
         return false;
     });
-    m_dependencies.saveSettings();
-    const bool settingsSaved = m_dependencies.error().isEmpty();
-    if (!removed)
-        m_dependencies.setError(QCoreApplication::translate("Tracks", "Some files could not be deleted from the track folder."));
-    if (tracksRemoved)
-        m_dependencies.publishVisibility();
-    m_dependencies.publishFolders();
-    return removed && settingsSaved;
+    // Saving must return its own result before error observers can reenter.
+    // Copy callbacks before the first notification: it may destroy the owner.
+    const auto dependencies = m_dependencies;
+    const auto saveError = dependencies.saveSortSettings();
+    const bool settingsSaved = saveError.isEmpty();
+    const bool result = removed && settingsSaved;
+    dependencies.setError(saveError);
+    if (!dependencies.ownerAlive())
+        return result;
+    if (!removed) {
+        dependencies.setError(QCoreApplication::translate("Tracks", "Some files could not be deleted from the track folder."));
+        if (!dependencies.ownerAlive())
+            return result;
+    }
+    if (tracksRemoved) {
+        dependencies.publishVisibility();
+        if (!dependencies.ownerAlive())
+            return result;
+    }
+    dependencies.publishFolders();
+    return result;
 }

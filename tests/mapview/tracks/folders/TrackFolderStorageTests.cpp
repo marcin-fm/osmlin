@@ -21,6 +21,7 @@ using MapViewTestSupport::waypointGroupGpx;
 
 namespace {
 void preservesReentrantTrackFolderSortAfterSaveFailure();
+void preservesTrackFolderRemovalSaveResult();
 
 struct RelocationNotifications {
     QStringList events;
@@ -392,6 +393,53 @@ void MapViewTest::managesPhysicalTrackFolders()
     }
     QVERIFY(QDir().rmdir(settings));
     QVERIFY(QFile::rename(settings + QStringLiteral(".saved"), settings));
+    preservesTrackFolderRemovalSaveResult();
+}
+
+namespace {
+void preservesTrackFolderRemovalSaveResult()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Old"));
+    QVERIFY(tracks.setFolderSortMode("Old", Tracks::NameDescending));
+    const auto settings = root.filePath("selection.ini");
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    bool cleared = false;
+    QObject::connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        if (!tracks.error().isEmpty())
+            cleared = tracks.createFolder({}, "Unrelated");
+    });
+    QVERIFY(!tracks.removeFolder("Old"));
+    QVERIFY(cleared);
+    QVERIFY(tracks.error().isEmpty());
+    QVERIFY(!root.exists("Old"));
+    QVERIFY(QDir().rmdir(settings));
+    QVERIFY(QFile::rename(settings + ".saved", settings));
+
+    QPointer<Tracks> failed = new Tracks(root.path());
+    QVERIFY(failed->createFolder({}, "Failed"));
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    QObject::connect(failed.data(), &Tracks::errorChanged, [&] { delete failed.data(); });
+    QVERIFY(!failed->removeFolder("Failed"));
+    QVERIFY(failed.isNull());
+    QVERIFY(!root.exists("Failed"));
+
+    QVERIFY(QDir().rmdir(settings));
+    QVERIFY(QFile::rename(settings + ".saved", settings));
+    QPointer<Tracks> succeeded = new Tracks(root.path());
+    QVERIFY(succeeded->createFolder({}, "Succeeded"));
+    QVERIFY(!succeeded->createFolder({}, "Succeeded"));
+    QVERIFY(!succeeded->error().isEmpty());
+    QObject::connect(succeeded.data(), &Tracks::errorChanged, [&] { delete succeeded.data(); });
+    QVERIFY(succeeded->removeFolder("Succeeded"));
+    QVERIFY(succeeded.isNull());
+    QVERIFY(!root.exists("Succeeded"));
+}
 }
 
 void MapViewTest::summarizesTrackFolders()

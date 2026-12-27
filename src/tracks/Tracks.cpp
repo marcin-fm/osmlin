@@ -84,6 +84,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
                 if (alive && error.isEmpty())
                     emit sortModeChanged();
             },
+            [owner = QPointer<Tracks>(this)] { return !owner.isNull(); },
             [this](int row) { removeEntry(row); },
             [this](const QMap<QString, QString> &paths) {
                 emit tracksRelocated(paths);

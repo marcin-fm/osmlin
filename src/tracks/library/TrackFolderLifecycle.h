@@ -15,6 +15,7 @@ public:
         std::function<void()> saveSettings;
         std::function<QString()> saveSortSettings;
         std::function<void(const QString &)> finishSortSettings;
+        std::function<bool()> ownerAlive;
         std::function<void(int)> removeEntry;
         std::function<void(const QMap<QString, QString> &)> publishRelocation;
         std::function<void()> publishFolders;
