@@ -323,3 +323,127 @@ void MapViewTest::delaysWaypointOutsideScanRange()
     report(0.019, 3);
     QVERIFY(containsWaypoint());
 }
+
+void MapViewTest::distinguishesWaypointRecalculationFromNewRoute()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    RoutePlacesFixture route(directory);
+    route.setEquatorialTrack({0.0, 0.005, 0.01});
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Lifecycle waypoint");
+    waypoint->position = {0, 0.005};
+    route.document->points.append(waypoint);
+    QVERIFY(route.planner.followTrack({route.document}, {}));
+    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
+    route.planner.startGuidance();
+    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
+    const auto report = [&](double longitude, int seconds) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        route.planner.updatePosition(fix);
+    };
+    const auto said = [&](const QString &text) {
+        return std::any_of(speech.cbegin(), speech.cend(), [&](const auto &row) {
+            return row.first().toString().contains(text);
+        });
+    };
+    const auto key = QString::number(int(RoutePlaces::Waypoint)) + QStringLiteral("/index/0");
+    report(0.001, 1);
+    QVERIFY(said(QStringLiteral("Approaching Lifecycle waypoint")));
+    QCOMPARE(route.places.m_announcementStates.value(key), 1);
+    QCOMPARE(route.places.places().size(), 1);
+    route.places.dismiss(0);
+    QVERIFY(route.places.places().isEmpty());
+
+    // Android's ANNOUNCE_WPT listener recalculates the waypoint list,
+    // restoring its wrapper, but does not clear locationPointsStates.
+    route.places.setAnnounceWaypoints(false);
+    QCOMPARE(route.places.places().size(), 1);
+    QCOMPARE(route.places.m_announcementStates.value(key), 1);
+    route.places.setAnnounceWaypoints(true);
+    speech.clear();
+    report(0.0045, 2);
+    QVERIFY(said(QStringLiteral("reached Lifecycle waypoint")));
+    QVERIFY(!said(QStringLiteral("Approaching Lifecycle waypoint")));
+    QCOMPARE(route.places.m_announcementStates.value(key), 2);
+
+    // A successful route result invokes Android setNewRoute/setLocationPoints:
+    // it restores a removed wrapper AND resets point announcement state.
+    route.places.dismiss(0);
+    QVERIFY(route.places.places().isEmpty());
+    QSignalSpy successes(&route.planner, &RoutePlanner::routeCalculationSucceeded);
+    QSignalSpy routes(&route.planner, &RoutePlanner::routeChanged);
+    bool restoredAtSuccess = false;
+    bool clearedAtSuccess = false;
+    connect(&route.planner, &RoutePlanner::routeCalculationSucceeded, &route.places, [&] {
+        restoredAtSuccess = route.places.places().size() == 1;
+        clearedAtSuccess = !route.places.m_announcementStates.contains(key);
+    });
+    const auto original = route.planner.points();
+    route.planner.setRouteRecalculationDistance(20);
+    QGeoPositionInfo offRoute({0.00035, 0}, QDateTime::fromSecsSinceEpoch(3, QTimeZone::UTC));
+    offRoute.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    speech.clear();
+    route.planner.updatePosition(offRoute);
+    QVERIFY(route.planner.m_reroute.m_active);
+    QTRY_VERIFY_WITH_TIMEOUT(!route.planner.m_reroute.m_active, 15000);
+    QCOMPARE(successes.size(), 1);
+    QCOMPARE(routes.size(), 1);
+    QVERIFY(route.planner.m_route.error.isEmpty());
+    QVERIFY(route.planner.guiding());
+    QVERIFY(route.planner.points().size() >= 2);
+    QCOMPARE(route.planner.points().first(), QPointF(0, 0.00035));
+    QCOMPARE(route.planner.points().last(), original.last());
+    QCOMPARE(route.places.places().size(), 1);
+    QVERIFY(restoredAtSuccess);
+    QVERIFY(clearedAtSuccess);
+    QVERIFY(said(QStringLiteral("Approaching Lifecycle waypoint")));
+    QVERIFY(!said(QStringLiteral("reached Lifecycle waypoint")));
+    QCOMPARE(route.places.m_announcementStates.value(key), 1);
+}
+
+void MapViewTest::announcesEqualWaypointOccurrences()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    RoutePlacesFixture route(directory);
+    route.setEquatorialTrack({0.0, 0.005, 0.01});
+    for (int i = 0; i < 2; ++i) {
+        auto waypoint = std::make_shared<Document::WptPt>();
+        waypoint->name = QStringLiteral("Rest");
+        waypoint->position = {0, 0.005};
+        route.document->points.append(waypoint);
+    }
+
+    QVERIFY(route.planner.followTrack({route.document}, {}));
+    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
+    QCOMPARE(route.places.places().size(), 2);
+    route.planner.startGuidance();
+    QSignalSpy speech(&route.planner, &RoutePlanner::speak);
+    QSignalSpy cues(&route.planner, &RoutePlanner::playPointCue);
+    const auto report = [&](double longitude, int seconds) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        route.planner.updatePosition(fix);
+    };
+    const auto said = [&](const QString &text) {
+        return std::any_of(speech.cbegin(), speech.cend(), [&](const auto &row) {
+            return row.first().toString().contains(text);
+        });
+    };
+    report(0.001, 1);
+    QVERIFY(said(QStringLiteral("Approaching Rest")));
+    QVERIFY(!said(QStringLiteral("reached Rest")));
+    QCOMPARE(cues.size(), 1);
+    speech.clear();
+    cues.clear();
+    report(0.0045, 2);
+    QVERIFY(said(QStringLiteral("reached Rest, Rest")));
+    QCOMPARE(cues.size(), 1);
+    speech.clear();
+    report(0.0046, 3);
+    QVERIFY(!said(QStringLiteral("Rest")));
+}
