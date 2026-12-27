@@ -235,6 +235,7 @@ private:
     friend class TrackWaypointWorkflow;
     friend class TrackList;
     friend class PlaceBackup;
+    friend class CloudGpxImport;
     friend class LocalBackupImport;
     friend class MapViewTest;
     friend class TrackFilterReentryTest;

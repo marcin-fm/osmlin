@@ -15,7 +15,6 @@
 #include "search/SearchHistory.h"
 #include "routing/RoutePlanner.h"
 #include "tracks/Tracks.h"
-#include "tracks/appearance/TrackAppearancePolicy.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
@@ -29,7 +28,6 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
-#include <utility>
 
 namespace {
 const auto favoritesType = QStringLiteral("FAVOURITES");
@@ -38,7 +36,7 @@ using Gpx = OsmAnd::GpxDocument;
 }
 
 PlaceBackup::PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfiles *profiles)
-    : m_favorites(favorites), m_tracks(tracks), m_profiles(profiles)
+    : m_favorites(favorites), m_tracks(tracks), m_cloudGpxImport(this, favorites, tracks), m_profiles(profiles)
 {
     connect(&m_favorites, &Favorites::locationsChanged, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::rowsInserted, this, &PlaceBackup::cloudItemsChanged);
@@ -46,7 +44,7 @@ PlaceBackup::PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfil
     connect(&m_tracks, &Tracks::modelReset, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::tracksRelocated, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::backupSettingsChanged, this, [this] {
-        if (!m_importingCloudTrackSettings)
+        if (!m_cloudGpxImport.importingTrackSettings())
             emit cloudItemsChanged();
     });
 }
@@ -297,53 +295,11 @@ bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QStr
                                  const CloudGpx::Appearance &appearance, bool &appearanceSaved,
                                  qint64 sourceTime, bool &timeSaved)
 {
-    QPointer<PlaceBackup> self(this);
-    if (favorites) {
-        const auto document = Gpx::loadFrom(path);
-        if (!document || (document->points.isEmpty() && document->pointsGroups.isEmpty()))
-            return finish(tr("The cloud file contains no valid favorites."));
-        const bool imported = m_favorites.importBackup({document});
-        if (!self)
-            return false;
-        if (!imported)
-            return finish(m_favorites.error());
-    } else {
-        if (!Tracks::canImportGpx(path))
-            return finish(tr("The cloud file contains no valid track geometry or waypoints."));
-        QStringList created;
-        QString importedFile;
-        const bool folderReady = m_tracks.ensureFolder(folder, created);
-        if (!self)
-            return false;
-        const bool imported = folderReady
-            && m_tracks.importGpxWithSourceTime(QUrl::fromLocalFile(path), folder, sourceTime, timeSaved, &importedFile);
-        if (!self)
-            return false;
-        if (!imported) {
-            const auto error = m_tracks.error();
-            for (auto it = created.crbegin(); it != created.crend(); ++it) {
-                m_tracks.removeEmptyFolder(*it);
-                if (!self)
-                    return false;
-            }
-            return finish(error);
-        }
-        const bool wasImporting = std::exchange(m_importingCloudTrackSettings, true);
-        const auto row = m_tracks.rowForFile(importedFile);
-        const auto restoredAppearance = TrackAppearancePolicy::restoredAppearance(appearance.color, appearance.width);
-        appearanceSaved = !restoredAppearance.hasValue
-            || m_tracks.setAppearance(row, restoredAppearance.color, restoredAppearance.width);
-        if (!self)
-            return false;
-        if (appearance.split) {
-            const auto &split = *appearance.split;
-            const bool splitSaved = m_tracks.setSplitOptions(row, split.type, split.interval);
-            if (!self)
-                return false;
-            appearanceSaved = appearanceSaved && splitSaved;
-        }
-        m_importingCloudTrackSettings = wasImporting;
-    }
+    const auto result = m_cloudGpxImport.import(path, favorites, folder, appearance, appearanceSaved, sourceTime, timeSaved);
+    if (!result.ownerAlive)
+        return false;
+    if (!result.imported)
+        return finish(result.error);
     return finish({}, tr("Restored a local copy from OsmAnd Cloud."));
 }
 
