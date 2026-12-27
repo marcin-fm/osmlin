@@ -387,8 +387,8 @@ void MapViewTest::distinguishesWaypointRecalculationFromNewRoute()
     offRoute.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
     speech.clear();
     route.planner.updatePosition(offRoute);
-    QVERIFY(route.planner.m_reroute.m_active);
-    QTRY_VERIFY_WITH_TIMEOUT(!route.planner.m_reroute.m_active, 15000);
+    QVERIFY(route.planner.m_calculationLifecycle.reroute.m_active);
+    QTRY_VERIFY_WITH_TIMEOUT(!route.planner.m_calculationLifecycle.reroute.m_active, 15000);
     QCOMPARE(successes.size(), 1);
     QCOMPARE(routes.size(), 1);
     QVERIFY(route.planner.m_result.m_route.error.isEmpty());

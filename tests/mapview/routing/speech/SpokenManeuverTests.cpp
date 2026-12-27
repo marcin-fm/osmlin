@@ -450,7 +450,7 @@ void MapViewTest::speaksNamedRouteTurns()
         // complete stop list. The old stop must not enter the association.
         associatedPlanner.m_planning.targets.m_stops = {{-0.01, 0}, {0.002, 0}};
         StopProgressTestAccess::setPassed(associatedPlanner.m_progressSession, 1);
-        associatedPlanner.m_reroute.m_requestedStops = 1;
+        associatedPlanner.m_calculationLifecycle.reroute.m_requestedStops = 1;
         const auto rerouted = associatedPlanner.m_result.m_route;
         associatedPlanner.finishReroute(rerouted);
         QCOMPARE(StopProgressTestAccess::routeBase(associatedPlanner.m_progressSession), 1);

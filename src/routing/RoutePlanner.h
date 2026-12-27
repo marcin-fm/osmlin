@@ -18,9 +18,8 @@
 #include "guidance/LiveGuidance.h"
 #include "RouteProximity.h"
 #include "calculation/RouteCalculationScheduler.h"
-#include "calculation/ArrivalRecalculation.h"
+#include "calculation/CalculationLifecycle.h"
 #include "calculation/RouteResult.h"
-#include "calculation/RerouteLifecycle.h"
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -230,8 +229,8 @@ public:
     QList<qsizetype> simulationTrafficLights() const;
     bool guiding() const;
     bool guidancePaused() const { return m_liveGuidance.paused(); }
-    bool arrivalPending() const { return m_arrivalRecalculation.pending(); }
-    QString arrivalError() const { return m_arrivalRecalculation.error(); }
+    bool arrivalPending() const { return m_calculationLifecycle.arrival.pending(); }
+    QString arrivalError() const { return m_calculationLifecycle.arrival.error(); }
     bool resumePending() const { return m_recovery.pending(); }
     QString resumeProblem() const { return m_recovery.problem(); }
     QString guidance() const;
@@ -470,7 +469,7 @@ private:
     void clearNavigation();
     void setArrivalPending(bool pending);
 
-    ArrivalRecalculation m_arrivalRecalculation;
+    CalculationLifecycle m_calculationLifecycle;
     QList<QUrl> m_maps;
     RoutePlanningSession m_planning;
     void publishPlanningChange(const RoutePlanningSession::Change &change);
@@ -484,7 +483,6 @@ private:
     RouteAlarmGuidance m_alarmGuidance;
     TrackFollowingState m_trackFollowing;
     NavigationRecovery::Session m_recovery;
-    NavigationRecovery::GuidanceCalculation m_guidanceCalculation;
     RouteProgressSession m_progressSession;
     RouteAnnouncements m_announcements;
     RouteDeviationAnnouncements m_deviationAnnouncements;
@@ -501,7 +499,6 @@ private:
     NavigationPresentation::State m_presentation;
     LiveGuidance m_liveGuidance;
     quint64 m_positionRevision = 0;
-    RerouteLifecycle m_reroute;
     QPointer<ApplicationProfiles> m_applicationProfiles;
     RouteCalculationScheduler m_calculation;
     AvoidedRoads m_avoidedRoads;

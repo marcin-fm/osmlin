@@ -177,8 +177,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     places.m_announcementStates.insert(occurrenceKey, 1);
     auto failed = planner.m_result.m_route;
     failed.error = QStringLiteral("Synthetic routing failure");
-    planner.m_reroute.m_active = true;
-    planner.m_reroute.m_requestedStops = planner.m_progressSession.passed();
+    planner.m_calculationLifecycle.reroute.m_active = true;
+    planner.m_calculationLifecycle.reroute.m_requestedStops = planner.m_progressSession.passed();
     planner.finishReroute(failed);
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
@@ -188,8 +188,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QCOMPARE(places.m_announcementStates.value(occurrenceKey), 1);
     QVERIFY(places.waypointDismissed(0));
 
-    planner.m_reroute.m_active = true;
-    planner.m_reroute.m_requestedStops = planner.m_progressSession.passed() + 1;
+    planner.m_calculationLifecycle.reroute.m_active = true;
+    planner.m_calculationLifecycle.reroute.m_requestedStops = planner.m_progressSession.passed() + 1;
     planner.finishReroute(planner.m_result.m_route);
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
@@ -208,8 +208,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QVERIFY(offRoute.coordinate().distanceTo(first) < 60);
     QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
     planner.updatePosition(offRoute);
-    QVERIFY(planner.m_reroute.m_active);
-    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_reroute.m_active, 15000);
+    QVERIFY(planner.m_calculationLifecycle.reroute.m_active);
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculationLifecycle.reroute.m_active, 15000);
     QCOMPARE(routes.size(), 1);
     QCOMPARE(successes.size(), 1);
     QVERIFY(planner.m_result.m_route.error.isEmpty());
@@ -256,8 +256,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     dismissedOnChange = 0;
     acceptedAtDismissal = -1;
     const auto successesBeforeReroute = successes.size();
-    planner.m_reroute.m_active = true;
-    planner.m_reroute.m_requestedStops = planner.m_progressSession.passed();
+    planner.m_calculationLifecycle.reroute.m_active = true;
+    planner.m_calculationLifecycle.reroute.m_requestedStops = planner.m_progressSession.passed();
     planner.finishReroute(planner.m_result.m_route);
     QCOMPARE(observed, 1);
     QCOMPARE(dismissedOnChange, 1);

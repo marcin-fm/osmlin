@@ -258,14 +258,14 @@ void TrackTargetTest::arrivalRecalculationUsesLiveDepartureAfterPendingNotificat
         if (planner.arrivalError().isEmpty()) {
             departureObserved = planner.m_planning.targets.start() == QPointF(0.03, 0.02)
                 && planner.m_planning.targets.allStops() == QList<QPointF>{oldStops.at(1)}
-                && !planner.m_guidanceCalculation.resuming();
+                && !planner.m_calculationLifecycle.guidance.resuming();
         }
     });
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
         if (planner.state() == RoutePlanner::Ready && !planner.arrivalError().isEmpty())
             restoredObserved = planner.m_planning.targets.start() == oldStart
                 && planner.m_planning.targets.allStops() == oldStops
-                && !planner.m_guidanceCalculation.resuming();
+                && !planner.m_calculationLifecycle.guidance.resuming();
     });
     planner.recalculateAfterArrival();
     QTRY_VERIFY(planner.arrivalPending());
@@ -283,7 +283,7 @@ void TrackTargetTest::arrivalRecalculationClearDuringPendingNotification()
     });
     planner.recalculateAfterArrival();
     QCOMPARE(planner.state(), RoutePlanner::Idle);
-    QVERIFY(!planner.m_guidanceCalculation.resuming());
+    QVERIFY(!planner.m_calculationLifecycle.guidance.resuming());
 }
 
 void TrackTargetTest::arrivalRecalculationDeletionDuringPendingNotification()
@@ -322,7 +322,7 @@ void TrackTargetTest::arrivalRecalculationClearDuringStopsNotification()
     connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { planner.clear(); });
     planner.recalculateAfterArrival();
     QCOMPARE(planner.state(), RoutePlanner::Idle);
-    QVERIFY(!planner.m_guidanceCalculation.resuming());
+    QVERIFY(!planner.m_calculationLifecycle.guidance.resuming());
 }
 
 void TrackTargetTest::arrivalRecalculationDeletionDuringStopsNotification()
@@ -340,14 +340,14 @@ void TrackTargetTest::arrivalRollbackRetainsQuickActionPurpose()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_guidanceCalculation.retarget(true);
+    planner.m_calculationLifecycle.guidance.retarget(true);
     planner.m_profileTransaction.m_router = QStringLiteral("car");
     planner.recalculateAfterArrival();
     QTRY_VERIFY(planner.arrivalPending());
     QVERIFY(!planner.arrivalError().isEmpty());
-    QVERIFY(planner.m_guidanceCalculation.quickAction());
-    QVERIFY(!planner.m_guidanceCalculation.resuming());
-    QVERIFY(!planner.m_guidanceCalculation.paused());
+    QVERIFY(planner.m_calculationLifecycle.guidance.quickAction());
+    QVERIFY(!planner.m_calculationLifecycle.guidance.resuming());
+    QVERIFY(!planner.m_calculationLifecycle.guidance.paused());
 }
 
 void TrackTargetTest::arrivalRollbackRestoresFailedTrackContinuation()
@@ -524,10 +524,10 @@ void MapViewTest::resumesActiveNavigation()
     restored.startGuidance();
     restored.updatePosition(arrival);
     QVERIFY(restored.arrivalPending());
-    restored.m_guidanceCalculation.restore(true);
-    restored.m_guidanceCalculation.rollbackArrival();
-    QVERIFY(restored.m_guidanceCalculation.paused());
-    QVERIFY(!restored.m_guidanceCalculation.resuming());
+    restored.m_calculationLifecycle.guidance.restore(true);
+    restored.m_calculationLifecycle.guidance.rollbackArrival();
+    QVERIFY(restored.m_calculationLifecycle.guidance.paused());
+    QVERIFY(!restored.m_calculationLifecycle.guidance.resuming());
     restored.recalculateAfterArrival();
     QTRY_VERIFY(restored.guiding());
     QVERIFY(!restored.guidancePaused());

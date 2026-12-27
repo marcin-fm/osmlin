@@ -94,6 +94,7 @@ private slots:
     void ordinaryResultNotificationOrder();
     void queuedCalculationUsesCurrentRequest();
     void clearingQueuedCalculationCancelsReplacement();
+    void calculationLifecyclePrioritizesArrivalRollback();
     void supersededCalculationAdmission_data();
     void supersededCalculationAdmission();
     void calculationAdmissionReadsObserverChanges_data();

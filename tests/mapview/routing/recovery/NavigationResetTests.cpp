@@ -93,7 +93,7 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
     settings.setValue(key, QVariantMap{{"profile", "invalid"}});
     RoutePlanner planner;
     planner.setSettings(settings);
-    planner.m_arrivalRecalculation.setPending(true);
+    planner.m_calculationLifecycle.arrival.setPending(true);
     planner.m_state = RoutePlanner::Ready;
     planner.m_liveGuidance.initialize(false);
     planner.m_presentation.setGuidance(QStringLiteral("turn"));
@@ -171,7 +171,7 @@ void TrackTargetTest::stopDuringGuidanceRetarget()
             return;
         QCOMPARE(planner.guiding(), !paused);
         QCOMPARE(planner.guidancePaused(), paused);
-        QVERIFY(planner.m_guidanceCalculation.resuming());
+        QVERIFY(planner.m_calculationLifecycle.guidance.resuming());
         planner.stopGuidance();
     });
     QVERIFY(planner.quickActionPoint({4, 3}, 1));
@@ -179,7 +179,7 @@ void TrackTargetTest::stopDuringGuidanceRetarget()
     QCOMPARE(planner.state(), RoutePlanner::Idle);
     QCOMPARE(planner.m_calculation.generation(), generation);
     QVERIFY(!planner.m_calculation.busy());
-    QVERIFY(!planner.m_guidanceCalculation.resuming());
+    QVERIFY(!planner.m_calculationLifecycle.guidance.resuming());
     QVERIFY(!planner.guiding());
     QVERIFY(!planner.guidancePaused());
     QVERIFY(!settings.contains(key));

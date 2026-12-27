@@ -763,7 +763,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     canceled.m_calculation.m_busy = true;
-    canceled.m_reroute.m_active = true;
+    canceled.m_calculationLifecycle.reroute.m_active = true;
     canceled.m_calculation.m_worker.setFuture(pending.future());
     canceled.clear();
     QCOMPARE(canceled.m_calculation.m_completion, RouteCalculationScheduler::Completion::Discard);

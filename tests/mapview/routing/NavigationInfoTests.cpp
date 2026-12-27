@@ -821,8 +821,8 @@ void MapViewTest::tracksRouteProgress()
         rerouted.startGuidance();
         rerouted.updatePosition(fix(0.003, 0, 90));
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
-        QVERIFY(rerouted.m_reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
-        rerouted.m_reroute.captureRequest(rerouted.m_progressSession.passed());
+        QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
+        rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
         auto replacement = rerouted.m_result.m_route;
         replacement.points = {{0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
         replacement.stopIndices = {1, 2};
@@ -834,9 +834,9 @@ void MapViewTest::tracksRouteProgress()
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
         rerouted.startGuidance();
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
-        rerouted.m_reroute.resetRetry();
-        QVERIFY(rerouted.m_reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
-        rerouted.m_reroute.captureRequest(rerouted.m_progressSession.passed());
+        rerouted.m_calculationLifecycle.reroute.resetRetry();
+        QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
+        rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
         replacement.points = {{0.006, 0}, {0.009, 0}, {0.012, 0}};
         replacement.stopIndices = {1};
         rerouted.finishReroute(replacement);

@@ -581,24 +581,24 @@ void MapViewTest::spacesRecalculationAnnouncements()
         stale.m_state = RoutePlanner::Ready;
         stale.startGuidance();
         stale.m_progressSession.latestFix() = QGeoPositionInfo({0.005, 0}, QDateTime::currentDateTimeUtc());
-        stale.m_reroute.m_requestedStops = 0;
+        stale.m_calculationLifecycle.reroute.m_requestedStops = 0;
         StopProgressTestAccess::setPassed(stale.m_progressSession, 1);
-        stale.m_reroute.m_wait = 4500;
-        stale.m_reroute.m_finished.start();
+        stale.m_calculationLifecycle.reroute.m_wait = 4500;
+        stale.m_calculationLifecycle.reroute.m_finished.start();
         QSignalSpy errors(&stale, &RoutePlanner::rerouteFailed);
         auto result = stale.m_result.m_route;
         if (failed)
             result.error = QStringLiteral("obsolete error");
         stale.finishReroute(result);
-        QCOMPARE(stale.m_reroute.m_wait, 0);
-        QVERIFY(!stale.m_reroute.m_finished.isValid());
+        QCOMPARE(stale.m_calculationLifecycle.reroute.m_wait, 0);
+        QVERIFY(!stale.m_calculationLifecycle.reroute.m_finished.isValid());
         QVERIFY(errors.isEmpty());
-        stale.m_reroute.m_requestedStops = stale.m_progressSession.passed();
+        stale.m_calculationLifecycle.reroute.m_requestedStops = stale.m_progressSession.passed();
         RouteProvider::Route currentFailure;
         currentFailure.error = QStringLiteral("current error");
         stale.finishReroute(currentFailure);
-        QCOMPARE(stale.m_reroute.m_wait, 3000);
-        QVERIFY(stale.m_reroute.m_finished.isValid());
+        QCOMPARE(stale.m_calculationLifecycle.reroute.m_wait, 3000);
+        QVERIFY(stale.m_calculationLifecycle.reroute.m_finished.isValid());
         QCOMPARE(errors.size(), 1);
     }
     RoutePlanner planner;
@@ -648,11 +648,11 @@ void MapViewTest::spacesRecalculationAnnouncements()
     QCOMPARE(failures.size(), 1);
     QCOMPARE(failures.last().first().toString(), failed.error);
     QCOMPARE(planner.points(), original);
-    planner.m_reroute.m_requestedStops = planner.m_progressSession.passed() + 1;
+    planner.m_calculationLifecycle.reroute.m_requestedStops = planner.m_progressSession.passed() + 1;
     planner.finishReroute(failed);
     QCOMPARE(failures.size(), 1);
     QCOMPARE(planner.points(), original);
-    planner.m_reroute.m_requestedStops = planner.m_progressSession.passed();
+    planner.m_calculationLifecycle.reroute.m_requestedStops = planner.m_progressSession.passed();
     planner.finishReroute(failed);
     QCOMPARE(failures.size(), 2);
     QCOMPARE(planner.points(), original);
