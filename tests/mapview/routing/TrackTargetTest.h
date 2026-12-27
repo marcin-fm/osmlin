@@ -95,6 +95,8 @@ private slots:
     void clearingQueuedCalculationCancelsReplacement();
     void supersededCalculationAdmission_data();
     void supersededCalculationAdmission();
+    void calculationAdmissionReadsObserverChanges_data();
+    void calculationAdmissionReadsObserverChanges();
     void deletedDuringCalculationAdmission_data();
     void deletedDuringCalculationAdmission();
     void rerouteSuccessObserverTakeover_data();

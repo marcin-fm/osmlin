@@ -119,6 +119,59 @@ void TrackTargetTest::supersededCalculationAdmission()
     disconnect(&planner, nullptr, this, nullptr);
 }
 
+void TrackTargetTest::calculationAdmissionReadsObserverChanges_data()
+{
+    QTest::addColumn<bool>("stateBoundary");
+    QTest::newRow("state") << true;
+    QTest::newRow("route") << false;
+}
+
+void TrackTargetTest::calculationAdmissionReadsObserverChanges()
+{
+    QFETCH(bool, stateBoundary);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("routing.ini"), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("osrm"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/old/").arg(server.serverPort()));
+    planner.m_planning.targets.m_start = {1, 2};
+    planner.m_planning.targets.m_end = {3, 4};
+    bool changed = false;
+    auto changeInputs = [&] {
+        if (changed)
+            return;
+        changed = true;
+        planner.m_planning.targets.m_start = {11, 12};
+        planner.m_planning.targets.m_end = {15, 16};
+        planner.m_planning.targets.m_stops = {{13, 14}};
+        settings.setValue("routing/osrmUrl/car",
+                          QStringLiteral("http://127.0.0.1:%1/current/").arg(server.serverPort()));
+    };
+    if (stateBoundary) {
+        connect(&planner, &RoutePlanner::stateChanged, this, [&] {
+            if (planner.state() == RoutePlanner::Calculating)
+                changeInputs();
+        });
+    } else {
+        connect(&planner, &RoutePlanner::routeChanged, this, changeInputs);
+    }
+    planner.calculate();
+    QVERIFY(changed);
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 15000);
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY_WITH_TIMEOUT(socket->canReadLine(), 15000);
+    QCOMPARE(QUrl::fromEncoded(socket->readLine().split(' ').at(1)).path(),
+             QStringLiteral("/current/car/11.000000,12.000000;13.000000,14.000000;15.000000,16.000000"));
+    socket->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->flush();
+    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Failed, 15000);
+    QVERIFY(!server.hasPendingConnections());
+}
+
 void TrackTargetTest::deletedDuringCalculationAdmission_data()
 {
     QTest::addColumn<AdmissionBoundary>("boundary");
