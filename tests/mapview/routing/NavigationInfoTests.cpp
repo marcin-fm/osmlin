@@ -324,7 +324,7 @@ void MapViewTest::vibratesWhenLeavingAccessibleHeading()
 
     // Android follows the next maneuver while guiding, and the final destination
     // otherwise. A new maneuver must be aligned before it can trigger feedback.
-    planner.m_route = {{{0, 0}, {0.01, 0}, {0.01, 0.01}},
+    planner.m_result.m_route = {{{0, 0}, {0.01, 0}, {0.01, 0.01}},
                        {{{0.01, 0}, QStringLiteral("Turn left"), 100, 1},
                         {{0.01, 0.01}, QStringLiteral("Arrive"), 100, 2}}};
     planner.m_end = {0.01, 0.01};
@@ -686,7 +686,7 @@ void MapViewTest::tracksRouteProgress()
     // deviations after the route has advanced.
     {
         RoutePlanner planner;
-        planner.m_route = route;
+        planner.m_result.m_route = route;
         planner.m_destinationSet = true;
         planner.m_end = route.points.last();
         planner.m_state = RoutePlanner::Ready;
@@ -729,13 +729,13 @@ void MapViewTest::tracksRouteProgress()
         RoutePlanner turnStop;
         turnStop.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
         turnStop.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
-        turnStop.m_route.points = {{0, 0}, {0.0045, 0}, {0.006, 0}};
-        turnStop.m_route.steps = {{{0.0045, 0}, QStringLiteral("Turn left"), 500, 1, QStringLiteral("TL")}};
-        turnStop.m_route.stopIndices = {1};
-        turnStop.m_progressSession.matcher().reset(turnStop.m_route, {{0.0045, 0}});
+        turnStop.m_result.m_route.points = {{0, 0}, {0.0045, 0}, {0.006, 0}};
+        turnStop.m_result.m_route.steps = {{{0.0045, 0}, QStringLiteral("Turn left"), 500, 1, QStringLiteral("TL")}};
+        turnStop.m_result.m_route.stopIndices = {1};
+        turnStop.m_progressSession.matcher().reset(turnStop.m_result.m_route, {{0.0045, 0}});
         QGeoPositionInfo moving(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         moving.setAttribute(QGeoPositionInfo::GroundSpeed, 25);
-        const auto atTurn = turnStop.m_progressSession.matcher().advance(moving, turnStop.m_route, 12);
+        const auto atTurn = turnStop.m_progressSession.matcher().advance(moving, turnStop.m_result.m_route, 12);
         QVERIFY(atTurn.guidanceIntermediate);
         QSignalSpy recordedTurn(&turnStop, &RoutePlanner::speakCommands);
         turnStop.announce(atTurn, moving);
@@ -776,18 +776,18 @@ void MapViewTest::tracksRouteProgress()
         QCOMPARE(recordedTurn.size(), 2);
 
         // Unknown recorded maneuver falls back to complete text, including arrival.
-        turnStop.m_route.steps[0].turn = QStringLiteral("unsupported");
-        turnStop.m_progressSession.matcher().reset(turnStop.m_route, {{0.0045, 0}});
+        turnStop.m_result.m_route.steps[0].turn = QStringLiteral("unsupported");
+        turnStop.m_progressSession.matcher().reset(turnStop.m_result.m_route, {{0.0045, 0}});
         turnStop.m_announcements.reset();
         QSignalSpy fallbackSpeech(&turnStop, &RoutePlanner::speak);
-        turnStop.announce(turnStop.m_progressSession.matcher().advance(moving, turnStop.m_route, 12), moving);
+        turnStop.announce(turnStop.m_progressSession.matcher().advance(moving, turnStop.m_result.m_route, 12), moving);
         QCOMPARE(fallbackSpeech.size(), 1);
         QVERIFY(fallbackSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
     }
     // Neither projected arrival nor a measured off-route fix consumes the stop.
     {
         RoutePlanner projected;
-        projected.m_route = route;
+        projected.m_result.m_route = route;
         projected.m_stops = {{0.003, 0}};
         projected.m_state = RoutePlanner::Ready;
         projected.setVoiceMuted(true);
@@ -811,8 +811,8 @@ void MapViewTest::tracksRouteProgress()
     // Each accepted replacement reports progress relative to its own route.
     {
         RoutePlanner rerouted;
-        rerouted.m_route.points = {{0, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
-        rerouted.m_route.stopIndices = {1, 2, 3};
+        rerouted.m_result.m_route.points = {{0, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
+        rerouted.m_result.m_route.stopIndices = {1, 2, 3};
         rerouted.m_stops = {{0.003, 0}, {0.006, 0}, {0.009, 0}};
         rerouted.m_state = RoutePlanner::Ready;
         rerouted.setVoiceMuted(true);
@@ -823,7 +823,7 @@ void MapViewTest::tracksRouteProgress()
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
         QVERIFY(rerouted.m_reroute.begin(false, true, true, false, false, false, rerouted.m_calculation));
         rerouted.m_reroute.captureRequest(rerouted.m_progressSession.passed());
-        auto replacement = rerouted.m_route;
+        auto replacement = rerouted.m_result.m_route;
         replacement.points = {{0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
         replacement.stopIndices = {1, 2};
         rerouted.finishReroute(replacement);
@@ -845,7 +845,7 @@ void MapViewTest::tracksRouteProgress()
     }
     RoutePlanner planner;
     planner.setSettings(navigationSettings);
-    planner.m_route = route;
+    planner.m_result.m_route = route;
     planner.m_stops = {{0.003, 0}};
     planner.m_profileTransaction.m_router = QStringLiteral("pedestrian");
     planner.m_end = {0.003, 0.003};
@@ -899,7 +899,7 @@ void MapViewTest::tracksRouteProgress()
     QCOMPARE(speech.count(), 2);
 
     RoutePlanner muted;
-    muted.m_route = route;
+    muted.m_result.m_route = route;
     muted.m_stops = {{0.003, 0}};
     muted.m_destinationSet = true;
     muted.m_state = RoutePlanner::Ready;
@@ -912,7 +912,7 @@ void MapViewTest::tracksRouteProgress()
     QVERIFY(!muted.guiding());
 
     RoutePlanner disabled;
-    disabled.m_route = route;
+    disabled.m_result.m_route = route;
     disabled.m_stops = {{0.003, 0}};
     disabled.m_destinationSet = true;
     disabled.m_state = RoutePlanner::Ready;
@@ -928,7 +928,7 @@ void MapViewTest::tracksRouteProgress()
     // update, which must not republish its old navigation and guidance.
     for (const bool pause : {false, true}) {
         RoutePlanner reentrant;
-        reentrant.m_route = route;
+        reentrant.m_result.m_route = route;
         reentrant.m_state = RoutePlanner::Ready;
         reentrant.setOffRouteRecalculation(false);
         reentrant.setWrongDirectionRecalculation(false);
@@ -961,7 +961,7 @@ void MapViewTest::tracksRouteProgress()
     // route inside the callback, before the original update resumes.
     {
         RoutePlanner reentrant;
-        reentrant.m_route = route;
+        reentrant.m_result.m_route = route;
         reentrant.m_state = RoutePlanner::Ready;
         reentrant.setOffRouteRecalculation(false);
         reentrant.setWrongDirectionRecalculation(false);

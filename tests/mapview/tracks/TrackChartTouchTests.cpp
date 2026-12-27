@@ -115,7 +115,7 @@ void MapViewTest::clearsLiveRouteChartSelection()
         document->tracks.append(track);
         return document;
     };
-    planner->m_route.gpx = makeRoute(0);
+    planner->m_result.m_route.gpx = makeRoute(0);
     planner->m_destinationSet = true;
     planner->setState(RoutePlanner::Ready);
     emit planner->routeChanged();
@@ -141,7 +141,7 @@ void MapViewTest::clearsLiveRouteChartSelection()
     QTRY_VERIFY(item("showTrackChartPoint")->isEnabled());
     const auto oldAnalysis = page->property("analysis").toMap();
     QVERIFY(page->setProperty("selectedSlope", true));
-    planner->m_route.gpx = makeRoute(1);
+    planner->m_result.m_route.gpx = makeRoute(1);
     emit planner->routeChanged();
     QTRY_VERIFY(page->property("analysis").toMap() != oldAnalysis);
     QTRY_VERIFY(page->property("selected").isNull());

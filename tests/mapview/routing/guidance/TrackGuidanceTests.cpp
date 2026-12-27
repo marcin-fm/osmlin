@@ -66,14 +66,14 @@ void MapViewTest::announcesTrackTurns()
     QTRY_COMPARE(straightPlanner.state(), RoutePlanner::Ready);
     straightPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
     straightPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
-    straightPlanner.m_progressSession.matcher().reset(straightPlanner.m_route);
+    straightPlanner.m_progressSession.matcher().reset(straightPlanner.m_result.m_route);
     QGeoPositionInfo straightFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
     straightFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-    const auto straightProgress = straightPlanner.m_progressSession.matcher().advance(straightFix, straightPlanner.m_route, 12);
+    const auto straightProgress = straightPlanner.m_progressSession.matcher().advance(straightFix, straightPlanner.m_result.m_route, 12);
     QVERIFY(straightProgress.spokenStep >= 0);
     QVERIFY(straightProgress.followingStep >= 0);
-    QCOMPARE(straightPlanner.m_route.steps.at(straightProgress.spokenStep).turn, QStringLiteral("TL"));
-    QCOMPARE(straightPlanner.m_route.steps.at(straightProgress.followingStep).turn, QStringLiteral("C"));
+    QCOMPARE(straightPlanner.m_result.m_route.steps.at(straightProgress.spokenStep).turn, QStringLiteral("TL"));
+    QCOMPARE(straightPlanner.m_result.m_route.steps.at(straightProgress.followingStep).turn, QStringLiteral("C"));
     QVERIFY(straightProgress.spokenDistance > 187.5 && straightProgress.spokenDistance < 275);
     QVERIFY(straightProgress.followingDistance > 0 && straightProgress.followingDistance < 100);
     QSignalSpy straightCommands(&straightPlanner, &RoutePlanner::speakCommands);
@@ -100,15 +100,15 @@ void MapViewTest::announcesTrackTurns()
     RoutePlanner leftPlanner;
     QVERIFY(leftPlanner.followTrack(&leftTracks, 0, -1, -1, {}));
     QTRY_COMPARE(leftPlanner.state(), RoutePlanner::Ready);
-    auto leftStep = std::find_if(leftPlanner.m_route.steps.cbegin(), leftPlanner.m_route.steps.cend(),
+    auto leftStep = std::find_if(leftPlanner.m_result.m_route.steps.cbegin(), leftPlanner.m_result.m_route.steps.cend(),
                                  [](const auto &step) { return step.turn == QStringLiteral("RNLB2"); });
-    QVERIFY(leftStep != leftPlanner.m_route.steps.cend());
+    QVERIFY(leftStep != leftPlanner.m_result.m_route.steps.cend());
     QCOMPARE(leftStep->turnAngle, -137.5);
     leftPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
     leftPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
     QSignalSpy leftCommands(&leftPlanner, &RoutePlanner::speakCommands);
     RouteProgress::Update leftProgress;
-    leftProgress.spokenStep = std::distance(leftPlanner.m_route.steps.cbegin(), leftStep);
+    leftProgress.spokenStep = std::distance(leftPlanner.m_result.m_route.steps.cbegin(), leftStep);
     leftProgress.spokenDistance = 10;
     QGeoPositionInfo leftFix({0, 0.0029}, QDateTime::currentDateTimeUtc());
     leftFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
@@ -129,9 +129,9 @@ void MapViewTest::announcesTrackTurns()
     RoutePlanner defaultPlanner;
     QVERIFY(defaultPlanner.followTrack(&defaultTracks, 0, -1, -1, {}));
     QTRY_COMPARE(defaultPlanner.state(), RoutePlanner::Ready);
-    const auto defaultStep = std::find_if(defaultPlanner.m_route.steps.cbegin(), defaultPlanner.m_route.steps.cend(),
+    const auto defaultStep = std::find_if(defaultPlanner.m_result.m_route.steps.cbegin(), defaultPlanner.m_result.m_route.steps.cend(),
                                           [](const auto &step) { return step.turn == QStringLiteral("RNLB2"); });
-    QVERIFY(defaultStep != defaultPlanner.m_route.steps.cend());
+    QVERIFY(defaultStep != defaultPlanner.m_result.m_route.steps.cend());
     QCOMPARE(defaultStep->turnAngle, 0.0);
     QFile source(directory.filePath(QStringLiteral("corner.gpx")));
     QVERIFY(source.open(QIODevice::WriteOnly));
@@ -327,8 +327,8 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     QVERIFY(restored.quickActionPoint(changedEnd, 2));
     QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
     QVERIFY(restored.guiding());
-    QCOMPARE(restored.m_route.stopIndices.size(), 1);
-    QCOMPARE(restored.m_route.points.at(restored.m_route.stopIndices.constFirst()), path.constLast());
+    QCOMPARE(restored.m_result.m_route.stopIndices.size(), 1);
+    QCOMPARE(restored.m_result.m_route.points.at(restored.m_result.m_route.stopIndices.constFirst()), path.constLast());
     QCOMPARE(restored.nextTarget(), QGeoCoordinate(path.constLast().y(), path.constLast().x()));
     QCOMPARE(restored.points().constLast(), changedEnd);
     QVERIFY(restored.quickActionRemoveNext());
@@ -567,7 +567,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         empty.reverse();
         QCOMPARE(empty.m_end, b);
         QTRY_COMPARE(empty.state(), RoutePlanner::Failed);
-        QVERIFY(!empty.m_route.error.isEmpty());
+        QVERIFY(!empty.m_result.m_route.error.isEmpty());
         QCOMPARE(empty.m_end, b);
         QVERIFY(empty.trackFollowingState().reverse());
         QTRY_VERIFY(!empty.m_calculation.m_busy);

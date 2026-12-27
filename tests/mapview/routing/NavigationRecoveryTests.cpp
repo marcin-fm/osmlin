@@ -333,7 +333,7 @@ void TrackTargetTest::arrivalRollbackRestoresFailedTrackContinuation()
     planner.startGuidance();
     planner.updatePosition(QGeoPositionInfo(QGeoCoordinate(0, 0.01995), QDateTime::currentDateTimeUtc()));
     QVERIFY(planner.arrivalPending());
-    const auto previousPoints = planner.m_route.points;
+    const auto previousPoints = planner.m_result.m_route.points;
     const auto previousStart = planner.trackFollowingState().approachState().start();
     auto invalidSelection = planner.trackSelection();
     invalidSelection.segment = 99;
@@ -342,7 +342,7 @@ void TrackTargetTest::arrivalRollbackRestoresFailedTrackContinuation()
     QTRY_VERIFY(planner.arrivalPending());
     QVERIFY(!planner.arrivalError().isEmpty());
     QCOMPARE(planner.state(), RoutePlanner::Ready);
-    QCOMPARE(planner.m_route.points, previousPoints);
+    QCOMPARE(planner.m_result.m_route.points, previousPoints);
     QCOMPARE(planner.trackFollowingState().approachState().start(), previousStart);
 }
 
@@ -731,7 +731,7 @@ void MapViewTest::resumesNavigationFromGpx()
             QTRY_VERIFY(restored.guidancePaused());
             QVERIFY(restored.followingTrack());
             QCOMPARE(restored.trackSelection().segment, 1);
-            QCOMPARE(restored.m_route.points.constLast(), QPointF(0.02, 0));
+            QCOMPARE(restored.m_result.m_route.points.constLast(), QPointF(0.02, 0));
         }
         auto invalid = saved;
         invalid.insert(QStringLiteral("segment"), 99);
@@ -742,7 +742,7 @@ void MapViewTest::resumesNavigationFromGpx()
             fallback.restoreNavigation(&segmentedTracks, fix);
             QTRY_VERIFY(fallback.guidancePaused());
             QVERIFY(!fallback.followingTrack());
-            QCOMPARE(fallback.m_route.points.constLast(), QPointF(0.02, 0));
+            QCOMPARE(fallback.m_result.m_route.points.constLast(), QPointF(0.02, 0));
         }
         settings.remove(QStringLiteral("navigation/activeRoute"));
     }
@@ -876,7 +876,7 @@ void MapViewTest::resumesNavigationFromGpx()
         fallback.restoreNavigation(&tracks, fix);
         QTRY_VERIFY(fallback.guidancePaused());
         QVERIFY(!fallback.followingTrack());
-        QCOMPARE(fallback.m_route.points.constLast(), QPointF(0.02, 0));
+        QCOMPARE(fallback.m_result.m_route.points.constLast(), QPointF(0.02, 0));
     }
     QVERIFY(managed.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(managed.write("<gpx><broken"), qint64(12));
@@ -907,7 +907,7 @@ void MapViewTest::resumesNavigationFromGpx()
         fallback.restoreNavigation(&tracks, fix);
         QTRY_VERIFY(fallback.guidancePaused());
         QVERIFY(!fallback.followingTrack());
-        QCOMPARE(fallback.m_route.points.constLast(), QPointF(0.02, 0));
+        QCOMPARE(fallback.m_result.m_route.points.constLast(), QPointF(0.02, 0));
     }
     QVERIFY(managed.remove());
     {
@@ -933,7 +933,7 @@ void MapViewTest::resumesNavigationFromGpx()
         fallback.restoreNavigation(&tracks, fix);
         QTRY_VERIFY(fallback.guidancePaused());
         QVERIFY(!fallback.followingTrack());
-        QCOMPARE(fallback.m_route.points.constLast(), QPointF(0.02, 0));
+        QCOMPARE(fallback.m_result.m_route.points.constLast(), QPointF(0.02, 0));
     }
     QVERIFY(managed.open(QIODevice::WriteOnly));
     QCOMPARE(managed.write(gpx), gpx.size());
@@ -953,7 +953,7 @@ void MapViewTest::resumesNavigationFromGpx()
         planner.setProfile(RouteProvider::aircraftProfile);
         QVERIFY(planner.followTrack(&tracks, row, -1, 1, fix));
         QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-        QCOMPARE(planner.m_route.points.constLast(), destination);
+        QCOMPARE(planner.m_result.m_route.points.constLast(), destination);
         planner.startGuidance();
         planner.pauseGuidance();
         QVERIFY(planner.guidancePaused());
@@ -964,7 +964,7 @@ void MapViewTest::resumesNavigationFromGpx()
         restored.restoreNavigation(&tracks, fix);
         QTRY_VERIFY(restored.guidancePaused());
         QCOMPARE(restored.trackSelection().route, 1);
-        QCOMPARE(restored.m_route.points.constLast(), destination);
+        QCOMPARE(restored.m_result.m_route.points.constLast(), destination);
     }
     {
         RoutePlanner restored;
@@ -972,7 +972,7 @@ void MapViewTest::resumesNavigationFromGpx()
         restored.restoreNavigation(nullptr, fix);
         QTRY_VERIFY(restored.guidancePaused());
         QVERIFY(!restored.followingTrack());
-        QCOMPARE(restored.m_route.points.constLast(), destination);
+        QCOMPARE(restored.m_result.m_route.points.constLast(), destination);
         const auto saved = settings.value(QStringLiteral("navigation/activeRoute")).toMap();
         QCOMPARE(saved.value(QStringLiteral("destination")).toPointF(), destination);
         QVERIFY(!saved.contains(QStringLiteral("track")));

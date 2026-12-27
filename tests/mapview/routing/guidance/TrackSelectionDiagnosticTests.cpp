@@ -245,7 +245,7 @@ void TrackTargetTest::nestedTrackSelectionKeepsReplacementIdentity()
     QCOMPARE(planner.trackFollowingState().file(), savedReplacement ? replacementFile : QString());
     QVERIFY(planner.followingTrack());
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QCOMPARE(planner.m_route.points.constLast(), QPointF(1.02, 1));
+    QCOMPARE(planner.m_result.m_route.points.constLast(), QPointF(1.02, 1));
     planner.startGuidance();
     QVERIFY(planner.guiding());
     settings.sync();
@@ -261,7 +261,7 @@ void TrackTargetTest::nestedTrackSelectionKeepsReplacementIdentity()
     if (savedReplacement) {
         QTRY_VERIFY(restored.guiding());
         QVERIFY(restored.followingTrack());
-        QCOMPARE(restored.m_route.points.constLast(), QPointF(1.02, 1));
+        QCOMPARE(restored.m_result.m_route.points.constLast(), QPointF(1.02, 1));
     } else {
         QVERIFY(!restored.guiding());
         QVERIFY(!restored.followingTrack());
@@ -338,7 +338,7 @@ void TrackTargetTest::trackPolicyReentryKeepsSelectionNotifications()
     QVERIFY(routeSignalsAfterPolicy > 0);
     QCOMPARE(routeSignals, routeSignalsAfterPolicy + 1);
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QCOMPARE(planner.m_route.points.constLast(), QPointF(0.01, 0));
+    QCOMPARE(planner.m_result.m_route.points.constLast(), QPointF(0.01, 0));
 }
 
 void TrackTargetTest::trackSelectionClearStopsOuterPublication_data()
@@ -435,7 +435,7 @@ void TrackTargetTest::stopDuringTrackSelectionStillCalculates()
     QCOMPARE(straightSignals, 1);
     QCOMPARE(planner.trackFollowingState().file(), file);
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QCOMPARE(planner.m_route.points.constLast(), QPointF(0.01, 0));
+    QCOMPARE(planner.m_result.m_route.points.constLast(), QPointF(0.01, 0));
 }
 
 void TrackTargetTest::trackSettingsReloadAfterNestedCalculation()
@@ -467,8 +467,8 @@ void TrackTargetTest::trackSettingsReloadAfterNestedCalculation()
     QVERIFY(settingsReloaded);
     QVERIFY(!planner.trackFromBeginning());
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QVERIFY(!planner.m_route.points.contains(QPointF(0, 0)));
-    QCOMPARE(planner.m_route.points.constLast(), QPointF(0.03, 0));
+    QVERIFY(!planner.m_result.m_route.points.contains(QPointF(0, 0)));
+    QCOMPARE(planner.m_result.m_route.points.constLast(), QPointF(0.03, 0));
 }
 
 void TrackTargetTest::transitProfileStopDuringTrackSelection()
@@ -549,7 +549,7 @@ void TrackTargetTest::transitVoiceCatalogReentry()
         QVERIFY(planner.followingTrack());
         QCOMPARE(planner.trackFollowingState().file(), action == 0 ? replacementFile : QString());
         QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-        QCOMPARE(planner.m_route.points.constLast(), QPointF(1.02, 1));
+        QCOMPARE(planner.m_result.m_route.points.constLast(), QPointF(1.02, 1));
     } else if (action == 2) {
         QVERIFY(!outerAccepted);
         QVERIFY(!planner.followingTrack());
@@ -560,6 +560,6 @@ void TrackTargetTest::transitVoiceCatalogReentry()
         QCOMPARE(planner.trackFollowingState().file(), outerFile);
         QVERIFY(planner.trackFromBeginning());
         QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-        QCOMPARE(planner.m_route.points.constLast(), QPointF(0.01, 0));
+        QCOMPARE(planner.m_result.m_route.points.constLast(), QPointF(0.01, 0));
     }
 }

@@ -713,7 +713,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
                        std::asinh(std::tan(qDegreesToRadians(point.y()))) / (2 * M_PI));
     };
     QList<QPointF> geometry;
-    for (const auto &leg : planner->m_route.transit.first().legs) {
+    for (const auto &leg : planner->m_result.m_route.transit.first().legs) {
         geometry.append(leg.stopLocations);
         for (const auto &path : leg.paths)
             geometry.append(path);
@@ -745,7 +745,7 @@ void MapViewTest::showsTransitItineraryWithTouch()
     QCOMPARE(planner->transitLegs().at(1).toMap(), rideDetails);
     // Exercise interval-bearing and transfer alternatives even when the offline
     // fixture contains only a single direct route without an interval tag.
-    auto alternative = planner->m_route.transit.first();
+    auto alternative = planner->m_result.m_route.transit.first();
     alternative.legs[1].interval = QStringLiteral("00:15");
     auto secondRide = alternative.legs.at(1);
     secondRide.line = QStringLiteral("12");
@@ -757,13 +757,13 @@ void MapViewTest::showsTransitItineraryWithTouch()
     secondRide.paths.first().insert(1, detour);
     alternative.legs.insert(2, secondRide);
     alternative.transfers = 1;
-    planner->m_route.transit[0].legs[1].interval = QStringLiteral("00:15");
+    planner->m_result.m_route.transit[0].legs[1].interval = QStringLiteral("00:15");
     emit planner->routeChanged();
     QTRY_VERIFY(item(QStringLiteral("transitSingleInterval"))
                 && item(QStringLiteral("transitSingleInterval"))->isVisible());
     QVERIFY(item(QStringLiteral("transitSingleInterval"))
                 ->property("text").toString().contains(QStringLiteral("00:15")));
-    planner->m_route.transit.append(alternative);
+    planner->m_result.m_route.transit.append(alternative);
     emit planner->routeChanged();
     QVERIFY(item(QStringLiteral("transitSingleInterval")));
     QTRY_VERIFY(!item(QStringLiteral("transitSingleInterval"))->isVisible());

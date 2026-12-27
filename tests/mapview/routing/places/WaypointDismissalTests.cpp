@@ -175,7 +175,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
     places.m_announcementStates.insert(QStringLiteral("prior waypoint"), 1);
     places.m_announcementStates.insert(occurrenceKey, 1);
-    auto failed = planner.m_route;
+    auto failed = planner.m_result.m_route;
     failed.error = QStringLiteral("Synthetic routing failure");
     planner.m_reroute.m_active = true;
     planner.m_reroute.m_requestedStops = planner.m_progressSession.passed();
@@ -190,7 +190,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
 
     planner.m_reroute.m_active = true;
     planner.m_reroute.m_requestedStops = planner.m_progressSession.passed() + 1;
-    planner.finishReroute(planner.m_route);
+    planner.finishReroute(planner.m_result.m_route);
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
     QVERIFY(places.places().isEmpty());
@@ -212,7 +212,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QTRY_VERIFY_WITH_TIMEOUT(!planner.m_reroute.m_active, 15000);
     QCOMPARE(routes.size(), 1);
     QCOMPARE(successes.size(), 1);
-    QVERIFY(planner.m_route.error.isEmpty());
+    QVERIFY(planner.m_result.m_route.error.isEmpty());
     QVERIFY(planner.guiding());
     QCOMPARE(planner.points(), original);
     QVERIFY(places.m_dismissed.isEmpty());
@@ -258,7 +258,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     const auto successesBeforeReroute = successes.size();
     planner.m_reroute.m_active = true;
     planner.m_reroute.m_requestedStops = planner.m_progressSession.passed();
-    planner.finishReroute(planner.m_route);
+    planner.finishReroute(planner.m_result.m_route);
     QCOMPARE(observed, 1);
     QCOMPARE(dismissedOnChange, 1);
     QCOMPARE(successes.size(), successesBeforeReroute + 1);

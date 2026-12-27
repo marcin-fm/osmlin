@@ -411,9 +411,9 @@ void MapViewTest::announcesPoiAtMatchedEdgeStart()
     planner.m_liveGuidance.initialize(false);
     planner.m_progressSession.measured().currentNode = 1;
     places.setPlanner(&planner);
-    planner.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.021}, {0, 0.022}};
+    planner.m_result.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.021}, {0, 0.022}};
     emit planner.routeChanged();
-    const auto matches = RouteProximity::find(planner.m_route.points,
+    const auto matches = RouteProximity::find(planner.m_result.m_route.points,
         {{QStringLiteral("Nearby POI"), {}, {0, 0.0011}}}, 100);
     QCOMPARE(matches.size(), 1);
     QCOMPARE(matches.first().routeIndex, 2);
@@ -649,7 +649,7 @@ void MapViewTest::replacesRoutePlacesPlannerObserverSafely()
     QTRY_COMPARE(transient->state(), RoutePlanner::Ready);
     QVERIFY(!observer.places().isEmpty());
     // Exercise the actual published alarm, not only dismissal storage.
-    transient->m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}};
+    transient->m_result.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}};
     observer.publish();
     const auto alarmIndex = [&observer] {
         const auto rows = observer.places();
@@ -669,12 +669,12 @@ void MapViewTest::replacesRoutePlacesPlannerObserverSafely()
     QVERIFY(alarmIndex() >= 0);
     QVERIFY(observer.setVisibleAlarmType(RoutePlaces::Cameras, true));
     using AlarmType = RouteProvider::AlarmType;
-    const auto originalPoints = transient->m_route.points;
+    const auto originalPoints = transient->m_result.m_route.points;
     const auto originalRoute = observer.m_route;
-    transient->m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
+    transient->m_result.m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
                                  {0.003, 0}, {0.0032, 0}, {0.0035, 0}};
-    observer.m_route = transient->m_route.points;
-    transient->m_route.alarms = {
+    observer.m_route = transient->m_result.m_route.points;
+    transient->m_result.m_route.alarms = {
         {AlarmType::SpeedCamera, 1, 1}, {AlarmType::RedLightCamera, 2, 2},
         {AlarmType::RedLightCamera, 3, 3}, {AlarmType::RailwayCrossing, 4, 4},
         {AlarmType::RailwayCrossing, 5, 5}, {AlarmType::RailwayCrossing, 6, 6},
@@ -696,10 +696,10 @@ void MapViewTest::replacesRoutePlacesPlannerObserverSafely()
     observer.setShowAlarms(false);
     observer.setShowAlarms(true);
     QCOMPARE(alarmIndexes(), (QList<qsizetype>{0, 2, 3, 6, 5}));
-    transient->m_route.points = originalPoints;
+    transient->m_result.m_route.points = originalPoints;
     observer.m_route = originalRoute;
 
-    transient->m_route.alarms.clear();
+    transient->m_result.m_route.alarms.clear();
     observer.publish();
     // A replaced planner must no longer change the current observer.
     auto stalePlanner = std::make_unique<RoutePlanner>();

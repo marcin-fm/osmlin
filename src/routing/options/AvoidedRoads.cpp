@@ -244,7 +244,7 @@ AvoidedRoads::Context RoutePlanner::avoidedRoadsContext()
     return {
         [this] { return m_profileTransaction.router(); },
         [this] { return m_maps; },
-        [this]() -> const RouteProvider::Route & { return m_route; },
+        [this]() -> const RouteProvider::Route & { return m_result.m_route; },
         [this] { return canAvoidRoad(); },
         [this] { return m_liveGuidance.guiding() || m_liveGuidance.paused(); },
         [this] { return m_settings; },

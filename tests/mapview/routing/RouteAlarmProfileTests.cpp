@@ -27,11 +27,11 @@ void MapViewTest::filtersRouteAlarmsByProfileAndSpokenWarnings()
 
     // The alarm rows are synthetic; publish them directly without starting a
     // native route calculation.
-    planner.m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
+    planner.m_result.m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
                               {0.003, 0}, {0.0032, 0}, {0.0035, 0}};
-    places.m_route = planner.m_route.points;
+    places.m_route = planner.m_result.m_route.points;
     QVERIFY(places.setVisibleAlarmType(RoutePlaces::Cameras, true));
-    planner.m_route.alarms = {{AlarmType::SpeedCamera, 1, 1},
+    planner.m_result.m_route.alarms = {{AlarmType::SpeedCamera, 1, 1},
                               {AlarmType::PedestrianCrossing, 1, 1},
                               {AlarmType::Tunnel, 1, 1},
                               {AlarmType::Stop, 1, 1},
@@ -81,26 +81,26 @@ void MapViewTest::filtersRouteAlarmsByProfileAndSpokenWarnings()
 void MapViewTest::throttlesHazardWarningsAfterClockRollback()
 {
     RoutePlanner hazardClock;
-    hazardClock.m_route.points = {{0, 0}, {0.0005, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}};
-    hazardClock.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1},
+    hazardClock.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}};
+    hazardClock.m_result.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1},
                                  {RouteProvider::AlarmType::Hazard, 2, 2},
                                  {RouteProvider::AlarmType::Hazard, 3, 3}};
-    hazardClock.m_progressSession.matcher().reset(hazardClock.m_route);
+    hazardClock.m_progressSession.matcher().reset(hazardClock.m_result.m_route);
     QSignalSpy hazardSpeech(&hazardClock, &RoutePlanner::speak);
     QGeoPositionInfo hazardFix({0, 0}, QDateTime::fromMSecsSinceEpoch(100000));
     hazardFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-    auto hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_route, 12);
+    auto hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_result.m_route, 12);
     hazardClock.announceWarnings(hazardProgress, hazardFix);
     QCOMPARE(hazardSpeech.size(), 1);
     hazardSpeech.clear();
     hazardFix.setCoordinate({0, 0.0026});
     hazardFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(10000));
-    hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_route, 12);
+    hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_result.m_route, 12);
     hazardClock.announceWarnings(hazardProgress, hazardFix);
     QVERIFY(hazardSpeech.isEmpty());
     hazardFix.setCoordinate({0, 0.0056});
     hazardFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(41000));
-    hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_route, 12);
+    hazardProgress = hazardClock.m_progressSession.matcher().advance(hazardFix, hazardClock.m_result.m_route, 12);
     hazardClock.announceWarnings(hazardProgress, hazardFix);
     QCOMPARE(hazardSpeech.size(), 1);
 }
@@ -111,19 +111,19 @@ void MapViewTest::filtersCameraAndRailCrossings()
     // their own 50 m filter. Suppressed points must not become the reference.
     RoutePlanner duplicates;
     duplicates.setSpokenWarning(RoutePlanner::Cameras, true);
-    duplicates.m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
+    duplicates.m_result.m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
                                  {0.004, 0}, {0.0042, 0}, {0.0046, 0}, {0.01, 0}};
     using Alarm = RouteProvider::AlarmType;
-    duplicates.m_route.alarms = {{Alarm::SpeedCamera, 1, 1}, {Alarm::RedLightCamera, 2, 2},
+    duplicates.m_result.m_route.alarms = {{Alarm::SpeedCamera, 1, 1}, {Alarm::RedLightCamera, 2, 2},
                                   {Alarm::RedLightCamera, 3, 3}, {Alarm::RailwayCrossing, 4, 4},
                                   {Alarm::RailwayCrossing, 5, 5}, {Alarm::RailwayCrossing, 6, 6}};
-    duplicates.m_progressSession.matcher().reset(duplicates.m_route);
+    duplicates.m_progressSession.matcher().reset(duplicates.m_result.m_route);
     QSignalSpy duplicateSpeech(&duplicates, &RoutePlanner::speak);
     auto duplicateFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
     duplicateFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
     for (double longitude : {0.0, 0.0007, 0.0018, 0.0028, 0.0036, 0.0043}) {
         duplicateFix.setCoordinate(QGeoCoordinate(0, longitude));
-        const auto progress = duplicates.m_progressSession.matcher().advance(duplicateFix, duplicates.m_route, 12);
+        const auto progress = duplicates.m_progressSession.matcher().advance(duplicateFix, duplicates.m_result.m_route, 12);
         duplicates.announceWarnings(progress, duplicateFix);
     }
     QStringList duplicateMessages;
@@ -133,18 +133,18 @@ void MapViewTest::filtersCameraAndRailCrossings()
     QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::RedLightCamera)).size(), 1);
     QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::RailwayCrossing)).size(), 2);
     QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{1, 4}));
-    duplicates.m_route.points[2] = {0.003, 0};
+    duplicates.m_result.m_route.points[2] = {0.003, 0};
     QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{2, 4}));
-    duplicates.m_route.alarms[1].type = Alarm::Stop;
+    duplicates.m_result.m_route.alarms[1].type = Alarm::Stop;
     QCOMPARE(duplicates.duplicateAlarmIndexes(), (QSet<qsizetype>{4}));
     // Both eligible alarms must be marked before synchronous speech reentry.
     RoutePlanner planner;
-    planner.m_route.points = {{0, 0}, {0.0002, 0}, {0.0003, 0}, {0.01, 0}};
-    planner.m_route.alarms = {{Alarm::Stop, 1, 1}, {Alarm::TollBooth, 2, 2}};
-    planner.m_progressSession.matcher().reset(planner.m_route);
+    planner.m_result.m_route.points = {{0, 0}, {0.0002, 0}, {0.0003, 0}, {0.01, 0}};
+    planner.m_result.m_route.alarms = {{Alarm::Stop, 1, 1}, {Alarm::TollBooth, 2, 2}};
+    planner.m_progressSession.matcher().reset(planner.m_result.m_route);
     QGeoPositionInfo fix({0, 0}, QDateTime::fromMSecsSinceEpoch(100000));
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
-    const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_route, 12);
+    const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_result.m_route, 12);
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     int calls = 0;
     connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &) {
@@ -166,8 +166,8 @@ void MapViewTest::waitsForTunnelEntrance()
     // Tunnel spans are not announced until Android's current route node reaches
     // the entrance. A point alarm before it must still be announced.
     RoutePlanner tunnelPlanner;
-    tunnelPlanner.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.002, 0}, {0.005, 0}};
-    tunnelPlanner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
+    tunnelPlanner.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.002, 0}, {0.005, 0}};
+    tunnelPlanner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
                                     {RouteProvider::AlarmType::Tunnel, 2, 3}};
     tunnelPlanner.setSpokenWarning(RoutePlanner::Tunnels, true);
     tunnelPlanner.m_state = RoutePlanner::Ready;
@@ -223,19 +223,19 @@ void MapViewTest::handlesTerminalTunnelWarnings()
     // Android leaves the last index unset when the route ends in a tunnel.
     // Its announcement is eligible on approach, unlike the bounded tunnel above.
     RoutePlanner terminal;
-    terminal.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.003, 0}};
-    terminal.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 2, 3}};
-    terminal.m_route.updateTerminalTunnelWarnings();
-    QVERIFY(terminal.m_route.alarms.first().terminalTunnel);
+    terminal.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.003, 0}};
+    terminal.m_result.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 2, 3}};
+    terminal.m_result.m_route.updateTerminalTunnelWarnings();
+    QVERIFY(terminal.m_result.m_route.alarms.first().terminalTunnel);
     // Appending a non-tunnel route part makes the former terminal span interior.
-    terminal.m_route.points.append({0.005, 0});
-    terminal.m_route.updateTerminalTunnelWarnings();
-    QVERIFY(!terminal.m_route.alarms.first().terminalTunnel);
+    terminal.m_result.m_route.points.append({0.005, 0});
+    terminal.m_result.m_route.updateTerminalTunnelWarnings();
+    QVERIFY(!terminal.m_result.m_route.alarms.first().terminalTunnel);
     // Trimming the final route back into the tunnel makes it terminal again.
-    terminal.m_route.points.resize(4);
-    terminal.m_route.alarms.first().last = 3;
-    terminal.m_route.updateTerminalTunnelWarnings();
-    QVERIFY(terminal.m_route.alarms.first().terminalTunnel);
+    terminal.m_result.m_route.points.resize(4);
+    terminal.m_result.m_route.alarms.first().last = 3;
+    terminal.m_result.m_route.updateTerminalTunnelWarnings();
+    QVERIFY(terminal.m_result.m_route.alarms.first().terminalTunnel);
     terminal.setSpokenWarning(RoutePlanner::Tunnels, true);
     terminal.m_state = RoutePlanner::Ready;
     terminal.startGuidance();
@@ -254,7 +254,7 @@ void MapViewTest::handlesTerminalTunnelWarnings()
 
     // First acquisition after the tunnel's starting node must not issue a stale warning.
     RoutePlanner lateTerminal;
-    lateTerminal.m_route = terminal.m_route;
+    lateTerminal.m_result.m_route = terminal.m_result.m_route;
     lateTerminal.setSpokenWarning(RoutePlanner::Tunnels, true);
     lateTerminal.m_state = RoutePlanner::Ready;
     lateTerminal.startGuidance();
@@ -270,10 +270,10 @@ void MapViewTest::shortensCrossingWarningRangeNearRoundabouts()
     // A later pedestrian crossing near a roundabout uses the short radius.
     // Exercise the same location-update path as live guidance.
     RoutePlanner roundabout;
-    roundabout.m_route.points = {{0, 0}, {0.0001, 0}, {0.001, 0}, {0.003, 0}};
-    roundabout.m_route.steps = {{{0.003, 0}, QStringLiteral("Roundabout"), 0, 3,
+    roundabout.m_result.m_route.points = {{0, 0}, {0.0001, 0}, {0.001, 0}, {0.003, 0}};
+    roundabout.m_result.m_route.steps = {{{0.003, 0}, QStringLiteral("Roundabout"), 0, 3,
                                 QStringLiteral("RNLB1")}};
-    roundabout.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
+    roundabout.m_result.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
                                  {RouteProvider::AlarmType::PedestrianCrossing, 2, 2}};
     roundabout.m_state = RoutePlanner::Ready;
     roundabout.startGuidance();
@@ -295,7 +295,7 @@ void MapViewTest::shortensCrossingWarningRangeNearRoundabouts()
         later << event.first().toString();
     QVERIFY(later.join(' ').contains(RouteProvider::alarmName(RouteProvider::AlarmType::PedestrianCrossing)));
     RoutePlanner disabledCrossing;
-    disabledCrossing.m_route = roundabout.m_route;
+    disabledCrossing.m_result.m_route = roundabout.m_result.m_route;
     disabledCrossing.setSpokenWarning(RoutePlanner::Pedestrians, false);
     disabledCrossing.m_state = RoutePlanner::Ready;
     disabledCrossing.startGuidance();

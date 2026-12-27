@@ -11,7 +11,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
 {
     // Simulate the single-shot expiry without waiting 18 real seconds.
     RoutePlanner gps;
-    gps.m_route.points = {{0, 0}, {0.01, 0}};
+    gps.m_result.m_route.points = {{0, 0}, {0.01, 0}};
     gps.m_state = RoutePlanner::Ready;
     gps.startGuidance();
     QSignalSpy gpsSpeech(&gps, &RoutePlanner::speak);
@@ -91,7 +91,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     QVERIFY(!gps.m_gpsObservation.observedTime().isValid());
 
     RoutePlanner recordedGps;
-    recordedGps.m_route.points = {{0, 0}, {0.01, 0}};
+    recordedGps.m_result.m_route.points = {{0, 0}, {0.01, 0}};
     recordedGps.m_state = RoutePlanner::Ready;
     const auto recordedGpsProvider = QStringLiteral("recorded:en_0.voice.zip");
     recordedGps.setAvailableVoiceEngines({recordedGpsProvider});
@@ -119,7 +119,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     // checks them. Loss state is already visible inside that observer.
     {
         RoutePlanner planner;
-        planner.m_route.points = {{0, 0}, {0.01, 0}};
+        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.startGuidance();
         planner.updatePosition(gpsFix);
@@ -139,7 +139,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     // original loss callback evaluates and delivers its announcement.
     {
         RoutePlanner planner;
-        planner.m_route.points = {{0, 0}, {0.01, 0}};
+        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.startGuidance();
         planner.updatePosition(gpsFix);
@@ -160,7 +160,7 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     // schedule, so the superseded outer fix must not overwrite its timestamp.
     {
         RoutePlanner planner;
-        planner.m_route.points = {{0, 0}, {0.01, 0}};
+        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.startGuidance();
         planner.updatePosition(gpsFix);

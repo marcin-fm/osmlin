@@ -30,8 +30,8 @@ void RoutePlanner::saveNavigation()
         state.routeConnections = m_trackFollowing.routeConnections();
         state.connectRoutePointsStraight = m_trackFollowing.connectRoutePointsStraight();
         state.remaining = m_trackFollowing.approachState().savedRemaining();
-        if (!destinationSet() && !m_route.points.isEmpty())
-            state.trackDestination = m_route.points.constLast();
+        if (!destinationSet() && !m_result.m_route.points.isEmpty())
+            state.trackDestination = m_result.m_route.points.constLast();
     }
     if (destinationSet()) {
         state.destination = end();
@@ -242,8 +242,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     if (clearRoute) {
         m_waitingForLinkedRouteFix = false;
         m_trackFollowing.clear();
-        m_route = {};
-        m_routeAlternatives.clear();
+        m_result.clear();
         m_alarmGuidance.clearIndex();
     }
 

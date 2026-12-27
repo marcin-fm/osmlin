@@ -19,7 +19,7 @@
 #include "RouteProximity.h"
 #include "calculation/RouteCalculationScheduler.h"
 #include "calculation/ArrivalRecalculation.h"
-#include "calculation/RouteAlternatives.h"
+#include "calculation/RouteResult.h"
 #include "calculation/RerouteLifecycle.h"
 #include <QHash>
 #include <QObject>
@@ -204,7 +204,7 @@ public:
     bool onlineGpxFallback() const;
     void setOnlineGpxFallback(bool value);
     QVariantList routeAlternatives() const;
-    int routeAlternativeIndex() const { return m_routeAlternatives.index(); }
+    int routeAlternativeIndex() const { return m_result.m_alternatives.index(); }
     void setRouteAlternativeIndex(int index);
     QVariantList avoidedRoads() const;
     bool canAvoidRoad() const;
@@ -283,7 +283,7 @@ public:
     bool restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error);
     QList<QPointF> stops() const;
     QList<QPointF> navigationTargets() const;
-    bool hasDestination() const { return destinationSet() || (followingTrack() && !m_route.points.isEmpty()); }
+    bool hasDestination() const { return destinationSet() || (followingTrack() && !m_result.m_route.points.isEmpty()); }
     QGeoCoordinate routeStart() const;
     QList<QPointF> draftStops() const { return m_stopEdit.stops(); }
     QGeoCoordinate draftStart() const;
@@ -479,10 +479,8 @@ private:
     State m_state = Idle;
     quint64 m_resultPublication = 0;
     quint64 m_destinationChoicePublication = 0;
-    RouteProvider::Route m_route;
+    RouteResult m_result;
     RouteAlarmGuidance m_alarmGuidance;
-    RouteAlternatives m_routeAlternatives;
-    int m_transitIndex = 0;
     TrackFollowingState m_trackFollowing;
     NavigationRecovery::Session m_recovery;
     NavigationRecovery::GuidanceCalculation m_guidanceCalculation;

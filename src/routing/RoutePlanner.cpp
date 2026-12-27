@@ -104,9 +104,9 @@ RoutePlanner::~RoutePlanner()
 
 QVariantMap RoutePlanner::elevationChart() const
 {
-    if (m_state != Ready || !m_route.error.isEmpty() || publicTransport())
+    if (m_state != Ready || !m_result.m_route.error.isEmpty() || publicTransport())
         return {};
-    return TrackAnalysisService::routeChart(m_route.gpx.get());
+    return TrackAnalysisService::routeChart(m_result.m_route.gpx.get());
 }
 
 ApplicationProfiles *RoutePlanner::applicationProfiles() const
@@ -338,7 +338,7 @@ void RoutePlanner::applyProfile(const QString &profile, bool restoring, const QS
 QVariantList RoutePlanner::routeAlternatives() const
 {
     QVariantList choices;
-    for (const auto &route : m_routeAlternatives.choices())
+    for (const auto &route : m_result.m_alternatives.choices())
         choices.append(QVariantMap{{QStringLiteral("label"), tr("%1 km · %2").arg(
             QLocale().toString(route.distance / 1000, 'f', 1),
             RoutePresentation::formatDuration(route.duration))}});
@@ -347,7 +347,7 @@ QVariantList RoutePlanner::routeAlternatives() const
 
 void RoutePlanner::setRouteAlternativeIndex(int index)
 {
-    if (!m_routeAlternatives.select(index, !m_liveGuidance.guiding() && !m_liveGuidance.paused() && m_state == Ready, m_route))
+    if (!m_result.selectAlternative(index, !m_liveGuidance.guiding() && !m_liveGuidance.paused() && m_state == Ready))
         return;
     ++m_resultPublication;
     emit routeChanged();
@@ -367,40 +367,40 @@ void RoutePlanner::setSnapToRoad(bool enabled)
 QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool *snapped) const
 {
     const auto *progress = progressForFix(fix);
-    return RouteDisplayPositionPolicy::displayPosition(fix, m_route, progress, snapToRoad(),
+    return RouteDisplayPositionPolicy::displayPosition(fix, m_result.m_route, progress, snapToRoad(),
                                                         m_reroute.active(), fastProfile(), snapped);
 }
 
 QString RoutePlanner::summary() const
 {
     const auto unit = m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters;
-    return RoutePresentation::summary(m_route, transitItinerary(), unit);
+    return RoutePresentation::summary(m_result.m_route, transitItinerary(), unit);
 }
 
 QString RoutePlanner::error() const
 {
-    return m_route.error;
+    return m_result.m_route.error;
 }
 
 QString RoutePlanner::routeWarning() const
 {
-    return m_route.warning;
+    return m_result.m_route.warning;
 }
 
 QVariantList RoutePlanner::steps() const
 {
     const auto unit = m_applicationProfiles ? m_applicationProfiles->distanceUnit() : UnitFormatter::KilometersMeters;
-    return RoutePresentation::steps(m_route, unit);
+    return RoutePresentation::steps(m_result.m_route, unit);
 }
 
 const QList<QPointF> &RoutePlanner::points() const
 {
-    return m_route.points;
+    return m_result.m_route.points;
 }
 
 const QList<RouteProvider::Alarm> &RoutePlanner::alarms() const
 {
-    return m_route.alarms;
+    return m_result.m_route.alarms;
 }
 
 double RoutePlanner::distanceToRoutePoint(qsizetype point) const
@@ -412,16 +412,16 @@ double RoutePlanner::distanceToRoutePoint(qsizetype point) const
 QList<double> RoutePlanner::simulationSpeeds() const
 {
     QList<double> speedLimits;
-    speedLimits.reserve(std::max<qsizetype>(0, m_route.points.size() - 1));
-    for (qsizetype edge = 0; edge + 1 < m_route.points.size(); ++edge)
-        speedLimits.append(m_route.maximumSpeedAt(edge));
-    return SimulationSpeedPolicy::edgeSpeeds(m_route.points, m_route.edgeTimes, speedLimits,
+    speedLimits.reserve(std::max<qsizetype>(0, m_result.m_route.points.size() - 1));
+    for (qsizetype edge = 0; edge + 1 < m_result.m_route.points.size(); ++edge)
+        speedLimits.append(m_result.m_route.maximumSpeedAt(edge));
+    return SimulationSpeedPolicy::edgeSpeeds(m_result.m_route.points, m_result.m_route.edgeTimes, speedLimits,
                                                RouteProvider::profileSpeed(m_profileTransaction.router()));
 }
 
 QList<qsizetype> RoutePlanner::simulationTrafficLights() const
 {
-    return m_route.trafficLights;
+    return m_result.m_route.trafficLights;
 }
 
 bool RoutePlanner::guiding() const
@@ -693,8 +693,8 @@ QGeoCoordinate RoutePlanner::accessibilityDestination() const
 {
     if (destinationSet())
         return geoCoordinate(end());
-    if (followingTrack() && !m_route.points.isEmpty()) {
-        const auto &point = m_route.points.constLast();
+    if (followingTrack() && !m_result.m_route.points.isEmpty()) {
+        const auto &point = m_result.m_route.points.constLast();
         return geoCoordinate(point);
     }
     return {};
@@ -705,9 +705,9 @@ QGeoCoordinate RoutePlanner::accessibilityDirectionTarget() const
     if (!m_liveGuidance.guiding())
         return accessibilityDestination();
     const auto step = m_progressSession.latest().immediateStep;
-    if (step < 0 || step >= m_route.steps.size())
+    if (step < 0 || step >= m_result.m_route.steps.size())
         return {};
-    return geoCoordinate(m_route.steps.at(step).location);
+    return geoCoordinate(m_result.m_route.steps.at(step).location);
 }
 
 bool RoutePlanner::followingTrack() const
@@ -767,7 +767,7 @@ void RoutePlanner::setTrackRouteConnections(bool enabled)
 
 bool RoutePlanner::canSaveTrack() const
 {
-    return m_state == Ready && bool(m_route.gpx);
+    return m_state == Ready && bool(m_result.m_route.gpx);
 }
 
 void RoutePlanner::startGuidance()
@@ -805,8 +805,8 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     if (!current())
         return;
     m_avoidedRoads.discardLookup();
-    m_progressSession.initialize(m_route, allStops());
-    m_trackFollowing.approachState().checkpoint(m_route.distance);
+    m_progressSession.initialize(m_result.m_route, allStops());
+    m_trackFollowing.approachState().checkpoint(m_result.m_route.distance);
     m_announcements.reset();
     m_announcements.resetSpeedWarning();
     m_announcements.resetRecalculation();
@@ -893,7 +893,7 @@ void RoutePlanner::recalculateAfterArrival()
 {
     if (!m_arrivalRecalculation.begin(destinationSet() || followingTrack(),
                                       m_progressSession.latestFix().isValid(),
-                                      {m_route, m_routeAlternatives.choices(), start(), m_trackFollowing.approachState().start(), allStops()}))
+                                      {m_result.m_route, m_result.m_alternatives.choices(), start(), m_trackFollowing.approachState().start(), allStops()}))
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -917,7 +917,7 @@ void RoutePlanner::recalculateAfterArrival()
 
 bool RoutePlanner::saveTrack(Tracks *tracks, const QString &name, bool shown)
 {
-    return tracks && canSaveTrack() && tracks->saveRoute(*m_route.gpx, name, shown);
+    return tracks && canSaveTrack() && tracks->saveRoute(*m_result.m_route.gpx, name, shown);
 }
 
 bool RoutePlanner::exportDirections(const QUrl &file) const
@@ -945,7 +945,7 @@ QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
 {
     if (!m_liveGuidance.guiding() || m_reroute.active())
         return {};
-    return m_progressSession.matcher().estimateInTunnel(m_progressSession.latestFix(), m_progressSession.measured(), m_route, elapsedMs);
+    return m_progressSession.matcher().estimateInTunnel(m_progressSession.latestFix(), m_progressSession.measured(), m_result.m_route, elapsedMs);
 }
 
 void RoutePlanner::setSimulatedNavigation(bool simulated)
@@ -981,7 +981,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
         [this] { return fastProfile(); }
     };
     auto navigation = NavigationPresentation::build(
-        m_route, progress, fix, m_liveGuidance.guiding(), m_reroute.active(),
+        m_result.m_route, progress, fix, m_liveGuidance.guiding(), m_reroute.active(),
         m_trackFollowing.active() && m_trackFollowing.selection().document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
     if (m_presentation.setNavigation(std::move(navigation))) {
         emit navigationChanged();
@@ -1152,10 +1152,10 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         : m_state == PickDestination ? RouteQuickAction::State::PickDestination
                                    : RouteQuickAction::State::Other;
     const Snapshot snapshot{state, geoCoordinate(point).isValid(), arrivalPending(),
-                            followingTrack(), destinationSet(), !m_route.points.isEmpty(),
+                            followingTrack(), destinationSet(), !m_result.m_route.points.isEmpty(),
                             m_calculation.busy(), m_liveGuidance.guiding(), m_liveGuidance.paused(), m_progressSession.latestFix().isValid(),
                             publicTransport(), end(),
-                             m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops()};
+                             m_result.m_route.points.isEmpty() ? QPointF{} : m_result.m_route.points.constLast(), stops()};
     const auto decision = RouteQuickAction::point(snapshot, point, action);
     applyQuickAction(decision, point, action, snapshot.trackEnd, snapshot.stops);
     if (decision.operation == Operation::Reject)
@@ -1413,9 +1413,8 @@ void RoutePlanner::calculate(Reset mode)
         if (!current())
             return;
     }
-    m_route = {};
+    m_result.clear();
     m_alarmGuidance.clearIndex();
-    m_routeAlternatives.clear();
     setState(Calculating);
     if (!current())
         return;

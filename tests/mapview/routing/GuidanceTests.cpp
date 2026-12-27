@@ -46,15 +46,15 @@ void MapViewTest::announcesDestinationAfterLastTurn()
     for (const bool withStop : {false, true}) {
         for (const bool near : {false, true}) {
             RoutePlanner planner;
-            planner.m_route.points = {{0, 0}, {0.001, 0}, {near ? 0.0012 : 0.01, 0}};
-            planner.m_route.steps = {{planner.m_route.points.at(1), QStringLiteral("Turn left"),
+            planner.m_result.m_route.points = {{0, 0}, {0.001, 0}, {near ? 0.0012 : 0.01, 0}};
+            planner.m_result.m_route.steps = {{planner.m_result.m_route.points.at(1), QStringLiteral("Turn left"),
                                       111, 1, QStringLiteral("TL")}};
             if (withStop)
-                planner.m_route.stopIndices = {0};
-            planner.m_progressSession.matcher().reset(planner.m_route, withStop ? QList<QPointF>{{0, 0}} : QList<QPointF>{});
+                planner.m_result.m_route.stopIndices = {0};
+            planner.m_progressSession.matcher().reset(planner.m_result.m_route, withStop ? QList<QPointF>{{0, 0}} : QList<QPointF>{});
             QGeoPositionInfo fix(QGeoCoordinate(0, 0.00099), QDateTime::currentDateTimeUtc());
             fix.setAttribute(QGeoPositionInfo::GroundSpeed, 0);
-            const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_route, 1);
+            const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_result.m_route, 1);
             const double following = progress.remaining - (withStop ? progress.guidanceDistance : progress.spokenDistance);
             QVERIFY(following > 0);
             const auto provider = QStringLiteral("recorded:en_0.voice.zip");
@@ -331,7 +331,7 @@ void MapViewTest::advisesTurnAroundAfterSustainedWrongDirection()
     RoutePlanner planner;
     planner.setOffRouteRecalculation(false);
     planner.setWrongDirectionRecalculation(false);
-    planner.m_route.points = {{0, 0}, {0, 0.02}};
+    planner.m_result.m_route.points = {{0, 0}, {0, 0.02}};
     planner.m_state = RoutePlanner::Ready;
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     planner.startGuidance();
@@ -368,9 +368,9 @@ void MapViewTest::advisesTurnAroundAfterSustainedWrongDirection()
 void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
 {
     RoutePlanner planner;
-    planner.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.002}, {0, 0.004}};
-    planner.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 1, 2}};
-    planner.m_route.roads = {{{}, 1, 2, 10}};
+    planner.m_result.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.002}, {0, 0.004}};
+    planner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 1, 2}};
+    planner.m_result.m_route.roads = {{{}, 1, 2, 10}};
     planner.m_state = RoutePlanner::Ready;
     planner.startGuidance();
 
@@ -395,7 +395,7 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     MapLocation location(source);
     map.setLocation(&location);
     auto *navigation = map.routePlanner();
-    navigation->m_route = planner.m_route;
+    navigation->m_result.m_route = planner.m_result.m_route;
     navigation->m_state = RoutePlanner::Ready;
     planner.clear();
     QVERIFY(!planner.progressForFix(estimate));
@@ -755,8 +755,8 @@ void MapViewTest::recalculatesAnOfflineRoute()
     // Hold a failed result at the existing watcher boundary until after clear,
     // independent of worker scheduling and map fixture speed.
     RoutePlanner canceled;
-    canceled.m_route.points = {{0, 0}, {0, 0.02}};
-    canceled.m_route.distance = 2224;
+    canceled.m_result.m_route.points = {{0, 0}, {0, 0.02}};
+    canceled.m_result.m_route.distance = 2224;
     canceled.m_state = RoutePlanner::Ready;
     canceled.startGuidance();
     QSignalSpy canceledFailures(&canceled, &RoutePlanner::rerouteFailed);

@@ -46,12 +46,12 @@ void MapViewTest::showsIntermediateWidgetsWithTouch()
     QVERIFY(map);
     auto *planner = map->routePlanner();
     planner->setSettings(settings);
-    planner->m_route = RouteProvider::Route{
+    planner->m_result.m_route = RouteProvider::Route{
         {{0, 0}, {0.003, 0}, {0.003, 0.003}},
         {{{0, 0}, QStringLiteral("Head east"), 334, 0},
          {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
-    planner->m_route.stopIndices = {1};
-    planner->m_route.edgeTimes = {60, 300};
+    planner->m_result.m_route.stopIndices = {1};
+    planner->m_result.m_route.edgeTimes = {60, 300};
     planner->m_stops = {{0.003, 0}};
     planner->m_end = {0.003, 0.003};
     planner->m_destinationSet = true;

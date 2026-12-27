@@ -385,6 +385,7 @@ set(osmlin_shared_sources
     src/routing/calculation/ArrivalRecalculation.h
     src/routing/calculation/RouteAlternatives.cpp
     src/routing/calculation/RouteAlternatives.h
+    src/routing/calculation/RouteResult.h
     src/routing/options/RouteOptions.cpp
     src/routing/options/RoutingProfileTransaction.cpp
     src/routing/options/RoutingOptionStore.cpp

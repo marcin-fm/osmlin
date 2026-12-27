@@ -49,7 +49,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
     }
     if (!estimated && !m_simulatedNavigation && !accurateForGpsStatus)
         return;
-    const auto progress = m_progressSession.advance(fix, estimated, m_route,
+    const auto progress = m_progressSession.advance(fix, estimated, m_result.m_route,
                                                       arrivalRadius(), routeRecalculationDistance());
     const auto previousPassedStops = m_progressSession.passed();
     if (!progress.offRoute) {

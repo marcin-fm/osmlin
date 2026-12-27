@@ -113,7 +113,7 @@ void MapViewTest::roundsWaypointAnnouncementEdgesBeforeSumming()
         QList<QPointF> points;
         for (int i = 0; i <= 6; ++i)
             points.append({0.0, i * latitudeStep});
-        planner.m_route.points = points;
+        planner.m_result.m_route.points = points;
         emit planner.routeChanged();
         places.m_waypointMatches = {{{QStringLiteral("Rest"), {}, points.last()}, 6, 0, false}};
         const QGeoPositionInfo fix({latitudeStep, 0.0}, QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
@@ -391,7 +391,7 @@ void MapViewTest::distinguishesWaypointRecalculationFromNewRoute()
     QTRY_VERIFY_WITH_TIMEOUT(!route.planner.m_reroute.m_active, 15000);
     QCOMPARE(successes.size(), 1);
     QCOMPARE(routes.size(), 1);
-    QVERIFY(route.planner.m_route.error.isEmpty());
+    QVERIFY(route.planner.m_result.m_route.error.isEmpty());
     QVERIFY(route.planner.guiding());
     QVERIFY(route.planner.points().size() >= 2);
     QCOMPARE(route.planner.points().first(), QPointF(0, 0.00035));

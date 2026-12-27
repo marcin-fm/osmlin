@@ -134,15 +134,15 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
         dispatched = voice.dispatchCommands(planner->voiceProvider(), planner->voiceMuted(), false,
                                             UnitFormatter::KilometersMeters, commands);
     });
-    planner->m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
-    planner->m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
+    planner->m_result.m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
+    planner->m_result.m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
                                QStringLiteral("Main Street"), QStringLiteral("A12"), QString()}};
-    planner->m_progressSession.matcher().reset(planner->m_route);
+    planner->m_progressSession.matcher().reset(planner->m_result.m_route);
     planner->m_announcements.reset();
     QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
     fix.setAttribute(QGeoPositionInfo::Direction, 90);
-    const auto progress = planner->m_progressSession.matcher().advance(fix, planner->m_route, 12);
+    const auto progress = planner->m_progressSession.matcher().advance(fix, planner->m_result.m_route, 12);
     QCOMPARE(progress.spokenStep, 0);
     planner->announce(progress, fix);
     QVERIFY2(dispatched, qPrintable(QStringLiteral("Real provider rejected turn; structured=%1 plain=%2")
@@ -174,16 +174,16 @@ void MapViewTest::speaksRouteWarnings()
     planner.setSettings(settings);
     const int routeEvents = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
     QCOMPARE(planner.spokenWarnings(), RoutePlanner::TrafficWarnings | RoutePlanner::Pedestrians | routeEvents);
-    planner.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.0015, 0}, {0.005, 0}};
-    planner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
+    planner.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.0015, 0}, {0.005, 0}};
+    planner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
                               {RouteProvider::AlarmType::SpeedCamera, 2, 2},
                               {RouteProvider::AlarmType::Tunnel, 3, 4}};
-    planner.m_progressSession.matcher().reset(planner.m_route);
+    planner.m_progressSession.matcher().reset(planner.m_result.m_route);
 
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     QGeoPositionInfo fix({0, 0}, QDateTime::currentDateTimeUtc());
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
-    const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_route, 12);
+    const auto progress = planner.m_progressSession.matcher().advance(fix, planner.m_result.m_route, 12);
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
@@ -200,11 +200,11 @@ void MapViewTest::speaksRouteWarnings()
 
     // Red-light cameras follow the camera preference, not traffic warnings.
     RoutePlanner redLight;
-    redLight.m_route.points = {{0, 0}, {0.0005, 0}, {0.005, 0}};
-    redLight.m_route.alarms = {{RouteProvider::AlarmType::RedLightCamera, 1, 1}};
-    redLight.m_progressSession.matcher().reset(redLight.m_route);
+    redLight.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.005, 0}};
+    redLight.m_result.m_route.alarms = {{RouteProvider::AlarmType::RedLightCamera, 1, 1}};
+    redLight.m_progressSession.matcher().reset(redLight.m_result.m_route);
     QSignalSpy redLightSpeech(&redLight, &RoutePlanner::speak);
-    const auto redLightProgress = redLight.m_progressSession.matcher().advance(fix, redLight.m_route, 12);
+    const auto redLightProgress = redLight.m_progressSession.matcher().advance(fix, redLight.m_result.m_route, 12);
     redLight.announceWarnings(redLightProgress, fix);
     QVERIFY(redLightSpeech.isEmpty());
     redLight.setSpokenWarning(RoutePlanner::TrafficWarnings, false);
@@ -284,13 +284,13 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY(toleranceRestored.voiceMuted());
     toleranceRestored.setVoiceMuted(false);
     toleranceRestored.setSpokenWarning(RoutePlanner::SpeedLimit, true);
-    toleranceRestored.m_route.points = {{0, 0}, {0.01, 0}};
-    toleranceRestored.m_route.roads = {{ {}, 0, 1, 10.0 }};
-    toleranceRestored.m_progressSession.matcher().reset(toleranceRestored.m_route);
+    toleranceRestored.m_result.m_route.points = {{0, 0}, {0.01, 0}};
+    toleranceRestored.m_result.m_route.roads = {{ {}, 0, 1, 10.0 }};
+    toleranceRestored.m_progressSession.matcher().reset(toleranceRestored.m_result.m_route);
     QSignalSpy speedSpeech(&toleranceRestored, &RoutePlanner::speak);
     QGeoPositionInfo speedFix({0, 0}, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC));
     speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 10.0 + 10.0 / 3.6);
-    const auto speedProgress = toleranceRestored.m_progressSession.matcher().advance(speedFix, toleranceRestored.m_route, 12);
+    const auto speedProgress = toleranceRestored.m_progressSession.matcher().advance(speedFix, toleranceRestored.m_result.m_route, 12);
     toleranceRestored.announceWarnings(speedProgress, speedFix);
     speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(7001, QTimeZone::UTC));
     toleranceRestored.announceWarnings(speedProgress, speedFix);
@@ -307,7 +307,7 @@ void MapViewTest::speaksRouteWarnings()
     planner.setProfile(QStringLiteral("car"));
     planner.setVoiceMuted(false);
     planner.setSpokenWarning(RoutePlanner::TrafficWarnings, true);
-    planner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}, {RouteProvider::AlarmType::SpeedCamera, 2, 2},
+    planner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}, {RouteProvider::AlarmType::SpeedCamera, 2, 2},
                               {RouteProvider::AlarmType::TollBooth, 4, 4}};
     planner.resetRouteWarnings();
     planner.announceWarnings(progress, fix);
@@ -320,7 +320,7 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY(speech.isEmpty());
     QGeoPositionInfo laterFix({0, 0.0036}, fix.timestamp().addSecs(1));
     laterFix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
-    const auto laterProgress = planner.m_progressSession.matcher().advance(laterFix, planner.m_route, 12);
+    const auto laterProgress = planner.m_progressSession.matcher().advance(laterFix, planner.m_result.m_route, 12);
     qInfo() << "Later alarm progress:" << laterProgress.currentNode << laterProgress.matchedEdge
             << "distance:" << planner.m_progressSession.matcher().distanceToPoint(laterProgress, 4);
     planner.announceWarnings(laterProgress, laterFix);
@@ -329,14 +329,14 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY2(laterSpeech.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TollBooth)), qPrintable(laterSpeech));
 
     // Invalid native alarm boundaries must not prevent later valid warnings.
-    planner.m_route.alarms = {{RouteProvider::AlarmType::Hazard, -1, 1}, {RouteProvider::AlarmType::Hazard, 2, 99}, {RouteProvider::AlarmType::Stop, 1, 1}};
+    planner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Hazard, -1, 1}, {RouteProvider::AlarmType::Hazard, 2, 99}, {RouteProvider::AlarmType::Stop, 1, 1}};
     planner.resetRouteWarnings();
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
 
     // Close hazards are deduplicated and only the first eligible kind is spoken.
-    planner.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1}, {RouteProvider::AlarmType::Hazard, 2, 2}, {RouteProvider::AlarmType::TrafficCalming, 2, 2}};
+    planner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1}, {RouteProvider::AlarmType::Hazard, 2, 2}, {RouteProvider::AlarmType::TrafficCalming, 2, 2}};
     planner.resetRouteWarnings();
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 40);
     planner.announceWarnings(progress, fix);
@@ -359,9 +359,9 @@ void MapViewTest::speaksRouteChanges()
     planner.setSettings(settings);
     planner.setProfile(QStringLiteral("car"));
     planner.setOffRouteRecalculation(false);
-    planner.m_route.points = {{0, 0}, {0.01, 0}};
-    planner.m_route.distance = 1112;
-    planner.m_route.duration = 90;
+    planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
+    planner.m_result.m_route.distance = 1112;
+    planner.m_result.m_route.duration = 90;
     planner.m_state = RoutePlanner::Ready;
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     planner.startGuidance();
@@ -450,7 +450,7 @@ void MapViewTest::speaksRouteChanges()
     QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(22'517'998'136'852'480LL));
     speech.clear();
 
-    auto route = planner.m_route;
+    auto route = planner.m_result.m_route;
     route.points = {{0, 0.01}, {0.01, 0.01}};
     planner.m_progressSession.latestFix() = {{0.01, 0}, QDateTime::fromSecsSinceEpoch(64, QTimeZone::UTC)};
     planner.finishReroute(route);
@@ -525,7 +525,7 @@ void MapViewTest::speaksRouteChanges()
 
         RoutePlanner planner;
         planner.setOffRouteRecalculation(false);
-        planner.m_route.points = {{0, 0}, {0.01, 0}};
+        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.startGuidance();
         planner.m_deviationAnnouncements.m_repeatAfter = 60'000;
@@ -536,7 +536,7 @@ void MapViewTest::speaksRouteChanges()
             QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(60'000));
             QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(123));
         });
-        planner.finishReroute(planner.m_route);
+        planner.finishReroute(planner.m_result.m_route);
         QVERIFY(sawRouteChanged);
         QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(0));
         QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(123));
@@ -553,9 +553,9 @@ void MapViewTest::speaksRouteChanges()
         auto *doomed = new RoutePlanner;
         doomed->setProfile(QStringLiteral("car"));
         doomed->setOffRouteRecalculation(false);
-        doomed->m_route.points = {{0, 0}, {0.01, 0}};
-        doomed->m_route.distance = 1112;
-        doomed->m_route.duration = 90;
+        doomed->m_result.m_route.points = {{0, 0}, {0.01, 0}};
+        doomed->m_result.m_route.distance = 1112;
+        doomed->m_result.m_route.duration = 90;
         doomed->m_state = RoutePlanner::Ready;
         doomed->startGuidance();
         QPointer<RoutePlanner> alive(doomed);
@@ -577,7 +577,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
         RoutePlanner stale;
         stale.setOffRouteRecalculation(false);
         stale.setWrongDirectionRecalculation(false);
-        stale.m_route.points = {{0, 0}, {0, 0.02}};
+        stale.m_result.m_route.points = {{0, 0}, {0, 0.02}};
         stale.m_state = RoutePlanner::Ready;
         stale.startGuidance();
         stale.m_progressSession.latestFix() = QGeoPositionInfo({0.005, 0}, QDateTime::currentDateTimeUtc());
@@ -586,7 +586,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
         stale.m_reroute.m_wait = 4500;
         stale.m_reroute.m_finished.start();
         QSignalSpy errors(&stale, &RoutePlanner::rerouteFailed);
-        auto result = stale.m_route;
+        auto result = stale.m_result.m_route;
         if (failed)
             result.error = QStringLiteral("obsolete error");
         stale.finishReroute(result);
@@ -606,9 +606,9 @@ void MapViewTest::spacesRecalculationAnnouncements()
     planner.setOffRouteRecalculation(false);
     planner.setWrongDirectionRecalculation(false);
     planner.setSpokenWarning(RoutePlanner::RouteDeviation, false);
-    planner.m_route.points = {{0, 0}, {0, 0.02}};
-    planner.m_route.distance = 2224;
-    planner.m_route.duration = 180;
+    planner.m_result.m_route.points = {{0, 0}, {0, 0.02}};
+    planner.m_result.m_route.distance = 2224;
+    planner.m_result.m_route.duration = 180;
     planner.m_state = RoutePlanner::Ready;
     planner.startGuidance();
     QSignalSpy speech(&planner, &RoutePlanner::speak);
@@ -619,7 +619,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
     };
     const auto reroute = [&](int seconds, double direction) {
         planner.m_progressSession.latestFix() = position(seconds, direction);
-        planner.finishReroute(planner.m_route);
+        planner.finishReroute(planner.m_result.m_route);
     };
 
     reroute(100, 180);

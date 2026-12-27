@@ -288,7 +288,7 @@ void MapViewTest::routesOffline()
     QVERIFY(targetPlanner.quickActionPoint(offRoute, 3));
     QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, end}));
-    QCOMPARE(targetPlanner.m_route.stopIndices, (QList<qsizetype>{1}));
+    QCOMPARE(targetPlanner.m_result.m_route.stopIndices, (QList<qsizetype>{1}));
     QVERIFY(targetPlanner.quickActionPoint(middle, 1));
     QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
@@ -300,7 +300,7 @@ void MapViewTest::routesOffline()
     QCOMPARE(targetPlanner.trackSelection().segment, selection.segment);
     QCOMPARE(targetPlanner.trackSelection().route, selection.route);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
-    QCOMPARE(targetPlanner.m_route.stopIndices, (QList<qsizetype>{1}));
+    QCOMPARE(targetPlanner.m_result.m_route.stopIndices, (QList<qsizetype>{1}));
 
     auto loopDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto loopRoute = std::make_shared<OsmAnd::GpxDocument::Route>();

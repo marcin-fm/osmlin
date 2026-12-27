@@ -175,8 +175,8 @@ void TrackTargetTest::rerouteSuccessObserverTakeover()
     planner->m_state = RoutePlanner::Ready;
     planner->m_liveGuidance.initialize(false);
     planner->m_presentation.setEdge(0);
-    planner->m_route.points = {{0, 0}, {0, 0.02}};
-    auto result = planner->m_route;
+    planner->m_result.m_route.points = {{0, 0}, {0, 0.02}};
+    auto result = planner->m_result.m_route;
     bool taken = false;
     bool completed = false;
     int staleSignals = 0;
@@ -220,13 +220,13 @@ void TrackTargetTest::rerouteSuccessNotificationOrder()
     planner.m_state = RoutePlanner::Ready;
     planner.m_liveGuidance.initialize(false);
     planner.m_presentation.setEdge(0);
-    planner.m_route.points = {{0, 0}, {0, 0.02}};
+    planner.m_result.m_route.points = {{0, 0}, {0, 0.02}};
     QStringList events;
     connect(&planner, &RoutePlanner::routeEdgeChanged, this, [&] { events << "edge"; });
     connect(&planner, &RoutePlanner::stopSpeaking, this, [&] { events << "stop"; });
     connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { events << "success"; });
     connect(&planner, &RoutePlanner::routeChanged, this, [&] { events << "route"; });
-    planner.finishReroute(planner.m_route);
+    planner.finishReroute(planner.m_result.m_route);
     QCOMPARE(events, QStringList({"edge", "stop", "success", "route"}));
 }
 
@@ -242,11 +242,11 @@ void TrackTargetTest::rerouteSpeechObserverTakeover()
             planner->setSpokenWarning(RoutePlanner::RouteRecalculation, true);
             planner->m_state = RoutePlanner::Ready;
             planner->m_liveGuidance.initialize(false);
-            planner->m_route.points = {{0, 0}, {0, 0.02}};
-            planner->m_route.distance = 100;
+            planner->m_result.m_route.points = {{0, 0}, {0, 0.02}};
+            planner->m_result.m_route.distance = 100;
             planner->m_progressSession.latestFix() =
                 QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
-            const auto result = planner->m_route;
+            const auto result = planner->m_result.m_route;
             bool spoken = false;
             bool completed = false;
             int textSignals = 0;
@@ -298,7 +298,7 @@ void TrackTargetTest::rerouteFailurePositionObserverTakeover()
     for (bool destroy : {false, true}) {
         QPointer<RoutePlanner> planner = new RoutePlanner;
         planner->m_state = RoutePlanner::Ready;
-        planner->m_route.points = {{0, 0}, {0.003, 0}};
+        planner->m_result.m_route.points = {{0, 0}, {0.003, 0}};
         planner->setVoiceMuted(true);
         planner->startGuidance();
         planner->m_presentation.setEdge(-1);
@@ -765,11 +765,15 @@ void TrackTargetTest::arrivalRollbackRestoresAlternativesUntilNextResult()
     planner.setRouteAlternativeIndex(1);
     QCOMPARE(planner.routeAlternativeIndex(), 1);
     QCOMPARE(planner.points(), (QList<QPointF>{{0, 0}, {0.01, 0.005}, {0.02, 0.01}}));
+    // A calculation clear and an arrival rollback retain the transit selection;
+    // only a newly installed full result resets it.
+    planner.m_result.m_transitIndex = 1;
 
     planner.startGuidance();
     planner.updatePosition(QGeoPositionInfo(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc()));
     QVERIFY(planner.arrivalPending());
     planner.recalculateAfterArrival();
+    QCOMPARE(planner.transitIndex(), 1);
     QTRY_VERIFY(server.hasPendingConnections());
     auto *failed = server.nextPendingConnection();
     QTRY_VERIFY(failed->canReadLine());
@@ -779,6 +783,7 @@ void TrackTargetTest::arrivalRollbackRestoresAlternativesUntilNextResult()
     QVERIFY(!planner.arrivalError().isEmpty());
     QCOMPARE(planner.routeAlternatives().size(), 2);
     QCOMPARE(planner.routeAlternativeIndex(), 1);
+    QCOMPARE(planner.transitIndex(), 1);
     QCOMPARE(planner.points(), (QList<QPointF>{{0, 0}, {0.01, 0.005}, {0.02, 0.01}}));
 
     planner.beginTo({0.02, 0.01}, start);
@@ -791,5 +796,6 @@ void TrackTargetTest::arrivalRollbackRestoresAlternativesUntilNextResult()
     next->flush();
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
     QCOMPARE(planner.routeAlternativeIndex(), 0);
+    QCOMPARE(planner.transitIndex(), 0);
     QVERIFY(planner.routeAlternatives().isEmpty());
 }

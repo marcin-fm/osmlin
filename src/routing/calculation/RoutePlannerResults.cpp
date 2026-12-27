@@ -6,8 +6,7 @@
 void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
 {
     const auto rollbackArrival = [&](ArrivalRecalculation::Snapshot snapshot, const QString &error) {
-        m_route = std::move(snapshot.route);
-        m_routeAlternatives.restore(std::move(snapshot.alternatives));
+        m_result.rollbackArrival(std::move(snapshot.route), std::move(snapshot.alternatives));
         const bool stopsChangedDuringRecalculation = restoreDeparture(snapshot.start, std::move(snapshot.stops));
         m_trackFollowing.approachState().replaceStart(snapshot.trackStart);
         m_guidanceCalculation.rollbackArrival();
@@ -32,19 +31,17 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
     };
 
     const auto installResult = [&] {
-        m_route = result;
-        m_routeAlternatives.install(m_route);
-        m_transitIndex = 0;
+        m_result.installFull(result);
         m_progressSession.installFullRoute();
         const auto publication = ++m_resultPublication;
         const QPointer<RoutePlanner> alive(this);
         const auto current = [&] { return alive && alive->m_resultPublication == publication; };
         if (m_recovery.restoring() && !recoveryCurrent(m_recovery.attempt()))
             return;
-        setState(m_route.error.isEmpty() ? Ready : Failed);
+        setState(m_result.m_route.error.isEmpty() ? Ready : Failed);
         if (!current())
             return;
-        if (m_route.error.isEmpty())
+        if (m_result.m_route.error.isEmpty())
             emit routeCalculationSucceeded();
         if (!current())
             return;
@@ -83,7 +80,7 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
             }
             if (m_recovery.complete(NavigationRecovery::Session::Completion::CalculationFailed,
                                     m_settings && m_settings->contains(NavigationRecovery::activeRouteKey),
-                                    m_route.error)) {
+                                    m_result.m_route.error)) {
                 emit resumePendingChanged();
             }
         }
@@ -124,8 +121,8 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
     const QString failure = route.error;
     m_reroute.decide(completion, route, m_progressSession.latestFix(), m_progressSession.passed());
     if (completion.outcome == RerouteLifecycle::Completion::Install) {
-        m_route = std::move(route);
-        m_progressSession.reroute(m_route, allStops(), m_reroute.requestedStops());
+        m_result.installReroute(std::move(route));
+        m_progressSession.reroute(m_result.m_route, allStops(), m_reroute.requestedStops());
         setRouteEdge(-1);
         if (!current())
             return;

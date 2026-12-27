@@ -43,7 +43,7 @@ double RoutePlanner::arrivalRadius() const
 void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const QGeoPositionInfo &fix, bool repeat)
 {
     auto progress = originalProgress;
-    const auto *directions = &m_route.steps;
+    const auto *directions = &m_result.m_route.steps;
     if (progress.guidanceStep >= 0 && m_progressSession.matcher().guidanceDirections()) {
         directions = &m_progressSession.matcher().guidanceDirections()->directions;
         progress.spokenStep = progress.guidanceStep;
@@ -124,7 +124,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const auto savedFollowing = following ? std::optional<RouteProvider::Step>(*following) : std::nullopt;
     QString currentRef, currentName;
     if (progress.matchedEdge >= 0) {
-        for (const auto &span : m_route.roads) {
+        for (const auto &span : m_result.m_route.roads) {
             if (span.first <= progress.matchedEdge && progress.matchedEdge < span.last) {
                 currentRef = span.ref;
                 currentName = span.road.name;
@@ -329,7 +329,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
 
 QSet<qsizetype> RoutePlanner::duplicateAlarmIndexes() const
 {
-    return m_alarmGuidance.duplicateIndexes(m_route);
+    return m_alarmGuidance.duplicateIndexes(m_result.m_route);
 }
 
 void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
@@ -341,7 +341,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
     const bool audible = !voiceMuted() && voiceProvider() != QStringLiteral("disabled");
     const auto timestamp = fix.timestamp().toMSecsSinceEpoch();
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
-    const double limit = m_route.maximumSpeedAt(progress.matchedEdge);
+    const double limit = m_result.m_route.maximumSpeedAt(progress.matchedEdge);
     if (audible && (warnings & SpeedLimit) && limit > 0 && limit != 40
         && fix.hasAttribute(QGeoPositionInfo::GroundSpeed)
         && std::isfinite(speed) && speed > limit + speedLimitTolerance() / 3.6
@@ -369,7 +369,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
     };
     const double longRadius = alarmRadius(12);
     const double shortRadius = alarmRadius(7);
-    const auto selected = m_alarmGuidance.update(m_route, m_progressSession.matcher(), progress, timestamp,
+    const auto selected = m_alarmGuidance.update(m_result.m_route, m_progressSession.matcher(), progress, timestamp,
         longRadius, shortRadius, {audible, bool(warnings & TrafficWarnings), bool(warnings & Cameras),
                                   bool(warnings & Pedestrians), bool(warnings & Tunnels)});
     if (!selected)
@@ -404,16 +404,16 @@ void RoutePlanner::resetRouteWarnings()
 
 void RoutePlanner::announceRoute(bool recalculated)
 {
-    if (voiceMuted() || voiceProvider() == QStringLiteral("disabled") || m_route.distance <= 0
+    if (voiceMuted() || voiceProvider() == QStringLiteral("disabled") || m_result.m_route.distance <= 0
         || (recalculated && !(spokenWarnings() & RouteRecalculation)))
         return;
 
-    const auto distance = formatDistance(m_route.distance);
-    const auto duration = RoutePresentation::formatDuration(m_route.duration);
+    const auto distance = formatDistance(m_result.m_route.distance);
+    const auto duration = RoutePresentation::formatDuration(m_result.m_route.duration);
     announceCommand(recalculated ? tr("Route recalculated. %1, %2.").arg(distance, duration)
                                   : tr("Route calculated. %1, %2.").arg(distance, duration),
                     recalculated ? QStringLiteral("route_recalc") : QStringLiteral("route_new_calc"),
-                    {m_route.distance, qRound(m_route.duration)});
+                    {m_result.m_route.distance, qRound(m_result.m_route.duration)});
 }
 
 void RoutePlanner::announceCommand(const QString &text, const QString &name, const QVariantList &args)

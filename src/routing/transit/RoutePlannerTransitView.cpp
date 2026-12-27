@@ -9,7 +9,7 @@ bool RoutePlanner::publicTransport() const
 QVariantList RoutePlanner::transitChoices() const
 {
     QVariantList choices;
-    for (const auto &itinerary : m_route.transit) {
+    for (const auto &itinerary : m_result.m_route.transit) {
         QStringList lines;
         QStringList intervals;
         for (const auto &leg : itinerary.legs) {
@@ -96,19 +96,18 @@ QVariantList RoutePlanner::transitLegs() const
 
 int RoutePlanner::transitIndex() const
 {
-    return m_transitIndex;
+    return m_result.m_transitIndex;
 }
 
 void RoutePlanner::setTransitIndex(int index)
 {
-    if (index < 0 || index >= m_route.transit.size() || index == m_transitIndex)
+    if (!m_result.selectTransit(index))
         return;
-    m_transitIndex = index;
     emit routeChanged();
 }
 
 const RouteProvider::TransitItinerary *RoutePlanner::transitItinerary() const
 {
-    return m_state == Ready && publicTransport() && m_transitIndex >= 0
-        && m_transitIndex < m_route.transit.size() ? &m_route.transit.at(m_transitIndex) : nullptr;
+    return m_state == Ready && publicTransport() && m_result.m_transitIndex >= 0
+        && m_result.m_transitIndex < m_result.m_route.transit.size() ? &m_result.m_route.transit.at(m_result.m_transitIndex) : nullptr;
 }

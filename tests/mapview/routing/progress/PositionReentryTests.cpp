@@ -17,7 +17,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     };
     {
         auto *planner = new RoutePlanner;
-        planner->m_route = route;
+        planner->m_result.m_route = route;
         planner->m_stops = {{0.003, 0}};
         planner->m_state = RoutePlanner::Ready;
         planner->setVoiceMuted(true);
@@ -29,7 +29,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     }
     {
         RoutePlanner planner;
-        planner.m_route = route;
+        planner.m_result.m_route = route;
         planner.m_stops = {{0.003, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.setVoiceMuted(true);
@@ -51,7 +51,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     }
     {
         RoutePlanner planner;
-        planner.m_route = route;
+        planner.m_result.m_route = route;
         planner.m_stops = {{0.003, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.setVoiceMuted(true);
@@ -73,7 +73,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     }
     {
         RoutePlanner planner;
-        planner.m_route = route;
+        planner.m_result.m_route = route;
         planner.m_stops = {{0.003, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.setVoiceMuted(true);
@@ -96,7 +96,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     }
     {
         auto *planner = new RoutePlanner;
-        planner->m_route = route;
+        planner->m_result.m_route = route;
         planner->m_stops = {{0.003, 0}};
         planner->m_state = RoutePlanner::Ready;
         planner->startGuidance();
