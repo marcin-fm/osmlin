@@ -13,6 +13,7 @@
 #include "articles/OfflineArticleText.h"
 #include "articles/TravelGuide.h"
 #include "articles/WikiArticle.h"
+#include "articles/WikipediaLookup.h"
 
 #include <QQmlApplicationEngine>
 #include <QAccessible>

@@ -1,4 +1,5 @@
 #include "map/MapView.h"
+#include "articles/WikipediaLookup.h"
 #include "map/transit/TransitStopLookup.h"
 
 #include <QFileInfo>

@@ -2,6 +2,7 @@
 
 #include "LocationRadius.h"
 #include "MapView.h"
+#include "articles/WikipediaLookup.h"
 #include "map/orientation/AutomaticBearingPolicy.h"
 #include "transit/TransitStopLookup.h"
 #include "render-support/MapViewRendererFactory.h"

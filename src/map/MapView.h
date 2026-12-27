@@ -21,7 +21,6 @@
 #include "routing/RouteSimulation.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
-#include "articles/WikipediaLookup.h"
 #include <QQuickFramebufferObject>
 #include <QCompass>
 #include <QElapsedTimer>
@@ -44,6 +43,7 @@ class RasterSourceSelection;
 class TransitStopLookup;
 class OnlineRasterSources;
 class WeatherForecast;
+class WikipediaLookup;
 
 namespace OsmAnd {
 class IMapRenderer;
@@ -51,14 +51,13 @@ class IMapStyle;
 class SimpleQueryController;
 }
 
-namespace WikiArticle { struct Article; }
-
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
 Q_MOC_INCLUDE("marine/AisReceiver.h")
 Q_MOC_INCLUDE("media/MediaNotes.h")
 Q_MOC_INCLUDE("imagery/StreetImageryLayer.h")
 Q_MOC_INCLUDE("routing/MeasureRoute.h")
 Q_MOC_INCLUDE("weather/WeatherForecast.h")
+Q_MOC_INCLUDE("articles/WikipediaLookup.h")
 
 class MapView : public QQuickFramebufferObject
 {
