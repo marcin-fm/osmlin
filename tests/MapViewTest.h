@@ -239,6 +239,7 @@ private slots:
     void rejectsCollidingCloudFavoriteNames();
     void retainsCloudUploadJournalAfterTruncatedReply();
     void retainsCloudUploadJournalAfterMalformedError();
+    void stopsCloudUploadWhenJournalCannotBeSaved();
     void retainsCloudUploadJournalAfterSettingsFailure();
     void retriesOnlyReviewedCloudUpload();
     void restoresCloudGpxVersions();

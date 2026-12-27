@@ -250,7 +250,7 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("Cloud appearance settings for %1 need manual review.").arg(item.name));
             return;
         }
-        if (!pending && !resolving && m_settings.value(key + "/hash").toByteArray() == hash)
+        if (CloudSyncBaseline::shouldSkipUpload(m_settings, key, hash, pending, resolving))
             continue;
         const auto gzip = CloudGpx::encodeGzip(item.data);
         const auto info = CloudGpx::encodeGzip(item.info);
@@ -264,9 +264,7 @@ void CloudBackup::nextSyncItem()
         m_syncLocalKey = row.value("key").toString();
         m_syncUploadedVersion = 0;
         m_syncUploadedInfoVersion = 0;
-        m_settings.setValue(key + "/pending", true);
-        m_settings.sync();
-        if (m_settings.status() != QSettings::NoError) {
+        if (!CloudSyncBaseline::beginUpload(m_settings, key)) {
             stopSync(tr("Could not save the pending cloud upload."));
             return;
         }

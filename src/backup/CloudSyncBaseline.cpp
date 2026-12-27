@@ -89,6 +89,19 @@ bool CloudSyncBaseline::uploadPending(const QSettings &settings, const QString &
     return settings.value(key + QStringLiteral("/pending"), false).toBool();
 }
 
+bool CloudSyncBaseline::shouldSkipUpload(const QSettings &settings, const QString &key, const QByteArray &hash,
+                                         bool pending, bool resolving)
+{
+    return !pending && !resolving && settings.value(key + QStringLiteral("/hash")).toByteArray() == hash;
+}
+
+bool CloudSyncBaseline::beginUpload(QSettings &settings, const QString &key)
+{
+    settings.setValue(key + QStringLiteral("/pending"), true);
+    settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+
 bool CloudSyncBaseline::saveConfirmed(QSettings &settings, const QString &key, const QByteArray &hash,
                                       qint64 remoteVersion, qint64 infoVersion, bool favorite,
                                       const QString &localKey)

@@ -66,6 +66,41 @@ void MapViewTest::clearsCloudRetryConsentOnSignOut()
     QCOMPARE(server.requests.size(), 8); // No upload without fresh review.
 }
 
+void MapViewTest::stopsCloudUploadWhenJournalCannotBeSaved()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("sync.ini");
+    const auto saved = directory.filePath("sync.saved");
+    QSettings settings(path, QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty, false, [&] {
+            QVERIFY(QFile::rename(path, saved));
+            QVERIFY(QDir().mkdir(path));
+        }}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    prepareCloudFavoriteAutoSync(cloud, "test@example.org");
+    QVERIFY(!QTest::currentTestFailed());
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(settings.status(), QSettings::AccessError);
+    QCOMPARE(cloud.error(), QStringLiteral("Could not save the pending cloud upload."));
+    QCOMPARE(server.requests.size(), 3); // Sign-in and inventories only; no upload.
+    QCOMPARE(cloud.lastSyncTime(), qint64(0));
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(saved, path));
+}
+
 void MapViewTest::retainsCloudUploadJournalAfterSettingsFailure()
 {
     const QTemporaryDir directory;
