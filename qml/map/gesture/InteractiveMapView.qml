@@ -27,6 +27,13 @@ MapView {
     Accessible.name: qsTranslate("Main", "Map")
     Accessible.description: map.navigationInfo?.enabled
                             ? qsTranslate("Main", "Activate to announce navigation information.") : ""
+    onMapPointSelected: location => map.placeActionsPanel.show(location, "", "", false)
+    onAisTargetSelected: (location, details) => map.placeActionsPanel.selectAisTarget(location, details)
+    onTrackWaypointSelected: (fileName, waypoint) =>
+        map.placeActionsPanel.selectTrackWaypoint(fileName, waypoint)
+    onPoiSelected: (location, name, category, wikipedia, osmPoi) =>
+        map.placeActionsPanel.selectPoi(location, name, category, wikipedia, osmPoi)
+    onOpenedMapsChanged: map.placeActionsPanel.dismiss()
     Accessible.onPressAction: {
         if (map.navigationInfo?.enabled)
             map.navigationInfo.requestNavigationHint()

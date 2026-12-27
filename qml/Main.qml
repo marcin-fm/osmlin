@@ -766,18 +766,12 @@ Kirigami.ApplicationWindow {
             maximumSpeedWidgetEnabled: mapWidgetHud.maximumSpeedWidgetEnabled
             measureFrameRate: mapWidgetHud.measureFrameRate
             measureCameraDistances: mapWidgetHud.measureCameraDistances
-            onMapPointSelected: location => placePanel.show(location, "", "", false)
-            onAisTargetSelected: (location, details) => placePanel.selectAisTarget(location, details)
-            onTrackWaypointSelected: (fileName, waypoint) => placePanel.selectTrackWaypoint(fileName, waypoint)
             onMediaNoteSelected: id => media.openNote(id)
             onOsmNoteSelected: id => osmEditing.openSelectedNote(id)
-            onPoiSelected: (location, name, category, wikipedia, osmPoi) =>
-                placePanel.selectPoi(location, name, category, wikipedia, osmPoi)
             onTransitStopSelected: (location, name, id) => {
                 placePanel.dismiss()
                 root.pageStack.layers.push(transportStopPage, {location, stopName: name, stopId: id})
             }
-            onOpenedMapsChanged: placePanel.dismiss()
             onMapsLoadingChanged: {
                 externalEntry.mapsLoadingChanged()
             }
