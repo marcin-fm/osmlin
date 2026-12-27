@@ -53,7 +53,7 @@ private:
     void finishDownload(QString error = {});
 
     Callbacks m_callbacks;
-    QNetworkAccessManager m_network;
+    std::shared_ptr<QNetworkAccessManager> m_network;
     QNetworkReply *m_reply = nullptr;
     QFutureWatcher<QString> m_installer;
     std::shared_ptr<MapCatalog::InstallControl> m_installControl;

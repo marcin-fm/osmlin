@@ -14,6 +14,7 @@ private:
         const QDateTime &expected, const QString &generationKey = {});
 
 private slots:
+    void transferCancellationCanDestroyOwner();
     void transferReentryAndDeferredDestruction();
     void immediateDestructionDuringTransfer();
     void destructionDuringUpdateAllSpaceCheck();

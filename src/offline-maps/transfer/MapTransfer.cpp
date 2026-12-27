@@ -7,9 +7,10 @@
 #include <QtConcurrentRun>
 #include <algorithm>
 
-MapTransfer::MapTransfer(Callbacks callbacks) : m_callbacks(std::move(callbacks))
+MapTransfer::MapTransfer(Callbacks callbacks)
+    : m_callbacks(std::move(callbacks)), m_network(std::make_shared<QNetworkAccessManager>())
 {
-    m_network.setTransferTimeout(30000);
+    m_network->setTransferTimeout(30000);
     connect(&m_installer, &QFutureWatcher<QString>::finished, this, [this] {
         QPointer<MapTransfer> guard(this);
         auto error = m_installer.result();
@@ -54,7 +55,7 @@ void MapTransfer::fetchIndex(const QUrl &url,
     m_error.clear();
     m_indexBytes.clear();
     m_cancelled = false;
-    m_reply = m_network.get(QNetworkRequest(url));
+    m_reply = m_network->get(QNetworkRequest(url));
     connect(m_reply, &QNetworkReply::readyRead, this, [this] {
         m_indexBytes += m_reply->readAll();
         if (m_indexBytes.size() > 8 * 1024 * 1024) {
@@ -91,7 +92,7 @@ bool MapTransfer::start(const QUrl &url, const MapCatalog::Entry &entry, const Q
     }
     m_error.clear();
     m_callbacks.downloading();
-    m_reply = m_network.get(QNetworkRequest(url));
+    m_reply = m_network->get(QNetworkRequest(url));
     connect(m_reply, &QNetworkReply::readyRead, this, &MapTransfer::consumeDownload);
     connect(m_reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
         if (m_reply) {
@@ -158,6 +159,9 @@ void MapTransfer::cancel()
     if (m_reply) {
         m_cancelled = true;
         m_queue.clear();
+        // A direct completion callback can destroy this transfer from abort().
+        // Keep the manager and its reply alive until abort returns.
+        const auto network = m_network;
         m_reply->abort();
     } else if (m_installControl && m_installControl->cancel()) {
         m_cancelled = true;

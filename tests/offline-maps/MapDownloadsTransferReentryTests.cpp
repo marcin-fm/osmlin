@@ -1,6 +1,7 @@
 #include "MapDownloadsTest.h"
 #include "MapDownloadsTestFixtures.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "offline-maps/transfer/MapTransfer.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -25,6 +26,56 @@ using MapDownloadFixtures::archiveBytes;
 using MapDownloadFixtures::liveIndexEntry;
 using MapDownloadFixtures::liveObf;
 using MapDownloadFixtures::writeFile;
+
+void MapDownloadsTest::transferCancellationCanDestroyOwner()
+{
+    for (const bool destroy : {false, true}) {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+
+        MapCatalog::Entry entry;
+        entry.fileName = QStringLiteral("cancel.gpx");
+        entry.title = QStringLiteral("Cancel");
+        entry.type = MapCatalog::Type::Gpx;
+        QPointer<MapTransfer> transfer;
+        int finished = 0;
+        int completed = 0;
+        QString error = QStringLiteral("not called");
+        transfer = new MapTransfer({
+            [] {}, [] {}, [](qreal) {}, [] {}, {}, {}, [](const MapCatalog::Entry &) {},
+            [&](QString result) { ++finished; error = result; },
+            [](const MapCatalog::Entry &, quint64) {},
+            [&] {
+                ++completed;
+                if (destroy)
+                    delete transfer.data();
+            }
+        });
+        transfer->prepareEntry(entry);
+        QVERIFY(transfer->start(QUrl(QStringLiteral("http://127.0.0.1:%1/pending")
+                                         .arg(server.serverPort())), entry, directory.path()));
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *request = server.nextPendingConnection();
+        QVERIFY(request);
+        QTRY_VERIFY(request->canReadLine());
+        QCOMPARE(request->readLine().trimmed(), QByteArrayLiteral("GET /pending HTTP/1.1"));
+
+        transfer->cancel();
+        QCOMPARE(finished, 1);
+        QCOMPARE(completed, 1);
+        QVERIFY(error.isEmpty());
+        QCOMPARE(transfer.isNull(), destroy);
+        if (transfer) {
+            QVERIFY(transfer->cancelled());
+            QVERIFY(!transfer->transferring());
+            delete transfer.data();
+        }
+        QCOMPARE(QDir(directory.path()).entryList({QStringLiteral(".map-*")},
+                                                   QDir::Files | QDir::Hidden).size(), 0);
+    }
+}
 
 void MapDownloadsTest::transferReentryAndDeferredDestruction()
 {
