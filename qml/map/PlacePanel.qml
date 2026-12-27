@@ -119,40 +119,21 @@ QQC.Pane {
         copyRequested(primaryCoordinateId === "builtin:ddd" ? "" : primaryCoordinates)
     }
 
-    function show(coordinates: point, name: string, description: string, favorite: bool,
-                  selection = ({})) {
+    function resetSelectionUi() {
         detailsExpanded = false
         coordinatesExpanded = false
         placeDetails.contentY = 0
         placeActionChooser.close()
         shareDialog.close()
         contactDialog.close()
-        location = coordinates
-        placeName = name
-        placeAddress = ""
-        navigationAddress = ""
-        detail = description
-        saved = favorite
-        wikipedia = false
-        historical = false
-        osmPoi = selection.osmPoi ?? ({})
-        waypointFile = selection.waypointFile ?? ""
-        trackWaypoint = selection.trackWaypoint ?? ({})
-        placeAddress = selection.address ?? ""
-        navigationAddress = selection.navigationAddress ?? ""
-        opened = true
     }
 
-    function dismiss() {
-        if (opened) {
-            detailsExpanded = false
-            coordinatesExpanded = false
-            shareDialog.close()
-            contactDialog.close()
-            placeActionChooser.close()
-            opened = false
-            closed()
-        }
+    function resetDismissalUi() {
+        detailsExpanded = false
+        coordinatesExpanded = false
+        shareDialog.close()
+        contactDialog.close()
+        placeActionChooser.close()
     }
 
     PlaceShareDialog {

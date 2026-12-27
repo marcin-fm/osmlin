@@ -590,6 +590,7 @@ set(osmlin_qml_files
     qml/map/place/PlaceCoordinates.qml
     qml/map/PlacePanel.qml
     qml/map/place/PlaceContactChoicesDialog.qml
+    qml/map/selection/PlaceSelectionSession.qml
     qml/map/selection/MapPlacePanel.qml
     qml/map/PlaceShareDialog.qml
     qml/map/place/PlaceActionChooser.qml
