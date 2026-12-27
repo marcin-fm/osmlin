@@ -745,31 +745,10 @@ void MapView::showRouteManeuver(const QPointF &location, const QString &caption)
     update();
 }
 
-void MapView::showTrack(int row)
-{
-    m_navigationCamera->stopFollowingTimer();
-    if (!m_tracks)
-        return;
-    const auto bounds = m_tracks->bounds(row);
-    if (!bounds.isValid())
-        return;
-    m_tracks->setShown(row, true);
-    if (m_location)
-        m_location->unlink();
-    m_inputs.append(Input{Input::FitBounds, {}, 0, 0, bounds});
-    update();
-}
-
 void MapView::clearSelectedPlace()
 {
     m_inputs.append(Input{Input::HidePlace, {}});
     update();
-}
-
-bool MapView::followTrack(int row, int segment, int route)
-{
-    return m_routePlanner.followTrack(m_tracks, row, segment, route,
-                                      m_location ? m_location->fix() : QGeoPositionInfo());
 }
 
 void MapView::copyCoordinates(const QPointF &location, const QString &formatted)

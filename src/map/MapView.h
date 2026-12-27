@@ -30,7 +30,6 @@
 #include <QUrl>
 #include <QtQmlIntegration>
 
-#include <atomic>
 #include <functional>
 #include <limits>
 class MapDownloads;
@@ -429,7 +428,7 @@ public:
     Q_INVOKABLE void showLinkedPlace(const QPointF &location, int zoom);
     Q_INVOKABLE void showRouteManeuver(const QPointF &location, const QString &caption);
     Q_INVOKABLE QPointF markerSortReference() const;
-    Q_INVOKABLE void showTrack(int row);
+    Q_INVOKABLE bool showTrack(int row, const QString &selection = {});
     Q_INVOKABLE void showTransitRoute();
     Q_INVOKABLE void showTransitLeg(int index);
     Q_INVOKABLE void lookupTransitStop(const QPointF &location, const QString &id);
@@ -441,6 +440,7 @@ public:
     Q_INVOKABLE void showTransitLine(int index);
     Q_INVOKABLE void clearTransitLine();
     Q_INVOKABLE bool followTrack(int row, int segment, int route);
+    Q_INVOKABLE QString followSavedTrack(int row, int segment, int route);
     Q_INVOKABLE void clearSelectedPlace();
     Q_INVOKABLE void copyCoordinates(const QPointF &location, const QString &formatted = {});
     Q_INVOKABLE void routeToPlace(const QPointF &location, const QString &name = {}, bool address = false);
@@ -564,6 +564,7 @@ private:
     friend class MapViewRenderer;
     friend class MapPickController;
     friend class MapViewTest;
+    friend class TrackLibraryChangeTest;
     friend class PoiFilterTest;
     // Installed on the GUI thread; render-thread callbacks can outlive removal and receive nullptr on failure.
     using RenderObserver = std::function<void(OsmAnd::IMapRenderer *, qreal)>;

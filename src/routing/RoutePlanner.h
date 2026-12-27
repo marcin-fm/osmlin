@@ -323,7 +323,12 @@ public:
     void setSimulatedNavigation(bool simulated);
     QGeoPositionInfo estimateTunnelPosition(qint64 elapsedMs) const;
     void beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix);
-    bool followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix);
+    bool followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix,
+                     quint64 *acceptedRevision = nullptr);
+    Q_INVOKABLE bool isCurrentTrackSelection(const QString &revision) const
+    {
+        return followingTrack() && revision == QString::number(m_trackFollowing.selectionRevision());
+    }
     bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix);
 
     Q_INVOKABLE void begin();
@@ -423,7 +428,8 @@ signals:
 
 private:
     RoutingProfileTransaction m_profileTransaction;
-    bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix, const QString &file);
+    bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix, const QString &file,
+                     quint64 *acceptedRevision = nullptr);
     enum class Reset { Stop, Clear, Restore, Plan, Replan };
     bool resetNavigation(Reset mode);
     bool recoveryCurrent(quint64 attempt);

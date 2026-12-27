@@ -4,6 +4,8 @@
 #include "tracks/Tracks.h"
 
 #include <QSettings>
+#include <QPointer>
+#include <utility>
 
 void RoutePlanner::clearNavigation()
 {
@@ -286,4 +288,51 @@ bool RoutePlanner::resetNavigation(Reset mode)
         // needs its new calculation if neither it nor its router was replaced.
         && (installation == m_recovery.installation()
             || (mode == Reset::Replan && router == m_profileTransaction.routerRevision()));
+}
+
+bool RoutePlanner::followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix,
+                               quint64 *acceptedRevision)
+{
+    return followTrack({tracks ? tracks->document(row) : nullptr, segment, route}, fix,
+                       tracks ? tracks->fileName(row) : QString(), acceptedRevision);
+}
+
+bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix)
+{
+    return followTrack(std::move(selection), fix, {});
+}
+
+bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix,
+                               const QString &file, quint64 *acceptedRevision)
+{
+    selection.recalculateReverseRoute = m_trackFollowing.recalculateReverse();
+    if (!RouteProvider::hasNavigableTrackSelection(selection))
+        return false;
+    if (!resetNavigation(Reset::Clear))
+        return false;
+    const QPointer<RoutePlanner> alive(this);
+    const auto beforeProfile = m_trackFollowing.selectionRevision();
+    if (publicTransport())
+        setProfile(QStringLiteral("pedestrian"));
+    if (!alive || alive->m_trackFollowing.selectionRevision() != beforeProfile)
+        return false;
+    m_trackFollowing.replace(std::move(selection), fix);
+    m_trackFollowing.setFile(file);
+    const auto selectionRevision = m_trackFollowing.selectionRevision();
+    // Acceptance survives replacement, but only this revision may present it.
+    if (acceptedRevision)
+        *acceptedRevision = selectionRevision;
+    const auto selectionCurrent = [&] {
+        return alive && alive->m_trackFollowing.selectionRevision() == selectionRevision;
+    };
+    emit trackSelectionChanged();
+    if (!selectionCurrent())
+        return true;
+    emit trackChanged();
+    if (!selectionCurrent())
+        return true;
+    emit trackConnectRoutePointsStraightChanged();
+    if (selectionCurrent())
+        calculate();
+    return true;
 }

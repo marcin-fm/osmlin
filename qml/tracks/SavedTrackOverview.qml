@@ -31,18 +31,45 @@ TrackOverviewPage {
         const row = tracks.rowForIdentity(identity)
         if (row < 0)
             return
-        mapView.showTrack(row)
+        if (!mapView.showTrack(row) && selectedPage && layers.currentItem === selectedPage
+                && tracks.rowForIdentity(identity) >= 0 && tracks.error)
+            notificationRequested(tracks.error)
+        if (!selectedPage || layers.currentItem !== selectedPage)
+            return
         travelContextSelected(context)
         layers.clear()
     }
     onDirectionsRequested: (segment, route) => {
-        if (!mapView.followTrack(trackRow, segment, route)) {
-            notificationRequested(qsTranslate("Main", "Could not open the GPX track."))
+        const selectedPage = overview
+        const identity = entryIdentity
+        const stack = layers
+        const view = mapView
+        const library = tracks
+        const pageCurrent = () => selectedPage && stack && stack.currentItem === selectedPage
+                                  && selectedPage.entryIdentity === identity
+                                  && selectedPage.tracks === library && view
+        if (!pageCurrent() || !library)
+            return
+        const source = library.rowForIdentity(identity)
+        const selection = source < 0 ? "" : view.followSavedTrack(source, segment, route)
+        if (!selection) {
+            if (pageCurrent())
+                notificationRequested(qsTranslate("Main", "Could not open the GPX track."))
             return
         }
+        // The accepted document may outlive its library row.
+        const current = () => pageCurrent() && view.routePlanner.isCurrentTrackSelection(selection)
+        if (!current())
+            return
         placePanel.dismiss()
-        mapView.showTrack(trackRow)
-        layers.clear()
+        if (!current())
+            return
+        const row = library ? library.rowForIdentity(identity) : -1
+        if (row >= 0 && !view.showTrack(row, selection) && current()
+                && library && library.rowForIdentity(identity) >= 0 && library.error)
+            notificationRequested(library.error)
+        if (current())
+            stack.clear()
     }
     onEditRequested: (segment, route) => {
         if (!measurementPanel.loadTrack(overview.trackRow, segment, route)) {

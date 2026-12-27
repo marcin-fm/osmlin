@@ -2,8 +2,8 @@
   {
     "kind": "file",
     "path": "src/map/MapView.h",
-    "max": 732,
-    "reason": "Allow the renderer-owned map pick lifecycle to deliver generation- and revision-checked selections without exposing MapView internals publicly."
+    "max": 733,
+    "reason": "Keep saved-track direction selection identity in the MapView invokable API so synchronous replacement cannot reveal or fit a superseded track."
   },
   {
     "kind": "file",
