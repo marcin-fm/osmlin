@@ -27,7 +27,7 @@ Item {
     required property bool compassVisible
     required property real compassBottom
     required property bool heartRateActive
-    required property bool recordingActive
+    required property bool recordingCanStart
     required property bool developmentActive
     required property bool vehicleMetricsActive
 
@@ -131,7 +131,7 @@ Item {
         visible: hud.available && widgets.length > 0
         widgets: hud.orderedWidgets.filter(widget => widget.enabled
             && ((widget.panel === "sensors" && placement === "right" && hud.heartRateActive)
-                || (widget.panel === "recording" && hud.recordingActive && hud.recorder !== null
+                || (widget.panel === "recording" && hud.recordingCanStart
                     && (widget.placement === undefined ? placement === "right" : widget.placement === placement))
                 || (widget.placement === placement
                     && (widget.panel === "device" || widget.id === "trueBearing"

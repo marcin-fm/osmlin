@@ -132,7 +132,6 @@ Kirigami.ApplicationWindow {
         && (!plugins || plugins.activeIds.includes("osmand.mapillary"))
     readonly property bool parkingActive: favorites !== null
         && (!plugins || plugins.activeIds.includes("osmand.parking.position"))
-    readonly property bool recordingActive: recordingWorkflow.active
     readonly property bool recordingAvailable: recordingWorkflow.available
     readonly property bool weatherActive: weather !== null
         && (!plugins || plugins.activeIds.includes("osmand.weather"))
@@ -489,7 +488,7 @@ Kirigami.ApplicationWindow {
         vehicleMetricsAvailable: deviceIntegrations.vehicleMetricsActive
         externalSensorsAvailable: deviceIntegrations.heartRateActive
         developmentAvailable: root.developmentActive
-        recordingAvailable: root.recordingActive && root.recorder !== null
+        recordingAvailable: recordingWorkflow.canStart
         localBackupAvailable: backupNavigation.placeBackupAction.visible
         cloudAvailable: backupNavigation.cloudBackupAction.visible
         storageAvailable: storageLocationWorkflow.action.visible
@@ -900,7 +899,7 @@ Kirigami.ApplicationWindow {
             compassVisible: mapZoomPanel.compassVisible
             compassBottom: mapZoomPanel.compassBottom
             heartRateActive: deviceIntegrations.heartRateActive
-            recordingActive: root.recordingActive
+            recordingCanStart: recordingWorkflow.canStart
             developmentActive: root.developmentActive
             vehicleMetricsActive: deviceIntegrations.vehicleMetricsActive
             onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)

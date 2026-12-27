@@ -15,9 +15,10 @@ Item {
     required property bool drawerIsMenu
     required property url drawerIcon
 
-    readonly property bool active: !plugins || plugins.activeIds.includes("osmand.monitoring")
+    readonly property bool pluginActive: !plugins || plugins.activeIds.includes("osmand.monitoring")
+    readonly property bool canStart: recorder !== null && pluginActive
     readonly property bool available: recorder !== null
-                                      && (active || recorder.state !== TrackRecorder.Idle)
+                                      && (canStart || recorder.state !== TrackRecorder.Idle)
     readonly property alias action: recordAction
 
     signal editWaypoint(var waypoint)
@@ -40,7 +41,7 @@ Item {
         id: recordingDialog
         recorder: workflow.recorder
         liveMonitoring: workflow.liveMonitoring
-        canStart: workflow.active
+        canStart: workflow.pluginActive
         profiles: workflow.profiles
         onEditWaypoint: point => workflow.editWaypoint(point)
     }

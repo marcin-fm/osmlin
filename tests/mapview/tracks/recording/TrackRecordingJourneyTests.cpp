@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
+#include "plugins/BundledPlugins.h"
 
 #include <QAccessible>
 #include <QDir>
@@ -34,6 +35,9 @@ void MapViewTest::opensRecordingFromDrawerWithTouch()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
+    BundledPlugins plugins(settings);
+    QVERIFY(plugins.activeIds().contains(QStringLiteral("osmand.monitoring")));
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -42,11 +46,21 @@ void MapViewTest::opensRecordingFromDrawerWithTouch()
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
                                  {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_VERIFY(map->error().isEmpty());
+    const auto recordingWidget = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("mapWidget-trip_recording_time"));
+    };
+    QTRY_VERIFY(recordingWidget() && recordingWidget()->isVisible());
     auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
     QVERIFY(action);
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
@@ -56,6 +70,30 @@ void MapViewTest::opensRecordingFromDrawerWithTouch()
     if (QTest::currentTestFailed()) return;
     auto *dialog = window->findChild<QObject *>(QStringLiteral("recordingDialog"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    QVERIFY(dialog->property("canStart").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    recorder.start();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.monitoring"), false));
+    QVERIFY(!plugins.activeIds().contains(QStringLiteral("osmand.monitoring")));
+    QTRY_VERIFY(action->property("visible").toBool());
+    QTRY_VERIFY(!recordingWidget() || !recordingWidget()->isVisible());
+    QVERIFY(window->property("recordingAvailable").toBool());
+    tapDrawerAction(window, drawer, action, touch,
+                    QStringLiteral("phone-drawer-unfinished-recording.png"));
+    if (QTest::currentTestFailed()) return;
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(!dialog->property("canStart").toBool());
+    recorder.pause();
+    QCOMPARE(recorder.state(), TrackRecorder::Paused);
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("toggleRecording"))
+                || !sceneItem(window->contentItem(), QStringLiteral("toggleRecording"))->isVisible());
+    QVERIFY(action->property("visible").toBool());
+    recorder.discard();
+    QCOMPARE(recorder.state(), TrackRecorder::Idle);
+    QTRY_VERIFY(!action->property("visible").toBool());
+    QVERIFY(!window->property("recordingAvailable").toBool());
 }
 
 void MapViewTest::recordsTrackWithTouch()
