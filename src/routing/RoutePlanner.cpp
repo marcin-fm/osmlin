@@ -1100,39 +1100,7 @@ bool RoutePlanner::beginThrough(const QList<QPointF> &points)
 
     if (!resetNavigation(Reset::Clear))
         return false;
-    const QPointer<RoutePlanner> alive(this);
-    const auto publication = m_resultPublication;
-    const auto current = [&] {
-        return alive && publication == alive->m_resultPublication;
-    };
-    m_planning.targets = std::move(*targets);
-    const auto stopsToPublish = m_planning.targets.allStops();
-    emit navigationTargetSelected(m_planning.targets.end());
-    if (!current())
-        return true;
-    for (const auto &stop : stopsToPublish) {
-        emit navigationTargetSelected(stop);
-        if (!current())
-            return true;
-    }
-    if (!m_planning.targets.allStops().isEmpty()) {
-        const auto usesPublicTransport = publicTransport();
-        if (!current())
-            return true;
-        if (usesPublicTransport) {
-            setProfile(QStringLiteral("car"));
-            if (!current())
-                return true;
-            // Profile or settings observers may make a nested choice while
-            // the accepted target publication is idle. Continue with the
-            // committed planner state unless they superseded the route.
-        }
-        emit stopsChanged();
-        if (!current())
-            return true;
-    }
-    if (current())
-        calculate();
+    publishPlanningChange(m_planning.acceptThrough(std::move(*targets)));
     return true;
 }
 
@@ -1310,39 +1278,7 @@ bool RoutePlanner::applyStopEdit()
     const auto accepted = m_planning.acceptDraft(snapshot);
     if (!accepted)
         return false;
-    const auto &delta = *accepted;
-    if (delta.changed())
-        ++m_resultPublication;
-    const QPointer<RoutePlanner> alive(this);
-    const auto publication = m_resultPublication;
-    const auto current = [&] {
-        return alive && publication == alive->m_resultPublication;
-    };
-    emit draftStopsChanged();
-    if (!current())
-        return true;
-    emit draftEndpointsChanged();
-    if (!current())
-        return true;
-    for (const auto &[point, name, address] : delta.selectedTargets) {
-        emit navigationTargetSelected(point, name, address);
-        if (!current())
-            return true;
-    }
-    if (delta.changed()) {
-        if (delta.stopsDiffer) {
-            emit stopsChanged();
-            if (!current())
-                return true;
-        }
-        if (delta.endChanged) {
-            emit nextTargetChanged();
-            if (!current())
-                return true;
-        }
-        if (delta.startChanged || (m_state != PickStart && m_state != PickDestination))
-            calculate();
-    }
+    publishPlanningChange(*accepted);
     return true;
 }
 

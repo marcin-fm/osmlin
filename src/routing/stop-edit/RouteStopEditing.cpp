@@ -18,21 +18,7 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
         emit draftStopsChanged();
         return true;
     }
-    ++m_resultPublication;
-    const QPointer<RoutePlanner> alive(this);
-    const auto publication = m_resultPublication;
-    const auto current = [&] {
-        return alive && publication == alive->m_resultPublication;
-    };
-    emit navigationTargetSelected(point, name, address);
-    if (!current())
-        return true;
-    emit stopsChanged();
-    if (!current())
-        return true;
-    emit nextTargetChanged();
-    if (current())
-        calculate();
+    publishPlanningChange(RoutePlanningSession::inserted(point, name, address));
     return true;
 }
 
@@ -57,15 +43,57 @@ void RoutePlanner::cancelStopEdit()
     emit draftEndpointsChanged();
 }
 
-void RoutePlanner::notifyLiveStopsChanged()
+void RoutePlanner::publishPlanningChange(const RoutePlanningSession::Change &change)
 {
-    ++m_resultPublication;
+    if (change.advancesPublication())
+        ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
     const auto publication = m_resultPublication;
-    emit stopsChanged();
-    if (alive && publication == alive->m_resultPublication
-        && m_state != PickStart && m_state != PickDestination)
+    const auto current = [&] { return alive && publication == alive->m_resultPublication; };
+
+    if (change.publishesDraft()) {
+        emit draftStopsChanged();
+        if (!current())
+            return;
+        emit draftEndpointsChanged();
+        if (!current())
+            return;
+    }
+    for (const auto &[point, name, address] : change.selected) {
+        emit navigationTargetSelected(point, name, address);
+        if (!current())
+            return;
+    }
+    if (change.checksThroughStops() && !m_planning.targets.allStops().isEmpty()) {
+        const auto usesPublicTransport = publicTransport();
+        if (!current())
+            return;
+        if (usesPublicTransport) {
+            setProfile(QStringLiteral("car"));
+            if (!current())
+                return;
+        }
+        emit stopsChanged();
+        if (!current())
+            return;
+    }
+    if (change.publishesStops()) {
+        emit stopsChanged();
+        if (!current())
+            return;
+    }
+    if (change.publishesNextTarget()) {
+        emit nextTargetChanged();
+        if (!current())
+            return;
+    }
+    if (change.calculates(m_state == PickStart || m_state == PickDestination))
         calculate();
+}
+
+void RoutePlanner::notifyLiveStopsChanged()
+{
+    publishPlanningChange(RoutePlanningSession::liveStops());
 }
 
 void RoutePlanner::moveStop(int from, int to)

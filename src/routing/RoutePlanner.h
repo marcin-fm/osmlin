@@ -473,6 +473,7 @@ private:
     ArrivalRecalculation m_arrivalRecalculation;
     QList<QUrl> m_maps;
     RoutePlanningSession m_planning;
+    void publishPlanningChange(const RoutePlanningSession::Change &change);
     void notifyLiveStopsChanged();
     StopEditTransaction::Snapshot stopEditSnapshot() const;
     bool m_waitingForLinkedRouteFix = false;

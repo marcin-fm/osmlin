@@ -53,9 +53,9 @@ void RouteStopOrderTest::planningSessionKeepsDraftSeparateUntilAccepted()
     QVERIFY(session.draft.active());
     const auto accepted = session.acceptDraft(original);
     QVERIFY(accepted);
-    QVERIFY(accepted->stopsDiffer);
-    QCOMPARE(accepted->selectedTargets.size(), 1);
-    QCOMPARE(accepted->selectedTargets.first().name, QStringLiteral("stop"));
+    QVERIFY(accepted->stopsChanged);
+    QCOMPARE(accepted->selected.size(), 1);
+    QCOMPARE(accepted->selected.first().name, QStringLiteral("stop"));
     QCOMPARE(session.targets.allStops(), (QList<QPointF>{{1, 0}, {2, 0}}));
     QVERIFY(!session.draft.active());
 }
