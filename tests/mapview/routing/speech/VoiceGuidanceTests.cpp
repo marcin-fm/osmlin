@@ -672,7 +672,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
         planner.pauseGuidance();
         planner.startGuidance();
     });
-    planner.m_guidance = QStringLiteral("force guidance change");
+    planner.m_presentation.setGuidance(QStringLiteral("force guidance change"));
     planner.finishReroute(failed);
     QObject::disconnect(connection);
     QVERIFY(restarted);
@@ -693,7 +693,7 @@ void MapViewTest::spacesRecalculationAnnouncements()
         replaced = true;
         replacementAccepted = planner.quickActionPoint({0.01, 0.02}, 1);
     });
-    planner.m_guidance = QStringLiteral("force replacement");
+    planner.m_presentation.setGuidance(QStringLiteral("force replacement"));
     planner.finishReroute(failed);
     QObject::disconnect(replaceConnection);
     QVERIFY(replaced);

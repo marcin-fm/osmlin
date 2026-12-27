@@ -25,10 +25,10 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     newerInaccurate.setCoordinate(QGeoCoordinate(0, 0.009));
     newerInaccurate.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 50.0);
     const auto routingFix = gps.m_progressSession.latestFix();
-    const auto routeEdge = gps.m_routeEdge;
+    const auto routeEdge = gps.m_presentation.edge();
     gps.updatePosition(newerInaccurate);
     QCOMPARE(gps.m_progressSession.latestFix(), routingFix);
-    QCOMPARE(gps.m_routeEdge, routeEdge);
+    QCOMPARE(gps.m_presentation.edge(), routeEdge);
     QVERIFY(QMetaObject::invokeMethod(&gps.m_gpsObservation.m_timer, "timeout", Qt::DirectConnection));
     QVERIFY(!gps.m_gpsObservation.lost());
     QVERIFY(gpsSpeech.isEmpty());

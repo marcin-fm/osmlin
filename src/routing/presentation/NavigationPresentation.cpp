@@ -6,10 +6,53 @@
 #include <QDateTime>
 #include <QLocale>
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace NavigationPresentation
 {
+bool State::setEdge(qsizetype edge)
+{
+    if (m_edge == edge)
+        return false;
+    m_edge = edge;
+    return true;
+}
+
+bool State::advanceEdge(qsizetype edge)
+{
+    return setEdge(std::max(m_edge, edge));
+}
+
+bool State::setGuidance(QString guidance, bool arrived)
+{
+    if (m_guidance == guidance && !arrived)
+        return false;
+    m_guidance = std::move(guidance);
+    return true;
+}
+
+bool State::setNavigation(QVariantMap navigation)
+{
+    if (m_navigation == navigation)
+        return false;
+    m_navigation = std::move(navigation);
+    return true;
+}
+
+State::ResetChanges State::reset(bool guidanceActive)
+{
+    const bool guidance = guidanceActive || !m_guidance.isEmpty();
+    const ResetChanges changes{guidance, guidance && m_edge != -1, guidance && !m_navigation.isEmpty()};
+    if (guidance) {
+        m_edge = -1;
+        m_guidance.clear();
+        m_navigation.clear();
+    }
+    return changes;
+}
+
 QString guidanceText(const RouteProgress::Update &progress, bool rerouting, bool aircraftProfile,
                      UnitFormatter::DistanceUnit distanceUnit)
 {

@@ -57,7 +57,7 @@ void TrackTargetTest::supersededCalculationAdmission()
     planner.m_end = {3, 4};
     if (boundary == AdmissionBoundary::RouteEdge) {
         planner.m_liveGuidance.initialize(false);
-        planner.m_routeEdge = 0;
+        planner.m_presentation.setEdge(0);
     }
     QPromise<RouteProvider::Route> pending;
     pending.start();
@@ -145,7 +145,7 @@ void TrackTargetTest::deletedDuringCalculationAdmission()
         break;
     case AdmissionBoundary::RouteEdge:
         planner->m_liveGuidance.initialize(false);
-        planner->m_routeEdge = 0;
+        planner->m_presentation.setEdge(0);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, destroy);
         break;
     }
@@ -174,7 +174,7 @@ void TrackTargetTest::rerouteSuccessObserverTakeover()
     QPointer<RoutePlanner> planner = new RoutePlanner;
     planner->m_state = RoutePlanner::Ready;
     planner->m_liveGuidance.initialize(false);
-    planner->m_routeEdge = 0;
+    planner->m_presentation.setEdge(0);
     planner->m_route.points = {{0, 0}, {0, 0.02}};
     auto result = planner->m_route;
     bool taken = false;
@@ -219,7 +219,7 @@ void TrackTargetTest::rerouteSuccessNotificationOrder()
     RoutePlanner planner;
     planner.m_state = RoutePlanner::Ready;
     planner.m_liveGuidance.initialize(false);
-    planner.m_routeEdge = 0;
+    planner.m_presentation.setEdge(0);
     planner.m_route.points = {{0, 0}, {0, 0.02}};
     QStringList events;
     connect(&planner, &RoutePlanner::routeEdgeChanged, this, [&] { events << "edge"; });
@@ -301,7 +301,7 @@ void TrackTargetTest::rerouteFailurePositionObserverTakeover()
         planner->m_route.points = {{0, 0}, {0.003, 0}};
         planner->setVoiceMuted(true);
         planner->startGuidance();
-        planner->m_routeEdge = -1;
+        planner->m_presentation.setEdge(-1);
         planner->m_progressSession.latestFix() =
             QGeoPositionInfo(QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc());
         bool taken = false;

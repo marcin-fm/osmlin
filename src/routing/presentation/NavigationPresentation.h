@@ -9,6 +9,26 @@
 
 namespace NavigationPresentation
 {
+class State
+{
+public:
+    struct ResetChanges { bool guidance; bool edge; bool navigation; };
+
+    qsizetype edge() const { return m_edge; }
+    const QString &guidance() const { return m_guidance; }
+    const QVariantMap &navigation() const { return m_navigation; }
+    bool setEdge(qsizetype edge);
+    bool advanceEdge(qsizetype edge);
+    bool setGuidance(QString guidance, bool arrived = false);
+    bool setNavigation(QVariantMap navigation);
+    ResetChanges reset(bool guidanceActive);
+
+private:
+    qsizetype m_edge = -1;
+    QString m_guidance;
+    QVariantMap m_navigation;
+};
+
 struct Preferences {
     std::function<UnitFormatter::SpeedUnit()> speedUnit;
     std::function<UnitFormatter::DistanceUnit()> distanceUnit;

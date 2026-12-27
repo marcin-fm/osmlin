@@ -4,6 +4,7 @@
 #pragma once
 
 #include "NavigationZoom.h"
+#include "presentation/NavigationPresentation.h"
 #include "settings/UnitFormatter.h"
 #include "gps/GpsObservation.h"
 #include "RouteAnnouncements.h"
@@ -221,7 +222,7 @@ public:
     const QList<QPointF> &points() const;
     const QList<RouteProvider::Alarm> &alarms() const;
     QSet<qsizetype> duplicateAlarmIndexes() const;
-    qsizetype routeEdge() const { return m_routeEdge; }
+    qsizetype routeEdge() const { return m_presentation.edge(); }
     qsizetype measuredRouteNode() const { return m_progressSession.measured().currentNode; }
     double distanceToRoutePoint(qsizetype point) const;
     double pointAnnouncementRadius(double speed, int seconds) const;
@@ -498,12 +499,10 @@ private:
     std::optional<qint64> m_lastSpokenAt;
     std::unique_ptr<NavigationDisplayPreferences> m_displayPreferences;
     QString m_autoFollowProfile;
-    QVariantMap m_navigation;
-    QString m_guidance;
+    NavigationPresentation::State m_presentation;
     LiveGuidance m_liveGuidance;
     quint64 m_positionRevision = 0;
     RerouteLifecycle m_reroute;
-    qsizetype m_routeEdge = -1;
     QPointer<ApplicationProfiles> m_applicationProfiles;
     RouteCalculationScheduler m_calculation;
     AvoidedRoads m_avoidedRoads;

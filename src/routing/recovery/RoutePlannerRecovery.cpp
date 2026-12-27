@@ -207,10 +207,8 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const bool editing = clearRoute && m_stopEdit.active();
     const bool arrived = arrivalPending();
     const bool resuming = m_guidanceCalculation.resuming();
-    const bool guiding = m_liveGuidance.guiding() || m_liveGuidance.paused() || !m_guidance.isEmpty();
+    const bool guidanceActive = m_liveGuidance.guiding() || m_liveGuidance.paused();
     const bool trim = (m_liveGuidance.guiding() || m_liveGuidance.paused()) && m_progressSession.passed() > 0;
-    const bool edge = guiding && m_routeEdge != -1;
-    const bool navigation = guiding && !m_navigation.isEmpty();
     const bool track = clearRoute && followingTrack();
     const bool stopsRemoved = (clearRoute && !allStops().isEmpty()) || trim;
     const auto previous = m_state;
@@ -236,12 +234,10 @@ bool RoutePlanner::resetNavigation(Reset mode)
             retainStops(stops());
         m_progressSession.resetStops();
     }
-    if (guiding) {
+    const auto presentation = m_presentation.reset(guidanceActive);
+    if (presentation.guidance) {
         m_liveGuidance.reset();
-        m_routeEdge = -1;
         m_reroute.cancel(m_calculation);
-        m_guidance.clear();
-        m_navigation.clear();
     }
     if (clearRoute) {
         m_waitingForLinkedRouteFix = false;
@@ -273,10 +269,10 @@ bool RoutePlanner::resetNavigation(Reset mode)
     }
     return publish(resuming && previous == Calculating, &RoutePlanner::stateChanged)
         && publish(trim, &RoutePlanner::stopsChanged)
-        && publish(edge, &RoutePlanner::routeEdgeChanged)
-        && publish(guiding, &RoutePlanner::stopSpeaking)
-        && publish(navigation, &RoutePlanner::navigationChanged)
-        && publish(guiding, &RoutePlanner::guidanceChanged)
+        && publish(presentation.edge, &RoutePlanner::routeEdgeChanged)
+        && publish(presentation.guidance, &RoutePlanner::stopSpeaking)
+        && publish(presentation.navigation, &RoutePlanner::navigationChanged)
+        && publish(presentation.guidance, &RoutePlanner::guidanceChanged)
         && publish(track, &RoutePlanner::trackSelectionChanged)
         && publish(track, &RoutePlanner::trackChanged)
         && publish(stopsRemoved && !trim, &RoutePlanner::stopsChanged)

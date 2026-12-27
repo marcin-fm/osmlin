@@ -173,8 +173,7 @@ void RoutePlanner::refreshUnits()
     if (m_liveGuidance.guiding() && m_progressSession.latestFix().isValid()) {
         updateNavigation(m_progressSession.latest(), m_progressSession.latestFix());
         const auto text = guidanceText(m_progressSession.latest());
-        if (m_guidance != text) {
-            m_guidance = text;
+        if (m_presentation.setGuidance(text)) {
             emit guidanceChanged();
         }
     }
@@ -432,12 +431,12 @@ bool RoutePlanner::guiding() const
 
 QString RoutePlanner::guidance() const
 {
-    return m_guidance;
+    return m_presentation.guidance();
 }
 
 QVariantMap RoutePlanner::navigation() const
 {
-    return m_navigation;
+    return m_presentation.navigation();
 }
 
 bool RoutePlanner::showArrivalTime() const
@@ -784,7 +783,7 @@ void RoutePlanner::startGuidance()
 
     m_arrivalRecalculation.invalidatePublication();
     m_liveGuidance.resume();
-    m_guidance = tr("Waiting for your location…");
+    m_presentation.setGuidance(tr("Waiting for your location…"));
     m_announcements.resetRecalculation();
     m_announcements.resetSpeedWarning();
     saveNavigation();
@@ -828,7 +827,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     setRouteEdge(-1);
     if (!current())
         return;
-    m_guidance = paused ? tr("Navigation paused") : tr("Waiting for your location…");
+    m_presentation.setGuidance(paused ? tr("Navigation paused") : tr("Waiting for your location…"));
     emit guidanceChanged();
     if (!current())
         return;
@@ -856,13 +855,12 @@ void RoutePlanner::pauseGuidance()
     m_liveGuidance.pause();
     m_guidanceCalculation.pause();
     m_reroute.cancel(m_calculation);
-    if (!m_navigation.isEmpty()) {
-        m_navigation.clear();
+    if (m_presentation.setNavigation({})) {
         emit navigationChanged();
         if (!current())
             return;
     }
-    m_guidance = tr("Navigation paused");
+    m_presentation.setGuidance(tr("Navigation paused"));
     emit stopSpeaking();
     if (!current())
         return;
@@ -969,10 +967,8 @@ void RoutePlanner::resetGpsObservation()
 
 void RoutePlanner::setRouteEdge(qsizetype edge)
 {
-    if (m_routeEdge == edge)
-        return;
-    m_routeEdge = edge;
-    emit routeEdgeChanged();
+    if (m_presentation.setEdge(edge))
+        emit routeEdgeChanged();
 }
 
 void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
@@ -987,8 +983,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
     auto navigation = NavigationPresentation::build(
         m_route, progress, fix, m_liveGuidance.guiding(), m_reroute.active(),
         m_trackFollowing.active() && m_trackFollowing.selection().document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
-    if (m_navigation != navigation) {
-        m_navigation = std::move(navigation);
+    if (m_presentation.setNavigation(std::move(navigation))) {
         emit navigationChanged();
     }
 }
@@ -1413,8 +1408,7 @@ void RoutePlanner::calculate(Reset mode)
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
-    if (m_guidanceCalculation.quickAction() && !m_navigation.isEmpty()) {
-        m_navigation.clear();
+    if (m_guidanceCalculation.quickAction() && m_presentation.setNavigation({})) {
         emit navigationChanged();
         if (!current())
             return;

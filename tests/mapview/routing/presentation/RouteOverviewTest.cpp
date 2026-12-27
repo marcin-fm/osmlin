@@ -37,6 +37,36 @@ void RouteOverviewTest::presentsGuidanceText()
     progress.nextTurn = 100;
     QCOMPARE(NavigationPresentation::guidanceText(progress, false, false, UnitFormatter::MilesFeet),
              QStringLiteral("Turn left in 328 ft · 0.78 mi remaining"));
+
+    NavigationPresentation::State state;
+    QVERIFY(state.advanceEdge(4));
+    QVERIFY(!state.advanceEdge(2));
+    QCOMPARE(state.edge(), 4);
+    QVERIFY(state.setGuidance(QStringLiteral("Arrived")));
+    QVERIFY(!state.setGuidance(QStringLiteral("Arrived")));
+    QVERIFY(state.setGuidance(QStringLiteral("Arrived"), true));
+    QVERIFY(state.setGuidance(QStringLiteral("Arrived"), true));
+    QVERIFY(state.setNavigation({{"remaining", 12}}));
+    QVERIFY(!state.setNavigation({{"remaining", 12}}));
+    const auto residual = state.reset(false);
+    QVERIFY(residual.guidance);
+    QVERIFY(residual.edge);
+    QVERIFY(residual.navigation);
+    QCOMPARE(state.edge(), -1);
+    QVERIFY(state.guidance().isEmpty());
+    QVERIFY(state.navigation().isEmpty());
+    QVERIFY(state.setEdge(3));
+    QVERIFY(state.setNavigation({{"remaining", 12}}));
+    const auto inactive = state.reset(false);
+    QVERIFY(!inactive.guidance);
+    QVERIFY(!inactive.edge);
+    QVERIFY(!inactive.navigation);
+    QCOMPARE(state.edge(), 3);
+    QVERIFY(!state.navigation().isEmpty());
+    const auto active = state.reset(true);
+    QVERIFY(active.guidance);
+    QVERIFY(active.edge);
+    QVERIFY(active.navigation);
 }
 
 void RouteOverviewTest::presentsRouteStepEdgeTimes()

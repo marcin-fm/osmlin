@@ -53,8 +53,8 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
                                                       arrivalRadius(), routeRecalculationDistance());
     const auto previousPassedStops = m_progressSession.passed();
     if (!progress.offRoute) {
-        if (!estimated)
-            setRouteEdge(std::max(m_routeEdge, progress.matchedEdge));
+        if (!estimated && m_presentation.advanceEdge(progress.matchedEdge))
+            emit routeEdgeChanged();
         if (!current())
             return;
         if (followingTrack()) {
@@ -174,8 +174,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
     updateNavigation(progress, fix);
     if (!current())
         return;
-    if (m_guidance != guidance || progress.arrived) {
-        m_guidance = guidance;
+    if (m_presentation.setGuidance(guidance, progress.arrived)) {
         emit guidanceChanged();
     }
 }

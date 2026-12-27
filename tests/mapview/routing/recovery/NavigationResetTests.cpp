@@ -96,8 +96,8 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
     planner.m_arrivalRecalculation.setPending(true);
     planner.m_state = RoutePlanner::Ready;
     planner.m_liveGuidance.initialize(false);
-    planner.m_guidance = QStringLiteral("turn");
-    planner.m_navigation = {{"remaining", 12}};
+    planner.m_presentation.setGuidance(QStringLiteral("turn"));
+    planner.m_presentation.setNavigation({{"remaining", 12}});
     planner.m_stops = {{1, 1}, {2, 2}};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     bool dismissed = false;
@@ -106,8 +106,8 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
         planner.restoreNavigation(nullptr, {});
         QVERIFY(!planner.guiding());
         QVERIFY(!planner.resumePending());
-        QVERIFY(planner.m_guidance.isEmpty());
-        QVERIFY(planner.m_navigation.isEmpty());
+        QVERIFY(planner.m_presentation.guidance().isEmpty());
+        QVERIFY(planner.m_presentation.navigation().isEmpty());
         QCOMPARE(planner.stops(), QList<QPointF>{QPointF(2, 2)});
     });
     planner.stopGuidance();
