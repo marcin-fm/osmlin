@@ -1,7 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapDownloads.h"
-#include "presentation/LocalMapOrder.h"
 #include "presentation/MapRowPresentation.h"
 #include "NetworkConnection.h"
 #include "LocalResourceOperation.h"
@@ -439,11 +438,8 @@ void MapDownloads::setView(View view)
 
 void MapDownloads::setLocalSort(LocalSort sort)
 {
-    if ((sort != Name && sort != LargestFirst && sort != NameDescending) || m_localSort == sort)
+    if (!m_localSorting.setSort(static_cast<LocalMapSorting::Sort>(sort)))
         return;
-    m_localSort = sort;
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("downloads/localSort"), int(sort));
     updateRows();
     emit localSortChanged();
 }
@@ -555,20 +551,9 @@ void MapDownloads::updateRows()
         m_filter, m_installedInventory.updates(), m_downloadCatalog.entries(), QDir(m_directory),
         [this](auto &entry) { restoreInstalledSource(entry); });
     m_rows = catalog.rows;
-    if (m_view == LocalMaps) {
-        for (auto &row : m_rows) {
-            const auto path = row.backedUp ? QDir(m_directory).filePath(backupFolder + u'/' + row.entry.fileName)
-                                           : localPath(row.entry);
-            const QFileInfo file(path);
-            row.localSize = file.isFile() ? file.size() : -1;
-        }
-        std::stable_sort(m_rows.begin(), m_rows.end(), [&](const Row &a, const Row &b) {
-            return LocalMapOrder::precedes(
-                a.backedUp, a.entry.type, a.localSize, a.entry.title,
-                b.backedUp, b.entry.type, b.localSize, b.entry.title,
-                static_cast<LocalMapOrder::Sort>(m_localSort));
-        });
-    }
+    if (m_view == LocalMaps)
+        m_localSorting.order(m_rows, QDir(m_directory),
+                             [this](const auto &entry) { return localPath(entry); });
     endResetModel();
 }
 
@@ -713,12 +698,7 @@ void MapDownloads::setSettings(QSettings &settings)
     m_liveController.setSettings(&settings);
     if (m_downloadCatalog.hasPlugins())
         rebuildCatalog();
-    bool validSort = false;
-    const auto savedSort = settings.value(QStringLiteral("downloads/localSort"), int(Name)).toInt(&validSort);
-    const auto localSort = validSort && (savedSort == int(LargestFirst) || savedSort == int(NameDescending))
-        ? static_cast<LocalSort>(savedSort) : Name;
-    const bool localSortChangedOnLoad = m_localSort != localSort;
-    m_localSort = localSort;
+    const bool localSortChangedOnLoad = m_localSorting.setSettings(settings);
     emit automaticLiveUpdatesChanged();
     for (const auto &entry : m_downloadCatalog.entries())
         if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()

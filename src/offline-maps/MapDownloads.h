@@ -10,6 +10,7 @@
 #include "MapCatalog.h"
 #include "file-discovery/MapFileDiscovery.h"
 #include "MapRegionBrowser.h"
+#include "presentation/LocalMapSorting.h"
 #include "RegionBoundaryDownload.h"
 #include "region-coverage/RegionCoverage.h"
 #include "transfer/MapTransfer.h"
@@ -86,7 +87,7 @@ public:
     bool canCancel() const;
     View view() const;
     void setView(View view);
-    LocalSort localSort() const { return m_localSort; }
+    LocalSort localSort() const { return static_cast<LocalSort>(m_localSorting.sort()); }
     void setLocalSort(LocalSort sort);
     int catalogType() const;
     void setCatalogType(int type);
@@ -237,7 +238,6 @@ private:
     DownloadRecovery m_recovery;
     DownloadCatalog m_downloadCatalog;
     LiveUpdateController m_liveController;
-    QSettings *m_settings = nullptr;
     QList<Row> m_rows;
     MapRegionBrowser m_regionBrowser;
     RegionCoverage m_regionCoverage;
@@ -253,6 +253,7 @@ private:
     QStringList m_updateErrors;
     qreal m_progress = -1;
     View m_view = AllMaps;
-    LocalSort m_localSort = Name;
+    QSettings *m_settings = nullptr;
+    LocalMapSorting m_localSorting;
     MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;
 };
