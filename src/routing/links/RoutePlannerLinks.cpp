@@ -15,16 +15,16 @@ void RoutePlanner::beginLinkedRoute(const NavigationLink &link, const QGeoPositi
         setProfile(link.profile);
         applyLinkedRoutingParameters(link);
     }
-    chooseEnd({link.end.longitude(), link.end.latitude()});
+    m_planning.targets.chooseEnd({link.end.longitude(), link.end.latitude()});
     if (link.end.isValid())
-        emit navigationTargetSelected(end());
+        emit navigationTargetSelected(m_planning.targets.end());
     if (!publicTransport()) {
         for (const auto &stop : link.stops) {
-            appendWaypoint({stop.longitude(), stop.latitude()});
+            m_planning.targets.appendWaypoint({stop.longitude(), stop.latitude()});
             if (stop.isValid())
                 emit navigationTargetSelected({stop.longitude(), stop.latitude()});
         }
-        if (!allStops().isEmpty())
+        if (!m_planning.targets.allStops().isEmpty())
             emit stopsChanged();
     }
     setState(PickStart);

@@ -432,10 +432,10 @@ void MapViewTest::reversesOrdinaryTrackDestination()
     QVERIFY(planner.quickActionPoint(destination, 1));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
     QTRY_VERIFY(!planner.m_calculation.m_busy);
-    QCOMPARE(planner.m_end, destination);
+    QCOMPARE(planner.m_planning.targets.m_end, destination);
     const auto originalStart = planner.trackFollowingState().approachState().start();
     planner.reverse();
-    QCOMPARE(planner.m_end, moves ? first : destination);
+    QCOMPARE(planner.m_planning.targets.m_end, moves ? first : destination);
     QCOMPARE(planner.trackFollowingState().approachState().start(), originalStart);
     QTRY_VERIFY(!planner.m_calculation.m_busy);
 }
@@ -457,8 +457,8 @@ void MapViewTest::reversalYieldsToTargetObserver()
     auto owner = std::make_unique<RoutePlanner>();
     auto *planner = owner.get();
     planner->m_state = RoutePlanner::Ready;
-    planner->m_destinationSet = true;
-    planner->m_end = {0.01, 0};
+    planner->m_planning.targets.m_destinationSet = true;
+    planner->m_planning.targets.m_end = {0.01, 0};
     auto signal = &RoutePlanner::nextTargetChanged;
     if (boundary.startsWith("track")) {
         using Document = OsmAnd::GpxDocument;
@@ -476,7 +476,7 @@ void MapViewTest::reversalYieldsToTargetObserver()
         if (boundary == "track")
             signal = &RoutePlanner::trackChanged;
     } else if (boundary == "stops") {
-        planner->m_stops = {{0.003, 0}, {0.006, 0}};
+        planner->m_planning.targets.m_stops = {{0.003, 0}, {0.006, 0}};
         signal = &RoutePlanner::stopsChanged;
     }
 
@@ -524,15 +524,15 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         planner.trackFollowingState().setSelection(selection);
         planner.trackFollowingState().approachState().replaceStart(QGeoPositionInfo(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc()));
         const auto start = planner.trackFollowingState().approachState().start();
-        planner.m_destinationSet = destination;
-        planner.m_end = end;
-        planner.m_stops = stops;
+        planner.m_planning.targets.m_destinationSet = destination;
+        planner.m_planning.targets.m_end = end;
+        planner.m_planning.targets.m_stops = stops;
         planner.m_state = RoutePlanner::Ready;
         planner.reverse();
-        QCOMPARE(planner.m_end, expected);
-        QCOMPARE(planner.m_destinationSet, destination);
+        QCOMPARE(planner.m_planning.targets.m_end, expected);
+        QCOMPARE(planner.m_planning.targets.m_destinationSet, destination);
         QCOMPARE(planner.trackFollowingState().approachState().start(), start);
-        QCOMPARE(planner.m_stops, stops);
+        QCOMPARE(planner.m_planning.targets.m_stops, stops);
         QTRY_VERIFY(!planner.m_calculation.m_busy);
     };
     run({document}, d, true, a, {b, c}); // whole track; explicit intermediates
@@ -561,14 +561,14 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         RoutePlanner empty;
         empty.setProfile(RouteProvider::aircraftProfile);
         empty.trackFollowingState().setSelection({std::make_shared<Document>(), 0, 0, false});
-        empty.m_destinationSet = true;
-        empty.m_end = b;
+        empty.m_planning.targets.m_destinationSet = true;
+        empty.m_planning.targets.m_end = b;
         empty.m_state = RoutePlanner::Ready;
         empty.reverse();
-        QCOMPARE(empty.m_end, b);
+        QCOMPARE(empty.m_planning.targets.m_end, b);
         QTRY_COMPARE(empty.state(), RoutePlanner::Failed);
         QVERIFY(!empty.m_result.m_route.error.isEmpty());
-        QCOMPARE(empty.m_end, b);
+        QCOMPARE(empty.m_planning.targets.m_end, b);
         QVERIFY(empty.trackFollowingState().reverse());
         QTRY_VERIFY(!empty.m_calculation.m_busy);
     }
@@ -590,7 +590,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
     const auto explicitPosition = explicitStart.trackFollowingState().approachState().start();
     explicitStart.reverse();
-    QCOMPARE(explicitStart.m_end, a);
+    QCOMPARE(explicitStart.m_planning.targets.m_end, a);
     QCOMPARE(explicitStart.trackFollowingState().approachState().start(), explicitPosition); // outside 10m of old start
     QTRY_VERIFY(!explicitStart.m_calculation.m_busy);
 }

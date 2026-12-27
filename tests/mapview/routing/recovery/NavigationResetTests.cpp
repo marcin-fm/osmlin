@@ -29,8 +29,8 @@ void TrackTargetTest::clearReentryBoundaries()
     QPointer<RoutePlanner> planner = new RoutePlanner;
     planner->m_profileTransaction.m_router = RouteProvider::aircraftProfile;
     planner->m_state = RoutePlanner::Ready;
-    planner->m_destinationSet = true;
-    planner->m_stops = {{1, 1}};
+    planner->m_planning.targets.m_destinationSet = true;
+    planner->m_planning.targets.m_stops = {{1, 1}};
     planner->trackFollowingState().setSelection({std::make_shared<OsmAnd::GpxDocument>(), 0, -1, false});
     planner->beginStopEdit();
     bool entered = false;
@@ -98,7 +98,7 @@ void TrackTargetTest::stopOwnsFailedRetryDuringArrivalDismissal()
     planner.m_liveGuidance.initialize(false);
     planner.m_presentation.setGuidance(QStringLiteral("turn"));
     planner.m_presentation.setNavigation({{"remaining", 12}});
-    planner.m_stops = {{1, 1}, {2, 2}};
+    planner.m_planning.targets.m_stops = {{1, 1}, {2, 2}};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     bool dismissed = false;
     connect(&planner, &RoutePlanner::arrivalPendingChanged, this, [&] {
@@ -122,17 +122,17 @@ void TrackTargetTest::clearCommitsBeforeNestedDraft()
     RoutePlanner planner;
     planner.m_state = RoutePlanner::Ready;
     planner.m_liveGuidance.initialize(false);
-    planner.m_destinationSet = true;
-    planner.m_stops = {{1, 1}, {2, 2}};
+    planner.m_planning.targets.m_destinationSet = true;
+    planner.m_planning.targets.m_stops = {{1, 1}, {2, 2}};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     connect(&planner, &RoutePlanner::resumePendingChanged, this, [&] { planner.beginStopEdit(); });
     planner.clear();
-    QVERIFY(planner.m_stopEdit.active());
+    QVERIFY(planner.m_planning.draft.active());
     QVERIFY(!planner.guiding());
     QCOMPARE(planner.m_progressSession.passed(), 0);
     QVERIFY(planner.stops().isEmpty());
-    QVERIFY(planner.m_stopEdit.stops().isEmpty());
-    QVERIFY(!planner.m_destinationSet);
+    QVERIFY(planner.m_planning.draft.stops().isEmpty());
+    QVERIFY(!planner.m_planning.targets.m_destinationSet);
     QCOMPARE(planner.state(), RoutePlanner::Idle);
 }
 

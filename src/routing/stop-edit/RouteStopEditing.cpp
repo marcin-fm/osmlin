@@ -9,16 +9,15 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
 {
     if (m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport()
         || (m_state != Ready && m_state != Failed && m_state != Calculating
-            && !(m_stopEdit.active() && m_state == PickStart)))
+            && !(m_planning.draft.active() && m_state == PickStart)))
         return false;
-    if (m_stopEdit.active()) {
-        if (!m_stopEdit.insert(point, position, name, address))
-            return false;
+    const auto edit = m_planning.insert(point, position, name, address, m_state != PickStart);
+    if (edit == RoutePlanningSession::Edit::Rejected)
+        return false;
+    if (edit == RoutePlanningSession::Edit::Draft) {
         emit draftStopsChanged();
         return true;
     }
-    if (!insertWaypoint(point, position, m_state != PickStart))
-        return false;
     ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
     const auto publication = m_resultPublication;
@@ -39,21 +38,21 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
 
 StopEditTransaction::Snapshot RoutePlanner::stopEditSnapshot() const
 {
-    return snapshot(m_profileTransaction.router(), m_state != PickStart);
+    return m_planning.targets.snapshot(m_profileTransaction.router(), m_state != PickStart);
 }
 
 void RoutePlanner::beginStopEdit()
 {
-    if (m_stopEdit.active())
+    if (m_planning.draft.active())
         return;
-    m_stopEdit.begin(stopEditSnapshot());
+    m_planning.draft.begin(stopEditSnapshot());
     emit draftStopsChanged();
     emit draftEndpointsChanged();
 }
 
 void RoutePlanner::cancelStopEdit()
 {
-    m_stopEdit.clear();
+    m_planning.draft.clear();
     emit draftStopsChanged();
     emit draftEndpointsChanged();
 }
@@ -73,29 +72,27 @@ void RoutePlanner::moveStop(int from, int to)
 {
     if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
-    if (m_stopEdit.active()) {
-        if (m_stopEdit.move(from, to))
-            emit draftStopsChanged();
-        return;
-    }
-    if (moveWaypoint(from, to))
+    const auto edit = m_planning.move(from, to);
+    if (edit == RoutePlanningSession::Edit::Draft)
+        emit draftStopsChanged();
+    else if (edit == RoutePlanningSession::Edit::Committed)
         notifyLiveStopsChanged();
 }
 
 void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 {
-    const auto &stops = m_stopEdit.active() ? m_stopEdit.stops() : allStops();
-    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport() || !destinationSet() || stops.size() < 2)
+    const auto &stops = m_planning.draft.active() ? m_planning.draft.stops() : m_planning.targets.allStops();
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport() || !m_planning.targets.destinationSet() || stops.size() < 2)
         return;
 
-    const QPointF fallbackStart = m_stopEdit.active() ? m_stopEdit.start().value_or(stops.first())
-        : m_state == PickStart ? stops.first() : start();
+    const QPointF fallbackStart = m_planning.draft.active() ? m_planning.draft.start().value_or(stops.first())
+        : m_state == PickStart ? stops.first() : m_planning.targets.start();
     const auto resolvedStart = currentLocation.isValid()
         ? currentLocation : QGeoCoordinate(fallbackStart.y(), fallbackStart.x());
-    if (!(m_stopEdit.active() ? m_stopEdit.sortByDistance(resolvedStart)
-                              : orderWaypoints(resolvedStart)))
+    if (!(m_planning.draft.active() ? m_planning.draft.sortByDistance(resolvedStart)
+                              : m_planning.targets.orderWaypoints(resolvedStart)))
         return;
-    if (m_stopEdit.active()) {
+    if (m_planning.draft.active()) {
         emit draftStopsChanged();
         return;
     }
@@ -106,24 +103,22 @@ void RoutePlanner::removeStop(int index)
 {
     if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
-    if (m_stopEdit.active()) {
-        if (m_stopEdit.remove(index))
-            emit draftStopsChanged();
-        return;
-    }
-    if (removeWaypoint(index))
+    const auto edit = m_planning.remove(index);
+    if (edit == RoutePlanningSession::Edit::Draft)
+        emit draftStopsChanged();
+    else if (edit == RoutePlanningSession::Edit::Committed)
         notifyLiveStopsChanged();
 }
 
 bool RoutePlanner::canEditRouteTargets() const
 {
-    return destinationSet() && !m_stopEdit.active() && !m_liveGuidance.guiding() && !m_liveGuidance.paused()
+    return m_planning.targets.destinationSet() && !m_planning.draft.active() && !m_liveGuidance.guiding() && !m_liveGuidance.paused()
         && !followingTrack() && !publicTransport();
 }
 
 bool RoutePlanner::moveRouteTarget(int index, int direction)
 {
-    if (!canEditRouteTargets() || !moveTarget(index, direction))
+    if (!canEditRouteTargets() || !m_planning.targets.moveTarget(index, direction))
         return false;
     notifyLiveStopsChanged();
     return true;
@@ -133,10 +128,10 @@ bool RoutePlanner::removeRouteTarget(int index, const QPointF &expected)
 {
     if (!canEditRouteTargets())
         return false;
-    const auto result = removeTarget(index, expected);
-    if (result == Removal::Rejected)
+    const auto result = m_planning.targets.removeTarget(index, expected);
+    if (result == RouteTargets::Removal::Rejected)
         return false;
-    if (result == Removal::ClearRoute)
+    if (result == RouteTargets::Removal::ClearRoute)
         clear();
     else
         notifyLiveStopsChanged();

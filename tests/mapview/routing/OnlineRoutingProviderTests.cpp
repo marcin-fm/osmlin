@@ -41,17 +41,17 @@ void MapViewTest::routeRequestSynchronousReentry()
     planner.setSettings(settings);
     planner.setRoutingProvider(QStringLiteral("osrm"));
     planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
-    planner.m_start = {1, 2};
-    planner.m_end = {3, 4};
-    planner.m_stops = {{5, 6}, {7, 8}};
+    planner.m_planning.targets.m_start = {1, 2};
+    planner.m_planning.targets.m_end = {3, 4};
+    planner.m_planning.targets.m_stops = {{5, 6}, {7, 8}};
     bool reentered = false;
     connect(&planner, &RoutePlanner::routeChanged, &planner, [&] {
         if (reentered)
             return;
         reentered = true;
-        planner.m_start = {11, 12};
-        planner.m_end = {13, 14};
-        planner.m_stops = {{15, 16}, {17, 18}};
+        planner.m_planning.targets.m_start = {11, 12};
+        planner.m_planning.targets.m_end = {13, 14};
+        planner.m_planning.targets.m_stops = {{15, 16}, {17, 18}};
         StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
         planner.calculate();
     });
@@ -80,25 +80,25 @@ void MapViewTest::routeRequestReplacementAndClear()
     planner.setSettings(settings);
     planner.setRoutingProvider(QStringLiteral("osrm"));
     planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
-    planner.m_start = {1, 2};
-    planner.m_end = {3, 4};
-    planner.m_stops = {{5, 6}};
+    planner.m_planning.targets.m_start = {1, 2};
+    planner.m_planning.targets.m_end = {3, 4};
+    planner.m_planning.targets.m_stops = {{5, 6}};
     planner.calculate();
     QTRY_VERIFY(server.hasPendingConnections());
     auto *first = server.nextPendingConnection();
     QTRY_VERIFY(first->canReadLine());
     QCOMPARE(QUrl::fromEncoded(first->readLine().split(' ').at(1)).path(),
              QStringLiteral("/route/v1/car/1.000000,2.000000;5.000000,6.000000;3.000000,4.000000"));
-    planner.m_start = {11, 12};
-    planner.m_end = {13, 14};
+    planner.m_planning.targets.m_start = {11, 12};
+    planner.m_planning.targets.m_end = {13, 14};
     planner.calculate();
-    planner.m_start = {21, 22};
-    planner.m_end = {23, 24};
+    planner.m_planning.targets.m_start = {21, 22};
+    planner.m_planning.targets.m_end = {23, 24};
     planner.calculate();
     // Replacement has not started: subsequent live changes must be observed.
-    planner.m_start = {31, 32};
-    planner.m_end = {33, 34};
-    planner.m_stops = {{35, 36}, {37, 38}};
+    planner.m_planning.targets.m_start = {31, 32};
+    planner.m_planning.targets.m_end = {33, 34};
+    planner.m_planning.targets.m_stops = {{35, 36}, {37, 38}};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     first->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     first->flush();

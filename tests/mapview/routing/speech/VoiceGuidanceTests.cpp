@@ -684,8 +684,8 @@ void MapViewTest::spacesRecalculationAnnouncements()
     // guidance or changing the stop offset.
     bool replaced = false;
     bool replacementAccepted = false;
-    planner.m_destinationSet = true;
-    planner.m_end = {0, 0.02};
+    planner.m_planning.targets.m_destinationSet = true;
+    planner.m_planning.targets.m_end = {0, 0.02};
     planner.updatePosition(position(140, 0));
     const auto replaceConnection = QObject::connect(&planner, &RoutePlanner::guidanceChanged, &planner, [&] {
         if (replaced)

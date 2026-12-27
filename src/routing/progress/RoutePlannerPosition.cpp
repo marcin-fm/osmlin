@@ -103,7 +103,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
         m_reroute.cancel(m_calculation);
         m_liveGuidance.arrive();
         if (m_progressSession.passed() > 0) {
-            retainStops(m_progressSession.remainingStops(allStops()));
+            m_planning.targets.retainStops(m_progressSession.remainingStops(m_planning.targets.allStops()));
             m_progressSession.resetStops();
             emit stopsChanged();
             if (!current())
@@ -115,7 +115,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
         emit stopSpeaking();
         if (!current())
             return;
-        if (m_liveGuidance.arrivalConfirmation(publicTransport(), destinationSet() || followingTrack())
+        if (m_liveGuidance.arrivalConfirmation(publicTransport(), m_planning.targets.destinationSet() || followingTrack())
             == LiveGuidance::Arrival::Confirm)
             setArrivalPending(true);
         if (!current())

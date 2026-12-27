@@ -116,7 +116,7 @@ void MapViewTest::clearsLiveRouteChartSelection()
         return document;
     };
     planner->m_result.m_route.gpx = makeRoute(0);
-    planner->m_destinationSet = true;
+    planner->m_planning.targets.m_destinationSet = true;
     planner->setState(RoutePlanner::Ready);
     emit planner->routeChanged();
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };

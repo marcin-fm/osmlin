@@ -327,8 +327,8 @@ void MapViewTest::vibratesWhenLeavingAccessibleHeading()
     planner.m_result.m_route = {{{0, 0}, {0.01, 0}, {0.01, 0.01}},
                        {{{0.01, 0}, QStringLiteral("Turn left"), 100, 1},
                         {{0.01, 0.01}, QStringLiteral("Arrive"), 100, 2}}};
-    planner.m_end = {0.01, 0.01};
-    planner.m_destinationSet = true;
+    planner.m_planning.targets.m_end = {0.01, 0.01};
+    planner.m_planning.targets.m_destinationSet = true;
     planner.m_state = RoutePlanner::Ready;
     planner.startGuidance();
     planner.m_progressSession.latest().immediateStep = 0;
@@ -687,8 +687,8 @@ void MapViewTest::tracksRouteProgress()
     {
         RoutePlanner planner;
         planner.m_result.m_route = route;
-        planner.m_destinationSet = true;
-        planner.m_end = route.points.last();
+        planner.m_planning.targets.m_destinationSet = true;
+        planner.m_planning.targets.m_end = route.points.last();
         planner.m_state = RoutePlanner::Ready;
         planner.setRouteRecalculationDistance(20);
         planner.setWrongDirectionRecalculation(false);
@@ -788,7 +788,7 @@ void MapViewTest::tracksRouteProgress()
     {
         RoutePlanner projected;
         projected.m_result.m_route = route;
-        projected.m_stops = {{0.003, 0}};
+        projected.m_planning.targets.m_stops = {{0.003, 0}};
         projected.m_state = RoutePlanner::Ready;
         projected.setVoiceMuted(true);
         projected.setOffRouteRecalculation(false);
@@ -813,7 +813,7 @@ void MapViewTest::tracksRouteProgress()
         RoutePlanner rerouted;
         rerouted.m_result.m_route.points = {{0, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
         rerouted.m_result.m_route.stopIndices = {1, 2, 3};
-        rerouted.m_stops = {{0.003, 0}, {0.006, 0}, {0.009, 0}};
+        rerouted.m_planning.targets.m_stops = {{0.003, 0}, {0.006, 0}, {0.009, 0}};
         rerouted.m_state = RoutePlanner::Ready;
         rerouted.setVoiceMuted(true);
         rerouted.setOffRouteRecalculation(false);
@@ -846,10 +846,10 @@ void MapViewTest::tracksRouteProgress()
     RoutePlanner planner;
     planner.setSettings(navigationSettings);
     planner.m_result.m_route = route;
-    planner.m_stops = {{0.003, 0}};
+    planner.m_planning.targets.m_stops = {{0.003, 0}};
     planner.m_profileTransaction.m_router = QStringLiteral("pedestrian");
-    planner.m_end = {0.003, 0.003};
-    planner.m_destinationSet = true;
+    planner.m_planning.targets.m_end = {0.003, 0.003};
+    planner.m_planning.targets.m_destinationSet = true;
     planner.m_state = RoutePlanner::Ready;
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     QSignalSpy stopped(&planner, &RoutePlanner::stopSpeaking);
@@ -900,8 +900,8 @@ void MapViewTest::tracksRouteProgress()
 
     RoutePlanner muted;
     muted.m_result.m_route = route;
-    muted.m_stops = {{0.003, 0}};
-    muted.m_destinationSet = true;
+    muted.m_planning.targets.m_stops = {{0.003, 0}};
+    muted.m_planning.targets.m_destinationSet = true;
     muted.m_state = RoutePlanner::Ready;
     muted.setVoiceMuted(true);
     QSignalSpy mutedSpeech(&muted, &RoutePlanner::speak);
@@ -913,8 +913,8 @@ void MapViewTest::tracksRouteProgress()
 
     RoutePlanner disabled;
     disabled.m_result.m_route = route;
-    disabled.m_stops = {{0.003, 0}};
-    disabled.m_destinationSet = true;
+    disabled.m_planning.targets.m_stops = {{0.003, 0}};
+    disabled.m_planning.targets.m_destinationSet = true;
     disabled.m_state = RoutePlanner::Ready;
     disabled.setVoiceProvider(QStringLiteral("disabled"));
     QSignalSpy disabledSpeech(&disabled, &RoutePlanner::speak);

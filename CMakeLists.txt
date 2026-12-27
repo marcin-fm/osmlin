@@ -396,6 +396,7 @@ set(osmlin_shared_sources
     src/routing/stop-edit/RouteStopEditing.cpp
     src/routing/stop-edit/RouteTargets.cpp
     src/routing/stop-edit/RouteTargets.h
+    src/routing/stop-edit/RoutePlanningSession.h
     src/routing/stop-edit/StopEditTransaction.h
     src/routing/ordering/RouteStopOrder.cpp
     src/routing/ordering/RouteStopOrder.h

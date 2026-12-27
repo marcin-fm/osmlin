@@ -30,12 +30,12 @@ void RoutePlanner::saveNavigation()
         state.routeConnections = m_trackFollowing.routeConnections();
         state.connectRoutePointsStraight = m_trackFollowing.connectRoutePointsStraight();
         state.remaining = m_trackFollowing.approachState().savedRemaining();
-        if (!destinationSet() && !m_result.m_route.points.isEmpty())
+        if (!m_planning.targets.destinationSet() && !m_result.m_route.points.isEmpty())
             state.trackDestination = m_result.m_route.points.constLast();
     }
-    if (destinationSet()) {
-        state.destination = end();
-        state.stops = m_progressSession.remainingStops(allStops());
+    if (m_planning.targets.destinationSet()) {
+        state.destination = m_planning.targets.end();
+        state.stops = m_progressSession.remainingStops(m_planning.targets.allStops());
     }
     const auto saved = NavigationRecovery::serialize(state);
     if (!saved) {
@@ -110,12 +110,12 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
         m_trackFollowing.setFile(file);
         m_trackFollowing.approachState().restoreRemaining(saved.value(QStringLiteral("remaining")));
     } else {
-        chooseStart({start.coordinate().longitude(), start.coordinate().latitude()});
+        m_planning.targets.chooseStart({start.coordinate().longitude(), start.coordinate().latitude()});
     }
     if (!followingTrack() || saved.value(QStringLiteral("trackTargets")).toBool()) {
-        chooseEnd(destination.toPointF());
+        m_planning.targets.chooseEnd(destination.toPointF());
         for (const auto &stop : saved.value(QStringLiteral("stops")).toList())
-            appendWaypoint(stop.toPointF());
+            m_planning.targets.appendWaypoint(stop.toPointF());
         emit stopsChanged();
         if (!current())
             return;
@@ -204,19 +204,19 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
-    const bool editing = clearRoute && m_stopEdit.active();
+    const bool editing = clearRoute && m_planning.draft.active();
     const bool arrived = arrivalPending();
     const bool resuming = m_guidanceCalculation.resuming();
     const bool guidanceActive = m_liveGuidance.guiding() || m_liveGuidance.paused();
     const bool trim = (m_liveGuidance.guiding() || m_liveGuidance.paused()) && m_progressSession.passed() > 0;
     const bool track = clearRoute && followingTrack();
-    const bool stopsRemoved = (clearRoute && !allStops().isEmpty()) || trim;
+    const bool stopsRemoved = (clearRoute && !m_planning.targets.allStops().isEmpty()) || trim;
     const auto previous = m_state;
 
     // Commit the entire stop before the first synchronous observer. A nested
     // route can take over publication without inheriting half of the old one.
     if (editing)
-        m_stopEdit.clear();
+        m_planning.draft.clear();
     m_arrivalRecalculation.cancel();
     resetGpsObservation();
     if (!preserve)
@@ -229,9 +229,9 @@ bool RoutePlanner::resetNavigation(Reset mode)
     }
     if (trim || clearRoute) {
         if (clearRoute)
-            clearItinerary();
+            m_planning.targets.clearItinerary();
         else
-            retainStops(stops());
+            m_planning.targets.retainStops(stops());
         m_progressSession.resetStops();
     }
     const auto presentation = m_presentation.reset(guidanceActive);
@@ -253,7 +253,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         return current();
     };
     if (!publish(editing, &RoutePlanner::draftStopsChanged)
-        || !publish(editing && !m_stopEdit.active(), &RoutePlanner::draftEndpointsChanged)
+        || !publish(editing && !m_planning.draft.active(), &RoutePlanner::draftEndpointsChanged)
         || !publish(arrived, &RoutePlanner::arrivalPendingChanged)
         || !publish(installation == m_recovery.installation(), &RoutePlanner::resumePendingChanged))
         return false;

@@ -331,9 +331,9 @@ void TrackTargetTest::recoveryCommittedProfile()
     if (!restoring) {
         // A live route being replanned must not consume the pending journey.
         planner.m_state = RoutePlanner::Ready;
-        planner.m_destinationSet = true;
-        planner.m_start = {0, 0};
-        planner.m_end = {4, 3};
+        planner.m_planning.targets.m_destinationSet = true;
+        planner.m_planning.targets.m_start = {0, 0};
+        planner.m_planning.targets.m_end = {4, 3};
     }
     const auto chosen = action == "alias" ? alias : QStringLiteral("aircraft");
     QStringList events;
@@ -413,9 +413,9 @@ void TrackTargetTest::replanSettingsReload()
     RoutePlanner planner;
     planner.setSettings(original);
     planner.m_state = RoutePlanner::Ready;
-    planner.m_destinationSet = true;
-    planner.m_start = {0, 0};
-    planner.m_end = {4, 3};
+    planner.m_planning.targets.m_destinationSet = true;
+    planner.m_planning.targets.m_start = {0, 0};
+    planner.m_planning.targets.m_end = {4, 3};
     QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
     bool reloaded = false;
     connect(&planner, &RoutePlanner::resumePendingChanged, this, [&] {
@@ -468,9 +468,9 @@ void TrackTargetTest::replanTakenOver()
     RoutePlanner planner;
     planner.setSettings(settings);
     planner.m_state = RoutePlanner::Ready;
-    planner.m_destinationSet = true;
-    planner.m_start = {0, 0};
-    planner.m_end = {4, 3};
+    planner.m_planning.targets.m_destinationSet = true;
+    planner.m_planning.targets.m_start = {0, 0};
+    planner.m_planning.targets.m_end = {4, 3};
     QSignalSpy started(&planner, &RoutePlanner::guidanceStarted);
     bool reloaded = false;
     connect(&planner, &RoutePlanner::resumePendingChanged, this, [&] {

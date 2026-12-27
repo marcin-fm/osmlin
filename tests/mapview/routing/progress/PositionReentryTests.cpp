@@ -18,7 +18,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     {
         auto *planner = new RoutePlanner;
         planner->m_result.m_route = route;
-        planner->m_stops = {{0.003, 0}};
+        planner->m_planning.targets.m_stops = {{0.003, 0}};
         planner->m_state = RoutePlanner::Ready;
         planner->setVoiceMuted(true);
         planner->startGuidance();
@@ -30,7 +30,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     {
         RoutePlanner planner;
         planner.m_result.m_route = route;
-        planner.m_stops = {{0.003, 0}};
+        planner.m_planning.targets.m_stops = {{0.003, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.setVoiceMuted(true);
         planner.startGuidance();
@@ -52,7 +52,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     {
         RoutePlanner planner;
         planner.m_result.m_route = route;
-        planner.m_stops = {{0.003, 0}};
+        planner.m_planning.targets.m_stops = {{0.003, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.setVoiceMuted(true);
         planner.startGuidance();
@@ -74,7 +74,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     {
         RoutePlanner planner;
         planner.m_result.m_route = route;
-        planner.m_stops = {{0.003, 0}};
+        planner.m_planning.targets.m_stops = {{0.003, 0}};
         planner.m_state = RoutePlanner::Ready;
         planner.setVoiceMuted(true);
         planner.startGuidance();
@@ -97,7 +97,7 @@ void TrackTargetTest::positionReentrySupersedesPublication()
     {
         auto *planner = new RoutePlanner;
         planner->m_result.m_route = route;
-        planner->m_stops = {{0.003, 0}};
+        planner->m_planning.targets.m_stops = {{0.003, 0}};
         planner->m_state = RoutePlanner::Ready;
         planner->startGuidance();
         QPointer<RoutePlanner> alive(planner);

@@ -7,7 +7,7 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
 {
     const auto rollbackArrival = [&](ArrivalRecalculation::Snapshot snapshot, const QString &error) {
         m_result.rollbackArrival(std::move(snapshot.route), std::move(snapshot.alternatives));
-        const bool stopsChangedDuringRecalculation = restoreDeparture(snapshot.start, std::move(snapshot.stops));
+        const bool stopsChangedDuringRecalculation = m_planning.targets.restoreDeparture(snapshot.start, std::move(snapshot.stops));
         m_trackFollowing.approachState().replaceStart(snapshot.trackStart);
         m_guidanceCalculation.rollbackArrival();
         m_arrivalRecalculation.setError(error);
@@ -122,7 +122,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
     m_reroute.decide(completion, route, m_progressSession.latestFix(), m_progressSession.passed());
     if (completion.outcome == RerouteLifecycle::Completion::Install) {
         m_result.installReroute(std::move(route));
-        m_progressSession.reroute(m_result.m_route, allStops(), m_reroute.requestedStops());
+        m_progressSession.reroute(m_result.m_route, m_planning.targets.allStops(), m_reroute.requestedStops());
         setRouteEdge(-1);
         if (!current())
             return;

@@ -52,9 +52,9 @@ void MapViewTest::showsIntermediateWidgetsWithTouch()
          {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
     planner->m_result.m_route.stopIndices = {1};
     planner->m_result.m_route.edgeTimes = {60, 300};
-    planner->m_stops = {{0.003, 0}};
-    planner->m_end = {0.003, 0.003};
-    planner->m_destinationSet = true;
+    planner->m_planning.targets.m_stops = {{0.003, 0}};
+    planner->m_planning.targets.m_end = {0.003, 0.003};
+    planner->m_planning.targets.m_destinationSet = true;
     planner->m_state = RoutePlanner::Ready;
     emit planner->stateChanged();
     planner->startGuidance();

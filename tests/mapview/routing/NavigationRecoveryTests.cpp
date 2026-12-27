@@ -140,7 +140,7 @@ void TrackTargetTest::arrivalRollbackPublishesRestoredStopsInOrder()
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
     planner.m_profileTransaction.m_router = QStringLiteral("car");
-    planner.m_stops = {QPointF(0.005, 0.005)};
+    planner.m_planning.targets.m_stops = {QPointF(0.005, 0.005)};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     QStringList events;
     connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
@@ -170,7 +170,7 @@ void TrackTargetTest::arrivalRollbackDeletionDuringStopsNotification()
     QPointer<RoutePlanner> planner = new RoutePlanner;
     QVERIFY(reachArrival(*planner));
     planner->m_profileTransaction.m_router = QStringLiteral("car");
-    planner->m_stops = {QPointF(0.005, 0.005)};
+    planner->m_planning.targets.m_stops = {QPointF(0.005, 0.005)};
     StopProgressTestAccess::setPassed(planner->m_progressSession, 1);
     connect(planner, &RoutePlanner::stopsChanged, this, [&] {
         if (planner && planner->state() == RoutePlanner::Ready && !planner->arrivalError().isEmpty())
@@ -281,7 +281,7 @@ void TrackTargetTest::arrivalRecalculationClearDuringStopsNotification()
 {
     RoutePlanner planner;
     QVERIFY(reachArrival(planner));
-    planner.m_stops = {QPointF(0.005, 0.005)};
+    planner.m_planning.targets.m_stops = {QPointF(0.005, 0.005)};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { planner.clear(); });
     planner.recalculateAfterArrival();
@@ -293,7 +293,7 @@ void TrackTargetTest::arrivalRecalculationDeletionDuringStopsNotification()
 {
     QPointer<RoutePlanner> planner = new RoutePlanner;
     QVERIFY(reachArrival(*planner));
-    planner->m_stops = {QPointF(0.005, 0.005)};
+    planner->m_planning.targets.m_stops = {QPointF(0.005, 0.005)};
     StopProgressTestAccess::setPassed(planner->m_progressSession, 1);
     connect(planner, &RoutePlanner::stopsChanged, this, [&] { delete planner.data(); });
     planner->recalculateAfterArrival();
@@ -399,9 +399,9 @@ void MapViewTest::serializesSavedNavigation()
     RoutePlanner planner;
     planner.setSettings(settings);
     planner.m_profileTransaction.m_router = QStringLiteral("aircraft");
-    planner.m_end = QPointF(3, 4);
-    planner.m_destinationSet = true;
-    planner.m_stops = {QPointF(0, 0), QPointF(1, 2)};
+    planner.m_planning.targets.m_end = QPointF(3, 4);
+    planner.m_planning.targets.m_destinationSet = true;
+    planner.m_planning.targets.m_stops = {QPointF(0, 0), QPointF(1, 2)};
     StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
     settings.setValue(activeRouteKey, QStringLiteral("unchanged"));
     planner.saveNavigation();
@@ -415,7 +415,7 @@ void MapViewTest::serializesSavedNavigation()
     planner.m_liveGuidance.initialize(true);
     planner.saveNavigation();
     QCOMPARE(settings.value(activeRouteKey).toMap().value(QStringLiteral("paused")), QVariant(true));
-    planner.m_destinationSet = false;
+    planner.m_planning.targets.m_destinationSet = false;
     planner.saveNavigation();
     QVERIFY(!settings.contains(activeRouteKey));
 }
@@ -469,12 +469,12 @@ void MapViewTest::resumesActiveNavigation()
     // A failed continuation must leave the arrived route and its actions available.
     restored.m_profileTransaction.m_router = QStringLiteral("car");
     restored.m_maps.clear();
-    const auto arrivedStart = restored.m_start;
+    const auto arrivedStart = restored.m_planning.targets.m_start;
     restored.recalculateAfterArrival();
     QTRY_VERIFY(restored.arrivalPending());
     QCOMPARE(restored.state(), RoutePlanner::Ready);
     QVERIFY(!restored.arrivalError().isEmpty());
-    QCOMPARE(restored.m_start, arrivedStart);
+    QCOMPARE(restored.m_planning.targets.m_start, arrivedStart);
     QCOMPARE(restored.nextTarget(), QGeoCoordinate(0.01, 0.02));
     restored.m_profileTransaction.m_router = RouteProvider::aircraftProfile;
     restored.finishArrival();

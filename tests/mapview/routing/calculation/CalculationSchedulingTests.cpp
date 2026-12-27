@@ -53,8 +53,8 @@ void TrackTargetTest::supersededCalculationAdmission()
     planner.setSettings(settings);
     planner.setRoutingProvider(QStringLiteral("osrm"));
     planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
-    planner.m_start = {1, 2};
-    planner.m_end = {3, 4};
+    planner.m_planning.targets.m_start = {1, 2};
+    planner.m_planning.targets.m_end = {3, 4};
     if (boundary == AdmissionBoundary::RouteEdge) {
         planner.m_liveGuidance.initialize(false);
         planner.m_presentation.setEdge(0);
@@ -70,8 +70,8 @@ void TrackTargetTest::supersededCalculationAdmission()
         reentered = true;
         planner.clear();
         if (replace) {
-            planner.m_start = {11, 12};
-            planner.m_end = {13, 14};
+            planner.m_planning.targets.m_start = {11, 12};
+            planner.m_planning.targets.m_end = {13, 14};
             planner.calculate();
         }
     };
@@ -523,17 +523,17 @@ void TrackTargetTest::queuedCalculationUsesCurrentRequest()
     RoutePlanner planner;
     planner.setSettings(settings);
     planner.m_state = RoutePlanner::Calculating;
-    planner.m_start = {1, 2};
-    planner.m_end = {3, 4};
+    planner.m_planning.targets.m_start = {1, 2};
+    planner.m_planning.targets.m_end = {3, 4};
     QPromise<RouteProvider::Route> pending;
     pending.start();
     planner.m_calculation.request([&] { return pending.future(); });
-    planner.startCalculation(planner.start(), true);
+    planner.startCalculation(planner.m_planning.targets.start(), true);
     planner.m_calculation.discardCurrent();
     planner.m_profileTransaction.commitRouter(QStringLiteral("bicycle"));
-    planner.m_start = {11, 12};
-    planner.m_end = {15, 16};
-    planner.m_stops = {{13, 14}};
+    planner.m_planning.targets.m_start = {11, 12};
+    planner.m_planning.targets.m_end = {15, 16};
+    planner.m_planning.targets.m_stops = {{13, 14}};
     QStringList events;
     connect(&planner, &RoutePlanner::routeChanged, this, [&] { events << "route"; });
     connect(&planner, &RoutePlanner::stateChanged, this, [&] { events << "state"; });

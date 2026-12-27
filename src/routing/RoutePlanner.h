@@ -13,7 +13,7 @@
 #include "announcements/RouteDeviationAnnouncements.h"
 #include "progress/RouteProgressSession.h"
 #include "provider/TrackFollowingState.h"
-#include "stop-edit/RouteTargets.h"
+#include "stop-edit/RoutePlanningSession.h"
 #include "recovery/NavigationRecovery.h"
 #include "guidance/LiveGuidance.h"
 #include "RouteProximity.h"
@@ -35,7 +35,7 @@ class RecalculationPreferences;
 class ApplicationProfiles;
 struct NavigationLink;
 
-class RoutePlanner : public QObject, private RouteTargets
+class RoutePlanner : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
@@ -283,9 +283,9 @@ public:
     bool restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error);
     QList<QPointF> stops() const;
     QList<QPointF> navigationTargets() const;
-    bool hasDestination() const { return destinationSet() || (followingTrack() && !m_result.m_route.points.isEmpty()); }
+    bool hasDestination() const { return m_planning.targets.destinationSet() || (followingTrack() && !m_result.m_route.points.isEmpty()); }
     QGeoCoordinate routeStart() const;
-    QList<QPointF> draftStops() const { return m_stopEdit.stops(); }
+    QList<QPointF> draftStops() const { return m_planning.draft.stops(); }
     QGeoCoordinate draftStart() const;
     QGeoCoordinate draftDestination() const;
     QGeoCoordinate nextTarget() const;
@@ -472,7 +472,7 @@ private:
 
     ArrivalRecalculation m_arrivalRecalculation;
     QList<QUrl> m_maps;
-    StopEditTransaction m_stopEdit;
+    RoutePlanningSession m_planning;
     void notifyLiveStopsChanged();
     StopEditTransaction::Snapshot stopEditSnapshot() const;
     bool m_waitingForLinkedRouteFix = false;

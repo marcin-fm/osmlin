@@ -1,6 +1,7 @@
 #include "routing/ordering/RouteStopOrder.h"
 #include "routing/stop-edit/StopEditTransaction.h"
 #include "routing/stop-edit/RouteTargets.h"
+#include "routing/stop-edit/RoutePlanningSession.h"
 #include "routing/quick-actions/RouteQuickAction.h"
 
 #include <QtTest>
@@ -34,7 +35,30 @@ private slots:
     void quickActionDuplicateRulesDependOnBranch();
     void quickActionRemovalChecksArrivalBeforeFix();
     void quickActionProducesCompleteTargetEdits();
+    void planningSessionKeepsDraftSeparateUntilAccepted();
 };
+
+void RouteStopOrderTest::planningSessionKeepsDraftSeparateUntilAccepted()
+{
+    RoutePlanningSession session;
+    session.targets = *RouteTargets::through({{0, 0}, {1, 0}, {3, 0}});
+    const auto original = session.targets.snapshot(QStringLiteral("car"), true);
+    session.draft.begin(original);
+    QCOMPARE(session.insert({2, 0}, 1, QStringLiteral("stop"), false, true),
+             RoutePlanningSession::Edit::Draft);
+    QCOMPARE(session.targets.allStops(), (QList<QPointF>{{1, 0}}));
+    auto stale = original;
+    stale.profile = QStringLiteral("bike");
+    QVERIFY(!session.acceptDraft(stale));
+    QVERIFY(session.draft.active());
+    const auto accepted = session.acceptDraft(original);
+    QVERIFY(accepted);
+    QVERIFY(accepted->stopsDiffer);
+    QCOMPARE(accepted->selectedTargets.size(), 1);
+    QCOMPARE(accepted->selectedTargets.first().name, QStringLiteral("stop"));
+    QCOMPARE(session.targets.allStops(), (QList<QPointF>{{1, 0}, {2, 0}}));
+    QVERIFY(!session.draft.active());
+}
 
 void RouteStopOrderTest::quickActionProducesCompleteTargetEdits()
 {
