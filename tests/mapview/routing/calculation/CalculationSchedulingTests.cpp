@@ -9,6 +9,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QUrlQuery>
 #include <QtTest>
 
 namespace {
@@ -506,6 +507,73 @@ void TrackTargetTest::ordinaryResultNotificationOrder()
                                  : QStringList({"state", "success", "target", "route", "target"}));
         disconnect(&planner, nullptr, this, nullptr);
     }
+}
+
+void TrackTargetTest::queuedCalculationUsesCurrentRequest()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("routing.ini"), QSettings::IniFormat);
+    settings.setValue("routing/provider/bicycle", "osrm");
+    settings.setValue("routing/osrmUrl/bicycle",
+                      QStringLiteral("http://127.0.0.1:%1/current/").arg(server.serverPort()));
+    settings.setValue("routing/osrmVehicle/bicycle", "bike");
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.m_state = RoutePlanner::Calculating;
+    planner.m_start = {1, 2};
+    planner.m_end = {3, 4};
+    QPromise<RouteProvider::Route> pending;
+    pending.start();
+    planner.m_calculation.request([&] { return pending.future(); });
+    planner.startCalculation(planner.start(), true);
+    planner.m_calculation.discardCurrent();
+    planner.m_profileTransaction.commitRouter(QStringLiteral("bicycle"));
+    planner.m_start = {11, 12};
+    planner.m_end = {15, 16};
+    planner.m_stops = {{13, 14}};
+    QStringList events;
+    connect(&planner, &RoutePlanner::routeChanged, this, [&] { events << "route"; });
+    connect(&planner, &RoutePlanner::stateChanged, this, [&] { events << "state"; });
+    connect(&planner, &RoutePlanner::nextTargetChanged, this, [&] { events << "target"; });
+    connect(&planner.m_calculation, &RouteCalculationScheduler::replacementRequested, this,
+            [&] { events << "replacement"; });
+    pending.addResult(RouteProvider::Route{});
+    pending.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 15000);
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY_WITH_TIMEOUT(socket->canReadLine(), 15000);
+    const auto url = QUrl::fromEncoded(socket->readLine().split(' ').at(1));
+    QCOMPARE(url.path(), QStringLiteral("/current/bike/11.000000,12.000000;13.000000,14.000000;15.000000,16.000000"));
+    QCOMPARE(QUrlQuery(url).queryItemValue("steps"), QStringLiteral("true"));
+    QCOMPARE(events, QStringList({"target", "route", "replacement"}));
+    socket->write("HTTP/1.1 500 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->flush();
+    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Failed, 15000);
+    QCOMPARE(events, QStringList({"target", "route", "replacement", "state", "target", "route", "target"}));
+}
+
+void TrackTargetTest::clearingQueuedCalculationCancelsReplacement()
+{
+    RoutePlanner planner;
+    QPromise<RouteProvider::Route> pending;
+    pending.start();
+    planner.m_calculation.request([&] { return pending.future(); });
+    planner.startCalculation({1, 2}, true);
+    QStringList events;
+    connect(&planner.m_calculation, &RouteCalculationScheduler::replacementRequested, this,
+            [&] { events << "replacement"; });
+    connect(&planner.m_calculation, &RouteCalculationScheduler::resultReady, this,
+            [&](const RouteProvider::Route &) { events << "result"; });
+    planner.clear();
+    pending.addResult(RouteProvider::Route{});
+    pending.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculation.busy(), 15000);
+    QCOMPARE(events, QStringList());
+    QCOMPARE(planner.m_calculation.generation(), quint64(1));
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
 }
 
 void MapViewTest::observesQueuedCalculationDuringStopGuidanceReentry()
