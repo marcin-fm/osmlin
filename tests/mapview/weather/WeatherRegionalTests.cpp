@@ -152,6 +152,128 @@ void WeatherTest::weatherAutomaticClockEligibilityAndRetry()
     QVERIFY(fixture.client->urlCount() > 0);
 }
 
+void WeatherTest::automaticWeatherRefreshSkipsWifiForNotDueRegion()
+{
+    WeatherTestSupport::WeatherForecastFixture fixture;
+    QVERIFY2(fixture.client, qPrintable(fixture.error));
+    QSettings settings(fixture.settingsPath, QSettings::IniFormat);
+    const auto region = QStringLiteral("latvia");
+    const qint64 now = 2000000000000;
+    {
+        WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
+        QVERIFY(forecast.downloadRegion(region, {QRectF(24, 56.8, .4, .3)}, false));
+        QTRY_VERIFY(!forecast.busy());
+    }
+    auto installed = settings.value(installedRegionsKey).toMap();
+    auto entry = installed.value(region).toMap();
+    entry.insert(QStringLiteral("wifiOnly"), true);
+    entry.insert(QStringLiteral("interval"), int(WeatherForecast::Daily));
+    entry.insert(QStringLiteral("lastRefresh"), now - 1000);
+    installed.insert(region, entry);
+    settings.setValue(installedRegionsKey, installed);
+    fixture.client->clearUrls();
+    int wifiChecks = 0;
+    const auto wifi = [&] { ++wifiChecks; return true; };
+    const auto clock = [now] { return now; };
+    WeatherForecast restored(settings, fixture.cachePath, fixture.client, nullptr, nullptr, wifi, clock);
+    QTRY_VERIFY(!restored.busy());
+    QCOMPARE(wifiChecks, 0);
+    QCOMPARE(fixture.client->urlCount(), 0);
+    QCOMPARE(settings.value(installedRegionsKey).toMap().value(region).toMap(), entry);
+}
+
+void WeatherTest::automaticWeatherRefreshRechecksWifiFallback()
+{
+    WeatherTestSupport::WeatherForecastFixture fixture;
+    QVERIFY2(fixture.client, qPrintable(fixture.error));
+    QSettings settings(fixture.settingsPath, QSettings::IniFormat);
+    const auto region = QStringLiteral("latvia");
+    const QVariantList bounds{QRectF(24, 56.8, .4, .3)};
+    const qint64 now = 2000000000000;
+    {
+        WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
+        QVERIFY(forecast.downloadRegion(region, bounds, false));
+        QTRY_VERIFY(!forecast.busy());
+    }
+    auto installed = settings.value(installedRegionsKey).toMap();
+    auto entry = installed.value(region).toMap();
+    entry.remove(QStringLiteral("wifiOnly"));
+    entry.insert(QStringLiteral("interval"), int(WeatherForecast::Daily));
+    entry.insert(QStringLiteral("lastRefresh"), now - 24 * 60 * 60 * 1000);
+    installed.insert(region, entry);
+    settings.setValue(installedRegionsKey, installed);
+    settings.setValue(QStringLiteral("weatherUpdates/wifiOnly"), true);
+    fixture.client->clearUrls();
+    int wifiChecks = 0;
+    const auto wifi = [&] {
+        ++wifiChecks;
+        settings.setValue(QStringLiteral("weatherUpdates/wifiOnly"), false);
+        return true;
+    };
+    const auto clock = [now] { return now; };
+    WeatherForecast restored(settings, fixture.cachePath, fixture.client, nullptr, nullptr,
+                             wifi, clock);
+    QTRY_VERIFY(!restored.busy());
+    QCOMPARE(wifiChecks, 1);
+    QCOMPARE(fixture.client->urlCount(), 0);
+    QCOMPARE(settings.value(installedRegionsKey).toMap().value(region).toMap(), entry);
+}
+
+void WeatherTest::automaticWeatherRefreshRechecksWifiFallbackDuringStart()
+{
+    WeatherTestSupport::WeatherForecastFixture fixture;
+    QVERIFY2(fixture.client, qPrintable(fixture.error));
+    QSettings settings(fixture.settingsPath, QSettings::IniFormat);
+    const auto region = QStringLiteral("latvia");
+    const QVariantList bounds{QRectF(24, 56.8, .4, .3)};
+    qint64 now = 2000000000000;
+    {
+        WeatherForecast forecast(settings, fixture.cachePath, fixture.client, nullptr, nullptr,
+                                 {}, [&] { return now; });
+        QVERIFY(forecast.downloadRegion(region, bounds, false));
+        QTRY_VERIFY(!forecast.busy());
+    }
+
+    auto installed = settings.value(installedRegionsKey).toMap();
+    auto entry = installed.value(region).toMap();
+    entry.remove(QStringLiteral("wifiOnly"));
+    entry.insert(QStringLiteral("interval"), int(WeatherForecast::Daily));
+    entry.insert(QStringLiteral("lastRefresh"), now - 24 * 60 * 60 * 1000);
+    installed.insert(region, entry);
+    settings.setValue(installedRegionsKey, installed);
+    settings.setValue(QStringLiteral("weatherUpdates/wifiOnly"), true);
+    fixture.client->clearUrls();
+
+    int wifiChecks = 0;
+    auto wifi = [&] {
+        ++wifiChecks;
+        if (wifiChecks == 2)
+            settings.setValue(QStringLiteral("weatherUpdates/wifiOnly"), false);
+        return true;
+    };
+    WeatherForecast restored(settings, fixture.cachePath, fixture.client, nullptr, nullptr,
+                             wifi, [&] { return now; });
+    QTRY_VERIFY(!restored.busy());
+    QCOMPARE(wifiChecks, 2);
+    QCOMPARE(fixture.client->urlCount(), 0);
+    QCOMPARE(settings.value(installedRegionsKey).toMap().value(region).toMap(), entry);
+
+    settings.setValue(QStringLiteral("weatherUpdates/wifiOnly"), true);
+    restored.setUpdateInterval(WeatherForecast::Weekly);
+    QCOMPARE(wifiChecks, 2);
+    QCOMPARE(fixture.client->urlCount(), 0);
+    auto retryEntry = entry;
+    retryEntry.insert(QStringLiteral("interval"), int(WeatherForecast::Weekly));
+    QCOMPARE(settings.value(installedRegionsKey).toMap().value(region).toMap(), retryEntry);
+
+    now += 15 * 60 * 1000;
+    restored.setUpdateInterval(WeatherForecast::Daily);
+    QCOMPARE(wifiChecks, 4);
+    QVERIFY(restored.busy());
+    QTRY_VERIFY(!restored.busy());
+    QVERIFY(fixture.client->urlCount() > 0);
+}
+
 void WeatherTest::weatherCompletionClockDestroysOwner()
 {
     WeatherTestSupport::WeatherForecastFixture fixture;

@@ -13,6 +13,7 @@
 
 #include <memory>
 #include <functional>
+#include <optional>
 
 class QSettings;
 class QPointF;
@@ -141,6 +142,11 @@ signals:
 
 private:
     using Forecast = WeatherForecastStorage::Forecast;
+    struct AutomaticRefresh {
+        QVariantMap originalEntry;
+        qint64 checkedAt = 0;
+        bool wifiOnly = false;
+    };
     std::shared_ptr<Forecast> m_catalogReplacement;
     void setError(const QString &error);
     void refreshRegionIfDue();
@@ -148,7 +154,8 @@ private:
     bool regionWifiOnly(const QVariantMap &entry) const;
     void setRegionUpdateOption(const QString &key, const QVariant &value);
     bool startDownload(const QString &region, const QVariantList &bounds, bool ecmwf, const QString &title = {},
-                       bool automatic = false, qint64 refreshTime = 0);
+                       std::optional<AutomaticRefresh> automaticRefresh = std::nullopt);
+    bool automaticRefreshEligible(const QString &region, const AutomaticRefresh &refresh) const;
     bool startImport(const QUrl &file, bool ecmwf, int requestedTimes, const QString &region = {});
     void removeManagedFile(const QString &path) const;
     void applyUnits();

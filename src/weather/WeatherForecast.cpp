@@ -616,6 +616,23 @@ WeatherForecast::UpdateInterval WeatherForecast::regionUpdateInterval(const QVar
     return value >= Manual && value <= Weekly ? static_cast<UpdateInterval>(value) : Manual;
 }
 
+bool WeatherForecast::automaticRefreshEligible(const QString &region,
+                                                const AutomaticRefresh &refresh) const
+{
+    const auto current = m_installedRegions.constFind(region);
+    if (current == m_installedRegions.cend() || current.value().toMap() != refresh.originalEntry)
+        return false;
+
+    const auto interval = regionUpdateInterval(refresh.originalEntry);
+    if (interval == Manual || regionWifiOnly(refresh.originalEntry) != refresh.wifiOnly)
+        return false;
+
+    constexpr qint64 intervalHours[] = {0, 12, 24, 168};
+    const auto last = refresh.originalEntry.value(QStringLiteral("lastRefresh")).toLongLong();
+    return !(last > 0 && last <= refresh.checkedAt
+             && refresh.checkedAt - last < intervalHours[interval] * 60 * 60 * 1000);
+}
+
 void WeatherForecast::setUpdateInterval(UpdateInterval interval)
 {
     if (interval < Manual || interval > Weekly || interval == updateInterval())
@@ -710,17 +727,20 @@ void WeatherForecast::refreshRegionIfDue()
             continue;
 
         // A selected attempt reserves its retry even if a callback supersedes it.
-        m_retryRefreshAfter.insert(id, now + 15 * 60 * 1000);
+        const auto retryAfter = now + 15 * 60 * 1000;
+        m_retryRefreshAfter.insert(id, retryAfter);
         const bool started = startDownload(id, entry.value(QStringLiteral("bounds")).toList(),
-                          entry.value(QStringLiteral("ecmwf")).toBool(),
-                          entry.value(QStringLiteral("title")).toString(), true, now);
+                           entry.value(QStringLiteral("ecmwf")).toBool(),
+                           entry.value(QStringLiteral("title")).toString(),
+                           AutomaticRefresh{entry, now, requiredWifi});
         if (!guard || started || busy() || m_starting)
             return;
     }
 }
 
 bool WeatherForecast::startDownload(const QString &region, const QVariantList &bounds, bool ecmwf,
-                                    const QString &title, bool automatic, qint64 refreshTime)
+                                    const QString &title,
+                                    std::optional<AutomaticRefresh> automaticRefresh)
 {
     if (busy() || m_starting)
         return false;
@@ -730,17 +750,9 @@ bool WeatherForecast::startDownload(const QString &region, const QVariantList &b
     const auto originalEntry = m_installedRegions.value(region).toMap();
     const bool requiredWifi = !region.isEmpty() && regionWifiOnly(originalEntry);
     const auto stillEligible = [&] {
-        if (!automatic)
+        if (!automaticRefresh)
             return true;
-        // Defer rather than starting with metadata captured before reentry.
-        const auto it = m_installedRegions.constFind(region);
-        if (it == m_installedRegions.cend() || it.value().toMap() != originalEntry)
-            return false;
-        const auto interval = regionUpdateInterval(originalEntry);
-        constexpr qint64 intervals[] = {0, 12, 24, 168};
-        const auto last = originalEntry.value(QStringLiteral("lastRefresh")).toLongLong();
-        return interval != Manual && regionWifiOnly(originalEntry) == requiredWifi
-            && !(last > 0 && last <= refreshTime && refreshTime - last < intervals[interval] * 3600000);
+        return automaticRefreshEligible(region, *automaticRefresh);
     };
     if (!stillEligible())
         return false;
@@ -779,7 +791,7 @@ bool WeatherForecast::startDownload(const QString &region, const QVariantList &b
     m_requestedRegion = region;
     m_requestedTitle = title;
     m_requestedBounds = region.isEmpty() ? QVariantList{} : bounds;
-    m_backgroundRefresh = automatic && region != m_regionId;
+    m_backgroundRefresh = automaticRefresh.has_value() && region != m_regionId;
     m_download = std::make_shared<std::atomic_bool>(false);
     m_busy = true;
     m_downloadPending = true;

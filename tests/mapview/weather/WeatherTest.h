@@ -46,6 +46,9 @@ private slots:
     void weatherDownloadClockDestroysOwner();
     void weatherPendingClockPreservesPriorWatcherFile();
     void weatherAutomaticClockEligibilityAndRetry();
+    void automaticWeatherRefreshRechecksWifiFallback();
+    void automaticWeatherRefreshRechecksWifiFallbackDuringStart();
+    void automaticWeatherRefreshSkipsWifiForNotDueRegion();
     void weatherCompletionClockDestroysOwner();
     void weatherStaleClockDestroysOwner();
     void observesWeatherPointerLifetime();
