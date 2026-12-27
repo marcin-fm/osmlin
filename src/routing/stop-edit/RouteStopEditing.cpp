@@ -7,7 +7,7 @@ void RoutePlanner::addStop(const QPointF &point)
 
 bool RoutePlanner::insertStop(const QPointF &point, int position, const QString &name, bool address)
 {
-    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport()
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport()
         || (m_state != Ready && m_state != Failed && m_state != Calculating
             && !(m_stopEdit.active() && m_state == PickStart)))
         return false;
@@ -71,7 +71,7 @@ void RoutePlanner::notifyLiveStopsChanged()
 
 void RoutePlanner::moveStop(int from, int to)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_stopEdit.active()) {
         if (m_stopEdit.move(from, to))
@@ -85,7 +85,7 @@ void RoutePlanner::moveStop(int from, int to)
 void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 {
     const auto &stops = m_stopEdit.active() ? m_stopEdit.stops() : allStops();
-    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport() || !destinationSet() || stops.size() < 2)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport() || !destinationSet() || stops.size() < 2)
         return;
 
     const QPointF fallbackStart = m_stopEdit.active() ? m_stopEdit.start().value_or(stops.first())
@@ -104,7 +104,7 @@ void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 
 void RoutePlanner::removeStop(int index)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_stopEdit.active()) {
         if (m_stopEdit.remove(index))
@@ -117,7 +117,7 @@ void RoutePlanner::removeStop(int index)
 
 bool RoutePlanner::canEditRouteTargets() const
 {
-    return destinationSet() && !m_stopEdit.active() && !m_guiding && !m_guidancePaused
+    return destinationSet() && !m_stopEdit.active() && !m_liveGuidance.guiding() && !m_liveGuidance.paused()
         && !followingTrack() && !publicTransport();
 }
 

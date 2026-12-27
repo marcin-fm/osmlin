@@ -13,20 +13,20 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
         m_guidanceCalculation.rollbackArrival();
         m_arrivalRecalculation.setError(error);
         const auto generation = m_arrivalRecalculation.publicationGeneration();
-        const auto guidanceGeneration = m_guidanceGeneration;
+        const auto guidanceGeneration = m_liveGuidance.publication();
         const QPointer<RoutePlanner> alive(this);
         setState(Ready);
         if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
-            || alive->m_guidanceGeneration != guidanceGeneration)
+            || alive->m_liveGuidance.publication() != guidanceGeneration)
             return;
         emit routeChanged();
         if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
-            || alive->m_guidanceGeneration != guidanceGeneration)
+            || alive->m_liveGuidance.publication() != guidanceGeneration)
             return;
         if (stopsChangedDuringRecalculation)
             emit stopsChanged();
         if (!alive || !alive->m_arrivalRecalculation.publicationCurrent(generation)
-            || alive->m_guidanceGeneration != guidanceGeneration)
+            || alive->m_liveGuidance.publication() != guidanceGeneration)
             return;
         setArrivalPending(true);
     };
@@ -70,15 +70,13 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
             if (!current())
                 return;
             if (quickAction && fix.isValid()) {
-                if (m_guiding)
+                if (m_liveGuidance.guiding())
                     updatePosition(fix);
                 else
                     m_progressSession.acceptFix(fix);
             }
         } else {
-            if (quickAction) {
-                m_guiding = false;
-                m_guidancePaused = false;
+            if (m_liveGuidance.calculationFailed(quickAction) == LiveGuidance::FailedCalculation::PublishStopped) {
                 emit guidanceChanged();
                 if (!current())
                     return;
@@ -106,13 +104,13 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
 
 void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
-    const auto guidanceGeneration = m_guidanceGeneration;
+    const auto guidanceGeneration = m_liveGuidance.publication();
     const auto publication = m_resultPublication;
     const auto calculationGeneration = m_calculation.generation();
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] {
         return alive && alive->m_resultPublication == publication
-            && alive->m_guidanceGeneration == guidanceGeneration
+            && alive->m_liveGuidance.publication() == guidanceGeneration
             && alive->m_calculation.generation() == calculationGeneration;
     };
     auto completion = m_reroute.complete(m_progressSession.passed(), m_calculation.generation());
@@ -149,7 +147,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
             return;
     }
     updatePosition(m_progressSession.latestFix());
-    if (current() && !failure.isEmpty() && m_guiding
+    if (current() && !failure.isEmpty() && m_liveGuidance.guiding()
         && m_reroute.mayReport(completion, m_progressSession.passed(), m_calculation.generation()))
         emit rerouteFailed(failure);
 }

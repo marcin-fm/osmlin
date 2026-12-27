@@ -80,7 +80,7 @@ QVariantList RoutePlanner::routingOptions() const
 
 void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_routingOptions.setSwitch(m_profileTransaction.router(), id, enabled, m_settings))
         routingOptionChanged();
@@ -88,7 +88,7 @@ void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
 
 void RoutePlanner::setRoutingChoice(const QString &group, const QString &id)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_routingOptions.setChoice(m_profileTransaction.router(), group, id, m_settings))
         routingOptionChanged();
@@ -96,7 +96,7 @@ void RoutePlanner::setRoutingChoice(const QString &group, const QString &id)
 
 void RoutePlanner::setRoutingDimension(const QString &id, double value)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_routingOptions.setDimension(m_profileTransaction.router(), id, value, m_settings))
         routingOptionChanged();
@@ -114,7 +114,7 @@ RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
 
 void RoutePlanner::setCalculationMethod(CalculationMethod method)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_routingOptions.setCalculationMethod(m_profileTransaction.router(), static_cast<RouteProvider::CalculationMethod>(method), m_settings))
         routingOptionChanged();
@@ -127,7 +127,7 @@ bool RoutePlanner::considerTemporaryLimitations() const
 
 void RoutePlanner::setConsiderTemporaryLimitations(bool enabled)
 {
-    if (m_guiding || m_guidancePaused)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     if (m_routingOptions.setTemporaryLimitations(m_profileTransaction.router(), enabled, m_settings))
         routingOptionChanged();

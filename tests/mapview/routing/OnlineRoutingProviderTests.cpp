@@ -6,6 +6,7 @@
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
+#include "routing/RoutePlanner.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
@@ -289,13 +290,13 @@ void MapViewTest::onlineRoutingProvider()
     configured.setSettings(settings);
     QCOMPARE(configured.onlineRoutingInstance(), instanceId);
     const auto instanceName = configured.onlineRoutingInstanceName();
-    configured.m_guidancePaused = true;
+    configured.m_liveGuidance.initialize(true);
     configured.setOnlineRoutingInstanceName(QStringLiteral("Changed"));
     configured.removeOnlineRoutingInstance();
     QCOMPARE(configured.onlineRoutingInstance(), instanceId);
     QCOMPARE(configured.onlineRoutingInstanceName(), instanceName);
     QCOMPARE(configured.onlineRoutingInstances(), pausedInstances);
-    configured.m_guidancePaused = false;
+    configured.m_liveGuidance.reset();
     configured.removeOnlineRoutingInstance();
     QVERIFY(configured.onlineRoutingInstance().isEmpty());
     QVERIFY(!configured.onlineRoutingInstances().contains(instanceId));
@@ -647,7 +648,7 @@ void MapViewTest::onlineRoutingEngines()
     QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
     QVERIFY(third.onlineGpxTimestamps());
     QVERIFY(third.onlineGpxFallback());
-    third.m_guidancePaused = true;
+    third.m_liveGuidance.initialize(true);
     third.setOnlineGpxApproximate(false);
     third.setOnlineGpxTimestamps(false);
     third.setOnlineGpxFallback(false);
@@ -656,7 +657,7 @@ void MapViewTest::onlineRoutingEngines()
     QVERIFY(third.onlineGpxTimestamps());
     QVERIFY(third.onlineGpxFallback());
     QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
-    third.m_guidancePaused = false;
+    third.m_liveGuidance.reset();
     third.setOnlineGpxApproximate(false);
     third.setOnlineGpxTimestamps(false);
     third.setOnlineGpxFallback(false);

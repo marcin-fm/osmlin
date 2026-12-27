@@ -10,10 +10,10 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
     const QPointer<RoutePlanner> alive(this);
     const auto revision = ++m_positionRevision;
     const auto publication = m_resultPublication;
-    const auto generation = m_guidanceGeneration;
+    const auto generation = m_liveGuidance.publication();
     const auto current = [&] {
         return alive && alive->m_positionRevision == revision
-            && alive->m_resultPublication == publication && alive->m_guidanceGeneration == generation;
+            && alive->m_resultPublication == publication && alive->m_liveGuidance.publication() == generation;
     };
     if (!estimated && m_waitingForLinkedRouteFix && fix.isValid())
         choosePoint({fix.coordinate().longitude(), fix.coordinate().latitude()});
@@ -27,9 +27,9 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
         return;
     }
     m_gpsObservation.observe(fix, estimated);
-    if (m_guidancePaused && !estimated && (m_simulatedNavigation || isRoutingFixAccurate(fix)))
+    if (m_liveGuidance.paused() && !estimated && (m_simulatedNavigation || isRoutingFixAccurate(fix)))
         m_progressSession.acceptFix(fix);
-    if (!m_guiding)
+    if (!m_liveGuidance.guiding())
         return;
 
     // OsmAndLocationProvider only schedules loss checks and announces recovery
@@ -42,7 +42,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
                 announceCommand(tr("GPS signal recovered."), QStringLiteral("location_recovered"));
         }, [alive, revision, publication, generation] {
             return alive && alive->m_positionRevision == revision
-                && alive->m_resultPublication == publication && alive->m_guidanceGeneration == generation;
+                && alive->m_resultPublication == publication && alive->m_liveGuidance.publication() == generation;
         });
         if (!current())
             return;
@@ -101,7 +101,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
     if (progress.arrived) {
         clearNavigation();
         m_reroute.cancel(m_calculation);
-        m_guiding = false;
+        m_liveGuidance.arrive();
         if (m_progressSession.passed() > 0) {
             retainStops(m_progressSession.remainingStops(allStops()));
             m_progressSession.resetStops();
@@ -115,7 +115,8 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
         emit stopSpeaking();
         if (!current())
             return;
-        if (!publicTransport() && (destinationSet() || followingTrack()))
+        if (m_liveGuidance.arrivalConfirmation(publicTransport(), destinationSet() || followingTrack())
+            == LiveGuidance::Arrival::Confirm)
             setArrivalPending(true);
         if (!current())
             return;

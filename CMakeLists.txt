@@ -408,6 +408,7 @@ set(osmlin_shared_sources
     src/routing/progress/IntermediateDirections.cpp
     src/routing/NavigationZoom.cpp
     src/routing/RouteProgress.h
+    src/routing/guidance/LiveGuidance.h
     src/routing/progress/RouteProgressSession.h
     src/tracks/TrackStartPointFinder.cpp
     src/tracks/TrackStartPointFinder.h

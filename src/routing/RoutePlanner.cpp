@@ -77,7 +77,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
     m_calculation(this), m_avoidedRoads(this, avoidedRoadsContext())
 {
     m_gpsObservation.connectLossClock(this, [this] {
-            return m_guiding && !m_simulatedNavigation && !m_gpsObservation.tunnelEstimateActive()
+            return m_liveGuidance.guiding() && !m_simulatedNavigation && !m_gpsObservation.tunnelEstimateActive()
                 && !(m_progressSession.measured().remaining <= 0);
         }, [this] {
             emit gpsLocationLost();
@@ -170,7 +170,7 @@ QString RoutePlanner::guidanceText(const RouteProgress::Update &progress) const
 
 void RoutePlanner::refreshUnits()
 {
-    if (m_guiding && m_progressSession.latestFix().isValid()) {
+    if (m_liveGuidance.guiding() && m_progressSession.latestFix().isValid()) {
         updateNavigation(m_progressSession.latest(), m_progressSession.latestFix());
         const auto text = guidanceText(m_progressSession.latest());
         if (m_guidance != text) {
@@ -348,7 +348,7 @@ QVariantList RoutePlanner::routeAlternatives() const
 
 void RoutePlanner::setRouteAlternativeIndex(int index)
 {
-    if (!m_routeAlternatives.select(index, !m_guiding && !m_guidancePaused && m_state == Ready, m_route))
+    if (!m_routeAlternatives.select(index, !m_liveGuidance.guiding() && !m_liveGuidance.paused() && m_state == Ready, m_route))
         return;
     ++m_resultPublication;
     emit routeChanged();
@@ -427,7 +427,7 @@ QList<qsizetype> RoutePlanner::simulationTrafficLights() const
 
 bool RoutePlanner::guiding() const
 {
-    return m_guiding;
+    return m_liveGuidance.guiding();
 }
 
 QString RoutePlanner::guidance() const
@@ -593,7 +593,7 @@ int RoutePlanner::manualZoomPauseMs() const
 
 std::optional<NavigationZoom::Maneuver> RoutePlanner::autoZoomManeuver() const
 {
-    if (!m_guiding || m_progressSession.latest().offRoute || m_progressSession.latest().arrived || m_progressSession.latest().immediateStep < 0)
+    if (!m_liveGuidance.guiding() || m_progressSession.latest().offRoute || m_progressSession.latest().arrived || m_progressSession.latest().immediateStep < 0)
         return {};
     return NavigationZoom::Maneuver{m_progressSession.latest().immediateStep, m_progressSession.latest().nextTurn};
 }
@@ -655,7 +655,7 @@ void RoutePlanner::setSettings(QSettings &settings)
 
 QList<QPointF> RoutePlanner::stops() const
 {
-    return m_progressSession.remainingStops(allStops(), m_guiding || m_guidancePaused);
+    return m_progressSession.remainingStops(allStops(), m_liveGuidance.guiding() || m_liveGuidance.paused());
 }
 
 QList<QPointF> RoutePlanner::navigationTargets() const
@@ -665,13 +665,13 @@ QList<QPointF> RoutePlanner::navigationTargets() const
 
 const RouteProgress::Update *RoutePlanner::progressForFix(const QGeoPositionInfo &fix) const
 {
-    return m_guiding && m_progressSession.progressFix() == fix && m_progressSession.latest().matchedEdge >= 0
+    return m_liveGuidance.guiding() && m_progressSession.progressFix() == fix && m_progressSession.latest().matchedEdge >= 0
         ? &m_progressSession.latest() : nullptr;
 }
 
 QGeoCoordinate RoutePlanner::nextTarget() const
 {
-    const auto nextStop = m_guiding || m_guidancePaused ? m_progressSession.passed() : 0;
+    const auto nextStop = m_liveGuidance.guiding() || m_liveGuidance.paused() ? m_progressSession.passed() : 0;
     if (nextStop < allStops().size())
         return nextExplicitTarget(nextStop);
     return accessibilityDestination();
@@ -679,7 +679,7 @@ QGeoCoordinate RoutePlanner::nextTarget() const
 
 QGeoCoordinate RoutePlanner::bearingTarget() const
 {
-    const auto nextStop = m_guiding || m_guidancePaused ? m_progressSession.passed() : 0;
+    const auto nextStop = m_liveGuidance.guiding() || m_liveGuidance.paused() ? m_progressSession.passed() : 0;
     return nextExplicitTarget(nextStop);
 }
 
@@ -703,7 +703,7 @@ QGeoCoordinate RoutePlanner::accessibilityDestination() const
 
 QGeoCoordinate RoutePlanner::accessibilityDirectionTarget() const
 {
-    if (!m_guiding)
+    if (!m_liveGuidance.guiding())
         return accessibilityDestination();
     const auto step = m_progressSession.latest().immediateStep;
     if (step < 0 || step >= m_route.steps.size())
@@ -728,7 +728,7 @@ bool RoutePlanner::trackHasSavedRoute() const
 
 void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackFollowing.recalculateReverse() == enabled)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || m_trackFollowing.recalculateReverse() == enabled)
         return;
     m_trackFollowing.setRecalculateReverse(enabled, m_settings);
     emit trackReverseStrategyChanged();
@@ -738,7 +738,7 @@ void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 
 void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackFollowing.connectRoutePointsStraight() == enabled)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || m_trackFollowing.connectRoutePointsStraight() == enabled)
         return;
     m_trackFollowing.setConnectRoutePointsStraight(enabled);
     emit trackConnectRoutePointsStraightChanged();
@@ -748,7 +748,7 @@ void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 
 void RoutePlanner::setTrackFromBeginning(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackFollowing.fromBeginning() == enabled)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || m_trackFollowing.fromBeginning() == enabled)
         return;
     m_trackFollowing.setFromBeginning(enabled, m_settings);
     emit trackFromBeginningChanged();
@@ -758,7 +758,7 @@ void RoutePlanner::setTrackFromBeginning(bool enabled)
 
 void RoutePlanner::setTrackRouteConnections(bool enabled)
 {
-    if (m_guiding || m_guidancePaused || m_trackFollowing.routeConnections() == enabled)
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || m_trackFollowing.routeConnections() == enabled)
         return;
     m_trackFollowing.setRouteConnections(enabled, m_settings);
     emit trackRouteConnectionsChanged();
@@ -773,24 +773,24 @@ bool RoutePlanner::canSaveTrack() const
 
 void RoutePlanner::startGuidance()
 {
-    if (m_state != Ready || m_guiding || publicTransport())
+    const auto transition = m_liveGuidance.start(m_state == Ready, publicTransport());
+    if (transition == LiveGuidance::Start::Ignore)
         return;
     ++m_resultPublication;
-    if (!m_guidancePaused) {
+    if (transition == LiveGuidance::Start::Initialize) {
         initializeGuidance(false);
         return;
     }
 
     m_arrivalRecalculation.invalidatePublication();
-    m_guidancePaused = false;
-    m_guiding = true;
+    m_liveGuidance.resume();
     m_guidance = tr("Waiting for your location…");
     m_announcements.resetRecalculation();
     m_announcements.resetSpeedWarning();
     saveNavigation();
     emit guidanceChanged();
     emit guidanceResumed();
-    if (m_guiding && m_progressSession.latestFix().isValid())
+    if (m_liveGuidance.guiding() && m_progressSession.latestFix().isValid())
         updatePosition(m_progressSession.latestFix());
 }
 
@@ -799,7 +799,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     const QPointer<RoutePlanner> alive(this);
     const auto publication = m_resultPublication;
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
-    ++m_guidanceGeneration;
+    m_liveGuidance.beginInitialization();
     resetGpsObservation();
     m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch();
     setArrivalPending(false);
@@ -823,8 +823,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     m_recovery.complete(NavigationRecovery::Session::Completion::GuidanceStarted, false);
     m_progressSession.beginGuidance();
     m_reroute.resetRetry();
-    m_guiding = !paused;
-    m_guidancePaused = paused;
+    m_liveGuidance.initialize(paused);
     saveNavigation();
     setRouteEdge(-1);
     if (!current())
@@ -844,7 +843,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
 
 void RoutePlanner::pauseGuidance()
 {
-    if (!m_guiding || arrivalPending())
+    if (!m_liveGuidance.canPause(arrivalPending()))
         return;
     ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -852,10 +851,9 @@ void RoutePlanner::pauseGuidance()
     const auto current = [&] {
         return alive && publication == alive->m_resultPublication;
     };
-    ++m_guidanceGeneration;
+    m_liveGuidance.beginPause();
     resetGpsObservation();
-    m_guiding = false;
-    m_guidancePaused = true;
+    m_liveGuidance.pause();
     m_guidanceCalculation.pause();
     m_reroute.cancel(m_calculation);
     if (!m_navigation.isEmpty()) {
@@ -947,7 +945,7 @@ QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
 
 QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
 {
-    if (!m_guiding || m_reroute.active())
+    if (!m_liveGuidance.guiding() || m_reroute.active())
         return {};
     return m_progressSession.matcher().estimateInTunnel(m_progressSession.latestFix(), m_progressSession.measured(), m_route, elapsedMs);
 }
@@ -987,7 +985,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
         [this] { return fastProfile(); }
     };
     auto navigation = NavigationPresentation::build(
-        m_route, progress, fix, m_guiding, m_reroute.active(),
+        m_route, progress, fix, m_liveGuidance.guiding(), m_reroute.active(),
         m_trackFollowing.active() && m_trackFollowing.selection().document->creator != QStringLiteral("OsmAndRouterV2"), preferences);
     if (m_navigation != navigation) {
         m_navigation = std::move(navigation);
@@ -997,7 +995,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
 
 void RoutePlanner::repeatDirection()
 {
-    if (!m_guiding || !m_progressSession.latestFix().isValid() || m_progressSession.latest().offRoute
+    if (!m_liveGuidance.guiding() || !m_progressSession.latestFix().isValid() || m_progressSession.latest().offRoute
         || voiceMuted() || voiceProvider() == QStringLiteral("disabled"))
         return;
     if (m_turnAroundAnnounced) {
@@ -1160,7 +1158,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
                                    : RouteQuickAction::State::Other;
     const Snapshot snapshot{state, geoCoordinate(point).isValid(), arrivalPending(),
                             followingTrack(), destinationSet(), !m_route.points.isEmpty(),
-                            m_calculation.busy(), m_guiding, m_guidancePaused, m_progressSession.latestFix().isValid(),
+                            m_calculation.busy(), m_liveGuidance.guiding(), m_liveGuidance.paused(), m_progressSession.latestFix().isValid(),
                             publicTransport(), end(),
                              m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops()};
     const auto decision = RouteQuickAction::point(snapshot, point, action);
@@ -1200,7 +1198,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         saveNavigation();
         if (!current())
             return true;
-        m_guidanceCalculation.retarget(m_guidancePaused);
+        m_guidanceCalculation.retarget(m_liveGuidance.paused());
         if (current())
             calculate();
         return true;
@@ -1272,7 +1270,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
 bool RoutePlanner::quickActionRemoveNext()
 {
     const auto decision = RouteQuickAction::removeNext(
-        m_state == Ready, hasDestination(), m_guiding, m_guidancePaused,
+        m_state == Ready, hasDestination(), m_liveGuidance.guiding(), m_liveGuidance.paused(),
         m_progressSession.latestFix().isValid(), m_calculation.busy(), m_progressSession.passed(), allStops().size());
     if (decision.operation == RouteQuickAction::Removal::Reject)
         return false;
@@ -1280,7 +1278,7 @@ bool RoutePlanner::quickActionRemoveNext()
     if (decision.operation == RouteQuickAction::Removal::Arrive) {
         const QPointer<RoutePlanner> alive(this);
         const auto publication = m_resultPublication;
-        const auto wasGuiding = m_guiding;
+        const auto wasGuiding = m_liveGuidance.guiding();
         const auto pauseChangesPublication = wasGuiding && !arrivalPending();
         if (wasGuiding)
             pauseGuidance();
@@ -1295,14 +1293,14 @@ bool RoutePlanner::quickActionRemoveNext()
     emit stopsChanged();
     if (!alive || alive->m_resultPublication != publication)
         return true;
-    if (m_guiding || m_guidancePaused) {
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused()) {
         retainStops(stops());
         m_progressSession.resetStops();
         chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
         if (followingTrack())
             m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
         saveNavigation();
-        m_guidanceCalculation.retarget(m_guidancePaused);
+        m_guidanceCalculation.retarget(m_liveGuidance.paused());
     }
     calculate();
     return true;
@@ -1311,7 +1309,7 @@ bool RoutePlanner::quickActionRemoveNext()
 bool RoutePlanner::applyStopEdit()
 {
     const auto snapshot = stopEditSnapshot();
-    if (!m_stopEdit.active() || m_guiding || m_guidancePaused || followingTrack() || publicTransport()
+    if (!m_stopEdit.active() || m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport()
         || !m_stopEdit.matches(snapshot))
         return false;
     const auto delta = m_stopEdit.delta(snapshot);
@@ -1355,7 +1353,7 @@ bool RoutePlanner::applyStopEdit()
 
 bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name, bool address)
 {
-    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport())
+    if (m_liveGuidance.guiding() || m_liveGuidance.paused() || followingTrack() || publicTransport())
         return false;
     if (!m_stopEdit.replaceEndpoint(point, start, name, address))
         return false;
@@ -1376,7 +1374,7 @@ QGeoCoordinate RoutePlanner::draftDestination() const
 
 void RoutePlanner::reverse()
 {
-    if (m_state != Ready || m_guiding || m_guidancePaused)
+    if (m_state != Ready || m_liveGuidance.guiding() || m_liveGuidance.paused())
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);

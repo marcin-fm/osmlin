@@ -408,7 +408,7 @@ void MapViewTest::announcesPoiAtMatchedEdgeStart()
     planner.setSettings(settings);
     planner.m_profileTransaction.m_router = QStringLiteral("pedestrian");
     planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
-    planner.m_guiding = true;
+    planner.m_liveGuidance.initialize(false);
     planner.m_progressSession.measured().currentNode = 1;
     places.setPlanner(&planner);
     planner.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.021}, {0, 0.022}};

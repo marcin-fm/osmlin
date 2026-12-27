@@ -15,11 +15,11 @@ void RoutePlanner::clearNavigation()
 
 void RoutePlanner::saveNavigation()
 {
-    if (!m_settings || (!m_guiding && !m_guidancePaused))
+    if (!m_settings || (!m_liveGuidance.guiding() && !m_liveGuidance.paused()))
         return;
     NavigationRecovery::SavedNavigation state;
     state.profile = m_profileTransaction.router();
-    state.paused = m_guidancePaused;
+    state.paused = m_liveGuidance.paused();
     state.followingTrack = followingTrack();
     if (state.followingTrack) {
         state.trackFile = m_trackFollowing.file();
@@ -194,9 +194,9 @@ bool RoutePlanner::resetNavigation(Reset mode)
     // Stopping guidance leaves ordinary planning in progress. This includes
     // the interval between a worker finishing and its replacement starting.
     // A new plan, clear or cancelled resume always supersedes admission.
-    const bool planning = mode == Reset::Stop && m_state == Calculating
-        && !m_guidanceCalculation.resuming() && !m_guiding && !m_guidancePaused;
-    if (!planning)
+    const auto calculation = m_liveGuidance.beginReset(mode == Reset::Stop, clearRoute,
+                                                       m_state == Calculating, m_guidanceCalculation.resuming());
+    if (calculation != LiveGuidance::ResetCalculation::PreservePlanning)
         ++m_resultPublication;
     const auto publication = m_resultPublication;
     const auto installation = m_recovery.installation();
@@ -207,8 +207,8 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const bool editing = clearRoute && m_stopEdit.active();
     const bool arrived = arrivalPending();
     const bool resuming = m_guidanceCalculation.resuming();
-    const bool guiding = m_guiding || m_guidancePaused || !m_guidance.isEmpty();
-    const bool trim = (m_guiding || m_guidancePaused) && m_progressSession.passed() > 0;
+    const bool guiding = m_liveGuidance.guiding() || m_liveGuidance.paused() || !m_guidance.isEmpty();
+    const bool trim = (m_liveGuidance.guiding() || m_liveGuidance.paused()) && m_progressSession.passed() > 0;
     const bool edge = guiding && m_routeEdge != -1;
     const bool navigation = guiding && !m_navigation.isEmpty();
     const bool track = clearRoute && followingTrack();
@@ -220,11 +220,10 @@ bool RoutePlanner::resetNavigation(Reset mode)
     if (editing)
         m_stopEdit.clear();
     m_arrivalRecalculation.cancel();
-    ++m_guidanceGeneration;
     resetGpsObservation();
     if (!preserve)
         m_recovery.cancel();
-    if (resuming || clearRoute) {
+    if (calculation == LiveGuidance::ResetCalculation::Cancel) {
         m_guidanceCalculation = {};
         m_calculation.cancelPendingAndDiscard();
         if (m_state == Calculating || clearRoute)
@@ -238,7 +237,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
         m_progressSession.resetStops();
     }
     if (guiding) {
-        m_guiding = m_guidancePaused = false;
+        m_liveGuidance.reset();
         m_routeEdge = -1;
         m_reroute.cancel(m_calculation);
         m_guidance.clear();

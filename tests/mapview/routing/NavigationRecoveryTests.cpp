@@ -406,13 +406,13 @@ void MapViewTest::serializesSavedNavigation()
     settings.setValue(activeRouteKey, QStringLiteral("unchanged"));
     planner.saveNavigation();
     QCOMPARE(settings.value(activeRouteKey).toString(), QStringLiteral("unchanged"));
-    planner.m_guiding = true;
+    planner.m_liveGuidance.initialize(false);
     planner.saveNavigation();
     QCOMPARE(settings.value(activeRouteKey).toMap(), ordinary);
     QSettings reopened(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
     QCOMPARE(reopened.value(activeRouteKey).toMap(), ordinary);
-    planner.m_guiding = false;
-    planner.m_guidancePaused = true;
+    planner.m_liveGuidance.reset();
+    planner.m_liveGuidance.initialize(true);
     planner.saveNavigation();
     QCOMPARE(settings.value(activeRouteKey).toMap().value(QStringLiteral("paused")), QVariant(true));
     planner.m_destinationSet = false;

@@ -14,6 +14,7 @@
 #include "provider/TrackFollowingState.h"
 #include "stop-edit/RouteTargets.h"
 #include "recovery/NavigationRecovery.h"
+#include "guidance/LiveGuidance.h"
 #include "RouteProximity.h"
 #include "calculation/RouteCalculationScheduler.h"
 #include "calculation/ArrivalRecalculation.h"
@@ -227,7 +228,7 @@ public:
     QList<double> simulationSpeeds() const;
     QList<qsizetype> simulationTrafficLights() const;
     bool guiding() const;
-    bool guidancePaused() const { return m_guidancePaused; }
+    bool guidancePaused() const { return m_liveGuidance.paused(); }
     bool arrivalPending() const { return m_arrivalRecalculation.pending(); }
     QString arrivalError() const { return m_arrivalRecalculation.error(); }
     bool resumePending() const { return m_recovery.pending(); }
@@ -499,10 +500,8 @@ private:
     QString m_autoFollowProfile;
     QVariantMap m_navigation;
     QString m_guidance;
-    bool m_guiding = false;
-    quint64 m_guidanceGeneration = 0;
+    LiveGuidance m_liveGuidance;
     quint64 m_positionRevision = 0;
-    bool m_guidancePaused = false;
     RerouteLifecycle m_reroute;
     qsizetype m_routeEdge = -1;
     QPointer<ApplicationProfiles> m_applicationProfiles;

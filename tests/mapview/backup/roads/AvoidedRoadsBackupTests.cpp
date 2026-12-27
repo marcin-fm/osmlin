@@ -206,7 +206,7 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
         QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, true), qPrintable(namedBackup.error()));
         QCOMPARE(namedPlanner.avoidedRoadsForBackup().size(), 3);
     }
-    planner.m_guidancePaused = true;
+    planner.m_liveGuidance.initialize(true);
     const auto sessionKey = QStringLiteral("navigation/activeRoute");
     const QVariantMap savedSession{{QStringLiteral("paused"), true}, {QStringLiteral("destination"), QStringLiteral("sentinel")}};
     settings.setValue(sessionKey, savedSession);
@@ -216,7 +216,7 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
     QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
     QVERIFY(planner.guidancePaused());
-    planner.m_guidancePaused = false;
+    planner.m_liveGuidance.reset();
     int reentrantCalls = 0;
     bool reentrantRestoreSucceeded = false;
     const auto nestedRoad = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"new","appModeKey":"car"}]})").object().value("items").toArray();
