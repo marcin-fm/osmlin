@@ -1,5 +1,6 @@
 #include "routing/ordering/RouteStopOrder.h"
 #include "routing/stop-edit/StopEditTransaction.h"
+#include "routing/stop-edit/RouteTargets.h"
 #include "routing/quick-actions/RouteQuickAction.h"
 
 #include <QtTest>
@@ -39,35 +40,40 @@ void RouteStopOrderTest::quickActionProducesCompleteTargetEdits()
 {
     using namespace RouteQuickAction;
     Snapshot s{State::Other, true, false, false, true, false, false, true, false,
-               true, false, {5, 0}, {}, {{3, 0}}, {{0, 0}, {3, 0}}};
+               true, false, {5, 0}, {}, {{3, 0}}};
+    const auto apply = [&](const Decision &decision, QPointF selected, int action) {
+        auto targets = *RouteTargets::through({{9, 0}, {0, 0}, {3, 0}, {5, 0}});
+        targets.applyQuickAction(decision, selected, action, s.trackEnd, s.stops);
+        return targets;
+    };
     const auto from = point(s, {1, 0}, 0);
     QCOMPARE(from.start, StartSource::Point);
-    QCOMPARE(from.stops, (QList<QPointF>{{3, 0}}));
-    QCOMPARE(from.end, QPointF(5, 0));
+    QCOMPARE(apply(from, {1, 0}, 0).allStops(), (QList<QPointF>{{3, 0}}));
+    QCOMPARE(apply(from, {1, 0}, 0).end(), QPointF(5, 0));
     const auto replace = point(s, {6, 0}, 1);
     QCOMPARE(replace.start, StartSource::CurrentFix);
-    QCOMPARE(replace.stops, (QList<QPointF>{{3, 0}}));
-    QCOMPARE(replace.end, QPointF(6, 0));
+    QCOMPARE(apply(replace, {6, 0}, 1).allStops(), (QList<QPointF>{{3, 0}}));
+    QCOMPARE(apply(replace, {6, 0}, 1).end(), QPointF(6, 0));
     const auto append = point(s, {6, 0}, 2);
-    QCOMPARE(append.stops, (QList<QPointF>{{3, 0}, {5, 0}}));
-    QCOMPARE(append.end, QPointF(6, 0));
+    QCOMPARE(apply(append, {6, 0}, 2).allStops(), (QList<QPointF>{{3, 0}, {5, 0}}));
+    QCOMPARE(apply(append, {6, 0}, 2).end(), QPointF(6, 0));
     const auto prepend = point(s, {2, 0}, 3);
-    QCOMPARE(prepend.stops, (QList<QPointF>{{2, 0}, {3, 0}}));
-    QCOMPARE(prepend.end, QPointF(5, 0));
+    QCOMPARE(apply(prepend, {2, 0}, 3).allStops(), (QList<QPointF>{{2, 0}, {3, 0}}));
+    QCOMPARE(apply(prepend, {2, 0}, 3).end(), QPointF(5, 0));
     s.guiding = false;
     s.state = State::PickStart;
     const auto beforeStart = point(s, {6, 0}, 2);
     QCOMPARE(beforeStart.operation, Operation::InsertBeforeStart);
-    QCOMPARE(beforeStart.stops, (QList<QPointF>{{0, 0}, {3, 0}, {5, 0}}));
-    QCOMPARE(beforeStart.end, QPointF(6, 0));
+    QCOMPARE(apply(beforeStart, {6, 0}, 2).allStops(), (QList<QPointF>{{0, 0}, {3, 0}, {5, 0}}));
+    QCOMPARE(apply(beforeStart, {6, 0}, 2).end(), QPointF(6, 0));
     s.state = State::Other;
     s.followingTrack = true;
     const auto track = point(s, {6, 0}, 3);
     QCOMPARE(track.operation, Operation::InsertTrackOrTransit);
-    QCOMPARE(track.stops, (QList<QPointF>{{6, 0}, {0, 0}, {3, 0}}));
+    QCOMPARE(apply(track, {6, 0}, 3).allStops(), (QList<QPointF>{{6, 0}, {0, 0}, {3, 0}}));
     s.followingTrack = false;
     QCOMPARE(point(s, {6, 0}, 2).operation, Operation::InsertOrdinary);
-    QVERIFY(!point(s, {6, 0}, 2).editTargets);
+    QCOMPARE(apply(point(s, {6, 0}, 2), {6, 0}, 2).allStops(), (QList<QPointF>{{0, 0}, {3, 0}}));
 }
 
 void RouteStopOrderTest::quickActionPromotesTrackBeforeLaterRejection()
@@ -78,6 +84,11 @@ void RouteStopOrderTest::quickActionPromotesTrackBeforeLaterRejection()
     auto result = point(s, {3, 0}, 3);
     QVERIFY(result.promoteTrackEnd);
     QCOMPARE(result.operation, Operation::Reject);
+    RouteTargets targets;
+    targets.applyQuickAction(result, {3, 0}, 3, s.trackEnd, s.stops);
+    QVERIFY(targets.destinationSet());
+    QCOMPARE(targets.end(), QPointF(5, 0));
+    QVERIFY(targets.allStops().isEmpty());
     result = point(s, {5, 0}, 3);
     QVERIFY(!result.promoteTrackEnd);
     QCOMPARE(result.operation, Operation::Reject);

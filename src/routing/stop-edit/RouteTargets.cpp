@@ -67,13 +67,24 @@ bool RouteTargets::restoreDeparture(QPointF start, QList<QPointF> stops)
     return changed;
 }
 
-void RouteTargets::applyQuickAction(const RouteQuickAction::Decision &decision, QPointF trackEnd)
+void RouteTargets::applyQuickAction(const RouteQuickAction::Decision &decision, QPointF point, int action,
+                                    QPointF trackEnd, const QList<QPointF> &remainingStops)
 {
     if (decision.promoteTrackEnd)
         chooseEnd(trackEnd);
-    if (decision.editTargets) {
-        m_stops = decision.stops;
-        m_end = decision.end;
+    using RouteQuickAction::Operation;
+    if (decision.operation != Operation::Retarget && decision.operation != Operation::InsertBeforeStart
+        && decision.operation != Operation::InsertTrackOrTransit)
+        return;
+    if (decision.operation == Operation::Retarget)
+        m_stops = remainingStops;
+    if (action == 1) {
+        m_end = point;
+    } else if (action == 2) {
+        m_stops.append(m_end);
+        m_end = point;
+    } else if (action == 3) {
+        m_stops.prepend(point);
     }
 }
 

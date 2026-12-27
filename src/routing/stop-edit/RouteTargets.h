@@ -25,7 +25,8 @@ public:
     void clearItinerary();
     void retainStops(QList<QPointF> remaining);
     bool restoreDeparture(QPointF start, QList<QPointF> stops);
-    void applyQuickAction(const RouteQuickAction::Decision &decision, QPointF trackEnd);
+    void applyQuickAction(const RouteQuickAction::Decision &decision, QPointF point, int action,
+                          QPointF trackEnd, const QList<QPointF> &remainingStops);
     void commitDraft(const StopEditTransaction::Delta &delta);
     bool reverseItinerary();
 

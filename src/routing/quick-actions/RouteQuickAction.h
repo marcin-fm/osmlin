@@ -27,15 +27,11 @@ struct Snapshot {
     QPointF end;
     QPointF trackEnd;
     QList<QPointF> stops;
-    QList<QPointF> allStops;
 };
 struct Decision {
     bool promoteTrackEnd = false;
     Operation operation = Operation::Reject;
     StartSource start = StartSource::Unchanged;
-    bool editTargets = false;
-    QPointF end;
-    QList<QPointF> stops;
 };
 
 Decision point(const Snapshot &snapshot, const QPointF &point, int action);

@@ -1174,9 +1174,9 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
                             followingTrack(), destinationSet(), !m_route.points.isEmpty(),
                             m_calculation.busy(), m_guiding, m_guidancePaused, m_progressSession.latestFix().isValid(),
                             publicTransport(), end(),
-                            m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops(), allStops()};
+                             m_route.points.isEmpty() ? QPointF{} : m_route.points.constLast(), stops()};
     const auto decision = RouteQuickAction::point(snapshot, point, action);
-    applyQuickAction(decision, snapshot.trackEnd);
+    applyQuickAction(decision, point, action, snapshot.trackEnd, snapshot.stops);
     if (decision.operation == Operation::Reject)
         return false;
     if (decision.operation == Operation::InsertOrdinary)
