@@ -136,13 +136,15 @@ bool TrackFolderLifecycle::setSubfolderSortMode(const QString &folder, Tracks::S
 
 bool TrackFolderLifecycle::commitSortModes(const QMap<QString, Tracks::SortMode> &saved)
 {
-    m_dependencies.saveSettings();
-    if (!m_dependencies.error().isEmpty()) {
+    const auto error = m_dependencies.saveSortSettings();
+    const bool savedSettings = error.isEmpty();
+    if (!savedSettings)
         m_sortModes = saved;
-        return false;
-    }
-    m_dependencies.publishSortMode();
-    return true;
+    // Error observers may reenter or destroy the owner. Finish the transaction
+    // first and keep the callback alive independently of this object.
+    const auto finish = m_dependencies.finishSortSettings;
+    finish(error);
+    return savedSettings;
 }
 
 bool TrackFolderLifecycle::create(const QString &parent, const QString &name)

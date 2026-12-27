@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -19,6 +20,8 @@
 using MapViewTestSupport::waypointGroupGpx;
 
 namespace {
+void preservesReentrantTrackFolderSortAfterSaveFailure();
+
 struct RelocationNotifications {
     QStringList events;
     QMap<QString, QString> paths;
@@ -182,6 +185,68 @@ void MapViewTest::rollsBackTrackSortModesWhenSettingsCannotBeSaved()
     QCOMPARE(tracks.folderSortMode("Trips"), Tracks::NameDescending);
     QCOMPARE(tracks.folderSortMode("Trips/Spring"), Tracks::DurationAscending);
     QCOMPARE(sortModeChanged.size(), 0);
+    preservesReentrantTrackFolderSortAfterSaveFailure();
+}
+
+namespace {
+void preservesReentrantTrackFolderSortAfterSaveFailure()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder({}, "Archive"));
+    QVERIFY(tracks.setFolderSortMode("Trips", Tracks::NameDescending));
+    const auto settings = root.filePath("selection.ini");
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+
+    bool observedFailure = false;
+    bool restoredSettings = false;
+    bool createdFolder = false;
+    bool sawRollback = false;
+    bool savedOtherSort = false;
+    QObject::connect(&tracks, &Tracks::errorChanged, &tracks, [&] {
+        if (tracks.error().isEmpty() || observedFailure)
+            return;
+        observedFailure = true;
+        sawRollback = tracks.folderSortMode("Trips") == Tracks::NameDescending;
+        restoredSettings = QDir().rmdir(settings) && QFile::rename(settings + ".saved", settings);
+        createdFolder = tracks.createFolder({}, "Unrelated");
+        savedOtherSort = tracks.setFolderSortMode("Archive", Tracks::DurationAscending)
+                         && tracks.setFolderSortMode("Trips", Tracks::DurationAscending);
+    });
+    QVERIFY(!tracks.setFolderSortMode("Trips", Tracks::NameAscending));
+    QVERIFY(observedFailure);
+    QVERIFY(restoredSettings);
+    QVERIFY(createdFolder);
+    QVERIFY(sawRollback);
+    QVERIFY(savedOtherSort);
+    QVERIFY(tracks.error().isEmpty());
+    QCOMPARE(tracks.folderSortMode("Trips"), Tracks::DurationAscending);
+    QCOMPARE(tracks.folderSortMode("Archive"), Tracks::DurationAscending);
+    QVERIFY(root.exists("Unrelated"));
+    Tracks reopened(root.path());
+    QCOMPARE(reopened.folderSortMode("Trips"), Tracks::DurationAscending);
+    QCOMPARE(reopened.folderSortMode("Archive"), Tracks::DurationAscending);
+
+    QPointer<Tracks> doomed = new Tracks(root.path());
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    QObject::connect(doomed.data(), &Tracks::errorChanged, [&] { delete doomed.data(); });
+    QVERIFY(!doomed->setFolderSortMode("Trips", Tracks::NameAscending));
+    QVERIFY(doomed.isNull());
+
+    QVERIFY(QDir().rmdir(settings));
+    QVERIFY(QFile::rename(settings + ".saved", settings));
+    QPointer<Tracks> cleared = new Tracks(root.path());
+    QVERIFY(!cleared->createFolder({}, "Trips"));
+    QVERIFY(!cleared->error().isEmpty());
+    QObject::connect(cleared.data(), &Tracks::errorChanged, [&] { delete cleared.data(); });
+    QVERIFY(cleared->setFolderSortMode("Trips", Tracks::NameAscending));
+    QVERIFY(cleared.isNull());
+}
 }
 
 void MapViewTest::managesPhysicalTrackFolders()

@@ -13,6 +13,8 @@ public:
         std::function<void(const QString &)> setError;
         std::function<QString()> error;
         std::function<void()> saveSettings;
+        std::function<QString()> saveSortSettings;
+        std::function<void(const QString &)> finishSortSettings;
         std::function<void(int)> removeEntry;
         std::function<void(const QMap<QString, QString> &)> publishRelocation;
         std::function<void()> publishFolders;

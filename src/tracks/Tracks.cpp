@@ -73,6 +73,17 @@ Tracks::Tracks(const QString &directory, QObject *parent)
             [this](const QString &error) { setError(error); },
             [this] { return m_error; },
             [this] { saveSettings(); },
+            [this] {
+                QString error;
+                saveSettings(-1, &error);
+                return error;
+            },
+            [this](const QString &error) {
+                const QPointer<Tracks> alive(this);
+                setError(error);
+                if (alive && error.isEmpty())
+                    emit sortModeChanged();
+            },
             [this](int row) { removeEntry(row); },
             [this](const QMap<QString, QString> &paths) {
                 emit tracksRelocated(paths);
