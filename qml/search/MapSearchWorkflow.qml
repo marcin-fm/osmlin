@@ -8,7 +8,6 @@ QtObject {
     id: workflow
 
     required property var mapView
-    required property var placePanel
     required property ApplicationProfiles profiles
     required property SearchHistory history
     required property SearchHistory navigationHistory
@@ -39,7 +38,7 @@ QtObject {
     function commitPlace(location, title, detail, wikipedia, osmPoi, historical,
                          address, favorite, historyPoi, navigationAddress, zoom) {
         closeRequested()
-        placePanel.selectSearchPlace(location, title, detail, favorite, address, navigationAddress,
+        mapView.placeActionsPanel.selectSearchPlace(location, title, detail, favorite, address, navigationAddress,
                                      wikipedia, osmPoi, historical, zoom)
         if (!historical) {
             if (historyPoi && Object.keys(historyPoi).length)
@@ -54,7 +53,7 @@ QtObject {
         mapView.search.category = ""
         mapView.search.browseAddresses(MapSearch.Everywhere)
         mapView.search.query = ""
-        placePanel.dismiss()
+        mapView.placeActionsPanel.dismiss()
         searchNavigationRequested({ nearbyOrigin: origin })
     }
 

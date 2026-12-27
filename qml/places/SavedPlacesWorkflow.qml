@@ -12,7 +12,6 @@ QtObject {
     required property var osmGpxUpload
     required property var mapLocation
     required property var mapView
-    required property var placePanel
     required property var markers
     required property var measurementPanel
     required property bool compactLayout
@@ -65,7 +64,7 @@ QtObject {
     function openMarkers() { layers.push(markersPage) }
     function openParking(title) {
         workflow.layers.clear()
-        workflow.placePanel.selectSavedPlace(workflow.favorites.parking.location, title, "", true)
+        workflow.mapView.placeActionsPanel.selectSavedPlace(workflow.favorites.parking.location, title, "", true)
     }
     function openTracks() { layers.push(tracksPage) }
     function openTrackOverview(row, title, travelContext = null) {
@@ -89,13 +88,13 @@ QtObject {
 
     function showSavedPlace(location, title, detail, favorite, address = undefined) {
         workflow.layers.clear()
-        workflow.placePanel.selectSavedPlace(location, title, detail, favorite, address)
+        workflow.mapView.placeActionsPanel.selectSavedPlace(location, title, detail, favorite, address)
     }
 
     function showMarker(location, title) {
         // Popping can destroy the page, so keep its window-owned dependencies live.
         const pageLayers = workflow.layers
-        const panel = workflow.placePanel
+        const panel = workflow.mapView.placeActionsPanel
         pageLayers.pop()
         panel.selectSavedPlace(location, title, "", false)
     }
@@ -103,7 +102,7 @@ QtObject {
     function planMarkerRoute(rows, fromLocation, roundTrip) {
         const error = workflow.mapView.routeThroughMarkers(rows, fromLocation, roundTrip)
         if (error.length === 0)
-            workflow.placePanel.dismiss()
+            workflow.mapView.placeActionsPanel.dismiss()
         return error
     }
 
@@ -165,7 +164,6 @@ QtObject {
             canStartFromLocation: workflow.mapLocation !== null
             mapView: workflow.mapView
             layers: workflow.layers
-            placePanel: workflow.placePanel
             savedPlaces: workflow
         }
     }
@@ -180,7 +178,7 @@ QtObject {
             onRouteTargetRequested: (location, target) => workflow.chooseFavoriteRouteTarget(location, target)
             onPlaceChosen: (location, title, detail, address) => {
                 workflow.layers.pop()
-                workflow.placePanel.selectFavorite(location, title, detail, address)
+                workflow.mapView.placeActionsPanel.selectFavorite(location, title, detail, address)
             }
         }
     }
@@ -209,7 +207,6 @@ QtObject {
             navigationActive: workflow.mapView.routePlanner.guiding
             layers: workflow.layers
             mapView: workflow.mapView
-            placePanel: workflow.placePanel
             measurementPanel: workflow.measurementPanel
             onTravelContextSelected: context => workflow.travelContextSelected(context)
             onNotificationRequested: message => workflow.notificationRequested(message)

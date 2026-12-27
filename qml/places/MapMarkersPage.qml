@@ -15,7 +15,6 @@ Kirigami.ScrollablePage {
     required property Tracks tracks
     required property var mapView
     required property var layers
-    required property var placePanel
     required property var savedPlaces
     required property bool canStartFromLocation
 

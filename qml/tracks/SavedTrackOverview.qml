@@ -6,7 +6,6 @@ TrackOverviewPage {
 
     required property var layers
     required property var mapView
-    required property var placePanel
     required property var measurementPanel
     property var travelContext: null
 
@@ -25,7 +24,7 @@ TrackOverviewPage {
         const selectedPage = overview
         if (layers.currentItem !== selectedPage || tracks.rowForIdentity(identity) < 0)
             return
-        placePanel.dismiss()
+        mapView.placeActionsPanel.dismiss()
         if (!selectedPage || layers.currentItem !== selectedPage)
             return
         const row = tracks.rowForIdentity(identity)
@@ -61,7 +60,7 @@ TrackOverviewPage {
         const current = () => pageCurrent() && view.routePlanner.isCurrentTrackSelection(selection)
         if (!current())
             return
-        placePanel.dismiss()
+        mapView.placeActionsPanel.dismiss()
         if (!current())
             return
         const row = library ? library.rowForIdentity(identity) : -1
@@ -79,7 +78,7 @@ TrackOverviewPage {
         layers.clear()
     }
     onWaypointChosen: (fileName, waypoint) => {
-        const panel = placePanel
+        const panel = mapView.placeActionsPanel
         layers.clear()
         panel.selectSavedWaypoint(fileName, waypoint)
     }

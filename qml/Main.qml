@@ -143,7 +143,6 @@ Kirigami.ApplicationWindow {
         id: externalEntry
         mapView: map
         layers: root.pageStack.layers
-        placePanel: placePanel
         measuring: root.measuring
         recordingAvailable: root.recordingAvailable
         onStopMeasurementRequested: root.stopMeasurement()
@@ -157,7 +156,6 @@ Kirigami.ApplicationWindow {
     MapSearchWorkflow {
         id: mapSearchWorkflow
         mapView: map
-        placePanel: placePanel
         profiles: root.profiles
         history: root.searchHistory
         navigationHistory: root.navigationHistory
@@ -183,7 +181,6 @@ Kirigami.ApplicationWindow {
         osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
         mapLocation: root.location
         mapView: map
-        placePanel: placePanel
         markers: root.markers
         parkingActive: root.parkingActive
         measurementPanel: measurementPanel

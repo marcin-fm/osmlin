@@ -6,7 +6,6 @@ QtObject {
 
     required property var mapView
     required property var layers
-    required property var placePanel
     required property bool measuring
     required property bool recordingAvailable
     property string pendingShortcut: ""
@@ -28,7 +27,7 @@ QtObject {
         if (measuring)
             stopMeasurementRequested()
         layers.clear()
-        placePanel.dismiss()
+        mapView.placeActionsPanel.dismiss()
         if (target.navigationUrl !== undefined) {
             if (!mapView.openNavigationLink(target.navigationUrl))
                 notificationRequested(qsTranslate("Main", "The navigation link has no valid destination."))
@@ -38,7 +37,7 @@ QtObject {
             searchRequested()
         } else {
             mapView.showLinkedPlace(target.location, target.zoom)
-            placePanel.show(target.location, target.label, "", false)
+            mapView.placeActionsPanel.show(target.location, target.label, "", false)
         }
     }
 

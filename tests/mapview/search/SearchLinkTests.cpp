@@ -31,6 +31,7 @@ static void checkExternalEntriesDrainInOrder()
             property string events: ""
             property bool restartLoading: false
             property var map: QtObject {
+                property var placeActionsPanel: harness.panel
                 property bool mapsLoading: true
                 property string mapName: "map"
                 function showLinkedPlace(location, zoom) { harness.events += "map:" + zoom + ";" }
@@ -45,7 +46,6 @@ static void checkExternalEntriesDrainInOrder()
             property var workflow: ExternalEntryWorkflow {
                 mapView: harness.map
                 layers: harness.layers
-                placePanel: harness.panel
                 measuring: false
                 recordingAvailable: false
                 onSearchRequested: {
