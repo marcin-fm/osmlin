@@ -4,12 +4,23 @@
 
 #include <OsmAndCore/WorldRegion.h>
 #include <OsmAndCore/WorldRegions.h>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QLocale>
 #include <utility>
 
-bool RegionCoverage::load(const QString &path, bool explicitPath, const QString &packagedPath,
-                          QList<MapRegionBrowser::Region> &browserRegions)
+RegionCoverage::RegionCoverage(const QString &directory, QString packagedPath)
+{
+    const auto configured = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
+    m_explicitPath = !configured.isEmpty();
+    m_path = configured.isEmpty() ? QDir(directory).filePath(QStringLiteral("regions.ocbf")) : configured;
+    m_packagedPath = packagedPath.isEmpty()
+        ? QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/osmlin/regions.ocbf"))
+        : std::move(packagedPath);
+}
+
+bool RegionCoverage::load(QList<MapRegionBrowser::Region> &browserRegions)
 {
     QList<std::shared_ptr<const OsmAnd::WorldRegion>> regions;
     const auto loadFile = [&regions](const QString &file) {
@@ -17,7 +28,8 @@ bool RegionCoverage::load(const QString &path, bool explicitPath, const QString 
         return QFileInfo(file).isFile()
             && OsmAnd::WorldRegions(file).loadWorldRegions(&regions) && !regions.isEmpty();
     };
-    if (!loadFile(path) && (explicitPath || !loadFile(packagedPath)))
+    m_available = loadFile(m_path) || (!m_explicitPath && loadFile(m_packagedPath));
+    if (!m_available)
         return false;
 
     browserRegions.clear();

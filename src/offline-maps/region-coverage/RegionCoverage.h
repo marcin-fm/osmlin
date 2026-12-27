@@ -12,12 +12,19 @@ public:
         QList<QList<QPoint>> boundaries;
     };
 
-    bool load(const QString &path, bool explicitPath, const QString &packagedPath,
-              QList<MapRegionBrowser::Region> &browserRegions);
+    RegionCoverage() = default;
+    RegionCoverage(const QString &directory, QString packagedPath = {});
+    bool load(QList<MapRegionBrowser::Region> &browserRegions);
+    bool available() const { return m_available; }
+    const QString &path() const { return m_path; }
     bool isEmpty() const { return m_boundaries.isEmpty(); }
     QList<DownloadedRegion> project(const QStringList &active, const QStringList &backup,
                                     const QSet<QString> &updates) const;
 
 private:
+    QString m_path;
+    QString m_packagedPath;
+    bool m_explicitPath = false;
+    bool m_available = false;
     QHash<QString, QList<QList<QPoint>>> m_boundaries;
 };

@@ -98,13 +98,13 @@ public:
     QString regionTitle() const;
     QString regionDescription() const;
     bool canGoBack() const;
-    bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
+    bool regionBoundariesAvailable() const { return m_regionCoverage.available(); }
     bool regionDownloadActive() const { return m_regionDownload.active(); }
     QString regionDownloadError() const { return m_regionDownload.error(); }
     void setRegionDownloadUrl(const QUrl &url) { m_regionDownloadUrl = url; }
     Q_INVOKABLE void downloadRegionBoundaries();
     Q_INVOKABLE void cancelRegionBoundaryDownload() { m_regionDownload.cancel(); }
-    QString regionBoundariesPath() const { return m_regionBoundariesPath; }
+    QString regionBoundariesPath() const { return m_regionCoverage.path(); }
     void setRegions(const QList<Region> &regions);
     void setPluginCatalog(const QString &owner, PluginCatalog catalog);
     Q_INVOKABLE void enterRegion(const QString &id);
@@ -182,10 +182,6 @@ private:
     std::shared_ptr<std::function<QString(const QUrl &)>> m_localOperationGuard;
     std::function<StagedValidator(const QUrl &)> m_beginWeatherReplacement;
     std::function<void(bool)> m_finishWeatherReplacement;
-    QString m_regionBoundariesPath;
-    QString m_packagedRegionsPath;
-    bool m_explicitRegionBoundariesPath = false;
-    bool m_regionBoundariesAvailable = false;
     RegionBoundaryDownload m_regionDownload;
     QUrl m_regionDownloadUrl{QStringLiteral("https://builder.osmand.net/basemap/regions.ocbf")};
     void loadRegionBoundaries();

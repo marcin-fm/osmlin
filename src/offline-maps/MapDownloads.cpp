@@ -119,14 +119,9 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
           [this] { emit liveUpdateScheduleChanged(); },
           [this] { emit stateChanged(); },
           [this] { emit dueLiveUpdatesFinished(); }
-      })
+      }),
+      m_regionCoverage(m_directory, std::move(packagedRegions))
 {
-    const auto configured = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
-    m_explicitRegionBoundariesPath = !configured.isEmpty();
-    m_regionBoundariesPath = configured.isEmpty() ? QDir(m_directory).filePath(QStringLiteral("regions.ocbf")) : configured;
-    m_packagedRegionsPath = packagedRegions.isEmpty()
-        ? QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/osmlin/regions.ocbf"))
-        : std::move(packagedRegions);
     loadRegionBoundaries();
     connect(&m_regionDownload, &RegionBoundaryDownload::changed, this, &MapDownloads::regionDownloadChanged);
     connect(&m_regionDownload, &RegionBoundaryDownload::installed, this, [this] {
@@ -163,15 +158,13 @@ QVariantMap MapDownloads::storageSummary() const
 
 void MapDownloads::loadRegionBoundaries()
 {
-    m_regionBoundariesAvailable = m_regionCoverage.load(
-        m_regionBoundariesPath, m_explicitRegionBoundariesPath, m_packagedRegionsPath,
-        m_regionBrowser.regions);
+    m_regionCoverage.load(m_regionBrowser.regions);
     m_downloadCatalog.setOfficialRegions(m_regionBrowser.regions);
 }
 
 void MapDownloads::downloadRegionBoundaries()
 {
-    m_regionDownload.start(m_regionDownloadUrl, m_regionBoundariesPath);
+    m_regionDownload.start(m_regionDownloadUrl, m_regionCoverage.path());
 }
 
 MapDownloads::~MapDownloads()
