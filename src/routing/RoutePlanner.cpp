@@ -455,18 +455,9 @@ void RoutePlanner::setSnapToRoad(bool enabled)
 
 QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool *snapped) const
 {
-    if (snapped)
-        *snapped = false;
     const auto *progress = progressForFix(fix);
-    if (!snapToRoad() || !progress || progress->offRoute || m_reroute.active())
-        return fix;
-    const auto result = RouteDisplayPositionPolicy::snappedPosition(fix, m_route,
-                                                                     progress->matchedEdge, fastProfile());
-    if (!result)
-        return fix;
-    if (snapped)
-        *snapped = true;
-    return *result;
+    return RouteDisplayPositionPolicy::displayPosition(fix, m_route, progress, snapToRoad(),
+                                                        m_reroute.active(), fastProfile(), snapped);
 }
 
 QString RoutePlanner::summary() const

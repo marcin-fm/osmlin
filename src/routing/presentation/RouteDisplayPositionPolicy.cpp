@@ -4,6 +4,22 @@
 
 namespace RouteDisplayPositionPolicy {
 
+QGeoPositionInfo displayPosition(const QGeoPositionInfo &fix, const RouteProvider::Route &route,
+                                 const RouteProgress::Update *progress, bool snapToRoad,
+                                 bool rerouting, bool fastProfile, bool *snapped)
+{
+    if (snapped)
+        *snapped = false;
+    if (!snapToRoad || !progress || progress->offRoute || rerouting)
+        return fix;
+    const auto result = snappedPosition(fix, route, progress->matchedEdge, fastProfile);
+    if (!result)
+        return fix;
+    if (snapped)
+        *snapped = true;
+    return *result;
+}
+
 std::optional<QGeoPositionInfo> snappedPosition(const QGeoPositionInfo &fix,
                                                 const RouteProvider::Route &route,
                                                 qsizetype matchedEdge, bool fastProfile)

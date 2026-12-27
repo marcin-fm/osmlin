@@ -12,6 +12,8 @@ private slots:
     void snapsInsideProfileAndAccuracyTolerance();
     void leavesFixAtAndBeyondLiteralTolerance();
     void rejectsInvalidFixAndRouteEdges();
+    void suppressesProjectionForInactiveProgress();
+    void reportsOnlySuccessfulProjection();
 };
 
 static RouteProvider::Route straightRoute()
@@ -85,6 +87,46 @@ void RouteDisplayPositionPolicyTest::rejectsInvalidFixAndRouteEdges()
         invalidTimestamp, route, 0, true);
     QVERIFY(snappedWithoutTimestamp);
     QCOMPARE(snappedWithoutTimestamp->coordinate().latitude(), 0.0);
+}
+
+void RouteDisplayPositionPolicyTest::suppressesProjectionForInactiveProgress()
+{
+    const auto route = straightRoute();
+    const auto fix = fixAtLatitude(0.0001);
+    RouteProgress::Update progress;
+    progress.matchedEdge = 0;
+    bool snapped = true;
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, nullptr, true, false, true, &snapped), fix);
+    QVERIFY(!snapped);
+    snapped = true;
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, false, false, true, &snapped), fix);
+    QVERIFY(!snapped);
+    snapped = true;
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, true, true, true, &snapped), fix);
+    QVERIFY(!snapped);
+    progress.offRoute = true;
+    snapped = true;
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, true, false, true, &snapped), fix);
+    QVERIFY(!snapped);
+}
+
+void RouteDisplayPositionPolicyTest::reportsOnlySuccessfulProjection()
+{
+    const auto route = straightRoute();
+    const auto fix = fixAtLatitude(0.0003);
+    RouteProgress::Update progress;
+    progress.matchedEdge = 0;
+    bool snapped = true;
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, true, false, false, &snapped), fix);
+    QVERIFY(!snapped);
+    const auto projected = RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, true, false, true, &snapped);
+    QVERIFY(snapped);
+    QCOMPARE(projected.coordinate().latitude(), 0.0);
+    QCOMPARE(projected.timestamp(), fix.timestamp());
+    progress.matchedEdge = -1;
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, true, false, true, &snapped), fix);
+    QVERIFY(!snapped);
+    QCOMPARE(RouteDisplayPositionPolicy::displayPosition(fix, route, &progress, true, false, true, nullptr), fix);
 }
 
 QTEST_GUILESS_MAIN(RouteDisplayPositionPolicyTest)
