@@ -140,6 +140,7 @@ private slots:
     void localOrderPolicyMapsCatalogTypesAndSortModes();
     void localOrderPolicyKeepsCaseInsensitiveTiesEquivalent();
     void preservesInstalledPluginSource();
+    void installedSourceRetainsMetadataAndVoiceOwner();
     void preservesBackedUpVoiceOwner_data();
     void preservesBackedUpVoiceOwner();
     void catalogSnapshotPriorityAndRevisions();

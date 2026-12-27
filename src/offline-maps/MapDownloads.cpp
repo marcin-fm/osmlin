@@ -92,7 +92,7 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
           [this](const MapCatalog::Entry &entry) {
               QPointer<MapDownloads> guard(this);
               if (!entry.incremental) {
-                  rememberInstalledSource(entry);
+                  m_downloadCatalog.installedSources().remember(entry);
                   checkInstalledMaps();
                   if (!guard)
                       return;
@@ -549,7 +549,7 @@ void MapDownloads::updateRows()
     const auto catalog = m_regionBrowser.catalogRows(
         m_catalogType, viewMode, supportsRegionBrowsing(),
         m_filter, m_installedInventory.updates(), m_downloadCatalog.entries(), QDir(m_directory),
-        [this](auto &entry) { restoreInstalledSource(entry); });
+        [this](auto &entry) { m_downloadCatalog.installedSources().restore(entry); });
     m_rows = catalog.rows;
     if (m_view == LocalMaps)
         m_localSorting.order(m_rows, QDir(m_directory),
@@ -691,20 +691,16 @@ void MapDownloads::refresh()
 
 void MapDownloads::setSettings(QSettings &settings)
 {
-    m_settings = &settings;
     m_regionBrowser.setSettings(&settings);
-    m_downloadCatalog.setSettings(&settings);
+    m_downloadCatalog.installedSources().setSettings(&settings);
     m_recovery.setSettings(&settings);
     m_liveController.setSettings(&settings);
     if (m_downloadCatalog.hasPlugins())
         rebuildCatalog();
     const bool localSortChangedOnLoad = m_localSorting.setSettings(settings);
     emit automaticLiveUpdatesChanged();
-    for (const auto &entry : m_downloadCatalog.entries())
-        if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
-            && (QFileInfo::exists(localPath(entry))
-                || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
-            rememberInstalledSource(entry);
+    m_downloadCatalog.installedSources().rememberExisting(
+        m_downloadCatalog.entries(), [this](const auto &entry) { return localPath(entry); });
     if (!m_downloadCatalog.hasPlugins())
         updateRows();
     else

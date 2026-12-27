@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../MapRegionBrowser.h"
+#include "InstalledSource.h"
 
 #include <QMap>
 
@@ -16,7 +17,6 @@ public:
     };
 
     explicit DownloadCatalog(QString directory);
-    void setSettings(QSettings *settings) { m_settings = settings; }
     void setOfficialRegions(QList<MapRegionBrowser::Region> regions);
     void setOfficialEntries(QList<MapCatalog::Entry> entries);
     bool setPlugin(const QString &owner, PluginCatalog catalog, const MapCatalog::Entry *active);
@@ -27,11 +27,10 @@ public:
     const QList<MapCatalog::Entry> &entries() const { return m_entries; }
     const QList<MapRegionBrowser::Region> &regions() const { return m_regions; }
 
-    static QString installedSourceKey(const QString &fileName);
+    InstalledSource &installedSources() { return m_installedSources; }
 
 private:
-    QString m_directory;
-    QSettings *m_settings = nullptr;
+    InstalledSource m_installedSources;
     quint64 m_revision = 1;
     QList<MapCatalog::Entry> m_officialEntries;
     QList<MapRegionBrowser::Region> m_officialRegions;

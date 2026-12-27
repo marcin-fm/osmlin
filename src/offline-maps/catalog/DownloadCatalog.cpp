@@ -1,12 +1,8 @@
 #include "DownloadCatalog.h"
 
-#include <QDir>
-#include <QFileInfo>
-#include <QSettings>
-#include <QUrl>
 #include <utility>
 
-DownloadCatalog::DownloadCatalog(QString directory) : m_directory(std::move(directory)) {}
+DownloadCatalog::DownloadCatalog(QString directory) : m_installedSources(std::move(directory)) {}
 
 void DownloadCatalog::setOfficialRegions(QList<MapRegionBrowser::Region> regions)
 {
@@ -60,25 +56,11 @@ void DownloadCatalog::rebuild()
             if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
                 continue;
             if (entry.type == MapCatalog::Type::Voice) {
-                const QDir directory(m_directory);
-                const bool active = QFileInfo::exists(directory.filePath(
-                    entry.incremental ? QStringLiteral("live/") + entry.fileName : entry.fileName));
-                const bool backup = QFileInfo::exists(directory.filePath(QStringLiteral("backup/") + entry.fileName));
-                const auto savedOwner = m_settings
-                    ? m_settings->value(installedSourceKey(entry.fileName)).toMap()
-                          .value(QStringLiteral("regionId")).toString()
-                    : QString();
-                if ((active || backup) && (savedOwner.isEmpty() || savedOwner != entry.regionId))
+                if (!m_installedSources.acceptsVoice(entry))
                     continue;
                 voices.insert(entry.fileName);
             }
             m_entries.append(entry);
         }
     }
-}
-
-QString DownloadCatalog::installedSourceKey(const QString &fileName)
-{
-    return QStringLiteral("downloads/installedSource/")
-        + QString::fromLatin1(QUrl::toPercentEncoding(fileName));
 }

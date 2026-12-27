@@ -1,4 +1,4 @@
-#include "MapDownloads.h"
+#include "InstalledSource.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -9,18 +9,22 @@
 #include <algorithm>
 #include <utility>
 
-void MapDownloads::rebuildCatalog()
+InstalledSource::InstalledSource(QString directory) : m_directory(std::move(directory))
 {
-    m_downloadCatalog.rebuild();
-    m_regionBrowser.regions = m_downloadCatalog.regions();
 }
 
-void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
+QString InstalledSource::key(const QString &fileName)
+{
+    return QStringLiteral("downloads/installedSource/")
+        + QString::fromLatin1(QUrl::toPercentEncoding(fileName));
+}
+
+void InstalledSource::remember(const MapCatalog::Entry &entry)
 {
     if (!m_settings || entry.fileName.isEmpty())
         return;
-    const auto key = DownloadCatalog::installedSourceKey(entry.fileName);
-    QVariantMap metadata = m_settings->value(key).toMap();
+    const auto sourceKey = key(entry.fileName);
+    QVariantMap metadata = m_settings->value(sourceKey).toMap();
     const auto retain = [&metadata](const QString &key, const QVariant &value) {
         if (!value.toString().isEmpty())
             metadata.insert(key, value);
@@ -39,16 +43,38 @@ void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
     if (entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
         || entry.type == MapCatalog::Type::Sqlite || entry.type == MapCatalog::Type::DepthContour)
         metadata.insert(QStringLiteral("resourceType"), int(entry.type));
-    m_settings->setValue(key, metadata);
+    m_settings->setValue(sourceKey, metadata);
     m_settings->sync();
 }
 
-void MapDownloads::restoreInstalledSource(MapCatalog::Entry &entry) const
+void InstalledSource::rememberExisting(
+    const QList<MapCatalog::Entry> &entries,
+    const std::function<QString(const MapCatalog::Entry &)> &localPath)
+{
+    for (const auto &entry : entries)
+        if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
+            && (QFileInfo::exists(localPath(entry))
+                || QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("backup/") + entry.fileName))))
+            remember(entry);
+}
+
+bool InstalledSource::acceptsVoice(const MapCatalog::Entry &entry) const
+{
+    const QDir directory(m_directory);
+    const bool active = QFileInfo::exists(directory.filePath(
+        entry.incremental ? QStringLiteral("live/") + entry.fileName : entry.fileName));
+    const bool backup = QFileInfo::exists(directory.filePath(QStringLiteral("backup/") + entry.fileName));
+    const auto savedOwner = m_settings
+        ? m_settings->value(key(entry.fileName)).toMap().value(QStringLiteral("regionId")).toString()
+        : QString();
+    return !(active || backup) || (!savedOwner.isEmpty() && savedOwner == entry.regionId);
+}
+
+void InstalledSource::restore(MapCatalog::Entry &entry) const
 {
     if (!m_settings || entry.fileName.isEmpty())
         return;
-    const auto key = DownloadCatalog::installedSourceKey(entry.fileName);
-    const auto metadata = m_settings->value(key).toMap();
+    const auto metadata = m_settings->value(key(entry.fileName)).toMap();
     const auto type = metadata.value(QStringLiteral("resourceType"), int(entry.type)).toInt();
     if (entry.type == MapCatalog::Type::Sqlite
         && (type == int(MapCatalog::Type::Hillshade) || type == int(MapCatalog::Type::Slope)

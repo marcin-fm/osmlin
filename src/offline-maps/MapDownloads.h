@@ -221,8 +221,6 @@ private:
     void finish(QString error = {}, bool transfer = false);
     bool beginDownloadRecovery(const MapCatalog::Entry &entry);
     QString localPath(const MapCatalog::Entry &entry) const;
-    void rememberInstalledSource(const MapCatalog::Entry &entry);
-    void restoreInstalledSource(MapCatalog::Entry &entry) const;
 
     void rebuildCatalog();
 
@@ -253,7 +251,6 @@ private:
     QStringList m_updateErrors;
     qreal m_progress = -1;
     View m_view = AllMaps;
-    QSettings *m_settings = nullptr;
     LocalMapSorting m_localSorting;
     MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;
 };

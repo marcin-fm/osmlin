@@ -7,6 +7,41 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+void MapDownloadsTest::installedSourceRetainsMetadataAndVoiceOwner()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    InstalledSource source(directory.path());
+    source.setSettings(&settings);
+    MapCatalog::Entry entry;
+    entry.fileName = QStringLiteral("voice name.zip");
+    entry.type = MapCatalog::Type::Voice;
+    entry.title = QStringLiteral("Old voice");
+    entry.sourceName = QStringLiteral("Old source");
+    entry.regionId = QStringLiteral("plugin:old/region");
+    const auto key = QStringLiteral("downloads/installedSource/voice%20name.zip");
+    settings.setValue(key, QVariantMap{{QStringLiteral("future"), QStringLiteral("keep")}});
+    source.remember(entry);
+    entry.title.clear();
+    entry.sourceName.clear();
+    source.remember(entry);
+    MapCatalog::Entry restored;
+    restored.fileName = entry.fileName;
+    source.restore(restored);
+    QCOMPARE(restored.title, QStringLiteral("Old voice"));
+    QCOMPARE(restored.sourceName, QStringLiteral("Old source"));
+    QCOMPARE(settings.value(key).toMap().value(QStringLiteral("future")).toString(), QStringLiteral("keep"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(entry.fileName), "voice"));
+    QVERIFY(source.acceptsVoice(entry));
+    entry.regionId = QStringLiteral("plugin:new/region");
+    QVERIFY(!source.acceptsVoice(entry));
+    source.setSettings(nullptr);
+    QVERIFY(!source.acceptsVoice(entry));
+    QVERIFY(QFile::remove(directory.filePath(entry.fileName)));
+    QVERIFY(source.acceptsVoice(entry));
+}
+
 void MapDownloadsTest::catalogSnapshotPriorityAndRevisions()
 {
     QTemporaryDir directory;

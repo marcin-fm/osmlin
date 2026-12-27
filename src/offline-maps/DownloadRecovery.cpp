@@ -35,6 +35,12 @@ QString recoveryOwner(const MapCatalog::Entry &entry, const QUrl &endpoint)
 }
 }
 
+void MapDownloads::rebuildCatalog()
+{
+    m_downloadCatalog.rebuild();
+    m_regionBrowser.regions = m_downloadCatalog.regions();
+}
+
 void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
 {
     QPointer<MapDownloads> guard(this);
@@ -49,11 +55,8 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
         cancel();
     if (!guard || m_downloadCatalog.revision() != publishedRevision)
         return;
-    for (const auto &entry : m_downloadCatalog.entries())
-        if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
-            && (QFileInfo::exists(localPath(entry))
-                || QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("backup/") + entry.fileName))))
-            rememberInstalledSource(entry);
+    m_downloadCatalog.installedSources().rememberExisting(
+        m_downloadCatalog.entries(), [this](const auto &entry) { return localPath(entry); });
     m_regionBrowser.trimMissingPath();
     checkInstalledMaps();
     if (!guard)
