@@ -27,6 +27,55 @@ using OfflineMapsTestFixtures::mapTimestamp;
 using OfflineMapsTestFixtures::mapWithDate;
 }
 
+void MapDownloadsTest::preservesInstalledPluginSource()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto name = QStringLiteral("plugin-fixture-Harbor_2.obf");
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("backup")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("backup/") + name), "original map data"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("unrelated/sentinel"), QStringLiteral("keep"));
+    const auto sourceKey = QStringLiteral("downloads/installedSource/")
+        + QString::fromLatin1(QUrl::toPercentEncoding(name));
+    settings.setValue(sourceKey, QVariantMap{{QStringLiteral("futureField"), QStringLiteral("keep too")}});
+    MapCatalog::Entry entry;
+    entry.fileName = name;
+    entry.title = QStringLiteral("Harbor survey");
+    entry.sourceName = QStringLiteral("Harbor maps");
+    entry.firstSubName = QStringLiteral("Coast");
+    entry.regionId = QStringLiteral("plugin:harbor/region");
+    entry.sourceUrl = QUrl(QStringLiteral("https://example.test/map.zip"));
+    {
+        MapDownloads downloads(directory.path());
+        downloads.setSettings(settings);
+        downloads.setPluginCatalog(QStringLiteral("harbor"), {{}, {entry}});
+        entry.firstSubName.clear();
+        entry.sourceUrl = QUrl();
+        downloads.setPluginCatalog(QStringLiteral("harbor"), {{}, {entry}});
+        downloads.setPluginCatalog(QStringLiteral("harbor"), {});
+    }
+    QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads reopened(directory.path());
+    reopened.setSettings(reopenedSettings);
+    reopened.setView(MapDownloads::LocalMaps);
+    reopened.setFilter(QStringLiteral("Harbor survey"));
+    QCOMPARE(reopened.rowCount(), 1);
+    QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("sourceName")).toString(),
+             QStringLiteral("Harbor maps"));
+    QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("subName")).toString(),
+             QStringLiteral("Coast"));
+    QCOMPARE(reopenedSettings.value(sourceKey).toMap().value(QStringLiteral("sourceUrl")).toUrl(),
+             QUrl(QStringLiteral("https://example.test/map.zip")));
+    QCOMPARE(reopenedSettings.value(sourceKey).toMap().value(QStringLiteral("futureField")).toString(),
+             QStringLiteral("keep too"));
+    QVERIFY(reopened.data(reopened.index(0), reopened.roleNames().key("backedUp")).toBool());
+    QCOMPARE(reopenedSettings.value(QStringLiteral("unrelated/sentinel")).toString(), QStringLiteral("keep"));
+    QFile file(directory.filePath(QStringLiteral("backup/") + name));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("original map data"));
+}
+
 void MapDownloadsTest::reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata()
 {
     QTemporaryDir directory;
