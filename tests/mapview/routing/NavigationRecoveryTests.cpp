@@ -237,6 +237,42 @@ void TrackTargetTest::arrivalRecalculationResumesSuccessfulRoute()
     QVERIFY(planner.arrivalError().isEmpty());
 }
 
+void TrackTargetTest::arrivalRecalculationUsesLiveDepartureAfterPendingNotification()
+{
+    RoutePlanner planner;
+    QVERIFY(reachArrival(planner));
+    const QPointF oldStart = planner.m_planning.targets.start();
+    const QList<QPointF> oldStops = {QPointF(0.005, 0.005), QPointF(0.006, 0.006)};
+    planner.m_planning.targets.m_stops = oldStops;
+    planner.m_profileTransaction.m_router = QStringLiteral("car");
+    bool departureObserved = false;
+    bool restoredObserved = false;
+    connect(&planner, &RoutePlanner::arrivalPendingChanged, &planner, [&] {
+        if (!planner.arrivalPending()) {
+            planner.m_progressSession.acceptFix(QGeoPositionInfo(
+                QGeoCoordinate(0.02, 0.03), QDateTime::currentDateTimeUtc()));
+            StopProgressTestAccess::setPassed(planner.m_progressSession, 1);
+        }
+    });
+    connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] {
+        if (planner.arrivalError().isEmpty()) {
+            departureObserved = planner.m_planning.targets.start() == QPointF(0.03, 0.02)
+                && planner.m_planning.targets.allStops() == QList<QPointF>{oldStops.at(1)}
+                && !planner.m_guidanceCalculation.resuming();
+        }
+    });
+    connect(&planner, &RoutePlanner::stateChanged, &planner, [&] {
+        if (planner.state() == RoutePlanner::Ready && !planner.arrivalError().isEmpty())
+            restoredObserved = planner.m_planning.targets.start() == oldStart
+                && planner.m_planning.targets.allStops() == oldStops
+                && !planner.m_guidanceCalculation.resuming();
+    });
+    planner.recalculateAfterArrival();
+    QTRY_VERIFY(planner.arrivalPending());
+    QVERIFY(departureObserved);
+    QVERIFY(restoredObserved);
+}
+
 void TrackTargetTest::arrivalRecalculationClearDuringPendingNotification()
 {
     RoutePlanner planner;

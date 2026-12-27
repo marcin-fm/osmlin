@@ -1,6 +1,11 @@
 #pragma once
 
 #include "routing/RouteProvider.h"
+#include "routing/calculation/RouteResult.h"
+#include "routing/progress/RouteProgressSession.h"
+#include "routing/provider/TrackFollowingState.h"
+#include "routing/recovery/NavigationRecovery.h"
+#include "routing/stop-edit/RouteTargets.h"
 
 #include <QGeoPositionInfo>
 #include <optional>
@@ -42,6 +47,40 @@ public:
         m_error.clear();
         m_pending = false;
         return true;
+    }
+    bool begin(const RouteResult &result, const RouteTargets &targets,
+               const TrackFollowingState &track, const RouteProgressSession &progress)
+    {
+        return begin(targets.destinationSet() || track.active(), progress.latestFix().isValid(),
+                     {result.m_route, result.m_alternatives.choices(), targets.start(),
+                      track.approachState().start(), targets.allStops()});
+    }
+
+    // Called after the pending notification: observers may have changed these inputs.
+    bool prepareDeparture(RouteTargets &targets, TrackFollowingState &track,
+                          const RouteProgressSession &progress)
+    {
+        const auto &fix = progress.latestFix();
+        if (track.active())
+            track.approachState().replaceStart(fix);
+        else
+            targets.chooseStart({fix.coordinate().longitude(), fix.coordinate().latitude()});
+        if (progress.passed() <= 0)
+            return false;
+        targets.retainStops(progress.remainingStops(targets.allStops()));
+        return true;
+    }
+
+    bool restore(Snapshot snapshot, const QString &error, RouteResult &result,
+                 RouteTargets &targets, TrackFollowingState &track,
+                 NavigationRecovery::GuidanceCalculation &guidance)
+    {
+        result.rollbackArrival(std::move(snapshot.route), std::move(snapshot.alternatives));
+        const bool changed = targets.restoreDeparture(snapshot.start, std::move(snapshot.stops));
+        track.approachState().replaceStart(snapshot.trackStart);
+        guidance.rollbackArrival();
+        m_error = error;
+        return changed;
     }
 
     bool dismiss()

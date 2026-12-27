@@ -6,11 +6,8 @@
 void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
 {
     const auto rollbackArrival = [&](ArrivalRecalculation::Snapshot snapshot, const QString &error) {
-        m_result.rollbackArrival(std::move(snapshot.route), std::move(snapshot.alternatives));
-        const bool stopsChangedDuringRecalculation = m_planning.targets.restoreDeparture(snapshot.start, std::move(snapshot.stops));
-        m_trackFollowing.approachState().replaceStart(snapshot.trackStart);
-        m_guidanceCalculation.rollbackArrival();
-        m_arrivalRecalculation.setError(error);
+        const bool stopsChangedDuringRecalculation = m_arrivalRecalculation.restore(
+            std::move(snapshot), error, m_result, m_planning.targets, m_trackFollowing, m_guidanceCalculation);
         const auto generation = m_arrivalRecalculation.publicationGeneration();
         const auto guidanceGeneration = m_liveGuidance.publication();
         const QPointer<RoutePlanner> alive(this);

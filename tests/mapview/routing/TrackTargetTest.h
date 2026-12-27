@@ -81,6 +81,7 @@ private slots:
     void arrivalRollbackResumingGuidanceSupersedesPublication();
     void arrivalRecalculationResumesSuccessfulRoute();
     void arrivalRecalculationClearDuringPendingNotification();
+    void arrivalRecalculationUsesLiveDepartureAfterPendingNotification();
     void arrivalRecalculationReplacementDuringPendingNotification();
     void arrivalRecalculationDeletionDuringPendingNotification();
     void arrivalRecalculationClearDuringStopsNotification();

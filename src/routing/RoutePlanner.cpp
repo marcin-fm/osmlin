@@ -891,9 +891,7 @@ void RoutePlanner::continueAfterArrival()
 
 void RoutePlanner::recalculateAfterArrival()
 {
-    if (!m_arrivalRecalculation.begin(m_planning.targets.destinationSet() || followingTrack(),
-                                      m_progressSession.latestFix().isValid(),
-                                      {m_result.m_route, m_result.m_alternatives.choices(), m_planning.targets.start(), m_trackFollowing.approachState().start(), m_planning.targets.allStops()}))
+    if (!m_arrivalRecalculation.begin(m_result, m_planning.targets, m_trackFollowing, m_progressSession))
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
@@ -901,12 +899,7 @@ void RoutePlanner::recalculateAfterArrival()
     emit arrivalPendingChanged();
     if (!current())
         return;
-    if (followingTrack())
-        m_trackFollowing.approachState().replaceStart(m_progressSession.latestFix());
-    else
-        m_planning.targets.chooseStart({m_progressSession.latestFix().coordinate().longitude(), m_progressSession.latestFix().coordinate().latitude()});
-    if (m_progressSession.passed() > 0) {
-        m_planning.targets.retainStops(m_progressSession.remainingStops(m_planning.targets.allStops()));
+    if (m_arrivalRecalculation.prepareDeparture(m_planning.targets, m_trackFollowing, m_progressSession)) {
         emit stopsChanged();
         if (!current())
             return;

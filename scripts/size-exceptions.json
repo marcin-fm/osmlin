@@ -1,5 +1,11 @@
 [
-  {
+{
+"kind": "file",
+"path": "tests/mapview/routing/NavigationRecoveryTests.cpp",
+"max": 1016,
+"reason": "Keep live arrival departure and rollback observer coverage with the existing arrival lifecycle fixtures."
+},
+{
     "kind": "file",
     "path": "src/map/MapView.h",
     "max": 733,
