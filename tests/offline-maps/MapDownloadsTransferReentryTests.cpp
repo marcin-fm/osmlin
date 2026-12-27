@@ -509,6 +509,14 @@ void MapDownloadsTest::batchConsentResumeSpaceReentry()
         downloads->confirmLowSpaceDownload(presentation, true);
         QCOMPARE(calls, 2);
         QVERIFY(downloads->activity().isEmpty());
+        resume = false;
+        downloads->updateAll();
+        QCOMPARE(prompt.size(), 2);
+        QCOMPARE(calls, 3);
+        downloads->confirmLowSpaceDownload(presentation, true);
+        QCOMPARE(prompt.size(), 2);
+        QCOMPARE(calls, 3);
+        downloads->confirmLowSpaceDownload(prompt.last().first().toULongLong(), false);
         delete downloads.data();
     }
     QCOMPARE(MapCatalog::installedTimestamp(path), mapTimestamp - 60000);

@@ -63,6 +63,7 @@ private slots:
     void retryReportsPendingMeteredConfirmation();
     void consentTransactionRejectsStalePresentations();
     void meteredConsentPersistsAndChangedBatchResets();
+    void changedBatchNotificationPrecedesMeteredReset();
     void localMapActionsRespectPendingConsent_data();
     void localMapActionsRespectPendingConsent();
     void staleConsentCloseDoesNotConsumeReentrantPrompt_data();

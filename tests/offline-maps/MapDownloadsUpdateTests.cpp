@@ -655,6 +655,55 @@ void MapDownloadsTest::meteredConsentPersistsAndChangedBatchResets()
     QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
 }
 
+void MapDownloadsTest::changedBatchNotificationPrecedesMeteredReset()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\" containerSize=\"100\" contentSize=\"100\"/>"
+        "<region type=\"map\" name=\"France_2.obf.zip\" containerSize=\"100\" contentSize=\"100\"/>"
+        "</osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    downloads.setMeteredConnectionProvider([] { return true; });
+    int checks = 0;
+    downloads.setAvailableSpaceProvider([&](const QString &) { ++checks; return qint64(0); });
+    downloads.refresh();
+    QTRY_COMPARE(downloads.updateCount(), 1);
+    QSignalSpy prompts(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+    downloads.updateAll();
+    QCOMPARE(prompts.size(), 1);
+    const auto original = prompts.first().first().toULongLong();
+    MapCatalog::Entry other;
+    other.fileName = QStringLiteral("unrelated.gpx");
+    other.regionId = QStringLiteral("plugin:other/region");
+    other.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.gpx")));
+    other.type = MapCatalog::Type::Gpx;
+    downloads.setPluginCatalog(QStringLiteral("other"), {{}, {other}});
+    bool reentered = false;
+    int promptsDuringNotification = -1;
+    connect(&downloads, &MapDownloads::stateChanged, &downloads, [&] {
+        if (!reentered && downloads.error().contains(QStringLiteral("changed"))) {
+            reentered = true;
+            downloads.download(QStringLiteral("France_2.obf.zip"));
+            promptsDuringNotification = prompts.size();
+        }
+    });
+    downloads.confirmMeteredDownload(original, true);
+    QVERIFY(reentered);
+    QCOMPARE(promptsDuringNotification, 1);
+    QCOMPARE(checks, 2);
+    QVERIFY(downloads.activity().isEmpty());
+    downloads.download(QStringLiteral("France_2.obf.zip"));
+    QCOMPARE(prompts.size(), 2);
+    downloads.confirmMeteredDownload(original, true);
+    QCOMPARE(checks, 2);
+    downloads.confirmMeteredDownload(prompts.last().first().toULongLong(), false);
+    QCOMPARE(MapCatalog::installedTimestamp(directory.filePath(fileName)), mapTimestamp - 60000);
+}
+
 void MapDownloadsTest::updateAllStopsAfterPluginCatalogChangesDuringTransfer()
 {
     QTemporaryDir directory;

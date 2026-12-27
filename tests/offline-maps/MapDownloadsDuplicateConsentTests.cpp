@@ -75,6 +75,9 @@ void MapDownloadsTest::consentTransactionRejectsStalePresentations()
     QVERIFY(!snapshot.changed(10, updates));
     QVERIFY(snapshot.changed(10, {}));
     QVERIFY(snapshot.changed(11, updates));
+    const auto zeroRevision = MapUpdateBatchPreflight::select({}, updates, 0);
+    QVERIFY(zeroRevision.changed(1, updates));
+    QVERIFY(!consent.manualCatalogChanged(0, 1));
     using Snapshot = MapUpdateBatchPreflight::Snapshot;
     const auto pending = snapshot.awaitingConsent(Snapshot::Consent::LowSpace);
     QCOMPARE(pending.resumeConsent(Snapshot::Consent::LowSpace, true, 10, updates), Snapshot::ResumeDecision::Resume);
