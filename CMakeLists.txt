@@ -1521,6 +1521,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/ScreenControlTests.cpp
         tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/settings/DashboardRoutingTests.cpp
         tests/mapview/settings/DashboardWorkflowTests.cpp
         tests/mapview/settings/ProfileLauncherTests.cpp
         tests/mapview/settings/ProfileWidgetPhase.cpp

@@ -17,6 +17,8 @@ QtObject {
     required property var routePlaces
     required property var history
     required property var navigationHistory
+    required property var location
+    required property var favorites
     required property bool simulationAvailable
     required property bool drawerIsMenu
     required property url drawerIcon
@@ -29,6 +31,21 @@ QtObject {
     signal notificationRequested(string message)
     signal dismissPlaceRequested()
     signal tracksRequested()
+
+    function routeToDestination(target) {
+        location?.startUpdates()
+        mapView.routeToPlace(target)
+    }
+
+    function routeToSpecialDestination(home: bool) {
+        const target = favorites?.specialLocation(home ? "home" : "work")
+        if (target === undefined || target === null) {
+            notificationRequested(home ? qsTranslate("Main", "No home location is saved.")
+                                       : qsTranslate("Main", "No work location is saved."))
+            return
+        }
+        routeToDestination(target)
+    }
 
     property Kirigami.Action routeAction: Kirigami.Action {
         id: routeAction

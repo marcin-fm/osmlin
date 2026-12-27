@@ -527,6 +527,7 @@ private slots:
     void switchesDrawerProfileInRtlWithTouch();
     void opensArabicDrawerSearchWithTouch();
     void opensDashboardAndMyPlacesWithTouch();
+    void routesDashboardHistoryWithTouch();
     void opensDashboardFromDrawerWithTouch();
     void opensDashboardOnEligibleStartup();
     void doesNotPushDashboardDuringFirstRunWithDownloads();

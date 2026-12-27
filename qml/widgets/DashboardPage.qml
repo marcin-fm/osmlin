@@ -61,6 +61,7 @@ Kirigami.ScrollablePage {
             onClicked: page.placeChosen(row.location, row.name, row.detail, row.favorite)
         }
         QQC.ToolButton {
+            objectName: row.favorite ? "dashboardFavoriteDirections" : "dashboardHistoryDirections"
             text: qsTr("Directions")
             icon.name: "go-jump"
             display: QQC.AbstractButton.IconOnly

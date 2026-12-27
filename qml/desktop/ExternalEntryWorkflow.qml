@@ -7,8 +7,6 @@ QtObject {
     required property var mapView
     required property var layers
     required property var placePanel
-    required property var favorites
-    required property var location
     required property bool measuring
     required property bool recordingAvailable
     property string pendingShortcut: ""
@@ -19,6 +17,7 @@ QtObject {
     signal myPlacesRequested()
     signal searchRequested()
     signal routeRequested()
+    signal specialDestinationRequested(bool home)
     signal notificationRequested(string message)
 
     function openGeoLink(target) {
@@ -58,15 +57,7 @@ QtObject {
         } else if (id === "navigate_to") {
             routeRequested()
         } else if (id === "navigate_to_home" || id === "navigate_to_work") {
-            const home = id === "navigate_to_home"
-            const target = favorites?.specialLocation(home ? "home" : "work")
-            if (target === undefined || target === null) {
-                notificationRequested(home ? qsTranslate("Main", "No home location is saved.")
-                                           : qsTranslate("Main", "No work location is saved."))
-            } else {
-                location?.startUpdates()
-                mapView.routeToPlace(target)
-            }
+            specialDestinationRequested(id === "navigate_to_home")
         }
     }
 

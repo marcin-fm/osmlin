@@ -144,8 +144,6 @@ Kirigami.ApplicationWindow {
         mapView: map
         layers: root.pageStack.layers
         placePanel: placePanel
-        favorites: root.favorites
-        location: root.location
         measuring: root.measuring
         recordingAvailable: root.recordingAvailable
         onStopMeasurementRequested: root.stopMeasurement()
@@ -153,6 +151,7 @@ Kirigami.ApplicationWindow {
         onMyPlacesRequested: savedPlaces.openMyPlaces(root.myPlacesTab)
         onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
         onRouteRequested: directionsWorkflow.action.trigger()
+        onSpecialDestinationRequested: home => directionsWorkflow.routeToSpecialDestination(home)
         onNotificationRequested: message => root.showPassiveNotification(message)
     }
     MapSearchWorkflow {
@@ -592,8 +591,7 @@ Kirigami.ApplicationWindow {
         onDirectionsRequested: location => {
             root.pageStack.layers.clear()
             placePanel.dismiss()
-            root.location?.startUpdates()
-            map.routeToPlace(location)
+            directionsWorkflow.routeToDestination(location)
         }
         onSavedPlaceRequested: (location, title, detail, favorite) =>
             savedPlaces.showSavedPlace(location, title, detail, favorite)
@@ -647,6 +645,8 @@ Kirigami.ApplicationWindow {
         routePlaces: root.routePlaces
         history: root.searchHistory
         navigationHistory: root.navigationHistory
+        location: root.location
+        favorites: root.favorites
         simulationAvailable: root.location !== null
         drawerIsMenu: root.globalDrawer.isMenu
         drawerIcon: root.drawerIconSource("directions")
