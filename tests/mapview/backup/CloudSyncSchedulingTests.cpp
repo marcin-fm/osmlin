@@ -176,7 +176,21 @@ void MapViewTest::retriesCloudSyncAfterInitialListFailure()
     QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
     QVERIFY(cloud.lastSyncTime() > 0);
     QVERIFY(cloud.m_schedule.m_syncTimer.isActive());
+    cloud.m_schedule.m_resumeTimer.stop();
+    QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
+    QVERIFY(QMetaObject::invokeMethod(qGuiApp, "applicationStateChanged", Qt::DirectConnection,
+                                      Q_ARG(Qt::ApplicationState, Qt::ApplicationActive)));
+    QVERIFY(cloud.m_schedule.m_resumeTimer.isActive());
+    int observedChanges = 0;
+    connect(&cloud, &CloudBackup::changed, &cloud, [&] {
+        ++observedChanges;
+        QVERIFY(!cloud.autoSync());
+        QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
+        QVERIFY(!cloud.m_schedule.m_resumeTimer.isActive());
+    });
+    QVERIFY(cloud.m_schedule.m_resumeTimer.isActive());
     cloud.setAutoSync(false);
+    QCOMPARE(observedChanges, 1);
     QVERIFY(!cloud.m_schedule.m_syncTimer.isActive());
 }
 

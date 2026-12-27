@@ -147,6 +147,8 @@ set(osmlin_shared_sources
     src/backup/CloudSyncBaseline.h
     src/backup/cloud/CloudSyncSchedule.cpp
     src/backup/cloud/CloudSyncSchedule.h
+    src/backup/cloud/CloudSyncPreferences.cpp
+    src/backup/cloud/CloudSyncPreferences.h
     src/backup/CloudGpx.cpp
     src/backup/CloudGpx.h
     src/backup/cloud/CloudGpxImport.cpp

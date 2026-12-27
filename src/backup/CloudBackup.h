@@ -4,6 +4,7 @@
 #include "cloud/CloudRestore.h"
 #include "cloud/CloudHttpRequest.h"
 #include "cloud/CloudSyncSchedule.h"
+#include "cloud/CloudSyncPreferences.h"
 
 #include <QList>
 #include <QObject>
@@ -47,7 +48,7 @@ public:
     State state() const { return m_state; }
     QString email() const { return m_email; }
     QString error() const { return m_error; }
-    QString preferenceError() const { return m_preferenceError; }
+    QString preferenceError() const { return m_syncPreferences.error(); }
     QString result() const { return m_result; }
     bool busy() const { return m_request.busy(); }
     QVariantList files() const { return m_inventory.files(); }
@@ -121,7 +122,6 @@ private:
     bool readFiles(const QJsonObject &body);
     void setServiceError(int code, int status, const QString &detail);
     void scheduleSync(int delay = 60000);
-    void saveSyncPreference(const QString &key, bool enabled, const QString &errorMessage);
     void nextSyncItem();
     void stopSync(const QString &message);
     QString syncKey() const;
@@ -130,7 +130,9 @@ private:
     friend class MapViewTest;
 
     QSettings &m_settings;
+    QString m_email;
     CloudSyncSchedule m_schedule;
+    CloudSyncPreferences m_syncPreferences;
     QVariantList m_syncItems;
     QByteArray m_syncHash;
     QString m_syncName;
@@ -140,12 +142,6 @@ private:
     qint64 m_syncUploadedInfoVersion = 0;
     bool m_syncing = false;
     bool m_manualUploadPreparing = false;
-    quint64 m_syncGeneration = 0;
-    quint64 m_consentGeneration = 0;
-    QString m_preparingCategory;
-    quint64 m_categoryConsentGeneration = 0;
-    bool m_uploadCategoryRevoked = false;
-    bool m_uploadAutoSyncRevoked = false;
     bool m_retryReviewedUpload = false;
     UploadReview m_uploadReview;
     bool m_resolvingConflict = false;
@@ -157,9 +153,7 @@ private:
     QString m_nativeDevice;
     QString m_device;
     QString m_token;
-    QString m_email;
     QString m_error;
-    QString m_preferenceError;
     QString m_result;
     CloudInventory m_inventory;
     PendingUpload m_uploading;

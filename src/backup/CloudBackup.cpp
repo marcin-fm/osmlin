@@ -43,6 +43,7 @@ CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
     : m_settings(settings)
     , m_schedule(settings, [this] { return m_state == SignedIn && autoSync(); },
                  [this] { return syncKey(); }, [this] { syncNow(); })
+    , m_syncPreferences(settings, m_email, m_schedule)
     , m_endpoint(std::move(endpoint))
     , m_nativeDevice(settings.value(QStringLiteral("cloud/deviceId")).toString())
     , m_restore(this, settings, m_backup, m_error, m_result, [this] { return syncKey(); })
@@ -53,37 +54,26 @@ CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
     }
 }
 
-QString CloudBackup::syncKey() const
-{
-    return QStringLiteral("cloud/sync/") + QString::fromLatin1(
-        QCryptographicHash::hash(m_email.toCaseFolded().toUtf8(), QCryptographicHash::Sha256).toHex());
-}
-
-bool CloudBackup::autoSync() const { return m_settings.value(syncKey() + "/enabled", false).toBool(); }
+QString CloudBackup::syncKey() const { return m_syncPreferences.key(); }
+bool CloudBackup::autoSync() const { return m_syncPreferences.autoSync(); }
 qint64 CloudBackup::lastSyncTime() const { return m_settings.value(syncKey() + "/lastSuccess", 0).toLongLong(); }
 qint64 CloudBackup::lastManualRestoreTime() const { return m_settings.value(syncKey() + "/lastManualRestore", 0).toLongLong(); }
 qint64 CloudBackup::lastManualUploadTime() const { return m_settings.value(syncKey() + "/lastManualUpload", 0).toLongLong(); }
 
 bool CloudBackup::syncCategoryEnabled(const QString &type) const
 {
-    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
-        return false;
-    return m_settings.value(syncKey() + "/categories/" + type, false).toBool();
+    return m_syncPreferences.categoryEnabled(type);
 }
 
 void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
 {
     if (m_state != SignedIn)
         return;
-    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
+    if (!m_syncPreferences.setCategory(type, enabled, m_syncing && !m_uploading.name.isEmpty(),
+                                       m_uploading.type,
+                                       tr("Could not save the cloud backup category setting. Check storage before restarting.")))
         return;
-    saveSyncPreference(syncKey() + "/categories/" + type, enabled,
-                       tr("Could not save the cloud backup category setting. Check storage before restarting."));
     if (!enabled) {
-        if (type == m_preparingCategory)
-            ++m_categoryConsentGeneration;
-        if (m_syncing && !m_uploading.name.isEmpty() && type == m_uploading.type)
-            m_uploadCategoryRevoked = true;
         m_retryReviewedUpload = false;
         m_uploadReview = {};
         // A request already sent must still be reconciled, not reclassified.
@@ -98,45 +88,17 @@ void CloudBackup::setAutoSync(bool enabled)
 {
     if (m_state != SignedIn)
         return;
-    saveSyncPreference(syncKey() + "/enabled", enabled,
-                       tr("Could not save the automatic cloud backup setting. Check storage before restarting."));
+    m_syncPreferences.setAutoSync(enabled, m_syncing && !m_uploading.name.isEmpty(), m_conflictUploadStarted,
+                                  tr("Could not save the automatic cloud backup setting. Check storage before restarting."));
     if (autoSync())
         scheduleSync(20000);
     else {
-        ++m_consentGeneration;
-        m_schedule.cancel();
-        if (m_syncing && !m_uploading.name.isEmpty() && !m_conflictUploadStarted)
-            m_uploadAutoSyncRevoked = true;
         m_retryReviewedUpload = false;
         m_uploadReview = {};
         if (!m_conflictUploadStarted)
             m_resolvingConflict = false;
     }
     emit changed();
-}
-
-void CloudBackup::saveSyncPreference(const QString &key, bool enabled, const QString &errorMessage)
-{
-    // QSettings retains its first error. Use a fresh handle to the same file
-    // so a user can retry after fixing the storage problem.
-    QSettings settings(m_settings.fileName(), m_settings.format());
-    const auto previous = settings.value(key);
-    settings.setValue(key, enabled);
-    settings.sync();
-    if (settings.status() == QSettings::NoError) {
-        m_preferenceError.clear();
-        return;
-    }
-
-    // A failed opt-in must not take effect. A failed opt-out still takes
-    // effect in this process, even though it may not survive a restart.
-    if (enabled) {
-        if (previous.isValid())
-            settings.setValue(key, previous);
-        else
-            settings.remove(key);
-    }
-    m_preferenceError = errorMessage;
 }
 
 void CloudBackup::scheduleSync(int delay)
@@ -153,7 +115,7 @@ void CloudBackup::syncNow()
         return;
     }
     m_schedule.stopSyncTimer();
-    ++m_syncGeneration;
+    m_syncPreferences.startSync();
     m_syncing = true;
     m_settings.setValue(syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
     listFiles(SyncList);
@@ -218,20 +180,16 @@ void CloudBackup::nextSyncItem()
         const auto type = row.value("type").toString();
         if (!syncCategoryEnabled(type))
             continue;
-        const auto generation = m_syncGeneration;
-        const auto consent = m_consentGeneration;
-        const auto categoryConsent = m_categoryConsentGeneration;
-        const auto previousCategory = m_preparingCategory;
-        m_preparingCategory = type;
+        const auto preparation = m_syncPreferences.beginPreparation(type);
         const auto backup = m_backup;
         QPointer<CloudBackup> self(this);
         const auto item = backup->prepareCloudItem(type, row.value("key").toString());
         if (!self)
             return;
-        m_preparingCategory = previousCategory;
-        if (generation != m_syncGeneration)
+        m_syncPreferences.endPreparation(preparation);
+        if (preparation.generation != m_syncPreferences.generation())
             return;
-        if (consent != m_consentGeneration || categoryConsent != m_categoryConsentGeneration
+        if (!m_syncPreferences.current(preparation)
             || !m_syncing || !autoSync()
             || m_state != SignedIn || m_backup != backup || !syncCategoryEnabled(type)) {
             m_syncing = false;
@@ -313,8 +271,7 @@ void CloudBackup::nextSyncItem()
             return;
         }
         m_uploading = {item.type, item.name, item.modified, info};
-        m_uploadCategoryRevoked = false;
-        m_uploadAutoSyncRevoked = false;
+        m_syncPreferences.beginUpload();
         m_conflictUploadStarted = resolving;
         sendUpload(UploadFile, item.name, gzip);
         return;
@@ -405,7 +362,7 @@ void CloudBackup::listFiles(Operation operation)
 
 void CloudBackup::signOut()
 {
-    ++m_syncGeneration;
+    m_syncPreferences.signOut();
     m_schedule.cancel();
     m_syncing = false;
     m_syncItems.clear();
@@ -420,7 +377,7 @@ void CloudBackup::signOut()
     m_token.clear();
     m_email.clear();
     m_error.clear();
-    m_preferenceError.clear();
+    m_syncPreferences.clearError();
     m_result.clear();
     m_inventory.clear();
     m_restore.clear();
@@ -434,7 +391,7 @@ void CloudBackup::setLocalBackup(PlaceBackup &backup)
 {
     if (m_backup == &backup)
         return;
-    ++m_consentGeneration;
+    m_syncPreferences.replaceBackup();
     if (m_backup)
         disconnect(m_backup, nullptr, this, nullptr);
     m_backup = &backup;
@@ -455,7 +412,7 @@ void CloudBackup::upload(const QString &type, const QString &key)
         return;
     m_result.clear();
     const auto backup = m_backup;
-    const auto syncGeneration = m_syncGeneration;
+    const auto syncGeneration = m_syncPreferences.generation();
     const auto accountEmail = m_email;
     const auto accountDevice = m_device;
     const auto accountToken = m_token;
@@ -466,7 +423,7 @@ void CloudBackup::upload(const QString &type, const QString &key)
         return;
     m_manualUploadPreparing = false;
     const bool interrupted = m_state != SignedIn || !backup || m_backup != backup || m_syncing || busy()
-        || m_syncGeneration != syncGeneration || m_email != accountEmail
+        || m_syncPreferences.generation() != syncGeneration || m_email != accountEmail
         || m_device != accountDevice || m_token != accountToken;
     if (interrupted)
         return;
@@ -554,14 +511,14 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         const bool downloaded = status == 200 && ok && response.size() <= limit;
         if (operation == ConflictCloudDownload) {
             m_resolvingCloud = false;
-            const auto generation = m_syncGeneration;
-            const auto consent = m_consentGeneration;
+            const auto generation = m_syncPreferences.generation();
+            const auto consent = m_syncPreferences.consent();
             const auto requestGeneration = m_request.generation();
             const auto conflict = m_conflict;
             const auto backup = m_backup;
             QPointer<CloudBackup> self(this);
             const auto current = [self, backup, generation, consent, requestGeneration, conflict] {
-                return self && generation == self->m_syncGeneration && consent == self->m_consentGeneration
+                return self && generation == self->m_syncPreferences.generation() && consent == self->m_syncPreferences.consent()
                     && requestGeneration == self->m_request.generation() && self->m_backup == backup
                     && self->m_state == SignedIn && self->m_conflict == conflict;
             };
@@ -585,9 +542,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             m_retryReviewedUpload = false;
             m_uploadReview = {};
             m_resolvingConflict = false;
-            m_settings.setValue(syncKey() + "/enabled", false);
-            m_settings.sync();
-            if (m_settings.status() != QSettings::NoError) {
+            if (!m_syncPreferences.pauseForCloudRestore()) {
                 m_error = tr("Could not save the automatic backup pause. The local item was not changed; the conflict remains.");
             } else {
                 const bool navigation = local.type == u"NAVIGATION_HISTORY";
@@ -661,8 +616,8 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     const bool hasError = !errorValue.isUndefined() && !errorValue.isNull();
     const auto code = stringField(error.value(QStringLiteral("errorCode"))).toInt();
     if (operation == ConflictCloudList) {
-        const auto generation = m_syncGeneration;
-        const auto consent = m_consentGeneration;
+        const auto generation = m_syncPreferences.generation();
+        const auto consent = m_syncPreferences.consent();
         const auto requestGeneration = m_request.generation();
         const auto conflict = m_conflict;
         const auto backup = m_backup;
@@ -670,7 +625,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
         if (!self)
             return;
-        if (generation != m_syncGeneration || consent != m_consentGeneration || requestGeneration != m_request.generation()
+        if (generation != m_syncPreferences.generation() || consent != m_syncPreferences.consent() || requestGeneration != m_request.generation()
             || !backup || m_backup != backup || m_state != SignedIn || m_conflict != conflict)
             return;
         if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
@@ -701,23 +656,19 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 return;
             }
             const auto key = CloudSyncBaseline::itemKey(syncKey(), m_syncType, m_syncName);
-            const auto generation = m_syncGeneration;
-            const auto consent = m_consentGeneration;
-            const auto categoryConsent = m_categoryConsentGeneration;
             const auto type = m_syncType;
             const auto backup = m_backup;
-            const auto previousCategory = m_preparingCategory;
-            m_preparingCategory = type;
+            const auto preparation = m_syncPreferences.beginPreparation(type);
             QPointer<CloudBackup> self(this);
             const auto local = backup ? backup->prepareCloudItem(type, m_syncLocalKey) : PlaceBackup::CloudItem{};
             if (!self)
                 return;
-            m_preparingCategory = previousCategory;
+            m_syncPreferences.endPreparation(preparation);
             // Preparing the local item emits synchronously. An observer can
             // end or replace this transaction before its baseline is saved.
-            if (generation != m_syncGeneration)
+            if (preparation.generation != m_syncPreferences.generation())
                 return;
-            if (consent != m_consentGeneration || categoryConsent != m_categoryConsentGeneration
+            if (!m_syncPreferences.current(preparation)
                 || !m_syncing || !autoSync() || m_state != SignedIn || !backup
                 || m_backup != backup || !syncCategoryEnabled(type)) {
                 stopSync(tr("The local item changed during upload. Review the cloud version."));
@@ -883,11 +834,11 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
         }
         return;
     }
-    if (m_syncing && (m_uploadAutoSyncRevoked || !autoSync())) {
+    if (m_syncing && (m_syncPreferences.autoSyncRevoked() || !autoSync())) {
         stopSync(tr("Automatic backup was stopped. Review the cloud item before retrying."));
         return;
     }
-    if (m_syncing && (m_uploadCategoryRevoked || !syncCategoryEnabled(m_syncType))) {
+    if (m_syncing && (m_syncPreferences.categoryRevoked() || !syncCategoryEnabled(m_syncType))) {
         stopSync(tr("Automatic backup for this category was stopped. Review the cloud item before retrying."));
         return;
     }
