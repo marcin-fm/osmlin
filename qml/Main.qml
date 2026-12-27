@@ -768,14 +768,6 @@ Kirigami.ApplicationWindow {
             drawerOpened: root.globalDrawer.opened
             editPointsOpen: measurementPanel.editPointsOpen
             onKeyboardActionRequested: action => root.runKeyboardAction(action)
-            Accessible.role: root.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
-            Accessible.name: qsTr("Map")
-            Accessible.description: root.navigationInfo?.enabled
-                                    ? qsTr("Activate to announce navigation information.") : ""
-            Accessible.onPressAction: {
-                if (root.navigationInfo?.enabled)
-                    root.navigationInfo.requestNavigationHint()
-            }
             favorites: root.favorites
             showParking: root.parkingActive
             showFavorites: root.profiles?.showFavorites ?? true

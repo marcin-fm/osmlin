@@ -382,9 +382,37 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QTRY_VERIFY(map->mapAvailable());
     info.setRoutePlanner(map->routePlanner());
     map->routePlanner()->setVoiceProvider(QStringLiteral("disabled"));
+    auto *mapAccessible = QAccessible::queryAccessibleInterface(map);
+    QVERIFY(mapAccessible);
+    QSignalSpy mapHints(&info, &NavigationInfo::announce);
+    QVERIFY(mapHints.isValid());
+    QCOMPARE(mapAccessible->role(), QAccessible::Pane);
+    QCOMPARE(mapAccessible->text(QAccessible::Name), QStringLiteral("Map"));
+    QCOMPARE(mapAccessible->text(QAccessible::Description), QString());
+    if (auto *actions = mapAccessible->actionInterface())
+        actions->doAction(QAccessibleActionInterface::pressAction());
+    QCOMPARE(mapHints.size(), 0);
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(id, true));
     QTRY_VERIFY(action->property("visible").toBool());
+    QTRY_COMPARE(mapAccessible->role(), QAccessible::Button);
+    QCOMPARE(mapAccessible->text(QAccessible::Name), QStringLiteral("Map"));
+    QCOMPARE(mapAccessible->text(QAccessible::Description),
+             QStringLiteral("Activate to announce navigation information."));
+    auto *mapActions = mapAccessible->actionInterface();
+    QVERIFY(mapActions);
+    QVERIFY(mapActions->actionNames().contains(QAccessibleActionInterface::pressAction()));
+    mapActions->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(mapHints.size(), 1);
+    QCOMPARE(mapHints.first().first().toString(), QStringLiteral("No destination"));
+    QVERIFY(plugins.setEnabled(id, false));
+    QTRY_COMPARE(mapAccessible->role(), QAccessible::Pane);
+    QCOMPARE(mapAccessible->text(QAccessible::Description), QString());
+    mapActions->doAction(QAccessibleActionInterface::pressAction());
+    QCOMPARE(mapHints.size(), 1);
+    QVERIFY(plugins.setEnabled(id, true));
+    QTRY_VERIFY(action->property("visible").toBool());
+    passiveAnnouncements.clear();
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QCOMPARE(source->starts, 1);
@@ -530,7 +558,7 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QTRY_VERIFY(!map->property("pickingRoutePoint").toBool());
-    auto *mapAccessible = QAccessible::queryAccessibleInterface(map);
+    mapAccessible = QAccessible::queryAccessibleInterface(map);
     QVERIFY(mapAccessible && mapAccessible->actionInterface());
     QCOMPARE(mapAccessible->text(QAccessible::Name), QStringLiteral("Map"));
     QVERIFY(mapAccessible->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));

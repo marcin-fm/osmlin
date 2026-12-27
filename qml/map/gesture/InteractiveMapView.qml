@@ -23,6 +23,15 @@ MapView {
     property alias rulerFirst: gestures.rulerFirst
     property alias rulerSecond: gestures.rulerSecond
 
+    Accessible.role: map.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
+    Accessible.name: qsTranslate("Main", "Map")
+    Accessible.description: map.navigationInfo?.enabled
+                            ? qsTranslate("Main", "Activate to announce navigation information.") : ""
+    Accessible.onPressAction: {
+        if (map.navigationInfo?.enabled)
+            map.navigationInfo.requestNavigationHint()
+    }
+
     Keys.onPressed: event => {
         if (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier
                 && event.modifiers !== Qt.ShiftModifier)
