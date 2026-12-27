@@ -30,8 +30,6 @@ QQC.Pane {
     signal showTransitRequested
     signal findParkingRequested
 
-    visible: planner.state !== RoutePlanner.Idle || planner.resumePending
-
     function widgetEnabled(id: string): bool {
         return widgets.find(widget => widget.id === id)?.enabled ?? true
     }

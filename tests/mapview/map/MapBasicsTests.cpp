@@ -89,7 +89,10 @@ void verifyMapChromeLayoutPolicy()
             {QStringLiteral("measuring"), scenario.measuring},
             {QStringLiteral("placeVisible"), scenario.placeVisible},
             {QStringLiteral("placeDetailsExpanded"), scenario.placeDetailsExpanded},
-            {QStringLiteral("routeVisible"), scenario.routeVisible},
+            {QStringLiteral("routeActive"), scenario.routeVisible},
+            {QStringLiteral("resumePending"), false},
+            {QStringLiteral("pageWidth"), 800.0},
+            {QStringLiteral("panelMaxWidth"), 400.0},
             {QStringLiteral("placePanelY"), scenario.placePanelY},
             {QStringLiteral("routePanelY"), scenario.routePanelY},
             {QStringLiteral("pageHeight"), scenario.pageHeight},
@@ -102,6 +105,14 @@ void verifyMapChromeLayoutPolicy()
         QCOMPARE(layout->property("compassAvailable").toBool(), scenario.compassAvailable);
         QCOMPARE(layout->property("unobstructedBottom").toReal(), scenario.unobstructedBottom);
         QCOMPARE(layout->property("zoomPanelY").toReal(), scenario.zoomPanelY);
+        QCOMPARE(layout->property("routeVisible").toBool(),
+                 scenario.routeVisible && !scenario.measuring && !scenario.placeVisible);
+        QCOMPARE(layout->property("panelWidth").toReal(), scenario.compact ? 800.0 : 400.0);
+        layout->setProperty("routeActive", false);
+        layout->setProperty("resumePending", true);
+        QCOMPARE(layout->property("routeVisible").toBool(), !scenario.measuring && !scenario.placeVisible);
+        layout->setProperty("resumePending", false);
+        QCOMPARE(layout->property("routeVisible").toBool(), false);
         delete layout;
     }
 }

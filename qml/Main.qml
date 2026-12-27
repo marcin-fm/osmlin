@@ -679,7 +679,10 @@ Kirigami.ApplicationWindow {
             measuring: root.measuring
             placeVisible: placePanel.visible
             placeDetailsExpanded: placePanel.detailsExpanded
-            routeVisible: routePanel.visible
+            routeActive: map.routePlanner.state !== RoutePlanner.Idle
+            resumePending: map.routePlanner.resumePending
+            pageWidth: page.width
+            panelMaxWidth: Kirigami.Units.gridUnit * 26
             pageHeight: page.height
             placePanelY: placePanel.y
             routePanelY: routePanel.y
@@ -916,12 +919,11 @@ Kirigami.ApplicationWindow {
 
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            width: compactLayout ? parent.width : Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            width: mapChromeLayout.panelWidth
             planner: map.routePlanner
             location: root.location
             simulating: map.simulateNavigation && map.routePlanner.guiding
-            visible: !root.measuring && !placePanel.visible
-                     && (map.routePlanner.state !== RoutePlanner.Idle || map.routePlanner.resumePending)
+            visible: mapChromeLayout.routeVisible
             onDirectionsRequested: directionsWorkflow.open()
             onStopsRequested: root.pageStack.layers.push(directionsWorkflow.stopsPage)
             onEditRoutePointRequested: point => directionsWorkflow.choosePlannerPoint(point)
@@ -955,7 +957,7 @@ Kirigami.ApplicationWindow {
             markers: root.markers
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            width: compactLayout ? parent.width : Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            width: mapChromeLayout.panelWidth
             z: detailsExpanded ? 50 : 0
             dialogWindow: root
             favorites: root.favorites

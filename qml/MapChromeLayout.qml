@@ -10,13 +10,18 @@ QtObject {
     required property bool measuring
     required property bool placeVisible
     required property bool placeDetailsExpanded
-    required property bool routeVisible
+    required property bool routeActive
+    required property bool resumePending
+    required property real pageWidth
+    required property real panelMaxWidth
     required property real pageHeight
     required property real placePanelY
     required property real routePanelY
     required property real zoomPanelHeight
     required property real edgeSpacing
 
+    readonly property bool routeVisible: !measuring && !placeVisible && (routeActive || resumePending)
+    readonly property real panelWidth: compact ? pageWidth : Math.min(pageWidth, panelMaxWidth)
     readonly property bool compactActionsVisible: compact && layerDepth === 1
         && !placeVisible && !routeVisible && !measuring
     readonly property bool topActionsVisible: compact && layerDepth === 1
