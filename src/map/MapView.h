@@ -336,8 +336,8 @@ public:
     QColor coordinateGridNightColor() const { return m_grid.nightColor; }
     Q_INVOKABLE bool setCoordinateGrid(bool enabled, const QString &format, int minZoom, int maxZoom,
                                        bool centered, const QColor &dayColor, const QColor &nightColor);
-    bool distanceByTap() const { return m_distanceByTap; }
-    bool distanceByTapLarge() const { return m_distanceByTapLarge; }
+    bool distanceByTap() const { return m_tapRuler.enabled(); }
+    bool distanceByTapLarge() const { return m_tapRuler.large(); }
     void setDistanceByTap(bool enabled);
     void setDistanceByTapLarge(bool large);
     QPointF rulerStart() const { return m_tapRuler.display().start; }
@@ -580,8 +580,6 @@ private:
     bool m_transliterationConfigured = false;
     MapViewPrivate::CoordinateGrid m_grid;
     MapTapRuler m_tapRuler;
-    bool m_distanceByTap = false;
-    bool m_distanceByTapLarge = false;
     QTimer m_radiusFreshnessTimer;
     MapStyles m_styles;
     std::shared_ptr<const OsmAnd::IMapStyle> resolvedStyle() const;

@@ -1194,6 +1194,10 @@ if(BUILD_TESTING)
     add_qt_unit_test(osmlin-pinch-activation-policy-test pinch-activation-policy map
         tests/map/PinchActivationPolicyTest.cpp src/map/gestures/PinchActivationPolicy.h)
 
+    add_qt_unit_test(osmlin-map-tap-ruler-test map-tap-ruler map
+        tests/map/MapTapRulerTest.cpp src/map/ruler/MapTapRuler.cpp src/map/ruler/MapTapRuler.h
+        src/map/ruler/RulerDisplay.h)
+
     add_executable(osmlin-viewport-bounds-test tests/map/ViewportBoundsTest.cpp src/map/viewport/ViewportBounds.h)
     target_include_directories(osmlin-viewport-bounds-test PRIVATE src)
     target_link_libraries(osmlin-viewport-bounds-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)

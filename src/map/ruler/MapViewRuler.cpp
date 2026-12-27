@@ -7,9 +7,8 @@ bool MapViewPrivate::RulerDisplay::operator==(const RulerDisplay &other) const
 
 void MapView::setDistanceByTap(bool enabled)
 {
-    if (m_distanceByTap == enabled)
+    if (!m_tapRuler.setEnabled(enabled))
         return;
-    m_distanceByTap = enabled;
     if (!enabled)
         clearRuler();
     emit distanceByTapSettingsChanged();
@@ -17,15 +16,14 @@ void MapView::setDistanceByTap(bool enabled)
 
 void MapView::setDistanceByTapLarge(bool large)
 {
-    if (m_distanceByTapLarge == large)
+    if (!m_tapRuler.setLarge(large))
         return;
-    m_distanceByTapLarge = large;
     emit distanceByTapSettingsChanged();
 }
 
 void MapView::measureTap(const QPointF &position)
 {
-    if (!m_distanceByTap || !m_mapAvailable)
+    if (!m_tapRuler.enabled() || !m_mapAvailable)
         return;
     clearRuler();
     if (!m_location || !m_location->coordinate().isValid())
@@ -35,9 +33,10 @@ void MapView::measureTap(const QPointF &position)
 
 void MapView::measureTwoFingerTap(const QPointF &first, const QPointF &second)
 {
-    if (!m_mapAvailable)
+    const auto action = m_tapRuler.twoFingerTap(m_mapAvailable);
+    if (action == MapTapRuler::TapAction::Ignore)
         return;
-    if (!m_distanceByTap) {
+    if (action == MapTapRuler::TapAction::ZoomOut) {
         zoomAt({width() / 2, height() / 2}, -1);
         return;
     }
