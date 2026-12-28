@@ -728,25 +728,10 @@ void OsmEditingTest::publishesOsmPoiWithTouch()
 #endif
 }
 
-void OsmEditingTest::uploadsOsmGpxTraces()
+#ifdef OSMLIN_OSM_OAUTH
+static void checkPartialTraceUpload(PoiServer &server, OsmAccount &account, OsmGpxUpload &upload,
+                                    Tracks &tracks, const QStringList &files)
 {
-#ifndef OSMLIN_OSM_OAUTH
-    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
-#else
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("River.gpx"))));
-    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("Hill.gpx"))));
-    QVERIFY(tracks.setActivity("River.gpx", "car"));
-    QVERIFY(tracks.setActivity("Hill.gpx", "hiking"));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    PoiServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    auto account = server.makeAccount();
-    const auto endpoint = server.url(QStringLiteral("/api/0.6/gpx/create"));
-    OsmGpxUpload upload(tracks, account, settings, endpoint);
-    const QStringList files{"River.gpx", "Hill.gpx", "Missing.gpx", "River.gpx"};
     QCOMPARE(upload.defaultActivity(files), QStringLiteral("car"));
     QCOMPARE(upload.visibility(), QStringLiteral("identifiable"));
     QVERIFY(!upload.upload(files, {}, {}, "trackable"));
@@ -777,6 +762,11 @@ void OsmEditingTest::uploadsOsmGpxTraces()
         QVERIFY(xml.contains("56.927"));
     }
     QCOMPARE(tracks.rowCount(), 2);
+}
+
+static void checkSavedTraceRetries(PoiServer &server, OsmAccount &account, Tracks &tracks,
+                                   QSettings &settings, const QUrl &endpoint)
+{
     OsmGpxUpload reopened(tracks, account, settings, endpoint);
     QCOMPARE(reopened.visibility(), QStringLiteral("trackable"));
     server.traceStatuses = {"503 Service Unavailable"};
@@ -810,6 +800,32 @@ void OsmEditingTest::uploadsOsmGpxTraces()
     QVERIFY(afterMalformed.retrySaved("River.gpx", true));
     QTRY_VERIFY(!afterMalformed.uploading());
     QVERIFY(afterMalformed.savedUploads().isEmpty());
+}
+#endif
+
+void OsmEditingTest::uploadsOsmGpxTraces()
+{
+#ifndef OSMLIN_OSM_OAUTH
+    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
+#else
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("River.gpx"))));
+    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("Hill.gpx"))));
+    QVERIFY(tracks.setActivity("River.gpx", "car"));
+    QVERIFY(tracks.setActivity("Hill.gpx", "hiking"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    PoiServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    auto account = server.makeAccount();
+    const auto endpoint = server.url(QStringLiteral("/api/0.6/gpx/create"));
+    OsmGpxUpload upload(tracks, account, settings, endpoint);
+    const QStringList files{"River.gpx", "Hill.gpx", "Missing.gpx", "River.gpx"};
+    checkPartialTraceUpload(server, account, upload, tracks, files);
+    if (QTest::currentTestFailed())
+        return;
+    checkSavedTraceRetries(server, account, tracks, settings, endpoint);
 #endif
 }
 
