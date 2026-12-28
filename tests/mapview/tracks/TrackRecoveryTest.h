@@ -7,6 +7,7 @@ class TrackRecoveryTest : public QObject
     Q_OBJECT
 
 private slots:
+    void exportsRecoveredWaypointsByTimestamp();
     void rejectsPartialDraftRecovery();
     void retriesRecoveryAfterSaveReadFailure();
     void preservesLegacyBoundaryIdentityOnRecovery();
