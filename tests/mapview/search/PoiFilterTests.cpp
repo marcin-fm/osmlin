@@ -495,6 +495,11 @@ void PoiFilterTest::rollsBackCoupledHistoryClear()
     QCOMPARE(rollbackSearch.recentCategories().size(), 1);
     QCOMPARE(rollbackSearch.customFilter(id), saved);
     QCOMPARE(rollbackSearch.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), id);
+    const auto copy = directory.filePath(QStringLiteral("after-failed-clear.ini"));
+    QVERIFY(QFile::copy(rollbackSettings.fileName(), copy));
+    QSettings snapshot(copy, QSettings::IniFormat);
+    QCOMPARE(snapshot.value(QStringLiteral("search/recentPoiFilters")).toStringList(), QStringList{id});
+    QCOMPARE(snapshot.status(), QSettings::NoError);
     QSettings rollbackReload(rollbackSettings.fileName(), QSettings::IniFormat);
     MapSearch restoredSearch;
     restoredSearch.setSettings(rollbackReload);
