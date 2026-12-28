@@ -11,12 +11,38 @@ class LinkedGpxArchiveTest : public QObject
 
 private slots:
     void linkedGpxArchiveTransaction();
+    void rejectsMalformedJournal();
 };
 
 static bool writeFile(const QString &path, const QByteArray &contents)
 {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+static void recoverInterruptedMove(const QString &store, const QString &active,
+                                   const QString &archived, QJsonObject &state)
+{
+    const auto journal = store + QStringLiteral(".gpx-journal");
+    const QJsonObject before = state;
+    auto after = before;
+    after.insert(QStringLiteral("probe"), true);
+    const auto writeJournal = [&] {
+        return writeFile(journal, QJsonDocument(QJsonObject{
+            {QStringLiteral("source"), active}, {QStringLiteral("destination"), archived},
+            {QStringLiteral("hash"), QString::fromLatin1(LinkedGpxArchive::digest(active))},
+            {QStringLiteral("before"), before}, {QStringLiteral("after"), after}}).toJson());
+    };
+    QVERIFY(writeJournal());
+    QVERIFY(LinkedGpxArchive::recover(store));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state, before);
+    QVERIFY(writeJournal());
+    QVERIFY(QFile::rename(active, archived));
+    QVERIFY(LinkedGpxArchive::recover(store));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state, after);
+    QVERIFY(QFile::rename(archived, active));
 }
 
 void LinkedGpxArchiveTest::linkedGpxArchiveTransaction()
@@ -66,26 +92,16 @@ void LinkedGpxArchiveTest::linkedGpxArchiveTransaction()
     QVERIFY(LinkedGpxArchive::operate(store, name, archived, active, 1, &error));
     QVERIFY(LinkedGpxArchive::read(store, &state));
     QCOMPARE(state.value(QStringLiteral("markers")).toArray(), QJsonArray{standalone});
+    recoverInterruptedMove(store, active, archived, state);
+}
+
+void LinkedGpxArchiveTest::rejectsMalformedJournal()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto store = directory.filePath(QStringLiteral("markers.json"));
+    QVERIFY(writeFile(store, "{}"));
     const auto journal = store + QStringLiteral(".gpx-journal");
-    const QJsonObject before = state;
-    auto after = before;
-    after.insert(QStringLiteral("probe"), true);
-    const auto writeJournal = [&] {
-        return writeFile(journal, QJsonDocument(QJsonObject{
-            {QStringLiteral("source"), active}, {QStringLiteral("destination"), archived},
-            {QStringLiteral("hash"), QString::fromLatin1(LinkedGpxArchive::digest(active))},
-            {QStringLiteral("before"), before}, {QStringLiteral("after"), after}}).toJson());
-    };
-    QVERIFY(writeJournal());
-    QVERIFY(LinkedGpxArchive::recover(store));
-    QVERIFY(LinkedGpxArchive::read(store, &state));
-    QCOMPARE(state, before);
-    QVERIFY(writeJournal());
-    QVERIFY(QFile::rename(active, archived));
-    QVERIFY(LinkedGpxArchive::recover(store));
-    QVERIFY(LinkedGpxArchive::read(store, &state));
-    QCOMPARE(state, after);
-    QVERIFY(QFile::rename(archived, active));
     QVERIFY(writeFile(journal, "{broken"));
     QVERIFY(!LinkedGpxArchive::recover(store));
     QVERIFY(QFile::remove(journal));
