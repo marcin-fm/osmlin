@@ -403,6 +403,52 @@ void LocationTest::arrivalDistanceProfilesAndThresholds()
     QCOMPARE(restored.arrivalDistance(), RoutePlanner::ArrivalNormal);
 }
 
+static void holdCompassAndSelectNorth(QQuickWindow *window, QPointingDevice *touch)
+{
+    auto *compass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
+    QVERIFY(compass);
+    const auto compassPoint = sceneCenter(compass);
+    QTest::touchEvent(window, touch).press(0, compassPoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
+    QTest::touchEvent(window, touch).release(0, compassPoint, window);
+    auto *north = sceneItem(window->contentItem(), QStringLiteral("orientation0"));
+    QVERIFY(north);
+    QTest::touchEvent(window, touch).press(0, sceneCenter(north), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(north), window);
+}
+
+static void chooseManualProfileOrientation(QQuickWindow *window, QPointingDevice *touch)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("profileMapOrientationMobile") && item("profileMapOrientationMobile")->isVisible());
+    QVERIFY(item("profileMapOrientation") && !item("profileMapOrientation")->isVisible());
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(tapControl(window, touch, item("profileMapOrientationMobile")));
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("profileOrientationSheet"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(sheet->property("contentItem"));
+    QVERIFY(choices);
+    for (int mode = MapView::NorthUp; mode <= MapView::ManualRotation; ++mode) {
+        const auto name = QStringLiteral("profileOrientationChoice-%1").arg(mode);
+        QTRY_VERIFY(sceneItem(choices, name));
+        auto *choice = sceneItem(choices, name);
+        QCOMPARE(choice->property("checked").toBool(), mode == MapView::NorthUp);
+        auto *icon = sceneItem(choice, QStringLiteral("profileOrientationIcon"));
+        QVERIFY(icon);
+        QTRY_COMPARE(icon->property("status").toInt(), 1);
+    }
+    saveScreenshot(window, QStringLiteral("phone-profile-orientation-choices.png"));
+    QVERIFY(tapControl(window, touch, sceneItem(choices, QStringLiteral("profileOrientationChoice-3"))));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+}
+
 void LocationTest::orientsMapWithTouchAndBearing()
 {
     const QTemporaryDir directory;
@@ -471,16 +517,9 @@ void LocationTest::orientsMapWithTouchAndBearing()
         QTRY_COMPARE(map->azimuth(), manualAzimuth);
         saveScreenshot(window, QStringLiteral("phone-oriented.png"));
 
-        auto *compass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
-        QVERIFY(compass);
-        const auto compassPoint = sceneCenter(compass);
-        QTest::touchEvent(window, touch).press(0, compassPoint, window);
-        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
-        QTest::touchEvent(window, touch).release(0, compassPoint, window);
-        auto *north = sceneItem(window->contentItem(), QStringLiteral("orientation0"));
-        QVERIFY(north);
-        QTest::touchEvent(window, touch).press(0, sceneCenter(north), window);
-        QTest::touchEvent(window, touch).release(0, sceneCenter(north), window);
+        holdCompassAndSelectNorth(window, touch);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_COMPARE(map->orientation(), MapView::NorthUp);
         QTRY_COMPARE(map->azimuth(), 0);
         QTRY_VERIFY(compassIcon->property("source").toUrl().toString().endsWith(QStringLiteral("compass-north-day.svg")));
@@ -537,38 +576,13 @@ void LocationTest::orientsMapWithTouchAndBearing()
         profiles.setActive(QStringLiteral("pedestrian"));
         QCOMPARE(map->orientation(), MapView::NorthUp);
 
-        const auto item = [window](const char *name) {
-            return sceneItem(window->contentItem(), QString::fromLatin1(name));
-        };
-        auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        QTRY_VERIFY(item("profileMapOrientationMobile") && item("profileMapOrientationMobile")->isVisible());
-        QVERIFY(item("profileMapOrientation") && !item("profileMapOrientation")->isVisible());
-        waitForLayers(window);
+        chooseManualProfileOrientation(window, touch);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(tapControl(window, touch, item("profileMapOrientationMobile")));
-        auto *sheet = window->findChild<QObject *>(QStringLiteral("profileOrientationSheet"));
-        QVERIFY(sheet);
-        QTRY_VERIFY(sheet->property("opened").toBool());
-        auto *choices = qvariant_cast<QQuickItem *>(sheet->property("contentItem"));
-        QVERIFY(choices);
-        for (int mode = MapView::NorthUp; mode <= MapView::ManualRotation; ++mode) {
-            const auto name = QStringLiteral("profileOrientationChoice-%1").arg(mode);
-            QTRY_VERIFY(sceneItem(choices, name));
-            auto *choice = sceneItem(choices, name);
-            QCOMPARE(choice->property("checked").toBool(), mode == MapView::NorthUp);
-            auto *icon = sceneItem(choice, QStringLiteral("profileOrientationIcon"));
-            QVERIFY(icon);
-            QTRY_COMPARE(icon->property("status").toInt(), 1);
-        }
-        saveScreenshot(window, QStringLiteral("phone-profile-orientation-choices.png"));
-        QVERIFY(tapControl(window, touch, sceneItem(choices, QStringLiteral("profileOrientationChoice-3"))));
-        QTRY_VERIFY(!sheet->property("opened").toBool());
         QTRY_COMPARE(map->orientation(), MapView::ManualRotation);
         QTRY_COMPARE(map->azimuth(), 0);
         saveScreenshot(window, QStringLiteral("phone-profile-orientation.png"));
-        QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+        QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("profilesPage")), "closeRequested"));
         waitForLayers(window);
         if (QTest::currentTestFailed())
             return;
