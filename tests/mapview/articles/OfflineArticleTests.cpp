@@ -678,6 +678,25 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(guide.saved().isEmpty());
 }
 
+static void verifyOfflineDocksTrack(TravelGuide &restarted, Tracks &tracks)
+{
+    QVERIFY(restarted.books().isEmpty());
+    QCOMPARE(restarted.saved().size(), 1);
+    QSignalSpy offlineLoaded(&restarted, &TravelGuide::articleTrackLoaded);
+    QVERIFY(restarted.loadArticleTrack(restarted.saved().constFirst().toMap(), QStringLiteral("en")));
+    QTRY_COMPARE(offlineLoaded.size(), 1);
+    QVERIFY(offlineLoaded.constFirst().at(2).toBool());
+    const auto position = tracks.waypoints(0).constFirst().location;
+    const auto matchedWaypoint = restarted.articleTrackWaypoint(position);
+    QCOMPARE(matchedWaypoint.value(QStringLiteral("location")).toPointF(), position);
+    QCOMPARE(matchedWaypoint.value(QStringLiteral("label")).toString(), tracks.waypoints(0).constFirst().name);
+    QVERIFY(restarted.articleTrackWaypoint(position + QPointF(0.01, 0.01)).isEmpty());
+    QCOMPARE(restarted.saveArticleTrack(&tracks, QStringLiteral("Offline Docks")), 1);
+    QVERIFY(restarted.articleTrackWaypoint(position).isEmpty());
+    QCOMPARE(tracks.waypoints(1).size(), 1);
+    QVERIFY(tracks.bounds(1).isValid());
+}
+
 void MapViewTest::showsTravelArticleTrackWithTouch()
 {
     const QLocale previousLocale;
@@ -755,21 +774,9 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     settings.sync();
     QSettings restartedSettings(directory.filePath(QStringLiteral("travel.ini")), QSettings::IniFormat);
     TravelGuide restarted(restartedSettings);
-    QVERIFY(restarted.books().isEmpty());
-    QCOMPARE(restarted.saved().size(), 1);
-    QSignalSpy offlineLoaded(&restarted, &TravelGuide::articleTrackLoaded);
-    QVERIFY(restarted.loadArticleTrack(restarted.saved().constFirst().toMap(), QStringLiteral("en")));
-    QTRY_COMPARE(offlineLoaded.size(), 1);
-    QVERIFY(offlineLoaded.constFirst().at(2).toBool());
-    const auto position = tracks.waypoints(0).constFirst().location;
-    const auto matchedWaypoint = restarted.articleTrackWaypoint(position);
-    QCOMPARE(matchedWaypoint.value(QStringLiteral("location")).toPointF(), position);
-    QCOMPARE(matchedWaypoint.value(QStringLiteral("label")).toString(), tracks.waypoints(0).constFirst().name);
-    QVERIFY(restarted.articleTrackWaypoint(position + QPointF(0.01, 0.01)).isEmpty());
-    QCOMPARE(restarted.saveArticleTrack(&tracks, QStringLiteral("Offline Docks")), 1);
-    QVERIFY(restarted.articleTrackWaypoint(position).isEmpty());
-    QCOMPARE(tracks.waypoints(1).size(), 1);
-    QVERIFY(tracks.bounds(1).isValid());
+    verifyOfflineDocksTrack(restarted, tracks);
+    if (QTest::currentTestFailed())
+        return;
     // Closing immediately after saving must also complete the pending snapshot.
     const auto shutdownPath = directory.filePath(QStringLiteral("shutdown.ini"));
     QVERIFY(QFile::copy(fixtureDirectory + QStringLiteral("/docks-route.travel.obf"), copiedBook));
