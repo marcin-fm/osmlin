@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/routing/TrackTargetTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -595,6 +596,26 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
 }
 
+namespace {
+std::shared_ptr<OsmAnd::GpxDocument> splitTrackAt(double longitude)
+{
+    using Document = OsmAnd::GpxDocument;
+    auto split = std::make_shared<Document>();
+    auto splitTrack = std::make_shared<Document::Track>();
+    for (const QList<QPointF> points : {QList<QPointF>{{0, 0}}, QList<QPointF>{{longitude, 0}, {0.003, 0}}}) {
+        auto part = std::make_shared<Document::TrkSegment>();
+        for (const auto &point : points) {
+            auto entry = std::make_shared<Document::WptPt>();
+            entry->position = {point.y(), point.x()};
+            part->points.append(entry);
+        }
+        splitTrack->segments.append(part);
+    }
+    split->tracks.append(splitTrack);
+    return split;
+}
+}
+
 void MapViewTest::joinsSavedGpxRouteAhead()
 {
     using Document = OsmAnd::GpxDocument;
@@ -749,18 +770,7 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     segment->routeSegments.clear();
     QCOMPARE(follow().points, path.sliced(1));
 
-    auto split = std::make_shared<Document>();
-    auto splitTrack = std::make_shared<Document::Track>();
-    for (const QList<QPointF> points : {QList<QPointF>{{0, 0}}, QList<QPointF>{{0.002, 0}, {0.003, 0}}}) {
-        auto part = std::make_shared<Document::TrkSegment>();
-        for (const auto &point : points) {
-            auto entry = std::make_shared<Document::WptPt>();
-            entry->position = {point.y(), point.x()};
-            part->points.append(entry);
-        }
-        splitTrack->segments.append(part);
-    }
-    split->tracks.append(splitTrack);
+    const auto split = splitTrackAt(0.002);
     RouteProvider::TrackApproach whole;
     whole.fromBeginning = true;
     const auto withGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
@@ -776,38 +786,39 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     const auto straightGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
     QCOMPARE(straightGap.points, withGap.points);
     QVERIFY(straightGap.warning.isEmpty());
+}
 
+void TrackTargetTest::savedRouteGapThreshold_data()
+{
+    QTest::addColumn<double>("longitude");
+    QTest::addColumn<bool>("aboveThreshold");
     // Both Qt's spherical distance and Android's WGS84 distance place these
     // gaps on opposite sides of the 60 m intermediate connector threshold.
-    for (const double longitude : {0.00052, 0.00056}) {
-        const double distance = QGeoCoordinate(0, 0).distanceTo(QGeoCoordinate(0, longitude));
-        const bool aboveThreshold = longitude == 0.00056;
-        if (aboveThreshold)
-            QVERIFY(distance > 60 && distance < 65);
-        else
-            QVERIFY(distance > 55 && distance < 60);
-        auto boundaryDocument = std::make_shared<Document>();
-        auto boundaryTrack = std::make_shared<Document::Track>();
-        for (const QList<QPointF> points : {QList<QPointF>{{0, 0}}, QList<QPointF>{{longitude, 0}, {0.003, 0}}}) {
-            auto part = std::make_shared<Document::TrkSegment>();
-            for (const auto &point : points) {
-                auto entry = std::make_shared<Document::WptPt>();
-                entry->position = {point.y(), point.x()};
-                part->points.append(entry);
-            }
-            boundaryTrack->segments.append(part);
-        }
-        boundaryDocument->tracks.append(boundaryTrack);
-        const QList<QPointF> expected{{0, 0}, {longitude, 0}, {0.003, 0}};
-        for (const bool connections : {true, false}) {
-            whole.routeConnections = connections;
-            // With no offline maps, a connector attempt fails and reports a
-            // warning while keeping the original track as a straight fallback.
-            const auto boundary = RouteProvider::followTrack({boundaryDocument}, {}, QStringLiteral("car"), whole);
-            QVERIFY2(boundary.error.isEmpty(), qPrintable(boundary.error));
-            QCOMPARE(boundary.points, expected);
-            QCOMPARE(!boundary.warning.isEmpty(), connections && aboveThreshold);
-        }
+    QTest::newRow("below-60m") << 0.00052 << false;
+    QTest::newRow("above-60m") << 0.00056 << true;
+}
+
+void TrackTargetTest::savedRouteGapThreshold()
+{
+    QFETCH(double, longitude);
+    QFETCH(bool, aboveThreshold);
+    RouteProvider::TrackApproach whole;
+    whole.fromBeginning = true;
+    const double distance = QGeoCoordinate(0, 0).distanceTo(QGeoCoordinate(0, longitude));
+    if (aboveThreshold)
+        QVERIFY(distance > 60 && distance < 65);
+    else
+        QVERIFY(distance > 55 && distance < 60);
+    const auto boundaryDocument = splitTrackAt(longitude);
+    const QList<QPointF> expected{{0, 0}, {longitude, 0}, {0.003, 0}};
+    for (const bool connections : {true, false}) {
+        whole.routeConnections = connections;
+        // With no offline maps, a connector attempt fails and reports a
+        // warning while keeping the original track as a straight fallback.
+        const auto boundary = RouteProvider::followTrack({boundaryDocument}, {}, QStringLiteral("car"), whole);
+        QVERIFY2(boundary.error.isEmpty(), qPrintable(boundary.error));
+        QCOMPARE(boundary.points, expected);
+        QCOMPARE(!boundary.warning.isEmpty(), connections && aboveThreshold);
     }
 }
 
