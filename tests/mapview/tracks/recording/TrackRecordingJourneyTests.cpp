@@ -97,15 +97,8 @@ void MapViewTest::opensRecordingFromDrawerWithTouch()
     QVERIFY(!window->property("recordingAvailable").toBool());
 }
 
-void MapViewTest::recordsTrackWithTouch()
+static void prepareRecordingWidgets(ApplicationProfiles &profiles, QSettings &settings)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto path = directory.filePath(QStringLiteral("tracks"));
-    QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
-    settings.setValue(QStringLiteral("widgets/default/panelOrder/landscape"),
-                      QStringList{QStringLiteral("fps"), QStringLiteral("battery"), QStringLiteral("plain_time")});
-    ApplicationProfiles profiles(settings);
     const QStringList recordingIds{QStringLiteral("trip_recording_time"), QStringLiteral("monitoring"),
         QStringLiteral("trip_recording_max_speed"), QStringLiteral("trip_recording_avg_speed"),
         QStringLiteral("trip_recording_moving_time"), QStringLiteral("trip_recording_uphill"),
@@ -132,6 +125,51 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(legacyRecordingIds, recordingIds);
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
+}
+
+template<typename Tap>
+static void chooseHikingActivity(QQuickWindow *window, const Tap &tap)
+{
+    tap(QStringLiteral("recordingActivity"));
+    const auto activitySearch = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("searchTrackActivities"));
+    };
+    QTRY_VERIFY(activitySearch() && activitySearch()->isVisible());
+    auto *accessibleSearch = QAccessible::queryAccessibleInterface(activitySearch());
+    QVERIFY(accessibleSearch);
+    QCOMPARE(accessibleSearch->role(), QAccessible::EditableText);
+    QCOMPARE(accessibleSearch->text(QAccessible::Name), QStringLiteral("Search activities"));
+    QVERIFY(activitySearch()->setProperty("text", QStringLiteral("no such activity 12345")));
+    auto *noActivities = sceneItem(window->contentItem(), QStringLiteral("noTrackActivities"));
+    QTRY_VERIFY(noActivities && noActivities->isVisible());
+    auto *accessibleEmpty = QAccessible::queryAccessibleInterface(noActivities);
+    QVERIFY(accessibleEmpty);
+    QCOMPARE(accessibleEmpty->text(QAccessible::Name), QStringLiteral("No matching activities"));
+    QVERIFY(activitySearch()->setProperty("text", QStringLiteral("Hiking")));
+    QTRY_VERIFY(!noActivities->isVisible());
+    const auto hiking = QStringLiteral("trackActivity-hiking");
+    const auto activityRow = [window, hiking] {
+        return sceneItem(window->contentItem(), hiking);
+    };
+    QTRY_VERIFY(activityRow() && activityRow()->isVisible()
+                && window->contentItem()->contains(sceneCenter(activityRow())));
+    window->grabWindow();
+    tap(hiking);
+    QTRY_VERIFY(!activitySearch() || !activitySearch()->isVisible());
+}
+
+void MapViewTest::recordsTrackWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("widgets/default/panelOrder/landscape"),
+                      QStringList{QStringLiteral("fps"), QStringLiteral("battery"), QStringLiteral("plain_time")});
+    ApplicationProfiles profiles(settings);
+    prepareRecordingWidgets(profiles, settings);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(path);
     auto *source = new TestPositionSource;
     MapLocation location(source);
@@ -215,32 +253,9 @@ void MapViewTest::recordsTrackWithTouch()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(interval()->property("currentValue").toInt(), 0);
     QCOMPARE(recorder.interval(), 5);
-    tap(QStringLiteral("recordingActivity"));
-    const auto activitySearch = [window] {
-        return sceneItem(window->contentItem(), QStringLiteral("searchTrackActivities"));
-    };
-    QTRY_VERIFY(activitySearch() && activitySearch()->isVisible());
-    auto *accessibleSearch = QAccessible::queryAccessibleInterface(activitySearch());
-    QVERIFY(accessibleSearch);
-    QCOMPARE(accessibleSearch->role(), QAccessible::EditableText);
-    QCOMPARE(accessibleSearch->text(QAccessible::Name), QStringLiteral("Search activities"));
-    QVERIFY(activitySearch()->setProperty("text", QStringLiteral("no such activity 12345")));
-    auto *noActivities = sceneItem(window->contentItem(), QStringLiteral("noTrackActivities"));
-    QTRY_VERIFY(noActivities && noActivities->isVisible());
-    auto *accessibleEmpty = QAccessible::queryAccessibleInterface(noActivities);
-    QVERIFY(accessibleEmpty);
-    QCOMPARE(accessibleEmpty->text(QAccessible::Name), QStringLiteral("No matching activities"));
-    QVERIFY(activitySearch()->setProperty("text", QStringLiteral("Hiking")));
-    QTRY_VERIFY(!noActivities->isVisible());
-    const auto hiking = QStringLiteral("trackActivity-hiking");
-    const auto activityRow = [window, hiking] {
-        return sceneItem(window->contentItem(), hiking);
-    };
-    QTRY_VERIFY(activityRow() && activityRow()->isVisible()
-                && window->contentItem()->contains(sceneCenter(activityRow())));
-    window->grabWindow();
-    tap(hiking);
-    QTRY_VERIFY(!activitySearch() || !activitySearch()->isVisible());
+    chooseHikingActivity(window, tap);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(recorder.activity().isEmpty());
     tap(QStringLiteral("applyRecordingOptions"));
     QTRY_COMPARE(recorder.interval(), 0);
