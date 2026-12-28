@@ -13,5 +13,6 @@ private slots:
     void reconcilesRasterRendererLayers();
     void showsLocalRasterWithTouch();
     void managesOnlineRasterCatalog();
+    void preservesOfflineTilesAcrossExpiration();
     void rendersOnlineRasterWithTouch();
 };

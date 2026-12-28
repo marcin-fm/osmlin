@@ -792,7 +792,17 @@ void RasterTest::managesOnlineRasterCatalog()
     QVERIFY(!blocked.install(QStringLiteral("Survey")));
     QVERIFY(!blocked.error().isEmpty());
     QVERIFY(!blocked.provider(QStringLiteral("Survey")));
+}
 
+void RasterTest::preservesOfflineTilesAcrossExpiration()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto xml = directory.filePath(QStringLiteral("catalog.xml"));
+    const auto cache = directory.filePath(QStringLiteral("tiles"));
+    auto writeCatalog = [&](const QByteArray &body) {
+        return MapDownloadFixtures::writeFile(xml, "<tile_sources>" + body + "</tile_sources>");
+    };
     // Android distinguishes zero (expire immediately) from a missing or
     // negative expiration (never). Imported offline tiles remain independent.
     QVERIFY(writeCatalog(
