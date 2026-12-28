@@ -22,6 +22,38 @@
 
 using namespace MapViewTestSupport;
 
+static void rejectMalformedActivity(Tracks &reopened, const QString &library)
+{
+    const auto hill = QDir(library).filePath("Hill.gpx");
+    const auto broken = QByteArrayLiteral("<gpx><metadata><extensions><activity>broken");
+    QVERIFY(MapDownloadFixtures::writeFile(hill, broken));
+    QVERIFY(!reopened.setActivity("Hill.gpx", "car"));
+    QCOMPARE(reopened.activity(reopened.rowForFile("Hill.gpx")), QStringLiteral("hiking"));
+    QFile brokenFile(hill);
+    QVERIFY(brokenFile.open(QIODevice::ReadOnly));
+    QCOMPARE(brokenFile.readAll(), broken);
+}
+
+static void editLateMetadata(const QTemporaryDir &directory)
+{
+    // Android also reads metadata after other root children. Updating it must
+    // not insert a second metadata element or disturb unrelated extensions.
+    const auto late = directory.filePath("late.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(late, R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:x="urn:custom" xmlns:o="https://osmand.net"><wpt lat="1" lon="2"/><metadata><extensions><x:activity>keep</x:activity><o:activity>hiking</o:activity></extensions></metadata><extensions><x:data>root</x:data></extensions></gpx>)"));
+    QCOMPARE(TrackActivity::read(late), QStringLiteral("hiking"));
+    QVERIFY(TrackActivity::write(late, QStringLiteral("car")));
+    QCOMPARE(TrackActivity::read(late), QStringLiteral("car"));
+    QFile lateFile(late);
+    QVERIFY(lateFile.open(QIODevice::ReadOnly));
+    const auto lateContents = lateFile.readAll();
+    QCOMPARE(lateContents.count("<metadata>"), 1);
+    QVERIFY(lateContents.contains("<x:activity>keep</x:activity>"));
+    QVERIFY(lateContents.contains("<x:data>root</x:data>"));
+    lateFile.close();
+    QVERIFY(TrackActivity::write(late, {}));
+    QVERIFY(TrackActivity::read(late).isEmpty());
+}
+
 void MapViewTest::editsTrackActivityWithoutChangingOtherGpxData()
 {
     using namespace MapDownloadFixtures;
@@ -79,31 +111,10 @@ void MapViewTest::editsTrackActivityWithoutChangingOtherGpxData()
     list.setSearching(true);
     list.setOrganization({{"type", "ACTIVITY"}});
     QCOMPARE(list.filesInGroups({"hiking"}), QStringList{"Hill.gpx"});
-    const auto hill = QDir(library).filePath("Hill.gpx");
-    const auto broken = QByteArrayLiteral("<gpx><metadata><extensions><activity>broken");
-    QVERIFY(writeFile(hill, broken));
-    QVERIFY(!reopened.setActivity("Hill.gpx", "car"));
-    QCOMPARE(reopened.activity(reopened.rowForFile("Hill.gpx")), QStringLiteral("hiking"));
-    QFile brokenFile(hill);
-    QVERIFY(brokenFile.open(QIODevice::ReadOnly));
-    QCOMPARE(brokenFile.readAll(), broken);
-
-    // Android also reads metadata after other root children. Updating it must
-    // not insert a second metadata element or disturb unrelated extensions.
-    const auto late = directory.filePath("late.gpx");
-    QVERIFY(writeFile(late, R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:x="urn:custom" xmlns:o="https://osmand.net"><wpt lat="1" lon="2"/><metadata><extensions><x:activity>keep</x:activity><o:activity>hiking</o:activity></extensions></metadata><extensions><x:data>root</x:data></extensions></gpx>)"));
-    QCOMPARE(TrackActivity::read(late), QStringLiteral("hiking"));
-    QVERIFY(TrackActivity::write(late, QStringLiteral("car")));
-    QCOMPARE(TrackActivity::read(late), QStringLiteral("car"));
-    QFile lateFile(late);
-    QVERIFY(lateFile.open(QIODevice::ReadOnly));
-    const auto lateContents = lateFile.readAll();
-    QCOMPARE(lateContents.count("<metadata>"), 1);
-    QVERIFY(lateContents.contains("<x:activity>keep</x:activity>"));
-    QVERIFY(lateContents.contains("<x:data>root</x:data>"));
-    lateFile.close();
-    QVERIFY(TrackActivity::write(late, {}));
-    QVERIFY(TrackActivity::read(late).isEmpty());
+    rejectMalformedActivity(reopened, library);
+    if (QTest::currentTestFailed())
+        return;
+    editLateMetadata(directory);
 }
 
 
