@@ -84,16 +84,18 @@ struct SimulationPickerUi {
         touch = QTest::createTouchDevice();
     }
 
-    void runSimulation()
+    QQuickItem *quickButton() const
+    {
+        return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+    }
+
+    void observeStableButton(QPointer<QQuickItem> &button)
     {
         // Both maximization and closing the file dialog can leave a frame pending.
         // Resolve the button again after the map window has presented its layout.
         // Touch is directed to this window. After Cancel it must be exposed
         // and unblocked, even if the compositor has not restored keyboard focus.
         QTRY_VERIFY(window->isExposed() && !QGuiApplication::modalWindow());
-        const auto quickButton = [this] {
-            return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-        };
         QTRY_VERIFY(touchTargetReady(window, quickButton()));
         QPointer<QQuickItem> pending = quickButton();
         const auto original = pending->mapRectToScene(pending->boundingRect());
@@ -104,7 +106,7 @@ struct SimulationPickerUi {
         QObject context;
         QVERIFY(QMetaObject::invokeMethod(&context, [&offset] { offset.reset(); }, Qt::QueuedConnection));
         QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
-        QPointer<QQuickItem> button = quickButton();
+        button = quickButton();
         QVERIFY(!offset);
         QVERIFY(pending && pending == button);
         QVERIFY(touchTargetReady(window, button));
@@ -115,6 +117,14 @@ struct SimulationPickerUi {
         QVERIFY(touchTargetReady(window, button));
         QCOMPARE(button->mapRectToScene(button->boundingRect()), bounds);
         QVERIFY(window->isExposed() && !QGuiApplication::modalWindow());
+    }
+
+    void openQuickActions()
+    {
+        QPointer<QQuickItem> button;
+        observeStableButton(button);
+        if (QTest::currentTestFailed())
+            return;
         QSignalSpy buttonClicked(button, SIGNAL(clicked()));
         QVERIFY(buttonClicked.isValid());
         const auto center = sceneCenter(button);
@@ -131,7 +141,13 @@ struct SimulationPickerUi {
         QTest::touchEvent(window, touch).release(0, center, window);
         trace("after release");
         QTRY_COMPARE(buttonClicked.size(), 1);
+    }
 
+    void runSimulation()
+    {
+        openQuickActions();
+        if (QTest::currentTestFailed())
+            return;
         QPointer<QObject> menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
         QTRY_VERIFY(menu && menu->property("opened").toBool());
         auto *content = menu->property("contentItem").value<QQuickItem *>();
