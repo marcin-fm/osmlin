@@ -116,147 +116,162 @@ void PreferencesTest::cleanup() { trimTestHeap(); }
 void SmartTrackFolderTest::cleanup() { trimTestHeap(); }
 void PublicTransportTest::cleanup() { trimTestHeap(); }
 
-int main(int argc, char **argv)
+static int limitTrackWrites(const char *argument, struct rlimit &limits, int setFailure)
 {
-    if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker") {
-        QCoreApplication app(argc, argv);
-        const QString root = QString::fromLocal8Bit(argv[2]);
-        const QByteArray action(argv[4]);
-        const QString river = QString(100, QLatin1Char('r')) + ".gpx";
-        auto tracks = new Tracks(root);
-        int errors = 0;
-        const auto limit = QByteArray(argv[3]).toULongLong();
-        struct rlimit limits;
-        if (getrlimit(RLIMIT_FSIZE, &limits) != 0 || limits.rlim_max < limit)
-            return 2;
-        const auto hard = limits.rlim_max;
-        limits.rlim_cur = limit;
-        signal(SIGXFSZ, SIG_IGN);
+    const auto limit = QByteArray(argument).toULongLong();
+    if (getrlimit(RLIMIT_FSIZE, &limits) != 0 || limits.rlim_max < limit)
+        return 2;
+    limits.rlim_cur = limit;
+    signal(SIGXFSZ, SIG_IGN);
+    return setrlimit(RLIMIT_FSIZE, &limits) == 0 ? 0 : setFailure;
+}
+
+static int runPersistentTrackWorker(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const QString root = QString::fromLocal8Bit(argv[2]);
+    const QByteArray action(argv[4]);
+    const QString river = QString(100, QLatin1Char('r')) + ".gpx";
+    auto tracks = new Tracks(root);
+    int errors = 0;
+    struct rlimit limits;
+    if (const int error = limitTrackWrites(argv[3], limits, 3))
+        return error;
+    QObject observer;
+    QObject::connect(tracks, &Tracks::errorChanged, &observer, [&] {
+        if (tracks->error().isEmpty())
+            return;
+        ++errors;
+        QSettings cached(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
+        QProcess inspect;
+        inspect.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
+        const bool finished = inspect.waitForFinished(10000);
+        const auto result = QByteArray("OBSERVER error=") + tracks->error().toUtf8()
+            + " cachedBackup=" + cached.value("quickActionBackup").toStringList().join(",").toUtf8()
+            + " disk=" + (finished ? inspect.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT"))
+            + '\n';
+        fwrite(result.constData(), 1, result.size(), stdout);
+        fflush(stdout);
+        if (action == "repeat")
+            return;
+        limits.rlim_cur = limits.rlim_max;
         if (setrlimit(RLIMIT_FSIZE, &limits) != 0)
-            return 3;
-        QObject observer;
-        QObject::connect(tracks, &Tracks::errorChanged, &observer, [&] {
-            if (tracks->error().isEmpty())
-                return;
-            ++errors;
-            QSettings cached(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
-            QProcess inspect;
-            inspect.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
-            const bool finished = inspect.waitForFinished(10000);
-            const auto result = QByteArray("OBSERVER error=") + tracks->error().toUtf8()
-                + " cachedBackup=" + cached.value("quickActionBackup").toStringList().join(",").toUtf8()
-                + " disk=" + (finished ? inspect.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT"))
-                + '\n';
-            fwrite(result.constData(), 1, result.size(), stdout);
-            fflush(stdout);
-            if (action == "repeat")
-                return;
-            limits.rlim_cur = hard;
-            if (setrlimit(RLIMIT_FSIZE, &limits) != 0)
-                return;
-            if (action == "delete") {
-                delete tracks;
-                tracks = nullptr;
-                QSettings recovered(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
-                recovered.sync();
-                const auto line = QByteArray("DELETE sync=") + QByteArray::number(recovered.status()) + '\n';
-                fwrite(line.constData(), 1, line.size(), stdout);
-                fflush(stdout);
-                return;
-            }
-            if (action == "relocate") {
-                const auto renamed = tracks->renameTrack(tracks->rowForFile(river), "Creek");
-                const bool toggled = tracks->toggleAllShown();
-                const auto line = QByteArray("ACTION renamed=") + renamed.toUtf8()
-                    + " toggled=" + QByteArray::number(toggled) + '\n';
-                fwrite(line.constData(), 1, line.size(), stdout);
-            } else if (action == "remove") {
-                const bool removed = tracks->removeTrack(tracks->rowForFile(river));
-                const auto line = QByteArray("ACTION removed=") + QByteArray::number(removed) + '\n';
-                fwrite(line.constData(), 1, line.size(), stdout);
-            }
-            QProcess after;
-            after.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
-            const bool finishedAfter = after.waitForFinished(10000);
-            const auto line = QByteArray("RECOVERY ") + (finishedAfter ? after.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT")) + '\n';
+            return;
+        if (action == "delete") {
+            delete tracks;
+            tracks = nullptr;
+            QSettings recovered(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
+            recovered.sync();
+            const auto line = QByteArray("DELETE sync=") + QByteArray::number(recovered.status()) + '\n';
             fwrite(line.constData(), 1, line.size(), stdout);
             fflush(stdout);
-        });
-        const bool ok = tracks->toggleAllShown();
-        if (action == "repeat") {
-            const bool repeated = tracks->toggleAllShown();
-            const auto line = QByteArray("REPEAT ok=") + QByteArray::number(repeated) + " error=" + tracks->error().toUtf8() + '\n';
+            return;
+        }
+        if (action == "relocate") {
+            const auto renamed = tracks->renameTrack(tracks->rowForFile(river), "Creek");
+            const bool toggled = tracks->toggleAllShown();
+            const auto line = QByteArray("ACTION renamed=") + renamed.toUtf8()
+                + " toggled=" + QByteArray::number(toggled) + '\n';
+            fwrite(line.constData(), 1, line.size(), stdout);
+        } else if (action == "remove") {
+            const bool removed = tracks->removeTrack(tracks->rowForFile(river));
+            const auto line = QByteArray("ACTION removed=") + QByteArray::number(removed) + '\n';
             fwrite(line.constData(), 1, line.size(), stdout);
         }
-        const auto result = QByteArray("DONE ok=") + QByteArray::number(ok)
-            + " errors=" + QByteArray::number(errors)
-            + " alive=" + QByteArray::number(tracks != nullptr) + '\n';
-        fwrite(result.constData(), 1, result.size(), stdout);
-        fflush(stdout);
-        delete tracks;
-        return 0;
-    }
-    if (argc == 4 && QByteArray(argv[1]) == "--track-limit-worker") {
-        QCoreApplication app(argc, argv);
-        Tracks tracks(QString::fromLocal8Bit(argv[2]));
-        int visibility = 0;
-        int errors = 0;
-        QObject::connect(&tracks, &Tracks::visibilityChanged, [&] { ++visibility; });
-        QObject::connect(&tracks, &Tracks::errorChanged, [&] { ++errors; });
-        const auto limit = QByteArray(argv[3]).toULongLong();
-        struct rlimit limits;
-        if (getrlimit(RLIMIT_FSIZE, &limits) != 0 || limits.rlim_max < limit)
-            return 2;
-        const auto hard = limits.rlim_max;
-        limits.rlim_cur = limit;
-        signal(SIGXFSZ, SIG_IGN);
-        if (setrlimit(RLIMIT_FSIZE, &limits) != 0)
-            return 2;
-        const bool ok = tracks.toggleAllShown();
-        QProcess before;
-        before.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", QString::fromLocal8Bit(argv[2])});
-        if (!before.waitForFinished(10000) || before.exitCode() != 0)
-            return 4;
-        const auto diskBefore = before.readAllStandardOutput().trimmed();
-        limits.rlim_cur = hard;
-        if (setrlimit(RLIMIT_FSIZE, &limits) != 0)
-            return 5;
-        QSettings unrelated(QDir(QString::fromLocal8Bit(argv[2])).filePath("selection.ini"), QSettings::IniFormat);
-        unrelated.setValue("unrelated", "value");
-        unrelated.sync();
-        if (unrelated.status() != QSettings::NoError)
-            return 6;
         QProcess after;
-        after.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", QString::fromLocal8Bit(argv[2])});
-        if (!after.waitForFinished(10000) || after.exitCode() != 0)
-            return 7;
-        const auto result = QByteArray("WORKER ok=") + QByteArray::number(ok)
-            + " visibility=" + QByteArray::number(visibility) + " errors=" + QByteArray::number(errors)
-            + " error=" + tracks.error().toUtf8() + " shown=" + tracks.shownFiles().join(",").toUtf8()
-            + " before=" + diskBefore + " after=" + after.readAllStandardOutput().trimmed() + '\n';
-        fwrite(result.constData(), 1, result.size(), stdout);
+        after.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
+        const bool finishedAfter = after.waitForFinished(10000);
+        const auto line = QByteArray("RECOVERY ") + (finishedAfter ? after.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT")) + '\n';
+        fwrite(line.constData(), 1, line.size(), stdout);
         fflush(stdout);
-        return 0;
+    });
+    const bool ok = tracks->toggleAllShown();
+    if (action == "repeat") {
+        const bool repeated = tracks->toggleAllShown();
+        const auto line = QByteArray("REPEAT ok=") + QByteArray::number(repeated) + " error=" + tracks->error().toUtf8() + '\n';
+        fwrite(line.constData(), 1, line.size(), stdout);
     }
-    if (argc == 3 && QByteArray(argv[1]) == "--inspect-track-visibility") {
-        QCoreApplication app(argc, argv);
-        Tracks tracks(QString::fromLocal8Bit(argv[2]));
-        QSettings selection(QDir(QString::fromLocal8Bit(argv[2])).filePath("selection.ini"), QSettings::IniFormat);
-        const auto result = QByteArray("REOPEN shown=") + tracks.shownFiles().join(",").toUtf8()
-            + " backup=" + selection.value("quickActionBackup").toStringList().join(",").toUtf8()
-            + " present=" + QByteArray::number(selection.contains("quickActionBackup")) + '\n';
-        fwrite(result.constData(), 1, result.size(), stdout);
-        fflush(stdout);
-        return EXIT_SUCCESS;
-    }
-    if (argc == 3 && QByteArray(argv[1]) == "--verify-profile-settings") {
-        QCoreApplication app(argc, argv);
-        QSettings settings(QString::fromLocal8Bit(argv[2]), QSettings::IniFormat);
-        if (settings.value(QStringLiteral("unrelated/pending")).toString() != QStringLiteral("preserve me"))
-            return EXIT_FAILURE;
-        ApplicationProfiles profiles(settings);
-        return profiles.profiles().size() > 13 ? EXIT_SUCCESS : EXIT_FAILURE;
-    }
+    const auto result = QByteArray("DONE ok=") + QByteArray::number(ok)
+        + " errors=" + QByteArray::number(errors)
+        + " alive=" + QByteArray::number(tracks != nullptr) + '\n';
+    fwrite(result.constData(), 1, result.size(), stdout);
+    fflush(stdout);
+    delete tracks;
+    return 0;
+}
+
+static int runTrackLimitWorker(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    Tracks tracks(QString::fromLocal8Bit(argv[2]));
+    int visibility = 0;
+    int errors = 0;
+    QObject::connect(&tracks, &Tracks::visibilityChanged, [&] { ++visibility; });
+    QObject::connect(&tracks, &Tracks::errorChanged, [&] { ++errors; });
+    struct rlimit limits;
+    if (const int error = limitTrackWrites(argv[3], limits, 2))
+        return error;
+    const bool ok = tracks.toggleAllShown();
+    QProcess before;
+    before.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", QString::fromLocal8Bit(argv[2])});
+    if (!before.waitForFinished(10000) || before.exitCode() != 0)
+        return 4;
+    const auto diskBefore = before.readAllStandardOutput().trimmed();
+    limits.rlim_cur = limits.rlim_max;
+    if (setrlimit(RLIMIT_FSIZE, &limits) != 0)
+        return 5;
+    QSettings unrelated(QDir(QString::fromLocal8Bit(argv[2])).filePath("selection.ini"), QSettings::IniFormat);
+    unrelated.setValue("unrelated", "value");
+    unrelated.sync();
+    if (unrelated.status() != QSettings::NoError)
+        return 6;
+    QProcess after;
+    after.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", QString::fromLocal8Bit(argv[2])});
+    if (!after.waitForFinished(10000) || after.exitCode() != 0)
+        return 7;
+    const auto result = QByteArray("WORKER ok=") + QByteArray::number(ok)
+        + " visibility=" + QByteArray::number(visibility) + " errors=" + QByteArray::number(errors)
+        + " error=" + tracks.error().toUtf8() + " shown=" + tracks.shownFiles().join(",").toUtf8()
+        + " before=" + diskBefore + " after=" + after.readAllStandardOutput().trimmed() + '\n';
+    fwrite(result.constData(), 1, result.size(), stdout);
+    fflush(stdout);
+    return 0;
+}
+
+static int inspectTrackVisibility(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    Tracks tracks(QString::fromLocal8Bit(argv[2]));
+    QSettings selection(QDir(QString::fromLocal8Bit(argv[2])).filePath("selection.ini"), QSettings::IniFormat);
+    const auto result = QByteArray("REOPEN shown=") + tracks.shownFiles().join(",").toUtf8()
+        + " backup=" + selection.value("quickActionBackup").toStringList().join(",").toUtf8()
+        + " present=" + QByteArray::number(selection.contains("quickActionBackup")) + '\n';
+    fwrite(result.constData(), 1, result.size(), stdout);
+    fflush(stdout);
+    return EXIT_SUCCESS;
+}
+
+static int verifyProfileSettings(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    QSettings settings(QString::fromLocal8Bit(argv[2]), QSettings::IniFormat);
+    if (settings.value(QStringLiteral("unrelated/pending")).toString() != QStringLiteral("preserve me"))
+        return EXIT_FAILURE;
+    ApplicationProfiles profiles(settings);
+    return profiles.profiles().size() > 13 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker")
+        return runPersistentTrackWorker(argc, argv);
+    if (argc == 4 && QByteArray(argv[1]) == "--track-limit-worker")
+        return runTrackLimitWorker(argc, argv);
+    if (argc == 3 && QByteArray(argv[1]) == "--inspect-track-visibility")
+        return inspectTrackVisibility(argc, argv);
+    if (argc == 3 && QByteArray(argv[1]) == "--verify-profile-settings")
+        return verifyProfileSettings(argc, argv);
+
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
         {"profiles-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ProfilesTest>(); } },
