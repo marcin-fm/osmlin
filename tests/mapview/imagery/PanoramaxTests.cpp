@@ -27,37 +27,9 @@
 
 using namespace MapViewTestSupport;
 
-void StreetImageryTest::opensPanoramaxPictureWithTouch()
+namespace {
+void checkContributorMatches(StreetImageryTileServer &server, StreetImageryLayer &layer)
 {
-    StreetImageryTileServer server(sampleTile());
-    server.selectedPath = "/api/map/2/17/74332/40204.mvt";
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    const auto decoded = Panoramax::decodeTile(sampleTile(), 17, 74332, 40204);
-    QVERIFY(decoded && decoded->pictures.size() == 1);
-    const auto coordinate = decoded->pictures.first().coordinate;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    BundledPlugins plugins(settings);
-    StreetImageryLayer layer(settings, &profiles, server.endpoint());
-    layer.setContributorEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/users/search"))));
-    server.usersBody = R"({"features":[{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
-    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
-    server.sequenceBody = R"({"features":[
-      {"id":"sample-image","collection":"sample-sequence","geometry":{"coordinates":[2,48]},
-       "properties":{"datetime":"2024-07-18T05:48:24Z","pers:interior_orientation":{"field_of_view":360}},
-       "providers":[{"id":"sample-account","roles":["producer"]}]},
-      {"id":"outside-viewport","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
-       "properties":{"datetime":"2024-07-18T05:49:24Z","pers:interior_orientation":{"field_of_view":360}},
-       "providers":[{"id":"sample-account","roles":["producer"]}]}],"links":[]})";
-    QVERIFY(layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), true));
-    QVERIFY(layer.setContributor(QStringLiteral("sample-account")));
-    StreetImageryLayer restored(settings, &profiles, server.endpoint());
-    QCOMPARE(restored.from(), QDate(2024, 7, 18));
-    QCOMPARE(restored.through(), QDate(2024, 7, 18));
-    QVERIFY(restored.panoramaOnly());
-    QCOMPARE(restored.contributor(), QStringLiteral("sample-account"));
     layer.lookupContributor(QStringLiteral("aLiCe"));
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
     QCOMPARE(layer.contributorLookupLabel(), QStringLiteral("Alice@federated.example"));
@@ -103,13 +75,10 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     layer.lookupContributor(QStringLiteral("nobody"));
     QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
-    server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
-    layer.lookupContributor(QStringLiteral("Alice"));
-    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
-    QVERIFY(layer.setContributorWithLabel(layer.contributorLookupId(), layer.contributorLookupLabel()));
-    StreetImageryLayer namedRestored(settings, &profiles, server.endpoint());
-    QCOMPARE(namedRestored.contributor(), QStringLiteral("sample-account"));
-    QCOMPARE(namedRestored.contributorLabel(), QStringLiteral("Alice@federated.example"));
+}
+
+void checkContributorFailures(StreetImageryTileServer &server, StreetImageryLayer &layer)
+{
     server.usersStatus = "206 Partial Content";
     server.usersBody = R"({"features":[{"id":"other","name":"Other"}]})";
     layer.lookupContributor(QStringLiteral("other"));
@@ -133,6 +102,77 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     QCOMPARE(server.requests.size(), requestsBeforeLongQuery);
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
+}
+
+template<typename Touch>
+void retryPictureTile(StreetImageryTileServer &server, StreetImageryLayer &layer,
+                      QQuickWindow *window, QQuickItem *cacheRetry, const Touch &touchItem)
+{
+    QVERIFY(cacheRetry && cacheRetry->isVisible() && cacheRetry->isEnabled());
+    QSignalSpy cacheRetryClicked(cacheRetry, SIGNAL(clicked()));
+    QVERIFY(cacheRetryClicked.isValid());
+    const auto requestsBeforeRetry = server.requests.size();
+    touchItem("retryPanoramax");
+    QTRY_COMPARE(cacheRetryClicked.size(), 1);
+    const auto hasFreshCacheRequest = [&] {
+        for (auto index = requestsBeforeRetry; index < server.requests.size(); ++index) {
+            if (server.requests.at(index) == server.selectedPath)
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY(hasFreshCacheRequest());
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.error().isEmpty());
+    QCOMPARE(cacheRetryClicked.size(), 1);
+    saveScreenshot(window, QStringLiteral("phone-panoramax-cache-retry.png"));
+}
+}
+
+void StreetImageryTest::opensPanoramaxPictureWithTouch()
+{
+    StreetImageryTileServer server(sampleTile());
+    server.selectedPath = "/api/map/2/17/74332/40204.mvt";
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto decoded = Panoramax::decodeTile(sampleTile(), 17, 74332, 40204);
+    QVERIFY(decoded && decoded->pictures.size() == 1);
+    const auto coordinate = decoded->pictures.first().coordinate;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    StreetImageryLayer layer(settings, &profiles, server.endpoint());
+    layer.setContributorEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/users/search"))));
+    server.usersBody = R"({"features":[{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    server.sequenceBody = R"({"features":[
+      {"id":"sample-image","collection":"sample-sequence","geometry":{"coordinates":[2,48]},
+       "properties":{"datetime":"2024-07-18T05:48:24Z","pers:interior_orientation":{"field_of_view":360}},
+       "providers":[{"id":"sample-account","roles":["producer"]}]},
+      {"id":"outside-viewport","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z","pers:interior_orientation":{"field_of_view":360}},
+       "providers":[{"id":"sample-account","roles":["producer"]}]}],"links":[]})";
+    QVERIFY(layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), true));
+    QVERIFY(layer.setContributor(QStringLiteral("sample-account")));
+    StreetImageryLayer restored(settings, &profiles, server.endpoint());
+    QCOMPARE(restored.from(), QDate(2024, 7, 18));
+    QCOMPARE(restored.through(), QDate(2024, 7, 18));
+    QVERIFY(restored.panoramaOnly());
+    QCOMPARE(restored.contributor(), QStringLiteral("sample-account"));
+    checkContributorMatches(server, layer);
+    if (QTest::currentTestFailed())
+        return;
+    server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
+    layer.lookupContributor(QStringLiteral("Alice"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
+    QVERIFY(layer.setContributorWithLabel(layer.contributorLookupId(), layer.contributorLookupLabel()));
+    StreetImageryLayer namedRestored(settings, &profiles, server.endpoint());
+    QCOMPARE(namedRestored.contributor(), QStringLiteral("sample-account"));
+    QCOMPARE(namedRestored.contributorLabel(), QStringLiteral("Alice@federated.example"));
+    checkContributorFailures(server, layer);
+    if (QTest::currentTestFailed())
+        return;
     server.requests.clear();
     QVERIFY(!layer.setFilters(QDate(2024, 7, 19), QDate(2024, 7, 18), false));
     QVERIFY(!layer.setContributor(QString(129, QLatin1Char('a'))));
@@ -313,24 +353,9 @@ void StreetImageryTest::opensPanoramaxPictureWithTouch()
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-panoramax-cache-error.png"));
     auto *cacheRetry = item("retryPanoramax");
-    QVERIFY(cacheRetry && cacheRetry->isVisible() && cacheRetry->isEnabled());
-    QSignalSpy cacheRetryClicked(cacheRetry, SIGNAL(clicked()));
-    QVERIFY(cacheRetryClicked.isValid());
-    const auto requestsBeforeRetry = server.requests.size();
-    touchItem("retryPanoramax");
-    QTRY_COMPARE(cacheRetryClicked.size(), 1);
-    const auto hasFreshCacheRequest = [&] {
-        for (auto index = requestsBeforeRetry; index < server.requests.size(); ++index) {
-            if (server.requests.at(index) == server.selectedPath)
-                return true;
-        }
-        return false;
-    };
-    QTRY_VERIFY(hasFreshCacheRequest());
-    QTRY_COMPARE(layer.features().pictures.size(), 1);
-    QVERIFY(layer.error().isEmpty());
-    QCOMPARE(cacheRetryClicked.size(), 1);
-    saveScreenshot(window, QStringLiteral("phone-panoramax-cache-retry.png"));
+    retryPictureTile(server, layer, window, cacheRetry, touchItem);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QMetaObject::invokeMethod(settingsDialog, "close"));
     QTRY_VERIFY(!settingsDialog->property("opened").toBool());
     back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
