@@ -217,25 +217,18 @@ void TrackRouteInfoTest::preservesSurfaceColoringAcrossWidthEditAndExport()
     QVERIFY(!routeInfoTracks.appearance(routeInfoRow).contains("unsupportedColoring"));
 }
 
-void MapViewTest::colorsTracksBySpeedWithTouch()
+static void writeSpeedSample(const QTemporaryDir &directory)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
         "<trkpt lat=\"56\" lon=\"24\"><time>2020-01-01T00:00:00Z</time></trkpt>"
         "<trkpt lat=\"56\" lon=\"24.001\"><time>2020-01-01T00:00:10Z</time></trkpt>"
         "<trkpt lat=\"56\" lon=\"24.003\"><time>2020-01-01T00:00:20Z</time></trkpt>"
         "</trkseg></trk></gpx>";
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("speed.gpx"), gpx));
-    Tracks tracks(directory.path());
-    const int row = tracks.rowForFile("speed.gpx");
-    QVERIFY(row >= 0);
-    QVERIFY(tracks.setShown(row, true));
+}
 
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
-                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    QVERIFY(window);
+static void chooseSpeedColoring(QQuickWindow *window)
+{
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     auto *touch = QTest::createTouchDevice();
@@ -276,6 +269,27 @@ void MapViewTest::colorsTracksBySpeedWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-color-by-speed.png"));
     QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
     QVERIFY(tap(item("saveTrackAppearance")));
+}
+
+void MapViewTest::colorsTracksBySpeedWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    writeSpeedSample(directory);
+    if (QTest::currentTestFailed())
+        return;
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("speed.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, true));
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
+    chooseSpeedColoring(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("speed"));
     const auto segments = tracks.visibleSegments();
     QCOMPARE(segments.size(), 1);
