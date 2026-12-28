@@ -80,13 +80,8 @@ bool scrollToBottom(QQuickItem *scroll)
 }
 
 
-void PluginTest::identifiesPluginPackageActions()
+static void installActionPackages(const QTemporaryDir &directory, PluginPackages &packages)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    BundledPlugins plugins(settings);
-    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
     const auto first = directory.filePath(QStringLiteral("first.osf"));
     const auto second = directory.filePath(QStringLiteral("second.osf"));
     const auto third = directory.filePath(QStringLiteral("unnamed.osf"));
@@ -106,12 +101,10 @@ void PluginTest::identifiesPluginPackageActions()
     QVERIFY(packages.importPackage(QUrl::fromLocalFile(second)));
     QVERIFY(packages.importPackage(QUrl::fromLocalFile(third)));
     QCOMPARE(packages.packages().size(), 3);
+}
 
-    PluginMapWindow fixture;
-    fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
-    if (QTest::currentTestFailed())
-        return;
-    auto *window = fixture.window;
+static void revealPackageActions(QQuickWindow *window)
+{
     auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
     QVERIFY(page);
     auto *scroll = page->property("flickable").value<QQuickItem *>();
@@ -143,7 +136,26 @@ void PluginTest::identifiesPluginPackageActions()
     QVERIFY(contentY() > initialY);
     QVERIFY(atBottom());
     saveScreenshot(window, QStringLiteral("phone-package-accessibility-bottom.png"));
+}
 
+void PluginTest::identifiesPluginPackageActions()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    installActionPackages(directory, packages);
+    if (QTest::currentTestFailed())
+        return;
+    PluginMapWindow fixture;
+    fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    revealPackageActions(window);
+    if (QTest::currentTestFailed())
+        return;
     const auto findNamed = [&](const QString &objectName, const QString &name) {
         const auto find = [&](auto &&self, QQuickItem *root) -> QQuickItem * {
             if (root->objectName() == objectName) {
