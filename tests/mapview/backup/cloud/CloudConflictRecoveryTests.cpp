@@ -381,15 +381,11 @@ void MapViewTest::cloudConflictPauseProcessRestart()
     }
 }
 
-void MapViewTest::retainsUnsupportedCloudGpxConflict()
+static void prepareConflictingTrip(CloudServer &server, const QString &source, QByteArray &remoteData)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto source = directory.filePath("Trip.gpx");
     QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
-    auto remoteData = waypointGroupGpx;
+    remoteData = waypointGroupGpx;
     remoteData.replace("Bridge", "Cloud Bridge");
-    CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray inventory = R"({"allFiles":[
         {"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1235},
@@ -403,6 +399,24 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         {"200 OK", CloudGpx::encodeGzip(remoteData)},
         {"200 OK", CloudGpx::encodeGzip(R"({"type":"GPX","file":"/tracks/Trip.gpx","color":"#ff123456"})")}
     };
+}
+
+static void importLocalTrip(Tracks &tracks, const QString &source)
+{
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
+}
+
+void MapViewTest::retainsUnsupportedCloudGpxConflict()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("Trip.gpx");
+    CloudServer server;
+    QByteArray remoteData;
+    prepareConflictingTrip(server, source, remoteData);
+    if (QTest::currentTestFailed())
+        return;
     QByteArray originalData;
     QByteArray originalInfo;
     QString originalMarkerId;
@@ -411,8 +425,9 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         Favorites favorites(directory.filePath("favorites.gpx"));
         Tracks tracks(directory.filePath("tracks"));
         if (!restart) {
-            QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
-            QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
+            importLocalTrip(tracks, source);
+            if (QTest::currentTestFailed())
+                return;
         }
         QCOMPARE(tracks.rowCount(), 1);
         PlaceBackup local(favorites, tracks);
