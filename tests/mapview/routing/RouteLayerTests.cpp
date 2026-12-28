@@ -22,8 +22,52 @@
 
 using namespace MapViewTestSupport;
 
+static void checkRejectedUnknownRouteLayerPreferences()
+{
+    RouteLayers layers;
+    const auto initial = layers.settings();
+    QVERIFY(!layers.setEnabled(QStringLiteral("notAPreference"), true));
+    QVERIFY(!layers.setOption(QStringLiteral("showCycleRoutes"), QStringLiteral("sometimes")));
+    QCOMPARE(layers.settings(), initial);
+}
+
+static void checkRejectedUnsupportedRouteLayerHikingOptions()
+{
+    const auto hiking = QStringLiteral("hikingRoutesOSMC");
+    OsmAnd::MapStylesCollection noHikingOptionsCollection;
+    QVERIFY(noHikingOptionsCollection.addStyleFromByteArray(R"(
+        <renderingStyle name="Hiking without options" version="1">
+            <renderingProperty attr="hikingRoutesOSMC" type="string" possibleValues="unrecognizedHikingOption"/>
+        </renderingStyle>
+    )", QStringLiteral("hiking-without-options.render.xml")));
+    const auto noHikingOptions =
+        noHikingOptionsCollection.getResolvedStyleByName(QStringLiteral("hiking-without-options"));
+    QVERIFY(noHikingOptions);
+    const auto hikingParameter = noHikingOptions->getParameter(hiking);
+    QVERIFY(hikingParameter);
+    QCOMPARE(hikingParameter->getDataType(), OsmAnd::MapStyleValueDataType::String);
+    const auto unsupportedHiking = RouteLayers::choices(*noHikingOptions);
+    const auto hikingChoice = std::find_if(unsupportedHiking.cbegin(), unsupportedHiking.cend(),
+        [&hiking](const QVariant &choice) {
+            return choice.toMap().value(QStringLiteral("id")).toString() == hiking;
+        });
+    QVERIFY(hikingChoice != unsupportedHiking.cend());
+    QVERIFY(!hikingChoice->toMap().value(QStringLiteral("supported")).toBool());
+    RouteLayers noHikingLayers;
+    const auto noHikingSettings = noHikingLayers.settings();
+    QVERIFY(!noHikingLayers.setEnabled(hiking, true, noHikingOptions.get()));
+    QCOMPARE(noHikingLayers.settings(), noHikingSettings);
+}
+
 void MapViewTest::configuresRouteLayers()
 {
+    checkRejectedUnknownRouteLayerPreferences();
+    if (QTest::currentTestFailed())
+        return;
+    checkRejectedUnsupportedRouteLayerHikingOptions();
+    if (QTest::currentTestFailed())
+        return;
+
     const auto collection = MapStyles::bundled();
     const auto regular = collection->getResolvedStyleByName(QStringLiteral("default"));
     const auto winter = collection->getResolvedStyleByName(QStringLiteral("skimap"));
@@ -47,8 +91,6 @@ void MapViewTest::configuresRouteLayers()
     const auto classId = classes.first().toMap().value(QStringLiteral("id")).toString();
 
     RouteLayers layers;
-    QVERIFY(!layers.setEnabled(QStringLiteral("notAPreference"), true));
-    QVERIFY(!layers.setOption(cycle, QStringLiteral("sometimes")));
     QVERIFY(layers.setEnabled(cycle, true));
     QVERIFY(layers.setOption(cycle, yes));
     QVERIFY(layers.setEnabled(mountain, true));
@@ -96,30 +138,6 @@ void MapViewTest::configuresRouteLayers()
     QCOMPARE(settings.value(cycle), yes);
     QVERIFY(!settings.contains(nodes));
     QCOMPARE(layers.settings().value(QStringLiteral("options")).toMap().value(hiking).toString(), hikingNodes);
-
-    OsmAnd::MapStylesCollection noHikingOptionsCollection;
-    QVERIFY(noHikingOptionsCollection.addStyleFromByteArray(R"(
-        <renderingStyle name="Hiking without options" version="1">
-            <renderingProperty attr="hikingRoutesOSMC" type="string" possibleValues="unrecognizedHikingOption"/>
-        </renderingStyle>
-    )", QStringLiteral("hiking-without-options.render.xml")));
-    const auto noHikingOptions =
-        noHikingOptionsCollection.getResolvedStyleByName(QStringLiteral("hiking-without-options"));
-    QVERIFY(noHikingOptions);
-    const auto hikingParameter = noHikingOptions->getParameter(hiking);
-    QVERIFY(hikingParameter);
-    QCOMPARE(hikingParameter->getDataType(), OsmAnd::MapStyleValueDataType::String);
-    const auto unsupportedHiking = RouteLayers::choices(*noHikingOptions);
-    const auto hikingChoice = std::find_if(unsupportedHiking.cbegin(), unsupportedHiking.cend(),
-        [&hiking](const QVariant &choice) {
-            return choice.toMap().value(QStringLiteral("id")).toString() == hiking;
-        });
-    QVERIFY(hikingChoice != unsupportedHiking.cend());
-    QVERIFY(!hikingChoice->toMap().value(QStringLiteral("supported")).toBool());
-    RouteLayers noHikingLayers;
-    const auto noHikingSettings = noHikingLayers.settings();
-    QVERIFY(!noHikingLayers.setEnabled(hiking, true, noHikingOptions.get()));
-    QCOMPARE(noHikingLayers.settings(), noHikingSettings);
 
     QVERIFY(layers.setEnabled(cycle, false));
     QVERIFY(layers.setEnabled(mountain, false));
