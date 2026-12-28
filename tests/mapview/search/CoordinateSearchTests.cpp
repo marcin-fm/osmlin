@@ -318,6 +318,49 @@ void MapViewTest::opensCoordinateResultWithTouch()
     saveScreenshot(window, QStringLiteral("phone-coordinate-dialog-link-result.png"));
 }
 
+static void verifyCoordinateOfferBoundaries(QQuickWindow *window, MapSearch *search)
+{
+    const auto completion = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("completeCoordinateSearch"));
+    };
+    const auto offersCompletion = [&] { return completion() && completion()->isVisible(); };
+    // Each edit must dismiss a visible offer, even when it completes a valid pair.
+    for (const auto &[partial, text] : {std::pair{"56", "56 Riga"}, {"90", "90.1"},
+                                       {"56.95", "56.95,24.1"}, {"S 12", "S -12"},
+                                       {"12", "12 Main Street"}, {"12", "12 N"},
+                                       {"0.5", ".5"}, {"12", "https://example.org/12"},
+                                       {"12.5", "12.5.6"}, {"12.5", "12-3"}, {"12.5", "Riga"}}) {
+        search->setQuery(QString::fromLatin1(partial));
+        QTRY_VERIFY(offersCompletion());
+        search->setQuery(QString::fromLatin1(text));
+        QVERIFY2(!offersCompletion(), text);
+        search->setQuery(QString::fromLatin1(partial));
+        QTRY_VERIFY2(offersCompletion(), partial);
+    }
+    // An overflowing numeric token must not become a coordinate completion.
+    search->setQuery(QStringLiteral("56.95"));
+    QTRY_VERIFY(offersCompletion());
+    search->setQuery(QStringLiteral("9").repeated(400));
+    QTRY_VERIFY(!offersCompletion());
+
+    // At the pole the completion is valid, but a value just beyond it and
+    // a signed hemisphere token are rejected rather than silently rewritten.
+    search->setQuery(QStringLiteral("S 90"));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(completion()->property("text").toString(),
+             QStringLiteral("Complete coordinates: -90"));
+    search->setQuery(QStringLiteral("S 90.01"));
+    QTRY_VERIFY(!offersCompletion());
+    search->setQuery(QStringLiteral("S 12.5"));
+    QTRY_VERIFY(offersCompletion());
+    search->setQuery(QStringLiteral("S-12.5"));
+    QTRY_VERIFY(!offersCompletion());
+    search->setQuery(QStringLiteral("S 12.5"));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(completion()->property("text").toString(),
+             QStringLiteral("Complete coordinates: -12.5"));
+}
+
 void MapViewTest::completesPartialCoordinateWithTouch()
 {
     QTemporaryDir directory;
@@ -342,41 +385,9 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     openCoordinateQuery(window);
     if (QTest::currentTestFailed())
         return;
-    // Each edit must dismiss a visible offer, even when it completes a valid pair.
-    for (const auto &[partial, text] : {std::pair{"56", "56 Riga"}, {"90", "90.1"},
-                                       {"56.95", "56.95,24.1"}, {"S 12", "S -12"},
-                                       {"12", "12 Main Street"}, {"12", "12 N"},
-                                       {"0.5", ".5"}, {"12", "https://example.org/12"},
-                                       {"12.5", "12.5.6"}, {"12.5", "12-3"}, {"12.5", "Riga"}}) {
-        map->search()->setQuery(QString::fromLatin1(partial));
-        QTRY_VERIFY(offersCompletion());
-        map->search()->setQuery(QString::fromLatin1(text));
-        QVERIFY2(!offersCompletion(), text);
-        map->search()->setQuery(QString::fromLatin1(partial));
-        QTRY_VERIFY2(offersCompletion(), partial);
-    }
-    // An overflowing numeric token must not become a coordinate completion.
-    map->search()->setQuery(QStringLiteral("56.95"));
-    QTRY_VERIFY(offersCompletion());
-    map->search()->setQuery(QStringLiteral("9").repeated(400));
-    QTRY_VERIFY(!offersCompletion());
-
-    // At the pole the completion is valid, but a value just beyond it and
-    // a signed hemisphere token are rejected rather than silently rewritten.
-    map->search()->setQuery(QStringLiteral("S 90"));
-    QTRY_VERIFY(offersCompletion());
-    QCOMPARE(item(completionName)->property("text").toString(),
-             QStringLiteral("Complete coordinates: -90"));
-    map->search()->setQuery(QStringLiteral("S 90.01"));
-    QTRY_VERIFY(!offersCompletion());
-    map->search()->setQuery(QStringLiteral("S 12.5"));
-    QTRY_VERIFY(offersCompletion());
-    map->search()->setQuery(QStringLiteral("S-12.5"));
-    QTRY_VERIFY(!offersCompletion());
-    map->search()->setQuery(QStringLiteral("S 12.5"));
-    QTRY_VERIFY(offersCompletion());
-    QCOMPARE(item(completionName)->property("text").toString(),
-             QStringLiteral("Complete coordinates: -12.5"));
+    verifyCoordinateOfferBoundaries(window, map->search());
+    if (QTest::currentTestFailed())
+        return;
 
     map->search()->setQuery(QStringLiteral("ordinary place"));
     QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
