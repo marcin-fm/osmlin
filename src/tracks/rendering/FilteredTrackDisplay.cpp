@@ -131,6 +131,100 @@ bool FilteredTrackDisplay::refresh(const QString &directory, const QList<Request
     return hadResults;
 }
 
+static FilterResult filterTracks(const QString &directory,
+                                 const QList<FilteredTrackDisplay::Request> &requests,
+                                 const std::function<void()> &loadedTestHook)
+{
+    FilterResult result;
+    for (const auto &request : requests) {
+        QList<Tracks::Segment> segments;
+        const auto options = TrackFilter::parseOptions(request.options);
+        QByteArray identity;
+        const auto source = loadManagedFilterSource(directory, request.file, identity);
+        if (loadedTestHook)
+            loadedTestHook();
+        if (options && source) {
+            const auto filtered = TrackFilter::apply(*source, *options);
+            TrackAnalysis analysis;
+            QList<OsmAnd::Ref<Gpx::WptPt>> joined;
+            QList<int> joinedOriginalIndices;
+            QList<RouteInfoRange> joinedRouteInfo;
+            bool joinedRouteInfoComplete = true;
+            int sourceSegmentIndex = 0;
+            int sourceOffset = 0;
+            int routeSegmentIndex = 0;
+            QList<OsmAnd::Ref<Gpx::TrkSegment>> sourceSegments;
+            for (const auto &track : source->tracks)
+                for (const auto &segment : track->segments)
+                    sourceSegments.append(segment);
+            for (const auto &track : filtered.document->tracks)
+                for (const auto &segment : track->segments) {
+                    // Filtered points retain their source object identity. Recover
+                    // their original indices before decoding indexed route metadata.
+                    while (sourceSegmentIndex < sourceSegments.size()) {
+                        const auto &candidate = sourceSegments.at(sourceSegmentIndex);
+                        if (!segment->points.isEmpty() && candidate->points.contains(segment->points.first()))
+                            break;
+                        if (!candidate->points.isEmpty()) {
+                            ++routeSegmentIndex;
+                            joinedRouteInfoComplete = false;
+                        }
+                        sourceOffset += candidate->points.size();
+                        ++sourceSegmentIndex;
+                    }
+                    if (sourceSegmentIndex >= sourceSegments.size())
+                        continue;
+                    const auto &original = sourceSegments.at(sourceSegmentIndex);
+                    const auto indices = originalPointIndices(*original, *segment);
+                    QList<int> routePointIndexes;
+                    if (routeSegmentIndex < source->routes.size() && source->routes.at(routeSegmentIndex))
+                        routePointIndexes = RouteInfoSegments::routePointIndexes(source->routes.at(routeSegmentIndex)->points);
+                    const auto routeInfo = RouteInfoSegments::decode(*original, routePointIndexes);
+                    const auto previousCount = segments.size();
+                    joined.append(segment->points);
+                    appendSegments(segments, analysis, segment->points, gpxColor(*segment, gpxColor(*track, 0)), {});
+                    if (indices.size() == segment->points.size())
+                        remapSegments(segments, previousCount, indices, routeInfo ? &*routeInfo : nullptr);
+                    if (!joinedOriginalIndices.isEmpty() && !segment->points.isEmpty()) {
+                        const auto &a = joined.at(joined.size() - segment->points.size() - 1)->position;
+                        const auto &b = segment->points.first()->position;
+                        if (a.latitude != b.latitude || a.longitude != b.longitude)
+                            joinedRouteInfoComplete = false;
+                    }
+                    if (indices.size() != segment->points.size()
+                        || !RouteInfoSegments::appendCovered(joinedRouteInfo, routeInfo,
+                                                              original->points.size(), sourceOffset))
+                        joinedRouteInfoComplete = false;
+                    for (int index : indices)
+                        joinedOriginalIndices.append(sourceOffset + index);
+                    sourceOffset += original->points.size();
+                    if (!original->points.isEmpty())
+                        ++routeSegmentIndex;
+                    ++sourceSegmentIndex;
+                }
+            if (request.joined && segments.size() > 1) {
+                segments.clear();
+                analysis = {};
+                appendSegments(segments, analysis, joined, gpxColor(*filtered.document, 0), {});
+                if (joinedOriginalIndices.size() == joined.size())
+                    remapSegments(segments, 0, joinedOriginalIndices, joinedRouteInfoComplete ? &joinedRouteInfo : nullptr);
+            }
+            bool hasTrackPoints = false;
+            for (const auto &track : source->tracks)
+                for (const auto &segment : track->segments)
+                    hasTrackPoints |= !segment->points.isEmpty();
+            if (!hasTrackPoints) {
+                analysis = {};
+                for (const auto &route : filtered.document->routes)
+                    appendSegments(segments, analysis, route->points, gpxColor(*route, gpxColor(*filtered.document, 0)), {});
+            }
+            result.first.insert(request.file, segments);
+            result.second.insert(request.file, identity);
+        }
+    }
+    return result;
+}
+
 void FilteredTrackDisplay::start()
 {
     if (m_running || m_requests.isEmpty())
@@ -168,93 +262,6 @@ void FilteredTrackDisplay::start()
     watcher->setFuture(QtConcurrent::run(pool, [directory, requests, testHook, loadedTestHook] {
         if (testHook)
             testHook();
-        FilterResult result;
-        for (const auto &request : requests) {
-            QList<Tracks::Segment> segments;
-            const auto options = TrackFilter::parseOptions(request.options);
-            QByteArray identity;
-            const auto source = loadManagedFilterSource(directory, request.file, identity);
-            if (loadedTestHook)
-                loadedTestHook();
-            if (options && source) {
-                const auto filtered = TrackFilter::apply(*source, *options);
-                TrackAnalysis analysis;
-                QList<OsmAnd::Ref<Gpx::WptPt>> joined;
-                QList<int> joinedOriginalIndices;
-                QList<RouteInfoRange> joinedRouteInfo;
-                bool joinedRouteInfoComplete = true;
-                int sourceSegmentIndex = 0;
-                int sourceOffset = 0;
-                int routeSegmentIndex = 0;
-                QList<OsmAnd::Ref<Gpx::TrkSegment>> sourceSegments;
-                for (const auto &track : source->tracks)
-                    for (const auto &segment : track->segments)
-                        sourceSegments.append(segment);
-                for (const auto &track : filtered.document->tracks)
-                    for (const auto &segment : track->segments) {
-                        // Filtered points retain their source object identity. Recover
-                        // their original indices before decoding indexed route metadata.
-                        while (sourceSegmentIndex < sourceSegments.size()) {
-                            const auto &candidate = sourceSegments.at(sourceSegmentIndex);
-                            if (!segment->points.isEmpty() && candidate->points.contains(segment->points.first()))
-                                break;
-                            if (!candidate->points.isEmpty()) {
-                                ++routeSegmentIndex;
-                                joinedRouteInfoComplete = false;
-                            }
-                            sourceOffset += candidate->points.size();
-                            ++sourceSegmentIndex;
-                        }
-                        if (sourceSegmentIndex >= sourceSegments.size())
-                            continue;
-                        const auto &original = sourceSegments.at(sourceSegmentIndex);
-                        const auto indices = originalPointIndices(*original, *segment);
-                        QList<int> routePointIndexes;
-                        if (routeSegmentIndex < source->routes.size() && source->routes.at(routeSegmentIndex))
-                            routePointIndexes = RouteInfoSegments::routePointIndexes(source->routes.at(routeSegmentIndex)->points);
-                        const auto routeInfo = RouteInfoSegments::decode(*original, routePointIndexes);
-                        const auto previousCount = segments.size();
-                        joined.append(segment->points);
-                        appendSegments(segments, analysis, segment->points, gpxColor(*segment, gpxColor(*track, 0)), {});
-                        if (indices.size() == segment->points.size())
-                            remapSegments(segments, previousCount, indices, routeInfo ? &*routeInfo : nullptr);
-                        if (!joinedOriginalIndices.isEmpty() && !segment->points.isEmpty()) {
-                            const auto &a = joined.at(joined.size() - segment->points.size() - 1)->position;
-                            const auto &b = segment->points.first()->position;
-                            if (a.latitude != b.latitude || a.longitude != b.longitude)
-                                joinedRouteInfoComplete = false;
-                        }
-                        if (indices.size() != segment->points.size()
-                            || !RouteInfoSegments::appendCovered(joinedRouteInfo, routeInfo,
-                                                                  original->points.size(), sourceOffset))
-                            joinedRouteInfoComplete = false;
-                        for (int index : indices)
-                            joinedOriginalIndices.append(sourceOffset + index);
-                        sourceOffset += original->points.size();
-                        if (!original->points.isEmpty())
-                            ++routeSegmentIndex;
-                        ++sourceSegmentIndex;
-                    }
-                if (request.joined && segments.size() > 1) {
-                    segments.clear();
-                    analysis = {};
-                    appendSegments(segments, analysis, joined, gpxColor(*filtered.document, 0), {});
-                    if (joinedOriginalIndices.size() == joined.size())
-                        remapSegments(segments, 0, joinedOriginalIndices, joinedRouteInfoComplete ? &joinedRouteInfo : nullptr);
-                }
-                bool hasTrackPoints = false;
-                for (const auto &track : source->tracks)
-                    for (const auto &segment : track->segments)
-                        hasTrackPoints |= !segment->points.isEmpty();
-                if (!hasTrackPoints) {
-                    analysis = {};
-                    for (const auto &route : filtered.document->routes)
-                        appendSegments(segments, analysis, route->points, gpxColor(*route, gpxColor(*filtered.document, 0)), {});
-                }
-                result.first.insert(request.file, segments);
-                result.second.insert(request.file, identity);
-            }
-        }
-        return result;
+        return filterTracks(directory, requests, loadedTestHook);
     }));
 }
