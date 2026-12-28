@@ -741,18 +741,14 @@ void ProfileArchiveGuiTest::resolvesMixedProfileImportChoice()
     QCOMPARE(settings.contains(QStringLiteral("profiles/androidPreferences/winter_bike")), skip);
 }
 
-void ProfileArchiveGuiTest::managesCustomApplicationProfiles()
+static void createCommutingProfile(ApplicationProfiles &profiles, QSettings &settings, QString &id)
 {
-    const QTemporaryDir directory;
-    const auto path = directory.filePath(QStringLiteral("settings.ini"));
-    QSettings settings(path, QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
     profiles.setActive(QStringLiteral("bicycle"));
     profiles.setDistanceUnit(UnitFormatter::MilesYards);
     settings.setValue(QStringLiteral("map/appearance/bicycle/style"), QStringLiteral("topo"));
     settings.setValue(QStringLiteral("recording/live/bicycle"), QVariantMap{{"enabled", true}});
     QVERIFY(profiles.createProfile(QStringLiteral("unknown"), QStringLiteral("Test")).isEmpty());
-    const auto id = profiles.createProfile(QStringLiteral("bicycle"), QStringLiteral(" Commuting "));
+    id = profiles.createProfile(QStringLiteral("bicycle"), QStringLiteral(" Commuting "));
     QCOMPARE(id, QStringLiteral("bicycle_1"));
     QVERIFY(profiles.createProfile(QStringLiteral("bicycle"), QStringLiteral("commuting")).isEmpty());
     QVERIFY(!profiles.renameProfile(QStringLiteral("bicycle"), QStringLiteral("Other")));
@@ -762,6 +758,18 @@ void ProfileArchiveGuiTest::managesCustomApplicationProfiles()
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesYards);
     QCOMPARE(settings.value(QStringLiteral("map/appearance/bicycle_1/style")).toString(), QStringLiteral("topo"));
     QVERIFY(!settings.contains(QStringLiteral("recording/live/bicycle_1")));
+}
+
+void ProfileArchiveGuiTest::managesCustomApplicationProfiles()
+{
+    const QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("settings.ini"));
+    QSettings settings(path, QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QString id;
+    createCommutingProfile(profiles, settings, id);
+    if (QTest::currentTestFailed())
+        return;
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     profiles.setStartup(id);
     profiles.setRememberLast(true);
