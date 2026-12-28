@@ -580,6 +580,36 @@ void WeatherTest::managesOfflineWeatherForecast()
     QVERIFY(!settings.contains(QStringLiteral("weather/file")));
 }
 
+namespace {
+struct ImportedWeather
+{
+    QTemporaryDir directory;
+    QSettings settings{directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat};
+    WeatherForecast weather{settings};
+    WeatherForecast::Layer layer;
+
+    void open()
+    {
+        QVERIFY(directory.isValid());
+        QVERIFY(weather.openForecast(QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE)), false));
+        QTRY_VERIFY(!weather.busy());
+        QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+        layer = weather.layer();
+        QVERIFY(layer.resources);
+        QVERIFY(!layer.resources->networkAccessAllowed);
+    }
+
+    void configureContour(OsmAnd::WeatherTileResourcesManager::TileRequest &request) const
+    {
+        request.weatherType = OsmAnd::WeatherType::Contour;
+        request.dateTimeFirst = layer.time;
+        request.zoom = layer.resources->getGeoTileZoom();
+        request.tileId = OsmAnd::TileId::fromXY(0, 0);
+        request.bands = {WeatherForecast::Temperature};
+    }
+};
+}
+
 void WeatherTest::preservesWeatherTileRequestCachePolicy()
 {
     using Manager = OsmAnd::WeatherTileResourcesManager;
@@ -600,22 +630,12 @@ void WeatherTest::preservesWeatherTileRequestCachePolicy()
     QVERIFY(!providerDefaults.localData);
     QVERIFY(!providerDefaults.cacheOnly);
 
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
-    WeatherForecast weather(settings);
-    QVERIFY(weather.openForecast(QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE)), false));
-    QTRY_VERIFY(!weather.busy());
-    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
-    const auto layer = weather.layer();
-    QVERIFY(layer.resources);
-    QVERIFY(!layer.resources->networkAccessAllowed);
-
-    request.weatherType = OsmAnd::WeatherType::Contour;
-    request.dateTimeFirst = layer.time;
-    request.zoom = layer.resources->getGeoTileZoom();
-    request.tileId = OsmAnd::TileId::fromXY(0, 0);
-    request.bands = {WeatherForecast::Temperature};
+    ImportedWeather imported;
+    imported.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &layer = imported.layer;
+    imported.configureContour(request);
     for (const bool cacheOnly : {true, false}) {
         request.cacheOnly = cacheOnly;
         const auto cloned = request.clone();
@@ -635,12 +655,23 @@ void WeatherTest::preservesWeatherTileRequestCachePolicy()
         QCOMPARE(succeeded, cacheOnly);
         QVERIFY(!data);
     }
+}
 
+void WeatherTest::checksOnlineTileCacheProbes()
+{
+    using Manager = OsmAnd::WeatherTileResourcesManager;
+    ImportedWeather imported;
+    imported.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &layer = imported.layer;
+    Manager::TileRequest request;
+    imported.configureContour(request);
     // Exercise the cache policy independently of the imported manager's
     // networkAccessAllowed guard. The non-cache request is a positive control.
     const auto client = std::make_shared<CountingWeatherClient>();
     auto online = std::make_shared<Manager>(layer.resources->getBandSettings(),
-                                            directory.path(), QString{}, 256, 1.0f, client);
+                                            imported.directory.path(), QString{}, 256, 1.0f, client);
     online->networkAccessAllowed = true;
     request.localData = false;
     for (const bool cacheOnly : {true, false}) {
@@ -700,7 +731,16 @@ void WeatherTest::preservesWeatherTileRequestCachePolicy()
         QCOMPARE(result->succeeded.load(), cacheOnly);
         QCOMPARE(fixture->client->calls.load(), cacheOnly ? 0 : 1);
     }
+}
 
+void WeatherTest::guardsWeatherDownloads()
+{
+    using Manager = OsmAnd::WeatherTileResourcesManager;
+    ImportedWeather imported;
+    imported.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &layer = imported.layer;
     QTemporaryDir downloadDirectory;
     QVERIFY(downloadDirectory.isValid());
     QTcpServer sentinel;

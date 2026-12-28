@@ -10,6 +10,8 @@ private slots:
     void webClientReplyLifetimeLoopback();
     void managesOfflineWeatherForecast();
     void preservesWeatherTileRequestCachePolicy();
+    void checksOnlineTileCacheProbes();
+    void guardsWeatherDownloads();
     void separatesWeatherPackageSources();
     void importsCatalogWeatherAfterRestart();
     void replacesOpenCatalogWeatherSafely();
