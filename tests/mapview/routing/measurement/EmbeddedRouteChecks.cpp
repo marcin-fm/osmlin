@@ -258,19 +258,8 @@ void retainsRouteWhenEditingAnotherSegment(
     multi->tracks.first()->segments.removeLast();
 }
 
-void roundTripsMatchedGeometry(
-    const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation,
-    const std::shared_ptr<const OsmAnd::GpxDocument> &approximated,
-    MeasureRoute *measurement,
-    const QUrl &fixture)
+static void compareSavedGeometry(const QVariantList &reopenedPaths, const QVariantList &approximatedPaths)
 {
-    MeasureRoute reopenedApproximation;
-    QVERIFY(reopenedApproximation.load(*savedApproximation));
-    QCOMPARE(reopenedApproximation.points().size(), 3);
-    QVERIFY(!reopenedApproximation.calculating());
-    QVERIFY2(reopenedApproximation.routingError().isEmpty(), qPrintable(reopenedApproximation.routingError()));
-    const auto reopenedPaths = reopenedApproximation.paths();
-    const auto approximatedPaths = measurement->paths();
     QCOMPARE(reopenedPaths.size(), approximatedPaths.size());
     // The native GPX writer serializes coordinates to seven decimal places.
     constexpr double coordinateTolerance = 5.00001e-8;
@@ -285,6 +274,24 @@ void roundTripsMatchedGeometry(
             QVERIFY(qAbs(reopenedPoint.y() - originalPoint.y()) <= coordinateTolerance);
         }
     }
+}
+
+void roundTripsMatchedGeometry(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation,
+    const std::shared_ptr<const OsmAnd::GpxDocument> &approximated,
+    MeasureRoute *measurement,
+    const QUrl &fixture)
+{
+    MeasureRoute reopenedApproximation;
+    QVERIFY(reopenedApproximation.load(*savedApproximation));
+    QCOMPARE(reopenedApproximation.points().size(), 3);
+    QVERIFY(!reopenedApproximation.calculating());
+    QVERIFY2(reopenedApproximation.routingError().isEmpty(), qPrintable(reopenedApproximation.routingError()));
+    const auto reopenedPaths = reopenedApproximation.paths();
+    const auto approximatedPaths = measurement->paths();
+    compareSavedGeometry(reopenedPaths, approximatedPaths);
+    if (QTest::currentTestFailed())
+        return;
     const auto roundTrip = reopenedApproximation.toGpx();
     QVERIFY(roundTrip);
     QVERIFY(!roundTrip->tracks.first()->segments.first()->routeSegments.isEmpty());
