@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "SearchLinkTest.h"
 #include "SearchMapWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
@@ -29,6 +30,79 @@ static void openCoordinateQuery(QQuickWindow *window)
     waitForLayers(window);
 }
 
+void SearchLinkTest::parsesSharedCoordinate_data()
+{
+    QTest::addColumn<QString>("query");
+    QTest::addColumn<bool>("valid");
+    QTest::addColumn<QPointF>("expected");
+    QTest::newRow("geo-query") << QStringLiteral("geo:0,0?q=56.95,24.1(Test)")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("geo-place") << QStringLiteral("geo:0,0?q=Riga")
+        << false << QPointF();
+    QTest::newRow("geo-bad-uncertainty") << QStringLiteral("geo:0,0;u=bad")
+        << false << QPointF();
+    QTest::newRow("pasted-geo") << QStringLiteral("A place\r\ngeo:0,0?q=56.95,24.1(Test)\nhttps://osmand.net/map")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("pasted-place") << QStringLiteral("A place\ngeo:0,0?q=Riga")
+        << false << QPointF();
+    QTest::newRow("pasted-pair") << QStringLiteral("A place\n56.95,24.1")
+        << false << QPointF();
+    QTest::newRow("osmand-pin") << QStringLiteral("https://osmand.net/map?pin=56.95,24.1#16/56.95/24.1")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("shared-pin") << QStringLiteral("Place\nhttps://osmand.net/map?pin=56.95,24.1#16/56.95/24.1")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("osmand-host") << QStringLiteral("https://evil-osmand.net/map?pin=56.95,24.1")
+        << false << QPointF();
+    QTest::newRow("pin-latitude") << QStringLiteral("https://osmand.net/map?pin=91,24")
+        << false << QPointF();
+    QTest::newRow("duplicate-pin") << QStringLiteral("https://osmand.net/map?pin=56,24&pin=1,2")
+        << false << QPointF();
+    QTest::newRow("lat-lon-priority") << QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&pin=1,2")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("pasted-lat-lon") << QStringLiteral("Place\nhttps://osmand.net/map?lat=56.95&lon=24.1")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("duplicate-lat") << QStringLiteral("https://osmand.net/map?lat=56&lat=57&lon=24")
+        << false << QPointF();
+    QTest::newRow("invalid-lat-with-pin") << QStringLiteral("https://osmand.net/map?lat=91&lon=24&pin=1,2")
+        << false << QPointF();
+    QTest::newRow("missing-lon") << QStringLiteral("https://osmand.net/map?lat=56&pin=1,2")
+        << false << QPointF();
+    QTest::newRow("osm-map") << QStringLiteral("https://www.openstreetmap.org/#map=16/56.95/24.1")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("marker-priority") << QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=16/56.95/24.1")
+        << true << QPointF(24.2, 56.96);
+    QTest::newRow("marker-only") << QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2")
+        << true << QPointF(24.2, 56.96);
+    QTest::newRow("marker-latitude") << QStringLiteral("https://openstreetmap.org/?mlat=91&mlon=24")
+        << false << QPointF();
+    QTest::newRow("duplicate-mlon") << QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24&mlon=25")
+        << false << QPointF();
+    QTest::newRow("missing-mlon") << QStringLiteral("https://openstreetmap.org/?mlat=56.96#map=16/56.95/24.1")
+        << false << QPointF();
+    QTest::newRow("pasted-osm") << QStringLiteral("Place\nhttps://openstreetmap.org/#map=16/56.95/24.1")
+        << true << QPointF(24.1, 56.95);
+    QTest::newRow("osm-host") << QStringLiteral("https://evil-openstreetmap.org/#map=16/56.95/24.1")
+        << false << QPointF();
+    QTest::newRow("osm-userinfo") << QStringLiteral("https://attacker@openstreetmap.org/#map=16/56.95/24.1")
+        << false << QPointF();
+    QTest::newRow("osm-latitude") << QStringLiteral("https://openstreetmap.org/#map=16/91/24")
+        << false << QPointF();
+    QTest::newRow("osm-zoom") << QStringLiteral("https://openstreetmap.org/#map=bad/56/24")
+        << false << QPointF();
+}
+
+void SearchLinkTest::parsesSharedCoordinate()
+{
+    QFETCH(QString, query);
+    QFETCH(bool, valid);
+    QFETCH(QPointF, expected);
+    MapSearch search;
+    const auto result = search.coordinateLocation(query);
+    QCOMPARE(result.isValid(), valid);
+    if (valid)
+        QCOMPARE(result.toPointF(), expected);
+}
+
 void MapViewTest::opensCoordinateResultWithTouch()
 {
     const QTemporaryDir directory;
@@ -41,53 +115,6 @@ void MapViewTest::opensCoordinateResultWithTouch()
         return;
     auto *window = fixture.window;
     auto *map = fixture.map;
-    const auto geoPoint = map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=56.95,24.1(Test)"));
-    QVERIFY(geoPoint.isValid());
-    QCOMPARE(geoPoint.toPointF(), QPointF(24.1, 56.95));
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=Riga")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0;u=bad")).isValid());
-    const auto pasted = map->search()->coordinateLocation(QStringLiteral("A place\r\ngeo:0,0?q=56.95,24.1(Test)\nhttps://osmand.net/map"));
-    QVERIFY(pasted.isValid());
-    QCOMPARE(pasted.toPointF(), QPointF(24.1, 56.95));
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("A place\ngeo:0,0?q=Riga")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("A place\n56.95,24.1")).isValid());
-    const auto mapLink = map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#16/56.95/24.1"));
-    QVERIFY(mapLink.isValid());
-    QCOMPARE(mapLink.toPointF(), QPointF(24.1, 56.95));
-    const auto sharedMap = map->search()->coordinateLocation(QStringLiteral("Place\nhttps://osmand.net/map?pin=56.95,24.1#16/56.95/24.1"));
-    QVERIFY(sharedMap.isValid());
-    QCOMPARE(sharedMap.toPointF(), QPointF(24.1, 56.95));
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://evil-osmand.net/map?pin=56.95,24.1")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?pin=91,24")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?pin=56,24&pin=1,2")).isValid());
-    const auto latLonLink = map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&pin=1,2"));
-    QVERIFY(latLonLink.isValid());
-    QCOMPARE(latLonLink.toPointF(), QPointF(24.1, 56.95));
-    const auto pastedLatLon = map->search()->coordinateLocation(QStringLiteral("Place\nhttps://osmand.net/map?lat=56.95&lon=24.1"));
-    QVERIFY(pastedLatLon.isValid());
-    QCOMPARE(pastedLatLon.toPointF(), QPointF(24.1, 56.95));
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=56&lat=57&lon=24")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=91&lon=24&pin=1,2")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=56&pin=1,2")).isValid());
-    const auto osmLink = map->search()->coordinateLocation(QStringLiteral("https://www.openstreetmap.org/#map=16/56.95/24.1"));
-    QVERIFY(osmLink.isValid());
-    QCOMPARE(osmLink.toPointF(), QPointF(24.1, 56.95));
-    const auto markedOsm = map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=16/56.95/24.1"));
-    QVERIFY(markedOsm.isValid());
-    QCOMPARE(markedOsm.toPointF(), QPointF(24.2, 56.96));
-    const auto markerOnly = map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2"));
-    QVERIFY(markerOnly.isValid());
-    QCOMPARE(markerOnly.toPointF(), QPointF(24.2, 56.96));
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=91&mlon=24")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24&mlon=25")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56.96#map=16/56.95/24.1")).isValid());
-    const auto pastedOsm = map->search()->coordinateLocation(QStringLiteral("Place\nhttps://openstreetmap.org/#map=16/56.95/24.1"));
-    QVERIFY(pastedOsm.isValid());
-    QCOMPARE(pastedOsm.toPointF(), QPointF(24.1, 56.95));
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://evil-openstreetmap.org/#map=16/56.95/24.1")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://attacker@openstreetmap.org/#map=16/56.95/24.1")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=16/91/24")).isValid());
-    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=bad/56/24")).isValid());
     const auto coarse = map->search()->coordinateLocation(QStringLiteral("849V0000+"));
     QVERIFY(coarse.isValid());
     QCOMPARE(coarse.toPointF(), QPointF(-122.5, 37.5));
