@@ -3,6 +3,7 @@
 #include "PluginDownloadFeeds.h"
 
 #include <QDir>
+#include <QHash>
 #include <QJsonArray>
 #include <QList>
 #include <QMap>
@@ -91,6 +92,7 @@ private:
         QList<Plugin> plugins;
     };
 
+    static QHash<QString, qsizetype> readDeclarations(const QJsonArray &items, Package &package);
     static Package inspect(const QString &path);
     static bool readAssets(const QString &path, const QStringList &paths, QMap<QString, QByteArray> &assets,
                            bool *found = nullptr);

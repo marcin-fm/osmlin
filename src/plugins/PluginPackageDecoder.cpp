@@ -10,9 +10,41 @@
 #include <QSet>
 
 namespace {
+bool validPluginId(const QString &id)
+{
+    static const QRegularExpression pluginId(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\z)"));
+    return pluginId.match(id).hasMatch();
+}
+
 constexpr qsizetype maxPlugins = 64;
 using PluginPackageInternal::localized;
 using PluginPackageInternal::maxPackageBytes;
+}
+
+QHash<QString, qsizetype> PluginPackages::readDeclarations(const QJsonArray &items, Package &package)
+{
+    QHash<QString, qsizetype> pluginIndices;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        if (item.value(QStringLiteral("type")).toString() != QStringLiteral("PLUGIN"))
+            continue;
+        const auto id = item.value(QStringLiteral("pluginId")).toString();
+        if (!validPluginId(id) || pluginIndices.contains(id) || package.plugins.size() >= maxPlugins)
+            return {};
+        pluginIndices.insert(id, package.plugins.size());
+        const auto name = localized(item.value(QStringLiteral("name")));
+        Plugin plugin;
+        plugin.id = id;
+        plugin.name = name.isEmpty() ? id : name;
+        plugin.description = localized(item.value(QStringLiteral("description")));
+        if (item.contains(QStringLiteral("regionsJson"))) {
+            if (!item.value(QStringLiteral("regionsJson")).isArray())
+                return {};
+            plugin.downloadRegions = item.value(QStringLiteral("regionsJson")).toArray();
+        }
+        package.plugins.append(std::move(plugin));
+    }
+    return pluginIndices;
 }
 
 PluginPackages::Package PluginPackages::inspect(const QString &path)
@@ -30,29 +62,8 @@ PluginPackages::Package PluginPackages::inspect(const QString &path)
     const auto items = manifest.value(QStringLiteral("items")).toArray();
     if (items.isEmpty() || items.size() > OsfArchive::maxEntries)
         return {};
-    static const QRegularExpression pluginId(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\z)"));
-    QHash<QString, qsizetype> pluginIndices;
-    for (const auto &value : items) {
-        const auto item = value.toObject();
-        if (item.value(QStringLiteral("type")).toString() != QStringLiteral("PLUGIN"))
-            continue;
-        const auto id = item.value(QStringLiteral("pluginId")).toString();
-        if (!pluginId.match(id).hasMatch() || pluginIndices.contains(id) || package.plugins.size() >= maxPlugins)
-            return {};
-        pluginIndices.insert(id, package.plugins.size());
-        const auto name = localized(item.value(QStringLiteral("name")));
-        Plugin plugin;
-        plugin.id = id;
-        plugin.name = name.isEmpty() ? id : name;
-        plugin.description = localized(item.value(QStringLiteral("description")));
-        if (item.contains(QStringLiteral("regionsJson"))) {
-            if (!item.value(QStringLiteral("regionsJson")).isArray())
-                return {};
-            plugin.downloadRegions = item.value(QStringLiteral("regionsJson")).toArray();
-        }
-        package.plugins.append(std::move(plugin));
-    }
-    if (package.plugins.isEmpty())
+    const auto pluginIndices = readDeclarations(items, package);
+    if (pluginIndices.isEmpty())
         return {};
 
     for (const auto &value : items) {
@@ -82,7 +93,7 @@ PluginPackages::Package PluginPackages::inspect(const QString &path)
             if (!state.isEmpty() && !state.value(QStringLiteral("enabled")).toBool())
                 continue;
             const auto id = state.value(QStringLiteral("id")).toString(QStringLiteral("quick_actions"));
-            if (!pluginId.match(id).hasMatch())
+            if (!validPluginId(id))
                 return {};
             for (const auto &button : plugin.actionButtons)
                 if (button.id == id)
