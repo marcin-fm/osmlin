@@ -312,16 +312,19 @@ void PluginTest::readsAndroidOpeningHoursWithTranslator()
     }
 }
 
-void PluginTest::activatesAndroidPluginProfiles()
-{
-    FrenchPluginTokens translator;
-    QVERIFY(QCoreApplication::installTranslator(&translator));
-    const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+namespace {
+struct WinterPackage {
+    void writeOriginal();
+    void activateInWindow();
+    void verifyDamagedRestore();
+    void verifyFilterOwnership(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored);
+    void replacePackage(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored);
+    void reinstall(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored, const QString &key);
+
     const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto storage = directory.filePath(QStringLiteral("packages"));
-    const auto file = directory.filePath(QStringLiteral("winter.osf"));
-    const auto manifest = QByteArrayLiteral(R"json({"version":3,"items":[
+    const QString storage = directory.filePath(QStringLiteral("packages"));
+    const QString file = directory.filePath(QStringLiteral("winter.osf"));
+    const QByteArray manifest = QByteArrayLiteral(R"json({"version":3,"items":[
         {"type":"PLUGIN","pluginId":"example.winter","name":{"":"Winter routes"}},
         {"type":"FILE","pluginId":"example.winter","subtype":"routing_config","file":"/routing/winter.xml"},
         {"type":"PROFILE","pluginId":"example.winter","file":"/profile_winter.json",
@@ -340,7 +343,7 @@ void PluginTest::activatesAndroidPluginProfiles()
          {"filterId":"unowned","name":"Unowned","acceptedTypes":"{\"shop\":null}"}]},
         {"type":"PROFILE","pluginId":"example.other","appMode":{"stringKey":"unowned"}}
     ]})json");
-    const auto router = QByteArrayLiteral(R"xml(
+    const QByteArray router = QByteArrayLiteral(R"xml(
         <osmand_routing_config defaultProfile="bicycle">
             <routingProfile name="bicycle" baseProfile="bicycle">
                 <parameter id="avoid_ice" name="Avoid ice" type="boolean" default="true"/>
@@ -348,6 +351,35 @@ void PluginTest::activatesAndroidPluginProfiles()
                 <way attribute="speed"><select value="15" type="speed"/></way>
             </routingProfile>
         </osmand_routing_config>)xml");
+    QSettings settings{directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat};
+    const QString owner = QStringLiteral("example.winter");
+    const QString routingId = QStringLiteral("plugin:example.winter/winter.xml/bicycle");
+    const QString profileId = QStringLiteral("winter_bike");
+    const QString changedFilterId = QStringLiteral("plugin:example.winter/winter_gear");
+    void verifySearchTerms(MapView *map);
+    void chooseMeasurementProfile(QQuickWindow *window, QPointingDevice *touch);
+    void verifyProfileRows(RoutePlanner &planner, MeasureRoute &measurement);
+    const QString filterId = QStringLiteral("plugin:example.winter/winter_shops");
+    bool hasFilter(const MapSearch &search) const
+    {
+        const auto categories = search.categories();
+        return std::any_of(categories.cbegin(), categories.cend(), [this](const QVariant &entry) {
+            const auto category = entry.toMap();
+            return category.value(QStringLiteral("key")).toString() == filterId
+                && category.value(QStringLiteral("title")).toString() == QStringLiteral("Winter shops");
+        });
+    }
+    static auto entries(const ApplicationProfiles &profiles, const QString &id)
+    {
+        const auto allProfiles = profiles.profiles();
+        return std::count_if(allProfiles.cbegin(), allProfiles.cend(), [&id](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")).toString() == id;
+        });
+    }
+};
+
+void WinterPackage::writeOriginal()
+{
     QVERIFY(RouteProvider::validatePluginRouters({{QStringLiteral("winter.xml"), router}}));
     QVERIFY(!RouteProvider::validatePluginRouters({
         {QStringLiteral("winter.xml"), QByteArrayLiteral(
@@ -357,130 +389,54 @@ void PluginTest::activatesAndroidPluginProfiles()
         {"winter.osf/routing/winter.xml", router},
         {"winter.osf/profile_winter.json", R"json({"default_metric_system":"MILES_AND_FEET"})json"}
     })));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    const auto owner = QStringLiteral("example.winter");
-    const auto routingId = QStringLiteral("plugin:example.winter/winter.xml/bicycle");
-    const auto profileId = QStringLiteral("winter_bike");
-    const auto filterId = QStringLiteral("plugin:example.winter/winter_shops");
-    const auto hasFilter = [&filterId](const MapSearch &search) {
-        const auto categories = search.categories();
-        return std::any_of(categories.cbegin(), categories.cend(), [&filterId](const QVariant &entry) {
-            const auto category = entry.toMap();
-            return category.value(QStringLiteral("key")).toString() == filterId
-                && category.value(QStringLiteral("title")).toString() == QStringLiteral("Winter shops");
-        });
-    };
-    const auto entries = [](const ApplicationProfiles &profiles, const QString &id) {
-        const auto allProfiles = profiles.profiles();
-        return std::count_if(allProfiles.cbegin(), allProfiles.cend(), [&id](const QVariant &entry) {
-            return entry.toMap().value(QStringLiteral("id")).toString() == id;
-        });
-    };
-    {
-        ApplicationProfiles profiles(settings);
-        PluginPackages packages(storage);
-        QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("startupMaps"), QVariantList{
-                                      QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}},
-                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        QVERIFY(window && QTest::qWaitForWindowActive(window));
-        auto *map = window->findChild<MapView *>();
-        QVERIFY(map);
-        map->search()->setSettings(settings);
-        const auto personal = map->search()->saveCustomFilter({}, QStringLiteral("Personal shops"), {},
-            {{QStringLiteral("shop"), QVariant::fromValue(nullptr)}}, {});
-        QVERIFY(!personal.isEmpty());
-        packages.restoreEnabledStyles(*map, settings, nullptr, &profiles);
-        QVERIFY(packages.importPackage(QUrl::fromLocalFile(file)));
-        QVERIFY(!packages.importPackage(QUrl::fromLocalFile(file)));
-        QCOMPARE(packages.packages().size(), 1);
-        QCOMPARE(entries(profiles, profileId), 0);
-        QVERIFY(!hasFilter(*map->search()));
-        QVERIFY(packages.quickActions().isEmpty());
+}
 
-        auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
-        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        QVERIFY(layersReady(window));
-        const auto button = [window] {
-            return sceneItem(window->contentItem(), QStringLiteral("stylePlugin-example.winter"));
-        };
-        auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
-        QVERIFY(page);
-        auto *scroll = page->property("flickable").value<QQuickItem *>();
-        QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
-        window->grabWindow();
-        const auto bottom = scroll->property("originY").toReal() + scroll->property("contentHeight").toReal()
-            + scroll->property("bottomMargin").toReal() - scroll->height();
-        QVERIFY(scroll->setProperty("contentY", bottom));
-        QTRY_VERIFY(button() && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(button())));
-        auto *touch = QTest::createTouchDevice();
-        const auto point = sceneCenter(button());
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-        QTRY_COMPARE(entries(profiles, profileId), 1);
-        QCOMPARE(entries(profiles, QStringLiteral("unowned")), 0);
-        QVERIFY(hasFilter(*map->search()));
-        const auto query = map->search()->poiQuery(filterId);
-        QVERIFY(query);
-        QCOMPARE(query->name, QStringLiteral("ski"));
-        QVERIFY(query->conditions.openNow);
-        QCOMPARE(query->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
-        OsmAnd::Amenity candidate(nullptr);
-        OsmAnd::Amenity::DecodedCategory category;
-        category.category = QStringLiteral("sustenance");
-        category.subcategory = QStringLiteral("biergarten");
-        candidate.decodedCategoriesOverride.append(category);
-        candidate.nativeName = QStringLiteral("Ski cafe");
-        candidate.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
-        candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_yes"), QStringLiteral("yes"));
-        QVERIFY(query->matches(candidate));
-        candidate.decodedValuesOverride[QStringLiteral("opening_hours")] = QStringLiteral("off");
-        QVERIFY(!query->matches(candidate));
-        candidate.decodedValuesOverride[QStringLiteral("opening_hours")] = QStringLiteral("24/7");
-        candidate.decodedValuesOverride.remove(QStringLiteral("wheelchair_yes"));
-        candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_no"), QStringLiteral("no"));
-        QVERIFY(!query->matches(candidate));
-        candidate.decodedValuesOverride.remove(QStringLiteral("wheelchair_no"));
-        candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_yes"), QStringLiteral("yes"));
-        candidate.nativeName = QStringLiteral("Other cafe");
-        QVERIFY(!query->matches(candidate));
-        auto attributeQuery = *query;
-        attributeQuery.name = QStringLiteral("cafe CONTACT:PHONE");
-        candidate.decodedValuesOverride.insert(QStringLiteral("contact_phone"), QStringLiteral("+33 1 23"));
-        QVERIFY(attributeQuery.matches(candidate));
-        candidate.decodedValuesOverride.remove(QStringLiteral("contact_phone"));
-        QVERIFY(!attributeQuery.matches(candidate));
-        candidate.decodedValuesOverride.insert(QStringLiteral("contact_phone"), QStringLiteral(""));
-        QVERIFY(attributeQuery.matches(candidate));
-        attributeQuery.name = QStringLiteral("missing CONTACT:PHONE");
-        QVERIFY(!attributeQuery.matches(candidate));
-        attributeQuery.name = QStringLiteral("CONTACT:PHONE");
-        QVERIFY(attributeQuery.matches(candidate));
-        candidate.nativeName = QStringLiteral("Ski cafe");
-        candidate.decodedCategoriesOverride.clear();
-        QVERIFY(!query->matches(candidate));
-        QVERIFY(!map->search()->customFilter(personal).isEmpty());
-        map->search()->setCategory(QStringLiteral("plugin:example.other/unowned"));
-        QVERIFY(map->search()->category().isEmpty());
-        map->search()->setCategory(filterId);
-        QCOMPARE(map->search()->category(), filterId);
-        saveScreenshot(window, QStringLiteral("phone-plugin-app-profiles.png"));
 
-        QCOMPARE(packages.quickActions().size(), 2);
-        QCOMPARE(packages.quickActions().at(1).toMap().value(QStringLiteral("type")).toString(),
-                 QStringLiteral("nav.destination.replace"));
-        QVERIFY(!packages.quickActions().at(1).toMap().value(QStringLiteral("manualLocation")).toBool());
-        auto *pageStack = window->property("pageStack").value<QObject *>();
-        QVERIFY(pageStack);
-        auto *layers = pageStack->property("layers").value<QObject *>();
-    QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
-    QVERIFY(layersReady(window));
-    QTRY_VERIFY(map->mapAvailable());
+void WinterPackage::verifySearchTerms(MapView *map)
+{
+    const auto query = map->search()->poiQuery(filterId);
+    QVERIFY(query);
+    QCOMPARE(query->name, QStringLiteral("ski"));
+    QVERIFY(query->conditions.openNow);
+    QCOMPARE(query->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
+    OsmAnd::Amenity candidate(nullptr);
+    OsmAnd::Amenity::DecodedCategory category;
+    category.category = QStringLiteral("sustenance");
+    category.subcategory = QStringLiteral("biergarten");
+    candidate.decodedCategoriesOverride.append(category);
+    candidate.nativeName = QStringLiteral("Ski cafe");
+    candidate.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
+    candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_yes"), QStringLiteral("yes"));
+    QVERIFY(query->matches(candidate));
+    candidate.decodedValuesOverride[QStringLiteral("opening_hours")] = QStringLiteral("off");
+    QVERIFY(!query->matches(candidate));
+    candidate.decodedValuesOverride[QStringLiteral("opening_hours")] = QStringLiteral("24/7");
+    candidate.decodedValuesOverride.remove(QStringLiteral("wheelchair_yes"));
+    candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_no"), QStringLiteral("no"));
+    QVERIFY(!query->matches(candidate));
+    candidate.decodedValuesOverride.remove(QStringLiteral("wheelchair_no"));
+    candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_yes"), QStringLiteral("yes"));
+    candidate.nativeName = QStringLiteral("Other cafe");
+    QVERIFY(!query->matches(candidate));
+    auto attributeQuery = *query;
+    attributeQuery.name = QStringLiteral("cafe CONTACT:PHONE");
+    candidate.decodedValuesOverride.insert(QStringLiteral("contact_phone"), QStringLiteral("+33 1 23"));
+    QVERIFY(attributeQuery.matches(candidate));
+    candidate.decodedValuesOverride.remove(QStringLiteral("contact_phone"));
+    QVERIFY(!attributeQuery.matches(candidate));
+    candidate.decodedValuesOverride.insert(QStringLiteral("contact_phone"), QStringLiteral(""));
+    QVERIFY(attributeQuery.matches(candidate));
+    attributeQuery.name = QStringLiteral("missing CONTACT:PHONE");
+    QVERIFY(!attributeQuery.matches(candidate));
+    attributeQuery.name = QStringLiteral("CONTACT:PHONE");
+    QVERIFY(attributeQuery.matches(candidate));
+    candidate.nativeName = QStringLiteral("Ski cafe");
+    candidate.decodedCategoriesOverride.clear();
+    QVERIFY(!query->matches(candidate));
+}
+
+void WinterPackage::chooseMeasurementProfile(QQuickWindow *window, QPointingDevice *touch)
+{
     const auto tap = [window, touch](QQuickItem *target) {
         return CheckedTouch::tapControl(window, touch, target);
     };
@@ -532,90 +488,10 @@ void PluginTest::activatesAndroidPluginProfiles()
     QCOMPARE(measurement->points(), originalMeasurementPoints);
     QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
     QVERIFY(layersReady(window));
-    auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-    QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
-    QVERIFY(tap(quickActions));
-    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
-    QVERIFY(menu);
-    QTRY_VERIFY(menu->property("opened").toBool());
-    auto *content = menu->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    const auto packageAction = [content] {
-        return sceneItem(content, QStringLiteral("quickActionRun-plugin:example.winter/winter/0"));
-    };
-    QTRY_VERIFY(packageAction() && packageAction()->isVisible());
-    map->search()->setCategory({});
-    QVERIFY(tap(packageAction()));
-    QTRY_COMPARE(layers->property("depth").toInt(), 2);
-    QVERIFY(layersReady(window));
-    auto *currentPage = layers->property("currentItem").value<QObject *>();
-    QVERIFY(currentPage);
-    QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
-    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories"))));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
-    map->search()->setCategory({});
-    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId)));
-    QTRY_COMPARE(map->search()->category(), filterId);
+}
 
-        profiles.setActive(profileId);
-        profiles.setStartup(profileId);
-        QCOMPARE(profiles.active(), profileId);
-        QCOMPARE(profiles.routingProfile(), routingId);
-        const auto parameters = RouteProvider::availableParameters(routingId);
-        QCOMPARE(parameters.size(), 1);
-        QCOMPARE(parameters.first().id, QStringLiteral("avoid_ice"));
-        QVERIFY(parameters.first().enabledByDefault);
-        const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-        const QPointF start(24.159547, 56.92607);
-        const QPointF end(24.169659, 56.923128);
-        const auto route = RouteProvider::calculate({fixture}, start, end, routingId);
-        QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
-        QVERIFY(route.points.size() > 2);
-        QVERIFY(QLineF(route.points.first(), start).length() < 0.001);
-        QVERIFY(QLineF(route.points.last(), end).length() < 0.001);
-        QVERIFY(route.distance > 0 && route.duration > 0);
-        QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
-        profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
-    }
-
-    // A damaged package must not disable previously stored profile settings.
-    const auto stored = QDir(storage).entryList({QStringLiteral("*.osf")}, QDir::Files);
-    QCOMPARE(stored.size(), 1);
-    const auto storedPath = QDir(storage).filePath(stored.first());
-    QFile storedFile(storedPath);
-    QVERIFY(storedFile.open(QIODevice::ReadOnly));
-    const auto savedPackage = storedFile.readAll();
-    storedFile.close();
-    QVERIFY(writeBytes(storedPath, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
-    {
-        MapView failedMap;
-        ApplicationProfiles failedProfiles(settings);
-        PluginPackages failedRestore(storage);
-        failedRestore.restoreEnabledStyles(failedMap, settings, nullptr, &failedProfiles);
-        QVERIFY(!failedRestore.error().isEmpty());
-        QCOMPARE(entries(failedProfiles, profileId), 1);
-        QCOMPARE(failedProfiles.active(), profileId);
-        QCOMPARE(failedProfiles.distanceUnit(), UnitFormatter::KilometersMeters);
-    }
-    QVERIFY(writeBytes(storedPath, savedPackage));
-
-    MapView map;
-    map.search()->setSettings(settings);
-    ApplicationProfiles profiles(settings);
-    PluginPackages restored(storage);
-    restored.restoreEnabledStyles(map, settings, nullptr, &profiles);
-    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
-    QCOMPARE(entries(profiles, profileId), 1);
-    QCOMPARE(profiles.active(), profileId);
-    QCOMPARE(profiles.routingProfile(), routingId);
-    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
-    MeasureRoute measurement;
-    measurement.setApplicationProfiles(&profiles);
-    measurement.setPluginPackages(&restored);
-    measurement.setRoutingMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
-    RoutePlanner planner;
-    planner.setApplicationProfiles(&profiles);
+void WinterPackage::verifyProfileRows(RoutePlanner &planner, MeasureRoute &measurement)
+{
     const auto plannerRows = planner.applicationRoutingProfiles();
     QStringList plannerIds;
     for (const auto &entry : plannerRows) {
@@ -644,52 +520,157 @@ void PluginTest::activatesAndroidPluginProfiles()
     QCOMPARE(measurementRows.last().toMap(),
              (QVariantMap{{QStringLiteral("id"), profileId}, {QStringLiteral("name"), QStringLiteral("Winter bike")},
                           {QStringLiteral("offlineRouter"), true}}));
+}
 
-    const auto containsMeasurementProfile = [&measurement, &profileId] {
-        const auto rows = measurement.routingProfiles();
-        return std::any_of(rows.cbegin(), rows.cend(), [&profileId](const QVariant &entry) {
-            return entry.toMap().value(QStringLiteral("id")).toString() == profileId;
-        });
+void WinterPackage::activateInWindow()
+{
+    ApplicationProfiles profiles(settings);
+    PluginPackages packages(storage);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("startupMaps"), QVariantList{
+                                      QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->search()->setSettings(settings);
+    const auto personal = map->search()->saveCustomFilter({}, QStringLiteral("Personal shops"), {},
+        {{QStringLiteral("shop"), QVariant::fromValue(nullptr)}}, {});
+    QVERIFY(!personal.isEmpty());
+    packages.restoreEnabledStyles(*map, settings, nullptr, &profiles);
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(file)));
+    QVERIFY(!packages.importPackage(QUrl::fromLocalFile(file)));
+    QCOMPARE(packages.packages().size(), 1);
+    QCOMPARE(entries(profiles, profileId), 0);
+    QVERIFY(!hasFilter(*map->search()));
+    QVERIFY(packages.quickActions().isEmpty());
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    const auto button = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("stylePlugin-example.winter"));
     };
-    QVERIFY(containsMeasurementProfile());
-    QCOMPARE(profiles.routingProfileFor(profileId), routingId);
-    QVERIFY(measurement.append(QPointF(24.159547, 56.92607)));
-    QVERIFY(measurement.append(QPointF(24.164, 56.925)));
-    QVERIFY(measurement.append(QPointF(24.169659, 56.923128)));
-    const auto originalPoints = measurement.points();
-    QVERIFY(measurement.previewApproximation(profileId, 100));
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
-    QVERIFY2(measurement.approximationPreview(), qPrintable(measurement.approximationError()));
-    // Replacing a router under the same ID invalidates a completed preview.
-    RouteProvider::setPluginRouters(owner, {{QStringLiteral("winter.xml"), router}});
-    QVERIFY(!measurement.applyApproximation());
-    QCOMPARE(measurement.points(), originalPoints);
-    QVERIFY(measurement.previewApproximation(profileId, 100));
-    RouteProvider::setPluginRouters(owner, {{QStringLiteral("winter.xml"), router}});
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
-    QVERIFY(!measurement.approximationPreview());
-    QVERIFY(!measurement.applyApproximation());
-    QCOMPARE(measurement.points(), originalPoints);
-    QVERIFY(measurement.previewApproximation(profileId, 100));
-    // Removing the package while the worker is in flight must reject its result.
-    QVERIFY(restored.setStylePluginEnabled(owner, false));
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
-    QVERIFY(!measurement.approximationPreview());
-    QVERIFY(!measurement.applyApproximation());
-    QVERIFY(!containsMeasurementProfile());
-    QCOMPARE(measurement.points(), originalPoints);
-    QVERIFY(!measurement.previewApproximation(profileId, 100));
-    QVERIFY(restored.setStylePluginEnabled(owner, true));
-    QVERIFY(containsMeasurementProfile());
-    QVERIFY(measurement.previewApproximation(profileId, 100));
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
-    QVERIFY2(measurement.approximationPreview(), qPrintable(measurement.approximationError()));
-    QVERIFY(measurement.applyApproximation());
-    const auto savedMeasurement = measurement.toGpx();
-    QVERIFY(savedMeasurement);
-    QVERIFY(!savedMeasurement->routes.isEmpty());
-    QCOMPARE(savedMeasurement->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
-             profileId);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    window->grabWindow();
+    const auto bottom = scroll->property("originY").toReal() + scroll->property("contentHeight").toReal()
+        + scroll->property("bottomMargin").toReal() - scroll->height();
+    QVERIFY(scroll->setProperty("contentY", bottom));
+    QTRY_VERIFY(button() && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(button())));
+    auto *touch = QTest::createTouchDevice();
+    const auto point = sceneCenter(button());
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_COMPARE(entries(profiles, profileId), 1);
+    QCOMPARE(entries(profiles, QStringLiteral("unowned")), 0);
+    QVERIFY(hasFilter(*map->search()));
+    verifySearchTerms(map);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(!map->search()->customFilter(personal).isEmpty());
+    map->search()->setCategory(QStringLiteral("plugin:example.other/unowned"));
+    QVERIFY(map->search()->category().isEmpty());
+    map->search()->setCategory(filterId);
+    QCOMPARE(map->search()->category(), filterId);
+    saveScreenshot(window, QStringLiteral("phone-plugin-app-profiles.png"));
+
+    QCOMPARE(packages.quickActions().size(), 2);
+    QCOMPARE(packages.quickActions().at(1).toMap().value(QStringLiteral("type")).toString(),
+             QStringLiteral("nav.destination.replace"));
+    QVERIFY(!packages.quickActions().at(1).toMap().value(QStringLiteral("manualLocation")).toBool());
+    auto *pageStack = window->property("pageStack").value<QObject *>();
+    QVERIFY(pageStack);
+    auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(map->mapAvailable());
+    chooseMeasurementProfile(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    const auto tap = [window, touch](QQuickItem *target) {
+        return CheckedTouch::tapControl(window, touch, target);
+    };
+    auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+    QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
+    QVERIFY(tap(quickActions));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto packageAction = [content] {
+        return sceneItem(content, QStringLiteral("quickActionRun-plugin:example.winter/winter/0"));
+    };
+    QTRY_VERIFY(packageAction() && packageAction()->isVisible());
+    map->search()->setCategory({});
+    QVERIFY(tap(packageAction()));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    QVERIFY(layersReady(window));
+    auto *currentPage = layers->property("currentItem").value<QObject *>();
+    QVERIFY(currentPage);
+    QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories"))));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
+    map->search()->setCategory({});
+    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId)));
+    QTRY_COMPARE(map->search()->category(), filterId);
+
+    profiles.setActive(profileId);
+    profiles.setStartup(profileId);
+    QCOMPARE(profiles.active(), profileId);
+    QCOMPARE(profiles.routingProfile(), routingId);
+    const auto parameters = RouteProvider::availableParameters(routingId);
+    QCOMPARE(parameters.size(), 1);
+    QCOMPARE(parameters.first().id, QStringLiteral("avoid_ice"));
+    QVERIFY(parameters.first().enabledByDefault);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF start(24.159547, 56.92607);
+    const QPointF end(24.169659, 56.923128);
+    const auto route = RouteProvider::calculate({fixture}, start, end, routingId);
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+    QVERIFY(route.points.size() > 2);
+    QVERIFY(QLineF(route.points.first(), start).length() < 0.001);
+    QVERIFY(QLineF(route.points.last(), end).length() < 0.001);
+    QVERIFY(route.distance > 0 && route.duration > 0);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+}
+
+void WinterPackage::verifyDamagedRestore()
+{
+    // A damaged package must not disable previously stored profile settings.
+    const auto stored = QDir(storage).entryList({QStringLiteral("*.osf")}, QDir::Files);
+    QCOMPARE(stored.size(), 1);
+    const auto storedPath = QDir(storage).filePath(stored.first());
+    QFile storedFile(storedPath);
+    QVERIFY(storedFile.open(QIODevice::ReadOnly));
+    const auto savedPackage = storedFile.readAll();
+    storedFile.close();
+    QVERIFY(writeBytes(storedPath, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    {
+        MapView failedMap;
+        ApplicationProfiles failedProfiles(settings);
+        PluginPackages failedRestore(storage);
+        failedRestore.restoreEnabledStyles(failedMap, settings, nullptr, &failedProfiles);
+        QVERIFY(!failedRestore.error().isEmpty());
+        QCOMPARE(entries(failedProfiles, profileId), 1);
+        QCOMPARE(failedProfiles.active(), profileId);
+        QCOMPARE(failedProfiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    }
+    QVERIFY(writeBytes(storedPath, savedPackage));
+}
+
+void WinterPackage::verifyFilterOwnership(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored)
+{
     QVERIFY(hasFilter(*map.search()));
     QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
     QCOMPARE(map.search()->poiQuery(filterId)->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
@@ -736,9 +717,12 @@ void PluginTest::activatesAndroidPluginProfiles()
     QCOMPARE(entries(profiles, profileId), 1);
     profiles.setActive(profileId);
     QVERIFY(profiles.active() != profileId);
+}
+
+void WinterPackage::replacePackage(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored)
+{
     const auto key = restored.packages().first().toMap().value(QStringLiteral("key")).toString();
     QVERIFY(restored.setStylePluginEnabled(owner, false));
-    const auto changedFilterId = QStringLiteral("plugin:example.winter/winter_gear");
     const auto changedFile = directory.filePath(QStringLiteral("winter-changed.osf"));
     auto changedManifest = manifest;
     changedManifest.replace("winter_shops", "winter_gear");
@@ -786,6 +770,11 @@ void PluginTest::activatesAndroidPluginProfiles()
         restartedProfiles.setActive(profileId);
         QCOMPARE(restartedProfiles.distanceUnit(), UnitFormatter::KilometersMeters);
     }
+    reinstall(map, profiles, restored, key);
+}
+
+void WinterPackage::reinstall(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored, const QString &key)
+{
     QVERIFY(restored.setStylePluginEnabled(owner, false));
     QVERIFY(restored.removePackage(key));
     QVERIFY(!RouteProvider::supportsProfile(routingId));
@@ -803,4 +792,96 @@ void PluginTest::activatesAndroidPluginProfiles()
     QCOMPARE(entries(profiles, profileId), 1);
     profiles.setActive(profileId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+}
+}
+
+void PluginTest::activatesAndroidPluginProfiles()
+{
+    FrenchPluginTokens translator;
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+    WinterPackage winter;
+    QVERIFY(winter.directory.isValid());
+    winter.writeOriginal();
+    if (QTest::currentTestFailed())
+        return;
+    winter.activateInWindow();
+    if (QTest::currentTestFailed())
+        return;
+    winter.verifyDamagedRestore();
+    if (QTest::currentTestFailed())
+        return;
+
+    const auto &profileId = winter.profileId;
+    const auto &routingId = winter.routingId;
+    const auto &owner = winter.owner;
+    MapView map;
+    map.search()->setSettings(winter.settings);
+    ApplicationProfiles profiles(winter.settings);
+    PluginPackages restored(winter.storage);
+    restored.restoreEnabledStyles(map, winter.settings, nullptr, &profiles);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    QCOMPARE(winter.entries(profiles, profileId), 1);
+    QCOMPARE(profiles.active(), profileId);
+    QCOMPARE(profiles.routingProfile(), routingId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    MeasureRoute measurement;
+    measurement.setApplicationProfiles(&profiles);
+    measurement.setPluginPackages(&restored);
+    measurement.setRoutingMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
+    RoutePlanner planner;
+    planner.setApplicationProfiles(&profiles);
+    winter.verifyProfileRows(planner, measurement);
+    if (QTest::currentTestFailed())
+        return;
+
+    const auto containsMeasurementProfile = [&measurement, &profileId] {
+        const auto rows = measurement.routingProfiles();
+        return std::any_of(rows.cbegin(), rows.cend(), [&profileId](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")).toString() == profileId;
+        });
+    };
+    QVERIFY(containsMeasurementProfile());
+    QCOMPARE(profiles.routingProfileFor(profileId), routingId);
+    QVERIFY(measurement.append(QPointF(24.159547, 56.92607)));
+    QVERIFY(measurement.append(QPointF(24.164, 56.925)));
+    QVERIFY(measurement.append(QPointF(24.169659, 56.923128)));
+    const auto originalPoints = measurement.points();
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY2(measurement.approximationPreview(), qPrintable(measurement.approximationError()));
+    // Replacing a router under the same ID invalidates a completed preview.
+    RouteProvider::setPluginRouters(owner, {{QStringLiteral("winter.xml"), winter.router}});
+    QVERIFY(!measurement.applyApproximation());
+    QCOMPARE(measurement.points(), originalPoints);
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    RouteProvider::setPluginRouters(owner, {{QStringLiteral("winter.xml"), winter.router}});
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY(!measurement.approximationPreview());
+    QVERIFY(!measurement.applyApproximation());
+    QCOMPARE(measurement.points(), originalPoints);
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    // Removing the package while the worker is in flight must reject its result.
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY(!measurement.approximationPreview());
+    QVERIFY(!measurement.applyApproximation());
+    QVERIFY(!containsMeasurementProfile());
+    QCOMPARE(measurement.points(), originalPoints);
+    QVERIFY(!measurement.previewApproximation(profileId, 100));
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QVERIFY(containsMeasurementProfile());
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY2(measurement.approximationPreview(), qPrintable(measurement.approximationError()));
+    QVERIFY(measurement.applyApproximation());
+    const auto savedMeasurement = measurement.toGpx();
+    QVERIFY(savedMeasurement);
+    QVERIFY(!savedMeasurement->routes.isEmpty());
+    QCOMPARE(savedMeasurement->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             profileId);
+    winter.verifyFilterOwnership(map, profiles, restored);
+    if (QTest::currentTestFailed())
+        return;
+    winter.replacePackage(map, profiles, restored);
 }
