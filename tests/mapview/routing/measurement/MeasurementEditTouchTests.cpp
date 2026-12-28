@@ -265,6 +265,123 @@ void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
     QTRY_COMPARE(measurement->points(), original);
 }
 
+namespace {
+template<typename Item>
+void verifyGapRoutingScopes(QQuickWindow *window, QPointingDevice *touch, MeasureRoute *measurement,
+                            QObject *routingDialog, const Item &item)
+{
+    const auto checkScope = [&](int selected, bool incoming, const QString &side,
+                                const QString &leg, const QString &screenshot) {
+        measurement->setSelectedIndex(selected);
+        QCOMPARE(measurement->selectedIndex(), selected);
+        QCOMPARE(measurement->hasLegAt(selected, true), incoming);
+        QCOMPARE(measurement->hasLegAt(selected, false), !incoming);
+        QVERIFY(tapMeasurementControl(window, touch, "measurementRouting"));
+        QTRY_VERIFY(routingDialog->property("opened").toBool());
+        QTRY_VERIFY(item("measurementRouteScope") && item("measurementRouteScope")->isVisible());
+        auto *scope = item("measurementRouteScope");
+        QTRY_COMPARE(scope->property("count").toInt(), 4);
+        QVERIFY(scope->setProperty("currentIndex", 2));
+        QCOMPARE(scope->property("currentText").toString(), side);
+        QVERIFY(scope->setProperty("currentIndex", 3));
+        QCOMPARE(scope->property("currentText").toString(), leg);
+        saveScreenshot(window, screenshot);
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!routingDialog->property("visible").toBool());
+    };
+    checkScope(2, true, QStringLiteral("Before selected point"), QStringLiteral("Previous leg only"),
+               QStringLiteral("phone-measurement-scope-before-gap.png"));
+    if (QTest::currentTestFailed())
+        return;
+    checkScope(3, false, QStringLiteral("After selected point"), QStringLiteral("Next leg only"),
+               QStringLiteral("phone-measurement-scope-after-gap.png"));
+    if (QTest::currentTestFailed())
+        return;
+}
+
+template<typename Item>
+void verifyPointInsertionHistory(QQuickWindow *window, QPointingDevice *touch, MapView *map,
+                                 MeasureRoute *measurement, QObject *options, const Item &item)
+{
+    QSignalSpy picked(map, &MapView::measurementPointPicked);
+    const auto pickPoint = [window, touch, map](const QPointF &point) {
+        const auto position = map->mapToScene(point).toPoint();
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto expected = measurement->points();
+    for (const QByteArray mode : {QByteArray("before"), QByteArray("after")}) {
+        const auto previous = expected;
+        const bool before = mode == "before";
+        const int first = before ? 2 : 3;
+        const QPointF firstTap(100, before ? 210 : 295);
+        const QPointF secondTap(250, before ? 230 : 320);
+        measurement->setSelectedIndex(2);
+        QVERIFY(layersReady(window));
+        // Undo changes the panel's Flow layout. Render the restored controls
+        // before taking their coordinates for the next real touch.
+        QVERIFY(!window->grabWindow().isNull());
+        QSignalSpy optionsClicked(item("measurementEditPoints"), SIGNAL(clicked()));
+        QVERIFY(optionsClicked.isValid());
+        QVERIFY(tapMeasurementControl(window, touch, "measurementEditPoints"));
+        QTRY_COMPARE(optionsClicked.size(), 1);
+        const auto controlName = QByteArray("measurementInput-") + mode;
+        QTRY_VERIFY(item(controlName.constData()) && item(controlName.constData())->isVisible());
+        QVERIFY(tapMeasurementControl(window, touch, controlName.constData()));
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QTRY_VERIFY(item("finishMeasurementInsertion") && item("finishMeasurementInsertion")->isVisible());
+        QVERIFY(!item("undoMeasureRoute") || !item("undoMeasureRoute")->isVisible());
+        QVERIFY(layersReady(window));
+
+        const auto pickCount = picked.size();
+        pickPoint(firstTap);
+        QTRY_COMPARE(picked.size(), pickCount + 1);
+        expected.insert(first, picked.last().first());
+        QTRY_COMPARE(measurement->points(), expected);
+        QCOMPARE(measurement->selectedIndex(), first);
+        pickPoint(firstTap);
+        QTRY_COMPARE(picked.size(), pickCount + 2);
+        QCOMPARE(measurement->points(), expected);
+        QCOMPARE(measurement->selectedIndex(), first);
+        pickPoint(secondTap);
+        QTRY_COMPARE(picked.size(), pickCount + 3);
+        expected.insert(first + 1, picked.last().first());
+        QTRY_COMPARE(measurement->points(), expected);
+        QCOMPARE(measurement->selectedIndex(), first + 1);
+        saveScreenshot(window, QStringLiteral("phone-measurement-insert-%1.png")
+                                   .arg(QString::fromLatin1(mode.constData())));
+
+        QVERIFY(tapMeasurementControl(
+            window, touch, before ? "cancelMeasurementInput" : "finishMeasurementInsertion"));
+        QTRY_VERIFY(!item("finishMeasurementInsertion")->isVisible());
+        QCOMPARE(measurement->points(), expected);
+        const auto completedInsertion = expected;
+        QTRY_VERIFY(item("undoMeasureRoute")->isVisible());
+        QVERIFY(layersReady(window));
+        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
+        expected.removeAt(first + 1);
+        QTRY_COMPARE(measurement->points(), expected);
+        const auto firstInsertion = expected;
+        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
+        expected = previous;
+        QTRY_COMPARE(measurement->points(), expected);
+        QVERIFY(tapMeasurementControl(window, touch, "redoMeasureRoute"));
+        QTRY_COMPARE(measurement->points(), firstInsertion);
+        QVERIFY(tapMeasurementControl(window, touch, "redoMeasureRoute"));
+        QTRY_COMPARE(measurement->points(), completedInsertion);
+        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
+        QTRY_COMPARE(measurement->points(), firstInsertion);
+        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
+        QTRY_COMPARE(measurement->points(), previous);
+        // The overlay can still be settling after the second undo; wait for
+        // the options button's new rendered position before the next tap.
+        QVERIFY(!window->grabWindow().isNull());
+    }
+}
+}
+
 void MapViewTest::splitsMeasurementWithTouch()
 {
     QQmlApplicationEngine engine;
@@ -340,33 +457,7 @@ void MapViewTest::splitsMeasurementWithTouch()
     QTRY_COMPARE(measurement->paths().size(), 2);
     auto *routingDialog = window->findChild<QObject *>(QStringLiteral("measurementRoutingDialog"));
     QVERIFY(routingDialog);
-    const auto checkScope = [&](int selected, bool incoming, const QString &side,
-                                const QString &leg, const QString &screenshot) {
-        measurement->setSelectedIndex(selected);
-        QCOMPARE(measurement->selectedIndex(), selected);
-        QCOMPARE(measurement->hasLegAt(selected, true), incoming);
-        QCOMPARE(measurement->hasLegAt(selected, false), !incoming);
-        QVERIFY(tapMeasurementControl(window, touch, "measurementRouting"));
-        QTRY_VERIFY(routingDialog->property("opened").toBool());
-        QTRY_VERIFY(item("measurementRouteScope") && item("measurementRouteScope")->isVisible());
-        auto *scope = item("measurementRouteScope");
-        QTRY_COMPARE(scope->property("count").toInt(), 4);
-        QVERIFY(scope->setProperty("currentIndex", 2));
-        QCOMPARE(scope->property("currentText").toString(), side);
-        QVERIFY(scope->setProperty("currentIndex", 3));
-        QCOMPARE(scope->property("currentText").toString(), leg);
-        saveScreenshot(window, screenshot);
-        if (QTest::currentTestFailed())
-            return;
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!routingDialog->property("visible").toBool());
-    };
-    checkScope(2, true, QStringLiteral("Before selected point"), QStringLiteral("Previous leg only"),
-               QStringLiteral("phone-measurement-scope-before-gap.png"));
-    if (QTest::currentTestFailed())
-        return;
-    checkScope(3, false, QStringLiteral("After selected point"), QStringLiteral("Next leg only"),
-               QStringLiteral("phone-measurement-scope-after-gap.png"));
+    verifyGapRoutingScopes(window, touch, measurement, routingDialog, item);
     if (QTest::currentTestFailed())
         return;
     measurement->setSelectedIndex(2);
@@ -452,78 +543,5 @@ void MapViewTest::splitsMeasurementWithTouch()
     for (int i = 0; i < original.size(); ++i)
         QCOMPARE(measurement->points().at(i), original.at(i));
 
-    QSignalSpy picked(map, &MapView::measurementPointPicked);
-    const auto pickPoint = [window, touch, map](const QPointF &point) {
-        const auto position = map->mapToScene(point).toPoint();
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
-    auto expected = measurement->points();
-    for (const QByteArray mode : {QByteArray("before"), QByteArray("after")}) {
-        const auto previous = expected;
-        const bool before = mode == "before";
-        const int first = before ? 2 : 3;
-        const QPointF firstTap(100, before ? 210 : 295);
-        const QPointF secondTap(250, before ? 230 : 320);
-        measurement->setSelectedIndex(2);
-        QVERIFY(layersReady(window));
-        // Undo changes the panel's Flow layout. Render the restored controls
-        // before taking their coordinates for the next real touch.
-        QVERIFY(!window->grabWindow().isNull());
-        QSignalSpy optionsClicked(item("measurementEditPoints"), SIGNAL(clicked()));
-        QVERIFY(optionsClicked.isValid());
-        QVERIFY(tapMeasurementControl(window, touch, "measurementEditPoints"));
-        QTRY_COMPARE(optionsClicked.size(), 1);
-        const auto controlName = QByteArray("measurementInput-") + mode;
-        QTRY_VERIFY(item(controlName.constData()) && item(controlName.constData())->isVisible());
-        QVERIFY(tapMeasurementControl(window, touch, controlName.constData()));
-        QTRY_VERIFY(!options->property("visible").toBool());
-        QTRY_VERIFY(item("finishMeasurementInsertion") && item("finishMeasurementInsertion")->isVisible());
-        QVERIFY(!item("undoMeasureRoute") || !item("undoMeasureRoute")->isVisible());
-        QVERIFY(layersReady(window));
-
-        const auto pickCount = picked.size();
-        pickPoint(firstTap);
-        QTRY_COMPARE(picked.size(), pickCount + 1);
-        expected.insert(first, picked.last().first());
-        QTRY_COMPARE(measurement->points(), expected);
-        QCOMPARE(measurement->selectedIndex(), first);
-        pickPoint(firstTap);
-        QTRY_COMPARE(picked.size(), pickCount + 2);
-        QCOMPARE(measurement->points(), expected);
-        QCOMPARE(measurement->selectedIndex(), first);
-        pickPoint(secondTap);
-        QTRY_COMPARE(picked.size(), pickCount + 3);
-        expected.insert(first + 1, picked.last().first());
-        QTRY_COMPARE(measurement->points(), expected);
-        QCOMPARE(measurement->selectedIndex(), first + 1);
-        saveScreenshot(window, QStringLiteral("phone-measurement-insert-%1.png")
-                                   .arg(QString::fromLatin1(mode.constData())));
-
-        QVERIFY(tapMeasurementControl(
-            window, touch, before ? "cancelMeasurementInput" : "finishMeasurementInsertion"));
-        QTRY_VERIFY(!item("finishMeasurementInsertion")->isVisible());
-        QCOMPARE(measurement->points(), expected);
-        const auto completedInsertion = expected;
-        QTRY_VERIFY(item("undoMeasureRoute")->isVisible());
-        QVERIFY(layersReady(window));
-        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
-        expected.removeAt(first + 1);
-        QTRY_COMPARE(measurement->points(), expected);
-        const auto firstInsertion = expected;
-        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
-        expected = previous;
-        QTRY_COMPARE(measurement->points(), expected);
-        QVERIFY(tapMeasurementControl(window, touch, "redoMeasureRoute"));
-        QTRY_COMPARE(measurement->points(), firstInsertion);
-        QVERIFY(tapMeasurementControl(window, touch, "redoMeasureRoute"));
-        QTRY_COMPARE(measurement->points(), completedInsertion);
-        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
-        QTRY_COMPARE(measurement->points(), firstInsertion);
-        QVERIFY(tapMeasurementControl(window, touch, "undoMeasureRoute"));
-        QTRY_COMPARE(measurement->points(), previous);
-        // The overlay can still be settling after the second undo; wait for
-        // the options button's new rendered position before the next tap.
-        QVERIFY(!window->grabWindow().isNull());
-    }
+    verifyPointInsertionHistory(window, touch, map, measurement, options, item);
 }
