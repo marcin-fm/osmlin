@@ -6,6 +6,7 @@ class SearchHistoryTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void requiresCompleteHouseIdentity();
     void rejectsReentrantSearchHistoryWrites();
     void rejectsCorruptHistoryFrequency();
     void retainsImportedHistoryIdentity();

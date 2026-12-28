@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "history/SearchHistoryTest.h"
 #include "MapViewTest.h"
 #include "SearchMapWindow.h"
 #include "SearchTestSupport.h"
@@ -610,6 +611,17 @@ static void checkImportedRouteAddress(const QTemporaryDir &directory, const QPoi
     QCOMPARE(restoredAddresses, 1);
 }
 
+void SearchHistoryTest::requiresCompleteHouseIdentity()
+{
+    const auto firstIdentity = MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), QStringLiteral("Westbrook"));
+    const auto otherIdentity = MapSearch::structuredHouseIdentity(QStringLiteral("Other Street"), QStringLiteral("100"), QStringLiteral("Westbrook"));
+    QCOMPARE(firstIdentity, QStringLiteral("Bridge Street 100, Westbrook"));
+    QCOMPARE(otherIdentity, QStringLiteral("Other Street 100, Westbrook"));
+    QVERIFY(MapSearch::structuredHouseIdentity({}, QStringLiteral("100"), QStringLiteral("Westbrook")).isEmpty());
+    QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), {}, QStringLiteral("Westbrook")).isEmpty());
+    QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), {}).isEmpty());
+}
+
 void MapViewTest::recordsTypedRouteAddressWithTouch()
 {
     const QTemporaryDir directory;
@@ -659,11 +671,6 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     QCOMPARE(address.value("latitude").toDouble(), location.y());
     const auto firstIdentity = MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), QStringLiteral("Westbrook"));
     const auto otherIdentity = MapSearch::structuredHouseIdentity(QStringLiteral("Other Street"), QStringLiteral("100"), QStringLiteral("Westbrook"));
-    QCOMPARE(firstIdentity, QStringLiteral("Bridge Street 100, Westbrook"));
-    QCOMPARE(otherIdentity, QStringLiteral("Other Street 100, Westbrook"));
-    QVERIFY(MapSearch::structuredHouseIdentity({}, QStringLiteral("100"), QStringLiteral("Westbrook")).isEmpty());
-    QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), {}, QStringLiteral("Westbrook")).isEmpty());
-    QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), {}).isEmpty());
     planner->beginTo({location.x() + 0.001, location.y()}, {}, firstIdentity, true);
     QCOMPARE(navigation.count(), 1);
     const auto again = navigation.backupEntries().first().toObject();
