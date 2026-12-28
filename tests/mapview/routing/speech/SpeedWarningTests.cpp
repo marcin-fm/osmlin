@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "SpokenManeuverTest.h"
 #include "routing/announcements/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProgress.h"
@@ -110,6 +111,10 @@ void MapViewTest::timesRecordedSpeedWarnings()
     recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(405001));
     speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
     QCOMPARE(speedCommands.size(), 1);
+}
+
+void SpokenManeuverTest::speedWarningIntervals()
+{
     RouteAnnouncements speeding;
     QVERIFY(!speeding.speedingWarningDue(0));
     QVERIFY(!speeding.speedingWarningDue(5'000));

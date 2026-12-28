@@ -13,6 +13,7 @@ private slots:
     void voiceCatalogFollowsProfile();
     void voiceCatalogNotificationAllowsReplacementAndDeletion();
     void strictSpeedTolerance();
+    void speedWarningIntervals();
     void recordedGpsStatus();
     void followsSavedTurnWithStraight();
     void readsSavedRoundaboutAngle();
