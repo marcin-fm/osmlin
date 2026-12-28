@@ -483,6 +483,32 @@ void TrackRecordingFilterTest::discardsSamplesWhenProfileChanges()
     verifyDiscardedSamples(ChangeProfile);
 }
 
+static void checkMonitoringControls(QQuickWindow *window)
+{
+    for (const auto &[name, expected] : {
+             std::pair{"liveMonitoringInterval", "Send interval (seconds)"},
+             std::pair{"liveMonitoringMaximumAge", "Discard unsent locations after (seconds)"}}) {
+        auto *control = sceneItem(window->contentItem(), QString::fromLatin1(name));
+        QVERIFY(control);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
+        QCOMPARE(accessible->role(), QAccessible::SpinBox);
+    }
+}
+
+static void setImmediateMonitoring(QQuickWindow *window)
+{
+    auto *intervalControl = sceneItem(window->contentItem(), QStringLiteral("liveMonitoringInterval"));
+    QVERIFY(intervalControl);
+    QCOMPARE(intervalControl->property("from").toInt(), 0);
+    intervalControl->forceActiveFocus();
+    QCOMPARE(intervalControl->property("value").toInt(), 5);
+    for (int step = 0; step < 5; ++step)
+        QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(intervalControl->property("value").toInt(), 0);
+}
+
 void MapViewTest::configuresLiveMonitoringWithTouch()
 {
     const QTemporaryDir directory;
@@ -520,16 +546,9 @@ void MapViewTest::configuresLiveMonitoringWithTouch()
     window->grabWindow();
     tap(QStringLiteral("liveMonitoringOptions"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("liveMonitoringUrl")));
-    for (const auto &[name, expected] : {
-             std::pair{"liveMonitoringInterval", "Send interval (seconds)"},
-             std::pair{"liveMonitoringMaximumAge", "Discard unsent locations after (seconds)"}}) {
-        auto *control = sceneItem(window->contentItem(), QString::fromLatin1(name));
-        QVERIFY(control);
-        auto *accessible = QAccessible::queryAccessibleInterface(control);
-        QVERIFY(accessible);
-        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
-        QCOMPARE(accessible->role(), QAccessible::SpinBox);
-    }
+    checkMonitoringControls(window);
+    if (QTest::currentTestFailed())
+        return;
     window->grabWindow();
     tap(QStringLiteral("enableLiveMonitoring"));
     tap(QStringLiteral("applyLiveMonitoring"));
@@ -549,14 +568,9 @@ void MapViewTest::configuresLiveMonitoringWithTouch()
     input.setCommitString(endpoint);
     QCoreApplication::sendEvent(url, &input);
     QCOMPARE(url->property("text").toString(), endpoint);
-    auto *intervalControl = sceneItem(window->contentItem(), QStringLiteral("liveMonitoringInterval"));
-    QVERIFY(intervalControl);
-    QCOMPARE(intervalControl->property("from").toInt(), 0);
-    intervalControl->forceActiveFocus();
-    QCOMPARE(intervalControl->property("value").toInt(), 5);
-    for (int step = 0; step < 5; ++step)
-        QTest::keyClick(window, Qt::Key_Down);
-    QTRY_COMPARE(intervalControl->property("value").toInt(), 0);
+    setImmediateMonitoring(window);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-live-monitoring.png"));
     tap(QStringLiteral("applyLiveMonitoring"));
     QTRY_VERIFY(monitoring.enabled());
