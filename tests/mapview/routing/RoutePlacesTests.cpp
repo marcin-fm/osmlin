@@ -782,6 +782,23 @@ void MapViewTest::replacesRoutePlacesPlannerObserverSafely()
     QVERIFY(!observer.places().isEmpty());
 }
 
+namespace {
+void dismissRoutePoint(QQuickWindow *window, QPointingDevice *touch, RoutePlaces &places,
+                       const QString &name)
+{
+    const auto button = [&] { return sceneItem(window->contentItem(), name); };
+    QTRY_VERIFY(button() && button()->isVisible() && button()->width() > 0 && button()->height() > 0);
+    const bool favorites = places.showFavorites();
+    const bool waypoints = places.showWaypoints();
+    const auto filter = places.poiFilter();
+    QVERIFY(CheckedTouch::tapControl(window, touch, button()));
+    QTRY_VERIFY(places.places().isEmpty());
+    QCOMPARE(places.showFavorites(), favorites);
+    QCOMPARE(places.showWaypoints(), waypoints);
+    QCOMPARE(places.poiFilter(), filter);
+}
+}
+
 void MapViewTest::showsFavoritesAlongRouteWithTouch()
 {
     QTemporaryDir directory;
@@ -876,11 +893,9 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QTRY_VERIFY(item("routeFavorite-0") && item("routeFavorite-0")->isVisible());
     if (const auto output = qEnvironmentVariable("OSMLIN_TEST_SCREENSHOTS"); !output.isEmpty())
         QVERIFY(window->grabWindow().save(output + QStringLiteral("/phone-favorites-along-route.png")));
-    QTRY_VERIFY(item("dismissRouteFavorite-0") && item("dismissRouteFavorite-0")->isVisible());
-    QTRY_VERIFY(item("dismissRouteFavorite-0")->width() > 0
-                && item("dismissRouteFavorite-0")->height() > 0);
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("dismissRouteFavorite-0")));
-    QTRY_VERIFY(places.places().isEmpty());
+    dismissRoutePoint(window, touch, places, QStringLiteral("dismissRouteFavorite-0"));
+    if (QTest::currentTestFailed())
+        return;
     QSignalSpy favoriteOptions(&places, &RoutePlaces::optionsChanged);
     places.setAnnounceFavorites(false);
     QVERIFY(places.places().isEmpty());
@@ -944,7 +959,5 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QTRY_VERIFY(item("routeWaypoint-0") && item("routeWaypoint-0")->isVisible());
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Track rest"));
     saveScreenshot(window, QStringLiteral("phone-waypoints-along-route.png"));
-    QTRY_VERIFY(item("dismissRouteWaypoint-0") && item("dismissRouteWaypoint-0")->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("dismissRouteWaypoint-0")));
-    QTRY_VERIFY(places.places().isEmpty());
+    dismissRoutePoint(window, touch, places, QStringLiteral("dismissRouteWaypoint-0"));
 }
