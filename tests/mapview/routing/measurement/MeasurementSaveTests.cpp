@@ -130,6 +130,18 @@ void MapViewTest::rendersMeasurementGeometryUpdates()
     })(), 15000);
 }
 
+template<typename Find, typename Tap>
+static void drawExitDraft(QQuickWindow *window, MapView *map, MeasureRoute *measurement,
+                          const Find &item, const Tap &tap)
+{
+    QTRY_VERIFY(item("measureRoutePanel") && item("measureRoutePanel")->isVisible());
+    window->grabWindow();
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 1);
+    tap(map->mapToScene({240, 295}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 2);
+}
+
 void MapViewTest::exitsMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -151,14 +163,14 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    QTRY_VERIFY(item("measureRoutePanel") && item("measureRoutePanel")->isVisible());
-    window->grabWindow();
-    tap(map->mapToScene({135, 250}).toPoint());
-    QTRY_COMPARE(measurement->points().size(), 1);
-    tap(map->mapToScene({240, 295}).toPoint());
-    QTRY_COMPARE(measurement->points().size(), 2);
+    drawExitDraft(window, map, measurement, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     const auto draft = measurement->points();
-    tap(sceneCenter(item("closeMeasureRoute")));
+    const auto closeDraft = [&] {
+        tap(sceneCenter(item("closeMeasureRoute")));
+    };
+    closeDraft();
     auto *discard = window->findChild<QObject *>(QStringLiteral("discardMeasurementDialog"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("saveMeasurementDialog"));
     QVERIFY(discard && dialog);
@@ -171,7 +183,7 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
     QCOMPARE(measurement->points(), draft);
     QVERIFY(measurement->modified() && item("measureRoutePanel")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-cancel.png"));
-    tap(sceneCenter(item("closeMeasureRoute")));
+    closeDraft();
     QTRY_VERIFY(discard->property("opened").toBool());
     QVERIFY(item("saveBeforeExitingMeasurement") && item("saveBeforeExitingMeasurement")->isEnabled());
     tap(sceneCenter(item("saveBeforeExitingMeasurement")));
@@ -182,7 +194,7 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(measurement->points(), draft);
     QVERIFY(measurement->modified() && item("measureRoutePanel")->isVisible());
-    tap(sceneCenter(item("closeMeasureRoute")));
+    closeDraft();
     QTRY_VERIFY(discard->property("opened").toBool());
     tap(sceneCenter(item("saveBeforeExitingMeasurement")));
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -195,7 +207,7 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("measureRoutePanel")->isVisible());
     QVERIFY(measurement->append({24.1, 56.9}));
-    tap(sceneCenter(item("closeMeasureRoute")));
+    closeDraft();
     QTRY_VERIFY(discard->property("opened").toBool());
     QVERIFY(!measurement->points().isEmpty() && measurement->modified());
     tap(sceneCenter(item("exitMeasurement")));
