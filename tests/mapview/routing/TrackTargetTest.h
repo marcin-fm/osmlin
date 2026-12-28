@@ -15,6 +15,8 @@ private slots:
     void keepsGpxStopsOffline();
     void retainsPreviousGpxTargetsOnFailure();
     void connectsGpxRouteEndpointOffline();
+    void checksFinalConnectorThreshold();
+    void replacesForwardEndpointAndRejectsInvalidStops();
     void connectsGpxTrackEndpointsOffline();
     void changesGpxEndpointAndDirection();
     void recalculatesReversedSavedRoute();

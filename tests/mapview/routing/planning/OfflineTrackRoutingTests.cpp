@@ -295,8 +295,6 @@ void TrackTargetTest::resumesReversedGpxRoute()
     const auto &middle = journey.middle;
     const auto &end = journey.end;
     const auto &offRoute = journey.offRoute;
-    const auto &explicitApproach = journey.explicitApproach;
-    const auto &document = journey.document;
     auto reversedSelection = selection;
     reversedSelection.reverse = true;
     RouteProvider::TrackApproach reversedApproach;
@@ -334,7 +332,21 @@ void TrackTargetTest::resumesReversedGpxRoute()
         selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {offRoute});
     QCOMPARE(overrideProgress.points, (QList<QPointF>{end, offRoute, middle}));
     QCOMPARE(overrideProgress.stopIndices, (QList<qsizetype>{1}));
+}
 
+void TrackTargetTest::replacesForwardEndpointAndRejectsInvalidStops()
+{
+    OfflineJourney journey;
+    journey.prepare();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &selection = journey.selection;
+    const auto &start = journey.start;
+    const auto &middle = journey.middle;
+    const auto &end = journey.end;
+    const auto &offRoute = journey.offRoute;
+    const auto &explicitApproach = journey.explicitApproach;
+    const auto &document = journey.document;
     const auto changedRouteEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, middle, {});
     QVERIFY2(changedRouteEnd.error.isEmpty(), qPrintable(changedRouteEnd.error));
@@ -425,22 +437,27 @@ void TrackTargetTest::retainsPreviousGpxTargetsOnFailure()
     QCOMPARE(targetPlanner.m_result.m_route.stopIndices, (QList<qsizetype>{1}));
 }
 
-void TrackTargetTest::connectsGpxRouteEndpointOffline()
+static RouteProvider::TrackSelection shortRouteSelection(const OfflineJourney &journey)
 {
-    OfflineJourney journey;
-    journey.prepare();
-    if (QTest::currentTestFailed())
-        return;
     const auto &gpxRoute = journey.gpxRoute;
-    const auto &fixture = journey.fixture;
-    const auto &middle = journey.middle;
-    const auto &end = journey.end;
     auto shortDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto shortRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
     shortRoute->points = {gpxRoute->points.at(0), gpxRoute->points.at(1)};
     shortDocument->routes.append(shortRoute);
     RouteProvider::TrackSelection shortSelection{shortDocument};
     shortSelection.connectRoutePointsStraight = true;
+    return shortSelection;
+}
+
+void TrackTargetTest::connectsGpxRouteEndpointOffline()
+{
+    OfflineJourney journey;
+    journey.prepare();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &fixture = journey.fixture;
+    const auto &end = journey.end;
+    const auto shortSelection = shortRouteSelection(journey);
     RouteProvider::TrackApproach roadApproach;
     roadApproach.routeConnections = true;
     const auto onlineOptions = selectedOnlineProvider();
@@ -464,7 +481,18 @@ void TrackTargetTest::connectsGpxRouteEndpointOffline()
     QVERIFY(fallbackConnector.error.isEmpty());
     QVERIFY(!fallbackConnector.warning.isEmpty());
     QCOMPARE(fallbackConnector.points.last(), end);
+}
 
+void TrackTargetTest::checksFinalConnectorThreshold()
+{
+    OfflineJourney journey;
+    journey.prepare();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &middle = journey.middle;
+    const auto shortSelection = shortRouteSelection(journey);
+    RouteProvider::TrackApproach roadApproach;
+    roadApproach.routeConnections = true;
     // Both sides of the GPX final connector threshold, with and without routing.
     const QPointF nearTarget(middle.x() + 0.0004, middle.y());
     const QPointF farTarget(middle.x() + 0.0012, middle.y());
