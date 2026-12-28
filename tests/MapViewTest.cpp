@@ -319,81 +319,18 @@ static int stallRoutingWorker(const QString &directory)
         pause();
 }
 
+template<typename Test>
+static std::unique_ptr<QObject> createGuiTest()
+{
+    return std::make_unique<Test>();
+}
+
 static auto guiTestSuites()
 {
     using Factory = std::unique_ptr<QObject> (*)();
     return QHash<QByteArray, Factory>{
-        {"profiles-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ProfilesTest>(); } },
-        {"preferences-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PreferencesTest>(); }},
-        {"smart-track-folders-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackFolderTest>(); } },
-        {"public-transport-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PublicTransportTest>(); } },
-        {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
-        {"cloud-reconciliation-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<CloudReconciliationTest>(); }},
-
-        {"cloud-navigation-history-gui", []() -> std::unique_ptr<QObject> {
-             return std::make_unique<CloudNavigationHistoryTest>();
-         }},
-        {"spoken-maneuver", []() -> std::unique_ptr<QObject> { return std::make_unique<SpokenManeuverTest>(); }},
-        {"route-overview", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteOverviewTest>(); }},
-        {"online-engine", []() -> std::unique_ptr<QObject> { return std::make_unique<OnlineEngineTest>(); }},
-        {"route-planner-publication", []() -> std::unique_ptr<QObject> { return std::make_unique<RoutePlannerPublicationTest>(); }},
-        {"route-proximity-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteProximityTest>(); }},
-        {"route-poi-search-lifetime-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RoutePoiSearchLifetimeTest>(); }},
-        {"media-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MediaNotesTest>(); }},
-        {"offline-maps-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OfflineMapsTest>(); }},
-        {"location-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<LocationTest>(); }},
-        {"article-image-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ArticleImageTest>(); }},
-        {"astronomy-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<AstronomyTest>(); }},
-        {"editing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OsmEditingTest>(); }},
-        {"favorite-appearance-gui", []() -> std::unique_ptr<QObject> {
-             return std::make_unique<FavoriteAppearanceTest>();
-         }},
-        {"ais-integration-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<AisIntegrationTest>(); }},
-        {"obd2-reading-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<Obd2ReadingTest>(); }},
-        {"running-measurement-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RunningMeasurementTest>(); }},
-        {"thermometer-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ThermometerTest>(); }},
-        {"navigation-address-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<NavigationAddressTest>(); }},
-        {"favorite-restore-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<FavoriteRestoreTest>(); }},
-        {"resource-restore-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ResourceRestoreTest>(); }},
-        {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},
-        {"avoided-road-restore-gui", []() -> std::unique_ptr<QObject> {
-             return std::make_unique<AvoidedRoadRestoreTest>();
-         }},
-        {"profile-archive-gui", []() -> std::unique_ptr<QObject> {
-             return std::make_unique<ProfileArchiveGuiTest>();
-         }},
-        {"map-marker-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapMarkerTest>(); }},
-        {"weather-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<WeatherTest>(); }},
-        {"track-filter-criteria", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterCriteriaTest>(); }},
-        {"measurement-segment-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MeasurementSegmentTest>(); }},
-        {"track-target-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackTargetTest>(); }},
-        {"track-chart-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackChartTest>(); }},
-        {"track-route-info-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRouteInfoTest>(); }},
-        {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},
-        {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
-        {"smart-track-browsing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackBrowsingTest>(); }},
-        {"raster-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RasterTest>(); }},
-        {"map-chrome-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapChromeTest>(); }},
-        {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
-        {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
-        {"search-history-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryTest>(); }},
-        {"search-link-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchLinkTest>(); }},
-        {"search-replacement-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchReplacementTest>(); }},
-        {"saved-place-selection-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SavedPlaceSelectionTest>(); }},
-        {"search-history-deletion-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryDeletionTest>(); }},
-        {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
-        {"track-visibility-failure-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityFailureTest>(); }},
-        {"track-library-change-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackLibraryChangeTest>(); }},
-        {"track-visibility-reentry-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityReentryTest>(); }},
-        {"track-filter-reentry-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterReentryTest>(); }},
-        {"plugin-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginTest>(); }},
-        {"plugin-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PluginFilterTest>(); }},
-        {"track-recording-filter-gui", []() -> std::unique_ptr<QObject> {
-             return std::make_unique<TrackRecordingFilterTest>();
-         }},
-        {"track-backup-export-gui", []() -> std::unique_ptr<QObject> {
-             return std::make_unique<TrackBackupExportTest>();
-         }},
+        {"map-view", createGuiTest<MapViewTest>},
+#include "MapGuiFactories.inc"
     };
 }
 
