@@ -53,22 +53,24 @@ QQuickWindow *rasterWindow(QQmlApplicationEngine &engine)
 }
 }
 
+static QString writeRasterTile(const QTemporaryDir &directory, const QString &name, QRgb color)
+{
+    const auto root = directory.filePath(name);
+    const auto tileDir = QDir(root).filePath(QStringLiteral("1/0"));
+    if (!QDir().mkpath(tileDir))
+        return QString();
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(color);
+    return tile.save(QDir(tileDir).filePath(QStringLiteral("0.png.tile")), "PNG") ? root : QString();
+}
+
 void RasterTest::reconcilesRasterRendererLayers()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto makeSource = [&](const QString &name, QRgb color) {
-        const auto root = directory.filePath(name);
-        const auto tileDir = QDir(root).filePath(QStringLiteral("1/0"));
-        if (!QDir().mkpath(tileDir))
-            return QString();
-        QImage tile(256, 256, QImage::Format_RGB32);
-        tile.fill(color);
-        return tile.save(QDir(tileDir).filePath(QStringLiteral("0.png.tile")), "PNG") ? root : QString();
-    };
-    const auto under = makeSource(QStringLiteral("under"), qRgb(0, 255, 0));
-    const auto over = makeSource(QStringLiteral("over"), qRgb(255, 0, 0));
-    const auto replacement = makeSource(QStringLiteral("replacement"), qRgb(0, 0, 255));
+    const auto under = writeRasterTile(directory, QStringLiteral("under"), qRgb(0, 255, 0));
+    const auto over = writeRasterTile(directory, QStringLiteral("over"), qRgb(255, 0, 0));
+    const auto replacement = writeRasterTile(directory, QStringLiteral("replacement"), qRgb(0, 0, 255));
     QVERIFY(!under.isEmpty() && !over.isEmpty() && !replacement.isEmpty());
 
     MapView view;
