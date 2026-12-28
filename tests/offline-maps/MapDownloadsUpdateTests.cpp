@@ -28,20 +28,20 @@ using OfflineMapsTestFixtures::mapBytes;
 using OfflineMapsTestFixtures::mapTimestamp;
 using OfflineMapsTestFixtures::mapWithDate;
 
-void MapDownloadsTest::invalidatesActivePluginReplacement()
+struct DelayedPluginDownload
 {
-    for (const bool replace : {false, true}) {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        QTcpServer server;
+    QTcpServer server;
+    QTcpSocket *socket = nullptr;
+    QObject socketGuard;
+    const QByteArray body = QByteArray("<gpx version=\"1.1\" creator=\"old\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    MapCatalog::Entry entry;
+
+    void listen()
+    {
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        QTcpSocket *socket = nullptr;
-        QObject socketGuard;
-        connect(&server, &QTcpServer::newConnection, &socketGuard, [&] {
+        QObject::connect(&server, &QTcpServer::newConnection, &socketGuard, [this] {
             socket = server.nextPendingConnection();
         });
-        const QByteArray body("<gpx version=\"1.1\" creator=\"old\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
-        MapCatalog::Entry entry;
         entry.fileName = QStringLiteral("active.gpx");
         entry.title = QStringLiteral("Active");
         entry.type = MapCatalog::Type::Gpx;
@@ -49,11 +49,10 @@ void MapDownloadsTest::invalidatesActivePluginReplacement()
         entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/old").arg(server.serverPort()));
         entry.downloadSize = body.size();
         entry.installedSize = body.size();
-        MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
-        downloads.setMeteredConnectionProvider([] { return false; });
-        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
-        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
-        QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+    }
+
+    void sendPrefix(MapDownloads &downloads)
+    {
         downloads.download(entry.catalogId());
         QTRY_VERIFY(socket);
         QTRY_VERIFY(socket->bytesAvailable() > 0);
@@ -61,6 +60,33 @@ void MapDownloadsTest::invalidatesActivePluginReplacement()
         socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
                       + "\r\nConnection: close\r\n\r\n" + body.left(8));
         socket->flush();
+    }
+
+    void finish()
+    {
+        socket->write(body.mid(8));
+        socket->disconnectFromHost();
+    }
+};
+
+void MapDownloadsTest::invalidatesActivePluginReplacement()
+{
+    for (const bool replace : {false, true}) {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        DelayedPluginDownload transfer;
+        transfer.listen();
+        if (QTest::currentTestFailed())
+            return;
+        const auto &entry = transfer.entry;
+        MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+        downloads.setMeteredConnectionProvider([] { return false; });
+        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+        QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+        transfer.sendPrefix(downloads);
+        if (QTest::currentTestFailed())
+            return;
         QVERIFY(!downloads.activity().isEmpty());
 
         auto other = entry;
@@ -88,8 +114,7 @@ void MapDownloadsTest::invalidatesActivePluginReplacement()
             QCOMPARE(downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString(),
                      reentrant.title);
         } else {
-            socket->write(body.mid(8));
-            socket->disconnectFromHost();
+            transfer.finish();
             QTRY_VERIFY(downloads.activity().isEmpty());
         }
         QCOMPARE(installed.size(), replace ? 0 : 1);
@@ -98,7 +123,7 @@ void MapDownloadsTest::invalidatesActivePluginReplacement()
         if (!replace) {
             QFile result(path);
             QVERIFY(result.open(QIODevice::ReadOnly));
-            QCOMPARE(result.readAll(), body);
+            QCOMPARE(result.readAll(), transfer.body);
         }
     }
 }
