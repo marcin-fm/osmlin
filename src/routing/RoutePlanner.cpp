@@ -3,7 +3,7 @@
 
 #include "RoutePlanner.h"
 #include "settings/ApplicationProfiles.h"
-#include "quick-actions/RouteQuickAction.h"
+#include "quick-actions/RouteQuickActionTransaction.h"
 #include "options/NavigationDisplayPreferences.h"
 #include "options/RecalculationPreferences.h"
 #include "presentation/RouteDisplayPositionPolicy.h"
@@ -955,145 +955,12 @@ void RoutePlanner::changeDestination()
 
 bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
 {
-    using namespace RouteQuickAction;
-    const auto state = m_state == Idle ? RouteQuickAction::State::Idle
-        : m_state == PickStart ? RouteQuickAction::State::PickStart
-        : m_state == PickDestination ? RouteQuickAction::State::PickDestination
-                                   : RouteQuickAction::State::Other;
-    const Snapshot snapshot{state, geoCoordinate(point).isValid(), arrivalPending(),
-                            followingTrack(), m_planning.targets.destinationSet(), !m_result.m_route.points.isEmpty(),
-                            m_calculationLifecycle.scheduler.busy(), m_calculationLifecycle.live().guiding(), m_calculationLifecycle.live().paused(), m_progressSession.latestFix().isValid(),
-                            publicTransport(), m_planning.targets.end(),
-                             m_result.m_route.points.isEmpty() ? QPointF{} : m_result.m_route.points.constLast(), stops()};
-    const auto decision = RouteQuickAction::point(snapshot, point, action);
-    m_planning.targets.applyQuickAction(decision, point, action, snapshot.trackEnd, snapshot.stops);
-    if (decision.operation == Operation::Reject)
-        return false;
-    if (decision.operation == Operation::InsertOrdinary)
-        return insertStop(point, action == 2 ? 2 : 0);
-    ++m_resultPublication;
-    const QPointer<RoutePlanner> alive(this);
-    const auto publication = m_resultPublication;
-    const auto current = [&] {
-        return alive && publication == alive->m_resultPublication;
-    };
-    if (decision.operation == Operation::Retarget) {
-        m_progressSession.resetStops();
-        m_planning.targets.retargetStart(decision.start, point, m_progressSession.latestFix(),
-                                         followingTrack() ? &m_trackFollowing.approachState() : nullptr);
-        emit stopsChanged();
-        if (!current())
-            return true;
-        emit nextTargetChanged();
-        if (!current())
-            return true;
-        if (decision.start == StartSource::CurrentFix)
-            emit navigationTargetSelected(point);
-        if (!current())
-            return true;
-        saveNavigation();
-        if (!current())
-            return true;
-        m_calculationLifecycle.guidance.retarget(m_calculationLifecycle.live().paused());
-        if (current())
-            calculate();
-        return true;
-    }
-    if (decision.operation == Operation::BeginFrom || decision.operation == Operation::SetStart) {
-        if (decision.operation == Operation::BeginFrom) {
-            beginFrom(point);
-            if (!current())
-                return true;
-        } else {
-            m_planning.targets.chooseStart(point);
-            if (followingTrack())
-                m_trackFollowing.approachState().replaceStart(QGeoPositionInfo(geoCoordinate(point), QDateTime::currentDateTimeUtc()));
-            if (m_planning.targets.destinationSet()) {
-                calculate();
-                if (!current())
-                    return true;
-            } else {
-                setState(PickDestination);
-            }
-        }
-        return true;
-    }
-    if (decision.operation == Operation::ChooseDestination) {
-        const auto publication = m_resultPublication;
-        const auto choicePublication = m_destinationChoicePublication;
-        const QPointer<RoutePlanner> alive(this);
-        choosePoint(point);
-        // Keep the historical notification after choosePoint's calculation,
-        // unless a nested callback replaced or cleared this destination.
-        if (alive && alive->m_resultPublication == publication + 2
-            && alive->m_destinationChoicePublication == choicePublication + 1
-            && alive->m_planning.targets.destinationSet() && alive->m_planning.targets.end() == point)
-            emit nextTargetChanged();
-        return true;
-    }
-    if (decision.operation == Operation::ReplaceDestination) {
-        m_planning.targets.chooseEnd(point);
-        emit navigationTargetSelected(point);
-        if (!current())
-            return true;
-        emit nextTargetChanged();
-        if (current() && m_state != PickStart)
-            calculate();
-        return true;
-    }
-    if (decision.operation == Operation::InsertBeforeStart) {
-        emit stopsChanged();
-        if (!current())
-            return true;
-        emit nextTargetChanged();
-        if (!current())
-            return true;
-        emit navigationTargetSelected(point);
-        return true;
-    }
-    if (decision.operation == Operation::InsertTrackOrTransit) {
-        emit stopsChanged();
-        if (!current())
-            return true;
-        emit navigationTargetSelected(point);
-        if (current())
-            calculate();
-        return true;
-    }
-    return false;
+    return RouteQuickActionTransaction(*this).applyPoint(point, action);
 }
 
 bool RoutePlanner::quickActionRemoveNext()
 {
-    const auto operation = m_planning.targets.removeNext(
-        m_state == Ready, hasDestination(), m_calculationLifecycle.live().guiding(), m_calculationLifecycle.live().paused(),
-        m_progressSession.latestFix().isValid(), m_calculationLifecycle.scheduler.busy(), m_progressSession.passed());
-    if (operation == RouteQuickAction::Removal::Reject)
-        return false;
-    ++m_resultPublication;
-    if (operation == RouteQuickAction::Removal::Arrive) {
-        const QPointer<RoutePlanner> alive(this);
-        const auto publication = m_resultPublication;
-        const auto wasGuiding = m_calculationLifecycle.live().guiding();
-        const auto receipt = wasGuiding ? pauseGuidanceTransaction() : std::optional<quint64>(publication);
-        if (!alive || !receipt || alive->m_resultPublication != *receipt)
-            return true;
-        setArrivalPending(true);
-        return true;
-    }
-    const QPointer<RoutePlanner> alive(this);
-    const auto publication = m_resultPublication;
-    emit stopsChanged();
-    if (!alive || alive->m_resultPublication != publication)
-        return true;
-    if (m_planning.targets.resumeAfterRemoval(m_calculationLifecycle.live().guiding(),
-                                               m_calculationLifecycle.live().paused(), m_progressSession,
-                                               followingTrack() ? &m_trackFollowing.approachState() : nullptr)) {
-        saveNavigation();
-        m_calculationLifecycle.guidance.retarget(m_calculationLifecycle.live().paused());
-    }
-    calculate();
-    return true;
+    return RouteQuickActionTransaction(*this).removeNext();
 }
 
 bool RoutePlanner::applyStopEdit()

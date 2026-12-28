@@ -29,6 +29,7 @@
 #include <optional>
 #include <memory>
 
+class RouteQuickActionTransaction;
 class NavigationDisplayPreferences;
 class RecalculationPreferences;
 class ApplicationProfiles;
@@ -442,6 +443,7 @@ private:
     void publishSelection();
     std::function<QString(const QString &)> m_maneuverRenderer;
     bool canEditRouteTargets() const;
+    friend class RouteQuickActionTransaction;
     friend class MapViewTest;
     friend class PublicTransportTest;
     friend class TrackTargetTest;

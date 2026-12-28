@@ -348,6 +348,8 @@ set(osmlin_shared_sources
     src/routing/provider/TrackReverseDestination.h
     src/routing/quick-actions/RouteQuickAction.cpp
     src/routing/quick-actions/RouteQuickAction.h
+    src/routing/quick-actions/RouteQuickActionTransaction.cpp
+    src/routing/quick-actions/RouteQuickActionTransaction.h
     src/routing/gps/GpsObservation.cpp
     src/routing/calculation/RouteCalculationScheduler.cpp
     src/routing/calculation/RouteCalculationRequest.cpp
