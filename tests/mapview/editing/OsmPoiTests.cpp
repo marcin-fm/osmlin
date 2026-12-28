@@ -100,6 +100,12 @@ public:
         return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(serverPort()) + path);
     }
 
+    OsmAccount makeAccount() const
+    {
+        return OsmAccount(QStringLiteral("test-client"), url(QStringLiteral("/oauth2/authorize")),
+                          url(QStringLiteral("/oauth2/token")));
+    }
+
     void signIn(OsmAccount &account)
     {
         account.signIn();
@@ -367,31 +373,10 @@ void OsmEditingTest::draftsOsmPoiWithTouch()
                  QStringLiteral("River Café"));
 }
 
-void OsmEditingTest::publishesOsmPoiDrafts()
+#ifdef OSMLIN_OSM_OAUTH
+static void verifyRejectedCreation(PoiServer &server, OsmPoiEdits &edits, QSignalSpy &finished,
+                                   const QString &id, const QString &comment)
 {
-#ifndef OSMLIN_OSM_OAUTH
-    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
-#else
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    PoiServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
-                       server.url(QStringLiteral("/oauth2/token")));
-    const auto api = server.url(QStringLiteral("/api/0.6/"));
-    const auto database = directory.filePath(QStringLiteral("poi.sqlite"));
-    OsmPoiEdits edits(database, &account, api);
-    QSignalSpy finished(&edits, &OsmPoiEdits::publicationFinished);
-    const QPointF location(24.159547, 56.92607);
-    const QVariantMap cafe{{"amenity", QStringLiteral("cafe")}};
-    const auto id = QStringLiteral("-2");
-    const auto comment = QStringLiteral("Surveyed café & entrance");
-    QVERIFY(edits.save({{"location", location}}, cafe));
-    QVERIFY(!edits.publish(id, comment, false));
-    server.signIn(account);
-    QVERIFY(!edits.publish(id, QStringLiteral(" "), false));
-    QVERIFY(server.requests.isEmpty());
-
     // A definite rejection leaves an editable draft and still closes the changeset.
     server.uploadStatus = "409 Conflict";
     QVERIFY(edits.publish(id, comment, false));
@@ -410,7 +395,37 @@ void OsmEditingTest::publishesOsmPoiDrafts()
     QCOMPARE(server.requests.at(2).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
     QVERIFY(edits.error().contains(QStringLiteral("409")));
     QVERIFY(!edits.draft(id).value("publicationUncertain").toBool());
+}
 
+#endif
+
+void OsmEditingTest::publishesOsmPoiDrafts()
+{
+#ifndef OSMLIN_OSM_OAUTH
+    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
+#else
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PoiServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    auto account = server.makeAccount();
+    const auto api = server.url(QStringLiteral("/api/0.6/"));
+    const auto database = directory.filePath(QStringLiteral("poi.sqlite"));
+    OsmPoiEdits edits(database, &account, api);
+    QSignalSpy finished(&edits, &OsmPoiEdits::publicationFinished);
+    const QPointF location(24.159547, 56.92607);
+    const QVariantMap cafe{{"amenity", QStringLiteral("cafe")}};
+    const auto id = QStringLiteral("-2");
+    const auto comment = QStringLiteral("Surveyed café & entrance");
+    QVERIFY(edits.save({{"location", location}}, cafe));
+    QVERIFY(!edits.publish(id, comment, false));
+    server.signIn(account);
+    QVERIFY(!edits.publish(id, QStringLiteral(" "), false));
+    QVERIFY(server.requests.isEmpty());
+
+    verifyRejectedCreation(server, edits, finished, id, comment);
+    if (QTest::currentTestFailed())
+        return;
     // A malformed success retains the uncertainty across app restarts.
     server.uploadStatus = "200 OK";
     server.diff = "<diffResult><node old_id=\"-3\" new_id=\"51\" new_version=\"1\"/></diffResult>";
@@ -500,8 +515,7 @@ void OsmEditingTest::publishesOsmBulkPoiDrafts()
     QVERIFY(directory.isValid());
     PoiServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
-                       server.url(QStringLiteral("/oauth2/token")));
+    auto account = server.makeAccount();
     server.signIn(account);
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings);
@@ -596,8 +610,7 @@ void OsmEditingTest::publishesOsmPoiWithTouch()
     QVERIFY(directory.isValid());
     PoiServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
-                       server.url(QStringLiteral("/oauth2/token")));
+    auto account = server.makeAccount();
     server.signIn(account);
     OsmPoiEdits edits(directory.filePath(QStringLiteral("poi.sqlite")), &account,
                       server.url(QStringLiteral("/api/0.6/")));
@@ -680,8 +693,7 @@ void OsmEditingTest::uploadsOsmGpxTraces()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     PoiServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
-                       server.url(QStringLiteral("/oauth2/token")));
+    auto account = server.makeAccount();
     const auto endpoint = server.url(QStringLiteral("/api/0.6/gpx/create"));
     OsmGpxUpload upload(tracks, account, settings, endpoint);
     const QStringList files{"River.gpx", "Hill.gpx", "Missing.gpx", "River.gpx"};
@@ -765,8 +777,7 @@ void OsmEditingTest::uploadsOsmGpxWithTouch()
     PoiServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.traceStatuses = {"422 Unprocessable Entity", "200 OK"};
-    OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
-                       server.url(QStringLiteral("/oauth2/token")));
+    auto account = server.makeAccount();
     server.signIn(account);
     OsmGpxUpload upload(tracks, account, settings, server.url(QStringLiteral("/api/0.6/gpx/create")));
 
