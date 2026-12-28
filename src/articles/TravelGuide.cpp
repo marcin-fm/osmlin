@@ -33,6 +33,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <optional>
 #include <limits>
 
 namespace {
@@ -71,6 +72,31 @@ OsmAnd::AreaI nearbyArea(const OsmAnd::PointI &origin, int radius)
     const auto box = OsmAnd::Utilities::boundingBox31FromAreaInMeters(radius, origin);
     const auto clip = [](qint64 value) { return int(std::clamp<qint64>(value, 0, std::numeric_limits<int>::max())); };
     return {clip(box.top()), clip(box.left()), clip(box.bottom()), clip(box.right())};
+}
+
+struct ArticleTitle {
+    QString title;
+    QString parent;
+};
+
+std::optional<ArticleTitle> localizedTitle(const OsmAnd::Amenity &poi, const QString &lang,
+                                           const QString &query, bool exact)
+{
+    const auto title = poi.getName(lang, false);
+    if (title.isEmpty())
+        return std::nullopt;
+    if (exact && title.compare(query, Qt::CaseInsensitive) != 0)
+        return std::nullopt;
+    auto parent = poi.getDecodedValue(parentTitle + QLatin1Char(':') + lang);
+    if (lang == TravelBook::english && parent.isEmpty())
+        parent = poi.getDecodedValue(parentTitle);
+    // Android indexes an article's languages via description:* or is_part:*.
+    const auto raw = poi.getDecodedValue(description + QLatin1Char(':') + lang);
+    if (parent.isEmpty() && raw.isEmpty()
+        && (lang != TravelBook::english || (poi.getDecodedValue(description).isEmpty()
+                              && poi.getDecodedValue(content).isEmpty())))
+        return std::nullopt;
+    return ArticleTitle{title, parent};
 }
 
 QVariantList findArticles(const QList<QUrl> &books, const QString &query, const QPointF &center,
@@ -118,20 +144,10 @@ QVariantList findArticles(const QList<QUrl> &books, const QString &query, const 
             return titleOrder != 0 ? titleOrder < 0 : collator.compare(a.parent, b.parent) < 0;
         };
         const auto visit = [&](const std::shared_ptr<const OsmAnd::Amenity> &poi) {
-            const auto title = poi->getName(lang, false);
-            if (title.isEmpty())
+            const auto localized = localizedTitle(*poi, lang, query, exact);
+            if (!localized)
                 return false;
-            if (exact && title.compare(query, Qt::CaseInsensitive) != 0)
-                return false;
-            auto parent = poi->getDecodedValue(parentTitle + QLatin1Char(':') + lang);
-            if (lang == TravelBook::english && parent.isEmpty())
-                parent = poi->getDecodedValue(parentTitle);
-            // Android indexes an article's languages via description:* or is_part:*.
-            const auto raw = poi->getDecodedValue(description + QLatin1Char(':') + lang);
-            if (parent.isEmpty() && raw.isEmpty()
-                && (lang != TravelBook::english || (poi->getDecodedValue(description).isEmpty()
-                                      && poi->getDecodedValue(content).isEmpty())))
-                return false;
+            const auto &[title, parent] = *localized;
             const auto id = poi->getDecodedValue(routeId);
             if (!id.isEmpty()) {
                 if (seen.contains(id))
