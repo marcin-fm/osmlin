@@ -78,11 +78,8 @@ void MapDownloadsTest::preservesInstalledPluginSource()
     QCOMPARE(file.readAll(), QByteArray("original map data"));
 }
 
-void MapDownloadsTest::reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata()
+static void writeHarborResources(const QTemporaryDir &directory, const QString &mapsDirectory)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto mapsDirectory = directory.filePath(QStringLiteral("maps"));
     QVERIFY(QDir().mkpath(mapsDirectory));
     QVERIFY(QDir(mapsDirectory).mkpath(QStringLiteral("backup")));
     QFile backup(QDir(mapsDirectory).filePath(QStringLiteral("backup/Orphan.obf")));
@@ -107,7 +104,16 @@ void MapDownloadsTest::reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata(
     QVERIFY(MapDownloadFixtures::writeFile(
         QDir(tracksDirectory).filePath(QStringLiteral("Unrelated_track.gpx")),
         QByteArrayLiteral("<gpx version=\"1.1\" creator=\"test\"/>")));
+}
 
+void MapDownloadsTest::reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto mapsDirectory = directory.filePath(QStringLiteral("maps"));
+    writeHarborResources(directory, mapsDirectory);
+    if (QTest::currentTestFailed())
+        return;
     MapCatalog::Entry plugin;
     plugin.title = QStringLiteral("Harbor survey");
     plugin.fileName = QStringLiteral("plugin-fixture-Harbor_2.obf");
