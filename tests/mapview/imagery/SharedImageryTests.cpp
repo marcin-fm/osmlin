@@ -57,7 +57,7 @@ void withBothProviders(Scenario scenario)
     panoramax.setSequenceEndpoint(panoramaxServer.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
     StreetImageryLayer mapillary(StreetImageryLayer::MapillaryProvider, settings, &profiles, {},
                                 mapillaryServer.endpoint());
-    mapillary.setPhotoEndpoint(mapillaryServer.endpoint().resolved(QUrl(QStringLiteral("photo"))));
+    mapillary.setPhotoEndpoint(mapillaryServer.photoEndpoint());
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.panoramax"), true));
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.mapillary"), true));
     panoramax.setShowOnMap(true);

@@ -53,6 +53,8 @@ public:
         });
     }
 
+    QUrl photoEndpoint() const { return endpoint().resolved(QUrl(QStringLiteral("photo"))); }
+
     QUrl endpoint() const
     {
         return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(serverPort()) + m_path);

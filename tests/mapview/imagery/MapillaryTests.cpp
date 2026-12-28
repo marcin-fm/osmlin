@@ -432,7 +432,7 @@ void StreetImageryTest::loadsMapillaryWithFilters()
     QVERIFY(!unavailable.available());
     StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, &profiles,
                              QStringLiteral("fixture-token"), server.endpoint());
-    layer.setPhotoEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("photo"))));
+    layer.setPhotoEndpoint(server.photoEndpoint());
     const QUrl photoUrl = layer.photoUrl(QStringLiteral("42&photo_id=other"));
     QCOMPARE(photoUrl.host(), QStringLiteral("127.0.0.1"));
     QCOMPARE(QUrlQuery(photoUrl).queryItemValue(QStringLiteral("photo_id")),
@@ -554,86 +554,14 @@ void StreetImageryTest::persistsMapillaryProviderAcrossPluginRestart()
     QVERIFY(restoredLayer.showOnMap());
 }
 
-void StreetImageryTest::opensMapillaryPictureWithTouch()
+static void verifyCalendarBoundaries(QQuickWindow *window, QPointingDevice *touch, QQuickItem *from)
 {
-    const QByteArray tile = sampleMapillaryTile();
-    StreetImageryTileServer server(tile, QStringLiteral("/tiles/"));
-    QImage fixture(2, 2, QImage::Format_RGB32);
-    fixture.fill(Qt::blue);
-    QByteArray photoBody;
-    QBuffer photoBuffer(&photoBody);
-    QVERIFY(photoBuffer.open(QIODevice::WriteOnly));
-    QVERIFY(fixture.save(&photoBuffer, "PNG"));
-    photoBuffer.close();
-    server.selectedPath = "/tiles/14/9291/5025/";
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    const auto decoded = Mapillary::decodeTile(tile, 14, 9291, 5025);
-    QVERIFY(decoded && decoded->pictures.size() == 1);
-    const auto coordinate = decoded->pictures.first().coordinate;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    BundledPlugins plugins(settings);
-    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, &profiles, {}, server.endpoint());
-    layer.setPhotoEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("photo"))));
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {
-        {QStringLiteral("width"), 390},
-        {QStringLiteral("height"), 720},
-        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-        {QStringLiteral("mapillary"), QVariant::fromValue(&layer)},
-    }, MainWindowReady::Exposed);
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
-                     {coordinate.longitude(), coordinate.latitude()}, 17);
-    QTRY_VERIFY(map->mapAvailable());
-    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.mapillary"), true));
-    QTRY_VERIFY(layer.enabled());
-    QVERIFY(server.requests.isEmpty());
-
-    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-    QVERIFY(layersReady(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    QTRY_VERIFY(item("mapConfigurationList"));
-    auto *list = item("mapConfigurationList");
-    const auto entries = list->property("model").toList();
-    int index = 0;
-    while (index < entries.size() && !entries.at(index).toMap().value(QStringLiteral("mapillary")).toBool())
-        ++index;
-    QVERIFY(index < entries.size());
-    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
-    window->grabWindow();
-    QTRY_VERIFY(item("mapillarySettings"));
-    auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](QQuickItem *control) {
         return CheckedTouch::tapControl(window, touch, control);
     };
-    QVERIFY(tap(item("mapillarySettings")));
-    QTRY_VERIFY(item("showMapillary") && item("showMapillary")->isVisible());
-    QVERIFY(tap(item("showMapillary")));
-    QTRY_VERIFY(layer.showOnMap());
-    QTRY_VERIFY(item("mapillaryPanoramasOnly") && item("applyMapillaryFilters"));
-    QVERIFY(tap(item("mapillaryPanoramasOnly")));
-    QQuickItem *from = nullptr;
-    QQuickItem *through = nullptr;
-    QVERIFY(QTest::qWaitFor([&] {
-        from = item("mapillaryFrom");
-        through = item("mapillaryThrough");
-        return from && from->isVisible() && from->isEnabled()
-            && through && through->isVisible() && through->isEnabled();
-    }));
-    from->setProperty("text", QStringLiteral("2024-07-19"));
-    through->setProperty("text", QStringLiteral("2024-07-18"));
-    QVERIFY(tap(item("applyMapillaryFilters")));
-    QTRY_VERIFY(item("mapillaryFilterError") && item("mapillaryFilterError")->isVisible());
-    QVERIFY(!layer.panoramaOnly());
     from->setProperty("text", QStringLiteral("0099-12-15"));
     QVERIFY(tap(item("pickMapillaryFrom")));
     QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
@@ -693,6 +621,91 @@ void StreetImageryTest::opensMapillaryPictureWithTouch()
     QVERIFY(item("imageryNextMonth")->isEnabled());
     QVERIFY(tap(item("imageryDateCancel")));
     QCOMPARE(from->property("text").toString(), QStringLiteral("9999-12-15"));
+}
+
+void StreetImageryTest::opensMapillaryPictureWithTouch()
+{
+    const QByteArray tile = sampleMapillaryTile();
+    StreetImageryTileServer server(tile, QStringLiteral("/tiles/"));
+    QImage fixture(2, 2, QImage::Format_RGB32);
+    fixture.fill(Qt::blue);
+    QByteArray photoBody;
+    QBuffer photoBuffer(&photoBody);
+    QVERIFY(photoBuffer.open(QIODevice::WriteOnly));
+    QVERIFY(fixture.save(&photoBuffer, "PNG"));
+    photoBuffer.close();
+    server.selectedPath = "/tiles/14/9291/5025/";
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto decoded = Mapillary::decodeTile(tile, 14, 9291, 5025);
+    QVERIFY(decoded && decoded->pictures.size() == 1);
+    const auto coordinate = decoded->pictures.first().coordinate;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, &profiles, {}, server.endpoint());
+    layer.setPhotoEndpoint(server.photoEndpoint());
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("mapillary"), QVariant::fromValue(&layer)},
+    }, MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
+                     {coordinate.longitude(), coordinate.latitude()}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.mapillary"), true));
+    QTRY_VERIFY(layer.enabled());
+    QVERIFY(server.requests.isEmpty());
+
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    QVERIFY(layersReady(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("mapConfigurationList"));
+    auto *list = item("mapConfigurationList");
+    const auto entries = list->property("model").toList();
+    int index = 0;
+    while (index < entries.size() && !entries.at(index).toMap().value(QStringLiteral("mapillary")).toBool())
+        ++index;
+    QVERIFY(index < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
+    window->grabWindow();
+    QTRY_VERIFY(item("mapillarySettings"));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        return CheckedTouch::tapControl(window, touch, control);
+    };
+    QVERIFY(tap(item("mapillarySettings")));
+    QTRY_VERIFY(item("showMapillary") && item("showMapillary")->isVisible());
+    QVERIFY(tap(item("showMapillary")));
+    QTRY_VERIFY(layer.showOnMap());
+    QTRY_VERIFY(item("mapillaryPanoramasOnly") && item("applyMapillaryFilters"));
+    QVERIFY(tap(item("mapillaryPanoramasOnly")));
+    QQuickItem *from = nullptr;
+    QQuickItem *through = nullptr;
+    QVERIFY(QTest::qWaitFor([&] {
+        from = item("mapillaryFrom");
+        through = item("mapillaryThrough");
+        return from && from->isVisible() && from->isEnabled()
+            && through && through->isVisible() && through->isEnabled();
+    }));
+    from->setProperty("text", QStringLiteral("2024-07-19"));
+    through->setProperty("text", QStringLiteral("2024-07-18"));
+    QVERIFY(tap(item("applyMapillaryFilters")));
+    QTRY_VERIFY(item("mapillaryFilterError") && item("mapillaryFilterError")->isVisible());
+    QVERIFY(!layer.panoramaOnly());
+    verifyCalendarBoundaries(window, touch, from);
+    if (QTest::currentTestFailed())
+        return;
     from->setProperty("text", QStringLiteral("2024-07-18"));
     QVERIFY(tap(item("pickMapillaryFrom")));
     QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
