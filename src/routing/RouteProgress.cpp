@@ -93,6 +93,43 @@ QGeoPositionInfo RouteProgress::estimateInTunnel(const QGeoPositionInfo &fix, co
     return {};
 }
 
+static qsizetype matchedNode(const QList<QPointF> &points, const QGeoCoordinate &location,
+                             qsizetype node, double movement, double tolerance)
+{
+    const auto last = points.size() - 1;
+    const auto segmentDistance = [&points, &location](qsizetype i) {
+        return location.distanceTo(RouteProjection::ontoSegment(location, points.at(i), points.at(i + 1)).coordinate);
+    };
+    while (node < last) {
+        const auto distance = node > 0 ? segmentDistance(node - 1) : location.distanceTo(coordinate(points.first()));
+        const bool far = distance >= 250;
+        const auto limit = std::min(last, node + (far ? 15 : 8));
+        auto best = node;
+        double bestDistance = segmentDistance(best);
+        for (auto i = node + 1; i < limit; ++i) {
+            const auto candidate = segmentDistance(i);
+            if (candidate < bestDistance) {
+                bestDistance = candidate;
+                best = i;
+            }
+        }
+
+        bool progressed = far && bestDistance < distance;
+        if (!far && (bestDistance < distance || bestDistance < tolerance / 8)) {
+            progressed = distance > tolerance;
+            if (!progressed && (node > 0 || best > 0) && std::isfinite(movement)) {
+                const auto toNode = location.azimuthTo(coordinate(points.at(node)));
+                const auto nextBearing = coordinate(points.at(best)).azimuthTo(coordinate(points.at(best + 1)));
+                progressed = angleDifference(movement, toNode) > angleDifference(movement, nextBearing);
+            }
+        }
+        if (!progressed)
+            break;
+        node = best + 1;
+    }
+    return node;
+}
+
 RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const RouteProvider::Route &route,
                                              double arrivalDistance, double recalcDistance)
 {
@@ -111,36 +148,7 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
         movement = m_previous.azimuthTo(location);
     m_previous = location;
 
-    const auto segmentDistance = [&points, &location](qsizetype i) {
-        return location.distanceTo(RouteProjection::ontoSegment(location, points.at(i), points.at(i + 1)).coordinate);
-    };
-    while (m_node < last) {
-        const auto distance = m_node > 0 ? segmentDistance(m_node - 1) : location.distanceTo(coordinate(points.first()));
-        const bool far = distance >= 250;
-        const auto limit = std::min(last, m_node + (far ? 15 : 8));
-        auto best = m_node;
-        double bestDistance = segmentDistance(best);
-        for (auto i = m_node + 1; i < limit; ++i) {
-            const auto candidate = segmentDistance(i);
-            if (candidate < bestDistance) {
-                bestDistance = candidate;
-                best = i;
-            }
-        }
-
-        bool progressed = far && bestDistance < distance;
-        if (!far && (bestDistance < distance || bestDistance < tolerance / 8)) {
-            progressed = distance > tolerance;
-            if (!progressed && (m_node > 0 || best > 0) && std::isfinite(movement)) {
-                const auto toNode = location.azimuthTo(coordinate(points.at(m_node)));
-                const auto nextBearing = coordinate(points.at(best)).azimuthTo(coordinate(points.at(best + 1)));
-                progressed = angleDifference(movement, toNode) > angleDifference(movement, nextBearing);
-            }
-        }
-        if (!progressed)
-            break;
-        m_node = best + 1;
-    }
+    m_node = matchedNode(points, location, m_node, movement, tolerance);
 
     // At the start, project onto the first edge for progress and prompts,
     // but measure deviation from the first route point.
