@@ -335,6 +335,7 @@ set(osmlin_shared_sources
     src/routing/RouteAlarm.h
     src/routing/RoutePlanner.cpp
     src/routing/calculation/RoutePlannerResults.cpp
+    src/routing/guidance/RoutePlannerGuidance.cpp
     src/routing/progress/RoutePlannerPosition.cpp
     src/routing/presentation/RouteDisplayPositionPolicy.cpp
     src/routing/presentation/RouteDisplayPositionPolicy.h
