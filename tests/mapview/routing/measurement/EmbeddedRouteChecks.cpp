@@ -10,6 +10,20 @@
 
 namespace EmbeddedRouteChecks
 {
+void rejectsUncoveredSegment(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &recorded, const QVariantList &originalMixedPaths, const QUrl &fixture)
+{
+    MeasureRoute whollyUncovered;
+    whollyUncovered.setRoutingMaps({fixture});
+    QVERIFY(whollyUncovered.load(*recorded, 0));
+    QVERIFY(whollyUncovered.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!whollyUncovered.approximating(), 30000);
+    QVERIFY(!whollyUncovered.approximationError().isEmpty());
+    QVERIFY(!whollyUncovered.approximationPreview());
+    QVERIFY(!whollyUncovered.applyApproximation());
+    QCOMPARE(whollyUncovered.paths().first(), originalMixedPaths.first());
+}
+
 void preservesRouteOnInterruptedRecalculation(
     const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation, const QUrl &fixture)
 {

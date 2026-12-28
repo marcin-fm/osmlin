@@ -11,6 +11,8 @@ namespace OsmAnd { class GpxDocument; }
 
 namespace EmbeddedRouteChecks
 {
+void rejectsUncoveredSegment(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &recorded, const QVariantList &originalMixedPaths, const QUrl &fixture);
 void preservesRouteOnInterruptedRecalculation(
     const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation, const QUrl &fixture);
 void rejectsPartialLoopRecalculation(

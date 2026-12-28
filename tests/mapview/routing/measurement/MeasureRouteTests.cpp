@@ -235,19 +235,6 @@ void leavesMissingStartTimeUnset(
     recordedSegment->points.first()->timestamp = recordedTime;
 }
 
-void rejectsUncoveredSegment(const Document &recorded, const QVariantList &originalMixedPaths, const QUrl &fixture)
-{
-    MeasureRoute whollyUncovered;
-    whollyUncovered.setRoutingMaps({fixture});
-    QVERIFY(whollyUncovered.load(*recorded, 0));
-    QVERIFY(whollyUncovered.previewApproximation(QStringLiteral("car"), 100));
-    QTRY_VERIFY_WITH_TIMEOUT(!whollyUncovered.approximating(), 30000);
-    QVERIFY(!whollyUncovered.approximationError().isEmpty());
-    QVERIFY(!whollyUncovered.approximationPreview());
-    QVERIFY(!whollyUncovered.applyApproximation());
-    QCOMPARE(whollyUncovered.paths().first(), originalMixedPaths.first());
-}
-
 void roundTripsPlainAndRoutedSegments(const Document &mixedApplied, const Segment &uncoveredSegment)
 {
     // A plain segment followed by a routed segment must survive serialization
@@ -377,7 +364,7 @@ struct PartialRecording
         if (QTest::currentTestFailed())
             return;
 
-        rejectsUncoveredSegment(recorded, originalMixedPaths, fixture);
+        EmbeddedRouteChecks::rejectsUncoveredSegment(recorded, originalMixedPaths, fixture);
         if (QTest::currentTestFailed())
             return;
     }
@@ -495,6 +482,28 @@ struct MeasurementEditor
     QQuickItem *item(const char *name) const
     {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    }
+
+    void previewCompleteMatch(const QList<QPointF> &observed, QVariantList &originalPoints,
+                              QVariantList &originalPaths, QPointingDevice *&touch)
+    {
+        measurement->reset();
+        for (const auto &point : observed)
+            QVERIFY(measurement->append(point));
+        QVERIFY(!measurement->pointRoutingRestricted());
+        measurement->setSelectedIndex(1);
+        originalPoints = measurement->points();
+        QVERIFY(measurement->previewApproximation(QStringLiteral("car"), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+        QVERIFY(!measurement->approximationError().isEmpty());
+        QCOMPARE(measurement->points(), originalPoints);
+        QVERIFY(!measurement->approximationPreview());
+
+        touch = QTest::createTouchDevice();
+        QTRY_VERIFY(item("measurementRouting") && item("measurementRouting")->isVisible());
+        QVERIFY(layersReady(window));
+        originalPaths = measurement->paths();
+        replacePreviewBeforeApplying(touch, originalPoints, originalPaths);
     }
 
     void openFromDrawer(QObject *action)
@@ -890,6 +899,22 @@ struct MeasurementEditor
 };
 }
 
+static void saveMatchedRoute(const Document &approximated, Tracks &savedTracks,
+                             std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation)
+{
+    const auto matchedSegment = approximated->tracks.first()->segments.first();
+    const auto matchedControls = approximated->routes.first()->points;
+    QCOMPARE(matchedControls.size(), 3);
+    verifyApproximationIndices(matchedControls, matchedSegment, "Single-segment approximation");
+    if (QTest::currentTestFailed()) return;
+    QVERIFY2(savedTracks.saveRoute(*approximated, QStringLiteral("Approximated copy"), true),
+             qPrintable(savedTracks.error()));
+    savedApproximation = savedTracks.document(0);
+    QVERIFY(savedApproximation);
+    QCOMPARE(savedApproximation->routes.first()->points.size(), 3);
+    QVERIFY(!savedApproximation->tracks.first()->segments.first()->routeSegments.isEmpty());
+}
+
 void MapViewTest::snapsMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -927,41 +952,20 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     if (QTest::currentTestFailed())
         return;
 
-    measurement->reset();
-    for (const auto &point : observed)
-        QVERIFY(measurement->append(point));
-    QVERIFY(!measurement->pointRoutingRestricted());
-    measurement->setSelectedIndex(1);
-    const auto originalPoints = measurement->points();
-    QVERIFY(measurement->previewApproximation(QStringLiteral("car"), -1));
-    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
-    QVERIFY(!measurement->approximationError().isEmpty());
-    QCOMPARE(measurement->points(), originalPoints);
-    QVERIFY(!measurement->approximationPreview());
-
-    auto *touch = QTest::createTouchDevice();
-    QTRY_VERIFY(editor.item("measurementRouting") && editor.item("measurementRouting")->isVisible());
-    QVERIFY(layersReady(window));
-    const auto originalPaths = measurement->paths();
-    editor.replacePreviewBeforeApplying(touch, originalPoints, originalPaths);
+    QVariantList originalPoints, originalPaths;
+    QPointingDevice *touch = nullptr;
+    editor.previewCompleteMatch(observed, originalPoints, originalPaths, touch);
     if (QTest::currentTestFailed())
         return;
     const auto approximated = measurement->toGpx();
     QVERIFY(approximated);
-    const auto matchedSegment = approximated->tracks.first()->segments.first();
-    const auto matchedControls = approximated->routes.first()->points;
-    QCOMPARE(matchedControls.size(), 3);
-    verifyApproximationIndices(matchedControls, matchedSegment, "Single-segment approximation");
-    if (QTest::currentTestFailed()) return;
     const QTemporaryDir savedDirectory;
     QVERIFY(savedDirectory.isValid());
     Tracks savedTracks(savedDirectory.path());
-    QVERIFY2(savedTracks.saveRoute(*approximated, QStringLiteral("Approximated copy"), true),
-             qPrintable(savedTracks.error()));
-    const auto savedApproximation = savedTracks.document(0);
-    QVERIFY(savedApproximation);
-    QCOMPARE(savedApproximation->routes.first()->points.size(), 3);
-    QVERIFY(!savedApproximation->tracks.first()->segments.first()->routeSegments.isEmpty());
+    std::shared_ptr<const OsmAnd::GpxDocument> savedApproximation;
+    saveMatchedRoute(approximated, savedTracks, savedApproximation);
+    if (QTest::currentTestFailed())
+        return;
     MixedRouteEdits edits;
     edits.preserveUncoveredRoute(savedTracks, approximated, sample.recordedSegment, fixture);
     if (QTest::currentTestFailed())
