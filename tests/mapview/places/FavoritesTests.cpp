@@ -484,6 +484,58 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QVERIFY(restoredMarkers.favoriteGroups().isEmpty());
 }
 
+static void editTrailAndCheckOverrides(Favorites &reopened, const QString &path,
+                                       const QString &home, const QString &outings)
+{
+    const auto trail = reopened.favoriteDetails(3);
+    QVERIFY(trail.value(QStringLiteral("editable")).toBool());
+    QVERIFY(!reopened.editFavorite(3, trail, QStringLiteral("Museum"), outings, {}, {}));
+    QVERIFY(reopened.editFavorite(3, trail, QStringLiteral("Hill trail"), outings,
+                                  QStringLiteral("Steep at the start"), QStringLiteral("Forest road")));
+    const auto selectedDetails = reopened.favoriteDetails(3);
+    QVERIFY(!reopened.editFavorite(3, trail, QStringLiteral("Stale name"), outings, {}, {}));
+    QCOMPARE(reopened.favoriteDetails(3), selectedDetails);
+    Favorites edited(path);
+    const auto details = edited.favoriteDetails(3);
+    QCOMPARE(details.value(QStringLiteral("name")).toString(), QStringLiteral("Hill trail"));
+    QCOMPARE(details.value(QStringLiteral("description")).toString(), QStringLiteral("Steep at the start"));
+    QCOMPARE(details.value(QStringLiteral("address")).toString(), QStringLiteral("Forest road"));
+    QCOMPARE(details.value(QStringLiteral("location")).toPointF(), trail.value(QStringLiteral("location")).toPointF());
+    const QVariantMap appearance{{QStringLiteral("icon"), QStringLiteral("special_walking")},
+                                 {QStringLiteral("background"), QStringLiteral("square")},
+                                 {QStringLiteral("color"), QStringLiteral("#123456")}};
+    QVERIFY(!edited.editFavoriteAppearance(3, details, QStringLiteral("Hill trail"), outings, {}, {},
+                                           {{QStringLiteral("color"), QStringLiteral("not-a-color")}}));
+    QVERIFY(edited.editFavoriteAppearance(3, details, QStringLiteral("Hill trail"), outings,
+                                         QStringLiteral("Steep at the start"), QStringLiteral("Forest road"),
+                                         appearance));
+    QVERIFY(!edited.editFavoriteAppearance(3, details, QStringLiteral("Stale"), outings, {}, {}, appearance));
+    Favorites appearanceRestored(path);
+    auto pointDetails = appearanceRestored.favoriteDetails(3);
+    QCOMPARE(pointDetails.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
+    QCOMPARE(pointDetails.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
+    QCOMPARE(pointDetails.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
+    QVERIFY(appearanceRestored.editFavorite(3, pointDetails, QStringLiteral("Renamed trail"), home, {}, {}));
+    const auto persisted = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(persisted);
+    const auto values = persisted->points.at(3)->getValues();
+    QCOMPARE(values.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
+    QCOMPARE(values.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
+    QCOMPARE(values.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
+    QVERIFY(!appearanceRestored.addFavorite(QStringLiteral("New"), outings, {24.2, 56.9}, {}, {},
+                                            {{QStringLiteral("background"), QStringLiteral("bad")}}));
+    QCOMPARE(appearanceRestored.rowCount(), 4);
+    QVERIFY(appearanceRestored.addFavorite(QStringLiteral("New"), outings, {24.2, 56.9},
+                                           QStringLiteral("Details"), QStringLiteral("Street"), appearance));
+    QVERIFY(!appearanceRestored.addFavorite(QStringLiteral("New"), outings, {24.2, 56.9}, {}, {}, {}));
+    const auto created = Favorites(path).favoriteDetails(4);
+    QCOMPARE(created.value(QStringLiteral("description")).toString(), QStringLiteral("Details"));
+    QCOMPARE(created.value(QStringLiteral("address")).toString(), QStringLiteral("Street"));
+    QCOMPARE(created.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
+    QCOMPARE(created.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
+    QCOMPARE(created.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
+}
+
 void MapViewTest::managesFavoriteGroups()
 {
     const QTemporaryDir directory;
@@ -543,53 +595,7 @@ void MapViewTest::managesFavoriteGroups()
     QCOMPARE(document->points.at(2)->getValues().value(QStringLiteral("icon")).toString(), icon);
     QCOMPARE(document->points.at(2)->getValues().value(QStringLiteral("background")).toString(), shape);
 
-    const auto trail = reopened.favoriteDetails(3);
-    QVERIFY(trail.value(QStringLiteral("editable")).toBool());
-    QVERIFY(!reopened.editFavorite(3, trail, QStringLiteral("Museum"), outings, {}, {}));
-    QVERIFY(reopened.editFavorite(3, trail, QStringLiteral("Hill trail"), outings,
-                                  QStringLiteral("Steep at the start"), QStringLiteral("Forest road")));
-    const auto selectedDetails = reopened.favoriteDetails(3);
-    QVERIFY(!reopened.editFavorite(3, trail, QStringLiteral("Stale name"), outings, {}, {}));
-    QCOMPARE(reopened.favoriteDetails(3), selectedDetails);
-    Favorites edited(path);
-    const auto details = edited.favoriteDetails(3);
-    QCOMPARE(details.value(QStringLiteral("name")).toString(), QStringLiteral("Hill trail"));
-    QCOMPARE(details.value(QStringLiteral("description")).toString(), QStringLiteral("Steep at the start"));
-    QCOMPARE(details.value(QStringLiteral("address")).toString(), QStringLiteral("Forest road"));
-    QCOMPARE(details.value(QStringLiteral("location")).toPointF(), trail.value(QStringLiteral("location")).toPointF());
-    const QVariantMap appearance{{QStringLiteral("icon"), QStringLiteral("special_walking")},
-                                 {QStringLiteral("background"), QStringLiteral("square")},
-                                 {QStringLiteral("color"), QStringLiteral("#123456")}};
-    QVERIFY(!edited.editFavoriteAppearance(3, details, QStringLiteral("Hill trail"), outings, {}, {},
-                                           {{QStringLiteral("color"), QStringLiteral("not-a-color")}}));
-    QVERIFY(edited.editFavoriteAppearance(3, details, QStringLiteral("Hill trail"), outings,
-                                         QStringLiteral("Steep at the start"), QStringLiteral("Forest road"),
-                                         appearance));
-    QVERIFY(!edited.editFavoriteAppearance(3, details, QStringLiteral("Stale"), outings, {}, {}, appearance));
-    Favorites appearanceRestored(path);
-    auto pointDetails = appearanceRestored.favoriteDetails(3);
-    QCOMPARE(pointDetails.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
-    QCOMPARE(pointDetails.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
-    QCOMPARE(pointDetails.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
-    QVERIFY(appearanceRestored.editFavorite(3, pointDetails, QStringLiteral("Renamed trail"), home, {}, {}));
-    const auto persisted = OsmAnd::GpxDocument::loadFrom(path);
-    QVERIFY(persisted);
-    const auto values = persisted->points.at(3)->getValues();
-    QCOMPARE(values.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
-    QCOMPARE(values.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
-    QCOMPARE(values.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
-    QVERIFY(!appearanceRestored.addFavorite(QStringLiteral("New"), outings, {24.2, 56.9}, {}, {},
-                                            {{QStringLiteral("background"), QStringLiteral("bad")}}));
-    QCOMPARE(appearanceRestored.rowCount(), 4);
-    QVERIFY(appearanceRestored.addFavorite(QStringLiteral("New"), outings, {24.2, 56.9},
-                                           QStringLiteral("Details"), QStringLiteral("Street"), appearance));
-    QVERIFY(!appearanceRestored.addFavorite(QStringLiteral("New"), outings, {24.2, 56.9}, {}, {}, {}));
-    const auto created = Favorites(path).favoriteDetails(4);
-    QCOMPARE(created.value(QStringLiteral("description")).toString(), QStringLiteral("Details"));
-    QCOMPARE(created.value(QStringLiteral("address")).toString(), QStringLiteral("Street"));
-    QCOMPARE(created.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
-    QCOMPARE(created.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
-    QCOMPARE(created.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
+    editTrailAndCheckOverrides(reopened, path, home, outings);
 }
 
 void MapViewTest::filtersFavoritesByNameAndGroup()
