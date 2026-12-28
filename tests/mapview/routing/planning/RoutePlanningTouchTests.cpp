@@ -429,6 +429,165 @@ void MapViewTest::retainsRoutePointSearchAfterRejectedDuplicateStop()
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
 }
 
+namespace {
+template<typename Tap>
+void editRouteStops(QQuickWindow *window, RoutePlanner *planner, SearchHistory &history,
+                    const QList<QPointF> &initialStops, const QList<QPointF> &editedStops,
+                    const Tap &tap)
+{
+    auto *stops = sceneItem(window->contentItem(), QStringLiteral("routeStops"));
+    QVERIFY(stops);
+    QTRY_VERIFY(stops->isVisible());
+    // Let Flow lay the newly visible route buttons out before mapping the tap.
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(stops));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
+    QVERIFY(layersReady(window));
+    saveScreenshot(window, QStringLiteral("phone-route-stops.png"));
+    auto *earlier = sceneItem(window->contentItem(), QStringLiteral("moveRouteStopUp1"));
+    QVERIFY(earlier);
+    const auto routeBeforeEdit = planner->points();
+    tap(sceneCenter(earlier));
+    QTRY_COMPARE(planner->draftStops().first(), initialStops.last());
+    QCOMPARE(planner->stops(), initialStops);
+    QCOMPARE(planner->points(), routeBeforeEdit);
+    auto *sort = sceneItem(window->contentItem(), QStringLiteral("sortRouteStops"));
+    QVERIFY(sort && sort->isEnabled());
+    tap(sceneCenter(sort));
+    QTRY_COMPARE(planner->draftStops(), initialStops);
+    saveScreenshot(window, QStringLiteral("phone-sorted-route-stops.png"));
+    const auto remove = [window] { return sceneItem(window->contentItem(), QStringLiteral("removeRouteStop0")); };
+    QTRY_VERIFY(remove() && remove()->isVisible());
+    tap(sceneCenter(remove()));
+    QTRY_COMPARE(planner->draftStops(), QList<QPointF>{initialStops.last()});
+    QCOMPARE(planner->stops(), initialStops);
+    QCOMPARE(planner->points(), routeBeforeEdit);
+    QTRY_VERIFY(!sort->isEnabled());
+    auto *cancel = sceneItem(window->contentItem(), QStringLiteral("cancelRouteStops"));
+    QVERIFY(cancel);
+    tap(sceneCenter(cancel));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
+    QCOMPARE(planner->stops(), initialStops);
+    QCOMPARE(planner->points(), routeBeforeEdit);
+    tap(sceneCenter(stops));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
+    QVERIFY(layersReady(window));
+    auto *stopsPage = sceneItem(window->contentItem(), QStringLiteral("routeStopsPage"));
+    auto *addStop = sceneItem(stopsPage, QStringLiteral("addRouteStop"));
+    QVERIFY(addStop && addStop->isVisible());
+    tap(sceneCenter(addStop));
+    QQuickItem *searchPoint = nullptr;
+    QTRY_VERIFY((searchPoint = sceneItem(window->contentItem(), QStringLiteral("routePointSearch")))
+                && searchPoint->isVisible());
+    tap(sceneCenter(searchPoint));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    QVERIFY(layersReady(window));
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(query && query->isVisible());
+    tap(sceneCenter(query));
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (const auto key : {Qt::Key_5, Qt::Key_6, Qt::Key_Period, Qt::Key_9, Qt::Key_2, Qt::Key_5,
+                           Qt::Key_Comma, Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1,
+                           Qt::Key_6, Qt::Key_6})
+        QTest::keyClick(window, key);
+    const auto result = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
+    QTRY_VERIFY(result() && result()->isVisible()
+                && result()->property("placeDetail").toString() == QStringLiteral("Coordinates"));
+    tap(sceneCenter(result()));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    QVERIFY(layersReady(window));
+    const auto addedStop = editedStops.last();
+    QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{initialStops.first(), initialStops.last(), addedStop}));
+    QCOMPARE(history.count(), 0);
+    earlier = sceneItem(stopsPage, QStringLiteral("moveRouteStopUp2"));
+    QVERIFY(earlier && earlier->isVisible());
+    tap(sceneCenter(earlier));
+    QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{initialStops.first(), addedStop, initialStops.last()}));
+    auto *removeLast = sceneItem(stopsPage, QStringLiteral("removeRouteStop2"));
+    QVERIFY(removeLast && removeLast->isVisible());
+    tap(sceneCenter(removeLast));
+    QTRY_COMPARE(planner->draftStops(), editedStops);
+    QCOMPARE(planner->stops(), initialStops);
+    QCOMPARE(planner->points(), routeBeforeEdit);
+    saveScreenshot(window, QStringLiteral("phone-edited-route-stops.png"));
+    auto *apply = sceneItem(window->contentItem(), QStringLiteral("applyRouteStops"));
+    QVERIFY(apply);
+    tap(sceneCenter(apply));
+    QTRY_COMPARE(planner->stops(), editedStops);
+    QTRY_VERIFY_WITH_TIMEOUT(planner->state() == RoutePlanner::Ready, 15000);
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
+}
+
+void checkDirectionsPdf(RoutePlanner *planner, const QTemporaryDir &directory)
+{
+    QFile pdf(directory.filePath(QStringLiteral("Riga ride.pdf")));
+    QVERIFY(!planner->exportDirections(QUrl(QStringLiteral("https://example.invalid/route.pdf"))));
+    QVERIFY(!planner->exportDirections(QUrl::fromLocalFile(directory.path())));
+    QVERIFY(planner->exportDirections(QUrl::fromLocalFile(pdf.fileName())));
+    QVERIFY(pdf.open(QIODevice::ReadOnly));
+    const auto pdfBytes = pdf.readAll();
+    QVERIFY(pdfBytes.startsWith("%PDF-"));
+    QVERIFY(pdfBytes.trimmed().endsWith("%%EOF"));
+}
+
+void checkSavedRoute(const QTemporaryDir &directory, const QList<QPointF> &editedStops, const QPointF &end)
+{
+    const auto path = directory.filePath(QStringLiteral("Riga ride.gpx"));
+    const auto document = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(document);
+    QCOMPARE(document->creator, QStringLiteral("OsmAndRouterV2"));
+    QCOMPARE(document->tracks.size(), 1);
+    QCOMPARE(document->tracks.first()->name, QStringLiteral("Riga ride"));
+    QCOMPARE(document->points.size(), editedStops.size() + 1);
+    for (qsizetype i = 0; i < editedStops.size(); ++i) {
+        const auto stop = document->points.at(i)->position;
+        QVERIFY(QLineF(QPointF(stop.longitude, stop.latitude), editedStops.at(i)).length() < 0.00001);
+    }
+    const auto destination = document->points.last()->position;
+    QVERIFY(QLineF(QPointF(destination.longitude, destination.latitude), end).length() < 0.00001);
+    for (const auto &segment : document->tracks.first()->segments) {
+        QVERIFY(!segment->routeTypes.isEmpty());
+        QVERIFY(!segment->routeSegments.isEmpty());
+        int pointIndex = 0;
+        for (const auto &bundle : segment->routeSegments) {
+            QCOMPARE(bundle->startTrackPointIndex.toInt(), pointIndex);
+            QVERIFY(bundle->length.toInt() > 0);
+            pointIndex += bundle->length.toInt() - 1;
+        }
+        QCOMPARE(pointIndex + 1, segment->points.size());
+    }
+    const auto savedRoute = RouteProvider::followTrack({document, 0}, {}, QStringLiteral("car"));
+    QVERIFY2(savedRoute.error.isEmpty(), qPrintable(savedRoute.error));
+    QVERIFY(savedRoute.duration > 0);
+    QVERIFY(!savedRoute.steps.isEmpty());
+    for (const auto &step : savedRoute.steps)
+        QCOMPARE(savedRoute.points.at(step.pointIndex), step.location);
+}
+
+void checkRouteSaveConflicts(RoutePlanner *planner, Tracks &tracks, const QTemporaryDir &directory)
+{
+    QVERIFY(!planner->saveTrack(&tracks, QStringLiteral("../escape"), true));
+    QVERIFY(!planner->saveTrack(&tracks, QStringLiteral("Riga ride"), true));
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(Tracks(directory.path()).visibleSegments().isEmpty());
+
+    const auto protectedPath = directory.filePath(QStringLiteral("protected"));
+    QVERIFY2(MapDownloadFixtures::writeFile(protectedPath, QByteArrayLiteral("keep")),
+             "Could not create symlink target");
+    const auto linkPath = directory.filePath(QStringLiteral("Linked route.gpx"));
+    QVERIFY2(QFile::link(protectedPath, linkPath), "Could not create route destination symlink");
+    QSignalSpy countChanges(&tracks, &Tracks::countChanged);
+    QVERIFY2(!planner->saveTrack(&tracks, QStringLiteral("Linked route"), true),
+             "Saving must refuse an existing destination symlink");
+    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(countChanges.size(), 0);
+    QVERIFY(QFileInfo(linkPath).isSymLink());
+    QFile protectedFile(protectedPath);
+    QVERIFY(protectedFile.open(QIODevice::ReadOnly));
+    QCOMPARE(protectedFile.readAll(), QByteArrayLiteral("keep"));
+}
+}
+
 void MapViewTest::plansRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -509,88 +668,11 @@ void MapViewTest::plansRouteWithTouch()
     }
     QCOMPARE(planner->stops().size(), 2);
     const auto initialStops = planner->stops();
-    auto *stops = sceneItem(window->contentItem(), QStringLiteral("routeStops"));
-    QVERIFY(stops);
-    QTRY_VERIFY(stops->isVisible());
-    // Let Flow lay the newly visible route buttons out before mapping the tap.
-    QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(stops));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
-    QVERIFY(layersReady(window));
-    saveScreenshot(window, QStringLiteral("phone-route-stops.png"));
-    auto *earlier = sceneItem(window->contentItem(), QStringLiteral("moveRouteStopUp1"));
-    QVERIFY(earlier);
-    const auto routeBeforeEdit = planner->points();
-    tap(sceneCenter(earlier));
-    QTRY_COMPARE(planner->draftStops().first(), initialStops.last());
-    QCOMPARE(planner->stops(), initialStops);
-    QCOMPARE(planner->points(), routeBeforeEdit);
-    auto *sort = sceneItem(window->contentItem(), QStringLiteral("sortRouteStops"));
-    QVERIFY(sort && sort->isEnabled());
-    tap(sceneCenter(sort));
-    QTRY_COMPARE(planner->draftStops(), initialStops);
-    saveScreenshot(window, QStringLiteral("phone-sorted-route-stops.png"));
-    const auto remove = [window] { return sceneItem(window->contentItem(), QStringLiteral("removeRouteStop0")); };
-    QTRY_VERIFY(remove() && remove()->isVisible());
-    tap(sceneCenter(remove()));
-    QTRY_COMPARE(planner->draftStops(), QList<QPointF>{initialStops.last()});
-    QCOMPARE(planner->stops(), initialStops);
-    QCOMPARE(planner->points(), routeBeforeEdit);
-    QTRY_VERIFY(!sort->isEnabled());
-    auto *cancel = sceneItem(window->contentItem(), QStringLiteral("cancelRouteStops"));
-    QVERIFY(cancel);
-    tap(sceneCenter(cancel));
-    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
-    QCOMPARE(planner->stops(), initialStops);
-    QCOMPARE(planner->points(), routeBeforeEdit);
-    tap(sceneCenter(stops));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
-    QVERIFY(layersReady(window));
-    auto *stopsPage = sceneItem(window->contentItem(), QStringLiteral("routeStopsPage"));
-    auto *addStop = sceneItem(stopsPage, QStringLiteral("addRouteStop"));
-    QVERIFY(addStop && addStop->isVisible());
-    tap(sceneCenter(addStop));
-    QQuickItem *searchPoint = nullptr;
-    QTRY_VERIFY((searchPoint = sceneItem(window->contentItem(), QStringLiteral("routePointSearch")))
-                && searchPoint->isVisible());
-    tap(sceneCenter(searchPoint));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    QVERIFY(layersReady(window));
-    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    QVERIFY(query && query->isVisible());
-    tap(sceneCenter(query));
-    QTRY_VERIFY(query->hasActiveFocus());
-    for (const auto key : {Qt::Key_5, Qt::Key_6, Qt::Key_Period, Qt::Key_9, Qt::Key_2, Qt::Key_5,
-                           Qt::Key_Comma, Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1,
-                           Qt::Key_6, Qt::Key_6})
-        QTest::keyClick(window, key);
-    const auto result = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
-    QTRY_VERIFY(result() && result()->isVisible()
-                && result()->property("placeDetail").toString() == QStringLiteral("Coordinates"));
-    tap(sceneCenter(result()));
-    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
-    QVERIFY(layersReady(window));
     const QPointF addedStop(24.166, 56.925);
-    QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{initialStops.first(), initialStops.last(), addedStop}));
-    QCOMPARE(history.count(), 0);
-    earlier = sceneItem(stopsPage, QStringLiteral("moveRouteStopUp2"));
-    QVERIFY(earlier && earlier->isVisible());
-    tap(sceneCenter(earlier));
-    QTRY_COMPARE(planner->draftStops(), (QList<QPointF>{initialStops.first(), addedStop, initialStops.last()}));
-    auto *removeLast = sceneItem(stopsPage, QStringLiteral("removeRouteStop2"));
-    QVERIFY(removeLast && removeLast->isVisible());
-    tap(sceneCenter(removeLast));
     const QList<QPointF> editedStops{initialStops.first(), addedStop};
-    QTRY_COMPARE(planner->draftStops(), editedStops);
-    QCOMPARE(planner->stops(), initialStops);
-    QCOMPARE(planner->points(), routeBeforeEdit);
-    saveScreenshot(window, QStringLiteral("phone-edited-route-stops.png"));
-    auto *apply = sceneItem(window->contentItem(), QStringLiteral("applyRouteStops"));
-    QVERIFY(apply);
-    tap(sceneCenter(apply));
-    QTRY_COMPARE(planner->stops(), editedStops);
-    QTRY_VERIFY_WITH_TIMEOUT(planner->state() == RoutePlanner::Ready, 15000);
-    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("routeStopsPage")));
+    editRouteStops(window, planner, history, initialStops, editedStops, tap);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *guidance = sceneItem(window->contentItem(), QStringLiteral("startGuidance"));
     QVERIFY(guidance);
@@ -771,14 +853,9 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(QMetaObject::invokeMethod(exportPicker, "reject"));
     QTRY_VERIFY(!exportPicker->property("visible").toBool());
 
-    QFile pdf(directory.filePath(QStringLiteral("Riga ride.pdf")));
-    QVERIFY(!planner->exportDirections(QUrl(QStringLiteral("https://example.invalid/route.pdf"))));
-    QVERIFY(!planner->exportDirections(QUrl::fromLocalFile(directory.path())));
-    QVERIFY(planner->exportDirections(QUrl::fromLocalFile(pdf.fileName())));
-    QVERIFY(pdf.open(QIODevice::ReadOnly));
-    const auto pdfBytes = pdf.readAll();
-    QVERIFY(pdfBytes.startsWith("%PDF-"));
-    QVERIFY(pdfBytes.trimmed().endsWith("%%EOF"));
+    checkDirectionsPdf(planner, directory);
+    if (QTest::currentTestFailed())
+        return;
     auto *saveAction = window->findChild<QObject *>(QStringLiteral("saveRouteAction"));
     QVERIFY(saveAction);
     QVERIFY(QMetaObject::invokeMethod(saveAction, "trigger"));
@@ -802,56 +879,12 @@ void MapViewTest::plansRouteWithTouch()
     QTRY_VERIFY(!name->isVisible());
     QVERIFY(tracks.visibleSegments().isEmpty());
 
-    const auto path = directory.filePath(QStringLiteral("Riga ride.gpx"));
-    const auto document = OsmAnd::GpxDocument::loadFrom(path);
-    QVERIFY(document);
-    QCOMPARE(document->creator, QStringLiteral("OsmAndRouterV2"));
-    QCOMPARE(document->tracks.size(), 1);
-    QCOMPARE(document->tracks.first()->name, QStringLiteral("Riga ride"));
-    QCOMPARE(document->points.size(), editedStops.size() + 1);
-    for (qsizetype i = 0; i < editedStops.size(); ++i) {
-        const auto stop = document->points.at(i)->position;
-        QVERIFY(QLineF(QPointF(stop.longitude, stop.latitude), editedStops.at(i)).length() < 0.00001);
-    }
-    const auto destination = document->points.last()->position;
-    QVERIFY(QLineF(QPointF(destination.longitude, destination.latitude), end).length() < 0.00001);
-    for (const auto &segment : document->tracks.first()->segments) {
-        QVERIFY(!segment->routeTypes.isEmpty());
-        QVERIFY(!segment->routeSegments.isEmpty());
-        int pointIndex = 0;
-        for (const auto &bundle : segment->routeSegments) {
-            QCOMPARE(bundle->startTrackPointIndex.toInt(), pointIndex);
-            QVERIFY(bundle->length.toInt() > 0);
-            pointIndex += bundle->length.toInt() - 1;
-        }
-        QCOMPARE(pointIndex + 1, segment->points.size());
-    }
-    const auto savedRoute = RouteProvider::followTrack({document, 0}, {}, QStringLiteral("car"));
-    QVERIFY2(savedRoute.error.isEmpty(), qPrintable(savedRoute.error));
-    QVERIFY(savedRoute.duration > 0);
-    QVERIFY(!savedRoute.steps.isEmpty());
-    for (const auto &step : savedRoute.steps)
-        QCOMPARE(savedRoute.points.at(step.pointIndex), step.location);
-
-    QVERIFY(!planner->saveTrack(&tracks, QStringLiteral("../escape"), true));
-    QVERIFY(!planner->saveTrack(&tracks, QStringLiteral("Riga ride"), true));
-    QCOMPARE(tracks.rowCount(), 1);
-    QVERIFY(Tracks(directory.path()).visibleSegments().isEmpty());
-
-    const auto protectedPath = directory.filePath(QStringLiteral("protected"));
-    QVERIFY2(MapDownloadFixtures::writeFile(protectedPath, QByteArrayLiteral("keep")),
-             "Could not create symlink target");
-    const auto linkPath = directory.filePath(QStringLiteral("Linked route.gpx"));
-    QVERIFY2(QFile::link(protectedPath, linkPath), "Could not create route destination symlink");
-    QSignalSpy countChanges(&tracks, &Tracks::countChanged);
-    QVERIFY2(!planner->saveTrack(&tracks, QStringLiteral("Linked route"), true),
-             "Saving must refuse an existing destination symlink");
-    QCOMPARE(tracks.rowCount(), 1);
-    QCOMPARE(countChanges.size(), 0);
-    QVERIFY(QFileInfo(linkPath).isSymLink());
-    QFile protectedFile(protectedPath);
-    QVERIFY(protectedFile.open(QIODevice::ReadOnly));
-    QCOMPARE(protectedFile.readAll(), QByteArrayLiteral("keep"));
+    checkSavedRoute(directory, editedStops, end);
+    if (QTest::currentTestFailed())
+        return;
+    checkRouteSaveConflicts(planner, tracks, directory);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(tracksAction);
