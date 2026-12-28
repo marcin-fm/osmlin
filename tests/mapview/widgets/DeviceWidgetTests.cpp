@@ -25,15 +25,48 @@
 
 using namespace MapViewTestSupport;
 
+static void enableIntermediateWidgets(ApplicationProfiles &profiles)
+{
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("time_to_intermediate"), true));
+    QVERIFY(profiles.moveWidget(QStringLiteral("time_to_intermediate"), -1));
+}
+
+static void checkIntermediateWidgetOrder(QSettings &settings)
+{
+    ApplicationProfiles reopened(settings);
+    RoutePlanner reopenedPlanner;
+    reopenedPlanner.setSettings(settings);
+    QVERIFY(!reopenedPlanner.showIntermediateArrivalTime());
+    reopenedPlanner.setProfile(QStringLiteral("pedestrian"));
+    QVERIFY(reopenedPlanner.showIntermediateArrivalTime());
+    reopenedPlanner.setProfile(QStringLiteral("car"));
+    QVERIFY(!reopenedPlanner.showIntermediateArrivalTime());
+    const auto widgets = reopened.widgets();
+    int distanceIndex = -1;
+    int timeIndex = -1;
+    for (int i = 0; i < widgets.size(); ++i) {
+        const auto widget = widgets.at(i).toMap();
+        if (widget.value(QStringLiteral("id")) == QStringLiteral("intermediate_distance")) {
+            distanceIndex = i;
+            QVERIFY(widget.value(QStringLiteral("enabled")).toBool());
+        } else if (widget.value(QStringLiteral("id")) == QStringLiteral("time_to_intermediate")) {
+            timeIndex = i;
+            QVERIFY(widget.value(QStringLiteral("enabled")).toBool());
+        }
+    }
+    QVERIFY(timeIndex >= 0 && distanceIndex > timeIndex);
+}
+
 void MapViewTest::showsIntermediateWidgetsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), true));
-    QVERIFY(profiles.setWidgetVisible(QStringLiteral("time_to_intermediate"), true));
-    QVERIFY(profiles.moveWidget(QStringLiteral("time_to_intermediate"), -1));
+    enableIntermediateWidgets(profiles);
+    if (QTest::currentTestFailed())
+        return;
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
@@ -84,28 +117,7 @@ void MapViewTest::showsIntermediateWidgetsWithTouch()
     QTRY_VERIFY(!distance->isVisible() && !time->isVisible());
     QVERIFY(!planner->navigation().contains(QStringLiteral("intermediateDistance")));
     settings.sync();
-    ApplicationProfiles reopened(settings);
-    RoutePlanner reopenedPlanner;
-    reopenedPlanner.setSettings(settings);
-    QVERIFY(!reopenedPlanner.showIntermediateArrivalTime());
-    reopenedPlanner.setProfile(QStringLiteral("pedestrian"));
-    QVERIFY(reopenedPlanner.showIntermediateArrivalTime());
-    reopenedPlanner.setProfile(QStringLiteral("car"));
-    QVERIFY(!reopenedPlanner.showIntermediateArrivalTime());
-    const auto widgets = reopened.widgets();
-    int distanceIndex = -1;
-    int timeIndex = -1;
-    for (int i = 0; i < widgets.size(); ++i) {
-        const auto widget = widgets.at(i).toMap();
-        if (widget.value(QStringLiteral("id")) == QStringLiteral("intermediate_distance")) {
-            distanceIndex = i;
-            QVERIFY(widget.value(QStringLiteral("enabled")).toBool());
-        } else if (widget.value(QStringLiteral("id")) == QStringLiteral("time_to_intermediate")) {
-            timeIndex = i;
-            QVERIFY(widget.value(QStringLiteral("enabled")).toBool());
-        }
-    }
-    QVERIFY(timeIndex >= 0 && distanceIndex > timeIndex);
+    checkIntermediateWidgetOrder(settings);
 }
 
 void MapViewTest::decodesDeviceBattery()
