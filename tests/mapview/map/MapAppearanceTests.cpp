@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "MapComboTouch.h"
+#include "MapChromeTest.h"
 #include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
@@ -822,7 +823,13 @@ void MapViewTest::terrainZoomRangeModel()
     QCOMPARE(map.terrainMinimumZoom(), 5);
     map.setTerrainMaximumZoom(4);
     QCOMPARE(map.terrainMaximumZoom(), 19);
+}
 
+void MapChromeTest::restoresTerrainZoomAndMissingPalettes()
+{
+    MapView map;
+    map.setTerrainMinimumZoom(5);
+    map.setTerrainMaximumZoom(19);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
@@ -862,10 +869,13 @@ void MapViewTest::terrainZoomRangeModel()
     QCOMPARE(restored.terrainMinimumZoom(), 18);
     QCOMPARE(restored.terrainMaximumZoom(), 19);
     QCOMPARE(restored.requestedTerrainPalette(), QStringLiteral("missing_slope"));
+    QVERIFY(restored.terrainPalette().isEmpty());
     restored.setTerrainMode(MapView::Altitude);
     QCOMPARE(restored.requestedTerrainPalette(), QStringLiteral("missing_altitude"));
+    QVERIFY(restored.terrainPalette().isEmpty());
     reopenedProfiles.setActive(QStringLiteral("car"));
     QCOMPARE(restored.requestedTerrainPalette(), QStringLiteral("missing_car"));
+    QVERIFY(restored.terrainPalette().isEmpty());
     QCOMPARE(restored.terrainMinimumZoom(), 6);
     QCOMPARE(restored.terrainMaximumZoom(), 12);
 }

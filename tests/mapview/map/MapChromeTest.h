@@ -12,4 +12,5 @@ private slots:
     void restoresTransportOverridesByProfile();
     void restoresMapLabelsAcrossProfilesAndSessions();
     void selectsUniqueProjectedGridFormats();
+    void restoresTerrainZoomAndMissingPalettes();
 };
