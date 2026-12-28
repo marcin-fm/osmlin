@@ -64,6 +64,7 @@
 #include "sensors/AntHeartRateSensor.h"
 #include "marine/AisReceiver.h"
 #include "sensors/CyclingSensor.h"
+#include "sensors/MotionSensorSelection.h"
 #include "tracks/recording/LiveMonitoring.h"
 #include "widgets/DeviceBattery.h"
 #include "location/SatelliteStatus.h"
@@ -362,6 +363,8 @@ int main(int argc, char **argv)
     qmlRegisterUncreatableType<HeartRateSensor>("Osmlin", 1, 0, "HeartRateSensor", "Provided by the application");
     qmlRegisterUncreatableType<AntHeartRateSensor>("Osmlin", 1, 0, "AntHeartRateSensor", "Provided by the application");
     qmlRegisterUncreatableType<AisReceiver>("Osmlin", 1, 0, "AisReceiver", "Provided by the application");
+    qmlRegisterSingletonType<MotionSensorSelection>("Osmlin", 1, 0, "MotionSensorSelection",
+        [](QQmlEngine *, QJSEngine *) -> QObject * { return new MotionSensorSelection; });
     qmlRegisterUncreatableType<CyclingSensor>("Osmlin", 1, 0, "CyclingSensor", "Provided by the application");
     qmlRegisterUncreatableType<LiveMonitoring>("Osmlin", 1, 0, "LiveMonitoring", "Provided by the application");
     qmlRegisterUncreatableType<DeviceBattery>("Osmlin", 1, 0, "DeviceBattery", "Provided by the application");

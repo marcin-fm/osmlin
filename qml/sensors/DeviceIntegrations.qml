@@ -25,11 +25,10 @@ Item {
 
     required property ApplicationProfiles profiles
     readonly property CyclingSensor motionSensor: {
-        const walking = profiles?.routingProfile === "pedestrian"
-        const preferred = walking ? runningSensor : cyclingSensor
-        const alternate = walking ? cyclingSensor : runningSensor
-        return preferred?.state === CyclingSensor.Connected ? preferred
-            : alternate?.state === CyclingSensor.Connected ? alternate : null
+        const source = MotionSensorSelection.select(profiles?.routingProfile ?? "",
+            cyclingSensor?.state === CyclingSensor.Connected, runningSensor?.state === CyclingSensor.Connected)
+        return source === MotionSensorSelection.Running ? runningSensor
+            : source === MotionSensorSelection.Cycling ? cyclingSensor : null
     }
 
     readonly property alias aisReceiverAction: aisAction

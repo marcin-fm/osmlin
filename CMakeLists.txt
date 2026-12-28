@@ -197,6 +197,7 @@ set(osmlin_shared_sources
     src/sensors/AntHeartRateSensor.cpp src/sensors/AntHeartRateSensor.h
     src/marine/AisReceiver.cpp src/marine/AisReceiver.h src/marine/AisDecoder.cpp src/marine/AisDecoder.h
     src/sensors/CyclingSensor.cpp src/sensors/CyclingSensor.h
+    src/sensors/MotionSensorSelection.h
     src/sensors/CyclingMeasurement.cpp src/sensors/CyclingMeasurement.h
     src/sensors/Obd2Adapter.cpp
     src/sensors/Obd2Adapter.h

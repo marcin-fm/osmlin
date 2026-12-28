@@ -10,6 +10,7 @@
 #include "sensors/HeartRateSensor.h"
 #include "sensors/Obd2Adapter.h"
 #include "sensors/CyclingSensor.h"
+#include "sensors/MotionSensorSelection.h"
 #include "sensors/BleTemperatureMeasurement.h"
 #include "location/MapLocation.h"
 #include "tracks/recording/TrackRecorder.h"
@@ -150,6 +151,14 @@ void MapViewTest::runningSensorMeasurements()
     const auto runningKey = QStringLiteral("plugins/osmand.antplus/runningSensor");
     settings.setValue(cyclingKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AC")}});
     settings.setValue(runningKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AD")}});
+    using Selection = MotionSensorSelection;
+    for (const auto &profile : {QStringLiteral("pedestrian"), QStringLiteral("bicycle"), QString()}) {
+        QCOMPARE(Selection::select(profile, false, false), Selection::None);
+        QCOMPARE(Selection::select(profile, true, false), Selection::Cycling);
+        QCOMPARE(Selection::select(profile, false, true), Selection::Running);
+        QCOMPARE(Selection::select(profile, true, true),
+                 profile == QStringLiteral("pedestrian") ? Selection::Running : Selection::Cycling);
+    }
     CyclingSensor cycling(settings);
     CyclingSensor running(settings, CyclingSensor::Running);
     QBluetoothDeviceInfo advertised(QBluetoothAddress(QStringLiteral("01:23:45:67:89:AE")),

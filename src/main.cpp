@@ -20,6 +20,7 @@
 #include "sensors/AntHeartRateSensor.h"
 #include "marine/AisReceiver.h"
 #include "sensors/CyclingSensor.h"
+#include "sensors/MotionSensorSelection.h"
 #include "tracks/recording/LiveMonitoring.h"
 #include "sensors/Obd2Adapter.h"
 #include "map/MapSession.h"
@@ -326,12 +327,11 @@ int main(int argc, char **argv)
             return heartRateSensor.saveWithTrack() ? antHeartRateSensor.recordingHeartRate() : std::nullopt;
         },
                                [&] {
-            const bool walking = profiles.routingProfile() == QStringLiteral("pedestrian");
-            const auto &preferred = walking ? runningSensor : cyclingSensor;
-            const auto &alternate = walking ? cyclingSensor : runningSensor;
-            const auto &sensor = preferred.state() == CyclingSensor::Connected ? preferred : alternate;
-            if (sensor.state() != CyclingSensor::Connected)
+            const auto source = MotionSensorSelection::select(profiles.routingProfile(),
+                cyclingSensor.state() == CyclingSensor::Connected, runningSensor.state() == CyclingSensor::Connected);
+            if (source == MotionSensorSelection::None)
                 return TrackRecorder::CyclingSample{};
+            const auto &sensor = source == MotionSensorSelection::Running ? runningSensor : cyclingSensor;
             return TrackRecorder::CyclingSample{
                 heartRateSensor.saveSpeedWithTrack() ? std::optional<double>{sensor.speed()} : std::nullopt,
                 heartRateSensor.saveCadenceWithTrack() ? std::optional<double>{sensor.cadence()} : std::nullopt,
