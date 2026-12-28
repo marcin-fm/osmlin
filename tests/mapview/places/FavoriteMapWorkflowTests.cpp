@@ -196,6 +196,151 @@ void MapViewTest::routesEmbeddedFavoriteWithTouch()
     QCOMPARE(planner->stops(), QList<QPointF>{favorite});
 }
 
+namespace {
+template<typename Tap>
+void enterFavoriteAppearance(QQuickWindow *window, const Tap &tap)
+{
+    auto *descriptionCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteDescription"));
+    auto *addressCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteAddress"));
+    auto *colorCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteColor"));
+    auto *iconCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteIcon"));
+    auto *shapeCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteShape"));
+    auto *createScroll = sceneItem(window->contentItem(), QStringLiteral("addFavoriteScroll"));
+    QVERIFY(descriptionCreate && addressCreate && colorCreate && iconCreate && shapeCreate && createScroll);
+    QVERIFY(descriptionCreate->setProperty("text", QStringLiteral("Riverside")));
+    tap(QStringLiteral("favoriteAddress"));
+    QTRY_VERIFY(addressCreate->hasActiveFocus());
+    for (const char key : QByteArray("River Road"))
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(addressCreate->property("text").toString(), QStringLiteral("River Road"));
+    QVERIFY(colorCreate->setProperty("text", QStringLiteral("#445566")));
+    QVERIFY(iconCreate->setProperty("text", QStringLiteral("special_walking")));
+    auto *createFlickable = createScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(createFlickable);
+    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveFavorite"));
+    QVERIFY(save);
+    window->setHeight(520);
+    QTRY_VERIFY(createFlickable->property("contentHeight").toDouble() > createFlickable->height());
+    waitForLayers(window);
+    const auto fixedSavePosition = sceneCenter(save);
+    QVERIFY(fixedSavePosition.y() > sceneCenter(createFlickable).y());
+    QVERIFY(window->geometry().translated(-window->position()).contains(fixedSavePosition));
+    QVERIFY(createFlickable->setProperty("contentY", createFlickable->property("contentHeight").toDouble()
+                                                    - createFlickable->height()));
+    waitForLayers(window);
+    QCOMPARE(sceneCenter(save), fixedSavePosition);
+    tap(QStringLiteral("favoriteShape"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteCreateShape-2")));
+    waitForLayers(window);
+    tap(QStringLiteral("favoriteCreateShape-2"));
+    QTRY_COMPARE(shapeCreate->property("currentIndex").toInt(), 2);
+}
+
+template<typename Tap>
+void createFavoriteFromExit(QQuickWindow *window, QObject *dialog, Favorites &favorites, const Tap &tap)
+{
+    tap(QStringLiteral("favoritePlace"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto *field = sceneItem(window->contentItem(), QStringLiteral("favoriteName"));
+    QVERIFY(field);
+    QTRY_VERIFY(field->hasActiveFocus());
+    auto *exitConfirmation = dialog->findChild<QObject *>(QStringLiteral("favoriteExitConfirmation"));
+    QVERIFY(exitConfirmation);
+    auto *missingName = sceneItem(window->contentItem(), QStringLiteral("favoriteMissingName"));
+    QVERIFY(missingName);
+    QVERIFY(field->setProperty("text", QString()));
+
+    tap(QStringLiteral("backFromFavorite"));
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    FavoriteAccessibility::checkExitConfirmation(window->contentItem());
+    QVERIFY(!QTest::currentTestFailed());
+    tap(QStringLiteral("saveFavoriteFromExit"));
+    QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
+    QTRY_VERIFY(missingName->isVisible());
+    QCOMPARE(favorites.rowCount(), 0);
+    QVERIFY(dialog->property("visible").toBool());
+
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    tap(QStringLiteral("discardFavorite"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(favorites.rowCount(), 0);
+
+    tap(QStringLiteral("favoritePlace"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(field->hasActiveFocus());
+    QVERIFY(!missingName->isVisible());
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    for (const char key : QByteArray("River walk"))
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(field->property("text").toString(), QStringLiteral("River walk"));
+    enterFavoriteAppearance(window, tap);
+    if (QTest::currentTestFailed())
+        return;
+    tap(QStringLiteral("cancelFavorite"));
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-favorite-exit-confirmation.png"));
+    tap(QStringLiteral("keepEditingFavorite"));
+    QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
+    QVERIFY(dialog->property("visible").toBool());
+    QCOMPARE(field->property("text").toString(), QStringLiteral("River walk"));
+    QCOMPARE(favorites.rowCount(), 0);
+    tap(QStringLiteral("cancelFavorite"));
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    tap(QStringLiteral("saveFavoriteFromExit"));
+    QTRY_COMPARE(favorites.rowCount(), 1);
+    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("address")).toString(), QStringLiteral("River Road"));
+    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("background")).toString(), QStringLiteral("square"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    window->setHeight(720);
+}
+
+template<typename Tap>
+void editFavoriteDetails(QQuickWindow *window, Favorites &favorites, const Tap &tap)
+{
+    tap(QStringLiteral("editFavorite"));
+    auto *editPoint = window->findChild<QObject *>(QStringLiteral("editFavoriteDialog"));
+    QVERIFY(editPoint);
+    QTRY_VERIFY(editPoint->property("visible").toBool());
+    auto *title = sceneItem(window->contentItem(), QStringLiteral("editFavoriteName"));
+    QVERIFY(title);
+    QCOMPARE(title->property("text").toString(), QStringLiteral("River walk"));
+    QVERIFY(title->setProperty("text", QStringLiteral("Riverside walk")));
+    auto *description = sceneItem(window->contentItem(), QStringLiteral("editFavoriteDescription"));
+    QVERIFY(description);
+    QVERIFY(description->setProperty("text", QStringLiteral("Path along the river")));
+    auto *pointColor = sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"));
+    auto *pointIcon = sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"));
+    QVERIFY(pointColor && pointIcon);
+    QVERIFY(pointColor->setProperty("text", QStringLiteral("#445566")));
+    QVERIFY(pointIcon->setProperty("text", QStringLiteral("special_walking")));
+    auto *shape = sceneItem(window->contentItem(), QStringLiteral("editFavoriteShape"));
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("editFavoriteScroll"));
+    QVERIFY(shape && scroll);
+    auto *flickable = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flickable);
+    QVERIFY(flickable->setProperty("contentY", qMax(0.0, flickable->property("contentHeight").toDouble()
+                                                       - flickable->height())));
+    QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(shape))));
+    waitForLayers(window);
+    tap(QStringLiteral("editFavoriteShape"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("editFavoriteShape-octagon")));
+    waitForLayers(window);
+    tap(QStringLiteral("editFavoriteShape-octagon"));
+    QTRY_COMPARE(shape->property("currentValue").toString(), QStringLiteral("octagon"));
+    saveScreenshot(window, QStringLiteral("phone-edit-favorite.png"));
+    tap(QStringLiteral("saveEditedFavorite"));
+    QTRY_VERIFY(!editPoint->property("visible").toBool());
+    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("description")).toString(),
+             QStringLiteral("Path along the river"));
+    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("background")).toString(),
+             QStringLiteral("octagon"));
+    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("color")).toString(),
+             QStringLiteral("#ff445566"));
+    saveScreenshot(window, QStringLiteral("phone-favorites.png"));
+}
+}
+
 void MapViewTest::addsFavoriteWithTouch()
 {
     const QTemporaryDir directory;
@@ -284,91 +429,9 @@ void MapViewTest::addsFavoriteWithTouch()
         .arg(selected.y(), 0, 'f', 6).arg(selected.x(), 0, 'f', 6));
     QTest::touchEvent(window, touch).release(0, coordinateCenter, window);
     saveScreenshot(window, QStringLiteral("phone-selected-place.png"));
-    tap(QStringLiteral("favoritePlace"));
-    QTRY_VERIFY(dialog->property("visible").toBool());
-    auto *field = sceneItem(window->contentItem(), QStringLiteral("favoriteName"));
-    QVERIFY(field);
-    QTRY_VERIFY(field->hasActiveFocus());
-    auto *exitConfirmation = dialog->findChild<QObject *>(QStringLiteral("favoriteExitConfirmation"));
-    QVERIFY(exitConfirmation);
-    auto *missingName = sceneItem(window->contentItem(), QStringLiteral("favoriteMissingName"));
-    QVERIFY(missingName);
-    QVERIFY(field->setProperty("text", QString()));
-
-    tap(QStringLiteral("backFromFavorite"));
-    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
-    FavoriteAccessibility::checkExitConfirmation(window->contentItem());
-    QVERIFY(!QTest::currentTestFailed());
-    tap(QStringLiteral("saveFavoriteFromExit"));
-    QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
-    QTRY_VERIFY(missingName->isVisible());
-    QCOMPARE(favorites.rowCount(), 0);
-    QVERIFY(dialog->property("visible").toBool());
-
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
-    tap(QStringLiteral("discardFavorite"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    QCOMPARE(favorites.rowCount(), 0);
-
-    tap(QStringLiteral("favoritePlace"));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    QTRY_VERIFY(field->hasActiveFocus());
-    QVERIFY(!missingName->isVisible());
-    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-    for (const char key : QByteArray("River walk"))
-        QTest::keyClick(window, key);
-    QTRY_COMPARE(field->property("text").toString(), QStringLiteral("River walk"));
-    auto *descriptionCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteDescription"));
-    auto *addressCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteAddress"));
-    auto *colorCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteColor"));
-    auto *iconCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteIcon"));
-    auto *shapeCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteShape"));
-    auto *createScroll = sceneItem(window->contentItem(), QStringLiteral("addFavoriteScroll"));
-    QVERIFY(descriptionCreate && addressCreate && colorCreate && iconCreate && shapeCreate && createScroll);
-    QVERIFY(descriptionCreate->setProperty("text", QStringLiteral("Riverside")));
-    tap(QStringLiteral("favoriteAddress"));
-    QTRY_VERIFY(addressCreate->hasActiveFocus());
-    for (const char key : QByteArray("River Road"))
-        QTest::keyClick(window, key);
-    QTRY_COMPARE(addressCreate->property("text").toString(), QStringLiteral("River Road"));
-    QVERIFY(colorCreate->setProperty("text", QStringLiteral("#445566")));
-    QVERIFY(iconCreate->setProperty("text", QStringLiteral("special_walking")));
-    auto *createFlickable = createScroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(createFlickable);
-    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveFavorite"));
-    QVERIFY(save);
-    window->setHeight(520);
-    QTRY_VERIFY(createFlickable->property("contentHeight").toDouble() > createFlickable->height());
-    waitForLayers(window);
-    const auto fixedSavePosition = sceneCenter(save);
-    QVERIFY(fixedSavePosition.y() > sceneCenter(createFlickable).y());
-    QVERIFY(window->geometry().translated(-window->position()).contains(fixedSavePosition));
-    QVERIFY(createFlickable->setProperty("contentY", createFlickable->property("contentHeight").toDouble()
-                                                    - createFlickable->height()));
-    waitForLayers(window);
-    QCOMPARE(sceneCenter(save), fixedSavePosition);
-    tap(QStringLiteral("favoriteShape"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteCreateShape-2")));
-    waitForLayers(window);
-    tap(QStringLiteral("favoriteCreateShape-2"));
-    QTRY_COMPARE(shapeCreate->property("currentIndex").toInt(), 2);
-    tap(QStringLiteral("cancelFavorite"));
-    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
-    saveScreenshot(window, QStringLiteral("phone-favorite-exit-confirmation.png"));
-    tap(QStringLiteral("keepEditingFavorite"));
-    QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
-    QVERIFY(dialog->property("visible").toBool());
-    QCOMPARE(field->property("text").toString(), QStringLiteral("River walk"));
-    QCOMPARE(favorites.rowCount(), 0);
-    tap(QStringLiteral("cancelFavorite"));
-    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
-    tap(QStringLiteral("saveFavoriteFromExit"));
-    QTRY_COMPARE(favorites.rowCount(), 1);
-    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("address")).toString(), QStringLiteral("River Road"));
-    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("background")).toString(), QStringLiteral("square"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    window->setHeight(720);
+    createFavoriteFromExit(window, dialog, favorites, tap);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action);
@@ -417,46 +480,9 @@ void MapViewTest::addsFavoriteWithTouch()
     QCOMPARE(favorites.groupIcon(QStringLiteral("Walks")), QStringLiteral("special_walking"));
     QVERIFY(!favorites.groupVisible(QStringLiteral("Walks")));
     waitForLayers(window);
-    tap(QStringLiteral("editFavorite"));
-    auto *editPoint = window->findChild<QObject *>(QStringLiteral("editFavoriteDialog"));
-    QVERIFY(editPoint);
-    QTRY_VERIFY(editPoint->property("visible").toBool());
-    auto *title = sceneItem(window->contentItem(), QStringLiteral("editFavoriteName"));
-    QVERIFY(title);
-    QCOMPARE(title->property("text").toString(), QStringLiteral("River walk"));
-    QVERIFY(title->setProperty("text", QStringLiteral("Riverside walk")));
-    auto *description = sceneItem(window->contentItem(), QStringLiteral("editFavoriteDescription"));
-    QVERIFY(description);
-    QVERIFY(description->setProperty("text", QStringLiteral("Path along the river")));
-    auto *pointColor = sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"));
-    auto *pointIcon = sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"));
-    QVERIFY(pointColor && pointIcon);
-    QVERIFY(pointColor->setProperty("text", QStringLiteral("#445566")));
-    QVERIFY(pointIcon->setProperty("text", QStringLiteral("special_walking")));
-    auto *shape = sceneItem(window->contentItem(), QStringLiteral("editFavoriteShape"));
-    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("editFavoriteScroll"));
-    QVERIFY(shape && scroll);
-    auto *flickable = scroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(flickable);
-    QVERIFY(flickable->setProperty("contentY", qMax(0.0, flickable->property("contentHeight").toDouble()
-                                                       - flickable->height())));
-    QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(shape))));
-    waitForLayers(window);
-    tap(QStringLiteral("editFavoriteShape"));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("editFavoriteShape-octagon")));
-    waitForLayers(window);
-    tap(QStringLiteral("editFavoriteShape-octagon"));
-    QTRY_COMPARE(shape->property("currentValue").toString(), QStringLiteral("octagon"));
-    saveScreenshot(window, QStringLiteral("phone-edit-favorite.png"));
-    tap(QStringLiteral("saveEditedFavorite"));
-    QTRY_VERIFY(!editPoint->property("visible").toBool());
-    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("description")).toString(),
-             QStringLiteral("Path along the river"));
-    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("background")).toString(),
-             QStringLiteral("octagon"));
-    QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("color")).toString(),
-             QStringLiteral("#ff445566"));
-    saveScreenshot(window, QStringLiteral("phone-favorites.png"));
+    editFavoriteDetails(window, favorites, tap);
+    if (QTest::currentTestFailed())
+        return;
     auto *entry = sceneItem(window->contentItem(), QStringLiteral("favoriteEntry"));
     QVERIFY(entry);
     const auto favorite = entry->property("location").toPointF();
