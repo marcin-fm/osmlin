@@ -13,6 +13,7 @@ class RouteProgressContractTest : public QObject
 
 private slots:
     void associatesIntermediateDirections();
+    void ordersStopsSharingTheLastTurn();
     void preservesForwardGuidanceProgressUntilReset();
     void tracksTurnAroundThresholdCorrectionAndTimestampRollback();
     void measuresDistanceToFollowingTurn();
@@ -185,7 +186,10 @@ void RouteProgressContractTest::associatesIntermediateDirections()
     route.stopIndices = {4, 3};
     QVERIFY(!RouteProvider::associateIntermediateDirections(route, {route.points.at(4), route.points.at(3)}));
     QVERIFY(!RouteProvider::associateIntermediateDirections(route, {route.points.at(4)}));
+}
 
+void RouteProgressContractTest::ordersStopsSharingTheLastTurn()
+{
     // Both stops are within 50 m of the same last turn: retain distinct,
     // ordered associations instead of appending the second behind the turn.
     RouteProvider::Route shared;
