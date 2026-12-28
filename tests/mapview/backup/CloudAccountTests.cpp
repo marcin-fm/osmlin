@@ -407,6 +407,22 @@ void MapViewTest::guardsCloudSignInWithoutEmail()
     QCOMPARE(server.requests.first().fields.queryItemValue("email", QUrl::FullyDecoded),
              QStringLiteral("dev+maps@bücher.example"));
 }
+static void openSignedInCloudPage(CloudBackup &backup, QQmlApplicationEngine &engine,
+                                  QQuickWindow *&window)
+{
+    backup.begin(QStringLiteral("dev@example.org"), true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+}
+
 void MapViewTest::confirmsCloudSignOutWithTouch()
 {
     const QTemporaryDir directory;
@@ -419,19 +435,11 @@ void MapViewTest::confirmsCloudSignOutWithTouch()
         {"200 OK", R"({"allFiles":[]})"}
     };
     CloudBackup backup(settings, server.endpoint());
-    backup.begin(QStringLiteral("dev@example.org"), true);
-    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
-
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-
+    QQuickWindow *window = nullptr;
+    openSignedInCloudPage(backup, engine, window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
