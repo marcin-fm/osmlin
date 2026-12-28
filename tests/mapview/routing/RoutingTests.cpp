@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/routing/TrackTargetTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
@@ -339,7 +340,10 @@ void MapViewTest::sortsRouteStopsByDistance()
     QVERIFY(planner.guiding());
     planner.sortStopsByDistance();
     QCOMPARE(changes.size(), 4);
+}
 
+void TrackTargetTest::sortsLinkedStopsBeforeStartSelection()
+{
     RoutePlanner linked;
     NavigationLink link;
     link.profile = RouteProvider::aircraftProfile;
@@ -357,5 +361,4 @@ void MapViewTest::sortsRouteStopsByDistance()
     QTRY_COMPARE(linked.state(), RoutePlanner::Ready);
     QCOMPARE(linked.points().first(), QPointF(5, 0));
     QCOMPARE(linked.points().last(), QPointF(1, 0));
-
 }

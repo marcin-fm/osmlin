@@ -19,6 +19,7 @@ private slots:
     void supersedesPublishedProgress();
     void replacesRouteInsideMeasuredProgress();
     void discardsHeldRerouteAfterClear();
+    void sortsLinkedStopsBeforeStartSelection();
     void savedRouteGapThreshold_data();
     void savedRouteGapThreshold();
     void routesExplicitGpxStops();
