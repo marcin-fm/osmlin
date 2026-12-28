@@ -461,12 +461,11 @@ void MapViewTest::appliesExternalHeartRatePreferences()
     QVERIFY(!settings.contains(key));
 }
 
-void MapViewTest::recoversHeartRateInRecordedGpx()
+static void seedLegacySensorFix(const QString &db, const QDateTime &epoch)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto db = directory.filePath(QStringLiteral("recording.sqlite"));
-    const auto epoch = QDateTime::currentDateTimeUtc().addSecs(-120);
+    const auto cleanup = qScopeGuard([] {
+        QSqlDatabase::removeDatabase(QStringLiteral("legacy-sensor-test"));
+    });
     {
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-sensor-test"));
         legacy.setDatabaseName(db);
@@ -481,8 +480,17 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
         query.addBindValue(epoch.toMSecsSinceEpoch());
         QVERIFY(query.exec());
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("legacy-sensor-test"));
+}
 
+void MapViewTest::recoversHeartRateInRecordedGpx()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto db = directory.filePath(QStringLiteral("recording.sqlite"));
+    const auto epoch = QDateTime::currentDateTimeUtc().addSecs(-120);
+    seedLegacySensorFix(db, epoch);
+    if (QTest::currentTestFailed())
+        return;
     const auto path = directory.filePath(QStringLiteral("tracks"));
     {
         Tracks tracks(path);
