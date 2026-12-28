@@ -391,3 +391,19 @@ void MapViewTest::opensNavigationLinkOnPhone()
     QTRY_COMPARE(clicked.size(), 1);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
 }
+
+void SearchLinkTest::omitsCategoryAndDuplicateAddressFromShare()
+{
+    SearchMapWindow phone;
+    phone.initialize({});
+    if (QTest::currentTestFailed())
+        return;
+    auto *panel = phone.window->findChild<QObject *>(QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    QVERIFY(panel->setProperty("placeName", QStringLiteral("A-13")));
+    panel->setProperty("placeAddress", QString());
+    panel->setProperty("detail", QStringLiteral("Category sentinel"));
+    QVERIFY(!panel->property("shareMessage").toString().contains(QStringLiteral("Category sentinel")));
+    panel->setProperty("placeAddress", QStringLiteral("A-13"));
+    QCOMPARE(panel->property("shareMessage").toString().count(QStringLiteral("A-13\n")), 1);
+}

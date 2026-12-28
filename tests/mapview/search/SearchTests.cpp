@@ -275,11 +275,6 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QVERIFY(shareLink.startsWith(QStringLiteral("https://osmand.net/map?pin=")));
     QVERIFY(shareLink.contains(QStringLiteral("#")));
     QVERIFY(panel->property("shareMessage").toString().contains(QStringLiteral("A-13")));
-    panel->setProperty("placeAddress", QString());
-    panel->setProperty("detail", QStringLiteral("Category sentinel"));
-    QVERIFY(!panel->property("shareMessage").toString().contains(QStringLiteral("Category sentinel")));
-    panel->setProperty("placeAddress", QStringLiteral("A-13"));
-    QCOMPARE(panel->property("shareMessage").toString().count(QStringLiteral("A-13\n")), 1);
     saveScreenshot(window, QStringLiteral("phone-search-place.png"));
 }
 
