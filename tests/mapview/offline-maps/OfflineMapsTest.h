@@ -70,6 +70,7 @@ private slots:
     void opensOfflineMapsFromNotificationAndWikipediaRequest();
     void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();
+    void firstRunWaitsForPositionUpdate_data();
     void firstRunRestoreNavigation();
     void firstRunRestoreObligationSurvivesExternalBackupEntry();
     void firstRunRestoreObligationSurvivesManualEntry();

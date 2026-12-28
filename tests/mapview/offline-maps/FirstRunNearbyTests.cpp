@@ -12,6 +12,7 @@
 #include <QByteArray>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -27,84 +28,98 @@ void resetFirstRunSettings()
 }
 }
 
+namespace {
+enum LocationScenario { Cached, Synchronous, Simulated, Estimated, TimeoutRetry, Stale };
+}
+
+void OfflineMapsTest::firstRunWaitsForPositionUpdate_data()
+{
+    QTest::addColumn<int>("scenario");
+    QTest::newRow("cached-display") << int(Cached);
+    QTest::newRow("synchronous-fix") << int(Synchronous);
+    QTest::newRow("simulation") << int(Simulated);
+    QTest::newRow("estimated-fix") << int(Estimated);
+    QTest::newRow("timeout-retry") << int(TimeoutRetry);
+    QTest::newRow("stale-fix") << int(Stale);
+}
+
 void OfflineMapsTest::firstRunWaitsForPositionUpdate()
 {
     const auto now = QDateTime::currentDateTimeUtc().addSecs(-10);
     const auto fix = [now](double lon, int seconds) {
         return QGeoPositionInfo(QGeoCoordinate(48, lon), now.addSecs(seconds));
     };
-    for (int scenario = 0; scenario < 6; ++scenario) {
-        resetFirstRunSettings();
-        QTemporaryDir directory;
-        MapDownloads downloads(directory.path());
-        auto *source = new TestPositionSource;
-        if (scenario != 5)
-            source->cached = fix(2, 1);
-        MapLocation location(source);
-        if (scenario == 0) {
-            QVERIFY(location.startUpdates());
-            QVERIFY(location.coordinate().isValid()); // Cached display remains available elsewhere.
-        } else if (scenario == 1) {
-            source->synchronous = fix(3, 2);
-        } else if (scenario == 2) {
-            location.beginSimulation();
-            location.setSimulatedFix(fix(4, 3));
-        } else if (scenario == 3) {
-            location.setEstimatedFix(fix(5, 4));
-        }
-        QQmlApplicationEngine engine;
-        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                     {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                     {QStringLiteral("firstRun"), true},
-                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
-        auto *button = sceneItem(window->contentItem(), "firstRunLocation");
-        QTRY_VERIFY(button && button->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-        if (scenario == 1) {
-            QTRY_VERIFY(!window->property("firstRunLocating").toBool());
-            QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
-        } else {
-            QVERIFY(window->property("firstRunLocating").toBool());
-            if (scenario == 5) {
-                emit source->positionUpdated(QGeoPositionInfo(QGeoCoordinate(48, 9), now.addSecs(-3600)));
-                QVERIFY(window->property("firstRunLocating").toBool());
-                QVERIFY(!location.fix().isValid());
-            }
-            if (scenario == 4) {
-                auto *timer = window->findChild<QObject *>("firstRunLocationTimer");
-                QVERIFY(timer);
-                QVERIFY(QMetaObject::invokeMethod(timer, "triggered"));
-                QVERIFY(window->property("firstRunLocationTimedOut").toBool());
-                emit source->positionUpdated(fix(7, 5));
-                QVERIFY(!window->property("firstRunLocating").toBool());
-                QVERIFY(button->isVisible());
-                QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-                QVERIFY(window->property("firstRunLocating").toBool());
-            }
-            if (scenario == 4) {
-                // Retry must ignore the older cached fix and accept a callback at
-                // the same timestamp as the device fix received after timeout.
-                emit source->positionUpdated(source->cached);
-                QVERIFY(window->property("firstRunLocating").toBool());
-                emit source->positionUpdated(fix(7, 5));
-            } else if (scenario == 5) {
-                emit source->positionUpdated(fix(2, 1));
-            } else {
-                // Same timestamp as the existing device fix still counts as a callback.
-                emit source->positionUpdated(source->cached);
-            }
-            QTRY_VERIFY(!window->property("firstRunLocating").toBool());
-            QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
-        }
-        QSettings settings;
-        QCOMPARE(settings.value(QStringLiteral("firstRun/longitude")).toDouble(),
-                 scenario == 1 ? 3.0 : scenario == 4 ? 7.0 : 2.0);
-    }
+    QFETCH(int, scenario);
     resetFirstRunSettings();
+    const auto cleanup = qScopeGuard([] { resetFirstRunSettings(); });
+    QTemporaryDir directory;
+    MapDownloads downloads(directory.path());
+    auto *source = new TestPositionSource;
+    if (scenario != Stale)
+        source->cached = fix(2, 1);
+    MapLocation location(source);
+    if (scenario == Cached) {
+        QVERIFY(location.startUpdates());
+        QVERIFY(location.coordinate().isValid()); // Cached display remains available elsewhere.
+    } else if (scenario == Synchronous) {
+        source->synchronous = fix(3, 2);
+    } else if (scenario == Simulated) {
+        location.beginSimulation();
+        location.setSimulatedFix(fix(4, 3));
+    } else if (scenario == Estimated) {
+        location.setEstimatedFix(fix(5, 4));
+    }
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *button = sceneItem(window->contentItem(), "firstRunLocation");
+    QTRY_VERIFY(button && button->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    if (scenario == Synchronous) {
+        QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+        QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+    } else {
+        QVERIFY(window->property("firstRunLocating").toBool());
+        if (scenario == Stale) {
+            emit source->positionUpdated(QGeoPositionInfo(QGeoCoordinate(48, 9), now.addSecs(-3600)));
+            QVERIFY(window->property("firstRunLocating").toBool());
+            QVERIFY(!location.fix().isValid());
+        }
+        if (scenario == TimeoutRetry) {
+            auto *timer = window->findChild<QObject *>("firstRunLocationTimer");
+            QVERIFY(timer);
+            QVERIFY(QMetaObject::invokeMethod(timer, "triggered"));
+            QVERIFY(window->property("firstRunLocationTimedOut").toBool());
+            emit source->positionUpdated(fix(7, 5));
+            QVERIFY(!window->property("firstRunLocating").toBool());
+            QVERIFY(button->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+            QVERIFY(window->property("firstRunLocating").toBool());
+        }
+        if (scenario == TimeoutRetry) {
+            // Retry must ignore the older cached fix and accept a callback at
+            // the same timestamp as the device fix received after timeout.
+            emit source->positionUpdated(source->cached);
+            QVERIFY(window->property("firstRunLocating").toBool());
+            emit source->positionUpdated(fix(7, 5));
+        } else if (scenario == Stale) {
+            emit source->positionUpdated(fix(2, 1));
+        } else {
+            // Same timestamp as the existing device fix still counts as a callback.
+            emit source->positionUpdated(source->cached);
+        }
+        QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+        QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+    }
+    QSettings settings;
+    QCOMPARE(settings.value(QStringLiteral("firstRun/longitude")).toDouble(),
+             scenario == Synchronous ? 3.0 : scenario == TimeoutRetry ? 7.0 : 2.0);
 }
 
 void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
