@@ -8,6 +8,8 @@ class MediaNotesTest : public QObject
 
 private slots:
     void managesMediaNotes();
+    void readsRecordingDates();
+    void sortsRecordingsByMetadata();
     void managesMediaNoteLifecycle();
     void reportsMissingMediaWithSelection();
     void formatsMediaDurations();

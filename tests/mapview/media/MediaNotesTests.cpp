@@ -29,45 +29,55 @@
 using namespace MapViewTestSupport;
 using namespace MediaTestSupport;
 
-void MediaNotesTest::managesMediaNotes()
+struct MediaLibrarySample
 {
     QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    const auto library = directory.filePath(QStringLiteral("avnotes"));
-    ApplicationProfiles profiles(settings);
-    MediaNotes notes(library, settings, profiles);
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    notes.setFavorites(&favorites);
-    QSignalSpy updates(&notes, &MediaNotes::notesChanged);
+    QSettings settings{directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat};
+    const QString library = directory.filePath(QStringLiteral("avnotes"));
+    ApplicationProfiles profiles{settings};
+    Favorites favorites{directory.filePath(QStringLiteral("favorites.gpx"))};
+    MediaNotes notes{library, settings, profiles};
+    QSignalSpy updates{&notes, &MediaNotes::notesChanged};
     const QString current = QStringLiteral("River Photo_2024-02-29_09-10-11_wAAAAAAA--_2.JPG");
     const QString legacy = QStringLiteral("Wind_@AAAAAAA--.1.3gp");
     const QString withoutLocation = QStringLiteral("Video_2026-03-09_13-00-00_1.mp4");
     const QString invalidDate = QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--.jpg");
-    for (const auto &suffix : {QStringLiteral("3ga"), QStringLiteral("3gpp")}) {
-        const auto source = directory.filePath(QStringLiteral("alias.") + suffix);
-        QVERIFY(writeFixture(source, "test fixture"));
-        QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
-        QCOMPARE(notes.details(QStringLiteral("alias.") + suffix).value(QStringLiteral("format")).toString(), QStringLiteral("3GP"));
-        QVERIFY(notes.removeNote(QStringLiteral("alias.") + suffix));
+    const QDateTime fileTime{QDate(2030, 1, 2), QTime(3, 4, 5), QTimeZone::UTC};
+
+    void importRecordings()
+    {
+        for (const auto &name : {current, legacy, withoutLocation, invalidDate}) {
+            const auto source = directory.filePath(name);
+            QVERIFY(writeFixture(source, "test fixture"));
+            QVERIFY2(notes.importFile(QUrl::fromLocalFile(source)), qPrintable(notes.error()));
+            QCOMPARE(QFileInfo(QDir(library).filePath(name)).size(), 12);
+        }
+        QCOMPARE(updates.size(), 4);
+        QCOMPARE(notes.notes().size(), 4);
+        for (const auto &name : {current, legacy, invalidDate}) {
+            QFile target(QDir(library).filePath(name));
+            QVERIFY(target.open(QIODevice::ReadOnly));
+            QVERIFY(target.setFileTime(fileTime, QFileDevice::FileModificationTime));
+        }
+        notes.refresh();
     }
-    updates.clear();
-    QVERIFY(!notes.importFile(QUrl(QStringLiteral("https://example.test/recording.wav"))));
-    for (const auto &name : {current, legacy, withoutLocation, invalidDate}) {
-        const auto source = directory.filePath(name);
-        QVERIFY(writeFixture(source, "test fixture"));
-        QVERIFY2(notes.importFile(QUrl::fromLocalFile(source)), qPrintable(notes.error()));
-        QCOMPARE(QFileInfo(QDir(library).filePath(name)).size(), 12);
-    }
-    QCOMPARE(updates.size(), 4);
-    QCOMPARE(notes.notes().size(), 4);
-    const QDateTime fileTime(QDate(2030, 1, 2), QTime(3, 4, 5), QTimeZone::UTC);
-    for (const auto &name : {current, legacy, invalidDate}) {
-        QFile target(QDir(library).filePath(name));
-        QVERIFY(target.open(QIODevice::ReadOnly));
-        QVERIFY(target.setFileTime(fileTime, QFileDevice::FileModificationTime));
-    }
-    notes.refresh();
+};
+
+void MediaNotesTest::readsRecordingDates()
+{
+    MediaLibrarySample sample;
+    QVERIFY(sample.directory.isValid());
+    sample.notes.setFavorites(&sample.favorites);
+    sample.importRecordings();
+    if (QTest::currentTestFailed())
+        return;
+    auto &directory = sample.directory;
+    auto &library = sample.library;
+    auto &notes = sample.notes;
+    auto &current = sample.current;
+    auto &legacy = sample.legacy;
+    auto &invalidDate = sample.invalidDate;
+    auto &fileTime = sample.fileTime;
     const auto invalidMtime = QFileInfo(QDir(library).filePath(invalidDate)).lastModified();
     QVERIFY(invalidMtime.isValid());
     QCOMPARE(invalidMtime, fileTime);
@@ -97,6 +107,21 @@ void MediaNotesTest::managesMediaNotes()
     QCOMPARE(invalidTimeMtime, fileTime);
     QCOMPARE(notes.details(invalidTime).value(QStringLiteral("created")).toDateTime(), invalidTimeMtime);
     QVERIFY(notes.removeNote(invalidTime));
+}
+
+void MediaNotesTest::sortsRecordingsByMetadata()
+{
+    MediaLibrarySample sample;
+    QVERIFY(sample.directory.isValid());
+    sample.notes.setFavorites(&sample.favorites);
+    sample.importRecordings();
+    if (QTest::currentTestFailed())
+        return;
+    auto &notes = sample.notes;
+    auto &profiles = sample.profiles;
+    auto &updates = sample.updates;
+    auto &current = sample.current;
+    auto &legacy = sample.legacy;
     QCOMPARE(notes.sortMode(), int(MediaNotes::NameAscending));
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--"));
@@ -127,6 +152,35 @@ void MediaNotesTest::managesMediaNotes()
     notes.setSortReference(QPointF(0, 0));
     QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), current);
     QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), legacy);
+}
+
+void MediaNotesTest::managesMediaNotes()
+{
+    MediaLibrarySample sample;
+    QVERIFY(sample.directory.isValid());
+    sample.notes.setFavorites(&sample.favorites);
+    auto &directory = sample.directory;
+    auto &settings = sample.settings;
+    auto &library = sample.library;
+    auto &profiles = sample.profiles;
+    auto &notes = sample.notes;
+    auto &updates = sample.updates;
+    auto &current = sample.current;
+    auto &legacy = sample.legacy;
+    auto &withoutLocation = sample.withoutLocation;
+    auto &invalidDate = sample.invalidDate;
+    for (const auto &suffix : {QStringLiteral("3ga"), QStringLiteral("3gpp")}) {
+        const auto source = directory.filePath(QStringLiteral("alias.") + suffix);
+        QVERIFY(writeFixture(source, "test fixture"));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+        QCOMPARE(notes.details(QStringLiteral("alias.") + suffix).value(QStringLiteral("format")).toString(), QStringLiteral("3GP"));
+        QVERIFY(notes.removeNote(QStringLiteral("alias.") + suffix));
+    }
+    updates.clear();
+    QVERIFY(!notes.importFile(QUrl(QStringLiteral("https://example.test/recording.wav"))));
+    sample.importRecordings();
+    if (QTest::currentTestFailed())
+        return;
     notes.setSortMode(MediaNotes::SizeAscending);
     notes.setGrouped(true);
     notes.setSortMode(99);
