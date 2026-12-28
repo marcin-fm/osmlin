@@ -202,11 +202,9 @@ void MapViewTest::splitsTrackByElevation()
     QCOMPARE(summary.value("maxElevation").toDouble(), 700);
 }
 
-void MapViewTest::selectsTrackIntervalWithTouch()
+static void writeTimedTrack(const QString &path)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QFile input(directory.filePath(QStringLiteral("morning.gpx")));
+    QFile input(path);
     QVERIFY(input.open(QIODevice::WriteOnly));
     const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
         <trk><trkseg>
@@ -217,8 +215,47 @@ void MapViewTest::selectsTrackIntervalWithTouch()
         </trkseg></trk></gpx>)";
     QCOMPARE(input.write(gpx), gpx.size());
     input.close();
+}
+
+template<class Find, class Tap>
+static void chooseSegmentTimeInterval(QQuickWindow *window, const Find &item, const Tap &tap,
+                                      QAccessibleInterface *&accessibleInterval)
+{
+    QTRY_VERIFY(item("splitTrackSegment-0") && item("splitTrackSegment-0")->isVisible());
+    tap(sceneCenter(item("splitTrackSegment-0")));
+    QTRY_VERIFY(item("trackSplitType") && item("trackSplitType")->isVisible());
+    QQuickItem *segmentType = item("trackSplitType");
+    auto *segmentPopup = segmentType->property("popup").value<QObject *>();
+    QVERIFY(segmentPopup);
+    tap(sceneCenter(segmentType));
+    QTRY_VERIFY(segmentPopup->property("visible").toBool());
+    auto *segmentChoices = segmentPopup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(segmentChoices);
+    auto *segmentTime = sceneItem(segmentChoices, QStringLiteral("trackSplitType-time"));
+    QTRY_VERIFY(segmentTime && segmentTime->isVisible());
+    tap(sceneCenter(segmentTime));
+    QTRY_COMPARE(item("trackSplitInterval")->property("currentValue").toDouble(), 15);
+    accessibleInterval = QAccessible::queryAccessibleInterface(item("trackSplitInterval"));
+    QVERIFY(accessibleInterval);
+    QCOMPARE(accessibleInterval->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Time interval"));
+    tap(sceneCenter(item("saveTrackSplit")));
+    QTRY_VERIFY(item("trackInterval-1") && item("trackInterval-1")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-segment-intervals.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("trackInterval-1") || !item("trackInterval-1")->isVisible());
+}
+
+void MapViewTest::selectsTrackIntervalWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("morning.gpx"));
+    writeTimedTrack(path);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(input.fileName())));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(path)));
     tracks.setShown(0, false);
 
     QQmlApplicationEngine engine;
@@ -252,29 +289,10 @@ void MapViewTest::selectsTrackIntervalWithTouch()
     QTRY_VERIFY(item("trackSplit") && item("trackSplit")->isVisible());
     QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
-    QTRY_VERIFY(item("splitTrackSegment-0") && item("splitTrackSegment-0")->isVisible());
-    tap(sceneCenter(item("splitTrackSegment-0")));
-    QTRY_VERIFY(item("trackSplitType") && item("trackSplitType")->isVisible());
-    auto *segmentType = item("trackSplitType");
-    auto *segmentPopup = segmentType->property("popup").value<QObject *>();
-    QVERIFY(segmentPopup);
-    tap(sceneCenter(segmentType));
-    QTRY_VERIFY(segmentPopup->property("visible").toBool());
-    auto *segmentChoices = segmentPopup->property("contentItem").value<QQuickItem *>();
-    QVERIFY(segmentChoices);
-    auto *segmentTime = sceneItem(segmentChoices, QStringLiteral("trackSplitType-time"));
-    QTRY_VERIFY(segmentTime && segmentTime->isVisible());
-    tap(sceneCenter(segmentTime));
-    QTRY_COMPARE(item("trackSplitInterval")->property("currentValue").toDouble(), 15);
-    auto *accessibleInterval = QAccessible::queryAccessibleInterface(item("trackSplitInterval"));
-    QVERIFY(accessibleInterval);
-    QCOMPARE(accessibleInterval->role(), QAccessible::ComboBox);
-    QCOMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Time interval"));
-    tap(sceneCenter(item("saveTrackSplit")));
-    QTRY_VERIFY(item("trackInterval-1") && item("trackInterval-1")->isVisible());
-    saveScreenshot(window, QStringLiteral("phone-track-segment-intervals.png"));
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!item("trackInterval-1") || !item("trackInterval-1")->isVisible());
+    QAccessibleInterface *accessibleInterval = nullptr;
+    chooseSegmentTimeInterval(window, item, tap, accessibleInterval);
+    if (QTest::currentTestFailed())
+        return;
     tap(sceneCenter(item("trackSplit")));
     QTRY_VERIFY(item("trackSplitType") && item("trackSplitType")->isVisible());
     auto *type = item("trackSplitType");
