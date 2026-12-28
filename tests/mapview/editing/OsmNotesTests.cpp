@@ -526,6 +526,32 @@ void OsmEditingTest::skipsStaleNoteBeforeDispatch()
     });
 }
 
+static void seedBulkNotes(OsmNotes &notes)
+{
+    const auto description = QStringLiteral("New entrance. ").repeated(9).trimmed();
+    QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), description));
+    for (int index = 0; index < 8; ++index) {
+        const auto text = QStringLiteral("Other draft %1. ").arg(index + 1).repeated(12).trimmed();
+        QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), text));
+    }
+}
+
+template<typename Find, typename Tap>
+static void openBulkNotes(QQuickWindow *window, const Find &item, const Tap &tap)
+{
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QVERIFY(tap("compactMapMenu"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QTRY_VERIFY(item("compactDrawerAction-osmBulkUploadAction"));
+    auto *drawerEntry = item("compactDrawerAction-osmBulkUploadAction");
+    revealControl(drawerEntry);
+    QVERIFY(tap("compactDrawerAction-osmBulkUploadAction"));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item("osmBulkUploadPage"));
+}
+
 void OsmEditingTest::publishesOsmBulkWithTouch()
 {
     const QTemporaryDir directory;
@@ -539,12 +565,9 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
     OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")));
     OsmBulkUpload bulk(notes, pois);
-    const auto description = QStringLiteral("New entrance. ").repeated(9).trimmed();
-    QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), description));
-    for (int index = 0; index < 8; ++index) {
-        const auto text = QStringLiteral("Other draft %1. ").arg(index + 1).repeated(12).trimmed();
-        QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), text));
-    }
+    seedBulkNotes(notes);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)},
@@ -557,17 +580,9 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
         auto *control = item(name);
         return control && control->isEnabled() && CheckedTouch::tapControl(window, touch, control);
     };
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer);
-    QVERIFY(tap("compactMapMenu"));
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    QTRY_VERIFY(item("compactDrawerAction-osmBulkUploadAction"));
-    auto *drawerEntry = item("compactDrawerAction-osmBulkUploadAction");
-    revealControl(drawerEntry);
-    QVERIFY(tap("compactDrawerAction-osmBulkUploadAction"));
-    QTRY_VERIFY(!drawer->property("opened").toBool());
-    QVERIFY(layersReady(window));
-    QTRY_VERIFY(item("osmBulkUploadPage"));
+    openBulkNotes(window, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     auto *scroll = item("osmBulkUploadPage")->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll);
     QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
