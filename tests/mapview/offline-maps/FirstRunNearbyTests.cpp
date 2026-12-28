@@ -122,6 +122,25 @@ void OfflineMapsTest::firstRunWaitsForPositionUpdate()
              scenario == Synchronous ? 3.0 : scenario == TimeoutRetry ? 7.0 : 2.0);
 }
 
+static void writeAngolaCatalog(const QString &index)
+{
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"Angola_africa_2.obf.zip\"/></osmand_regions>", true)));
+}
+
+static void openFirstRunMap(QQmlApplicationEngine &engine, MapDownloads &downloads,
+                            MapLocation &location, QQuickWindow *&window)
+{
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+}
+
 void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
 {
     const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
@@ -132,8 +151,9 @@ void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
     QVERIFY(directory.isValid());
     const auto guard = scopedRegionsFile(directory.filePath("regions.ocbf").toUtf8());
     const auto index = directory.filePath("index.gz");
-    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
-        "index.xml", "<osmand_regions><region type=\"map\" name=\"Angola_africa_2.obf.zip\"/></osmand_regions>", true)));
+    writeAngolaCatalog(index);
+    if (QTest::currentTestFailed())
+        return;
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
     downloads.setRegionDownloadUrl(QUrl::fromLocalFile(directory.filePath("missing.ocbf")));
     downloads.refresh();
@@ -141,14 +161,10 @@ void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("firstRun"), true},
-                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    QQuickWindow *window = nullptr;
+    openFirstRunMap(engine, downloads, location, window);
+    if (QTest::currentTestFailed())
+        return;
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->setMapDownloads(&downloads);
@@ -381,8 +397,9 @@ void OfflineMapsTest::firstRunManualAfterNearbyFallback()
     QVERIFY(directory.isValid());
     const auto guard = scopedRegionsFile(directory.filePath("regions.ocbf").toUtf8());
     const auto index = directory.filePath("index.gz");
-    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
-        "index.xml", "<osmand_regions><region type=\"map\" name=\"Angola_africa_2.obf.zip\"/></osmand_regions>", true)));
+    writeAngolaCatalog(index);
+    if (QTest::currentTestFailed())
+        return;
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
     downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
     downloads.refresh();
@@ -390,14 +407,10 @@ void OfflineMapsTest::firstRunManualAfterNearbyFallback()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("firstRun"), true},
-                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    QQuickWindow *window = nullptr;
+    openFirstRunMap(engine, downloads, location, window);
+    if (QTest::currentTestFailed())
+        return;
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *item) {
         revealControl(item);
