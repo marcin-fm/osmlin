@@ -20,6 +20,13 @@ public:
     void restore(const QList<QUrl> &installed = {});
 
 private:
+    void bindAppearance(const ApplicationProfiles *profiles);
+    void bindGridAndGestures(const ApplicationProfiles *profiles);
+    void bindOrientation(const ApplicationProfiles *profiles);
+    void bindRasterSources(const ApplicationProfiles *profiles, OnlineRasterSources *onlineRasterSources);
+    void bindRendering(const ApplicationProfiles *profiles);
+    void bindTerrain(const ApplicationProfiles *profiles);
+    void bindPointsOfInterest(const ApplicationProfiles *profiles);
     void save();
     void restoreOrientation();
     void saveOrientation();

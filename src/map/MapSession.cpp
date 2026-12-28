@@ -9,6 +9,27 @@
 
 #include <cmath>
 
+namespace {
+// Resolve the active key at signal delivery, including during a profile switch.
+struct AppearanceKey {
+    const ApplicationProfiles *profiles;
+    QString operator()() const
+    {
+        return QStringLiteral("map/appearance/") + (profiles ? profiles->active() : QStringLiteral("default")) + u'/';
+    }
+};
+
+// Initial restore precedes the write connection. Profile changes run the same
+// restore in registration order, with the session as the connection lifetime.
+template<typename Restore>
+void bindProfile(MapSession *session, const ApplicationProfiles *profiles, Restore restore)
+{
+    restore();
+    if (profiles)
+        QObject::connect(profiles, &ApplicationProfiles::activeChanged, session, restore);
+}
+}
+
 MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfiles *profiles,
                        OnlineRasterSources *onlineRasterSources)
     : m_map(map), m_settings(settings),
@@ -27,16 +48,23 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_saveTimer.start();
     });
     connect(&m_saveTimer, &QTimer::timeout, this, &MapSession::save);
-    const auto appearanceKey = [profiles] {
-        return QStringLiteral("map/appearance/") + (profiles ? profiles->active() : QStringLiteral("default")) + u'/';
-    };
+    bindAppearance(profiles);
+    bindGridAndGestures(profiles);
+    bindOrientation(profiles);
+    bindRasterSources(profiles, onlineRasterSources);
+    bindRendering(profiles);
+    bindTerrain(profiles);
+    bindPointsOfInterest(profiles);
+}
+
+void MapSession::bindAppearance(const ApplicationProfiles *profiles)
+{
+    const AppearanceKey appearanceKey{profiles};
     const auto restoreDownloadedRegions = [this, appearanceKey] {
         m_map.setShowDownloadedRegions(m_settings.value(
             appearanceKey() + QStringLiteral("showDownloadedRegions"), true).toBool());
     };
-    restoreDownloadedRegions();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreDownloadedRegions);
+    bindProfile(this, profiles, restoreDownloadedRegions);
     connect(&m_map, &MapView::showDownloadedRegionsChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("showDownloadedRegions"),
                             m_map.showDownloadedRegions());
@@ -46,9 +74,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         const auto option = m_settings.value(appearanceKey() + QStringLiteral("locationRadiusVisibility"), 3).toInt(&ok);
         m_map.setLocationRadiusVisibility(ok && option >= 0 && option <= 3 ? option : 3);
     };
-    restoreRadius();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRadius);
+    bindProfile(this, profiles, restoreRadius);
     connect(&m_map, &MapView::locationRadiusVisibilityChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("locationRadiusVisibility"), m_map.locationRadiusVisibility());
     });
@@ -63,9 +89,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_map.setPalette(valid && mode >= MapView::Day && mode <= MapView::LightSensor
             ? MapView::Palette(mode) : defaultPalette);
     };
-    restorePalette();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restorePalette);
+    bindProfile(this, profiles, restorePalette);
     connect(&m_map, &MapView::paletteChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("palette"), int(m_map.palette()));
     });
@@ -80,9 +104,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
                                      m_settings.value(key + QStringLiteral("textScale"), 100).toInt()))
             m_map.setMapAppearance(defaultStyle, 100, 100);
     };
-    restoreAppearance();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreAppearance);
+    bindProfile(this, profiles, restoreAppearance);
     connect(&m_map, &MapView::mapAppearanceChanged, this, [this, appearanceKey] {
         const auto key = appearanceKey();
         m_settings.setValue(key + QStringLiteral("style"), m_map.mapStyle());
@@ -95,9 +117,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
             m_settings, profiles ? profiles->active() : QStringLiteral("default"), configured);
         m_map.restoreMapLabelPreferences(labels, configured);
     };
-    restoreLabels();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreLabels);
+    bindProfile(this, profiles, restoreLabels);
     connect(&m_map, &MapView::mapLabelPreferencesApplied, this, [this, profiles] {
         MapLabelPreferences{m_map.mapLabelLanguage(), m_map.transliterateMapLabels(), m_map.showLocalMapLabels()}
             .save(m_settings, profiles ? profiles->active() : QStringLiteral("default"));
@@ -105,12 +125,15 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     const auto restoreRouteLayers = [this, appearanceKey] {
         m_map.restoreRouteLayers(m_settings.value(appearanceKey() + QStringLiteral("routeLayers")).toMap());
     };
-    restoreRouteLayers();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRouteLayers);
+    bindProfile(this, profiles, restoreRouteLayers);
     connect(&m_map, &MapView::routeLayerSettingsApplied, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("routeLayers"), m_map.routeLayerSettings());
     });
+}
+
+void MapSession::bindGridAndGestures(const ApplicationProfiles *profiles)
+{
+    const AppearanceKey appearanceKey{profiles};
     const auto gridKey = [profiles] {
         return QStringLiteral("map/coordinateGrid/") + (profiles ? profiles->active() : QStringLiteral("default")) + u'/';
     };
@@ -127,9 +150,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
             m_map.setCoordinateGrid(false, QStringLiteral("builtin:ddd"), 0, 22, false, defaultColor, defaultColor);
         }
     };
-    restoreGrid();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreGrid);
+    bindProfile(this, profiles, restoreGrid);
     connect(&m_map, &MapView::coordinateGridChanged, this, [this, gridKey] {
         const auto key = gridKey();
         m_settings.setValue(key + QStringLiteral("enabled"), m_map.coordinateGridEnabled());
@@ -148,9 +169,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_map.setDistanceByTap(enabled);
         m_map.setDistanceByTapLarge(large);
     };
-    restoreRuler();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRuler);
+    bindProfile(this, profiles, restoreRuler);
     connect(&m_map, &MapView::distanceByTapSettingsChanged, this, [this, appearanceKey] {
         const auto key = appearanceKey();
         m_settings.setValue(key + QStringLiteral("distanceByTap"), m_map.distanceByTap());
@@ -161,14 +180,16 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_map.restoreTilt(m_settings.value(key + QStringLiteral("elevation"), 90).toFloat(),
                           m_settings.value(key + QStringLiteral("preferredTilt"), 90).toFloat());
     };
-    restoreTilt();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTilt);
+    bindProfile(this, profiles, restoreTilt);
     connect(&m_map, &MapView::tiltPreferenceChanged, this, [this, appearanceKey] {
         const auto key = appearanceKey();
         m_settings.setValue(key + QStringLiteral("elevation"), m_map.elevation());
         m_settings.setValue(key + QStringLiteral("preferredTilt"), m_map.preferredTilt());
     });
+}
+
+void MapSession::bindOrientation(const ApplicationProfiles *profiles)
+{
     const auto browseOrientation = QStringLiteral("map/orientationByProfile/default/");
     if (!m_settings.contains(browseOrientation + QStringLiteral("mode"))
         && m_settings.contains(QStringLiteral("map/orientation"))) {
@@ -185,6 +206,11 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
             restoreOrientation();
         });
     }
+}
+
+void MapSession::bindRasterSources(const ApplicationProfiles *profiles, OnlineRasterSources *onlineRasterSources)
+{
+    const AppearanceKey appearanceKey{profiles};
     const auto rasterSourceKeys = std::array{
         QStringLiteral("map/localBaseSource"),
         QStringLiteral("map/localOverlaySource"),
@@ -265,9 +291,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_map.setVectorOpacity(m_settings.value(key + QStringLiteral("vectorOpacity"),
             m_settings.value(QStringLiteral("map/vectorOpacity"), 255)).toInt());
     };
-    restoreRasterOpacity();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRasterOpacity);
+    bindProfile(this, profiles, restoreRasterOpacity);
     m_map.setUnderlayPolygons(m_settings.value(QStringLiteral("map/underlayPolygons"), false).toBool());
     connect(&m_map, &MapView::rasterLayersChanged, this, [this, appearanceKey, profiles] {
         m_settings.setValue(QStringLiteral("map/rasterOverlay"), m_map.rasterOverlay());
@@ -282,6 +306,11 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         }
         m_settings.setValue(QStringLiteral("map/underlayPolygons"), m_map.underlayPolygons());
     });
+}
+
+void MapSession::bindRendering(const ApplicationProfiles *profiles)
+{
+    const AppearanceKey appearanceKey{profiles};
     m_map.setRenderOptions(m_settings.value(QStringLiteral("map/renderOptions")).toStringList());
     connect(&m_map, &MapView::renderOptionsChanged, this, [this] {
         m_settings.setValue(QStringLiteral("map/renderOptions"), m_map.renderOptions());
@@ -289,9 +318,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     const auto restoreRenderAttributes = [this, appearanceKey] {
         m_map.restoreRenderAttributes(m_settings.value(appearanceKey() + QStringLiteral("renderAttributes")).toMap());
     };
-    restoreRenderAttributes();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRenderAttributes);
+    bindProfile(this, profiles, restoreRenderAttributes);
     connect(&m_map, &MapView::renderAttributesApplied, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("renderAttributes"), m_map.renderAttributeOverrides());
     });
@@ -299,6 +326,11 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     connect(&m_map, &MapView::contourZoomChanged, this, [this] {
         m_settings.setValue(QStringLiteral("map/contourZoom"), m_map.contourZoom());
     });
+}
+
+void MapSession::bindTerrain(const ApplicationProfiles *profiles)
+{
+    const AppearanceKey appearanceKey{profiles};
     QList<QUrl> terrainFiles;
     for (const auto &path : m_settings.value(QStringLiteral("map/terrainFiles")).toStringList())
         if (QFileInfo(path).isReadable())
@@ -381,6 +413,11 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         if (!m_restoringTerrainPalette && m_map.terrainMode() != MapView::NoTerrain)
             m_settings.setValue(terrainPaletteKey(), m_map.requestedTerrainPalette());
     });
+}
+
+void MapSession::bindPointsOfInterest(const ApplicationProfiles *profiles)
+{
+    const AppearanceKey appearanceKey{profiles};
     m_map.setPoiCategories(m_settings.value(QStringLiteral("map/poiCategories")).toStringList());
     connect(&m_map, &MapView::poiCategoriesChanged, this, [this] {
         m_settings.setValue(QStringLiteral("map/poiCategories"), m_map.poiCategories());
@@ -390,9 +427,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_map.setShowPoiLabels(m_settings.value(appearanceKey() + QStringLiteral("showPoiLabels"), false).toBool());
         m_map.setShowTransport(m_settings.value(appearanceKey() + QStringLiteral("showTransport"), true).toBool());
     };
-    restorePoiFilters();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restorePoiFilters);
+    bindProfile(this, profiles, restorePoiFilters);
     connect(&m_map, &MapView::poiFiltersChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("poiFilters"), m_map.poiFilters());
     });
@@ -406,9 +441,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_map.setShowWikipedia(m_settings.value(appearanceKey() + QStringLiteral("showWikipedia")).toBool());
         m_map.setWikipediaLanguages(m_settings.value(appearanceKey() + QStringLiteral("wikipediaLanguages")).toStringList());
     };
-    restoreWikipedia();
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreWikipedia);
+    bindProfile(this, profiles, restoreWikipedia);
     connect(&m_map, &MapView::showWikipediaChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("showWikipedia"), m_map.showWikipedia());
     });
