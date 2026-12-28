@@ -53,6 +53,16 @@ public:
 
 }
 
+static void setFranceRegion(MapDownloads &downloads)
+{
+    const auto center = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = center.x, y = center.y;
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+}
+
 void OfflineMapsTest::firstRunLocationDeniedAndRetry()
 {
     resetFirstRunSettings();
@@ -62,25 +72,15 @@ void OfflineMapsTest::firstRunLocationDeniedAndRetry()
         "index.xml", "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/>"
         "<region type=\"map\" name=\"Germany_europe_2.obf.zip\"/></osmand_regions>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
-    const auto center = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
-    const int x = center.x, y = center.y;
-    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
-                           QStringLiteral("France_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    setFranceRegion(downloads);
     downloads.refresh();
     QTRY_COMPARE(downloads.rowCount(), 2);
     auto *source = new TestPositionSource;
     MapLocation location(source);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("firstRun"), true},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    FirstRunWindow wizard({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                           {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    auto *window = wizard.window;
+    QVERIFY(window);
     const auto button = [window] { return sceneItem(window->contentItem(), "firstRunLocation"); };
     QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled());
     auto *touch = QTest::createTouchDevice();
@@ -145,10 +145,7 @@ void OfflineMapsTest::firstRunLocationDeniedAndRetry()
     auto *fallback = sceneItem(window->contentItem(), "firstRunNearbyFallback");
     QTRY_VERIFY(fallback && fallback->isVisible());
     QVERIFY(fallback->property("text").toString().contains(QStringLiteral("not necessarily nearby")));
-    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
-                           QStringLiteral("France_europe"),
-                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    setFranceRegion(downloads);
     waitForLayers(window);
     QTRY_VERIFY(backButton());
     QVERIFY(CheckedTouch::tapControl(window, touch, backButton()));
