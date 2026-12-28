@@ -1517,6 +1517,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/progress/PositionReentryTests.cpp
         tests/mapview/sensors/HeartRateSensorTests.cpp
         tests/mapview/sensors/Obd2ReadingTest.h
+        tests/mapview/sensors/RunningMeasurementTest.h
         tests/mapview/sensors/ThermometerTest.h
         tests/mapview/sensors/ThermometerTests.cpp
         tests/mapview/sensors/Obd2Tests.cpp
@@ -1761,6 +1762,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(navigation-address-gui backup)
     add_map_gui_suite(ais-integration-gui marine)
     add_map_gui_suite(obd2-reading-gui sensors)
+    add_map_gui_suite(running-measurement-gui sensors)
     add_map_gui_suite(thermometer-gui sensors)
     add_map_gui_suite(favorite-restore-gui backup)
     add_map_gui_suite(history-import-gui backup)

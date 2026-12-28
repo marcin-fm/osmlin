@@ -1,3 +1,4 @@
+#include "RunningMeasurementTest.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -147,38 +148,46 @@ void MapViewTest::selectsMotionSensorAcrossProfileChanges()
     QTRY_VERIFY(!selected());
 }
 
-void MapViewTest::runningSensorMeasurements()
+static auto runningPacket(const char *hex)
 {
-    const auto decode = [](const char *hex) {
-        return CyclingSensor::decodeRunningMeasurement(QByteArray::fromHex(hex));
-    };
-    const auto base = decode("000003aa");
+    return CyclingSensor::decodeRunningMeasurement(QByteArray::fromHex(hex));
+}
+
+void RunningMeasurementTest::decodesBasePacket()
+{
+    const auto base = runningPacket("000003aa");
     QVERIFY(base);
     QCOMPARE(base->speed, 3.0);
     QCOMPARE(base->cadence, 170.0);
     QVERIFY(!base->running && !base->stride && !base->distance);
+}
 
-    const auto full = decode("078003b49600d2040000");
+void RunningMeasurementTest::decodesStrideAndDistance()
+{
+    const auto full = runningPacket("078003b49600d2040000");
     QVERIFY(full && full->running);
     QCOMPARE(full->speed, 3.5);
     QCOMPARE(full->cadence, 180.0);
     QCOMPARE(full->stride, std::optional<double>{1.5});
     QCOMPARE(full->distance, std::optional<double>{123.4});
-    const auto distance = decode("02000000d2040000");
+    const auto distance = runningPacket("02000000d2040000");
     QVERIFY(distance && !distance->stride);
     QCOMPARE(distance->distance, full->distance);
-    QVERIFY(!decode("01000000"));
-    QVERIFY(!decode("02000000d20400"));
-    const auto extended = decode("8f8003b49600d2040000abcd");
+    QVERIFY(!runningPacket("01000000"));
+    QVERIFY(!runningPacket("02000000d20400"));
+    const auto extended = runningPacket("8f8003b49600d2040000abcd");
     QVERIFY(extended && extended->running);
     QCOMPARE(extended->speed, full->speed);
     QCOMPARE(extended->cadence, full->cadence);
     QCOMPARE(extended->stride, full->stride);
     QCOMPARE(extended->distance, full->distance);
-    QVERIFY(decode("08000000"));
-    QVERIFY(decode("0000000000"));
-    QVERIFY(!decode("8f8003b49600d20400"));
+    QVERIFY(runningPacket("08000000"));
+    QVERIFY(runningPacket("0000000000"));
+    QVERIFY(!runningPacket("8f8003b49600d20400"));
+}
 
+void MapViewTest::runningSensorMeasurements()
+{
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("sensors.ini")), QSettings::IniFormat);
