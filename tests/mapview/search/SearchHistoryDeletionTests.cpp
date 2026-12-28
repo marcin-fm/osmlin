@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "SearchHistoryDeletionTest.h"
+#include "history/BlockedHistoryFile.h"
 #include "SearchMapWindow.h"
 #include "map/MapView.h"
 #include "mapview/TestSupport.h"
@@ -176,8 +177,8 @@ void SearchHistoryDeletionTest::attemptsSecondStoreAfterSaveFailure()
     auto *state = page->findChild<QObject *>(QStringLiteral("searchHistoryState"));
     QVERIFY(state);
     QCOMPARE(state->property("combined").toList().size(), 2);
-    QVERIFY(QFile::rename(searchPath, searchPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(searchPath));
+    BlockedHistoryFile failedSearchRemoval(searchPath);
+    QVERIFY(failedSearchRemoval.block());
     QSignalSpy searchResets(&history, &QAbstractItemModel::modelReset);
     QSignalSpy navigationResets(&navigation, &QAbstractItemModel::modelReset);
     QVERIFY(searchResets.isValid());
@@ -189,8 +190,7 @@ void SearchHistoryDeletionTest::attemptsSecondStoreAfterSaveFailure()
     QCOMPARE(searchResets.size(), 0);
     QCOMPARE(navigationResets.size(), 1);
     QVERIFY(!history.error().isEmpty());
-    QVERIFY(QDir().rmdir(searchPath));
-    QVERIFY(QFile::rename(searchPath + QStringLiteral(".saved"), searchPath));
+    QVERIFY(failedSearchRemoval.restore());
     SearchHistory reopenedSearch(searchPath);
     SearchHistory reopenedNavigation(navigationPath, nullptr, nullptr, SearchHistory::Source::Navigation);
     QCOMPARE(reopenedSearch.count(), 1);

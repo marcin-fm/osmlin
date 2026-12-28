@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "SearchHistoryTest.h"
+#include "BlockedHistoryFile.h"
 #include "search/MapSearch.h"
 #include "search/SearchHistory.h"
 #include "tracks/Tracks.h"
@@ -21,7 +22,7 @@
 #include <algorithm>
 #include <utility>
 
-void MapViewTest::rejectsReentrantSearchHistoryWrites()
+void SearchHistoryTest::rejectsReentrantSearchHistoryWrites()
 {
     const QTemporaryDir directory;
     for (const bool before : {true, false}) {
@@ -51,66 +52,78 @@ void MapViewTest::rejectsReentrantSearchHistoryWrites()
     }
 }
 
-void MapViewTest::storesSearchHistory()
+void SearchHistoryTest::rejectsCorruptHistoryFrequency()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    {
-        const auto corruptPath = directory.filePath(QStringLiteral("invalid-frequency.json"));
-        const QByteArray original = R"([{"title":"Test","latitude":5,"longitude":6,"lastAccessed":1000,"frequency":[1,2,"bad",4,5,6]}])";
-        QFile corrupt(corruptPath);
-        QVERIFY(corrupt.open(QIODevice::WriteOnly));
-        QCOMPARE(corrupt.write(original), qint64(original.size()));
-        corrupt.close();
-        SearchHistory history(corruptPath);
-        QVERIFY(!history.error().isEmpty());
-        QVERIFY(!history.record(QStringLiteral("New"), {}, {6, 5}));
-        QVERIFY(!history.clear());
-        QVERIFY(corrupt.open(QIODevice::ReadOnly));
-        QCOMPARE(corrupt.readAll(), original);
-    }
-    {
-        const auto identityPath = directory.filePath(QStringLiteral("identity.json"));
-        SearchHistory identity(identityPath);
-        const QJsonObject imported{{"latitude", 5.0}, {"longitude", 6.0},
-            {"pointDescription", "location#Station"}, {"displayName", "Station"},
-            {"lastAccessedTime", 1000}, {"source", "SEARCH"}, {"objectType", "POI"},
-            {"poiCategoryKey", "transport"}, {"address", "Old address"}};
-        QVERIFY(identity.importBackup(QJsonArray{imported}));
-        QVERIFY(identity.record(QStringLiteral("Station"), QStringLiteral("New address"), {6, 5}));
-        QCOMPARE(identity.count(), 1);
-        auto saved = identity.backupEntries().first().toObject();
-        QCOMPARE(saved.value("poiCategoryKey").toString(), QStringLiteral("transport"));
-        QCOMPARE(saved.value("address").toString(), QStringLiteral("New address"));
-        QVERIFY(identity.record(QStringLiteral("Station"), {}, {6, 5}));
-        QCOMPARE(identity.count(), 1);
-        SearchHistory reopened(identityPath);
-        saved = reopened.backupEntries().first().toObject();
-        QCOMPARE(saved.value("address").toString(), QStringLiteral("New address"));
-        QCOMPARE(saved.value("poiCategoryKey").toString(), QStringLiteral("transport"));
-        QVERIFY(reopened.record(QStringLiteral("Station"), {}, {7, 5}));
-        QCOMPARE(reopened.count(), 2);
-    }
+    const auto corruptPath = directory.filePath(QStringLiteral("invalid-frequency.json"));
+    const QByteArray original = R"([{"title":"Test","latitude":5,"longitude":6,"lastAccessed":1000,"frequency":[1,2,"bad",4,5,6]}])";
+    QFile corrupt(corruptPath);
+    QVERIFY(corrupt.open(QIODevice::WriteOnly));
+    QCOMPARE(corrupt.write(original), qint64(original.size()));
+    corrupt.close();
+    SearchHistory history(corruptPath);
+    QVERIFY(!history.error().isEmpty());
+    QVERIFY(!history.record(QStringLiteral("New"), {}, {6, 5}));
+    QVERIFY(!history.clear());
+    QVERIFY(corrupt.open(QIODevice::ReadOnly));
+    QCOMPARE(corrupt.readAll(), original);
+}
+
+void SearchHistoryTest::retainsImportedHistoryIdentity()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto identityPath = directory.filePath(QStringLiteral("identity.json"));
+    SearchHistory identity(identityPath);
+    const QJsonObject imported{{"latitude", 5.0}, {"longitude", 6.0},
+        {"pointDescription", "location#Station"}, {"displayName", "Station"},
+        {"lastAccessedTime", 1000}, {"source", "SEARCH"}, {"objectType", "POI"},
+        {"poiCategoryKey", "transport"}, {"address", "Old address"}};
+    QVERIFY(identity.importBackup(QJsonArray{imported}));
+    QVERIFY(identity.record(QStringLiteral("Station"), QStringLiteral("New address"), {6, 5}));
+    QCOMPARE(identity.count(), 1);
+    auto saved = identity.backupEntries().first().toObject();
+    QCOMPARE(saved.value("poiCategoryKey").toString(), QStringLiteral("transport"));
+    QCOMPARE(saved.value("address").toString(), QStringLiteral("New address"));
+    QVERIFY(identity.record(QStringLiteral("Station"), {}, {6, 5}));
+    QCOMPARE(identity.count(), 1);
+    SearchHistory reopened(identityPath);
+    saved = reopened.backupEntries().first().toObject();
+    QCOMPARE(saved.value("address").toString(), QStringLiteral("New address"));
+    QCOMPARE(saved.value("poiCategoryKey").toString(), QStringLiteral("transport"));
+    QVERIFY(reopened.record(QStringLiteral("Station"), {}, {7, 5}));
+    QCOMPARE(reopened.count(), 2);
+}
+
+void SearchHistoryTest::matchesNormalizedHistoryWords()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto matchingPath = directory.filePath(QStringLiteral("collation-history.json"));
+    SearchHistory history(matchingPath);
+    QVERIFY(history.record(QStringLiteral("Café de l'Église"), {}, {24, 56}));
+    QVERIFY(history.record(QStringLiteral("North-West station"), {}, {25, 56}));
+    QVERIFY(history.record(QStringLiteral("Москва"), {}, {26, 56}));
+    QVERIFY(!history.record(QStringLiteral("Invalid"), {}, {181, 0}));
+    SearchHistory reloadedMatching(matchingPath);
+    QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe")).size(), 1);
+    QCOMPARE(reloadedMatching.matching(QStringLiteral("МОСК")).size(), 1);
+    QVERIFY(reloadedMatching.matching(QStringLiteral("осква")).isEmpty());
+    QCOMPARE(reloadedMatching.matching(QStringLiteral("northwest")).size(), 1);
+    QCOMPARE(reloadedMatching.matching(QStringLiteral("west")).size(), 1);
+    QVERIFY(reloadedMatching.matching(QStringLiteral("orth")).isEmpty());
+    QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe, de")).size(), 1);
+    QCOMPARE(reloadedMatching.matching(QStringLiteral("caf")).size(), 1);
+    QVERIFY(reloadedMatching.matching(QStringLiteral("caf ")).isEmpty());
+    QCOMPARE(reloadedMatching.count(), 3);
+}
+
+void SearchHistoryTest::storesSearchHistory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("search-history.json"));
-    {
-        const auto matchingPath = directory.filePath(QStringLiteral("collation-history.json"));
-        SearchHistory history(matchingPath);
-        QVERIFY(history.record(QStringLiteral("Café de l'Église"), {}, {24, 56}));
-        QVERIFY(history.record(QStringLiteral("North-West station"), {}, {25, 56}));
-        QVERIFY(history.record(QStringLiteral("Москва"), {}, {26, 56}));
-        QVERIFY(!history.record(QStringLiteral("Invalid"), {}, {181, 0}));
-        SearchHistory reloadedMatching(matchingPath);
-        QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe")).size(), 1);
-        QCOMPARE(reloadedMatching.matching(QStringLiteral("МОСК")).size(), 1);
-        QVERIFY(reloadedMatching.matching(QStringLiteral("осква")).isEmpty());
-        QCOMPARE(reloadedMatching.matching(QStringLiteral("northwest")).size(), 1);
-        QCOMPARE(reloadedMatching.matching(QStringLiteral("west")).size(), 1);
-        QVERIFY(reloadedMatching.matching(QStringLiteral("orth")).isEmpty());
-        QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe, de")).size(), 1);
-        QCOMPARE(reloadedMatching.matching(QStringLiteral("caf")).size(), 1);
-        QVERIFY(reloadedMatching.matching(QStringLiteral("caf ")).isEmpty());
-        QCOMPARE(reloadedMatching.count(), 3);
-    }
     const QPointF first(24.1, 56.95);
     const QPointF second(13.738, 51.049);
     {
@@ -215,8 +228,8 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(navigationAfterRemoval.count(), 1);
     // Each store saves separately. A failed navigation write must not remove
     // that entry or alter the already committed search-store deletion.
-    QVERIFY(QFile::rename(navigationPath, navigationPath + QStringLiteral(".blocked")));
-    QVERIFY(QDir().mkdir(navigationPath));
+    BlockedHistoryFile partialDeletion(navigationPath, QStringLiteral(".blocked"));
+    QVERIFY(partialDeletion.block());
     QVERIFY(withSettings.removeSelected({0}));
     QVERIFY(!navigation.removeSelected({0}));
     QCOMPARE(withSettings.count(), 0);
@@ -224,8 +237,7 @@ void MapViewTest::storesSearchHistory()
     QVERIFY(!navigation.error().isEmpty());
     SearchHistory searchAfterRemoval(path, &settings);
     QCOMPARE(searchAfterRemoval.count(), 0);
-    QVERIFY(QDir().rmdir(navigationPath));
-    QVERIFY(QFile::rename(navigationPath + QStringLiteral(".blocked"), navigationPath));
+    QVERIFY(partialDeletion.restore());
     QVERIFY(navigation.removeSelected({0}));
     QVERIFY(navigation.error().isEmpty());
     SearchHistory navigationAfterRetry(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
@@ -244,30 +256,33 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(navigationRestored.count(), 1);
     navigationRestored.setEnabled(true);
     QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigationRestored).size(), 1);
-    QVERIFY(QFile::rename(navigationPath, navigationPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(navigationPath));
+    BlockedHistoryFile failedRecord(navigationPath);
+    QVERIFY(failedRecord.block());
     QVERIFY(!navigationRestored.record(QStringLiteral("Second failed"), {}, second));
     QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigationRestored).size(), 1);
-    QVERIFY(QDir().rmdir(navigationPath));
-    QVERIFY(QFile::rename(navigationPath + QStringLiteral(".saved"), navigationPath));
+    QVERIFY(failedRecord.restore());
     QVERIFY(withSettings.record(QStringLiteral("Ignored"), {}, first));
     QCOMPARE(withSettings.count(), 1);
     SearchHistory disabled(path, &settings);
     QVERIFY(!disabled.enabled());
-    QVERIFY(QFile::rename(path, path + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(path));
+    BlockedHistoryFile failedClear(path);
+    QVERIFY(failedClear.block());
     QVERIFY(!disabled.clear());
     QCOMPARE(disabled.count(), 1);
     QVERIFY(!disabled.error().isEmpty());
-    QVERIFY(QDir().rmdir(path));
-    QVERIFY(QFile::rename(path + QStringLiteral(".saved"), path));
+    QVERIFY(failedClear.restore());
     QVERIFY(disabled.clear());
     QCOMPARE(disabled.count(), 0);
     QVERIFY(disabled.error().isEmpty());
     SearchHistory afterClear(path, &settings);
     QCOMPARE(afterClear.count(), 0);
     QVERIFY(!afterClear.enabled());
+}
 
+void SearchHistoryTest::ranksAndFiltersCombinedHistory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     SearchHistory recentSearch(directory.filePath(QStringLiteral("recent-search.json")));
     SearchHistory recentNavigation(directory.filePath(QStringLiteral("recent-navigation.json")), nullptr, nullptr,
                                    SearchHistory::Source::Navigation);
@@ -314,22 +329,6 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(filtered.first().toMap().value(QStringLiteral("historySection")).toString(),
              QDateTime::fromMSecsSinceEpoch(now - 60'000).date() == QDate::currentDate()
                  ? SearchHistory::tr("Today") : SearchHistory::tr("Yesterday"));
-    // Android uses the standalone month form (LLLL) and capitalizes its first
-    // letter, including for future dates rather than grouping them as last week.
-    SearchHistory monthHistory(directory.filePath(QStringLiteral("month-history.json")));
-    const QDate futureDate(QDate::currentDate().year() + 1, 3, 15);
-    const QJsonObject future{{"latitude", 51.0}, {"longitude", 18.0},
-                             {"pointDescription", "location#Future"},
-                             {"lastAccessedTime", QDateTime(futureDate, QTime(12, 0)).toMSecsSinceEpoch()},
-                             {"source", "SEARCH"}};
-    QVERIFY(monthHistory.importBackup(QJsonArray{future}));
-    const QLocale previousLocale;
-    QLocale::setDefault(QLocale(QLocale::Polish, QLocale::Poland));
-    const auto monthRows = monthHistory.combinedHistory(nullptr);
-    QLocale::setDefault(previousLocale);
-    QCOMPARE(monthRows.size(), 1);
-    QCOMPARE(monthRows.first().toMap().value(QStringLiteral("historySection")).toString(),
-             QStringLiteral("Marzec ") + QString::number(futureDate.year()));
     const auto byDistance = recentSearch.historyByDistance(&recentNavigation, QStringLiteral("shared"),
                                                             QGeoCoordinate(51.0, 13.0));
     QCOMPARE(byDistance.size(), 2);
@@ -355,6 +354,62 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(typedRows.first().toMap().value(QStringLiteral("historyPoiSubtypeKey")).toString(),
              QStringLiteral("cafe"));
     QCOMPARE(typedRows.first().toMap().value(QStringLiteral("historyPointType")).toString(), QStringLiteral("poi"));
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);
+    QJsonObject storedType{{"latitude", 51.0}, {"longitude", 17.0},
+                           {"pointDescription", "location#Example"},
+                           {"typeName", "Historic landmark"}, {"alternateName", "Ancient Citadel"},
+                           {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{storedType}));
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("TORIC LAND")).size(), 1);
+    {
+        SearchHistory reloaded(directory.filePath(QStringLiteral("recent-search.json")));
+        const auto alternateRows = reloaded.filteredHistory(nullptr, QStringLiteral("CIENT CITA"));
+        QCOMPARE(alternateRows.size(), 1);
+        QCOMPARE(alternateRows.first().toMap().value(QStringLiteral("historyAlternateName")).toString(),
+                 QStringLiteral("Ancient Citadel"));
+        QVERIFY(reloaded.filteredHistory(nullptr, QStringLiteral("unknown citadel")).isEmpty());
+    }
+    QJsonObject filter{{"latitude", 51.0}, {"longitude", 16.0},
+                       {"pointDescription", "custom_poi_filter#Cafes"},
+                       {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{filter}));
+    const auto filterRows = recentSearch.filteredHistory(&recentNavigation, QStringLiteral("cafes"));
+    QCOMPARE(filterRows.size(), 1);
+    QVERIFY(filterRows.first().toMap().value(QStringLiteral("historyRequiresSource")).toBool());
+    const auto sourceLast = recentSearch.historyByDistance(&recentNavigation, {}, QGeoCoordinate(51.0, 16.0));
+    QCOMPARE(sourceLast.last().toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Cafes"));
+    const auto filterMatches = recentSearch.matchingWithNavigation(QStringLiteral("cafes"), &recentNavigation);
+    QCOMPARE(filterMatches.size(), 1);
+    QVERIFY(filterMatches.first().toMap().value(QStringLiteral("requiresSource")).toBool());
+}
+
+void SearchHistoryTest::groupsFutureHistoryByStandaloneMonth()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // Android uses the standalone month form (LLLL) and capitalizes its first
+    // letter, including for future dates rather than grouping them as last week.
+    SearchHistory monthHistory(directory.filePath(QStringLiteral("month-history.json")));
+    const QDate futureDate(QDate::currentDate().year() + 1, 3, 15);
+    const QJsonObject future{{"latitude", 51.0}, {"longitude", 18.0},
+                             {"pointDescription", "location#Future"},
+                             {"lastAccessedTime", QDateTime(futureDate, QTime(12, 0)).toMSecsSinceEpoch()},
+                             {"source", "SEARCH"}};
+    QVERIFY(monthHistory.importBackup(QJsonArray{future}));
+    const QLocale previousLocale;
+    QLocale::setDefault(QLocale(QLocale::Polish, QLocale::Poland));
+    const auto monthRows = monthHistory.combinedHistory(nullptr);
+    QLocale::setDefault(previousLocale);
+    QCOMPARE(monthRows.size(), 1);
+    QCOMPARE(monthRows.first().toMap().value(QStringLiteral("historySection")).toString(),
+             QStringLiteral("Marzec ") + QString::number(futureDate.year()));
+}
+
+void SearchHistoryTest::retainsRecordedPoiMetadataUntilMoved()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     const auto recordedPath = directory.filePath(QStringLiteral("recorded-poi.json"));
     SearchHistory recordedPoi(recordedPath);
     constexpr qint64 rawId = 9007199254740993;
@@ -429,61 +484,44 @@ void MapViewTest::storesSearchHistory()
     QVERIFY(movedPoi.value(QStringLiteral("address")).toString().isEmpty());
     QVERIFY(!movedPoi.contains(QStringLiteral("osmId")));
     QVERIFY(!movedPoi.contains(QStringLiteral("openingHours")));
-    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);
-    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);
-    QJsonObject storedType{{"latitude", 51.0}, {"longitude", 17.0},
-                           {"pointDescription", "location#Example"},
-                           {"typeName", "Historic landmark"}, {"alternateName", "Ancient Citadel"},
-                           {"lastAccessedTime", now}, {"source", "SEARCH"}};
-    QVERIFY(recentSearch.importBackup(QJsonArray{storedType}));
-    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("TORIC LAND")).size(), 1);
-    {
-        SearchHistory reloaded(directory.filePath(QStringLiteral("recent-search.json")));
-        const auto alternateRows = reloaded.filteredHistory(nullptr, QStringLiteral("CIENT CITA"));
-        QCOMPARE(alternateRows.size(), 1);
-        QCOMPARE(alternateRows.first().toMap().value(QStringLiteral("historyAlternateName")).toString(),
-                 QStringLiteral("Ancient Citadel"));
-        QVERIFY(reloaded.filteredHistory(nullptr, QStringLiteral("unknown citadel")).isEmpty());
-    }
-    {
-        SearchHistory addresses(directory.filePath(QStringLiteral("history-resolved-address.json")));
-        const QStringList addressTypes{QStringLiteral("CITY"), QStringLiteral("VILLAGE"),
-                                       QStringLiteral("BOUNDARY"), QStringLiteral("POSTCODE"),
-                                       QStringLiteral("STREET"), QStringLiteral("HOUSE"),
-                                       QStringLiteral("STREET_INTERSECTION")};
-        for (const auto &type : addressTypes) {
-            const QJsonObject entry{{"latitude", 51.0}, {"longitude", 17.0},
-                                    {"pointDescription", QStringLiteral("location#") + type},
-                                    {"objectType", type}, {"lastAccessedTime", now}, {"source", "SEARCH"}};
-            QVERIFY(addresses.importBackup(QJsonArray{entry}));
-            const auto rows = addresses.filteredHistory(nullptr, type);
-            const auto found = std::find_if(rows.cbegin(), rows.cend(), [&type](const QVariant &row) {
-                return row.toMap().value(QStringLiteral("placeTitle")).toString() == type;
-            });
-            QVERIFY(found != rows.cend());
-            QVERIFY(found->toMap().value(QStringLiteral("historyResolvedAddress")).toBool());
-        }
-        const QJsonObject overridden{{"latitude", 51.0}, {"longitude", 17.0},
-                                     {"pointDescription", "poi_type#category_name"}, {"objectType", "CITY"},
-                                     {"lastAccessedTime", now}, {"source", "SEARCH"}};
-        QVERIFY(addresses.importBackup(QJsonArray{overridden}));
-        const auto rows = addresses.filteredHistory(nullptr, QStringLiteral("category_name"));
-        QCOMPARE(rows.size(), 1);
-        QVERIFY(!rows.first().toMap().value(QStringLiteral("historyResolvedAddress")).toBool());
-    }
-    QJsonObject filter{{"latitude", 51.0}, {"longitude", 16.0},
-                       {"pointDescription", "custom_poi_filter#Cafes"},
-                       {"lastAccessedTime", now}, {"source", "SEARCH"}};
-    QVERIFY(recentSearch.importBackup(QJsonArray{filter}));
-    const auto filterRows = recentSearch.filteredHistory(&recentNavigation, QStringLiteral("cafes"));
-    QCOMPARE(filterRows.size(), 1);
-    QVERIFY(filterRows.first().toMap().value(QStringLiteral("historyRequiresSource")).toBool());
-    const auto sourceLast = recentSearch.historyByDistance(&recentNavigation, {}, QGeoCoordinate(51.0, 16.0));
-    QCOMPARE(sourceLast.last().toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Cafes"));
-    const auto filterMatches = recentSearch.matchingWithNavigation(QStringLiteral("cafes"), &recentNavigation);
-    QCOMPARE(filterMatches.size(), 1);
-    QVERIFY(filterMatches.first().toMap().value(QStringLiteral("requiresSource")).toBool());
+}
 
+void SearchHistoryTest::resolvesHistoryAddressTypes()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    SearchHistory addresses(directory.filePath(QStringLiteral("history-resolved-address.json")));
+    const QStringList addressTypes{QStringLiteral("CITY"), QStringLiteral("VILLAGE"),
+                                   QStringLiteral("BOUNDARY"), QStringLiteral("POSTCODE"),
+                                   QStringLiteral("STREET"), QStringLiteral("HOUSE"),
+                                   QStringLiteral("STREET_INTERSECTION")};
+    for (const auto &type : addressTypes) {
+        const QJsonObject entry{{"latitude", 51.0}, {"longitude", 17.0},
+                                {"pointDescription", QStringLiteral("location#") + type},
+                                {"objectType", type}, {"lastAccessedTime", now}, {"source", "SEARCH"}};
+        QVERIFY(addresses.importBackup(QJsonArray{entry}));
+        const auto rows = addresses.filteredHistory(nullptr, type);
+        const auto found = std::find_if(rows.cbegin(), rows.cend(), [&type](const QVariant &row) {
+            return row.toMap().value(QStringLiteral("placeTitle")).toString() == type;
+        });
+        QVERIFY(found != rows.cend());
+        QVERIFY(found->toMap().value(QStringLiteral("historyResolvedAddress")).toBool());
+    }
+    const QJsonObject overridden{{"latitude", 51.0}, {"longitude", 17.0},
+                                 {"pointDescription", "poi_type#category_name"}, {"objectType", "CITY"},
+                                 {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    QVERIFY(addresses.importBackup(QJsonArray{overridden}));
+    const auto rows = addresses.filteredHistory(nullptr, QStringLiteral("category_name"));
+    QCOMPARE(rows.size(), 1);
+    QVERIFY(!rows.first().toMap().value(QStringLiteral("historyResolvedAddress")).toBool());
+}
+
+void SearchHistoryTest::sortsHistoryByAnalyzedTrackStart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     // A GPX history row uses the track analysis start, not its stored history
     // coordinate; missing files and other source-backed entries sort last.
     const auto gpxPath = directory.filePath(QStringLiteral("history-start.gpx"));
@@ -523,7 +561,14 @@ void MapViewTest::storesSearchHistory()
     Tracks edgeTracks(directory.path());
     QVERIFY(!edgeTracks.historyStartForFile(QStringLiteral("history-single.gpx")).isValid());
     QCOMPARE(edgeTracks.historyStartForFile(QStringLiteral("history-multi.gpx")), QGeoCoordinate(51.0, 16.0));
+}
 
+void SearchHistoryTest::removesHistoryBatchAtomically()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QPointF first(24.1, 56.95);
+    const QPointF second(13.738, 51.049);
     SearchHistory batch(directory.filePath(QStringLiteral("batch.json")));
     QVERIFY(batch.record(QStringLiteral("A"), {}, first));
     QVERIFY(batch.record(QStringLiteral("B"), {}, second));
@@ -533,13 +578,12 @@ void MapViewTest::storesSearchHistory()
     QVERIFY(!batch.removeSelected({0, 9}));
     QCOMPARE(batch.count(), 3);
     const auto batchPath = directory.filePath(QStringLiteral("batch.json"));
-    QVERIFY(QFile::rename(batchPath, batchPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(batchPath));
+    BlockedHistoryFile failedBatch(batchPath);
+    QVERIFY(failedBatch.block());
     QVERIFY(!batch.removeSelected({0, 2}));
     QCOMPARE(batch.count(), 3);
     QVERIFY(!batch.error().isEmpty());
-    QVERIFY(QDir().rmdir(batchPath));
-    QVERIFY(QFile::rename(batchPath + QStringLiteral(".saved"), batchPath));
+    QVERIFY(failedBatch.restore());
     QVERIFY(batch.removeSelected({0, 2}));
     QCOMPARE(batch.count(), 1);
     SearchHistory batchRestored(directory.filePath(QStringLiteral("batch.json")));
@@ -547,7 +591,13 @@ void MapViewTest::storesSearchHistory()
     const auto titleRole = batch.roleNames().key("placeTitle");
     QCOMPARE(batchRestored.data(batchRestored.index(0), titleRole).toString(),
              batch.data(batch.index(0), titleRole).toString());
+}
 
+void SearchHistoryTest::restoresSourceBackedHistoryAfterFailedRemoval()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QPointF first(24.1, 56.95);
     const auto importedPath = directory.filePath(QStringLiteral("imported.json"));
     SearchHistory imported(importedPath);
     const QJsonObject track{{"latitude", 51.0}, {"longitude", 13.0},
@@ -579,18 +629,17 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(exportedTrack.value("pointDescription"), track.value("pointDescription"));
     QCOMPARE(exportedTrack.value("relatedObjectName"), track.value("relatedObjectName"));
     QCOMPARE(exportedTrack.value("extra"), track.value("extra"));
-    QVERIFY(QFile::rename(importedPath, importedPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(importedPath));
+    BlockedHistoryFile failedRemoval(importedPath);
+    QVERIFY(failedRemoval.block());
     QVERIFY(!reopened.remove(0));
     QCOMPARE(reopened.count(), 4);
-    QVERIFY(QDir().rmdir(importedPath));
-    QVERIFY(QFile::rename(importedPath + QStringLiteral(".saved"), importedPath));
+    QVERIFY(failedRemoval.restore());
     SearchHistory afterFailure(importedPath);
     QCOMPARE(afterFailure.count(), 4);
     QVERIFY(afterFailure.matching(QStringLiteral("Deleted")).first().toMap().value(QStringLiteral("requiresSource")).toBool());
 }
 
-void MapViewTest::accessesExactSearchHistoryEntry()
+void SearchHistoryTest::accessesExactSearchHistoryEntry()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -621,14 +670,12 @@ void MapViewTest::accessesExactSearchHistoryEntry()
     }), 1);
 
     const auto before = history.backupEntries();
-    const auto savedPath = path + QStringLiteral(".saved");
-    QVERIFY(QFile::rename(path, savedPath));
-    QVERIFY(QDir().mkdir(path));
+    BlockedHistoryFile failedAccess(path);
+    QVERIFY(failedAccess.block());
     QVERIFY(!history.accessEntry(token));
     QVERIFY(!history.error().isEmpty());
     QCOMPARE(history.backupEntries(), before);
-    QVERIFY(QDir().rmdir(path));
-    QVERIFY(QFile::rename(savedPath, path));
+    QVERIFY(failedAccess.restore());
 
     QVERIFY(history.accessEntry(token));
     QVERIFY(history.error().isEmpty());

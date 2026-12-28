@@ -1,0 +1,22 @@
+#pragma once
+
+#include <QObject>
+
+class SearchHistoryTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void rejectsReentrantSearchHistoryWrites();
+    void rejectsCorruptHistoryFrequency();
+    void retainsImportedHistoryIdentity();
+    void matchesNormalizedHistoryWords();
+    void storesSearchHistory();
+    void ranksAndFiltersCombinedHistory();
+    void groupsFutureHistoryByStandaloneMonth();
+    void retainsRecordedPoiMetadataUntilMoved();
+    void resolvesHistoryAddressTypes();
+    void sortsHistoryByAnalyzedTrackStart();
+    void removesHistoryBatchAtomically();
+    void restoresSourceBackedHistoryAfterFailedRemoval();
+    void accessesExactSearchHistoryEntry();
+};

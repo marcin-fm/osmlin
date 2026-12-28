@@ -48,9 +48,6 @@ private slots:
     void preservesAddressQueryOnTouchReopen_data();
     void preservesAddressQueryOnTouchReopen();
     void searchesLocalizedPoiFilters();
-    void storesSearchHistory();
-    void accessesExactSearchHistoryEntry();
-    void rejectsReentrantSearchHistoryWrites();
     void reopensSearchHistoryWithTouch();
     void activatesHistoryAcrossSynchronousReset();
     void cancelsAndDeletesMixedHistorySelection();

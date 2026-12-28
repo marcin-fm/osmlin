@@ -1577,7 +1577,9 @@ if(BUILD_TESTING)
         tests/mapview/search/SearchLinkTests.cpp
         tests/mapview/search/PoiQueryTests.cpp
         tests/mapview/search/PoiCategoryTests.cpp
-        tests/mapview/search/SearchHistoryTests.cpp
+        tests/mapview/search/history/SearchHistoryTests.cpp
+        tests/mapview/search/history/SearchHistoryTest.h
+        tests/mapview/search/history/BlockedHistoryFile.h
         tests/mapview/search/SearchHistoryTouchTests.cpp
         tests/mapview/search/SearchHistorySelectionTests.cpp
         tests/mapview/search/SearchHistoryDeletionTest.h
@@ -1712,6 +1714,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(media-gui media)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)
+    add_map_gui_suite(search-history-gui search)
     add_map_gui_suite(search-history-deletion-gui search)
     add_map_gui_suite(article-image-gui articles)
     add_map_gui_suite(track-recovery-gui tracks)
