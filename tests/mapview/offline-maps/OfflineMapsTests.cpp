@@ -414,12 +414,10 @@ void OfflineMapsTest::validatesRasterCatalogZoomDefaults()
     QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(target)));
 }
 
-void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
+static void prepareInvalidRasterUpdate(const QString &source, const QString &installed,
+                                       const QString &catalog, QByteArray &bytes)
 {
     using namespace MapDownloadFixtures;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto source = directory.filePath(QStringLiteral("source.sqlitedb"));
     const auto image = RasterTestSupport::pngTile(QColor(Qt::blue).rgb(), QImage::Format_ARGB32);
     QVERIFY(!image.isEmpty());
     {
@@ -433,15 +431,26 @@ void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
     }
     QFile valid(source);
     QVERIFY(valid.open(QIODevice::ReadOnly));
-    const auto bytes = valid.readAll();
+    bytes = valid.readAll();
     valid.close();
-    const auto installed = directory.filePath(QStringLiteral("Hillshade terrain.sqlitedb"));
     QVERIFY(writeFile(installed, bytes));
     QVERIFY(writeFile(source, QByteArray("invalid")));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeFile(catalog, archiveBytes("index.xml",
         "<osmand_regions><region type=\"hillshade\" name=\"terrain.sqlitedb\" "
         "timestamp=\"4102444800000\"/></osmand_regions>", true)));
+}
+
+void OfflineMapsTest::preservesRasterOnFailedUpdateWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.sqlitedb"));
+    const auto installed = directory.filePath(QStringLiteral("Hillshade terrain.sqlitedb"));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QByteArray bytes;
+    prepareInvalidRasterUpdate(source, installed, catalog, bytes);
+    if (QTest::currentTestFailed())
+        return;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
     downloads.setSettings(settings);
