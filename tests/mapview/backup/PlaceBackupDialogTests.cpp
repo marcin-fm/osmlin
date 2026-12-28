@@ -28,6 +28,15 @@ void MapViewTest::opensPlaceBackupWithTouch_data()
     QTest::newRow("import") << true;
 }
 
+static void exportExternalArchive(Favorites &source, PlaceBackup &exporter,
+                                  const QTemporaryDir &directory, const QString &path)
+{
+    QVERIFY(source.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
+    const auto original = directory.filePath(QStringLiteral("source.osf"));
+    QVERIFY(exporter.exportArchive(QUrl::fromLocalFile(original)));
+    QVERIFY(QFile::rename(original, path));
+}
+
 void MapViewTest::importsExternalBackupWithTouch()
 {
     const QTemporaryDir directory;
@@ -37,12 +46,11 @@ void MapViewTest::importsExternalBackupWithTouch()
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     PlaceBackup exporter(source, tracks);
     PlaceBackup backup(favorites, tracks);
-    QVERIFY(source.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
-    const auto original = directory.filePath(QStringLiteral("source.osf"));
     const auto path = directory.filePath(QStringLiteral("River # walk.OSF.ZIP"));
-    QVERIFY(exporter.exportArchive(QUrl::fromLocalFile(original)));
-    QVERIFY(QFile::rename(original, path));
 
+    exportExternalArchive(source, exporter, directory, path);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
                                            {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
