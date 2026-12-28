@@ -110,11 +110,8 @@ void MapViewTest::preservesNativeLaneDirectionsInGpx()
     verifyLanes(restored);
 }
 
-void MapViewTest::showsSilentTurnLanesDuringGuidance()
+static void writeSilentLaneRoute(QFile &file)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QFile file(directory.filePath(QStringLiteral("lanes.gpx")));
     QVERIFY(file.open(QIODevice::WriteOnly));
     const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2"
         xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
@@ -127,21 +124,41 @@ void MapViewTest::showsSilentTurnLanesDuringGuidance()
         </osmand:route></extensions></trkseg></trk></gpx>)";
     QCOMPARE(file.write(gpx), gpx.size());
     file.close();
+}
+
+static void openLaneGuidance(QQmlApplicationEngine &engine, MapLocation &location,
+                             QQuickWindow *&window, MapView *&map)
+{
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    map = window->findChild<MapView *>();
+    QVERIFY(map);
+}
+
+void MapViewTest::showsSilentTurnLanesDuringGuidance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("lanes.gpx")));
+    writeSilentLaneRoute(file);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(file.fileName())));
 
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+    openLaneGuidance(engine, location, window, map);
+    if (QTest::currentTestFailed())
+        return;
     auto *planner = map->routePlanner();
     QVERIFY(planner->followTrack(&tracks, 0, -1, -1, {}));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
