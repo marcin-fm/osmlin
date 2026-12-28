@@ -609,39 +609,46 @@ void SpokenManeuverTest::deletionDuringDeviation()
     QVERIFY(alive.isNull());
 }
 
+void MapViewTest::speaksFollowingRightUTurnApproach()
+{
+    RoutePlanner planner;
+    planner.m_result.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+        {{0.003, 0.001}, QStringLiteral("Make a U-turn"), 0, 2, QStringLiteral("TRU")}
+    };
+    RouteProgress::Update progress{};
+    progress.spokenStep = 0;
+    progress.spokenDistance = 250;
+    progress.followingStep = 1;
+    progress.followingDistance = 50;
+    QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+    planner.setAvailableVoiceEngines({provider});
+    planner.setVoiceProvider(provider);
+    QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    planner.announce(progress, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto result = recorded.takeFirst();
+    QVERIFY(result.at(0).toString().contains(QStringLiteral("Then bear right.")));
+    const auto commands = result.at(1).toList();
+    QCOMPARE(commands.size(), 3);
+    QCOMPARE(commands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QCOMPARE(commands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(commands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("bear_right"));
+    QVERIFY(speech.isEmpty());
+
+    planner.setVoiceProvider(QStringLiteral("auto"));
+    planner.m_announcements.reset();
+    planner.announce(progress, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("Then bear right.")));
+}
+
 void MapViewTest::spacesRecalculationAnnouncements()
 {
-    // An intermediate reached while the worker is running changes the targets.
-    // Neither a successful nor a failed obsolete result owns the new request's
-    // location-only retry delay.
-    for (bool failed : {false, true}) {
-        RoutePlanner stale;
-        stale.setOffRouteRecalculation(false);
-        stale.setWrongDirectionRecalculation(false);
-        stale.m_result.m_route.points = {{0, 0}, {0, 0.02}};
-        stale.m_state = RoutePlanner::Ready;
-        stale.startGuidance();
-        stale.m_progressSession.latestFix() = QGeoPositionInfo({0.005, 0}, QDateTime::currentDateTimeUtc());
-        stale.m_calculationLifecycle.reroute.m_requestedStops = 0;
-        StopProgressTestAccess::setPassed(stale.m_progressSession, 1);
-        stale.m_calculationLifecycle.reroute.m_wait = 4500;
-        stale.m_calculationLifecycle.reroute.m_finished.start();
-        QSignalSpy errors(&stale, &RoutePlanner::rerouteFailed);
-        auto result = stale.m_result.m_route;
-        if (failed)
-            result.error = QStringLiteral("obsolete error");
-        stale.finishReroute(result);
-        QCOMPARE(stale.m_calculationLifecycle.reroute.m_wait, 0);
-        QVERIFY(!stale.m_calculationLifecycle.reroute.m_finished.isValid());
-        QVERIFY(errors.isEmpty());
-        stale.m_calculationLifecycle.reroute.m_requestedStops = stale.m_progressSession.passed();
-        RouteProvider::Route currentFailure;
-        currentFailure.error = QStringLiteral("current error");
-        stale.finishReroute(currentFailure);
-        QCOMPARE(stale.m_calculationLifecycle.reroute.m_wait, 3000);
-        QVERIFY(stale.m_calculationLifecycle.reroute.m_finished.isValid());
-        QCOMPARE(errors.size(), 1);
-    }
     RoutePlanner planner;
     QSignalSpy failures(&planner, &RoutePlanner::rerouteFailed);
     planner.setOffRouteRecalculation(false);

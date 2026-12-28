@@ -19,6 +19,7 @@ private slots:
     void deviationResetOrder();
     void deletionDuringDeviation();
     void repeatWindow();
+    void obsoleteRetry();
     void followingStreet();
     void emptyInstruction();
     void repeatTurnAround();
