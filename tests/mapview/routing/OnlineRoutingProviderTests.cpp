@@ -607,6 +607,30 @@ void OnlineEngineTest::deletionDuringInstanceRename()
     QCOMPARE(settings.value("routing/onlineInstances/" + id + "/Name").toString(), QStringLiteral("Weekend"));
 }
 
+void OnlineEngineTest::deletionBeforeOptionRecalculation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("delete.ini")), QSettings::IniFormat);
+    const auto exercise = [&](auto update) {
+        settings.clear();
+        QPointer<RoutePlanner> planner = new RoutePlanner(this);
+        planner->setSettings(settings);
+        planner->setRoutingProvider(QStringLiteral("graphhopper"));
+        planner->m_state = RoutePlanner::Ready;
+        connect(planner, &RoutePlanner::routingOptionsChanged, this, [&] { delete planner.data(); });
+        update(*planner);
+        return planner.isNull();
+    };
+    QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineRoutingUrl("https://example.test/"); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineRoutingVehicle("bike"); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineRoutingApiKey("sample"); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.setRoutingProvider("offline"); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineGpxFallback(!p.onlineGpxFallback()); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineGpxApproximationProfile("bike"); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.addOnlineRoutingInstance(); }));
+}
+
 void OnlineEngineTest::removeSharedEngineAcrossProfiles()
 {
     QTemporaryDir directory;

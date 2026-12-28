@@ -2,6 +2,8 @@
 #include "OnlineRoutingConfiguration.h"
 #include "routing/calculation/RouteCalculationRequest.h"
 
+#include <QPointer>
+
 RouteProvider::Options RoutePlanner::optionsForProfile(const QString &profile) const
 {
     return RouteCalculationRequest::optionsForProfile(m_routingOptions, m_avoidedRoads, m_settings, profile);
@@ -32,11 +34,21 @@ QString RoutePlanner::onlineRoutingInstanceName() const
     return onlineRoutingNameForInstance(onlineRoutingInstance());
 }
 
+namespace {
+bool notifyOnlineOptionChange(RoutePlanner *planner)
+{
+    const QPointer<RoutePlanner> alive(planner);
+    emit planner->routingOptionsChanged();
+    return !alive.isNull();
+}
+}
+
 void RoutePlanner::setOnlineRoutingInstance(const QString &id)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).selectInstance(id))
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();
 }
@@ -45,7 +57,8 @@ void RoutePlanner::addOnlineRoutingInstance()
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).addInstance())
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();
 }
@@ -54,7 +67,8 @@ void RoutePlanner::removeOnlineRoutingInstance()
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).removeInstance())
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();
 }
@@ -70,7 +84,8 @@ void RoutePlanner::setRoutingProvider(const QString &provider)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setProvider(provider))
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (m_state == Ready || m_state == Calculating || m_state == Failed)
         calculate();
 }
@@ -84,7 +99,8 @@ void RoutePlanner::setOnlineRoutingUrl(const QString &url)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(routingProvider(), QStringLiteral("Url"), url))
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (routingProvider() != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
 }
@@ -99,7 +115,8 @@ void RoutePlanner::setOnlineRoutingVehicle(const QString &vehicle)
     const auto provider = routingProvider();
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(provider, QStringLiteral("Vehicle"), vehicle))
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (provider != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
 }
@@ -113,7 +130,8 @@ void RoutePlanner::setOnlineRoutingApiKey(const QString &key)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(routingProvider(), QStringLiteral("ApiKey"), key))
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (routingProvider() != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
 }
@@ -124,7 +142,7 @@ bool RoutePlanner::onlineGpx##Name() const { \
 } \
 void RoutePlanner::setOnlineGpx##Name(bool value) { \
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setFlag(QStringLiteral(Field), value)) return; \
-    emit routingOptionsChanged(); \
+    if (!notifyOnlineOptionChange(this)) return; \
     if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed)) calculate(); \
 }
 GPX_SETTING(Approximate, "Approximate")
@@ -141,7 +159,8 @@ void RoutePlanner::setOnlineGpxApproximationProfile(const QString &value)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"), value))
         return;
-    emit routingOptionsChanged();
+    if (!notifyOnlineOptionChange(this))
+        return;
     if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed))
         calculate();
 }

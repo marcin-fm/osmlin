@@ -10,6 +10,7 @@ private slots:
     void providerChangeDuringNotification();
     void nestedApiKeyNotification();
     void deletionDuringInstanceRename();
+    void deletionBeforeOptionRecalculation();
     void removeSharedEngineAcrossProfiles();
     void parsesDownloadedGpx();
     void matchesFallbackTraceWithAndWithoutRoads();
