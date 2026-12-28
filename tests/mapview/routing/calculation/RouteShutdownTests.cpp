@@ -1,6 +1,8 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include <QPromise>
 #include "mapview/routing/TrackTargetTest.h"
 #include "routing/RoutePlanner.h"
 
@@ -43,6 +45,7 @@ void TrackTargetTest::joinsStalledProviderBeforeCoreRelease()
     QFETCH(bool, replace);
     if (replace)
         planner->calculate();
+    QCOMPARE(progress->cancelled.load(), replace);
     QVERIFY(scheduler.busy());
 
     // No response and no GUI event processing during the join. The entire
@@ -56,4 +59,47 @@ void TrackTargetTest::joinsStalledProviderBeforeCoreRelease()
     QCOMPARE(results.count(), 0);
     QCOMPARE(replacements.count(), 0);
     QVERIFY(!server.hasPendingConnections());
+}
+
+void TrackTargetTest::joinsOfflineWorkersBeforeCoreRelease()
+{
+    const QPointF start(24.159547, 56.92607);
+    auto planner = std::make_unique<RoutePlanner>();
+    planner->setMaps({MapViewTestSupport::testMap()});
+    planner->m_planning.targets.m_start = start;
+    planner->m_planning.targets.m_end = {24.169659, 56.923128};
+    planner->calculate();
+    auto &scheduler = planner->m_calculationLifecycle.scheduler;
+    QVERIFY(scheduler.busy());
+    QVERIFY(planner->canAvoidRoad());
+    planner->avoidRoad(start, 5);
+    QVERIFY(planner->m_avoidedRoads.pending());
+    const auto routing = scheduler.progress();
+    const auto lookup = planner->m_avoidedRoads.m_progress;
+    QVERIFY(routing && lookup && routing != lookup);
+    QVERIFY(!routing->cancelled && !lookup->cancelled);
+    QElapsedTimer elapsed;
+    elapsed.start();
+    planner.reset();
+    QVERIFY2(elapsed.elapsed() < 2000, qPrintable(QString::number(elapsed.elapsed())));
+    QVERIFY(routing->cancelled && lookup->cancelled);
+}
+
+void TrackTargetTest::discardsLateWorkerResult()
+{
+    RouteCalculationScheduler scheduler;
+    QSignalSpy results(&scheduler, &RouteCalculationScheduler::resultReady);
+    QSignalSpy replacements(&scheduler, &RouteCalculationScheduler::replacementRequested);
+    QPromise<RouteProvider::Route> response;
+    response.start();
+    const auto submit = [&] { return response.future(); };
+    scheduler.schedule(RouteCalculationScheduler::Request::Replan, submit);
+    scheduler.schedule(RouteCalculationScheduler::Request::Replan, submit);
+    QVERIFY(scheduler.progress()->cancelled);
+    scheduler.cancelPendingAndDiscard();
+    response.addResult(RouteProvider::Route{});
+    response.finish();
+    QTRY_VERIFY(!scheduler.busy());
+    QCOMPARE(results.count(), 0);
+    QCOMPARE(replacements.count(), 0);
 }

@@ -480,6 +480,8 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
             }
 
             for (auto segmentIt = segments.cbegin(); segmentIt != segments.cend(); ++segmentIt) {
+                if (progress && progress->cancelled)
+                    return fail("Route calculation cancelled.");
                 const auto &segment = *segmentIt;
                 if (geometry)
                     geometry->segments.push_back(segment);
@@ -524,6 +526,8 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
                     route.alarms.append({RouteProvider::AlarmType::Tunnel, startPoint, startPoint});
                 }
                 for (int i = first; i != last + direction; i += direction) {
+                    if (progress && progress->cancelled)
+                        return fail("Route calculation cancelled.");
                     const auto point = coordinate(segment->object->getPoint31XTile(i), segment->object->getPoint31YTile(i));
                     if (route.points.isEmpty() || route.points.constLast() != point)
                         route.points.append(point);
@@ -758,8 +762,11 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
     auto approximation = std::make_shared<GpxRouteApproximation>(context.get());
     std::vector<std::pair<double, double>> locations;
     locations.reserve(points.size());
-    for (const auto &point : points)
+    for (const auto &point : points) {
+        if (progress && progress->cancelled)
+            return fail("Track approximation cancelled.");
         locations.emplace_back(point.y(), point.x());
+    }
     try {
         auto gpxPoints = planner.generateGpxPoints(approximation, locations);
         planner.searchGpxRoute(approximation, gpxPoints);
@@ -783,6 +790,8 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
         const int last = segment->getEndPointIndex();
         const int step = last >= first ? 1 : -1;
         for (int i = first; i != last + step; i += step) {
+            if (progress && progress->cancelled)
+                return fail("Track approximation cancelled.");
             const auto point = coordinate(segment->object->getPoint31XTile(i), segment->object->getPoint31YTile(i));
             if (result.points.isEmpty() || result.points.last() != point)
                 result.points.append(point);

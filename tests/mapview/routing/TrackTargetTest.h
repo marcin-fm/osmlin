@@ -101,6 +101,8 @@ private slots:
     void supersededCalculationAdmission_data();
     void joinsStalledProviderBeforeCoreRelease_data();
     void joinsStalledProviderBeforeCoreRelease();
+    void joinsOfflineWorkersBeforeCoreRelease();
+    void discardsLateWorkerResult();
     void supersededCalculationAdmission();
     void calculationAdmissionReadsObserverChanges_data();
     void calculationAdmissionReadsObserverChanges();

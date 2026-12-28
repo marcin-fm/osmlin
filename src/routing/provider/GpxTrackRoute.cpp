@@ -210,6 +210,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         result.error = QCoreApplication::translate("RouteProvider", "The GPX selection has no navigable path.");
         return result;
     };
+    if (options.progress && options.progress->cancelled)
+        return {};
     auto extracted = extractTrack(selection);
     if (!extracted.valid)
         return noPath();
@@ -331,6 +333,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     if (selection.reverse)
         std::reverse(segments.begin(), segments.end());
     for (const auto &segment : segments) {
+        if (options.progress && options.progress->cancelled)
+            return {};
         Route part;
         const bool useInstructions = !selection.reverse && document.creator == QStringLiteral("OsmAndRouterV2")
             && !segment->routeSegments.isEmpty();
@@ -346,6 +350,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         // GPXRouteParams prefers saved OsmAndRouterV2 turn instructions.
         if (useInstructions) {
             for (const auto &bundle : segment->routeSegments) {
+                if (options.progress && options.progress->cancelled)
+                    return {};
                 bool validIndex = false;
                 const auto start = bundle->startTrackPointIndex.toLongLong(&validIndex);
                 if (!validIndex || start < 0 || start >= indices.size() || indices.at(start) < 0)
@@ -403,6 +409,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     if (skip == trackPoints.size() - 1 && start == trackPoints.last())
         --skip;
     for (auto &part : parts) {
+        if (options.progress && options.progress->cancelled)
+            return {};
         if (skip >= part.points.size()) {
             skip -= part.points.size();
             continue;
@@ -460,6 +468,8 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
                                                            const Options &options, const QPointF &destination,
                                                            const QList<QPointF> &stops)
 {
+    if (options.progress && options.progress->cancelled)
+        return {};
     const auto extracted = extractTrack(selection);
     if (extracted.valid && extracted.routeMode && approach.position.isValid() && profile != transitProfile) {
         if (stops.isEmpty() && destination == extracted.routePoints.constLast())
@@ -502,6 +512,8 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
     qsizetype last = route.points.size() - 1;
     double best = std::numeric_limits<double>::max();
     for (qsizetype i = route.points.size(); i-- > 0;) {
+        if (options.progress && options.progress->cancelled)
+            return {};
         const auto distance = geoCoordinate(route.points.at(i)).distanceTo(geoCoordinate(destination));
         if (distance < best) {
             last = i;
@@ -545,6 +557,8 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
         qsizetype nearest = previous;
         double distance = std::numeric_limits<double>::max();
         for (qsizetype i = previous; i < route.points.size(); ++i) {
+            if (options.progress && options.progress->cancelled)
+                return {};
             const auto candidate = geoCoordinate(stop).distanceTo(geoCoordinate(route.points.at(i)));
             if (candidate < distance) {
                 nearest = i;

@@ -47,6 +47,7 @@ public:
 
 private:
     friend class MapViewTest;
+    friend class TrackTargetTest;
     struct Plan {
         QMap<QString, QList<RouteProvider::Road>> additions;
         QMap<QString, QVariant> originals;
