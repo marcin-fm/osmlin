@@ -1,3 +1,4 @@
+#include "SpokenManeuverTest.h"
 #include "MapViewTest.h"
 #include "routing/announcements/RouteAnnouncements.h"
 
@@ -31,13 +32,25 @@ void MapViewTest::timesSpokenManeuvers()
     QCOMPARE(voice.update(0, 113, 1.11, pedestrian, false), Prompt::None);
     QCOMPARE(voice.update(0, 15, 1.11, pedestrian, false), Prompt::None);
     QCOMPARE(voice.update(0, 10, 1.11, pedestrian, false), Prompt::Now);
+}
 
+void SpokenManeuverTest::includesFollowingTurnAtSpeedThreshold()
+{
+    using Prompt = RouteAnnouncements;
+    const auto car = QStringLiteral("car");
     QVERIFY(Prompt::includesFollowingTurn(Prompt::Now, 187, 25, car));
     QVERIFY(!Prompt::includesFollowingTurn(Prompt::Now, 188, 25, car));
     QVERIFY(Prompt::includesFollowingTurn(Prompt::Approach, 374, 25, car));
     QVERIFY(!Prompt::includesFollowingTurn(Prompt::Approach, 374, 12.5, car));
     QVERIFY(!Prompt::includesFollowingTurn(Prompt::Prepare, 1, 25, car));
-    voice.reset();
+}
+
+void SpokenManeuverTest::scalesManeuverTiming()
+{
+    using Prompt = RouteAnnouncements;
+    const auto car = QStringLiteral("car");
+    const auto pedestrian = QStringLiteral("pedestrian");
+    RouteAnnouncements voice;
     QCOMPARE(voice.update(0, 100, 12.5, car, false, 1.5), Prompt::Now);
     voice.reset();
     QVERIFY(voice.update(0, 100, 12.5, car, false, 0.5) != Prompt::Now);
@@ -46,8 +59,12 @@ void MapViewTest::timesSpokenManeuvers()
     QCOMPARE(voice.update(0, 6, 1.11, pedestrian, false, 0.5), Prompt::Now);
     voice.reset();
     QCOMPARE(voice.update(0, 10, 0.5, pedestrian, false, 0.5), Prompt::Now);
+}
 
-    voice.reset();
+void SpokenManeuverTest::timesAircraftPrompts()
+{
+    using Prompt = RouteAnnouncements;
+    RouteAnnouncements voice;
     QCOMPARE(voice.update(0, 60001, 200, QStringLiteral("aircraft"), false), Prompt::None);
     QCOMPARE(voice.update(0, 60000, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
     QCOMPARE(voice.update(0, 55000, 200, QStringLiteral("aircraft"), false), Prompt::Continue);

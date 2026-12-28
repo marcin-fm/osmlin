@@ -28,4 +28,7 @@ private slots:
     void intermediateAt230m();
     void intermediateAt435m();
     void associatedStop();
+    void includesFollowingTurnAtSpeedThreshold();
+    void scalesManeuverTiming();
+    void timesAircraftPrompts();
 };
