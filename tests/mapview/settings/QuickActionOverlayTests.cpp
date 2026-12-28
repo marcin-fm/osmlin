@@ -21,6 +21,90 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+template<typename Run>
+void checkVisibilityRollback(QQuickWindow *window, const QTemporaryDir &directory,
+                             Tracks &tracks, MapLocation &location, TrackRecorder &recorder,
+                             const Run &run)
+{
+    QSettings blocked(directory.path(), QSettings::IniFormat);
+    TrackRecorder refusingRecorder(tracks, location, directory.filePath("refusing.sqlite"), &blocked);
+    QVERIFY(refusingRecorder.shown());
+    const auto previousShown = tracks.shownFiles();
+    QVERIFY(tracks.setShownFiles({"a.gpx", "b.gpx"}));
+    {
+        struct RecorderPropertyGuard
+        {
+            QObject *window;
+            TrackRecorder *original;
+            ~RecorderPropertyGuard()
+            {
+                if (original)
+                    window->setProperty("recorder", QVariant::fromValue(original));
+            }
+            bool restore()
+            {
+                const bool restored = window->setProperty("recorder", QVariant::fromValue(original));
+                if (restored)
+                    original = nullptr;
+                return restored;
+            }
+        };
+        QStringList visibilityTransitions;
+        QObject visibilityObserver;
+        QObject::connect(&tracks, &Tracks::visibilityChanged, &visibilityObserver, [&] {
+            visibilityTransitions.append(tracks.shownFiles().join(','));
+        });
+        const auto recorderProperty = window->metaObject()->indexOfProperty("recorder");
+        QVERIFY(recorderProperty >= 0);
+        QVERIFY(window->metaObject()->property(recorderProperty).isWritable());
+        QCOMPARE(window->property("recorder").value<TrackRecorder *>(), &recorder);
+        RecorderPropertyGuard recorderGuard{window, &recorder};
+        QVERIFY(window->setProperty("recorder", QVariant::fromValue(&refusingRecorder)));
+        const bool mixedToggleRan = run("tracks.showhide", QStringLiteral("Hide selected tracks"));
+        QVERIFY(recorderGuard.restore());
+        QObject::disconnect(&tracks, nullptr, &visibilityObserver, nullptr);
+        QVERIFY(mixedToggleRan);
+        QVERIFY(!refusingRecorder.error().isEmpty());
+        QVERIFY(refusingRecorder.shown());
+        QCOMPARE(visibilityTransitions, (QStringList{"b.gpx", "a.gpx,b.gpx"}));
+        QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx"}));
+    }
+    QVERIFY(tracks.setShownFiles(previousShown));
+    QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
+}
+
+void checkSavedWaypoint(const QTemporaryDir &directory, Tracks &tracks, ApplicationProfiles &profiles)
+{
+    QFile updated(directory.filePath("a.gpx"));
+    QVERIFY(updated.open(QIODevice::ReadOnly));
+    const auto contents = updated.readAll();
+    QVERIFY(contents.contains("Spring"));
+    QVERIFY(contents.contains("Forest road"));
+    QVERIFY(contents.contains("Water"));
+    QVERIFY(contents.contains("Safe"));
+    const auto savedPoints = tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList();
+    QCOMPARE(savedPoints.size(), 1);
+    const auto savedPoint = savedPoints.first().toMap();
+    QCOMPARE(savedPoint.value("address").toString(), QStringLiteral("Forest road"));
+    QVERIFY(!tracks.addWaypoint("a.gpx", QPointF(24, 56), "Invalid", {}, {},
+                                {{"color", "invalid-color"}}));
+    QCOMPARE(tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().size(), 1);
+    QVERIFY(!tracks.addWaypoint("missing.gpx", QPointF(24, 56), "Missing", {}, {}));
+    QVERIFY(!tracks.setShownFiles({"missing.gpx"}));
+    QVERIFY(tracks.updateWaypoint("a.gpx", savedPoint, "Spring renamed", "Water", "Safe",
+                                  {{"color", "#ff0000"}, {"icon", "special_star"}, {"background", "circle"}}));
+    const auto updatedPoint = tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().first().toMap();
+    QCOMPARE(updatedPoint.value("address").toString(), QStringLiteral("Forest road"));
+    QVERIFY(tracks.updateWaypointGroup("a.gpx", "Water", {{"category", "Springs"}}));
+    QCOMPARE(tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().first().toMap()
+                 .value("address").toString(), QStringLiteral("Forest road"));
+    QCOMPARE(tracks.renameTrack(tracks.rowForFile("a.gpx"), "moved"), QStringLiteral("moved"));
+    QCOMPARE(profiles.savedQuickActionOptions("gpx.add").value("track").toString(), QStringLiteral("moved.gpx"));
+    QVERIFY(profiles.mapQuickActionChoices("tracks.showhide").contains("moved.gpx"));
+}
+}
+
 void MapViewTest::overlayQuickActionsWithTouch()
 {
     QTemporaryDir directory;
@@ -217,51 +301,9 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QVERIFY(run("tracks.showhide", QStringLiteral("Show selected tracks")));
     QTRY_VERIFY(recorder.shown());
     profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "@current-recording"});
-    QSettings blocked(directory.path(), QSettings::IniFormat);
-    TrackRecorder refusingRecorder(tracks, location, directory.filePath("refusing.sqlite"), &blocked);
-    QVERIFY(refusingRecorder.shown());
-    const auto previousShown = tracks.shownFiles();
-    QVERIFY(tracks.setShownFiles({"a.gpx", "b.gpx"}));
-    {
-        struct RecorderPropertyGuard
-        {
-            QObject *window;
-            TrackRecorder *original;
-            ~RecorderPropertyGuard()
-            {
-                if (original)
-                    window->setProperty("recorder", QVariant::fromValue(original));
-            }
-            bool restore()
-            {
-                const bool restored = window->setProperty("recorder", QVariant::fromValue(original));
-                if (restored)
-                    original = nullptr;
-                return restored;
-            }
-        };
-        QStringList visibilityTransitions;
-        QObject visibilityObserver;
-        connect(&tracks, &Tracks::visibilityChanged, &visibilityObserver, [&] {
-            visibilityTransitions.append(tracks.shownFiles().join(','));
-        });
-        const auto recorderProperty = window->metaObject()->indexOfProperty("recorder");
-        QVERIFY(recorderProperty >= 0);
-        QVERIFY(window->metaObject()->property(recorderProperty).isWritable());
-        QCOMPARE(window->property("recorder").value<TrackRecorder *>(), &recorder);
-        RecorderPropertyGuard recorderGuard{window, &recorder};
-        QVERIFY(window->setProperty("recorder", QVariant::fromValue(&refusingRecorder)));
-        const bool mixedToggleRan = run("tracks.showhide", QStringLiteral("Hide selected tracks"));
-        QVERIFY(recorderGuard.restore());
-        disconnect(&tracks, nullptr, &visibilityObserver, nullptr);
-        QVERIFY(mixedToggleRan);
-        QVERIFY(!refusingRecorder.error().isEmpty());
-        QVERIFY(refusingRecorder.shown());
-        QCOMPARE(visibilityTransitions, (QStringList{"b.gpx", "a.gpx,b.gpx"}));
-        QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx"}));
-    }
-    QVERIFY(tracks.setShownFiles(previousShown));
-    QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
+    checkVisibilityRollback(window, directory, tracks, location, recorder, run);
+    if (QTest::currentTestFailed())
+        return;
     profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "c.gpx", "missing.gpx"});
     QVERIFY(run("gpx.showhide"));
     QTRY_VERIFY(tracks.shownFiles().isEmpty());
@@ -351,30 +393,5 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QVERIFY(run("gpx.add"));
     QTRY_VERIFY(confirm && confirm->isVisible());
     QVERIFY(tap(confirm));
-    QFile updated(directory.filePath("a.gpx"));
-    QVERIFY(updated.open(QIODevice::ReadOnly));
-    const auto contents = updated.readAll();
-    QVERIFY(contents.contains("Spring"));
-    QVERIFY(contents.contains("Forest road"));
-    QVERIFY(contents.contains("Water"));
-    QVERIFY(contents.contains("Safe"));
-    const auto savedPoints = tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList();
-    QCOMPARE(savedPoints.size(), 1);
-    const auto savedPoint = savedPoints.first().toMap();
-    QCOMPARE(savedPoint.value("address").toString(), QStringLiteral("Forest road"));
-    QVERIFY(!tracks.addWaypoint("a.gpx", QPointF(24, 56), "Invalid", {}, {},
-                                {{"color", "invalid-color"}}));
-    QCOMPARE(tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().size(), 1);
-    QVERIFY(!tracks.addWaypoint("missing.gpx", QPointF(24, 56), "Missing", {}, {}));
-    QVERIFY(!tracks.setShownFiles({"missing.gpx"}));
-    QVERIFY(tracks.updateWaypoint("a.gpx", savedPoint, "Spring renamed", "Water", "Safe",
-                                  {{"color", "#ff0000"}, {"icon", "special_star"}, {"background", "circle"}}));
-    const auto updatedPoint = tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().first().toMap();
-    QCOMPARE(updatedPoint.value("address").toString(), QStringLiteral("Forest road"));
-    QVERIFY(tracks.updateWaypointGroup("a.gpx", "Water", {{"category", "Springs"}}));
-    QCOMPARE(tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().first().toMap()
-                 .value("address").toString(), QStringLiteral("Forest road"));
-    QCOMPARE(tracks.renameTrack(tracks.rowForFile("a.gpx"), "moved"), QStringLiteral("moved"));
-    QCOMPARE(profiles.savedQuickActionOptions("gpx.add").value("track").toString(), QStringLiteral("moved.gpx"));
-    QVERIFY(profiles.mapQuickActionChoices("tracks.showhide").contains("moved.gpx"));
+    checkSavedWaypoint(directory, tracks, profiles);
 }
