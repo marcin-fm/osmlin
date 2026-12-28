@@ -3,9 +3,7 @@
 #include "CloudReconciliationTest.h"
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "backup/CloudSyncBaseline.h"
-#include "backup/PlaceBackup.h"
-#include "places/Favorites.h"
-#include "tracks/Tracks.h"
+#include "mapview/backup/cloud/LocalSyncFixture.h"
 #include "search/SearchHistory.h"
 
 #include <QCryptographicHash>
@@ -96,14 +94,11 @@ void CloudReconciliationTest::postUploadPreparation()
     QFETCH(QString, action);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
     Favorites replacementFavorites(directory.filePath("replacement.gpx"));
     Tracks replacementTracks(directory.filePath("replacement-tracks"));
     PlaceBackup replacement(replacementFavorites, replacementTracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray empty = R"({"allFiles":[]})";
@@ -113,15 +108,15 @@ void CloudReconciliationTest::postUploadPreparation()
         {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
         {"200 OK", uploaded}
     };
-    auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
-    cloud->setLocalBackup(local);
+    auto cloud = std::make_unique<CloudBackup>(syncStore.settings, server.endpoint());
+    cloud->setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(*cloud, "test@example.org");
     QVERIFY(!QTest::currentTestFailed());
     const auto accountKey = QStringLiteral("cloud/sync/") + QString::fromLatin1(
         QCryptographicHash::hash(QByteArray("test@example.org"), QCryptographicHash::Sha256).toHex());
     const auto key = CloudSyncBaseline::itemKey(accountKey, "FAVOURITES", "favorites-Trips.gpx");
     int preparations = 0;
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] {
         if (++preparations != 2)
             return;
         if (action == "sign-out")
@@ -149,9 +144,9 @@ void CloudReconciliationTest::postUploadPreparation()
     QCOMPARE(server.requests.size(), 5);
     QCOMPARE(server.requests.at(3).path, QStringLiteral("/userdata/upload-file"));
     QCOMPARE(server.requests.at(4).path, QStringLiteral("/userdata/list-files"));
-    const bool pending = settings.value(key + "/pending").toBool();
-    const bool hasHash = settings.contains(key + "/hash");
-    const auto success = settings.value(accountKey + "/lastSuccess", 0).toLongLong();
+    const bool pending = syncStore.settings.value(key + "/pending").toBool();
+    const bool hasHash = syncStore.settings.contains(key + "/hash");
+    const auto success = syncStore.settings.value(accountKey + "/lastSuccess", 0).toLongLong();
     qInfo() << "post-upload action" << action << "pending" << pending
             << "hash" << hasHash << "lastSuccess" << success;
     if (action == "normal") {
@@ -176,11 +171,8 @@ void CloudReconciliationTest::syncPreparationCanDestroyCloudBackup()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -188,12 +180,12 @@ void CloudReconciliationTest::syncPreparationCanDestroyCloudBackup()
         {"200 OK", R"({"allFiles":[]})"},
         {"200 OK", R"({"allFiles":[]})"}
     };
-    auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
+    auto cloud = std::make_unique<CloudBackup>(syncStore.settings, server.endpoint());
     QPointer<CloudBackup> guardedCloud(cloud.get());
-    cloud->setLocalBackup(local);
+    cloud->setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(*cloud, "test@example.org");
     QVERIFY(!QTest::currentTestFailed());
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] { cloud.reset(); });
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] { cloud.reset(); });
     cloud->syncNow();
     QTRY_VERIFY(!cloud);
     QVERIFY(guardedCloud.isNull());
@@ -204,11 +196,8 @@ void CloudReconciliationTest::manualUploadDuringSyncPreparation()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -218,8 +207,8 @@ void CloudReconciliationTest::manualUploadDuringSyncPreparation()
         {"200 OK", R"({"status":"ok","updatetime":1234})"},
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(cloud, "test@example.org");
     QVERIFY(!QTest::currentTestFailed());
     const auto accountKey = QStringLiteral("cloud/sync/") + QString::fromLatin1(
@@ -227,9 +216,9 @@ void CloudReconciliationTest::manualUploadDuringSyncPreparation()
     const auto key = CloudSyncBaseline::itemKey(accountKey, "FAVOURITES", "favorites-Trips.gpx");
     // The existing server version is known, so sync prepares the item instead of
     // stopping at the first-seen-remote conflict check.
-    settings.setValue(key + "/remote", 1234);
+    syncStore.settings.setValue(key + "/remote", 1234);
     QStringList trace;
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] {
         trace.append(QStringLiteral("resultChanged"));
         if (trace.size() == 1)
             cloud.upload("FAVOURITES", "Trips");
@@ -250,11 +239,8 @@ void CloudReconciliationTest::manualUploadAfterReentrantRefresh()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -262,12 +248,12 @@ void CloudReconciliationTest::manualUploadAfterReentrantRefresh()
         {"200 OK", R"({"allFiles":[]})"},
         {"200 OK", R"({"allFiles":[]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     cloud.begin("test@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     const int before = server.requests.size();
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] { cloud.refresh(); });
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] { cloud.refresh(); });
     cloud.upload("FAVOURITES", "Trips");
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), before + 1);
@@ -280,11 +266,8 @@ void CloudReconciliationTest::manualUploadDuringSignOut()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -293,12 +276,12 @@ void CloudReconciliationTest::manualUploadDuringSignOut()
         {"200 OK", R"({"id":"2","accesstoken":"other-token"})"},
         {"200 OK", R"({"allFiles":[]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     cloud.begin("test@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     const int before = server.requests.size();
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] {
         cloud.signOut();
         cloud.begin("other@example.org", true);
     });
@@ -317,26 +300,23 @@ void CloudReconciliationTest::manualUploadDuringBackupReplacement()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
     Favorites otherFavorites(directory.filePath("other.gpx"));
     Tracks otherTracks(directory.filePath("other-tracks"));
     PlaceBackup other(otherFavorites, otherTracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
         {"200 OK", R"({"allFiles":[]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     cloud.begin("test@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     const int before = server.requests.size();
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] { cloud.setLocalBackup(other); });
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] { cloud.setLocalBackup(other); });
     cloud.upload("FAVOURITES", "Trips");
     QCOMPARE(server.requests.size(), before);
     QCOMPARE(cloud.lastManualUploadTime(), 0);
@@ -347,24 +327,21 @@ void CloudReconciliationTest::manualUploadAfterCloudDestruction()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
         {"200 OK", R"({"allFiles":[]})"}
     };
-    auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
+    auto cloud = std::make_unique<CloudBackup>(syncStore.settings, server.endpoint());
     QPointer<CloudBackup> guarded(cloud.get());
-    cloud->setLocalBackup(local);
+    cloud->setLocalBackup(syncStore.local);
     cloud->begin("test@example.org", true);
     QTRY_VERIFY(cloud->state() == CloudBackup::SignedIn && !cloud->busy());
     const int before = server.requests.size();
-    connect(&local, &PlaceBackup::resultChanged, &local, [&] { cloud.reset(); });
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &syncStore.local, [&] { cloud.reset(); });
     cloud->upload("FAVOURITES", "Trips");
     QVERIFY(guarded.isNull());
     QCOMPARE(server.requests.size(), before);

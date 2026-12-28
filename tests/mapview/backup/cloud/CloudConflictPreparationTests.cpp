@@ -3,10 +3,8 @@
 #include "MapViewTest.h"
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/backup/CloudServer.h"
-#include "places/Favorites.h"
-#include "tracks/Tracks.h"
 #include "backup/CloudBackup.h"
-#include "backup/PlaceBackup.h"
+#include "mapview/backup/cloud/LocalSyncFixture.h"
 
 #include <QRegularExpression>
 #include <QSettings>
@@ -205,11 +203,8 @@ void MapViewTest::cloudPreparationUnrelatedCategoryDoesNotInterrupt()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -218,12 +213,12 @@ void MapViewTest::cloudPreparationUnrelatedCategoryDoesNotInterrupt()
         {"200 OK", R"({"status":"ok","updatetime":1237})"},
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(cloud, "test@example.org");
     QVERIFY(!QTest::currentTestFailed());
     bool disabled = false;
-    connect(&local, &PlaceBackup::resultChanged, &cloud, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &cloud, [&] {
         if (!disabled) {
             disabled = true;
             cloud.setSyncCategoryEnabled("GPX", false);
@@ -248,11 +243,8 @@ void MapViewTest::automaticCloudUploadStopsAfterPreparationRevokesConsent()
     QFETCH(bool, category);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
@@ -263,12 +255,12 @@ void MapViewTest::automaticCloudUploadStopsAfterPreparationRevokesConsent()
         {"200 OK", R"({"status":"ok","updatetime":1237})"},
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(cloud, "test@example.org");
     QVERIFY(!QTest::currentTestFailed());
     bool revoked = false;
-    connect(&local, &PlaceBackup::resultChanged, &cloud, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &cloud, [&] {
         if (revoked)
             return;
         revoked = true;
@@ -284,7 +276,7 @@ void MapViewTest::automaticCloudUploadStopsAfterPreparationRevokesConsent()
     QTRY_VERIFY(revoked);
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 3);
-    QVERIFY(settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$"))).isEmpty());
+    QVERIFY(syncStore.settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$"))).isEmpty());
     cloud.syncNow();
     QTRY_COMPARE(server.requests.size(), 6);
     QTRY_VERIFY(!cloud.busy());
@@ -303,11 +295,8 @@ void MapViewTest::cloudConflictPreparationRevocationRequiresNewReview()
     QFETCH(bool, category);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
-    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
+    QVERIFY(syncStore.favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})";
@@ -318,15 +307,15 @@ void MapViewTest::cloudConflictPreparationRevocationRequiresNewReview()
         {"200 OK", R"({"status":"ok","updatetime":1237})"},
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(cloud, "test@example.org");
     QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(!cloud.conflict().isEmpty());
     bool revoked = false;
-    connect(&local, &PlaceBackup::resultChanged, &cloud, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &cloud, [&] {
         if (revoked)
             return;
         revoked = true;
@@ -343,7 +332,7 @@ void MapViewTest::cloudConflictPreparationRevocationRequiresNewReview()
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 4);
     QVERIFY(!cloud.conflict().isEmpty());
-    QVERIFY(settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$"))).isEmpty());
+    QVERIFY(syncStore.settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$"))).isEmpty());
     cloud.syncNow();
     QTRY_COMPARE(server.requests.size(), 5);
     QTRY_VERIFY(!cloud.busy());

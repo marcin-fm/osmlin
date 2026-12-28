@@ -5,10 +5,8 @@
 #include "mapview/backup/CloudServer.h"
 #include "backup/CloudBackup.h"
 #include "backup/CloudGpx.h"
-#include "backup/PlaceBackup.h"
-#include "places/Favorites.h"
+#include "mapview/backup/cloud/LocalSyncFixture.h"
 #include "search/SearchHistory.h"
-#include "tracks/Tracks.h"
 
 #include <QFile>
 #include <QProcess>
@@ -307,14 +305,11 @@ void CloudReconciliationTest::cloudChoicePreparationInterruption()
     QFETCH(int, interruption);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup local(favorites, tracks);
+    CloudBackupTestSupport::LocalSyncFixture syncStore(directory);
     Favorites otherFavorites(directory.filePath("other.gpx"));
     Tracks otherTracks(directory.filePath("other-tracks"));
     PlaceBackup other(otherFavorites, otherTracks);
-    QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
+    QVERIFY(syncStore.favorites.add("Local home", "personal", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
@@ -325,8 +320,8 @@ void CloudReconciliationTest::cloudChoicePreparationInterruption()
         {"200 OK", download ? CloudGpx::encodeGzip(remote) : inventory},
         {"200 OK", inventory}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
+    CloudBackup cloud(syncStore.settings, server.endpoint());
+    cloud.setLocalBackup(syncStore.local);
     prepareCloudFavoriteAutoSync(cloud, "reentry@example.org");
     QVERIFY(!QTest::currentTestFailed());
     cloud.syncNow();
@@ -334,7 +329,7 @@ void CloudReconciliationTest::cloudChoicePreparationInterruption()
     const auto conflict = cloud.conflict();
     const int callbackRequest = download ? 5 : 4;
     bool interrupted = false;
-    connect(&local, &PlaceBackup::resultChanged, &cloud, [&] {
+    connect(&syncStore.local, &PlaceBackup::resultChanged, &cloud, [&] {
         if (interrupted || server.requests.size() != callbackRequest)
             return;
         interrupted = true;
@@ -354,8 +349,8 @@ void CloudReconciliationTest::cloudChoicePreparationInterruption()
              download ? QStringLiteral("/userdata/download-file") : QStringLiteral("/userdata/list-files"));
     if (interruption == 2)
         QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
-    QCOMPARE(favorites.rowCount(), 1);
-    QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
+    QCOMPARE(syncStore.favorites.rowCount(), 1);
+    QCOMPARE(syncStore.favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
     QCOMPARE(otherFavorites.rowCount(), 0);
     if (interruption == 0) {
         QCOMPARE(cloud.state(), CloudBackup::SignedOut);
