@@ -10,6 +10,7 @@
 #include "mapview/location/LocationTest.h"
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
+#include "mapview/backup/history/HistoryImportTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
 #include "mapview/backup/navigation/CloudNavigationHistoryTest.h"
 #include "mapview/backup/cloud/CloudReconciliationTest.h"
@@ -350,6 +351,7 @@ int main(int argc, char **argv)
         {"favorite-appearance-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<FavoriteAppearanceTest>();
          }},
+        {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},
         {"profile-archive-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<ProfileArchiveGuiTest>();
          }},
