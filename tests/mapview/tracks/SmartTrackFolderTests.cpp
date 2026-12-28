@@ -510,6 +510,69 @@ void SmartTrackFolderTest::organizesSmartFolderWithTouch()
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
 }
 
+namespace {
+TrackFilters::Track morningRide()
+{
+    TrackFilters::Track combined;
+    combined.name = "Morning ride";
+    combined.fileName = "Trips/Spring/ride.gpx";
+    combined.activity = "cycling";
+    combined.city = "Riga";
+    combined.color = "red";
+    combined.width = "thin";
+    combined.visible = combined.hasWaypoints = combined.hasVehicleMetrics = true;
+    combined.date = QDate(2026, 3, 9);
+    combined.metrics.insert("avgPower", 100);
+    return combined;
+}
+
+auto morningRideCriteria()
+{
+    const QVariantMap all{{"name", "RIDE"}, {"folders", QStringList{"Other", "Trips"}},
+        {"activities", QStringList{"walking", "cycling"}}, {"cities", QStringList{"Riga", "Paris"}},
+        {"colors", QStringList{"blue", "red"}}, {"widths", QStringList{"thin", "wide"}},
+        {"visible", true}, {"waypoints", true}, {"vehicleMetrics", true},
+        {"from", "2026-03-09"}, {"to", "2026-03-09"}, {"minPower", 100}, {"maxPower", 100}};
+    return TrackFilters::normalize(all);
+}
+}
+
+void SmartTrackFolderTest::combinesListAlternativesWithRequiredTrackAttributes()
+{
+    // List alternatives are OR; independent Android filter types and OTHER flags are AND.
+    const auto combined = morningRide();
+    const auto combinedCriteria = morningRideCriteria();
+    QVERIFY(combinedCriteria);
+    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*combinedCriteria)), combinedCriteria);
+    QVERIFY(TrackFilters::matches(*combinedCriteria, combined));
+    const auto rejects = [&](const TrackFilters::Track &candidate) {
+        return !TrackFilters::matches(*combinedCriteria, candidate);
+    };
+    auto changedTrack = combined;
+    changedTrack.name = "walk";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.fileName = "Elsewhere/ride.gpx";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.activity = "running";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.cityKnown = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.color = "green";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.width = "medium";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.visible = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.hasWaypoints = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.hasVehicleMetrics = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.date = QDate();
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.metrics.clear();
+    QVERIFY(rejects(changedTrack));
+}
+
 void SmartTrackFolderTest::filtersTracksAndPersistsSmartFolders()
 {
     using namespace MapDownloadFixtures;
@@ -697,52 +760,6 @@ void SmartTrackFolderTest::filtersTracksAndPersistsSmartFolders()
     const auto normalizedExtra = TrackFilters::normalize(extraCriteria);
     QVERIFY(normalizedExtra);
     QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*normalizedExtra)), normalizedExtra);
-    // List alternatives are OR; independent Android filter types and OTHER flags are AND.
-    TrackFilters::Track combined;
-    combined.name = "Morning ride";
-    combined.fileName = "Trips/Spring/ride.gpx";
-    combined.activity = "cycling";
-    combined.city = "Riga";
-    combined.color = "red";
-    combined.width = "thin";
-    combined.visible = combined.hasWaypoints = combined.hasVehicleMetrics = true;
-    combined.date = QDate(2026, 3, 9);
-    combined.metrics.insert("avgPower", 100);
-    const QVariantMap all{{"name", "RIDE"}, {"folders", QStringList{"Other", "Trips"}},
-        {"activities", QStringList{"walking", "cycling"}}, {"cities", QStringList{"Riga", "Paris"}},
-        {"colors", QStringList{"blue", "red"}}, {"widths", QStringList{"thin", "wide"}},
-        {"visible", true}, {"waypoints", true}, {"vehicleMetrics", true},
-        {"from", "2026-03-09"}, {"to", "2026-03-09"}, {"minPower", 100}, {"maxPower", 100}};
-    const auto combinedCriteria = TrackFilters::normalize(all);
-    QVERIFY(combinedCriteria);
-    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*combinedCriteria)), combinedCriteria);
-    QVERIFY(TrackFilters::matches(*combinedCriteria, combined));
-    const auto rejects = [&](const TrackFilters::Track &candidate) {
-        return !TrackFilters::matches(*combinedCriteria, candidate);
-    };
-    auto changedTrack = combined;
-    changedTrack.name = "walk";
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.fileName = "Elsewhere/ride.gpx";
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.activity = "running";
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.cityKnown = false;
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.color = "green";
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.width = "medium";
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.visible = false;
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.hasWaypoints = false;
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.hasVehicleMetrics = false;
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.date = QDate();
-    QVERIFY(rejects(changedTrack));
-    changedTrack = combined; changedTrack.metrics.clear();
-    QVERIFY(rejects(changedTrack));
     TrackFilters::Track extraTrack;
     extraTrack.city = "Riga";
     extraTrack.color = "#FF0000";
@@ -777,6 +794,9 @@ void SmartTrackFolderTest::filtersTracksAndPersistsSmartFolders()
     QVERIFY(folders->save({}, "Multiple folders", multiFolders));
     QVERIFY(folders->save({}, "Sensor activity", sensorCriteria));
     QVERIFY(folders->save({}, "Extra", extraCriteria));
+    const auto combined = morningRide();
+    const auto combinedCriteria = morningRideCriteria();
+    QVERIFY(combinedCriteria);
     QVERIFY(folders->save({}, "Combined", *combinedCriteria));
     Favorites backupFavorites(directory.filePath("favorites.gpx"));
     PlaceBackup backup(backupFavorites, tracks);
