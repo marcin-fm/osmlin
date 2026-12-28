@@ -12,6 +12,10 @@ private slots:
     void enforcesTileByteLimit();
     void decodesPanoramaxTiles();
     void decodesMapillaryTiles();
+    void mapillaryTimestamps();
+    void mapillaryHeadings();
+    void mapillarySequences();
+    void mapillaryAttribution();
 };
 
 void StreetImageryTileTest::enforcesTileByteLimit()
@@ -185,21 +189,20 @@ void StreetImageryTileTest::decodesPanoramaxTiles()
 
 }
 
-void StreetImageryTileTest::decodesMapillaryTiles()
+static auto addImageValue(OsmAnd::VectorTile::Tile_Layer *layer, int tagIndex) {
+    auto *feature = layer->add_features();
+    feature->CopyFrom(layer->features(0));
+    feature->set_tags(tagIndex, layer->values_size());
+    return layer->add_values();
+}
+
+void StreetImageryTileTest::mapillaryTimestamps()
 {
     const auto bytes = sampleMapillaryTile();
     OsmAnd::VectorTile::Tile malformedTile;
     QVERIFY(malformedTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *images = malformedTile.mutable_layers(0);
-    constexpr int sequenceTag = 3;
     constexpr int timestampTag = 5;
-    constexpr int headingTag = 7;
-    const auto addImageValue = [](OsmAnd::VectorTile::Tile_Layer *layer, int tagIndex) {
-        auto *feature = layer->add_features();
-        feature->CopyFrom(layer->features(0));
-        feature->set_tags(tagIndex, layer->values_size());
-        return layer->add_values();
-    };
     for (const double bad : {1e100, -1.5, std::numeric_limits<double>::infinity()}) {
         addImageValue(images, timestampTag)->set_double_value(bad);
     }
@@ -225,6 +228,12 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     QCOMPARE(checked->pictures.at(3).capturedAt.toMSecsSinceEpoch(), 12LL);
     QCOMPARE(checked->pictures.at(4).capturedAt.toMSecsSinceEpoch(), 13LL);
     QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
+}
+
+void StreetImageryTileTest::mapillaryHeadings()
+{
+    const auto bytes = sampleMapillaryTile();
+    constexpr int headingTag = 7;
     OsmAnd::VectorTile::Tile headingTile;
     QVERIFY(headingTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *headingImages = headingTile.mutable_layers(0);
@@ -252,6 +261,12 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     QCOMPARE(headings->pictures.at(2).heading, std::optional<double>(-15));
     QCOMPARE(headings->pictures.at(3).heading, std::optional<double>(270));
     QCOMPARE(headings->pictures.at(4).heading, std::optional<double>(12.5));
+}
+
+void StreetImageryTileTest::mapillarySequences()
+{
+    const auto bytes = sampleMapillaryTile();
+    constexpr int sequenceTag = 3;
     OsmAnd::VectorTile::Tile sequenceTile;
     QVERIFY(sequenceTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *sequenceImages = sequenceTile.mutable_layers(0);
@@ -274,38 +289,11 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     QCOMPARE(sequenceTypes->pictures.at(2).sequenceId, QStringLiteral("another"));
     QVERIFY(sequenceTypes->pictures.at(3).sequenceId.isEmpty());
     QCOMPARE(sequenceTypes->sequences.size(), 1);
-    const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
-    QVERIFY(overview);
-    QCOMPARE(overview->pictures.size(), 0);
-    QCOMPARE(overview->sequences.size(), 1);
-    QCOMPARE(overview->sequences.first().path.size(), 2);
+}
 
-    const auto detail = Mapillary::decodeTile(bytes, Mapillary::ImageZoom, 8192, 8192);
-    QVERIFY(detail);
-    QCOMPARE(detail->pictures.size(), 1);
-    QCOMPARE(detail->sequences.size(), 1);
-    const auto &picture = detail->pictures.first();
-    QCOMPARE(picture.id, QStringLiteral("9007199254740993"));
-    QCOMPARE(picture.sequenceId, QStringLiteral("river"));
-    QCOMPARE(picture.capturedAt.date(), QDate(2024, 7, 18));
-    QCOMPARE(picture.heading, std::optional<double>(112.5));
-    QVERIFY(picture.panorama);
-    QVERIFY(picture.accountId.isEmpty());
-    QCOMPARE(picture.coordinate, detail->sequences.first().path.last());
-
-    Mapillary::Filters filters{QDate(2024, 7, 18), QDate(2024, 7, 18), true};
-    QVERIFY(filters.accepts(picture));
-    auto flat = picture;
-    flat.panorama = false;
-    QVERIFY(!filters.accepts(flat));
-    filters.panoramaOnly = false;
-    QVERIFY(filters.accepts(flat));
-    filters.through = QDate(2024, 7, 17);
-    QVERIFY(!filters.accepts(picture));
-    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageDisplayZoom, 8192, 8192));
-    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageZoom, -1, 8192));
-    QVERIFY(!Mapillary::decodeTile(bytes.chopped(1), Mapillary::ImageZoom, 8192, 8192));
-
+void StreetImageryTileTest::mapillaryAttribution()
+{
+    const auto bytes = sampleMapillaryTile();
     OsmAnd::VectorTile::Tile creators;
     QVERIFY(creators.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto addOrganization = [](OsmAnd::VectorTile::Tile_Layer *layer) {
@@ -338,6 +326,42 @@ void StreetImageryTileTest::decodesMapillaryTiles()
     QVERIFY(attributed->sequences.at(0).accountId.isEmpty());
     QCOMPARE(attributed->pictures.at(1).accountId, QStringLiteral("9007199254740993"));
     QCOMPARE(attributed->sequences.at(1).accountId, QStringLiteral("42"));
+}
+
+void StreetImageryTileTest::decodesMapillaryTiles()
+{
+    const auto bytes = sampleMapillaryTile();
+    const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
+    QVERIFY(overview);
+    QCOMPARE(overview->pictures.size(), 0);
+    QCOMPARE(overview->sequences.size(), 1);
+    QCOMPARE(overview->sequences.first().path.size(), 2);
+
+    const auto detail = Mapillary::decodeTile(bytes, Mapillary::ImageZoom, 8192, 8192);
+    QVERIFY(detail);
+    QCOMPARE(detail->pictures.size(), 1);
+    QCOMPARE(detail->sequences.size(), 1);
+    const auto &picture = detail->pictures.first();
+    QCOMPARE(picture.id, QStringLiteral("9007199254740993"));
+    QCOMPARE(picture.sequenceId, QStringLiteral("river"));
+    QCOMPARE(picture.capturedAt.date(), QDate(2024, 7, 18));
+    QCOMPARE(picture.heading, std::optional<double>(112.5));
+    QVERIFY(picture.panorama);
+    QVERIFY(picture.accountId.isEmpty());
+    QCOMPARE(picture.coordinate, detail->sequences.first().path.last());
+
+    Mapillary::Filters filters{QDate(2024, 7, 18), QDate(2024, 7, 18), true};
+    QVERIFY(filters.accepts(picture));
+    auto flat = picture;
+    flat.panorama = false;
+    QVERIFY(!filters.accepts(flat));
+    filters.panoramaOnly = false;
+    QVERIFY(filters.accepts(flat));
+    filters.through = QDate(2024, 7, 17);
+    QVERIFY(!filters.accepts(picture));
+    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageDisplayZoom, 8192, 8192));
+    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageZoom, -1, 8192));
+    QVERIFY(!Mapillary::decodeTile(bytes.chopped(1), Mapillary::ImageZoom, 8192, 8192));
 
     const auto panoramax = Panoramax::decodeTile(bytes, Panoramax::PictureZoom, 8192, 8192);
     QVERIFY(panoramax && panoramax->pictures.isEmpty() && panoramax->sequences.isEmpty());
