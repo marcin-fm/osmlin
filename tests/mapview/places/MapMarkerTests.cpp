@@ -560,27 +560,8 @@ void MapMarkerTest::synchronizesFavoriteMarkers()
     MapMarkers reopenedRestore(recoveryMarkersPath, &recoveryFavorites);
     QCOMPARE(reopenedRestore.activeMarkers().first().id, recoveryMarker.id);
 }
-void MapMarkerTest::enablesFavoriteMarkersWithTouch()
+static void openFavoriteGroups(QQuickWindow *window, QObject *&dialog)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    const auto markerFolder = directory.filePath(QStringLiteral("marker-store"));
-    QFile blocker(markerFolder);
-    QVERIFY(blocker.open(QIODevice::WriteOnly));
-    blocker.close();
-    MapMarkers markers(markerFolder + QStringLiteral("/markers.json"), &favorites);
-    QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Walks"), {24.15, 56.93}));
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
-                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QVERIFY(window);
-    window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("markersAction"));
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -588,42 +569,15 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     auto *groupsAction = window->findChild<QObject *>(QStringLiteral("favoriteMarkerGroupsAction"));
     QVERIFY(groupsAction);
     QVERIFY(QMetaObject::invokeMethod(groupsAction, "trigger"));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("favoriteMarkerGroups"));
+    dialog = window->findChild<QObject *>(QStringLiteral("favoriteMarkerGroups"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
-    const auto group = [window] { return sceneItem(window->contentItem(), QStringLiteral("favoriteMarkerGroup")); };
-    QTRY_VERIFY(group() && group()->isVisible() && group()->width() > 0 && group()->height() > 0);
-    saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const auto &find) {
-        if (window->grabWindow().isNull())
-            return false;
-        auto *control = find();
-        return control && control->isEnabled() && CheckedTouch::tapControl(window, touch, control);
-    };
-    QVERIFY(tap(group));
-    auto *error = sceneItem(window->contentItem(), QStringLiteral("favoriteMarkerGroupsError"));
-    QTRY_VERIFY(error && error->isVisible());
-    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
-    QVERIFY(accessibleError);
-    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessibleError->text(QAccessible::Name), markers.error());
-    QVERIFY(markers.activeMarkers().isEmpty());
-    QVERIFY(group() && !group()->property("checked").toBool());
-    QVERIFY(blocker.remove());
-    QVERIFY(QDir().mkpath(markerFolder));
-    QVERIFY(tap(group));
-    QTRY_COMPARE(markers.activeMarkers().size(), 1);
-    saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    const auto pass = [window] { return sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed")); };
-    QVERIFY(tap(pass));
-    QTRY_VERIFY(markers.activeMarkers().isEmpty());
-    QVERIFY(favorites.markerPoints(QStringLiteral("Walks")).first().passed);
-    auto *undo = window->findChild<QObject *>(QStringLiteral("undoMoveAllMarkersAction"));
-    QVERIFY(undo && QMetaObject::invokeMethod(undo, "trigger"));
-    QTRY_COMPARE(markers.activeMarkers().size(), 1);
+}
+
+template<typename Tap>
+static void moveAllAndUndo(QQuickWindow *window, MapMarkers &markers, Favorites &favorites,
+                           const Tap &tap)
+{
     // The compositor may give the maximized window enough room for the action.
     const auto findVisible = [](QQuickItem *root, const auto &predicate, const auto &self) -> QQuickItem * {
         if (root->isVisible() && root->width() > 0 && root->height() > 0 && predicate(root))
@@ -666,6 +620,67 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     QVERIFY(tap(undoButton));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QVERIFY(!favorites.markerPoints(QStringLiteral("Walks")).first().passed);
+}
+
+void MapMarkerTest::enablesFavoriteMarkersWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const auto markerFolder = directory.filePath(QStringLiteral("marker-store"));
+    QFile blocker(markerFolder);
+    QVERIFY(blocker.open(QIODevice::WriteOnly));
+    blocker.close();
+    MapMarkers markers(markerFolder + QStringLiteral("/markers.json"), &favorites);
+    QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Walks"), {24.15, 56.93}));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window);
+    window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QObject *dialog = nullptr;
+    openFavoriteGroups(window, dialog);
+    if (QTest::currentTestFailed())
+        return;
+    const auto group = [window] { return sceneItem(window->contentItem(), QStringLiteral("favoriteMarkerGroup")); };
+    QTRY_VERIFY(group() && group()->isVisible() && group()->width() > 0 && group()->height() > 0);
+    saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const auto &find) {
+        if (window->grabWindow().isNull())
+            return false;
+        auto *control = find();
+        return control && control->isEnabled() && CheckedTouch::tapControl(window, touch, control);
+    };
+    QVERIFY(tap(group));
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("favoriteMarkerGroupsError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), markers.error());
+    QVERIFY(markers.activeMarkers().isEmpty());
+    QVERIFY(group() && !group()->property("checked").toBool());
+    QVERIFY(blocker.remove());
+    QVERIFY(QDir().mkpath(markerFolder));
+    QVERIFY(tap(group));
+    QTRY_COMPARE(markers.activeMarkers().size(), 1);
+    saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const auto pass = [window] { return sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed")); };
+    QVERIFY(tap(pass));
+    QTRY_VERIFY(markers.activeMarkers().isEmpty());
+    QVERIFY(favorites.markerPoints(QStringLiteral("Walks")).first().passed);
+    auto *undo = window->findChild<QObject *>(QStringLiteral("undoMoveAllMarkersAction"));
+    QVERIFY(undo && QMetaObject::invokeMethod(undo, "trigger"));
+    QTRY_COMPARE(markers.activeMarkers().size(), 1);
+    moveAllAndUndo(window, markers, favorites, tap);
 }
 namespace {
 void writeWaypointGroup(const QString &trackPath)
