@@ -663,6 +663,49 @@ void MapViewTest::appliesVehicleWidth()
     QVERIFY(!roads.contains(excluded));
 }
 
+static void verifyDefaultBicycleStyle(RoutePlanner *planner)
+{
+    const auto bicycleParameters = RouteProvider::availableParameters(QStringLiteral("bicycle"));
+    const auto firstEnabledStyle = std::find_if(bicycleParameters.cbegin(), bicycleParameters.cend(),
+        [](const RouteProvider::Parameter &parameter) {
+            return parameter.group == QLatin1String("driving_style") && parameter.enabledByDefault;
+        });
+    QVERIFY(firstEnabledStyle != bicycleParameters.cend());
+    const auto options = planner->routingOptions();
+    const auto currentStyle = std::find_if(options.cbegin(), options.cend(), [](const QVariant &option) {
+        return option.toMap().value(QStringLiteral("id")) == QLatin1String("driving_style");
+    });
+    QVERIFY(currentStyle != options.cend());
+    const auto styleChoices = currentStyle->toMap().value(QStringLiteral("choices")).toList();
+    bool hasIndex = false;
+    const int currentIndex = currentStyle->toMap().value(QStringLiteral("current")).toInt(&hasIndex);
+    QVERIFY(hasIndex);
+    QVERIFY(currentIndex >= 0 && currentIndex < styleChoices.size());
+    QCOMPARE(styleChoices.at(currentIndex).toMap().value(QStringLiteral("id")).toString(), firstEnabledStyle->id);
+}
+
+static void enterBicycleWidth(QQuickWindow *window, QPointingDevice *touch, RoutePlanner *planner)
+{
+    const auto dimension = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("routingDimension-width"));
+    };
+    auto *optionsList = positionRoutingOption(window, planner, QStringLiteral("width"));
+    QVERIFY(optionsList);
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(dimension() && dimension()->isVisible() && optionsList->contains(
+        dimension()->mapToItem(optionsList, dimension()->boundingRect().center())));
+    QVERIFY(CheckedTouch::tapControl(window, touch, dimension()));
+    const auto input = [window] { return sceneItem(window->contentItem(), QStringLiteral("routingDimensionInput")); };
+    QTRY_VERIFY(input() && input()->hasActiveFocus());
+    const QString value = QLocale().toString(1.5, 'f', 1);
+    for (const auto digit : value)
+        QTest::keyClick(window, digit.toLatin1());
+    saveScreenshot(window, QStringLiteral("phone-bicycle-width.png"));
+    QTest::keyClick(window, Qt::Key_Return);
+}
+
 void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
 {
     const QTemporaryDir directory;
@@ -702,23 +745,9 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     waitForLayers(window);
     if (QTest::currentTestFailed())
         return;
-    const auto bicycleParameters = RouteProvider::availableParameters(QStringLiteral("bicycle"));
-    const auto firstEnabledStyle = std::find_if(bicycleParameters.cbegin(), bicycleParameters.cend(),
-        [](const RouteProvider::Parameter &parameter) {
-            return parameter.group == QLatin1String("driving_style") && parameter.enabledByDefault;
-        });
-    QVERIFY(firstEnabledStyle != bicycleParameters.cend());
-    const auto options = planner->routingOptions();
-    const auto currentStyle = std::find_if(options.cbegin(), options.cend(), [](const QVariant &option) {
-        return option.toMap().value(QStringLiteral("id")) == QLatin1String("driving_style");
-    });
-    QVERIFY(currentStyle != options.cend());
-    const auto styleChoices = currentStyle->toMap().value(QStringLiteral("choices")).toList();
-    bool hasIndex = false;
-    const int currentIndex = currentStyle->toMap().value(QStringLiteral("current")).toInt(&hasIndex);
-    QVERIFY(hasIndex);
-    QVERIFY(currentIndex >= 0 && currentIndex < styleChoices.size());
-    QCOMPARE(styleChoices.at(currentIndex).toMap().value(QStringLiteral("id")).toString(), firstEnabledStyle->id);
+    verifyDefaultBicycleStyle(planner);
+    if (QTest::currentTestFailed())
+        return;
     const QString ridingStyle = QStringLiteral("routing/groups/bicycle/driving_style");
     QVERIFY(!settings.contains(ridingStyle));
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("relief_smoothness_factor_hills"));
@@ -742,24 +771,9 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->points(), original);
 
-    const auto dimension = [window] {
-        return sceneItem(window->contentItem(), QStringLiteral("routingDimension-width"));
-    };
-    auto *optionsList = positionRoutingOption(window, planner, QStringLiteral("width"));
-    QVERIFY(optionsList);
-    waitForLayers(window);
+    enterBicycleWidth(window, touch, planner);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(dimension() && dimension()->isVisible() && optionsList->contains(
-        dimension()->mapToItem(optionsList, dimension()->boundingRect().center())));
-    QVERIFY(CheckedTouch::tapControl(window, touch, dimension()));
-    const auto input = [window] { return sceneItem(window->contentItem(), QStringLiteral("routingDimensionInput")); };
-    QTRY_VERIFY(input() && input()->hasActiveFocus());
-    const QString value = QLocale().toString(1.5, 'f', 1);
-    for (const auto digit : value)
-        QTest::keyClick(window, digit.toLatin1());
-    saveScreenshot(window, QStringLiteral("phone-bicycle-width.png"));
-    QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QVERIFY(planner->points() != original);
     const auto width = QStringLiteral("routing/dimensions/bicycle/width");
