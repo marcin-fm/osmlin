@@ -10,4 +10,5 @@ private slots:
     void ignoresOldAddressAfterTargetReplacement();
     void recordsAppliedDraftAddress();
     void restoresUnnamedNavigationTarget();
+    void rejectsBlockedNavigationWrites();
 };

@@ -196,7 +196,7 @@ void NavigationAddressTest::recordsAppliedDraftAddress()
     QCOMPARE(history.matching(QStringLiteral("Resolved immediately")).size(), 1);
 }
 
-void NavigationAddressTest::restoresUnnamedNavigationTarget()
+void NavigationAddressTest::rejectsBlockedNavigationWrites()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -219,7 +219,14 @@ void NavigationAddressTest::restoresUnnamedNavigationTarget()
     failedSave(QString());
     QCOMPARE(blocked.count(), 0);
     QVERIFY(!blocked.error().isEmpty());
+}
 
+void NavigationAddressTest::restoresUnnamedNavigationTarget()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    const QPointF first(24.1, 56.9);
     SearchHistory unnamed(directory.filePath("unnamed.json"), &settings, nullptr,
                           SearchHistory::Source::Navigation);
     RoutePlanner unnamedPlanner;
@@ -267,6 +274,8 @@ void NavigationAddressTest::restoresUnnamedNavigationTarget()
     SearchHistory afterInvalid(directory.filePath("imported-unnamed.json"), &settings, nullptr,
                                SearchHistory::Source::Navigation);
     QCOMPARE(afterInvalid.backupEntries(), importedBeforeInvalid);
+    SearchHistory blocked(directory.filePath("blocked.json"), &settings, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(QDir().mkdir(directory.filePath("blocked.json")));
     QVERIFY(!blocked.importBackup(QJsonArray{importedEntry}));
     QCOMPARE(blocked.count(), 0);
 }
