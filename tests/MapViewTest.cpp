@@ -33,6 +33,7 @@
 #include "mapview/routing/speech/SpokenManeuverTest.h"
 #include "mapview/routing/OnlineEngineTest.h"
 #include "mapview/routing/planning/RoutePlannerPublicationTest.h"
+#include "mapview/routing/places/RouteProximityTest.h"
 #include "mapview/routing/places/RoutePoiSearchLifetimeTest.h"
 #include "mapview/tracks/TrackChartTest.h"
 #include "mapview/tracks/appearance/TrackRouteInfoTest.h"
@@ -322,6 +323,7 @@ static auto guiTestSuites()
         {"route-overview", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteOverviewTest>(); }},
         {"online-engine", []() -> std::unique_ptr<QObject> { return std::make_unique<OnlineEngineTest>(); }},
         {"route-planner-publication", []() -> std::unique_ptr<QObject> { return std::make_unique<RoutePlannerPublicationTest>(); }},
+        {"route-proximity-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RouteProximityTest>(); }},
         {"route-poi-search-lifetime-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<RoutePoiSearchLifetimeTest>(); }},
         {"media-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MediaNotesTest>(); }},
         {"offline-maps-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<OfflineMapsTest>(); }},

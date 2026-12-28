@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "RouteProximityTest.h"
 #include "places/Favorites.h"
 #include "routing/RouteAlarm.h"
 #include "routing/RouteProjection.h"
@@ -35,48 +36,6 @@ void MapViewTest::recognizesRouteAlarms()
 
 void MapViewTest::findsFavoritesNearRoute()
 {
-    // At the equator the two distance models round to different metres.
-    // The scan adds each rounded edge, so the difference accumulates across
-    // densely sampled GPX tracks and can cross an announcement threshold.
-    const QGeoCoordinate edgeStart(0, 0), edgeEnd(0, 0.001);
-    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, edgeEnd)), 111);
-    QCOMPARE(qRound(edgeStart.distanceTo(edgeEnd)), 111);
-    const QGeoCoordinate north(0.001, 0);
-    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, north)), 111);
-    QCOMPARE(qRound(edgeStart.distanceTo(north)), 111);
-    const QGeoCoordinate longNorth(0.01, 0);
-    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, longNorth)), 1106);
-    QCOMPARE(qRound(edgeStart.distanceTo(longNorth)), 1112);
-    QCOMPARE(RouteProjection::androidDistance(edgeStart, edgeStart), 0.0f);
-    const QList<QPointF> route{{0, 0}, {0.01, 0}, {0.02, 0}};
-    const QList<RouteProximity::Place> places{
-        {QStringLiteral("Second"), {}, {0.015, 0.0001}},
-        {QStringLiteral("Far away"), {}, {0.005, 0.01}},
-        {QStringLiteral("First right"), {}, {0.005, -0.0002}},
-        {QStringLiteral("First left"), {}, {0.004, 0.0003}},
-        {QStringLiteral("Invalid"), {}, {0.005, 100}},
-    };
-    const auto matches = RouteProximity::find(route, places, 50);
-    QCOMPARE(matches.size(), 3);
-    QCOMPARE(matches.at(0).place.title, QStringLiteral("First right"));
-    QCOMPARE(matches.at(0).routeIndex, 1);
-    QVERIFY(matches.at(0).right);
-    QVERIFY(qAbs(matches.at(0).deviation - 22.2) < 0.5);
-    QCOMPARE(matches.at(1).place.title, QStringLiteral("First left"));
-    QCOMPARE(matches.at(1).routeIndex, matches.at(0).routeIndex);
-    QVERIFY(static_cast<float>(matches.at(0).deviation)
-            < static_cast<float>(matches.at(1).deviation));
-    QVERIFY(!matches.at(1).right);
-    QCOMPARE(matches.at(2).routeIndex, 2);
-    QVERIFY(RouteProximity::find(route, places, -1).isEmpty());
-
-    const QList<QPointF> dateline{{179.99, 0}, {-179.99, 0}};
-    const auto crossing = RouteProximity::find(
-        dateline, {{QStringLiteral("Dateline"), {}, {179.999, -0.0002}}}, 50);
-    QCOMPARE(crossing.size(), 1);
-    QVERIFY(crossing.first().right);
-    QVERIFY(qAbs(crossing.first().deviation - 22.2) < 0.5);
-
     // Distances differ as doubles but collapse to the same Android float.
     // Stable ordering must retain input order rather than reorder the pair.
     const QList<RouteProximity::Place> roundedPair{
@@ -116,7 +75,59 @@ void MapViewTest::findsFavoritesNearRoute()
              QStringLiteral("Slightly farther"));
     QCOMPARE(orderPlaces.places().at(1).toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Slightly nearer"));
+}
 
+void RouteProximityTest::roundsAndroidEdges()
+{
+    // At the equator the two distance models round to different metres.
+    // The scan adds each rounded edge, so the difference accumulates across
+    // densely sampled GPX tracks and can cross an announcement threshold.
+    const QGeoCoordinate edgeStart(0, 0), edgeEnd(0, 0.001);
+    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, edgeEnd)), 111);
+    QCOMPARE(qRound(edgeStart.distanceTo(edgeEnd)), 111);
+    const QGeoCoordinate north(0.001, 0);
+    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, north)), 111);
+    QCOMPARE(qRound(edgeStart.distanceTo(north)), 111);
+    const QGeoCoordinate longNorth(0.01, 0);
+    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, longNorth)), 1106);
+    QCOMPARE(qRound(edgeStart.distanceTo(longNorth)), 1112);
+    QCOMPARE(RouteProjection::androidDistance(edgeStart, edgeStart), 0.0f);
+}
+
+void RouteProximityTest::matchesFavoritesAcrossDateline()
+{
+    const QList<QPointF> route{{0, 0}, {0.01, 0}, {0.02, 0}};
+    const QList<RouteProximity::Place> places{
+        {QStringLiteral("Second"), {}, {0.015, 0.0001}},
+        {QStringLiteral("Far away"), {}, {0.005, 0.01}},
+        {QStringLiteral("First right"), {}, {0.005, -0.0002}},
+        {QStringLiteral("First left"), {}, {0.004, 0.0003}},
+        {QStringLiteral("Invalid"), {}, {0.005, 100}},
+    };
+    const auto matches = RouteProximity::find(route, places, 50);
+    QCOMPARE(matches.size(), 3);
+    QCOMPARE(matches.at(0).place.title, QStringLiteral("First right"));
+    QCOMPARE(matches.at(0).routeIndex, 1);
+    QVERIFY(matches.at(0).right);
+    QVERIFY(qAbs(matches.at(0).deviation - 22.2) < 0.5);
+    QCOMPARE(matches.at(1).place.title, QStringLiteral("First left"));
+    QCOMPARE(matches.at(1).routeIndex, matches.at(0).routeIndex);
+    QVERIFY(static_cast<float>(matches.at(0).deviation)
+            < static_cast<float>(matches.at(1).deviation));
+    QVERIFY(!matches.at(1).right);
+    QCOMPARE(matches.at(2).routeIndex, 2);
+    QVERIFY(RouteProximity::find(route, places, -1).isEmpty());
+
+    const QList<QPointF> dateline{{179.99, 0}, {-179.99, 0}};
+    const auto crossing = RouteProximity::find(
+        dateline, {{QStringLiteral("Dateline"), {}, {179.999, -0.0002}}}, 50);
+    QCOMPARE(crossing.size(), 1);
+    QVERIFY(crossing.first().right);
+    QVERIFY(qAbs(crossing.first().deviation - 22.2) < 0.5);
+}
+
+void RouteProximityTest::usesFloatForRadiusAndClosestLeg()
+{
     // The radius check uses the rounded distance, not the original double.
     constexpr double androidMetresPerDegree = 6'372'800.0 * qDegreesToRadians(1.0);
     const auto exact = 0.0002 * androidMetresPerDegree;

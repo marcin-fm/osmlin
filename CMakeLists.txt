@@ -1454,6 +1454,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/places/WaypointDismissalTests.cpp
         tests/mapview/routing/places/RoutePlacesTestSupport.h
         tests/mapview/routing/places/RouteWaypointAnnouncementTests.cpp
+        tests/mapview/routing/places/RouteProximityTest.h
         tests/mapview/routing/places/RoutePoiSearchLifetimeTest.h
         tests/mapview/routing/places/RoutePoiSearchLifetimeTests.cpp
         tests/mapview/routing/places/RoutePlacesReentryTests.cpp
@@ -1754,6 +1755,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(route-overview routing)
     add_map_gui_suite(online-engine routing)
     add_map_gui_suite(route-planner-publication routing)
+    add_map_gui_suite(route-proximity-gui routing)
     add_map_gui_suite(route-poi-search-lifetime-gui routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(navigation-address-gui backup)
