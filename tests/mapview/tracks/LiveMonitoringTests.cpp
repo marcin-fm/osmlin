@@ -151,6 +151,52 @@ void MapViewTest::expiresLiveMonitoringSamplesAtBoundary()
     QTRY_VERIFY(monitoring.error().isEmpty());
 }
 
+void TrackRecordingFilterTest::samplesAcrossWallClockJumps()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    qint64 now = 20000;
+    qint64 elapsed = 0;
+    LiveMonitoring monitoring(settings, profiles, [&now] { return now; }, [&elapsed] { return elapsed; });
+    MonitoringServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+
+    QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 900));
+    monitoring.setRecording(true);
+    LiveMonitoring::Navigation route;
+    route.batteryLevel = 77;
+    route.setRoute(180, 99.9996, 1234, 554.6);
+    monitoring.reportFix(locationAt(11), 50, route);
+    QTRY_COMPARE(server.requests.size(), 1);
+    now = 3023000; // A forward wall-clock jump must not bypass the interval.
+    elapsed = 3000;
+    monitoring.reportFix(locationAt(23, 24.16), 50, {});
+    now = 25000;
+    elapsed = 5000;
+    monitoring.reportFix(locationAt(25, 24.16), 50, {});
+    now = 25001;
+    elapsed = 5001;
+    monitoring.reportFix(locationAt(25), 50, {});
+    now = 26000;
+    elapsed = 6000;
+    monitoring.reportFix(locationAt(26, 24.16), 50, {});
+    QTRY_COMPARE(server.requests.size(), 2);
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("26000"));
+    now = 1000; // A rollback must not suppress a sample past the elapsed interval.
+    elapsed = 11000;
+    monitoring.reportFix(locationAt(100, 24.17), 50, route);
+    QCOMPARE(server.requests.size(), 2);
+    elapsed = 11001;
+    monitoring.reportFix(locationAt(1, 24.17), 50, route);
+    QTRY_COMPARE(server.requests.size(), 3);
+    const QUrlQuery rollbackQuery(server.requests.last());
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("time")), QStringLiteral("1000"));
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("181000"));
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("stop")), QStringLiteral("101000"));
+}
+
 void MapViewTest::sendsLiveMonitoringSamples()
 {
     const QTemporaryDir directory;
@@ -197,35 +243,10 @@ void MapViewTest::sendsLiveMonitoringSamples()
              {"distance", "1234"}, {"stop_distance", "555"}, {"battery", "77"}})
         QCOMPARE(query.queryItemValue(key), value);
 
-    now = 3023000; // A forward wall-clock jump must not bypass the interval.
-    elapsed = 3000;
-    monitoring.reportFix(locationAt(23, 24.16), 50, {});
-    now = 25000;
-    elapsed = 5000;
-    monitoring.reportFix(locationAt(25, 24.16), 50, {});
-    now = 25001;
-    elapsed = 5001;
-    monitoring.reportFix(locationAt(25), 50, {});
-    now = 26000;
-    elapsed = 6000;
-    monitoring.reportFix(locationAt(26, 24.16), 50, {});
-    QTRY_COMPARE(server.requests.size(), 2);
-    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("26000"));
-    now = 1000; // A rollback must not suppress a sample past the elapsed interval.
-    elapsed = 11000;
-    monitoring.reportFix(locationAt(100, 24.17), 50, route);
-    QCOMPARE(server.requests.size(), 2);
-    elapsed = 11001;
-    monitoring.reportFix(locationAt(1, 24.17), 50, route);
-    QTRY_COMPARE(server.requests.size(), 3);
-    const QUrlQuery rollbackQuery(server.requests.last());
-    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("time")), QStringLiteral("1000"));
-    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("181000"));
-    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("stop")), QStringLiteral("101000"));
     now = 37000;
     elapsed = 17000;
     monitoring.reportFix(locationAt(1, 24.18), 50, {0, 0, 1, 1, 77, true});
-    QTRY_COMPARE(server.requests.size(), 4);
+    QTRY_COMPARE(server.requests.size(), 2);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("arrival")), QStringLiteral("37000"));
     now = 43001;
     elapsed = 23001;
@@ -233,7 +254,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     LiveMonitoring::Navigation marker;
     marker.remainingDistance = LiveMonitoring::distanceToMarker(equatorFix.coordinate(), QGeoCoordinate(0, 1));
     monitoring.reportFix(equatorFix, 0, marker);
-    QTRY_COMPARE(server.requests.size(), 5);
+    QTRY_COMPARE(server.requests.size(), 3);
     const QUrlQuery markerQuery(server.requests.last());
     QCOMPARE(markerQuery.queryItemValue(QStringLiteral("distance")), QStringLiteral("111226"));
     QCOMPARE(markerQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("0"));
@@ -246,7 +267,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     now = 49002;
     elapsed = 29002;
     monitoring.reportFix(precise, 0, route);
-    QTRY_COMPARE(server.requests.size(), 6);
+    QTRY_COMPARE(server.requests.size(), 4);
     QCOMPARE(server.requests.last().path(), QStringLiteral("/-12.3456789"));
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("0.0000001"));
 
@@ -255,7 +276,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     now = 55003;
     elapsed = 35003;
     monitoring.reportFix(whole, 0, route);
-    QTRY_COMPARE(server.requests.size(), 7);
+    QTRY_COMPARE(server.requests.size(), 5);
     QCOMPARE(server.requests.last().path(), QStringLiteral("/1.00"));
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("-2.00"));
 
@@ -278,14 +299,14 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QVERIFY(monitoring.enabled());
     now = 58000;
     monitoring.reportFix(locationAt(100), 0, {});
-    QTRY_COMPARE(server.requests.size(), 8);
+    QTRY_COMPARE(server.requests.size(), 6);
     monitoring.reportFix(locationAt(101), 0, {});
     QTest::qWait(100);
-    QCOMPARE(server.requests.size(), 8);
+    QCOMPARE(server.requests.size(), 6);
     now = 58001;
     ++elapsed;
     monitoring.reportFix(locationAt(101), 0, {});
-    QTRY_COMPARE(server.requests.size(), 9);
+    QTRY_COMPARE(server.requests.size(), 7);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("58001"));
 }
 

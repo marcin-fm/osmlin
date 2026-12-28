@@ -14,6 +14,7 @@ private slots:
     void rollsBackRejectedNormalizedFix();
     void filtersRecordingFixes();
     void discardsSamplesWhenMonitoringDisabled();
+    void samplesAcrossWallClockJumps();
     void discardsSamplesWhenEndpointChanges();
     void discardsSamplesWhenProfileChanges();
     void manualRecordingBoundaryCanBeRetried();
