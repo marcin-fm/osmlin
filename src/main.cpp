@@ -316,15 +316,8 @@ void connectDownloadedCatalogs(MapDownloads &downloads, TravelGuide &travelGuide
         addDownloadedTravelBook(QUrl::fromLocalFile(offlineMaps.absoluteFilePath(name)));
 }
 
-} // namespace
-
-int main(int argc, char **argv)
+QStringList prepareGuiArguments(int argc, char **argv)
 {
-    if (argc == 2 && QByteArray(argv[1]) == "--native-router")
-        return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
-    // The launcher grants this single-use token to this process, even when it
-    // merely forwards the request to an already-running window.
-    const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
     // The timer entry point must not require a display server.
     for (int i = 1; i < argc; ++i) {
         if (QByteArray(argv[i]) == "--check-due-live-updates")
@@ -335,25 +328,31 @@ int main(int argc, char **argv)
     QStringList originalArguments;
     for (int i = 1; i < argc; ++i)
         originalArguments.append(QString::fromLocal8Bit(argv[i]));
-    QGuiApplication app(argc, argv);
-    std::unique_ptr<PhonePalette> phonePalette;
+    return originalArguments;
+}
+
+bool configurePalette(const QStringList &originalArguments, std::unique_ptr<PhonePalette> &phonePalette)
+{
     const bool flatpak = !qgetenv("FLATPAK_ID").isEmpty();
     const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
-    if (!breezePreview.isEmpty()) {
-        if (!PhonePalette::applyBreezePreview(breezePreview))
-            return EXIT_FAILURE;
-    } else if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
+    if (!breezePreview.isEmpty())
+        return PhonePalette::applyBreezePreview(breezePreview);
+    if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
                                    qgetenv("QT_QUICK_CONTROLS_STYLE"),
                                    qgetenv("QT_QPA_PLATFORMTHEME"),
                                    originalArguments,
                                    qgetenv("OSMLIN_FOLLOW_SYSTEM_PALETTE"),
                                    QCoreApplication::testAttribute(Qt::AA_SetPalette),
                                    qgetenv("QT_QUICK_CONTROLS_CONF"), flatpak)) {
-        const bool breeze = flatpak;
-        if (breeze)
+        if (flatpak)
             QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
-        phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{}, breeze);
+        phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{}, flatpak);
     }
+    return true;
+}
+
+void configureApplication(QGuiApplication &app)
+{
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName(QStringLiteral("osmlin"));
     app.setOrganizationName(QStringLiteral("osmlin"));
@@ -363,6 +362,23 @@ int main(int argc, char **argv)
         QSettings().value(QStringLiteral("localization/preferredLocale")).toString(), QLocale::system());
     QLocale::setDefault(locale);
     app.setLayoutDirection(locale.textDirection());
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router")
+        return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
+    // The launcher grants this single-use token to this process, even when it
+    // merely forwards the request to an already-running window.
+    const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
+    const auto originalArguments = prepareGuiArguments(argc, argv);
+    QGuiApplication app(argc, argv);
+    std::unique_ptr<PhonePalette> phonePalette;
+    if (!configurePalette(originalArguments, phonePalette))
+        return EXIT_FAILURE;
+    configureApplication(app);
 
     QTranslator translator;
     if (translator.load(QLocale(), QStringLiteral("osmlin"), QStringLiteral("_"), QStringLiteral(":/i18n")))
