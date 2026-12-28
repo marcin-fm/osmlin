@@ -256,6 +256,52 @@ void MapDownloadsTest::showsCatalogItemDetails()
     QVERIFY(!details.value(QStringLiteral("installed")).toBool());
 }
 
+void MapDownloadsTest::restoresDepthContourAfterInvalidReplacement()
+{
+    const auto gzip = MapDownloadFixtures::specializedCatalog();
+    QTemporaryDir depthDirectory;
+    QVERIFY(depthDirectory.isValid());
+    const auto depthIndex = depthDirectory.filePath(QStringLiteral("index.gz"));
+    const auto depthArchive = depthDirectory.filePath(QStringLiteral("Sea_2.obf.zip"));
+    QVERIFY(writeFile(depthIndex, gzip));
+    QVERIFY(writeFile(depthArchive, archiveBytes("Sea_2.obf", mapBytes, false)));
+    QSettings settings(depthDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads depthDownloads(depthDirectory.path(), QUrl::fromLocalFile(depthIndex), QUrl::fromLocalFile(depthArchive));
+    depthDownloads.setSettings(settings);
+    depthDownloads.setRegions({});
+    depthDownloads.refresh();
+    QTRY_VERIFY(depthDownloads.activity().isEmpty());
+    depthDownloads.setCatalogType(int(MapCatalog::Type::DepthContour));
+    depthDownloads.download(QStringLiteral("Sea_2.obf.zip"));
+    QTRY_VERIFY(depthDownloads.activity().isEmpty());
+    QVERIFY2(depthDownloads.error().isEmpty(), qPrintable(depthDownloads.error()));
+    QFile installed(depthDirectory.filePath(QStringLiteral("Sea.obf")));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), mapBytes);
+    installed.close();
+    QVERIFY(writeFile(depthArchive, QByteArrayLiteral("invalid archive")));
+    depthDownloads.download(QStringLiteral("Sea_2.obf.zip"));
+    QTRY_VERIFY(depthDownloads.activity().isEmpty());
+    QVERIFY(!depthDownloads.error().isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), mapBytes);
+    installed.close();
+    MapDownloads reopened(depthDirectory.path(), {}, {});
+    reopened.setSettings(settings);
+    reopened.setView(MapDownloads::LocalMaps);
+    QCOMPARE(reopened.rowCount(), 1);
+    QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("typeLabel")).toString(),
+             MapCatalog::typeLabel(MapCatalog::Type::DepthContour));
+    reopened.changeLocalMap(QStringLiteral("Sea.obf"), false, MapDownloads::Backup);
+    QVERIFY2(reopened.error().isEmpty(), qPrintable(reopened.error()));
+    QVERIFY(QFileInfo::exists(depthDirectory.filePath(QStringLiteral("backup/Sea.obf"))));
+    reopened.changeLocalMap(QStringLiteral("Sea.obf"), true, MapDownloads::Restore);
+    QVERIFY2(reopened.error().isEmpty(), qPrintable(reopened.error()));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), mapBytes);
+    installed.close();
+}
+
 void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
 {
     const auto gzip = MapDownloadFixtures::specializedCatalog();
@@ -285,49 +331,6 @@ void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
              QStringLiteral("Great_Lakes_contours.depth.obf"));
     downloads.setCatalogType(int(MapCatalog::Type::DepthContour));
     QCOMPARE(downloads.rowCount(), 1);
-    {
-        QTemporaryDir depthDirectory;
-        QVERIFY(depthDirectory.isValid());
-        const auto depthIndex = depthDirectory.filePath(QStringLiteral("index.gz"));
-        const auto depthArchive = depthDirectory.filePath(QStringLiteral("Sea_2.obf.zip"));
-        QVERIFY(writeFile(depthIndex, gzip));
-        QVERIFY(writeFile(depthArchive, archiveBytes("Sea_2.obf", mapBytes, false)));
-        QSettings settings(depthDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        MapDownloads depthDownloads(depthDirectory.path(), QUrl::fromLocalFile(depthIndex), QUrl::fromLocalFile(depthArchive));
-        depthDownloads.setSettings(settings);
-        depthDownloads.setRegions({});
-        depthDownloads.refresh();
-        QTRY_VERIFY(depthDownloads.activity().isEmpty());
-        depthDownloads.setCatalogType(int(MapCatalog::Type::DepthContour));
-        depthDownloads.download(QStringLiteral("Sea_2.obf.zip"));
-        QTRY_VERIFY(depthDownloads.activity().isEmpty());
-        QVERIFY2(depthDownloads.error().isEmpty(), qPrintable(depthDownloads.error()));
-        QFile installed(depthDirectory.filePath(QStringLiteral("Sea.obf")));
-        QVERIFY(installed.open(QIODevice::ReadOnly));
-        QCOMPARE(installed.readAll(), mapBytes);
-        installed.close();
-        QVERIFY(writeFile(depthArchive, QByteArrayLiteral("invalid archive")));
-        depthDownloads.download(QStringLiteral("Sea_2.obf.zip"));
-        QTRY_VERIFY(depthDownloads.activity().isEmpty());
-        QVERIFY(!depthDownloads.error().isEmpty());
-        QVERIFY(installed.open(QIODevice::ReadOnly));
-        QCOMPARE(installed.readAll(), mapBytes);
-        installed.close();
-        MapDownloads reopened(depthDirectory.path(), {}, {});
-        reopened.setSettings(settings);
-        reopened.setView(MapDownloads::LocalMaps);
-        QCOMPARE(reopened.rowCount(), 1);
-        QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("typeLabel")).toString(),
-                 MapCatalog::typeLabel(MapCatalog::Type::DepthContour));
-        reopened.changeLocalMap(QStringLiteral("Sea.obf"), false, MapDownloads::Backup);
-        QVERIFY2(reopened.error().isEmpty(), qPrintable(reopened.error()));
-        QVERIFY(QFileInfo::exists(depthDirectory.filePath(QStringLiteral("backup/Sea.obf"))));
-        reopened.changeLocalMap(QStringLiteral("Sea.obf"), true, MapDownloads::Restore);
-        QVERIFY2(reopened.error().isEmpty(), qPrintable(reopened.error()));
-        QVERIFY(installed.open(QIODevice::ReadOnly));
-        QCOMPARE(installed.readAll(), mapBytes);
-        installed.close();
-    }
     downloads.setCatalogType(int(MapCatalog::Type::Contours));
     QCOMPARE(downloads.rowCount(), 2);
     downloads.setFilter(QStringLiteral("meters"));

@@ -40,6 +40,7 @@ private slots:
     void parsesNestedCatalogEntries();
     void showsCatalogItemDetails();
     void parsesAndFiltersSpecializedMaps();
+    void restoresDepthContourAfterInvalidReplacement();
     void reconcilesCatalogAndLocalRowsWithoutLosingPluginMetadata();
     void invalidViewPreservesCatalogAndLocalRowBehavior();
     void managesStarCatalog();
