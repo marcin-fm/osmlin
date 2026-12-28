@@ -16,6 +16,13 @@
 #include <QUrl>
 #include <QtTest>
 
+static QVariantMap expectedAircraftNavigation()
+{
+    return {{QStringLiteral("profile"), QStringLiteral("aircraft")},
+        {QStringLiteral("paused"), false}, {QStringLiteral("destination"), QPointF(3, 4)},
+        {QStringLiteral("stops"), QVariantList{QPointF(1, 2)}}};
+}
+
 void MapViewTest::serializesSavedNavigation()
 {
     using namespace NavigationRecovery;
@@ -24,44 +31,12 @@ void MapViewTest::serializesSavedNavigation()
     QVERIFY(!serialize(state));
     state.destination = QPointF(3, 4);
     state.stops = {QPointF(1, 2)};
-    const QVariantMap ordinary{{QStringLiteral("profile"), QStringLiteral("aircraft")},
-        {QStringLiteral("paused"), false}, {QStringLiteral("destination"), QPointF(3, 4)},
-        {QStringLiteral("stops"), QVariantList{QPointF(1, 2)}}};
+    const auto ordinary = expectedAircraftNavigation();
     QCOMPARE(*serialize(state), ordinary);
-    state.followingTrack = true;
-    QVERIFY(!serialize(state));
-    state.trackFile = QStringLiteral("route.gpx");
-    state.segment = 2;
-    state.route = -1;
-    state.reverse = true;
-    state.fromBeginning = true;
-    state.routeConnections = false;
-    state.connectRoutePointsStraight = true;
-    state.remaining = 12.5;
     state.paused = true;
-    auto expected = ordinary;
-    expected[QStringLiteral("paused")] = true;
-    expected.insert(QStringLiteral("track"), QStringLiteral("route.gpx"));
-    expected.insert(QStringLiteral("segment"), 2);
-    expected.insert(QStringLiteral("route"), -1);
-    expected.insert(QStringLiteral("reverse"), true);
-    expected.insert(QStringLiteral("fromBeginning"), true);
-    expected.insert(QStringLiteral("routeConnections"), false);
-    expected.insert(QStringLiteral("connectRoutePointsStraight"), true);
-    expected.insert(QStringLiteral("remaining"), 12.5);
-    expected.insert(QStringLiteral("trackTargets"), true);
-    QCOMPARE(*serialize(state), expected);
-    state.destination.reset();
-    state.trackDestination = QPointF(9, 8);
-    state.remaining.reset();
-    expected.remove(QStringLiteral("trackTargets"));
-    expected.remove(QStringLiteral("stops"));
-    expected.remove(QStringLiteral("remaining"));
-    expected[QStringLiteral("destination")] = QPointF(9, 8);
-    QCOMPARE(*serialize(state), expected);
-    state.trackDestination.reset();
-    expected.remove(QStringLiteral("destination"));
-    QCOMPARE(*serialize(state), expected);
+    auto paused = ordinary;
+    paused[QStringLiteral("paused")] = true;
+    QCOMPARE(*serialize(state), paused);
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -88,6 +63,49 @@ void MapViewTest::serializesSavedNavigation()
     planner.m_planning.targets.m_destinationSet = false;
     planner.saveNavigation();
     QVERIFY(!settings.contains(activeRouteKey));
+}
+
+void TrackTargetTest::serializesPausedTrackTargets()
+{
+    using namespace NavigationRecovery;
+    SavedNavigation state;
+    state.profile = QStringLiteral("aircraft");
+    state.destination = QPointF(3, 4);
+    state.stops = {QPointF(1, 2)};
+    state.followingTrack = true;
+    QVERIFY(!serialize(state));
+    state.trackFile = QStringLiteral("route.gpx");
+    state.segment = 2;
+    state.route = -1;
+    state.reverse = true;
+    state.fromBeginning = true;
+    state.routeConnections = false;
+    state.connectRoutePointsStraight = true;
+    state.remaining = 12.5;
+    state.paused = true;
+    auto expected = expectedAircraftNavigation();
+    expected[QStringLiteral("paused")] = true;
+    expected.insert(QStringLiteral("track"), QStringLiteral("route.gpx"));
+    expected.insert(QStringLiteral("segment"), 2);
+    expected.insert(QStringLiteral("route"), -1);
+    expected.insert(QStringLiteral("reverse"), true);
+    expected.insert(QStringLiteral("fromBeginning"), true);
+    expected.insert(QStringLiteral("routeConnections"), false);
+    expected.insert(QStringLiteral("connectRoutePointsStraight"), true);
+    expected.insert(QStringLiteral("remaining"), 12.5);
+    expected.insert(QStringLiteral("trackTargets"), true);
+    QCOMPARE(*serialize(state), expected);
+    state.destination.reset();
+    state.trackDestination = QPointF(9, 8);
+    state.remaining.reset();
+    expected.remove(QStringLiteral("trackTargets"));
+    expected.remove(QStringLiteral("stops"));
+    expected.remove(QStringLiteral("remaining"));
+    expected[QStringLiteral("destination")] = QPointF(9, 8);
+    QCOMPARE(*serialize(state), expected);
+    state.trackDestination.reset();
+    expected.remove(QStringLiteral("destination"));
+    QCOMPARE(*serialize(state), expected);
 }
 
 static void saveActiveFlight(QSettings &settings, const QGeoPositionInfo &fix)
