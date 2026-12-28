@@ -98,6 +98,92 @@ void OfflineMapsTest::storageWorkflowRestartAndCloseTransitions()
     QVERIFY(windowHidden);
 }
 
+template<class Find, class Tap>
+static void enterStoragePath(QQuickWindow *window, const Find &pathField, const Tap &tap, const QString &path)
+{
+    tap(pathField());
+    QTRY_VERIFY(pathField()->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QInputMethodEvent input;
+    input.setCommitString(path);
+    QCoreApplication::sendEvent(pathField(), &input);
+    QCOMPARE(pathField()->property("text").toString(), path);
+}
+
+template<class Tap>
+static void chooseStorageFolder(QQuickWindow *window, const QTemporaryDir &directory,
+                                const QString &destination, StorageLocation &storage, const Tap &tap)
+{
+    const auto choose = [window] { return sceneItem(window->contentItem(), "chooseDataLocation"); };
+    QTRY_VERIFY(choose() && choose()->isVisible());
+    revealControl(choose());
+    tap(choose());
+    auto *chooser = window->findChild<QObject *>("storageFolderChooser");
+    QTRY_VERIFY(chooser && chooser->property("visible").toBool());
+    const auto pathField = [window] { return sceneItem(window->contentItem(), "storageFolderPath"); };
+    QTRY_VERIFY(pathField() && pathField()->isVisible());
+    tap(pathField());
+    QTRY_VERIFY(pathField()->hasActiveFocus());
+    enterStoragePath(window, pathField, tap, directory.filePath("missing"));
+    if (QTest::currentTestFailed())
+        return;
+    const auto openPath = [window] { return sceneItem(window->contentItem(), "storageFolderOpenPath"); };
+    QTRY_VERIFY(openPath() && openPath()->isEnabled());
+    tap(openPath());
+    const auto pathError = [window] { return sceneItem(window->contentItem(), "storageFolderPathError"); };
+    QTRY_VERIFY(pathError() && pathError()->isVisible());
+    auto *accessiblePathError = QAccessible::queryAccessibleInterface(pathError());
+    QVERIFY(accessiblePathError);
+    QCOMPARE(accessiblePathError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessiblePathError->text(QAccessible::Name),
+             pathError()->property("text").toString());
+    const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
+    QTRY_VERIFY(selectFolder() && !selectFolder()->isEnabled());
+    QVERIFY(!storage.pending());
+    enterStoragePath(window, pathField, tap, destination);
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(window, Qt::Key_Return);
+    auto *parentButton = sceneItem(window->contentItem(), "storageFolderUp");
+    QVERIFY(parentButton);
+    QVERIFY(QMetaObject::invokeMethod(parentButton, "clicked"));
+    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(directory.path()));
+    QVariant childResult;
+    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateChild", Q_RETURN_ARG(QVariant, childResult),
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(destination)))));
+    QVERIFY(childResult.toBool());
+    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateChild", Q_RETURN_ARG(QVariant, childResult),
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("stale-child"))))));
+    QVERIFY(!childResult.toBool());
+    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateTo", Q_RETURN_ARG(QVariant, childResult),
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
+    QVERIFY(!childResult.toBool());
+    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "initialize",
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
+    QVERIFY(chooser->property("selectedFolder").toUrl().isEmpty());
+    QVERIFY(!selectFolder()->isEnabled());
+    QVERIFY(pathError()->isVisible());
+    enterStoragePath(window, pathField, tap, destination);
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!pathError()->isVisible());
+    QTRY_VERIFY(selectFolder()->isVisible() && selectFolder()->isEnabled());
+    auto *folderModel = window->findChild<QObject *>("storageFolderModel");
+    QVERIFY(folderModel);
+    QTRY_COMPARE(folderModel->property("folder").toUrl(), QUrl::fromLocalFile(destination));
+    auto *currentFolder = sceneItem(window->contentItem(), "storageFolderCurrent");
+    QTRY_VERIFY(currentFolder);
+    QTRY_COMPARE(currentFolder->property("text").toString(), destination);
+    auto *folderCapacity = sceneItem(window->contentItem(), "storageFolderCapacity");
+    QTRY_VERIFY(folderCapacity && folderCapacity->isVisible());
+    QTRY_COMPARE(folderCapacity->property("text").toString(), storage.pathSpaceDescription(destination));
+    saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
+    tap(selectFolder());
+}
+
 void OfflineMapsTest::storageSettingsRestartWithTouch()
 {
     {
@@ -151,77 +237,9 @@ void OfflineMapsTest::storageSettingsRestartWithTouch()
     QVERIFY(accessibleError);
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), storage.error());
-    const auto choose = [window] { return sceneItem(window->contentItem(), "chooseDataLocation"); };
-    QTRY_VERIFY(choose() && choose()->isVisible());
-    revealControl(choose());
-    tap(choose());
-    auto *chooser = window->findChild<QObject *>("storageFolderChooser");
-    QTRY_VERIFY(chooser && chooser->property("visible").toBool());
-    const auto pathField = [window] { return sceneItem(window->contentItem(), "storageFolderPath"); };
-    QTRY_VERIFY(pathField() && pathField()->isVisible());
-    tap(pathField());
-    QTRY_VERIFY(pathField()->hasActiveFocus());
-    const auto enterPath = [&](const QString &path) {
-        tap(pathField());
-        QTRY_VERIFY(pathField()->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        QInputMethodEvent input;
-        input.setCommitString(path);
-        QCoreApplication::sendEvent(pathField(), &input);
-        QCOMPARE(pathField()->property("text").toString(), path);
-    };
-    enterPath(directory.filePath("missing"));
-    const auto openPath = [window] { return sceneItem(window->contentItem(), "storageFolderOpenPath"); };
-    QTRY_VERIFY(openPath() && openPath()->isEnabled());
-    tap(openPath());
-    const auto pathError = [window] { return sceneItem(window->contentItem(), "storageFolderPathError"); };
-    QTRY_VERIFY(pathError() && pathError()->isVisible());
-    auto *accessiblePathError = QAccessible::queryAccessibleInterface(pathError());
-    QVERIFY(accessiblePathError);
-    QCOMPARE(accessiblePathError->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessiblePathError->text(QAccessible::Name),
-             pathError()->property("text").toString());
-    const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
-    QTRY_VERIFY(selectFolder() && !selectFolder()->isEnabled());
-    QVERIFY(!storage.pending());
-    enterPath(destination);
-    QTest::keyClick(window, Qt::Key_Return);
-    auto *parentButton = sceneItem(window->contentItem(), "storageFolderUp");
-    QVERIFY(parentButton);
-    QVERIFY(QMetaObject::invokeMethod(parentButton, "clicked"));
-    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(directory.path()));
-    QVariant childResult;
-    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateChild", Q_RETURN_ARG(QVariant, childResult),
-                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(destination)))));
-    QVERIFY(childResult.toBool());
-    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateChild", Q_RETURN_ARG(QVariant, childResult),
-                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("stale-child"))))));
-    QVERIFY(!childResult.toBool());
-    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
-    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateTo", Q_RETURN_ARG(QVariant, childResult),
-                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
-    QVERIFY(!childResult.toBool());
-    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
-    QVERIFY(QMetaObject::invokeMethod(chooser, "initialize",
-                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
-    QVERIFY(chooser->property("selectedFolder").toUrl().isEmpty());
-    QVERIFY(!selectFolder()->isEnabled());
-    QVERIFY(pathError()->isVisible());
-    enterPath(destination);
-    QTest::keyClick(window, Qt::Key_Return);
-    QTRY_VERIFY(!pathError()->isVisible());
-    QTRY_VERIFY(selectFolder()->isVisible() && selectFolder()->isEnabled());
-    auto *folderModel = window->findChild<QObject *>("storageFolderModel");
-    QVERIFY(folderModel);
-    QTRY_COMPARE(folderModel->property("folder").toUrl(), QUrl::fromLocalFile(destination));
-    auto *currentFolder = sceneItem(window->contentItem(), "storageFolderCurrent");
-    QTRY_VERIFY(currentFolder);
-    QTRY_COMPARE(currentFolder->property("text").toString(), destination);
-    auto *folderCapacity = sceneItem(window->contentItem(), "storageFolderCapacity");
-    QTRY_VERIFY(folderCapacity && folderCapacity->isVisible());
-    QTRY_COMPARE(folderCapacity->property("text").toString(), storage.pathSpaceDescription(destination));
-    saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
-    tap(selectFolder());
+    chooseStorageFolder(window, directory, destination, storage, tap);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(storage.pending());
     QVERIFY(storage.error().isEmpty());
     QVERIFY(!storageError->isVisible());
