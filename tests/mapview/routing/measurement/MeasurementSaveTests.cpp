@@ -204,6 +204,82 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
     saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-discard.png"));
 }
 
+namespace {
+using Gpx = OsmAnd::GpxDocument;
+using SurveyPoints = decltype(Gpx::TrkSegment::points);
+
+void checkMeasuredPoints(const SurveyPoints &saved, const QVariantList &points)
+{
+    QCOMPARE(saved.size(), points.size());
+    for (qsizetype i = 0; i < saved.size(); ++i) {
+        const auto position = saved.at(i)->position;
+        const QPointF point(position.longitude, position.latitude);
+        QVERIFY(QLineF(point, points.at(i).toPointF()).length() < 1e-7);
+    }
+}
+
+void populateSurvey(Gpx &twoSegments, const SurveyPoints &saved)
+{
+    twoSegments.metadata = std::make_shared<Gpx::Metadata>();
+    twoSegments.metadata->name = QStringLiteral("Survey name");
+    twoSegments.metadata->description = QStringLiteral("Imported survey");
+    const auto rootExtension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    rootExtension->name = QStringLiteral("survey_source");
+    rootExtension->value = QStringLiteral("field");
+    twoSegments.addExtension(rootExtension);
+    const auto landmark = std::make_shared<Gpx::WptPt>();
+    landmark->position = {59.43, 24.74};
+    landmark->name = QStringLiteral("Bench");
+    landmark->type = QStringLiteral("Rest stops");
+    twoSegments.points.append(landmark);
+    const auto twoSegmentTrack = std::make_shared<Gpx::Track>();
+    const auto first = std::make_shared<Gpx::TrkSegment>();
+    first->points = saved;
+    twoSegmentTrack->segments.append(first);
+    const auto second = std::make_shared<Gpx::TrkSegment>();
+    auto waypoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    waypoint->position = {59.43, 24.74};
+    waypoint->timestamp = QDateTime::fromString(QStringLiteral("2026-03-04T10:11:12Z"), Qt::ISODate);
+    waypoint->elevation = 88.4;
+    const auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    extension->name = QStringLiteral("colour_note");
+    extension->value = QStringLiteral("Blue");
+    waypoint->addExtension(extension);
+    second->points.append(waypoint);
+    twoSegmentTrack->segments.append(second);
+    twoSegments.tracks.append(twoSegmentTrack);
+}
+
+void checkEditedSurvey(Tracks &tracks, const Gpx &source)
+{
+    const auto waypoint = source.tracks.first()->segments.last()->points.first();
+    int splitRow = -1;
+    for (int i = 0; i < tracks.rowCount(); ++i)
+        if (tracks.name(i) == QStringLiteral("Two segments"))
+            splitRow = i;
+    QVERIFY(splitRow >= 0);
+    const auto split = tracks.document(splitRow);
+    QVERIFY(split);
+    QCOMPARE(split->tracks.size(), 1);
+    QCOMPARE(split->tracks.first()->segments.size(), 2);
+    QCOMPARE(split->tracks.first()->segments.last()->points.size(), 1);
+    const auto moved = split->tracks.first()->segments.last()->points.first();
+    QCOMPARE(moved->position.longitude, 24.75);
+    QCOMPARE(moved->position.latitude, 59.44);
+    QCOMPARE(moved->timestamp, waypoint->timestamp);
+    QCOMPARE(moved->elevation, 88.4);
+    QCOMPARE(moved->getValues().value(QStringLiteral("colour_note")).toString(), QStringLiteral("Blue"));
+    QCOMPARE(waypoint->position.longitude, 24.74);
+    QVERIFY(split->metadata);
+    QCOMPARE(split->metadata->name, QStringLiteral("Survey name"));
+    QCOMPARE(split->metadata->description, QStringLiteral("Imported survey"));
+    QCOMPARE(split->getValues().value(QStringLiteral("survey_source")).toString(), QStringLiteral("field"));
+    QCOMPARE(split->points.size(), 1);
+    QCOMPARE(split->points.first()->name, QStringLiteral("Bench"));
+    QCOMPARE(split->points.first()->type, QStringLiteral("Rest stops"));
+}
+}
+
 void MapViewTest::savesMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -357,12 +433,9 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     const auto track = document->tracks.first();
     QCOMPARE(track->segments.size(), 1);
     const auto saved = track->segments.first()->points;
-    QCOMPARE(saved.size(), points.size());
-    for (qsizetype i = 0; i < saved.size(); ++i) {
-        const auto position = saved.at(i)->position;
-        const QPointF point(position.longitude, position.latitude);
-        QVERIFY(QLineF(point, points.at(i).toPointF()).length() < 1e-7);
-    }
+    checkMeasuredPoints(saved, points);
+    if (QTest::currentTestFailed())
+        return;
 
     // Saving a copy keeps the editor open; a collision preserves the draft.
     QVERIFY(measurement->movePoint(0, {24.16, 56.93}));
@@ -514,36 +587,8 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QVERIFY(measurement->sourceName().isEmpty());
     QVERIFY(map->loadMeasurement(importedRow, -1, -1, measurement));
     QCOMPARE(measurement->sourceName(), importedName);
-    using Gpx = OsmAnd::GpxDocument;
     Gpx twoSegments;
-    twoSegments.metadata = std::make_shared<Gpx::Metadata>();
-    twoSegments.metadata->name = QStringLiteral("Survey name");
-    twoSegments.metadata->description = QStringLiteral("Imported survey");
-    const auto rootExtension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-    rootExtension->name = QStringLiteral("survey_source");
-    rootExtension->value = QStringLiteral("field");
-    twoSegments.addExtension(rootExtension);
-    const auto landmark = std::make_shared<Gpx::WptPt>();
-    landmark->position = {59.43, 24.74};
-    landmark->name = QStringLiteral("Bench");
-    landmark->type = QStringLiteral("Rest stops");
-    twoSegments.points.append(landmark);
-    const auto twoSegmentTrack = std::make_shared<Gpx::Track>();
-    const auto first = std::make_shared<Gpx::TrkSegment>();
-    first->points = saved;
-    twoSegmentTrack->segments.append(first);
-    const auto second = std::make_shared<Gpx::TrkSegment>();
-    auto waypoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-    waypoint->position = {59.43, 24.74};
-    waypoint->timestamp = QDateTime::fromString(QStringLiteral("2026-03-04T10:11:12Z"), Qt::ISODate);
-    waypoint->elevation = 88.4;
-    const auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-    extension->name = QStringLiteral("colour_note");
-    extension->value = QStringLiteral("Blue");
-    waypoint->addExtension(extension);
-    second->points.append(waypoint);
-    twoSegmentTrack->segments.append(second);
-    twoSegments.tracks.append(twoSegmentTrack);
+    populateSurvey(twoSegments, saved);
     QVERIFY(measurement->load(twoSegments));
     const auto paths = measurement->paths();
     QCOMPARE(paths.size(), 2);
@@ -556,28 +601,9 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QVERIFY(!map->saveMeasurement(measurement, QStringLiteral("Measured walk")).isEmpty());
     QCOMPARE(tracks.rowCount(), 2);
     QVERIFY(map->saveMeasurement(measurement, QStringLiteral("Two segments")).isEmpty());
-    int splitRow = -1;
-    for (int i = 0; i < tracks.rowCount(); ++i)
-        if (tracks.name(i) == QStringLiteral("Two segments"))
-            splitRow = i;
-    QVERIFY(splitRow >= 0);
-    const auto split = tracks.document(splitRow);
-    QVERIFY(split);
-    QCOMPARE(split->tracks.first()->segments.size(), 2);
-    const auto moved = split->tracks.first()->segments.last()->points.first();
-    QCOMPARE(moved->position.longitude, 24.75);
-    QCOMPARE(moved->position.latitude, 59.44);
-    QCOMPARE(moved->timestamp, waypoint->timestamp);
-    QCOMPARE(moved->elevation, 88.4);
-    QCOMPARE(moved->getValues().value(QStringLiteral("colour_note")).toString(), QStringLiteral("Blue"));
-    QCOMPARE(waypoint->position.longitude, 24.74);
-    QVERIFY(split->metadata);
-    QCOMPARE(split->metadata->name, QStringLiteral("Survey name"));
-    QCOMPARE(split->metadata->description, QStringLiteral("Imported survey"));
-    QCOMPARE(split->getValues().value(QStringLiteral("survey_source")).toString(), QStringLiteral("field"));
-    QCOMPARE(split->points.size(), 1);
-    QCOMPARE(split->points.first()->name, QStringLiteral("Bench"));
-    QCOMPARE(split->points.first()->type, QStringLiteral("Rest stops"));
+    checkEditedSurvey(tracks, twoSegments);
+    if (QTest::currentTestFailed())
+        return;
     measurement->reset();
     QVERIFY(measurement->append({24.1, 56.9}));
     QVERIFY(measurement->toGpx()->points.isEmpty());
