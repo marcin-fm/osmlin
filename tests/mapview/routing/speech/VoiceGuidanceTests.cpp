@@ -43,10 +43,8 @@ using namespace MapViewTestSupport;
 
 using CheckedTouch::tapControl;
 
-void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
+static void installTurnVoice(const QTemporaryDir &directory)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     auto sourcePackage = qEnvironmentVariable("OSMLIN_TEST_RECORDED_VOICE");
     if (sourcePackage.isEmpty()) {
         QFile input(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
@@ -69,6 +67,15 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     const auto installError = MapCatalog::installArchive(sourcePackage, parsed.entries.first(), directory.path());
     QVERIFY2(installError.isEmpty(), qPrintable(installError));
     QVERIFY(QFileInfo::exists(package));
+}
+
+void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    installTurnVoice(directory);
+    if (QTest::currentTestFailed())
+        return;
     RecordedVoice voice(directory.path());
     QCOMPARE(voice.providers(), QStringList{QStringLiteral("en-gb_0.voice.zip")});
     QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
