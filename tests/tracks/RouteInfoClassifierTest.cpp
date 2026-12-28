@@ -23,6 +23,7 @@ class RouteInfoClassifierTest : public QObject
     Q_OBJECT
 private slots:
     void realSurfaceAndFallback();
+    void appliesCustomSurfaceRules();
     void decodesRouteSegments();
     void findsContainingRange();
     void extractsRoutePointIndexes();
@@ -165,21 +166,8 @@ void RouteInfoClassifierTest::realSurfaceAndFallback()
 {
     OsmAnd::MapStylesCollection styles;
     QVERIFY(styles.addStyleFromFile(QStringLiteral(OSMLIN_TEST_DEFAULT_STYLE)));
-    QVERIFY(styles.addStyleFromByteArray(R"(
-      <renderingStyle name="custom" version="1">
-        <renderingConstant name="default3DBuildingHeight" value="3.0"/>
-        <renderingConstant name="default3DBuildingLevelHeight" value="3.0"/>
-        <renderingProperty attr="specialRoad" type="boolean" category="details"/>
-        <renderingAttribute name="routeInfo_surface">
-          <case additional="surface=gravel" specialRoad="true" attrColorValue="#abcdef" attrStringValue="custom_special"/>
-          <case additional="surface=gravel" nightMode="true" attrColorValue="#112233" attrStringValue="custom_night"/>
-          <case additional="surface=gravel" nightMode="false" attrColorValue="#445566" attrStringValue="custom_day"/>
-        </renderingAttribute>
-      </renderingStyle>)", QStringLiteral("custom.render.xml")));
     const auto base = styles.getResolvedStyleByName(QStringLiteral("default"));
-    const auto custom = styles.getResolvedStyleByName(QStringLiteral("custom"));
     QVERIFY(base);
-    QVERIFY(custom);
     const RouteInfoClassifier::Tags tags{{"highway", "path"}, {"smoothness", "good"}, {"surface", "gravel"}};
     const auto real = RouteInfoClassifier::classify({}, base, "routeInfo_surface", tags, false);
     QVERIFY(real);
@@ -199,6 +187,32 @@ void RouteInfoClassifierTest::realSurfaceAndFallback()
     const auto road = RouteInfoClassifier::classify({}, base, "routeInfo_roadClass", tags, false);
     QVERIFY(road);
     QCOMPARE(road->name, QStringLiteral("highway_class_path"));
+    const auto unknown = RouteInfoClassifier::classify({}, base, "routeInfo_surface",
+                                                        {{"highway", "path"}, {"surface", "unknown"}}, false);
+    QVERIFY(unknown);
+    QCOMPARE(unknown->name, QStringLiteral("undefined"));
+}
+
+void RouteInfoClassifierTest::appliesCustomSurfaceRules()
+{
+    OsmAnd::MapStylesCollection styles;
+    QVERIFY(styles.addStyleFromFile(QStringLiteral(OSMLIN_TEST_DEFAULT_STYLE)));
+    QVERIFY(styles.addStyleFromByteArray(R"(
+      <renderingStyle name="custom" version="1">
+        <renderingConstant name="default3DBuildingHeight" value="3.0"/>
+        <renderingConstant name="default3DBuildingLevelHeight" value="3.0"/>
+        <renderingProperty attr="specialRoad" type="boolean" category="details"/>
+        <renderingAttribute name="routeInfo_surface">
+          <case additional="surface=gravel" specialRoad="true" attrColorValue="#abcdef" attrStringValue="custom_special"/>
+          <case additional="surface=gravel" nightMode="true" attrColorValue="#112233" attrStringValue="custom_night"/>
+          <case additional="surface=gravel" nightMode="false" attrColorValue="#445566" attrStringValue="custom_day"/>
+        </renderingAttribute>
+      </renderingStyle>)", QStringLiteral("custom.render.xml")));
+    const auto base = styles.getResolvedStyleByName(QStringLiteral("default"));
+    const auto custom = styles.getResolvedStyleByName(QStringLiteral("custom"));
+    QVERIFY(base);
+    QVERIFY(custom);
+    const RouteInfoClassifier::Tags tags{{"highway", "path"}, {"smoothness", "good"}, {"surface", "gravel"}};
     const auto day = RouteInfoClassifier::classify(custom, base, "routeInfo_surface", tags, false);
     const auto night = RouteInfoClassifier::classify(custom, base, "routeInfo_surface", tags, true);
     QVERIFY(day);
@@ -224,10 +238,6 @@ void RouteInfoClassifierTest::realSurfaceAndFallback()
     QVERIFY(!unmatchedCustom->usedFallback);
     QCOMPARE(unmatchedCustom->name, QStringLiteral("undefined"));
     QVERIFY(!RouteInfoClassifier::classify(custom, base, "routeInfo_not_real", tags, false));
-    const auto unknown = RouteInfoClassifier::classify({}, base, "routeInfo_surface",
-                                                        {{"highway", "path"}, {"surface", "unknown"}}, false);
-    QVERIFY(unknown);
-    QCOMPARE(unknown->name, QStringLiteral("undefined"));
 }
 
 void RouteInfoClassifierTest::decodesRouteSegments()
