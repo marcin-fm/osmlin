@@ -15,6 +15,8 @@ private:
 
 private slots:
     void transferCancellationCanDestroyOwner();
+    void cancelsFromFirstDownloadNotification();
+    void keepsCommittedMapAndRequestsNextAfterCancellation();
     void transferReentryAndDeferredDestruction();
     void immediateDestructionDuringTransfer();
     void destructionDuringUpdateAllSpaceCheck();
