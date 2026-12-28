@@ -8,6 +8,9 @@ class ProfilesTest : public QObject
 
 private slots:
     void cleanup();
+    void switchesDesktopProfileMenu();
+    void configuresCompactMapAndDirections();
+    void restoresLauncherProfileChoice();
     void profileHeaderLargeTextWithTouch();
     void persistsAccessibilitySpeechRate();
     void changesAccessibilitySpeechRateWithTouch();

@@ -259,7 +259,8 @@ def preflight(cases, args):
             path = path or os.environ.get("OSMLIN_REGIONS_FILE")
         if not path or not Path(path).is_file() or not os.access(path, os.R_OK):
             raise ValueError(f"set {key} to a readable fixture file before running this selection")
-    if any(case.suite.name == "map-view" and case.function == "opensProfilesAndLauncherActions"
+    if any(case.suite.name == "profiles-gui" and case.function in {
+               "configuresCompactMapAndDirections", "restoresLauncherProfileChoice"}
            for case in cases):
         path = (args.build_dir.resolve() / "native/resources/test-resources/routing"
                 / "Routing_test_114_riga_urban_trunk_link.obf")
