@@ -166,6 +166,99 @@ void MapViewTest::decodesDeviceBattery()
     QCOMPARE(DeviceBattery::readProperties({}).percentage, -1);
 }
 
+namespace {
+void dragSpeedInterval(QQuickWindow *window, QPointingDevice *touch, QQmlApplicationEngine &engine, int &interval)
+{
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    QTRY_VERIFY(item(QStringLiteral("averageSpeedInterval"))
+                && item(QStringLiteral("averageSpeedInterval"))->isVisible());
+    window->grabWindow();
+    auto *slider = item(QStringLiteral("averageSpeedInterval"));
+    QVERIFY(slider);
+    auto *accessibleInterval = QAccessible::queryAccessibleInterface(slider);
+    QVERIFY(accessibleInterval);
+    QCOMPARE(accessibleInterval->role(), QAccessible::Slider);
+    const auto previousName = accessibleInterval->text(QAccessible::Name);
+    QVERIFY(previousName.contains(QStringLiteral("Time interval")));
+    auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
+    QVERIFY(handle);
+    const auto start = sceneCenter(handle);
+    const auto end = slider->mapToScene(QPointF(slider->width() * 0.75, slider->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    interval = slider->property("seconds").toInt();
+    QVERIFY(interval > 1800);
+    QVERIFY(accessibleInterval->text(QAccessible::Name) != previousName);
+    QCOMPARE(accessibleInterval->text(QAccessible::Name),
+             QStringLiteral("Time interval: %1 minutes").arg(interval / 60));
+    {
+        class IntervalTranslator final : public QTranslator {
+        public:
+            QString translate(const char *context, const char *source, const char *, int) const override {
+                if (QByteArray(context) != "WidgetsPage")
+                    return {};
+                if (QByteArray(source) == "Time interval: %1")
+                    return QStringLiteral("Intervall: %1");
+                if (QByteArray(source) == "%1 seconds")
+                    return QStringLiteral("%1 Sekunden");
+                if (QByteArray(source) == "%1 minutes")
+                    return QStringLiteral("%1 Minuten");
+                return {};
+            }
+            bool isEmpty() const override { return false; }
+        } translator;
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        engine.retranslate();
+        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name),
+                     QStringLiteral("Intervall: %1 Minuten").arg(interval / 60));
+        QVERIFY(slider->setProperty("value", 0));
+        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Intervall: 15 Sekunden"));
+        QVERIFY(slider->setProperty("value", (interval / 60) + 2));
+        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name),
+                     QStringLiteral("Intervall: %1 Minuten").arg(interval / 60));
+    }
+    engine.retranslate();
+}
+
+bool inWidgetPanel(QQuickWindow *window, const QString &name, const QString &placement)
+{
+    auto *control = sceneItem(window->contentItem(), name);
+    for (auto *parent = control ? control->parentItem() : nullptr; parent; parent = parent->parentItem()) {
+        if (parent->objectName() == QLatin1String("deviceWidgetPanel"))
+            return parent->property("placement").toString() == placement;
+    }
+    return false;
+}
+
+void checkMeasurementRequests(QQuickWindow *window, MapView *map, ApplicationProfiles &profiles)
+{
+    for (const auto &placement : {QStringLiteral("left"), QStringLiteral("top"),
+                                  QStringLiteral("bottom"), QStringLiteral("right")}) {
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_camera_distance"), false));
+        QTRY_VERIFY(!map->measureFrameRate());
+        QTRY_VERIFY(!map->measureCameraDistances());
+        QVERIFY(profiles.setWidgetPlacement(QStringLiteral("fps"), placement));
+        QVERIFY(profiles.setWidgetPlacement(QStringLiteral("dev_camera_distance"), placement));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
+        QTRY_VERIFY(map->measureFrameRate());
+        QVERIFY(!map->measureCameraDistances());
+        QTRY_VERIFY(inWidgetPanel(window, QStringLiteral("mapWidget-fps"), placement));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_camera_distance"), true));
+        QTRY_VERIFY(map->measureCameraDistances());
+        QTRY_VERIFY(inWidgetPanel(window, QStringLiteral("mapWidget-dev_camera_distance"), placement));
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
+        QTRY_VERIFY(!map->measureFrameRate());
+        QVERIFY(map->measureCameraDistances());
+        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
+        QTRY_VERIFY(map->measureFrameRate());
+    }
+}
+}
+
 void MapViewTest::showsDeviceWidgetsWithTouch()
 {
     const QTemporaryDir directory;
@@ -264,56 +357,10 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
-    QTRY_VERIFY(item(QStringLiteral("averageSpeedInterval"))
-                && item(QStringLiteral("averageSpeedInterval"))->isVisible());
-    window->grabWindow();
-    auto *slider = item(QStringLiteral("averageSpeedInterval"));
-    auto *accessibleInterval = QAccessible::queryAccessibleInterface(slider);
-    QVERIFY(accessibleInterval);
-    QCOMPARE(accessibleInterval->role(), QAccessible::Slider);
-    const auto previousName = accessibleInterval->text(QAccessible::Name);
-    QVERIFY(previousName.contains(QStringLiteral("Time interval")));
-    auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
-    QVERIFY(handle);
-    const auto start = sceneCenter(handle);
-    const auto end = slider->mapToScene(QPointF(slider->width() * 0.75, slider->height() / 2)).toPoint();
-    QTest::touchEvent(window, touch).press(0, start, window);
-    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
-    QTest::touchEvent(window, touch).move(0, end, window);
-    QTest::touchEvent(window, touch).release(0, end, window);
-    const auto interval = slider->property("seconds").toInt();
-    QVERIFY(interval > 1800);
-    QVERIFY(accessibleInterval->text(QAccessible::Name) != previousName);
-    QCOMPARE(accessibleInterval->text(QAccessible::Name),
-             QStringLiteral("Time interval: %1 minutes").arg(interval / 60));
-    {
-        class IntervalTranslator final : public QTranslator {
-        public:
-            QString translate(const char *context, const char *source, const char *, int) const override {
-                if (QByteArray(context) != "WidgetsPage")
-                    return {};
-                if (QByteArray(source) == "Time interval: %1")
-                    return QStringLiteral("Intervall: %1");
-                if (QByteArray(source) == "%1 seconds")
-                    return QStringLiteral("%1 Sekunden");
-                if (QByteArray(source) == "%1 minutes")
-                    return QStringLiteral("%1 Minuten");
-                return {};
-            }
-            bool isEmpty() const override { return false; }
-        } translator;
-        QVERIFY(QCoreApplication::installTranslator(&translator));
-        const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
-        engine.retranslate();
-        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name),
-                     QStringLiteral("Intervall: %1 Minuten").arg(interval / 60));
-        QVERIFY(slider->setProperty("value", 0));
-        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Intervall: 15 Sekunden"));
-        QVERIFY(slider->setProperty("value", (interval / 60) + 2));
-        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name),
-                     QStringLiteral("Intervall: %1 Minuten").arg(interval / 60));
-    }
-    engine.retranslate();
+    int interval = 0;
+    dragSpeedInterval(window, touch, engine, interval);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-average-speed-settings.png"));
     QTRY_VERIFY(item(QStringLiteral("averageSpeedSkipStops")));
     QVERIFY(tap(QStringLiteral("averageSpeedSkipStops")));
@@ -383,35 +430,9 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     QTRY_VERIFY(map->measureCameraDistances());
     // Each demand has only one requesting widget during the placement checks.
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_target_distance"), false));
-    const auto inPlacement = [&](const QString &name, const QString &placement) {
-        auto *control = item(name);
-        for (auto *parent = control ? control->parentItem() : nullptr; parent; parent = parent->parentItem()) {
-            if (parent->objectName() == QLatin1String("deviceWidgetPanel"))
-                return parent->property("placement").toString() == placement;
-        }
-        return false;
-    };
-    for (const auto &placement : {QStringLiteral("left"), QStringLiteral("top"),
-                                  QStringLiteral("bottom"), QStringLiteral("right")}) {
-        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
-        QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_camera_distance"), false));
-        QTRY_VERIFY(!map->measureFrameRate());
-        QTRY_VERIFY(!map->measureCameraDistances());
-        QVERIFY(profiles.setWidgetPlacement(QStringLiteral("fps"), placement));
-        QVERIFY(profiles.setWidgetPlacement(QStringLiteral("dev_camera_distance"), placement));
-        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
-        QTRY_VERIFY(map->measureFrameRate());
-        QVERIFY(!map->measureCameraDistances());
-        QTRY_VERIFY(inPlacement(QStringLiteral("mapWidget-fps"), placement));
-        QVERIFY(profiles.setWidgetVisible(QStringLiteral("dev_camera_distance"), true));
-        QTRY_VERIFY(map->measureCameraDistances());
-        QTRY_VERIFY(inPlacement(QStringLiteral("mapWidget-dev_camera_distance"), placement));
-        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
-        QTRY_VERIFY(!map->measureFrameRate());
-        QVERIFY(map->measureCameraDistances());
-        QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
-        QTRY_VERIFY(map->measureFrameRate());
-    }
+    checkMeasurementRequests(window, map, profiles);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(placePanel->setProperty("opened", true));
     QTRY_VERIFY(placePanel->isVisible());
     QTRY_VERIFY(!map->measureFrameRate());
