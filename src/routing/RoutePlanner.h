@@ -219,7 +219,6 @@ public:
     QSet<qsizetype> duplicateAlarmIndexes() const;
     qsizetype routeEdge() const { return m_presentation.edge(); }
     qsizetype measuredRouteNode() const { return m_progressSession.measured().currentNode; }
-    double distanceToRoutePoint(qsizetype point) const;
     double pointAnnouncementRadius(double speed, int seconds) const;
     QList<double> simulationSpeeds() const;
     QList<qsizetype> simulationTrafficLights() const;
@@ -437,6 +436,7 @@ private:
     bool canEditRouteTargets() const;
     friend class RouteQuickActionTransaction;
     friend class MapViewTest;
+    friend class SpokenManeuverTest;
     friend class AvoidedRoadRestoreTest;
     friend class OnlineEngineTest;
     friend class PublicTransportTest;

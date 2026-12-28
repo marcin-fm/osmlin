@@ -12,6 +12,7 @@ public:
 
 private:
     friend class MapViewTest;
+    friend class SpokenManeuverTest;
     qint64 m_announcedAt = 0;
     qint64 m_repeatAfter = 0;
 };

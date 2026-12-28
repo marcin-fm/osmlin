@@ -392,11 +392,6 @@ const QList<RouteProvider::Alarm> &RoutePlanner::alarms() const
     return m_result.m_route.alarms;
 }
 
-double RoutePlanner::distanceToRoutePoint(qsizetype point) const
-{
-    return m_progressSession.matcher().distanceToPoint(m_progressSession.measured(), point);
-}
-
 QList<double> RoutePlanner::simulationSpeeds() const
 {
     QList<double> speedLimits;

@@ -6,6 +6,10 @@ class SpokenManeuverTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void deviationDelivery_data();
+    void deviationDelivery();
+    void deviationResetOrder();
+    void deletionDuringDeviation();
     void repeatWindow();
     void followingStreet();
     void emptyInstruction();
