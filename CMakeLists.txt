@@ -1453,6 +1453,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementGpxTests.cpp
         tests/mapview/routing/measurement/MeasurementRouteEditingTests.cpp
         tests/mapview/routing/measurement/MeasurementRoutingGeometryTests.cpp
+        tests/mapview/routing/measurement/EmbeddedRouteChecks.cpp
         tests/mapview/routing/measurement/MeasureRouteTests.cpp
         tests/mapview/routing/measurement/MeasurementUntimedEditingTests.cpp
         tests/mapview/routing/measurement/MeasurementSaveTests.cpp

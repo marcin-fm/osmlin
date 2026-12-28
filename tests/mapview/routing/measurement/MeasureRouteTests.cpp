@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "EmbeddedRouteChecks.h"
 #include "MapViewTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
@@ -278,19 +279,26 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(untouched->routeSegments.isEmpty());
     QVERIFY(!routed->routeSegments.isEmpty());
     QCOMPARE(mixedApplied->routes.size(), 2);
+    const auto verifyApproximationIndices = [](const auto &controls, const auto &segment, const char *context) {
+        int previousIndex = -1;
+        for (const auto &control : controls) {
+            const int index = control->getValues().value(QStringLiteral("trkpt_idx")).toInt();
+            QVERIFY2(index >= previousIndex && index < segment->points.size(), context);
+            previousIndex = index;
+        }
+        const auto finalIndex = segment->points.size() - 1;
+        if (previousIndex != finalIndex)
+            qInfo("%s", context);
+        QCOMPARE(previousIndex, finalIndex);
+        for (const auto &part : segment->routeSegments) {
+            QVERIFY2(part->startTrackPointIndex.toInt() >= 0, context);
+            QVERIFY2(part->startTrackPointIndex.toInt() + part->length.toInt() <= segment->points.size(), context);
+        }
+    };
     const auto routedControls = mixedApplied->routes.last()->points;
     QCOMPARE(routedControls.size(), observed.size());
-    int lastIndex = -1;
-    for (const auto &control : routedControls) {
-        const int index = control->getValues().value(QStringLiteral("trkpt_idx")).toInt();
-        QVERIFY(index >= lastIndex && index < routed->points.size());
-        lastIndex = index;
-    }
-    QCOMPARE(lastIndex, routed->points.size() - 1);
-    for (const auto &part : routed->routeSegments) {
-        QVERIFY(part->startTrackPointIndex.toInt() >= 0);
-        QVERIFY(part->startTrackPointIndex.toInt() + part->length.toInt() <= routed->points.size());
-    }
+    verifyApproximationIndices(routedControls, routed, "Routed tail of mixed approximation");
+    if (QTest::currentTestFailed()) return;
     // A plain segment followed by a routed segment must survive serialization
     // and editor reload without confusing the controls for the two segments.
     QTemporaryDir mixedRoundtripDirectory;
@@ -504,17 +512,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     const auto matchedSegment = approximated->tracks.first()->segments.first();
     const auto matchedControls = approximated->routes.first()->points;
     QCOMPARE(matchedControls.size(), 3);
-    int previousIndex = -1;
-    for (const auto &control : matchedControls) {
-        const auto index = control->getValues().value(QStringLiteral("trkpt_idx")).toInt();
-        QVERIFY(index >= previousIndex && index < matchedSegment->points.size());
-        previousIndex = index;
-    }
-    QCOMPARE(previousIndex, matchedSegment->points.size() - 1);
-    for (const auto &part : matchedSegment->routeSegments) {
-        QVERIFY(part->startTrackPointIndex.toInt() >= 0);
-        QVERIFY(part->startTrackPointIndex.toInt() + part->length.toInt() <= matchedSegment->points.size());
-    }
+    verifyApproximationIndices(matchedControls, matchedSegment, "Single-segment approximation");
+    if (QTest::currentTestFailed()) return;
     const QTemporaryDir savedDirectory;
     QVERIFY(savedDirectory.isValid());
     Tracks savedTracks(savedDirectory.path());
@@ -829,132 +828,16 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(reopenedApproximation.undo());
     QVERIFY(reopenedApproximation.routingError().isEmpty());
     QCOMPARE(reopenedApproximation.paths(), reopenedPaths);
-    // Recalculation with no maps must not replace the usable embedded route.
-    MeasureRoute noMaps;
-    QVERIFY(noMaps.load(*savedApproximation));
-    const auto savedPaths = noMaps.paths();
-    const auto savedPoints = noMaps.points();
-    QVERIFY(!noMaps.recalculateAll());
-    QVERIFY(!noMaps.recalculationError().isEmpty());
-    QVERIFY(noMaps.routingError().isEmpty());
-    QVERIFY(noMaps.toGpx());
-    QCOMPARE(noMaps.paths(), savedPaths);
-    QCOMPARE(noMaps.points(), savedPoints);
-    // Cancellation must also leave the embedded route visible.
-    noMaps.setRoutingMaps({fixture});
-    QVERIFY(noMaps.recalculateAll());
-    noMaps.cancelRouting();
-    QTRY_VERIFY_WITH_TIMEOUT(!noMaps.calculating(), 30000);
-    QVERIFY(!noMaps.recalculationError().isEmpty());
-    QVERIFY(noMaps.toGpx());
-    QCOMPARE(noMaps.paths(), savedPaths);
-    QCOMPARE(noMaps.points(), savedPoints);
-    QVERIFY(noMaps.recalculateAll());
-    QVERIFY(noMaps.recalculationError().isEmpty());
-    QTRY_VERIFY_WITH_TIMEOUT(!noMaps.calculating(), 30000);
-    QVERIFY2(noMaps.routingError().isEmpty(), qPrintable(noMaps.routingError()));
-    QVERIFY2(noMaps.recalculationError().isEmpty(), qPrintable(noMaps.recalculationError()));
-    QCOMPARE(noMaps.points(), savedPoints);
-    QVERIFY(noMaps.toGpx());
-    QVERIFY(noMaps.undo());
-    QCOMPARE(noMaps.paths(), savedPaths);
-    QCOMPARE(noMaps.points(), savedPoints);
-    MeasureRoute invalidated;
-    QVERIFY(invalidated.load(*savedApproximation));
-    invalidated.setRoutingMaps({fixture});
-    const auto beforeMapChange = invalidated.paths();
-    QVERIFY(invalidated.recalculateAll());
-    invalidated.setRoutingMaps({});
-    QTRY_VERIFY_WITH_TIMEOUT(!invalidated.calculating(), 30000);
-    QCOMPARE(invalidated.paths(), beforeMapChange);
-    QVERIFY(invalidated.recalculationError().isEmpty());
-    QVERIFY(invalidated.toGpx());
-    invalidated.setRoutingMaps({fixture});
-    QVERIFY(invalidated.recalculateAll());
-    QVERIFY(invalidated.movePoint(1, {24.1641, 56.9251}));
-    const auto afterEdit = invalidated.points();
-    QTRY_VERIFY_WITH_TIMEOUT(!invalidated.calculating(), 30000);
-    QCOMPARE(invalidated.points(), afterEdit);
-    QVERIFY(invalidated.recalculationError().isEmpty());
+    EmbeddedRouteChecks::preservesRouteOnInterruptedRecalculation(savedApproximation, fixture);
+    if (QTest::currentTestFailed())
+        return;
+    EmbeddedRouteChecks::rejectsPartialLoopRecalculation(approximated, fixture);
+    if (QTest::currentTestFailed())
+        return;
+    EmbeddedRouteChecks::recoversDamagedMetadata(secondDocument, fixture);
+    if (QTest::currentTestFailed())
+        return;
 
-    // A saved loop with coincident controls must not be discarded when another
-    // segment has routable legs. Reject the operation before changing either.
-    const QTemporaryDir loopDirectory;
-    QVERIFY(loopDirectory.isValid());
-    Tracks loopTracks(loopDirectory.path());
-    QVERIFY(loopTracks.saveRoute(*approximated, QStringLiteral("Loop"), true));
-    const auto loopDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(loopTracks.document(0));
-    QVERIFY(loopDocument);
-    auto loopControls = loopDocument->routes.first();
-    loopControls->points[1]->position = loopControls->points.first()->position;
-    QVERIFY(loopDocument->tracks.first()->segments.first()->points.size() > 2);
-    QVERIFY(loopDocument->tracks.first()->segments.first()->points[1]->position
-            != loopDocument->tracks.first()->segments.first()->points.first()->position);
-    loopDocument->tracks.first()->segments.append(approximated->tracks.first()->segments.first());
-    loopDocument->routes.append(approximated->routes.first());
-    MeasureRoute loop;
-    loop.setRoutingMaps({fixture});
-    QVERIFY(loop.load(*loopDocument));
-    QTRY_VERIFY_WITH_TIMEOUT(!loop.calculating(), 30000);
-    QVERIFY2(loop.routingError().isEmpty(), qPrintable(loop.routingError()));
-    const auto loopPaths = loop.paths();
-    const auto loopPoints = loop.points();
-    QCOMPARE(loopPaths.size(), 2);
-    QVERIFY(loopPaths.first().toList().size() > 2);
-    const auto loopExport = loop.toGpx();
-    QVERIFY(loopExport);
-    QCOMPARE(loopExport->tracks.first()->segments.first()->points.size(),
-             loopDocument->tracks.first()->segments.first()->points.size());
-    QCOMPARE(loopExport->tracks.first()->segments.first()->routeSegments.size(),
-             loopDocument->tracks.first()->segments.first()->routeSegments.size());
-    QVERIFY(!loopExport->tracks.first()->segments.first()->routeSegments.isEmpty());
-    QVERIFY(!loop.recalculateAll());
-    QVERIFY(!loop.recalculationError().isEmpty());
-    QCOMPARE(loop.paths(), loopPaths);
-    QCOMPARE(loop.points(), loopPoints);
-    const auto loopAfter = loop.toGpx();
-    QVERIFY(loopAfter);
-    QCOMPARE(loopAfter->tracks.first()->segments.first()->routeSegments.size(),
-             loopExport->tracks.first()->segments.first()->routeSegments.size());
-
-    // Broken segment lengths must not be trusted as an embedded route either.
-    auto mutableDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(secondDocument);
-    auto damagedSegment = mutableDocument->tracks.first()->segments.first().shared_ptr();
-    const auto originalLength = damagedSegment->routeSegments.first()->length;
-    damagedSegment->routeSegments.first()->length = QStringLiteral("999999");
-    MeasureRoute damagedBundle;
-    QVERIFY(damagedBundle.load(*mutableDocument));
-    QVERIFY(!damagedBundle.routingError().isEmpty());
-    QVERIFY(!damagedBundle.toGpx());
-    QVERIFY(!damagedBundle.recalculateAll());
-    QVERIFY(!damagedBundle.routingError().isEmpty());
-    QVERIFY(!damagedBundle.toGpx());
-    damagedBundle.setRoutingMaps({fixture});
-    QTRY_VERIFY_WITH_TIMEOUT(!damagedBundle.calculating(), 30000);
-    QVERIFY2(damagedBundle.routingError().isEmpty(), qPrintable(damagedBundle.routingError()));
-    QVERIFY(damagedBundle.toGpx());
-    damagedSegment->routeSegments.first()->length = originalLength;
-
-    // Broken control indices fall back to routing the control points.
-    auto damagedControl = mutableDocument->routes.first()->points[1].shared_ptr();
-    auto badIndex = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-    badIndex->name = QStringLiteral("trkpt_idx");
-    badIndex->value = QStringLiteral("999999");
-    damagedControl->removeExtension(QStringLiteral("trkpt_idx"));
-    damagedControl->addExtension(badIndex);
-    MeasureRoute damaged;
-    QVERIFY(damaged.load(*mutableDocument));
-    QVERIFY(!damaged.routingError().isEmpty()); // Falls back to routing without a map.
-    damaged.setRoutingMaps({fixture});
-    QTRY_VERIFY_WITH_TIMEOUT(!damaged.calculating(), 30000);
-    QVERIFY2(damaged.routingError().isEmpty(), qPrintable(damaged.routingError()));
-    QVERIFY(damaged.toGpx());
-
-    damagedSegment->routeSegments.clear();
-    MeasureRoute missingMetadata;
-    QVERIFY(missingMetadata.load(*mutableDocument));
-    QVERIFY(missingMetadata.routingError().isEmpty());
-    QCOMPARE(missingMetadata.points().size(), damagedSegment->points.size());
     const auto followed = RouteProvider::followTrack({approximated}, {fixture}, QStringLiteral("car"), {});
     QVERIFY2(followed.error.isEmpty(), qPrintable(followed.error));
     QVERIFY(measurement->undo());
