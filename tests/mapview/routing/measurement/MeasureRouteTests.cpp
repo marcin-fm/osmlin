@@ -43,50 +43,6 @@ using Document = std::shared_ptr<OsmAnd::GpxDocument>;
 using Segment = std::shared_ptr<OsmAnd::GpxDocument::TrkSegment>;
 using Controls = std::shared_ptr<OsmAnd::GpxDocument::Route>;
 
-void ignoresEmptySegmentWhenEditing(
-    const Document &relocated,
-    const Segment &embedded,
-    const Controls &embeddedControls,
-    const QUrl &fixture)
-{
-    // Empty GPX segments have no editable points and must not shift the
-    // geometry and metadata belonging to the subsequent routed segment.
-    relocated->tracks.first()->segments.prepend(std::make_shared<OsmAnd::GpxDocument::TrkSegment>());
-    MeasureRoute withEmptySegment;
-    withEmptySegment.setRoutingMaps({fixture});
-    QVERIFY(withEmptySegment.load(*relocated));
-    QCOMPARE(withEmptySegment.paths().size(), 2);
-    QList<QVariant> expectedEmbedded;
-    for (const auto &point : embedded->points)
-        expectedEmbedded.append(QPointF(point->position.longitude, point->position.latitude));
-    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
-    const auto emptyFirstExport = withEmptySegment.toGpx();
-    QVERIFY(emptyFirstExport);
-    QCOMPARE(emptyFirstExport->tracks.first()->segments.first()->routeSegments.size(), embedded->routeSegments.size());
-    const QTemporaryDir emptyDirectory;
-    QVERIFY(emptyDirectory.isValid());
-    Tracks emptyTracks(emptyDirectory.path());
-    QVERIFY2(emptyTracks.saveRoute(*emptyFirstExport, QStringLiteral("Empty segment"), true),
-             qPrintable(emptyTracks.error()));
-    const auto emptyReloaded = emptyTracks.document(0);
-    QVERIFY(emptyReloaded);
-    MeasureRoute emptyReopened;
-    QVERIFY(emptyReopened.load(*emptyReloaded));
-    QCOMPARE(emptyReopened.paths().first().toList(), expectedEmbedded);
-    const int plainStart = embeddedControls->points.size();
-    const auto originalPlain = withEmptySegment.points().at(plainStart).toPointF();
-    QVERIFY(withEmptySegment.movePoint(plainStart, originalPlain + QPointF(0.00001, 0)));
-    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
-    const auto editedEmptyExport = withEmptySegment.toGpx();
-    QVERIFY(editedEmptyExport);
-    QCOMPARE(editedEmptyExport->tracks.first()->segments.first()->routeSegments.size(), embedded->routeSegments.size());
-    QVERIFY(withEmptySegment.undo());
-    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
-    QVERIFY(withEmptySegment.redo());
-    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
-    relocated->tracks.first()->segments.removeFirst();
-}
-
 void rollsBackAfterLaterLegFails(
     const Document &approximated,
     const Segment &embedded,
@@ -376,8 +332,7 @@ struct MixedRouteEdits
     qsizetype embeddedTypes = 0;
     std::shared_ptr<const OsmAnd::GpxDocument> mixedReloaded;
 
-    void preserveUncoveredRoute(Tracks &savedTracks, const Document &approximated,
-                                const Segment &recordedSegment, const QUrl &fixture)
+    static Document relocateEmbeddedRoute(Tracks &savedTracks, const Segment &recordedSegment)
     {
         // Relocate an embedded route outside the fixture while keeping its route
         // metadata and distinct profile. A second segment remains matchable.
@@ -399,7 +354,16 @@ struct MixedRouteEdits
         }
         relocated->tracks.first()->segments.append(recordedSegment);
         relocated->routes.append(std::make_shared<OsmAnd::GpxDocument::Route>());
-        ignoresEmptySegmentWhenEditing(relocated, embedded, embeddedControls, fixture);
+        return relocated;
+    }
+
+    void preserveUncoveredRoute(Tracks &savedTracks, const Document &approximated,
+                                const Segment &recordedSegment, const QUrl &fixture)
+    {
+        const auto relocated = relocateEmbeddedRoute(savedTracks, recordedSegment);
+        auto embedded = relocated->tracks.first()->segments.first();
+        auto embeddedControls = relocated->routes.first();
+        EmbeddedRouteChecks::ignoresEmptySegmentWhenEditing(relocated, fixture);
         if (QTest::currentTestFailed())
             return;
         MeasureRoute mixedSaved;
