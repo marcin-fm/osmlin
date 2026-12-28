@@ -6,6 +6,8 @@ class TrackLibraryChangeTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void destroysNearestCityOwnerDuringNotification();
+    void replacesNearestCityCollectionDuringClear();
     void staleTrackAppearanceDoesNotChangeNextTrack();
     void trackIdentityFollowsMovesAndRejectsReplacements();
     void removesEditedTrackDuringErrorClear();

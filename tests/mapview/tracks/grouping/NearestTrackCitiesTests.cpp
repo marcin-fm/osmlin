@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/tracks/library/TrackLibraryChangeTest.h"
 #include "tracks/TrackList.h"
 #include "tracks/grouping/NearestTrackCities.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -11,10 +12,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-void MapViewTest::groupsTracksByNearestCity()
+void TrackLibraryChangeTest::destroysNearestCityOwnerDuringNotification()
 {
-    // Exercise the owner without an OBF fixture, including synchronous
-    // collection replacement and destruction during both notifications.
     const QGeoCoordinate coordinate(43.738, 7.419);
     for (const bool onCompletion : {true, false}) {
         auto context = std::make_unique<QObject>();
@@ -47,28 +46,35 @@ void MapViewTest::groupsTracksByNearestCity()
         }
         QTRY_VERIFY(destroyed);
     }
-    {
-        QObject context;
-        auto collection = std::make_shared<OsmAnd::ObfsCollection>();
-        auto replacement = std::make_shared<OsmAnd::ObfsCollection>();
-        std::unique_ptr<NearestTrackCities> owner;
-        bool reentered = false;
-        bool replaceOnChange = false;
-        owner = std::make_unique<NearestTrackCities>(
-            &context, [coordinate] { return QSet<QGeoCoordinate>{coordinate}; }, [&] {
-                if (replaceOnChange && !reentered) {
-                    reentered = true;
-                    owner->setMapCollection(replacement);
-                }
-            });
-        owner->setMapCollection(collection);
-        owner->request();
-        QTRY_VERIFY(owner->contains(coordinate));
-        replaceOnChange = true;
-        owner->setMapCollection({});
-        QVERIFY(reentered);
-        QTRY_VERIFY(owner->contains(coordinate));
-    }
+}
+
+void TrackLibraryChangeTest::replacesNearestCityCollectionDuringClear()
+{
+    const QGeoCoordinate coordinate(43.738, 7.419);
+    QObject context;
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    auto replacement = std::make_shared<OsmAnd::ObfsCollection>();
+    std::unique_ptr<NearestTrackCities> owner;
+    bool reentered = false;
+    bool replaceOnChange = false;
+    owner = std::make_unique<NearestTrackCities>(
+        &context, [coordinate] { return QSet<QGeoCoordinate>{coordinate}; }, [&] {
+            if (replaceOnChange && !reentered) {
+                reentered = true;
+                owner->setMapCollection(replacement);
+            }
+        });
+    owner->setMapCollection(collection);
+    owner->request();
+    QTRY_VERIFY(owner->contains(coordinate));
+    replaceOnChange = true;
+    owner->setMapCollection({});
+    QVERIFY(reentered);
+    QTRY_VERIFY(owner->contains(coordinate));
+}
+
+void MapViewTest::groupsTracksByNearestCity()
+{
     // Outside the finished handler, destruction must not depend on deferred events.
     {
         QObject context;
