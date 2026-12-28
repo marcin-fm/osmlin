@@ -569,6 +569,34 @@ void MapViewTest::showsCoordinateGridWithTouch()
     QCOMPARE(restored.coordinateGridNightColor(), night);
 }
 
+static void verifySkiStyleAvailability(QQuickItem *styleChoice, BundledPlugins &plugins, MapView *map)
+{
+    const auto containsSkiStyle = [styleChoice] {
+        const auto styles = styleChoice->property("model").toList();
+        return std::any_of(styles.cbegin(), styles.cend(), [](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")).toString() == QLatin1String("skimap");
+        });
+    };
+    QVERIFY(!containsSkiStyle());
+    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
+    QTRY_VERIFY(containsSkiStyle());
+    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
+    QTRY_VERIFY(!containsSkiStyle());
+    QVERIFY(map->setMapAppearance(QStringLiteral("skimap"), 100, 100));
+    QTRY_VERIFY(containsSkiStyle());
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
+    QTRY_VERIFY(!containsSkiStyle());
+}
+
+static bool previewTopo(QQuickWindow *window, QPointingDevice *touch, MapView *map)
+{
+    using namespace Qt::StringLiterals;
+    return MapComboTouch::select(window, touch, u"mapStyleChoice"_s, u"mapStyle-topo"_s, u"topo"_s)
+        && map->mapStyle() == u"default"_s
+        && MapComboTouch::select(window, touch, u"mapMagnifier"_s, u"mapMagnifier-125"_s, 125)
+        && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
+}
+
 void MapViewTest::switchesMapAppearanceWithTouch()
 {
     QTemporaryDir directory;
@@ -613,31 +641,12 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QTRY_VERIFY(appearanceDialog && appearanceDialog->property("opened").toBool());
     auto *styleChoice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
     QVERIFY(styleChoice);
-    const auto containsSkiStyle = [styleChoice] {
-        const auto styles = styleChoice->property("model").toList();
-        return std::any_of(styles.cbegin(), styles.cend(), [](const QVariant &entry) {
-            return entry.toMap().value(QStringLiteral("id")).toString() == QLatin1String("skimap");
-        });
-    };
-    QVERIFY(!containsSkiStyle());
-    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
-    QTRY_VERIFY(containsSkiStyle());
-    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
-    QTRY_VERIFY(!containsSkiStyle());
-    QVERIFY(map->setMapAppearance(QStringLiteral("skimap"), 100, 100));
-    QTRY_VERIFY(containsSkiStyle());
-    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
-    QTRY_VERIFY(!containsSkiStyle());
+    verifySkiStyleAvailability(styleChoice, plugins, map);
+    if (QTest::currentTestFailed())
+        return;
     auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapAppearancePreview"));
     QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
-    const auto previewTopo = [window, touch, map] {
-        using namespace Qt::StringLiterals;
-        return MapComboTouch::select(window, touch, u"mapStyleChoice"_s, u"mapStyle-topo"_s, u"topo"_s)
-            && map->mapStyle() == u"default"_s
-            && MapComboTouch::select(window, touch, u"mapMagnifier"_s, u"mapMagnifier-125"_s, 125)
-            && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
-    };
-    QVERIFY(previewTopo());
+    QVERIFY(previewTopo(window, touch, map));
     QTest::qWait(1500);
     saveScreenshot(window, QStringLiteral("phone-map-appearance-settings.png"));
     QCOMPARE(map->mapMagnifier(), 100);
@@ -665,7 +674,7 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     profiles.setActive(QStringLiteral("car"));
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     QTRY_VERIFY(appearanceDialog->property("opened").toBool());
-    QVERIFY(previewTopo());
+    QVERIFY(previewTopo(window, touch, map));
     QVERIFY(tap(QStringLiteral("applyMapAppearance")));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
     QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
