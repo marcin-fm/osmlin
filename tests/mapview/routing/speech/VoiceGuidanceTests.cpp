@@ -199,25 +199,6 @@ void MapViewTest::speaksRouteWarnings()
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::SpeedCamera)));
 
-    // Red-light cameras follow the camera preference, not traffic warnings.
-    RoutePlanner redLight;
-    redLight.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.005, 0}};
-    redLight.m_result.m_route.alarms = {{RouteProvider::AlarmType::RedLightCamera, 1, 1}};
-    redLight.m_progressSession.matcher().reset(redLight.m_result.m_route);
-    QSignalSpy redLightSpeech(&redLight, &RoutePlanner::speak);
-    const auto redLightProgress = redLight.m_progressSession.matcher().advance(fix, redLight.m_result.m_route, 12);
-    redLight.announceWarnings(redLightProgress, fix);
-    QVERIFY(redLightSpeech.isEmpty());
-    redLight.setSpokenWarning(RoutePlanner::TrafficWarnings, false);
-    redLight.setSpokenWarning(RoutePlanner::Cameras, true);
-    redLight.resetRouteWarnings();
-    redLight.announceWarnings(redLightProgress, fix);
-    QCOMPARE(redLightSpeech.size(), 1);
-    QVERIFY(redLightSpeech.takeFirst().first().toString().contains(
-        RouteProvider::alarmName(RouteProvider::AlarmType::RedLightCamera)));
-    redLight.announceWarnings(redLightProgress, fix);
-    QVERIFY(redLightSpeech.isEmpty());
-
     planner.setVoiceMuted(true);
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
@@ -240,69 +221,6 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY(restored.turnByTurnDirections());
     QCOMPARE(restored.keepInforming(), 0);
     QVERIFY(restored.speakGpsStatus());
-
-    // Two application profiles can share a routing engine without sharing
-    // their voice choices. Legacy engine-keyed preferences remain a fallback.
-    RoutePlanner custom;
-    custom.setSettings(settings);
-    custom.setProfile(QStringLiteral("car"));
-    custom.setAutoFollowProfile(QStringLiteral("custom-a"));
-    QVERIFY(!custom.turnByTurnDirections());
-    custom.setTurnByTurnDirections(true);
-    custom.setKeepInforming(7);
-    custom.setSpeedLimitTolerance(12);
-    custom.setSpokenWarning(RoutePlanner::Cameras, false);
-    custom.setAutoFollowProfile(QStringLiteral("custom-b"));
-    QVERIFY(!custom.turnByTurnDirections());
-    QCOMPARE(custom.keepInforming(), 5);
-    custom.setAutoFollowProfile(QStringLiteral("custom-a"));
-    QVERIFY(custom.turnByTurnDirections());
-    QCOMPARE(custom.keepInforming(), 7);
-    RoutePlanner customRestored;
-    customRestored.setSettings(settings);
-    customRestored.setProfile(QStringLiteral("car"));
-    customRestored.setAutoFollowProfile(QStringLiteral("custom-a"));
-    QVERIFY(customRestored.turnByTurnDirections());
-    QCOMPARE(customRestored.keepInforming(), 7);
-    QCOMPARE(customRestored.speedLimitTolerance(), 12.0);
-    QVERIFY(!(customRestored.spokenWarnings() & RoutePlanner::Cameras));
-
-    // Speed tolerance is in km/h, is profile-specific, and uses a strict threshold.
-    planner.setProfile(QStringLiteral("car"));
-    planner.setSpeedLimitTolerance(10);
-    QCOMPARE(planner.speedLimitTolerance(), 10.0);
-    planner.setProfile(QStringLiteral("bicycle"));
-    QCOMPARE(planner.speedLimitTolerance(), 5.0);
-    planner.setSpeedLimitTolerance(-100);
-    QCOMPARE(planner.speedLimitTolerance(), planner.minimumSpeedLimitTolerance());
-    RoutePlanner toleranceRestored;
-    toleranceRestored.setSettings(settings);
-    toleranceRestored.setProfile(QStringLiteral("car"));
-    QCOMPARE(toleranceRestored.speedLimitTolerance(), 10.0);
-    toleranceRestored.setProfile(QStringLiteral("bicycle"));
-    QCOMPARE(toleranceRestored.speedLimitTolerance(), planner.minimumSpeedLimitTolerance());
-    toleranceRestored.setProfile(QStringLiteral("car"));
-    QVERIFY(toleranceRestored.voiceMuted());
-    toleranceRestored.setVoiceMuted(false);
-    toleranceRestored.setSpokenWarning(RoutePlanner::SpeedLimit, true);
-    toleranceRestored.m_result.m_route.points = {{0, 0}, {0.01, 0}};
-    toleranceRestored.m_result.m_route.roads = {{ {}, 0, 1, 10.0 }};
-    toleranceRestored.m_progressSession.matcher().reset(toleranceRestored.m_result.m_route);
-    QSignalSpy speedSpeech(&toleranceRestored, &RoutePlanner::speak);
-    QGeoPositionInfo speedFix({0, 0}, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC));
-    speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 10.0 + 10.0 / 3.6);
-    const auto speedProgress = toleranceRestored.m_progressSession.matcher().advance(speedFix, toleranceRestored.m_result.m_route, 12);
-    toleranceRestored.announceWarnings(speedProgress, speedFix);
-    speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(7001, QTimeZone::UTC));
-    toleranceRestored.announceWarnings(speedProgress, speedFix);
-    QVERIFY(speedSpeech.isEmpty());
-    speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 13);
-    toleranceRestored.announceWarnings(speedProgress, speedFix);
-    speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(12002, QTimeZone::UTC));
-    toleranceRestored.announceWarnings(speedProgress, speedFix);
-    QCOMPARE(speedSpeech.count(), 1);
-    toleranceRestored.announceWarnings(speedProgress, speedFix);
-    QCOMPARE(speedSpeech.count(), 1);
 
     // Android marks all eligible alarms announced but speaks only the first.
     planner.setProfile(QStringLiteral("car"));
@@ -347,6 +265,115 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY(!closeWarnings.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TrafficCalming)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
+}
+
+void SpokenManeuverTest::redLightCameraPreference()
+{
+    QGeoPositionInfo fix({0, 0}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
+    // Red-light cameras follow the camera preference, not traffic warnings.
+    RoutePlanner redLight;
+    redLight.m_result.m_route.points = {{0, 0}, {0.0005, 0}, {0.005, 0}};
+    redLight.m_result.m_route.alarms = {{RouteProvider::AlarmType::RedLightCamera, 1, 1}};
+    redLight.m_progressSession.matcher().reset(redLight.m_result.m_route);
+    QSignalSpy redLightSpeech(&redLight, &RoutePlanner::speak);
+    const auto redLightProgress = redLight.m_progressSession.matcher().advance(fix, redLight.m_result.m_route, 12);
+    redLight.announceWarnings(redLightProgress, fix);
+    QVERIFY(redLightSpeech.isEmpty());
+    redLight.setSpokenWarning(RoutePlanner::TrafficWarnings, false);
+    redLight.setSpokenWarning(RoutePlanner::Cameras, true);
+    redLight.resetRouteWarnings();
+    redLight.announceWarnings(redLightProgress, fix);
+    QCOMPARE(redLightSpeech.size(), 1);
+    QVERIFY(redLightSpeech.takeFirst().first().toString().contains(
+        RouteProvider::alarmName(RouteProvider::AlarmType::RedLightCamera)));
+    redLight.announceWarnings(redLightProgress, fix);
+    QVERIFY(redLightSpeech.isEmpty());
+}
+
+void SpokenManeuverTest::sharedEngineVoicePreferences()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("warnings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("car"));
+    planner.setTurnByTurnDirections(false);
+    planner.setKeepInforming(5);
+    planner.setSpeakGpsStatus(false);
+    planner.setSpokenWarning(RoutePlanner::Cameras, true);
+    // Two application profiles can share a routing engine without sharing
+    // their voice choices. Legacy engine-keyed preferences remain a fallback.
+    RoutePlanner custom;
+    custom.setSettings(settings);
+    custom.setProfile(QStringLiteral("car"));
+    custom.setAutoFollowProfile(QStringLiteral("custom-a"));
+    QVERIFY(!custom.turnByTurnDirections());
+    custom.setTurnByTurnDirections(true);
+    custom.setKeepInforming(7);
+    custom.setSpeedLimitTolerance(12);
+    custom.setSpokenWarning(RoutePlanner::Cameras, false);
+    custom.setAutoFollowProfile(QStringLiteral("custom-b"));
+    QVERIFY(!custom.turnByTurnDirections());
+    QCOMPARE(custom.keepInforming(), 5);
+    custom.setAutoFollowProfile(QStringLiteral("custom-a"));
+    QVERIFY(custom.turnByTurnDirections());
+    QCOMPARE(custom.keepInforming(), 7);
+    RoutePlanner customRestored;
+    customRestored.setSettings(settings);
+    customRestored.setProfile(QStringLiteral("car"));
+    customRestored.setAutoFollowProfile(QStringLiteral("custom-a"));
+    QVERIFY(customRestored.turnByTurnDirections());
+    QCOMPARE(customRestored.keepInforming(), 7);
+    QCOMPARE(customRestored.speedLimitTolerance(), 12.0);
+    QVERIFY(!(customRestored.spokenWarnings() & RoutePlanner::Cameras));
+}
+
+void SpokenManeuverTest::strictSpeedTolerance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("warnings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    // Speed tolerance is in km/h, is profile-specific, and uses a strict threshold.
+    planner.setProfile(QStringLiteral("car"));
+    planner.setVoiceMuted(true);
+    planner.setSpeedLimitTolerance(10);
+    QCOMPARE(planner.speedLimitTolerance(), 10.0);
+    planner.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(planner.speedLimitTolerance(), 5.0);
+    planner.setSpeedLimitTolerance(-100);
+    QCOMPARE(planner.speedLimitTolerance(), planner.minimumSpeedLimitTolerance());
+    RoutePlanner toleranceRestored;
+    toleranceRestored.setSettings(settings);
+    toleranceRestored.setProfile(QStringLiteral("car"));
+    QCOMPARE(toleranceRestored.speedLimitTolerance(), 10.0);
+    toleranceRestored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(toleranceRestored.speedLimitTolerance(), planner.minimumSpeedLimitTolerance());
+    toleranceRestored.setProfile(QStringLiteral("car"));
+    QVERIFY(toleranceRestored.voiceMuted());
+    toleranceRestored.setVoiceMuted(false);
+    toleranceRestored.setSpokenWarning(RoutePlanner::SpeedLimit, true);
+    toleranceRestored.m_result.m_route.points = {{0, 0}, {0.01, 0}};
+    toleranceRestored.m_result.m_route.roads = {{ {}, 0, 1, 10.0 }};
+    toleranceRestored.m_progressSession.matcher().reset(toleranceRestored.m_result.m_route);
+    QSignalSpy speedSpeech(&toleranceRestored, &RoutePlanner::speak);
+    QGeoPositionInfo speedFix({0, 0}, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC));
+    speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 10.0 + 10.0 / 3.6);
+    const auto speedProgress = toleranceRestored.m_progressSession.matcher().advance(speedFix, toleranceRestored.m_result.m_route, 12);
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(7001, QTimeZone::UTC));
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    QVERIFY(speedSpeech.isEmpty());
+    speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 13);
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(12002, QTimeZone::UTC));
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    QCOMPARE(speedSpeech.count(), 1);
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    QCOMPARE(speedSpeech.count(), 1);
 }
 
 void MapViewTest::speaksRouteChanges()
