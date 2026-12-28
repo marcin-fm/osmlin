@@ -7,6 +7,15 @@ class RoutePlannerPublicationTest : public QObject
     Q_OBJECT
 
 private slots:
+    void settingsReplacedDuringSelection();
+    void beginToConfirmsProfile();
+    void choiceConfirmsProfile();
+    void rejectsQuickActionDuringChoice();
+    void nestedChoiceDuringQuickAction();
+    void quickActionConfirmsProfile();
+    void stopInsertionConfirmsProfile();
+    void quickActionChangesEndpoints();
+    void quickActionDuringGuidance();
     void routePlannerSelectionPublicationClear();
     void routePlannerSelectionPublicationReplacementAndIteration();
     void routePlannerSelectionPublicationProfileAndSettingsChanges();
