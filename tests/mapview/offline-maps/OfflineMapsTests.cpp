@@ -2,6 +2,7 @@
 #include <OsmAndCore/Utilities.h>
 
 #include "OfflineMapsTest.h"
+#include "DownloadArchive.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/map/RasterTestSupport.h"
 #include "mapview/MainWindow.h"
@@ -641,6 +642,24 @@ void OfflineMapsTest::sortsLocalResourcesWithTouch()
     saveScreenshot(window, QStringLiteral("phone-offline-local-reverse-bottom.png"));
 }
 
+template<class Row, class Tap>
+static void approveMeteredRetry(QQuickWindow *window, QPointingDevice *touch, MapDownloads &downloads,
+                                QObject *notifications, const Row &row, const Tap &tapWhenReady)
+{
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(downloads.activity().isEmpty());
+    QVERIFY(downloads.installedMaps().isEmpty());
+    QVERIFY(tapWhenReady("cancelMeteredMapDownload"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(downloads.activity().isEmpty());
+    QVERIFY(!notifications->property("sawDownload").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(tapWhenReady("confirmMeteredMapDownload"));
+}
+
 void OfflineMapsTest::activatesNewDownloadOnPhone()
 {
     using namespace MapDownloadFixtures;
@@ -649,20 +668,15 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
     QFETCH(bool, lowSpace);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QFile source(testMap().toLocalFile());
-    QVERIFY(source.open(QIODevice::ReadOnly));
-    const auto zip = archiveBytes("New_region_2.obf", source.readAll(), false);
-    const auto archive = directory.filePath(QStringLiteral("New_region_2.obf.zip"));
-    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeFile(archive, validArchive ? zip : QByteArray(zip.size(), 'x')));
-    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
-        "<osmand_regions><group><region type=\"map\" name=\"New_region_2.obf.zip\" containerSize=\""
-        + QByteArray::number(zip.size()) + "\"/></group></osmand_regions>", true)));
-
-    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
+    OfflineMapFixtures::DownloadArchive endpoint;
+    endpoint.prepare(directory, validArchive);
+    if (QTest::currentTestFailed())
+        return;
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(endpoint.catalog),
+                           QUrl::fromLocalFile(endpoint.archive));
     downloads.setMeteredConnectionProvider([metered] { return metered; });
     if (lowSpace)
-        downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size()); });
+        downloads.setAvailableSpaceProvider([size = endpoint.size](const QString &) { return size; });
     QVERIFY(downloads.installedMaps().isEmpty());
     QQmlApplicationEngine engine;
     QQmlComponent notifications(&engine);
@@ -748,18 +762,9 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
         QVERIFY(tapWhenReady("confirmLowSpaceMapDownload"));
     }
     if (metered) {
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));
-        QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QVERIFY(downloads.activity().isEmpty());
-        QVERIFY(downloads.installedMaps().isEmpty());
-        QVERIFY(tapWhenReady("cancelMeteredMapDownload"));
-        QTRY_VERIFY(!dialog->property("opened").toBool());
-        QVERIFY(downloads.activity().isEmpty());
-        QVERIFY(!notificationFixture->property("sawDownload").toBool());
-        QVERIFY(CheckedTouch::tapControl(window, touch, row()));
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QVERIFY(tapWhenReady("confirmMeteredMapDownload"));
+        approveMeteredRetry(window, touch, downloads, notificationFixture.get(), row, tapWhenReady);
+        if (QTest::currentTestFailed())
+            return;
     }
     QTRY_VERIFY(notificationFixture->property("sawDownload").toBool());
     if (!validArchive) {
