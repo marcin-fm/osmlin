@@ -38,6 +38,7 @@ private slots:
     void editsCustomPoiFiltersWithTouch();
     void resolvesLocalizedPoiPhrases();
     void preservesNamedPlaceIdentity();
+    void mergesPlaceMetadataWithoutReranking();
     void checksPoiCatalogVisibility();
     void searchesEnglishFallbackPoiTypeSuggestions();
 };

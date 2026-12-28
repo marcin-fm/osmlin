@@ -128,6 +128,33 @@ bool MapSearch::Result::comesBefore(const Result &other) const
     return title.localeAwareCompare(other.title) < 0;
 }
 
+bool MapSearch::Result::mergeDuplicate(const Result &candidate)
+{
+    if (!sameSourcePlace(candidate.source, candidate.location, candidate.title,
+                         candidate.poiCategoryKey, candidate.poiSubtypeKey, candidate.poiObjectId))
+        return false;
+    if (source == Source::Address && !navigationAddress.isEmpty() && !candidate.navigationAddress.isEmpty()
+        && navigationAddress != candidate.navigationAddress)
+        return false;
+
+    // Copies of a city in an OBF may contain different streets (or no streets).
+    for (const auto &address : candidate.addressSources)
+        if (!addressSources.contains(address))
+            addressSources.append(address);
+    wikipedia |= candidate.wikipedia;
+    if (osmPoi.isEmpty())
+        osmPoi = candidate.osmPoi;
+    if (alternateName.isEmpty())
+        alternateName = candidate.alternateName;
+    if (poiRawId < 0)
+        poiRawId = candidate.poiRawId;
+    if (shareAddress.isEmpty() && !candidate.shareAddress.isEmpty())
+        shareAddress = candidate.shareAddress;
+    if (navigationAddress.isEmpty())
+        navigationAddress = candidate.navigationAddress;
+    return true;
+}
+
 bool MapSearch::Result::sameSourcePlace(Source otherSource, const QPointF &point, const QString &name,
                                        const QString &otherCategory, const QString &otherSubtype,
                                        std::optional<quint64> otherId) const

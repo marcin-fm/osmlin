@@ -93,6 +93,7 @@ public:
         int preferredZoom = 0;
 
         bool comesBefore(const Result &other) const;
+        bool mergeDuplicate(const Result &candidate);
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name,
                              const QString &otherCategory = {}, const QString &otherSubtype = {},
                              std::optional<quint64> otherId = std::nullopt) const;

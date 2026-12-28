@@ -133,32 +133,9 @@ QList<MapSearch::Result> find(const std::shared_ptr<const OsmAnd::IObfsCollectio
 
         const auto placeLocation = OsmAnd::Utilities::convert31ToLatLon(coordinate);
         const QPointF point(placeLocation.longitude, placeLocation.latitude);
-        const auto duplicate = std::find_if(results.begin(), results.end(), [&](const auto &result) {
-            return result.sameSourcePlace(source, point, title, poiCategoryKey, poiSubtypeKey, poiObjectId)
-                && (source != MapSearch::Result::Source::Address || navigationAddress.isEmpty()
-                    || result.navigationAddress.isEmpty() || result.navigationAddress == navigationAddress);
-        });
-        if (duplicate != results.end()) {
-            // Copies of a city in an OBF may contain different streets (or no streets).
-            if (address && !duplicate->addressSources.contains(address))
-                duplicate->addressSources.append(std::move(address));
-            duplicate->wikipedia |= wikipedia;
-            if (duplicate->osmPoi.isEmpty())
-                duplicate->osmPoi = std::move(osmPoi);
-            if (duplicate->alternateName.isEmpty())
-                duplicate->alternateName = std::move(alternateName);
-            if (duplicate->poiRawId < 0)
-                duplicate->poiRawId = poiRawId;
-            if (buildingAddress && duplicate->shareAddress.isEmpty())
-                duplicate->shareAddress = MapSearch::tr("%1 %2").arg(title, detail).trimmed();
-            if (duplicate->navigationAddress.isEmpty())
-                duplicate->navigationAddress = navigationAddress;
-            return;
-        }
-
         const bool prefix = !query.isEmpty() && title.startsWith(query, Qt::CaseInsensitive);
         MapSearch::Result result{std::move(title), std::move(detail), point,
-                                 OsmAnd::Utilities::distance31(origin, coordinate), prefix, {}, wikipedia, addressMatch,
+                                 0, prefix, {}, wikipedia, addressMatch,
                                  std::move(osmPoi)};
         result.source = source;
         result.navigationAddress = std::move(navigationAddress);
@@ -169,6 +146,13 @@ QList<MapSearch::Result> find(const std::shared_ptr<const OsmAnd::IObfsCollectio
         result.poiObjectId = poiObjectId;
         if (buildingAddress)
             result.shareAddress = MapSearch::tr("%1 %2").arg(result.title, result.detail).trimmed();
+        if (address)
+            result.addressSources.append(std::move(address));
+        for (auto &existing : results)
+            if (existing.mergeDuplicate(result))
+                return;
+
+        result.distance = OsmAnd::Utilities::distance31(origin, coordinate);
         for (const auto &word : words) {
             const OsmAnd::CollatorStringMatcher matcher(word, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
             if (matcher.matches(result.title) || matcher.matches(result.detail))
@@ -176,8 +160,6 @@ QList<MapSearch::Result> find(const std::shared_ptr<const OsmAnd::IObfsCollectio
         }
         if (nameMatches >= 0)
             result.matchedWords = std::max(result.matchedWords, nameMatches);
-        if (address)
-            result.addressSources.append(std::move(address));
         const auto position = std::lower_bound(results.begin(), results.end(), result, compare);
         if (position == results.end() && results.size() == limit)
             return;

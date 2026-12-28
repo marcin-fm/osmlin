@@ -348,6 +348,30 @@ void PoiFilterTest::preservesNamedPlaceIdentity()
     QVERIFY(duplicate({}, {}, std::nullopt));
 }
 
+void PoiFilterTest::mergesPlaceMetadataWithoutReranking()
+{
+    MapSearch::Result city{QStringLiteral("Station"), {}, {13, 51}, 20, false};
+    city.source = MapSearch::Result::Source::Address;
+    city.alternateName = QStringLiteral("Original");
+    auto copy = city;
+    copy.distance = 1;
+    copy.prefix = true;
+    copy.alternateName = QStringLiteral("Other");
+    copy.navigationAddress = QStringLiteral("North");
+    copy.wikipedia = true;
+    QVERIFY(city.mergeDuplicate(copy));
+    QCOMPARE(city.distance, 20.0);
+    QVERIFY(!city.prefix);
+    QCOMPARE(city.alternateName, QStringLiteral("Original"));
+    QCOMPARE(city.navigationAddress, QStringLiteral("North"));
+    QVERIFY(city.wikipedia);
+
+    copy.navigationAddress = QStringLiteral("South");
+    copy.shareAddress = QStringLiteral("Unrelated");
+    QVERIFY(!city.mergeDuplicate(copy));
+    QVERIFY(city.shareAddress.isEmpty());
+}
+
 void PoiFilterTest::storesCustomPoiFilters()
 {
     const QTemporaryDir directory;
