@@ -62,28 +62,38 @@ void tapRasterSources(QQuickWindow *window, QPointingDevice *touch)
     QTRY_COMPARE(accepted.size(), 1);
 }
 
-} // namespace
-
-void PluginTest::managesPackagedSqliteRasterSources()
+bool writeRasterPackage(const QString &path, const QByteArray &manifest, const QByteArray &payload)
 {
-    const auto writeRasterPackage = [](const QString &path, const QByteArray &manifest,
-                                       const QByteArray &payload) {
-        return writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-            {"tiles/Offline tiles.sqlitedb", payload}}));
-    };
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto database = directory.filePath(QStringLiteral("standalone.sqlitedb"));
-    const auto png = RasterTestSupport::pngTile(QColor(Qt::cyan).rgb());
-    QVERIFY(!png.isEmpty());
-    QVERIFY(RasterTestSupport::writeDatabase(database, png, 1, 1, 2, false, 1, 18));
-    QFile input(database);
-    QVERIFY(input.open(QIODevice::ReadOnly));
-    const auto bytes = input.readAll();
-    const auto manifest = QByteArrayLiteral(
+    return writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", payload}}));
+}
+
+QByteArray rasterManifest()
+{
+    return QByteArrayLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.sqlite","name":{"":"Tiles"}},)"
         R"({"type":"MAP_SOURCES","pluginId":"example.sqlite","items":[{"name":"Offline tiles","sql":true}]},)"
         R"({"type":"FILE","pluginId":"example.sqlite","subtype":"tiles_map","file":"tiles/Offline tiles.sqlitedb"}]})");
+}
+
+void createRasterDatabase(const QString &database)
+{
+    const auto png = RasterTestSupport::pngTile(QColor(Qt::cyan).rgb());
+    QVERIFY(!png.isEmpty());
+    QVERIFY(RasterTestSupport::writeDatabase(database, png, 1, 1, 2, false, 1, 18));
+}
+
+} // namespace
+
+void PluginTest::restoresEmptyPackagedRaster()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto database = directory.filePath(QStringLiteral("standalone.sqlitedb"));
+    createRasterDatabase(database);
+    if (QTest::currentTestFailed())
+        return;
+    const auto manifest = rasterManifest();
     const auto emptyDatabase = directory.filePath(QStringLiteral("empty.sqlitedb"));
     QVERIFY(QFile::copy(database, emptyDatabase));
     {
@@ -161,6 +171,20 @@ void PluginTest::managesPackagedSqliteRasterSources()
         QCOMPARE(map.localRasterSource(MapView::BaseRaster), emptyIdentity);
         QCOMPARE(map.mapSource(), MapView::LocalRaster);
     }
+}
+
+void PluginTest::managesPackagedSqliteRasterSources()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto database = directory.filePath(QStringLiteral("standalone.sqlitedb"));
+    createRasterDatabase(database);
+    if (QTest::currentTestFailed())
+        return;
+    const auto manifest = rasterManifest();
+    QFile input(database);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto bytes = input.readAll();
     const auto package = directory.filePath(QStringLiteral("tiles.osf"));
     QVERIFY(writeRasterPackage(package, manifest, bytes));
     auto stringSqlManifest = manifest;

@@ -20,6 +20,7 @@ private slots:
     void activatesAndroidPluginStyles();
     void activatesAndroidPluginRasterSources();
     void convertsPluginRasterExpiryValues();
+    void restoresEmptyPackagedRaster();
     void managesPackagedSqliteRasterSources();
     void activatesAndroidPluginProfiles();
     void downloadsAndroidPluginMapWithTouch();
