@@ -102,6 +102,21 @@ void MapDownloadsTest::localRowsUseFirstMatchingCatalogEntry()
     }
 }
 
+void MapDownloadsTest::rejectsMalformedLocalSort()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("maps/backup")));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("downloads/localSort"), QStringLiteral("invalid"));
+    MapDownloads invalid(directory.filePath(QStringLiteral("maps")));
+    invalid.setSettings(settings);
+    QCOMPARE(invalid.localSort(), MapDownloads::Name);
+    settings.setValue(QStringLiteral("downloads/localSort"), 999);
+    invalid.setSettings(settings);
+    QCOMPARE(invalid.localSort(), MapDownloads::Name);
+}
+
 void MapDownloadsTest::sortsLocalResourcesBySize()
 {
     QTemporaryDir directory;
@@ -147,13 +162,6 @@ void MapDownloadsTest::sortsLocalResourcesBySize()
     QCOMPARE(reverseReopened.data(reverseReopened.index(0), role).toString(), QStringLiteral("C.obf"));
     downloads.setLocalSort(static_cast<MapDownloads::LocalSort>(999));
     QCOMPARE(downloads.localSort(), MapDownloads::NameDescending);
-    settings.setValue(QStringLiteral("downloads/localSort"), QStringLiteral("invalid"));
-    MapDownloads invalid(directory.filePath(QStringLiteral("maps")));
-    invalid.setSettings(settings);
-    QCOMPARE(invalid.localSort(), MapDownloads::Name);
-    settings.setValue(QStringLiteral("downloads/localSort"), 999);
-    invalid.setSettings(settings);
-    QCOMPARE(invalid.localSort(), MapDownloads::Name);
 
     // C changes position, but the case-insensitive tie keeps A before B in both directions.
     settings.setValue(QStringLiteral("downloads/installedSource/A.obf"),

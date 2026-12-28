@@ -146,6 +146,7 @@ private slots:
     void localMapDeletionInsideGuard();
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
+    void rejectsMalformedLocalSort();
     void localRowsUseFirstMatchingCatalogEntry();
     void localOrderPolicyMapsCatalogTypesAndSortModes();
     void localOrderPolicyKeepsCaseInsensitiveTiesEquivalent();
