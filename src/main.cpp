@@ -99,16 +99,28 @@ bool prepareStorage(StorageLocation &storage, bool liveUpdateOnly)
     return window->property("continueStartup").toBool() && storage.available();
 }
 
+enum class DownloadMode { Interactive, LiveOnly };
+
+MapDownloads startupDownloads(const QString &directory, const QUrl &fixture, DownloadMode mode)
+{
+    // Let MapDownloads supply production endpoints. The timer never loads a catalog.
+    if (fixture.isEmpty()) {
+        if (mode == DownloadMode::LiveOnly)
+            return MapDownloads(directory, {});
+        return MapDownloads(directory);
+    }
+    const auto catalog = mode == DownloadMode::LiveOnly
+        ? QUrl() : fixture.resolved(QUrl(QStringLiteral("/get_indexes?gzip")));
+    return MapDownloads(directory, catalog, fixture.resolved(QUrl(QStringLiteral("/download"))),
+                        fixture.resolved(QUrl(QStringLiteral("/check_live"))));
+}
+
 int checkLiveUpdates(QGuiApplication &app, StorageLocation &storage, QSettings &settings, const QUrl &liveFixture)
 {
     int result = EXIT_FAILURE;
     {
         const auto directory = QDir(storage.dataPath()).filePath(QStringLiteral("maps"));
-        const auto endpoint = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://download.osmand.net/download"))
-                                                   : liveFixture.resolved(QUrl(QStringLiteral("/download")));
-        const auto index = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://osmand.net/check_live"))
-                                                : liveFixture.resolved(QUrl(QStringLiteral("/check_live")));
-        MapDownloads downloads(directory, {}, endpoint, index);
+        auto downloads = startupDownloads(directory, liveFixture, DownloadMode::LiveOnly);
         if (!liveFixture.isEmpty())
             downloads.setWifiConnectionProvider([] { return false; });
         downloads.setSettings(settings);
@@ -408,16 +420,8 @@ int main(int argc, char **argv)
         MediaCapture mediaCapture(mediaNotes);
         OnlineRasterSources onlineRasterSources(dataDir.filePath(QStringLiteral("tile-sources.xml")),
                                                 cacheDir.filePath(QStringLiteral("online-tiles")));
-        const auto catalog = downloadFixture.isEmpty()
-            ? QUrl(QStringLiteral("https://download.osmand.net/get_indexes?gzip"))
-            : downloadFixture.resolved(QUrl(QStringLiteral("/get_indexes?gzip")));
-        const auto endpoint = downloadFixture.isEmpty()
-            ? QUrl(QStringLiteral("https://download.osmand.net/download"))
-            : downloadFixture.resolved(QUrl(QStringLiteral("/download")));
-        const auto liveIndex = downloadFixture.isEmpty()
-            ? QUrl(QStringLiteral("https://osmand.net/check_live"))
-            : downloadFixture.resolved(QUrl(QStringLiteral("/check_live")));
-        MapDownloads downloads(dataDir.filePath(QStringLiteral("maps")), catalog, endpoint, liveIndex);
+        auto downloads = startupDownloads(dataDir.filePath(QStringLiteral("maps")), downloadFixture,
+                                          DownloadMode::Interactive);
         downloads.setSettings(settings);
         const auto installed = downloads.installedMaps();
         if (!inputs.maps.isEmpty()) {
