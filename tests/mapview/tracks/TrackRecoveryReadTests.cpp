@@ -242,12 +242,8 @@ void TrackRecoveryTest::preservesLegacyBoundaryIdentityOnRecovery()
     }
 }
 
-void TrackRecoveryTest::recoversPopulatedLegacyTrack()
+static void populateLegacyTrip(const QString &legacyDb)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    // Populate the old schema before any additive columns or marker tables exist.
-    const auto legacyDb = directory.filePath(QStringLiteral("legacy-populated.sqlite"));
     {
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated"));
         legacy.setDatabaseName(legacyDb);
@@ -266,30 +262,10 @@ void TrackRecoveryTest::recoversPopulatedLegacyTrack()
             " (7,1500,56.95,24.15,'Old point','Category','Description','Old trip','old-trip')")));
     }
     QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated"));
-    for (int pass = 0; pass < 2; ++pass) {
-        Tracks legacyTracks(directory.filePath(QStringLiteral("legacy-populated-tracks")));
-        MapLocation legacyLocation(new TestPositionSource);
-        TrackRecorder legacy(legacyTracks, legacyLocation, legacyDb);
-        QVERIFY2(legacy.error().isEmpty(), qPrintable(legacy.error()));
-        QCOMPARE(legacy.state(), TrackRecorder::Paused);
-        QCOMPARE(legacy.pointCount(), 2);
-        QVERIFY(!legacy.segmentPending());
-        const auto positions = legacy.recordedPositions();
-        QCOMPARE(positions.size(), 2);
-        QCOMPARE(positions.at(0).timestamp().toMSecsSinceEpoch(), qint64(1000));
-        QCOMPARE(positions.at(0).coordinate().latitude(), 56.9);
-        QCOMPARE(positions.at(0).coordinate().altitude(), 10.0);
-        QCOMPARE(positions.at(0).attribute(QGeoPositionInfo::GroundSpeed), 2.0);
-        QCOMPARE(positions.at(1).timestamp().toMSecsSinceEpoch(), qint64(2000));
-        QVERIFY(!positions.at(1).hasAttribute(QGeoPositionInfo::GroundSpeed));
-        QCOMPARE(legacy.waypoints().size(), 1);
-        const auto waypoint = legacy.waypoints().first().toMap();
-        QCOMPARE(waypoint.value(QStringLiteral("id")).toLongLong(), qint64(7));
-        QCOMPARE(waypoint.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.95));
-        QCOMPARE(waypoint.value(QStringLiteral("name")).toString(), QStringLiteral("Old point"));
-        QCOMPARE(waypoint.value(QStringLiteral("category")).toString(), QStringLiteral("Category"));
-        QCOMPARE(waypoint.value(QStringLiteral("description")).toString(), QStringLiteral("Description"));
-    }
+}
+
+static void checkMigratedTrip(const QString &legacyDb)
+{
     {
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated-check"));
         legacy.setDatabaseName(legacyDb);
@@ -324,4 +300,40 @@ void TrackRecoveryTest::recoversPopulatedLegacyTrack()
         QVERIFY(!query.next());
     }
     QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated-check"));
+}
+
+void TrackRecoveryTest::recoversPopulatedLegacyTrack()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // Populate the old schema before any additive columns or marker tables exist.
+    const auto legacyDb = directory.filePath(QStringLiteral("legacy-populated.sqlite"));
+    populateLegacyTrip(legacyDb);
+    if (QTest::currentTestFailed())
+        return;
+    for (int pass = 0; pass < 2; ++pass) {
+        Tracks legacyTracks(directory.filePath(QStringLiteral("legacy-populated-tracks")));
+        MapLocation legacyLocation(new TestPositionSource);
+        TrackRecorder legacy(legacyTracks, legacyLocation, legacyDb);
+        QVERIFY2(legacy.error().isEmpty(), qPrintable(legacy.error()));
+        QCOMPARE(legacy.state(), TrackRecorder::Paused);
+        QCOMPARE(legacy.pointCount(), 2);
+        QVERIFY(!legacy.segmentPending());
+        const auto positions = legacy.recordedPositions();
+        QCOMPARE(positions.size(), 2);
+        QCOMPARE(positions.at(0).timestamp().toMSecsSinceEpoch(), qint64(1000));
+        QCOMPARE(positions.at(0).coordinate().latitude(), 56.9);
+        QCOMPARE(positions.at(0).coordinate().altitude(), 10.0);
+        QCOMPARE(positions.at(0).attribute(QGeoPositionInfo::GroundSpeed), 2.0);
+        QCOMPARE(positions.at(1).timestamp().toMSecsSinceEpoch(), qint64(2000));
+        QVERIFY(!positions.at(1).hasAttribute(QGeoPositionInfo::GroundSpeed));
+        QCOMPARE(legacy.waypoints().size(), 1);
+        const auto waypoint = legacy.waypoints().first().toMap();
+        QCOMPARE(waypoint.value(QStringLiteral("id")).toLongLong(), qint64(7));
+        QCOMPARE(waypoint.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.95));
+        QCOMPARE(waypoint.value(QStringLiteral("name")).toString(), QStringLiteral("Old point"));
+        QCOMPARE(waypoint.value(QStringLiteral("category")).toString(), QStringLiteral("Category"));
+        QCOMPARE(waypoint.value(QStringLiteral("description")).toString(), QStringLiteral("Description"));
+    }
+    checkMigratedTrip(legacyDb);
 }
