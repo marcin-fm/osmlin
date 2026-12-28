@@ -80,6 +80,102 @@ void PluginTest::persistsBundledPlugins()
 
 
 
+namespace {
+void scrollToPluginImport(QQuickWindow *window, QPointingDevice *touch, QQuickItem *scroll)
+{
+    saveScreenshot(window, QStringLiteral("phone-plugins-initial.png"));
+    const QPoint bottom = scroll->mapToScene(QPointF(scroll->width() * 0.3, scroll->height() * 0.8)).toPoint();
+    const QPoint top = scroll->mapToScene(QPointF(scroll->width() * 0.3, scroll->height() * 0.25)).toPoint();
+    for (int gesture = 0; gesture < 12 && !scroll->property("atYEnd").toBool(); ++gesture) {
+        QTest::touchEvent(window, touch).press(0, bottom, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, top, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).release(0, top, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        saveScreenshot(window, QStringLiteral("phone-plugins-scroll-%1.png").arg(gesture + 1));
+    }
+    QVERIFY(scroll->property("atYEnd").toBool());
+    auto *importPackage = sceneItem(window->contentItem(), QStringLiteral("importPluginPackage"));
+    QVERIFY(importPackage && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(importPackage)));
+}
+
+template<typename Tap>
+void checkPluginDetails(QQuickWindow *window, BundledPlugins &plugins, QQuickItem *page,
+                        QQuickItem *scroll, const Tap &tap)
+{
+    // Open a bundled entry from the touch-scrolled bottom of the list.
+    QQuickItem *entryDetails = nullptr;
+    for (const auto &entry : plugins.catalog()) {
+        const auto id = entry.toMap().value(QStringLiteral("id")).toString();
+        auto *candidate = sceneItem(window->contentItem(), QStringLiteral("pluginDetails-") + id);
+        if (candidate && candidate->isVisible()
+            && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(candidate))) {
+            entryDetails = candidate;
+            break;
+        }
+    }
+    QVERIFY(entryDetails);
+    const auto selectedId = entryDetails->objectName().mid(QStringLiteral("pluginDetails-").size());
+    const auto scrollPosition = scroll->property("contentY").toReal();
+    QVERIFY(scrollPosition > 0);
+    saveScreenshot(window, QStringLiteral("phone-plugins-before-details.png"));
+    tap(entryDetails);
+    QVERIFY(layersReady(window));
+    auto *details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"));
+    QTRY_VERIFY(details && details->isVisible());
+    auto *detailsToggle = sceneItem(details, QStringLiteral("pluginDetailsToggle"));
+    QVERIFY(detailsToggle && detailsToggle->isVisible());
+    auto *description = sceneItem(details, QStringLiteral("pluginDetailsDescription"));
+    QVERIFY(description && !description->property("text").toString().isEmpty());
+    const bool wasEnabled = plugins.activeIds().contains(selectedId);
+    QCOMPARE(detailsToggle->property("checked").toBool(), wasEnabled);
+    auto *accessibleToggle = QAccessible::queryAccessibleInterface(detailsToggle);
+    QVERIFY(accessibleToggle);
+    QCOMPARE(accessibleToggle->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleToggle->text(QAccessible::Name), details->property("title").toString());
+    QCOMPARE(bool(accessibleToggle->state().checked), wasEnabled);
+    saveScreenshot(window, QStringLiteral("phone-plugin-details.png"));
+    tap(detailsToggle);
+    QTRY_COMPARE(plugins.activeIds().contains(selectedId), !wasEnabled);
+    QTRY_COMPARE(bool(accessibleToggle->state().checked), !wasEnabled);
+    tap(detailsToggle);
+    QTRY_COMPARE(plugins.activeIds().contains(selectedId), wasEnabled);
+    auto *back = details->findChild<QObject *>(QStringLiteral("closePluginDetails"));
+    QVERIFY(back);
+    const auto findAction = [back](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->isVisible() && parent->isEnabled()
+            && parent->property("action").value<QObject *>() == back
+            && parent->width() > 0 && parent->height() > 0)
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *found = find(find, child))
+                return found;
+        return nullptr;
+    };
+    QQuickItem *backButton = nullptr;
+    QTRY_VERIFY((backButton = findAction(findAction, window->contentItem())));
+    tap(backButton);
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(page->isVisible());
+    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("pluginDetails-") + selectedId), entryDetails);
+    QTRY_VERIFY(entryDetails->hasActiveFocus());
+    saveScreenshot(window, QStringLiteral("phone-plugins-returned.png"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY((details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"))) && details->isVisible());
+    QTest::keyClick(window, Qt::Key_Back);
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(page->isVisible());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("pluginDetails-") + selectedId), entryDetails);
+    QTRY_VERIFY(entryDetails->hasActiveFocus());
+    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
+}
+}
+
 void PluginTest::togglesBundledPluginsWithTouch()
 {
     const QTemporaryDir directory;
@@ -162,89 +258,10 @@ void PluginTest::togglesBundledPluginsWithTouch()
     QVERIFY(page);
     auto *scroll = page->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll && scroll->property("atYEnd").isValid());
-    saveScreenshot(window, QStringLiteral("phone-plugins-initial.png"));
-    const QPoint bottom = scroll->mapToScene(QPointF(scroll->width() * 0.3, scroll->height() * 0.8)).toPoint();
-    const QPoint top = scroll->mapToScene(QPointF(scroll->width() * 0.3, scroll->height() * 0.25)).toPoint();
-    for (int gesture = 0; gesture < 12 && !scroll->property("atYEnd").toBool(); ++gesture) {
-        QTest::touchEvent(window, touch).press(0, bottom, window);
-        QTest::qWait(50);
-        QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
-        QTest::qWait(50);
-        QTest::touchEvent(window, touch).move(0, top, window);
-        QTest::qWait(50);
-        QTest::touchEvent(window, touch).release(0, top, window);
-        QTRY_VERIFY(!scroll->property("moving").toBool());
-        saveScreenshot(window, QStringLiteral("phone-plugins-scroll-%1.png").arg(gesture + 1));
-    }
-    QVERIFY(scroll->property("atYEnd").toBool());
-    auto *importPackage = sceneItem(window->contentItem(), QStringLiteral("importPluginPackage"));
-    QVERIFY(importPackage && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(importPackage)));
-
-    // Open a bundled entry from the touch-scrolled bottom of the list.
-    QQuickItem *entryDetails = nullptr;
-    for (const auto &entry : plugins.catalog()) {
-        const auto id = entry.toMap().value(QStringLiteral("id")).toString();
-        auto *candidate = sceneItem(window->contentItem(), QStringLiteral("pluginDetails-") + id);
-        if (candidate && candidate->isVisible()
-            && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(candidate))) {
-            entryDetails = candidate;
-            break;
-        }
-    }
-    QVERIFY(entryDetails);
-    const auto selectedId = entryDetails->objectName().mid(QStringLiteral("pluginDetails-").size());
-    const auto scrollPosition = scroll->property("contentY").toReal();
-    QVERIFY(scrollPosition > 0);
-    saveScreenshot(window, QStringLiteral("phone-plugins-before-details.png"));
-    tap(entryDetails);
-    QVERIFY(layersReady(window));
-    auto *details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"));
-    QTRY_VERIFY(details && details->isVisible());
-    auto *detailsToggle = sceneItem(details, QStringLiteral("pluginDetailsToggle"));
-    QVERIFY(detailsToggle && detailsToggle->isVisible());
-    auto *description = sceneItem(details, QStringLiteral("pluginDetailsDescription"));
-    QVERIFY(description && !description->property("text").toString().isEmpty());
-    const bool wasEnabled = plugins.activeIds().contains(selectedId);
-    QCOMPARE(detailsToggle->property("checked").toBool(), wasEnabled);
-    auto *accessibleToggle = QAccessible::queryAccessibleInterface(detailsToggle);
-    QVERIFY(accessibleToggle);
-    QCOMPARE(accessibleToggle->role(), QAccessible::CheckBox);
-    QCOMPARE(accessibleToggle->text(QAccessible::Name), details->property("title").toString());
-    QCOMPARE(bool(accessibleToggle->state().checked), wasEnabled);
-    saveScreenshot(window, QStringLiteral("phone-plugin-details.png"));
-    tap(detailsToggle);
-    QTRY_COMPARE(plugins.activeIds().contains(selectedId), !wasEnabled);
-    QTRY_COMPARE(bool(accessibleToggle->state().checked), !wasEnabled);
-    tap(detailsToggle);
-    QTRY_COMPARE(plugins.activeIds().contains(selectedId), wasEnabled);
-    auto *back = details->findChild<QObject *>(QStringLiteral("closePluginDetails"));
-    QVERIFY(back);
-    const auto findAction = [back](auto &&find, QQuickItem *parent) -> QQuickItem * {
-        if (parent->isVisible() && parent->isEnabled()
-            && parent->property("action").value<QObject *>() == back
-            && parent->width() > 0 && parent->height() > 0)
-            return parent;
-        for (auto *child : parent->childItems())
-            if (auto *found = find(find, child))
-                return found;
-        return nullptr;
-    };
-    QQuickItem *backButton = nullptr;
-    QTRY_VERIFY((backButton = findAction(findAction, window->contentItem())));
-    tap(backButton);
-    QVERIFY(layersReady(window));
-    QTRY_VERIFY(page->isVisible());
-    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
-    QTRY_VERIFY(entryDetails->hasActiveFocus());
-    saveScreenshot(window, QStringLiteral("phone-plugins-returned.png"));
-    QTest::keyClick(window, Qt::Key_Space);
-    QVERIFY(layersReady(window));
-    QTRY_VERIFY((details = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"))) && details->isVisible());
-    QTest::keyClick(window, Qt::Key_Back);
-    QVERIFY(layersReady(window));
-    QTRY_VERIFY(page->isVisible());
-    QTRY_VERIFY(entryDetails->hasActiveFocus());
-    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scrollPosition) < 2);
+    scrollToPluginImport(window, touch, scroll);
+    if (QTest::currentTestFailed())
+        return;
+    checkPluginDetails(window, plugins, page, scroll, tap);
 }
 
 void PluginTest::togglesBundledPluginsOnDesktop()
