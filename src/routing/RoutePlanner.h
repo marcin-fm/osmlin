@@ -438,6 +438,7 @@ private:
     bool canEditRouteTargets() const;
     friend class RouteQuickActionTransaction;
     friend class MapViewTest;
+    friend class OnlineEngineTest;
     friend class PublicTransportTest;
     friend class TrackTargetTest;
     QString formatDistance(double distance) const;

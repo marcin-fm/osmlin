@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "OnlineEngineTest.h"
 #include "mapview/routing/progress/StopProgressTestAccess.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
@@ -506,80 +507,86 @@ void MapViewTest::onlineRoutingResponses()
     runOnlineEngine(server, provider, body, expected, error.isEmpty(), credential, turn, error);
 }
 
-void MapViewTest::onlineRoutingEngines()
+void OnlineEngineTest::providerChangeDuringNotification()
 {
-    {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        QSettings settings(directory.filePath(QStringLiteral("reentry.ini")), QSettings::IniFormat);
-        RoutePlanner planner;
-        planner.setSettings(settings);
-        planner.setRoutingProvider(QStringLiteral("graphhopper"));
-        int notifications = 0;
-        const auto connection = connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
-            ++notifications;
-            settings.setValue(QStringLiteral("routing/provider/car"), QStringLiteral("offline"));
-            planner.m_state = RoutePlanner::Ready;
-        });
-        QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
-        planner.setOnlineRoutingUrl(QStringLiteral("https://example.test/route"));
-        QCOMPARE(notifications, 1);
-        QCOMPARE(routes.size(), 0);
-        QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Url/car")).toString(),
-                 QStringLiteral("https://example.test/route"));
-
-        settings.setValue(QStringLiteral("routing/provider/car"), QStringLiteral("graphhopper"));
-        planner.m_state = RoutePlanner::Idle;
-        planner.setOnlineRoutingVehicle(QStringLiteral("bike"));
-        QCOMPARE(notifications, 2);
-        QCOMPARE(routes.size(), 1);
-        QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Vehicle/car")).toString(),
-                 QStringLiteral("bike"));
-        disconnect(connection);
-    }
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    {
-        QSettings sharedSettings(directory.filePath(QStringLiteral("shared-engines.ini")), QSettings::IniFormat);
-        RoutePlanner shared;
-        shared.setSettings(sharedSettings);
-        shared.setProfile(QStringLiteral("car"));
-        shared.setRoutingProvider(QStringLiteral("graphhopper"));
-        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1111/car-default"));
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/car-default"));
-        shared.addOnlineRoutingInstance();
-        const auto retainedInstance = shared.onlineRoutingInstance();
-        QVERIFY(!retainedInstance.isEmpty());
-        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:2222/retained"));
-        shared.addOnlineRoutingInstance();
-        const auto removedInstance = shared.onlineRoutingInstance();
-        QVERIFY(!removedInstance.isEmpty());
-        QVERIFY(removedInstance != retainedInstance);
-        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:3333/shared"));
-        shared.setProfile(QStringLiteral("bicycle"));
-        shared.setRoutingProvider(QStringLiteral("graphhopper"));
-        shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
-        shared.setOnlineRoutingInstance(removedInstance);
-        QCOMPARE(shared.onlineRoutingInstance(), removedInstance);
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:3333/shared"));
-        shared.setProfile(QStringLiteral("car"));
-        QCOMPARE(shared.onlineRoutingInstance(), removedInstance);
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:3333/shared"));
-        QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance, removedInstance}));
+    QSettings settings(directory.filePath(QStringLiteral("reentry.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("graphhopper"));
+    int notifications = 0;
+    const auto connection = connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
+        ++notifications;
+        settings.setValue(QStringLiteral("routing/provider/car"), QStringLiteral("offline"));
+        planner.m_state = RoutePlanner::Ready;
+    });
+    QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
+    planner.setOnlineRoutingUrl(QStringLiteral("https://example.test/route"));
+    QCOMPARE(notifications, 1);
+    QCOMPARE(routes.size(), 0);
+    QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Url/car")).toString(),
+             QStringLiteral("https://example.test/route"));
 
-        shared.removeOnlineRoutingInstance();
-        QCOMPARE(shared.onlineRoutingInstance(), QString());
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/car-default"));
-        QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance}));
-        shared.setProfile(QStringLiteral("bicycle"));
-        QCOMPARE(shared.onlineRoutingInstance(), QString());
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
-        QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance}));
-        shared.setOnlineRoutingInstance(retainedInstance);
-        QCOMPARE(shared.onlineRoutingInstance(), retainedInstance);
-        QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/retained"));
-    }
+    settings.setValue(QStringLiteral("routing/provider/car"), QStringLiteral("graphhopper"));
+    planner.m_state = RoutePlanner::Idle;
+    planner.setOnlineRoutingVehicle(QStringLiteral("bike"));
+    QCOMPARE(notifications, 2);
+    QCOMPARE(routes.size(), 1);
+    QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Vehicle/car")).toString(),
+             QStringLiteral("bike"));
+    disconnect(connection);
+}
+
+void OnlineEngineTest::removeSharedEngineAcrossProfiles()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings sharedSettings(directory.filePath(QStringLiteral("shared-engines.ini")), QSettings::IniFormat);
+    RoutePlanner shared;
+    shared.setSettings(sharedSettings);
+    shared.setProfile(QStringLiteral("car"));
+    shared.setRoutingProvider(QStringLiteral("graphhopper"));
+    shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1111/car-default"));
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/car-default"));
+    shared.addOnlineRoutingInstance();
+    const auto retainedInstance = shared.onlineRoutingInstance();
+    QVERIFY(!retainedInstance.isEmpty());
+    shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:2222/retained"));
+    shared.addOnlineRoutingInstance();
+    const auto removedInstance = shared.onlineRoutingInstance();
+    QVERIFY(!removedInstance.isEmpty());
+    QVERIFY(removedInstance != retainedInstance);
+    shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:3333/shared"));
+    shared.setProfile(QStringLiteral("bicycle"));
+    shared.setRoutingProvider(QStringLiteral("graphhopper"));
+    shared.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
+    shared.setOnlineRoutingInstance(removedInstance);
+    QCOMPARE(shared.onlineRoutingInstance(), removedInstance);
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:3333/shared"));
+    shared.setProfile(QStringLiteral("car"));
+    QCOMPARE(shared.onlineRoutingInstance(), removedInstance);
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:3333/shared"));
+    QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance, removedInstance}));
+
+    shared.removeOnlineRoutingInstance();
+    QCOMPARE(shared.onlineRoutingInstance(), QString());
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/car-default"));
+    QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance}));
+    shared.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(shared.onlineRoutingInstance(), QString());
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:4444/bicycle-default"));
+    QCOMPARE(shared.onlineRoutingInstances(), (QStringList{retainedInstance}));
+    shared.setOnlineRoutingInstance(retainedInstance);
+    QCOMPARE(shared.onlineRoutingInstance(), retainedInstance);
+    QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/retained"));
+}
+
+void MapViewTest::onlineRoutingEngines()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
     RoutePlanner planner;
     planner.setSettings(settings);
@@ -666,7 +673,22 @@ void MapViewTest::onlineRoutingEngines()
     QVERIFY(!third.onlineGpxTimestamps());
     QVERIFY(!third.onlineGpxFallback());
     QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("car"));
+}
 
+void OnlineEngineTest::parsesDownloadedGpx()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    runOnlineEngine(server, QStringLiteral("gpx"),
+        R"(<?xml version="1.0"?><gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="2" lon="1"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="3" lon="2"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="4" lon="3"><time>2026-01-01T00:02:00Z</time></trkpt></trkseg></trk></gpx>)",
+        "point=2.000000,1.000000", true);
+    runOnlineEngine(server, QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
+}
+
+void OnlineEngineTest::matchesFallbackTraceWithAndWithoutRoads()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     // A failed GPX service can fall back to the installed offline routing map.
     RouteProvider::Options fallback;
     fallback.onlineRouting = true;
@@ -681,11 +703,6 @@ void MapViewTest::onlineRoutingEngines()
 
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    runOnlineEngine(server, QStringLiteral("gpx"),
-        R"(<?xml version="1.0"?><gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="2" lon="1"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="3" lon="2"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="4" lon="3"><time>2026-01-01T00:02:00Z</time></trkpt></trkseg></trk></gpx>)",
-        "point=2.000000,1.000000", true);
-    runOnlineEngine(server, QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
-
     // The GPX provider can match a downloaded trace against the installed roads.
     const auto &trace = offline.points;
     const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
@@ -765,6 +782,10 @@ void MapViewTest::onlineRoutingEngines()
     QVERIFY(!unmatched.geometry);
     QCOMPARE(unmatched.points.size(), trace.size());
     QVERIFY(qAbs(unmatched.duration - (trace.size() - 1) * 30.0) < 0.01);
+}
+
+void OnlineEngineTest::reportsOfflineFallbackFailure()
+{
 
     RouteProvider::Options noFallback;
     noFallback.onlineRouting = true;
