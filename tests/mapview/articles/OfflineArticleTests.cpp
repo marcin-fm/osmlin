@@ -236,6 +236,92 @@ void MapViewTest::storesOfflineTravelArticles()
     QVERIFY(guide.cachedArticleImage(QStringLiteral("https://example.test/remote.png")).isEmpty());
 }
 
+namespace {
+void checkTravelRegions(MapDownloads &downloads, const QVariantMap &savedDestination,
+                        const MapDownloads::Region &port)
+{
+    auto unknownDestination = savedDestination;
+    unknownDestination.insert(QStringLiteral("location"), QPointF(0, 0));
+    const auto partial = downloads.neededTravelMaps({savedDestination, unknownDestination});
+    QCOMPARE(partial.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
+    QCOMPARE(partial.value(QStringLiteral("unresolved")).toInt(), 1);
+    QCOMPARE(partial.value(QStringLiteral("items")).toList().size(), 2);
+    const auto unmatched = downloads.neededTravelMaps({unknownDestination});
+    QCOMPARE(unmatched.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
+    QCOMPARE(unmatched.value(QStringLiteral("unresolved")).toInt(), 1);
+    QVERIFY(unmatched.value(QStringLiteral("items")).toList().isEmpty());
+    // Two distinct destinations in separate regions must each contribute both
+    // resource types; an unmatched third must not suppress the usable results.
+    const auto otherPoint = OsmAnd::Utilities::convertLatLonTo31({0.0, 0.0});
+    const int otherX = otherPoint.x, otherY = otherPoint.y;
+    downloads.setRegions({port,
+                          {QStringLiteral("docks"), {}, QStringLiteral("Docks"), QStringLiteral("Docks_europe"),
+                           {{{otherX - 1000, otherY - 1000}, {otherX + 1000, otherY - 1000},
+                             {otherX + 1000, otherY + 1000}, {otherX - 1000, otherY + 1000}}}}});
+    auto outsideDestination = savedDestination;
+    outsideDestination.insert(QStringLiteral("location"), QPointF(30, 30));
+    const auto multiple = downloads.neededTravelMaps({savedDestination, unknownDestination, outsideDestination});
+    QCOMPARE(multiple.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
+    QCOMPARE(multiple.value(QStringLiteral("unresolved")).toInt(), 1);
+    QCOMPARE(multiple.value(QStringLiteral("items")).toList().size(), 4);
+    downloads.selectStandardMapAt(QPointF(30, 30), QStringLiteral("No such destination"));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.selectWikipediaAt(QPointF(30, 30), QStringLiteral("No such destination"));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.browseStandardMaps();
+    QVERIFY(downloads.rowCount() > 0);
+    downloads.setRegions({port});
+    auto invalidDestination = savedDestination;
+    invalidDestination.remove(QStringLiteral("location"));
+    QCOMPARE(downloads.neededTravelMaps({invalidDestination}).value(QStringLiteral("unresolved")).toInt(), 1);
+}
+
+void prepareTravelResources(MapDownloads &downloads, const QVariantMap &savedDestination,
+                            const QTemporaryDir &directory)
+{
+    downloads.setRegions({});
+    const auto location = savedDestination.value(QStringLiteral("location")).toPointF();
+    QCOMPARE(downloads.neededTravelMaps({savedDestination}).value(QStringLiteral("status")).toString(),
+             QStringLiteral("regions"));
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
+    const int x = point.x, y = point.y;
+    const MapDownloads::Region port{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
+                                    {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                                      {x + 1000, y + 1000}, {x - 1000, y + 1000}}}};
+    downloads.setRegions({port});
+    QCOMPARE(downloads.neededTravelMaps({savedDestination}).value(QStringLiteral("status")).toString(),
+             QStringLiteral("catalog"));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    const auto needed = [&] { return downloads.neededTravelMaps({savedDestination, savedDestination})
+                                     .value(QStringLiteral("items")).toList(); };
+    QCOMPARE(needed().size(), 2);
+    checkTravelRegions(downloads, savedDestination, port);
+    if (QTest::currentTestFailed())
+        return;
+    const auto installed = directory.filePath(QStringLiteral("Port_europe.obf"));
+    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), installed));
+    QCOMPARE(needed().size(), 1);
+    QVERIFY(needed().constFirst().toMap().value(QStringLiteral("archiveName")).toString().contains(QStringLiteral("wiki")));
+    QVERIFY(QFile::remove(installed));
+    downloads.setRegions({port,
+                          {QStringLiteral("docks"), QStringLiteral("port"), QStringLiteral("Docks"),
+                           QStringLiteral("Docks_europe"),
+                           {{{x - 500, y - 500}, {x + 500, y - 500},
+                              {x + 500, y + 500}, {x - 500, y + 500}}}}});
+    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), installed));
+    QCOMPARE(needed().size(), 1);
+    QVERIFY(needed().constFirst().toMap().value(QStringLiteral("archiveName")).toString().contains(QStringLiteral("wiki")));
+    const auto installedWiki = directory.filePath(QStringLiteral("Port_europe.wiki.obf"));
+    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), installedWiki));
+    QVERIFY(needed().isEmpty());
+    QVERIFY(QFile::remove(installedWiki));
+    QVERIFY(QFile::remove(installed));
+    downloads.setRegions({port});
+}
+}
+
 void MapViewTest::readsTravelGuideWithTouch()
 {
     const QUrl book = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TRAVEL_FIXTURE));
@@ -286,78 +372,10 @@ void MapViewTest::readsTravelGuideWithTouch()
         "<wiki type=\"wikimap\" name=\"Docks_europe_2.wiki.obf.zip\"/></osmand_regions>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath),
                            QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing-download"))));
-    downloads.setRegions({});
-    const auto savedDestination = guide.results().constFirst().toMap();
-    const auto location = savedDestination.value(QStringLiteral("location")).toPointF();
-    QCOMPARE(downloads.neededTravelMaps({savedDestination}).value(QStringLiteral("status")).toString(),
-             QStringLiteral("regions"));
-    const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
-    const int x = point.x, y = point.y;
-    const MapDownloads::Region port{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
-                                    {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
-                                      {x + 1000, y + 1000}, {x - 1000, y + 1000}}}};
-    downloads.setRegions({port});
-    QCOMPARE(downloads.neededTravelMaps({savedDestination}).value(QStringLiteral("status")).toString(),
-             QStringLiteral("catalog"));
-    downloads.refresh();
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
-    const auto needed = [&] { return downloads.neededTravelMaps({savedDestination, savedDestination})
-                                     .value(QStringLiteral("items")).toList(); };
-    QCOMPARE(needed().size(), 2);
-    auto unknownDestination = savedDestination;
-    unknownDestination.insert(QStringLiteral("location"), QPointF(0, 0));
-    const auto partial = downloads.neededTravelMaps({savedDestination, unknownDestination});
-    QCOMPARE(partial.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
-    QCOMPARE(partial.value(QStringLiteral("unresolved")).toInt(), 1);
-    QCOMPARE(partial.value(QStringLiteral("items")).toList().size(), 2);
-    const auto unmatched = downloads.neededTravelMaps({unknownDestination});
-    QCOMPARE(unmatched.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
-    QCOMPARE(unmatched.value(QStringLiteral("unresolved")).toInt(), 1);
-    QVERIFY(unmatched.value(QStringLiteral("items")).toList().isEmpty());
-    // Two distinct destinations in separate regions must each contribute both
-    // resource types; an unmatched third must not suppress the usable results.
-    const auto otherPoint = OsmAnd::Utilities::convertLatLonTo31({0.0, 0.0});
-    const int otherX = otherPoint.x, otherY = otherPoint.y;
-    downloads.setRegions({port,
-                          {QStringLiteral("docks"), {}, QStringLiteral("Docks"), QStringLiteral("Docks_europe"),
-                           {{{otherX - 1000, otherY - 1000}, {otherX + 1000, otherY - 1000},
-                             {otherX + 1000, otherY + 1000}, {otherX - 1000, otherY + 1000}}}}});
-    auto outsideDestination = savedDestination;
-    outsideDestination.insert(QStringLiteral("location"), QPointF(30, 30));
-    const auto multiple = downloads.neededTravelMaps({savedDestination, unknownDestination, outsideDestination});
-    QCOMPARE(multiple.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
-    QCOMPARE(multiple.value(QStringLiteral("unresolved")).toInt(), 1);
-    QCOMPARE(multiple.value(QStringLiteral("items")).toList().size(), 4);
-    downloads.selectStandardMapAt(QPointF(30, 30), QStringLiteral("No such destination"));
-    QCOMPARE(downloads.rowCount(), 0);
-    downloads.selectWikipediaAt(QPointF(30, 30), QStringLiteral("No such destination"));
-    QCOMPARE(downloads.rowCount(), 0);
-    downloads.browseStandardMaps();
-    QVERIFY(downloads.rowCount() > 0);
-    downloads.setRegions({port});
-    auto invalidDestination = savedDestination;
-    invalidDestination.remove(QStringLiteral("location"));
-    QCOMPARE(downloads.neededTravelMaps({invalidDestination}).value(QStringLiteral("unresolved")).toInt(), 1);
-    const auto installed = directory.filePath(QStringLiteral("Port_europe.obf"));
-    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), installed));
-    QCOMPARE(needed().size(), 1);
-    QVERIFY(needed().constFirst().toMap().value(QStringLiteral("archiveName")).toString().contains(QStringLiteral("wiki")));
-    QVERIFY(QFile::remove(installed));
-    downloads.setRegions({port,
-                          {QStringLiteral("docks"), QStringLiteral("port"), QStringLiteral("Docks"),
-                           QStringLiteral("Docks_europe"),
-                           {{{x - 500, y - 500}, {x + 500, y - 500},
-                              {x + 500, y + 500}, {x - 500, y + 500}}}}});
-    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), installed));
-    QCOMPARE(needed().size(), 1);
-    QVERIFY(needed().constFirst().toMap().value(QStringLiteral("archiveName")).toString().contains(QStringLiteral("wiki")));
-    const auto installedWiki = directory.filePath(QStringLiteral("Port_europe.wiki.obf"));
-    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), installedWiki));
-    QVERIFY(needed().isEmpty());
-    QVERIFY(QFile::remove(installedWiki));
-    QVERIFY(QFile::remove(installed));
-    downloads.setRegions({port});
+    prepareTravelResources(downloads, guide.results().constFirst().toMap(), directory);
+    if (QTest::currentTestFailed())
+        return;
+
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)},
