@@ -363,14 +363,11 @@ static void compareLookupWorker(const QUrl &fixture, const QPointF &position)
     QCOMPARE(actual.backward, expected.backward);
 }
 
-void MapViewTest::showsLinkedRoadSpeedOnPhone()
+static void findLinkedRoadSpeed(const QUrl &fixture, QPointF &position, QString &expected)
 {
-    const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     const auto route = RouteProvider::calculate({fixture}, {24.159547, 56.92607}, {24.169659, 56.923128},
                                                 QStringLiteral("car"));
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
-    QPointF position;
-    QString expected;
     for (const auto &span : route.roads) {
         if (span.maximumSpeed <= 0 || span.maximumSpeed == 40)
             continue;
@@ -384,9 +381,16 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
     }
     QVERIFY(!expected.isEmpty());
     compareLookupWorker(fixture, position);
+}
+
+void MapViewTest::showsLinkedRoadSpeedOnPhone()
+{
+    const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    QPointF position;
+    QString expected;
+    findLinkedRoadSpeed(fixture, position, expected);
     if (QTest::currentTestFailed())
         return;
-
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QTemporaryDir directory;
