@@ -257,6 +257,59 @@ void AstronomyTest::configuresDesktopSolarWidgetMode()
     saveScreenshot(window, QStringLiteral("desktop-solar-widget-mode.png"));
 }
 
+template<class Find, class Tap>
+static void selectSunsetWidget(QQuickWindow *window, const QString &id, const QString &sunsetId,
+                               const Find &item, const Tap &tap)
+{
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    QVERIFY(layersReady(window));
+    tap(QStringLiteral("configureMapWidgets"));
+    QVERIFY(layersReady(window));
+    const auto pageName = QStringLiteral("widgetsPage");
+    QTRY_VERIFY(item(pageName));
+    tap(QStringLiteral("showWidget-") + id);
+    QTRY_VERIFY(item(QStringLiteral("showWidget-") + id)
+                && item(QStringLiteral("showWidget-") + id)->property("checked").toBool());
+    window->grabWindow();
+    tap(QStringLiteral("solarWidgetSettings-") + id);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("solarWidgetModeDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    const auto checked = [&](const QString &event) {
+        const auto *choice = item(QStringLiteral("solarMode-") + event);
+        return choice && choice->isVisible() && choice->property("checked").toBool();
+    };
+    QTRY_VERIFY(checked(QString()));
+    saveScreenshot(window, QStringLiteral("phone-solar-mode.png"));
+    tap(QStringLiteral("solarMode-") + sunsetId);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    tap(QStringLiteral("solarWidgetSettings-") + id);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(checked(sunsetId));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(item(pageName), "closeRequested"));
+    QVERIFY(layersReady(window));
+    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
+    QVERIFY(layersReady(window));
+}
+
+template<class Tap>
+static void selectAutomaticMapMode(QQuickWindow *window, MapView *map, const Tap &tap)
+{
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    QVERIFY(layersReady(window));
+    tap(QStringLiteral("openMapMode"));
+    tap(QStringLiteral("mapMode3"));
+    tap(QStringLiteral("applyMapMode"));
+    QTRY_COMPARE(map->palette(), MapView::Automatic);
+    auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+    QVERIFY(layersReady(window));
+}
+
 void AstronomyTest::showsSolarWidgetsWithTouch()
 {
     const QTemporaryDir directory;
@@ -298,38 +351,9 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
-    QVERIFY(layersReady(window));
-    tap(QStringLiteral("configureMapWidgets"));
-    QVERIFY(layersReady(window));
-    const auto pageName = QStringLiteral("widgetsPage");
-    QTRY_VERIFY(item(pageName));
-    tap(QStringLiteral("showWidget-") + id);
-    QTRY_VERIFY(item(QStringLiteral("showWidget-") + id)
-                && item(QStringLiteral("showWidget-") + id)->property("checked").toBool());
-    window->grabWindow();
-    tap(QStringLiteral("solarWidgetSettings-") + id);
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("solarWidgetModeDialog"));
-    QVERIFY(dialog);
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    const auto checked = [&](const QString &event) {
-        const auto *choice = item(QStringLiteral("solarMode-") + event);
-        return choice && choice->isVisible() && choice->property("checked").toBool();
-    };
-    QTRY_VERIFY(checked(QString()));
-    saveScreenshot(window, QStringLiteral("phone-solar-mode.png"));
-    tap(QStringLiteral("solarMode-") + sunsetId);
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    tap(QStringLiteral("solarWidgetSettings-") + id);
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    QTRY_VERIFY(checked(sunsetId));
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(item(pageName), "closeRequested"));
-    QVERIFY(layersReady(window));
-    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
-    QVERIFY(layersReady(window));
+    selectSunsetWidget(window, id, sunsetId, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(value().startsWith(QStringLiteral("Sunset · ")) && value().endsWith(QStringLiteral(" h")));
 
     // The device panel follows solar, and must move up and back when that
@@ -361,16 +385,9 @@ void AstronomyTest::showsSolarWidgetsWithTouch()
     QTRY_VERIFY(value().startsWith(QStringLiteral("Sunset · ")) && !value().endsWith(QStringLiteral(" h")));
     saveScreenshot(window, QStringLiteral("phone-solar-widget.png"));
 
-    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-    QVERIFY(layersReady(window));
-    tap(QStringLiteral("openMapMode"));
-    tap(QStringLiteral("mapMode3"));
-    tap(QStringLiteral("applyMapMode"));
-    QTRY_COMPARE(map->palette(), MapView::Automatic);
-    auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
-    QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-    QVERIFY(layersReady(window));
+    selectAutomaticMapMode(window, map, tap);
+    if (QTest::currentTestFailed())
+        return;
     const QGeoCoordinate center(map->center().y(), map->center().x());
     QCOMPARE(map->nightColors(), !SunriseSunset::isDaytime(center, QDateTime::currentDateTime()).value());
 
