@@ -15,8 +15,16 @@
 
 using namespace MapViewTestSupport;
 
+void OfflineMapsTest::opensOfflineMapsFromNotificationAndWikipediaRequest_data()
+{
+    QTest::addColumn<bool>("notification");
+    QTest::newRow("notification") << true;
+    QTest::newRow("wikipedia") << false;
+}
+
 void OfflineMapsTest::opensOfflineMapsFromNotificationAndWikipediaRequest()
 {
+    QFETCH(bool, notification);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
@@ -55,14 +63,15 @@ void OfflineMapsTest::opensOfflineMapsFromNotificationAndWikipediaRequest()
     QVERIFY(QMetaObject::invokeMethod(layers, "clear"));
 
     downloads.setView(MapDownloads::LocalMaps);
-    QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",
-        Q_ARG(QString, QStringLiteral("download")), Q_ARG(QString, QStringLiteral("default"))));
-    waitForLayers(window);
-    QCOMPARE(layers->property("depth").toInt(), 2);
-    QCOMPARE(downloads.view(), MapDownloads::LocalMaps);
+    if (notification) {
+        QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",
+            Q_ARG(QString, QStringLiteral("download")), Q_ARG(QString, QStringLiteral("default"))));
+        waitForLayers(window);
+        QCOMPARE(layers->property("depth").toInt(), 2);
+        QCOMPARE(downloads.view(), MapDownloads::LocalMaps);
+        return;
+    }
 
-    QVERIFY(QMetaObject::invokeMethod(layers, "clear"));
-    downloads.setView(MapDownloads::LocalMaps);
     const QPointF location(7.434, 43.747);
     const QString title = QStringLiteral("Monaco");
     auto *articleWorkflow = window->findChild<QObject *>(QStringLiteral("articleReturnWorkflow"));

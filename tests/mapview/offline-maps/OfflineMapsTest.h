@@ -68,6 +68,7 @@ private slots:
     void installedDownloadReactionsTrackServiceLifecycle();
     void firstRunLocationDeniedAndRetry();
     void opensOfflineMapsFromNotificationAndWikipediaRequest();
+    void opensOfflineMapsFromNotificationAndWikipediaRequest_data();
     void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();
     void firstRunWaitsForPositionUpdate_data();
