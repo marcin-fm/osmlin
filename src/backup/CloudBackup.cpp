@@ -697,6 +697,47 @@ void CloudBackup::completeSyncList(Operation operation, int status, bool hasErro
     nextSyncItem();
 }
 
+void CloudBackup::completeRefresh(Operation operation, int status, bool hasError, const QJsonObject &body)
+{
+    if (status != 200 || hasError || !readFiles(body)) {
+        if (operation == ListAfterDeletion) {
+            m_inventory.clear();
+            m_result.clear();
+        }
+        if (!m_error.isEmpty())
+            m_error += u' ';
+        m_error += tr("Could not refresh the cloud file list.");
+    }
+    emit changed();
+}
+
+void CloudBackup::completeTrashInfo(int status, bool hasError, int code, const QJsonObject &body)
+{
+    m_trashInfoName.clear();
+    if (status >= 200 && status < 300 && !hasError
+        && body.value(QStringLiteral("status")).toString() == u"ok") {
+        m_result = tr("Moved the cloud file and its appearance settings to trash.");
+    } else {
+        setServiceError(code, status, body.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString());
+        m_error = tr("The cloud file was moved to trash, but its appearance settings were not. %1").arg(m_error);
+    }
+    listFiles(ListAfterDeletion);
+}
+
+void CloudBackup::completeDeletion(Operation operation)
+{
+    if (operation == TrashFile && !m_trashInfoName.isEmpty()) {
+        send(TrashInfo, QStringLiteral("delete-file"),
+             {{"deviceid", m_device}, {"accessToken", m_token},
+              {"name", m_trashInfoName}, {"type", QStringLiteral("GPX")}});
+        return;
+    }
+    m_result = operation == TrashFile ? tr("Moved the cloud file to trash.")
+        : operation == RestoreTrash ? tr("Restored the cloud file from trash.")
+                                    : tr("Deleted the selected cloud version.");
+    listFiles(ListAfterDeletion);
+}
+
 void CloudBackup::complete(Operation operation, int status, const QJsonObject &body)
 {
     const auto errorValue = body.value(QStringLiteral("error"));
@@ -711,31 +752,10 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         completeUpload(operation, code, status, body);
         return;
     }
-    if (operation == ListAfterChange || operation == ListAfterDeletion) {
-        if (status != 200 || hasError || !readFiles(body)) {
-            if (operation == ListAfterDeletion) {
-                m_inventory.clear();
-                m_result.clear();
-            }
-            if (!m_error.isEmpty())
-                m_error += u' ';
-            m_error += tr("Could not refresh the cloud file list.");
-        }
-        emit changed();
-        return;
-    }
-    if (operation == TrashInfo) {
-        m_trashInfoName.clear();
-        if (status >= 200 && status < 300 && !hasError
-            && body.value(QStringLiteral("status")).toString() == u"ok") {
-            m_result = tr("Moved the cloud file and its appearance settings to trash.");
-        } else {
-            setServiceError(code, status, error.value(QStringLiteral("message")).toString());
-            m_error = tr("The cloud file was moved to trash, but its appearance settings were not. %1").arg(m_error);
-        }
-        listFiles(ListAfterDeletion);
-        return;
-    }
+    if (operation == ListAfterChange || operation == ListAfterDeletion)
+        return completeRefresh(operation, status, hasError, body);
+    if (operation == TrashInfo)
+        return completeTrashInfo(status, hasError, code, body);
     if (operation == Probe && code == (m_signIn ? 104 : 103)) {
         requestCode(m_signIn);
         return;
@@ -768,16 +788,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         case RestoreTrash:
         case TrashFile:
             if (body.value(QStringLiteral("status")).toString() == u"ok") {
-                if (operation == TrashFile && !m_trashInfoName.isEmpty()) {
-                    send(TrashInfo, QStringLiteral("delete-file"),
-                         {{"deviceid", m_device}, {"accessToken", m_token},
-                          {"name", m_trashInfoName}, {"type", QStringLiteral("GPX")}});
-                    return;
-                }
-                m_result = operation == TrashFile ? tr("Moved the cloud file to trash.")
-                    : operation == RestoreTrash ? tr("Restored the cloud file from trash.")
-                                                : tr("Deleted the selected cloud version.");
-                listFiles(ListAfterDeletion);
+                completeDeletion(operation);
                 return;
             }
             break;

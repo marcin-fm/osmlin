@@ -120,6 +120,9 @@ private:
     void completeConflictDownload(bool downloaded, const QByteArray &response);
     void completeConflictList(int status, bool hasError, const QJsonObject &body);
     void completeSyncList(Operation operation, int status, bool hasError, const QJsonObject &body);
+    void completeRefresh(Operation operation, int status, bool hasError, const QJsonObject &body);
+    void completeTrashInfo(int status, bool hasError, int code, const QJsonObject &body);
+    void completeDeletion(Operation operation);
     void complete(Operation operation, int status, const QJsonObject &body);
     bool setDevice(const QJsonObject &body);
     bool readFiles(const QJsonObject &body);
