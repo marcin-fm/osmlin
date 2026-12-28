@@ -144,6 +144,7 @@ private slots:
     void quickActionSignalOrderForPendingStart();
     void quickActionRetargetAfterPassingStop();
     void pausedSimulationRetargetResumesNewRoute();
+    void recordsStandalonePlaybackAndRestoresDeviceFix();
     void simulationCanceledFromActiveNotification();
     void simulationLocationReplacedDuringStartup();
     void simulationStoppedFromRecordingNotification();

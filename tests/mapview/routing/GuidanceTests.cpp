@@ -273,34 +273,8 @@ void MapViewTest::simulatesNavigationWithTouch()
     QCOMPARE(reopenedPlayback.recordedPositions().first().coordinate(), playbackFirst);
     QCOMPARE(reopenedPlayback.recordedPositions().last().coordinate(), playbackInterpolated);
     recorder.start();
-
-    // A standalone GPX simulation uses the same location provider without
-    // replacing its underlying real fix, and rejects invalid input atomically.
-    const auto gpxPath = directory.filePath(QStringLiteral("simulation.gpx"));
-    QVERIFY(MapDownloadFixtures::writeFile(gpxPath, TimedGpxFixture::withMiddlePointHdop()));
-    QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 9, 0));
-    QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 1, 100000));
-    QVERIFY(map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 2, 50));
-    QVERIFY(map->gpxSimulationActive());
-    QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.902) < 0.00001);
-    QCOMPARE(recorder.pointCount(), 2);
-    const auto recordedPlaybackFix = recorder.recordedPositions().constLast();
-    QCOMPARE(recordedPlaybackFix, location.fix());
-    source->epoch = recordedPlaybackFix.timestamp();
-    source->report({24.16, 56.92}, 6);
-    QCOMPARE(recorder.pointCount(), 2);
-    QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(QStringLiteral("/missing.gpx")), 1, 0));
-    QVERIFY(map->gpxSimulationActive());
-    map->stopGpxSimulation();
-    QVERIFY(!map->gpxSimulationActive());
-    QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(6));
-    source->report({24.17, 56.93}, 7);
-    QCOMPARE(recorder.pointCount(), 3);
-    QCOMPARE(recorder.recordedPositions().constLast().coordinate(), QGeoCoordinate(56.93, 24.17, 35));
-    map->setRecorder(&recorder);
-    QVERIFY(map->startGpxSimulation({}, 1, 0, true));
-    QVERIFY(map->gpxSimulationActive());
-    map->stopGpxSimulation();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    QCOMPARE(recorder.pointCount(), 1);
 }
 
 void MapViewTest::timedGpxSimulationUsesSeed()
