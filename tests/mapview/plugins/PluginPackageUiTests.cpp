@@ -277,6 +277,33 @@ void PluginTest::opensPluginPackageWithTouch()
     saveScreenshot(window, QStringLiteral("phone-stored-plugin.png"));
 }
 
+static void prepareStylePackages(const QTemporaryDir &directory, PluginPackages &packages, const QString &local)
+{
+    const auto path = directory.filePath(QStringLiteral("example.osf"));
+    QVERIFY(writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+                                                                 {"rendering/valley.render.xml", valleyStyle},
+                                                                 {"resources/ridge.render.xml", ridgeStyle}})));
+    const auto invalid = directory.filePath(QStringLiteral("broken.osf"));
+    QVERIFY(writeBytes(invalid, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest}})));
+    QVERIFY(writeBytes(local, valleyStyle));
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(path)));
+}
+
+static void selectStylePackage(QPointingDevice *touch, const QTemporaryDir &directory,
+                               QObject *picker, const QString &name)
+{
+    const auto visibleText = [](const QString &text) { return visibleItemWithTextInVisibleWindows(text); };
+    QTRY_VERIFY(visibleText(name));
+    auto *pickerWindow = visibleText(name)->window();
+    QVERIFY(QTest::qWaitForWindowExposed(pickerWindow));
+    QVERIFY(tapControl(touch, visibleText(name)));
+    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(directory.filePath(name)));
+    QTRY_VERIFY(visibleText(QStringLiteral("Open")));
+    QVERIFY(tapControl(touch, visibleText(QStringLiteral("Open"))));
+    QTRY_VERIFY(!picker->property("visible").toBool());
+    QTRY_VERIFY(!QGuiApplication::modalWindow());
+}
+
 void PluginTest::opensPluginUpdateWithTouch()
 {
     const QTemporaryDir directory;
@@ -284,15 +311,10 @@ void PluginTest::opensPluginUpdateWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     BundledPlugins plugins(settings);
     PluginPackages packages(directory.filePath(QStringLiteral("packages")));
-    const auto path = directory.filePath(QStringLiteral("example.osf"));
-    QVERIFY(writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
-                                                                 {"rendering/valley.render.xml", valleyStyle},
-                                                                 {"resources/ridge.render.xml", ridgeStyle}})));
-    const auto invalid = directory.filePath(QStringLiteral("broken.osf"));
-    QVERIFY(writeBytes(invalid, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest}})));
     const auto local = directory.filePath(QStringLiteral("local.render.xml"));
-    QVERIFY(writeBytes(local, valleyStyle));
-    QVERIFY(packages.importPackage(QUrl::fromLocalFile(path)));
+    prepareStylePackages(directory, packages, local);
+    if (QTest::currentTestFailed())
+        return;
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
@@ -356,17 +378,6 @@ void PluginTest::opensPluginUpdateWithTouch()
     const auto visibleText = [](const QString &text) {
         return visibleItemWithTextInVisibleWindows(text);
     };
-    const auto selectFile = [&](QObject *picker, const QString &name) {
-        QTRY_VERIFY(visibleText(name));
-        auto *pickerWindow = visibleText(name)->window();
-        QVERIFY(QTest::qWaitForWindowExposed(pickerWindow));
-        QVERIFY(tapControl(touch, visibleText(name)));
-        QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(directory.filePath(name)));
-        QTRY_VERIFY(visibleText(QStringLiteral("Open")));
-        QVERIFY(tapControl(touch, visibleText(QStringLiteral("Open"))));
-        QTRY_VERIFY(!picker->property("visible").toBool());
-        QTRY_VERIFY(!QGuiApplication::modalWindow());
-    };
     QVERIFY(tapControl(touch, item("updatePluginPackage")));
     QTRY_VERIFY(updatePicker->property("visible").toBool());
     QTRY_VERIFY(visibleText(QStringLiteral("Cancel")));
@@ -377,7 +388,7 @@ void PluginTest::opensPluginUpdateWithTouch()
     QVERIFY(scrollToPackageControl("updatePluginPackage"));
     QVERIFY(tapControl(touch, item("updatePluginPackage")));
     QTRY_VERIFY(updatePicker->property("visible").toBool());
-    selectFile(updatePicker, QStringLiteral("broken.osf"));
+    selectStylePackage(touch, directory, updatePicker, QStringLiteral("broken.osf"));
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!packages.error().isEmpty());
@@ -385,7 +396,7 @@ void PluginTest::opensPluginUpdateWithTouch()
     QVERIFY(scrollToPackageControl("updatePluginPackage"));
     QVERIFY(tapControl(touch, item("updatePluginPackage")));
     QTRY_VERIFY(updatePicker->property("visible").toBool());
-    selectFile(updatePicker, QStringLiteral("example.osf"));
+    selectStylePackage(touch, directory, updatePicker, QStringLiteral("example.osf"));
     if (QTest::currentTestFailed())
         return;
     QVERIFY2(packages.error().isEmpty(), qPrintable(packages.error()));
@@ -421,7 +432,7 @@ void PluginTest::opensPluginUpdateWithTouch()
     QVERIFY(scrollToPackageControl("importPluginPackage"));
     QVERIFY(tapControl(touch, item("importPluginPackage")));
     QTRY_VERIFY(importPicker->property("visible").toBool());
-    selectFile(importPicker, QStringLiteral("example.osf"));
+    selectStylePackage(touch, directory, importPicker, QStringLiteral("example.osf"));
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(packages.packages().size(), 1);
