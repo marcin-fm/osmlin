@@ -102,10 +102,14 @@ void MapMarkerTest::preservesMissingLegacyCreationTime()
     QCOMPARE(legacyMarkers.rowCount(), 1);
     const int createdRole = legacyMarkers.roleNames().key("markerCreatedAt", -1);
     QVERIFY(createdRole >= Qt::UserRole);
-    QCOMPARE(legacyMarkers.data(legacyMarkers.index(0), createdRole).toLongLong(), qint64(0));
+    bool converted = false;
+    QCOMPARE(legacyMarkers.data(legacyMarkers.index(0), createdRole).toLongLong(&converted), qint64(0));
+    QVERIFY(converted);
     QVERIFY(legacyMarkers.setPassed(0, true));
     MapMarkers legacyReopened(path);
-    QCOMPARE(legacyReopened.data(legacyReopened.index(0), createdRole).toLongLong(), qint64(0));
+    QCOMPARE(legacyReopened.rowCount(), 1);
+    QCOMPARE(legacyReopened.data(legacyReopened.index(0), createdRole).toLongLong(&converted), qint64(0));
+    QVERIFY(converted);
 }
 
 void MapMarkerTest::refusesToOverwriteCorruptMarkers()
