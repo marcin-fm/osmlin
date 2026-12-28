@@ -16,6 +16,71 @@
 
 using namespace MapViewTestSupport;
 
+static bool tapLocalMapControl(QQuickWindow *window, QPointingDevice *touch, const QString &name)
+{
+    QPointer<QQuickItem> item = sceneItem(window->contentItem(), name);
+    if (!item || !item->isVisible() || !item->isEnabled())
+        return false;
+    if (name != QLatin1String("localMapsTab")) {
+        // Header and list layouts change when the view, selection, and result change.
+        // Observe two rendered frames and require the target geometry to remain stable.
+        QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+        if (!frames.isValid())
+            return false;
+        QElapsedTimer deadline;
+        deadline.start();
+        window->update();
+        if (!frames.wait(5000) || !item)
+            return false;
+        while (true) {
+            const auto topLeft = item->mapToScene(QPointF());
+            const auto bottomRight = item->mapToScene(QPointF(item->width(), item->height()));
+            const int remaining = 5000 - int(deadline.elapsed());
+            if (remaining <= 0)
+                return false;
+            window->update();
+            if (!frames.wait(remaining) || !item || !item->isVisible() || !item->isEnabled())
+                return false;
+            if (topLeft == item->mapToScene(QPointF())
+                && bottomRight == item->mapToScene(QPointF(item->width(), item->height())))
+                break;
+        }
+    }
+    QSignalSpy clicked(item, SIGNAL(clicked()));
+    if (!clicked.isValid())
+        return false;
+    const auto position = sceneCenter(item);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    return clicked.count() == 1;
+}
+
+static void selectInstalledMap(QQuickWindow *window, QPointingDevice *touch,
+                               MapDownloads &downloads)
+{
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    const auto selection = [&] { return item("localMapSelection"); };
+    QTRY_VERIFY2(item("localMapsTab") && item("localMapsTab")->isVisible() && item("localMapsTab")->isEnabled(),
+                 "Local maps tab must be visible and enabled before opening Local maps");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("localMapsTab")), "Unable to tap Local maps tab");
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    QTRY_VERIFY2(downloads.activity().isEmpty(), "Local maps catalog must settle before selection");
+    QTRY_VERIFY(item("offlineLocalGroupHeader"));
+    QCOMPARE(item("offlineLocalGroupHeader")->property("text").toString(),
+             QStringLiteral("Installed · Standard maps"));
+    QTRY_VERIFY2(item("selectLocalMapsButton") && item("selectLocalMapsButton")->isVisible()
+                 && item("selectLocalMapsButton")->isEnabled(),
+                 "Select local maps button must be visible and enabled after Local maps layout settles");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("selectLocalMapsButton")), "Unable to tap Select local maps");
+    QTRY_VERIFY2(selection() && selection()->isVisible(),
+                 "Local map checkbox must be visible after entering selection mode");
+    QVERIFY2(!selection()->property("checked").toBool(),
+             "Local map checkbox must start unchecked before selecting it");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("localMapSelection")), "Unable to tap the local map checkbox");
+    QTRY_VERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
+                 "Local map checkbox must be checked before batch backup");
+}
+
 void OfflineMapsTest::selectsLocalMapsOnPhone()
 {
     QTemporaryDir directory;
@@ -38,67 +103,14 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QString &name) {
-        QPointer<QQuickItem> item = sceneItem(window->contentItem(), name);
-        if (!item || !item->isVisible() || !item->isEnabled())
-            return false;
-        if (name != QLatin1String("localMapsTab")) {
-            // Header and list layouts change when the view, selection, and result change.
-            // Observe two rendered frames and require the target geometry to remain stable.
-            QSignalSpy frames(window, &QQuickWindow::frameSwapped);
-            if (!frames.isValid())
-                return false;
-            QElapsedTimer deadline;
-            deadline.start();
-            window->update();
-            if (!frames.wait(5000) || !item)
-                return false;
-            while (true) {
-                const auto topLeft = item->mapToScene(QPointF());
-                const auto bottomRight = item->mapToScene(QPointF(item->width(), item->height()));
-                const int remaining = 5000 - int(deadline.elapsed());
-                if (remaining <= 0)
-                    return false;
-                window->update();
-                if (!frames.wait(remaining) || !item || !item->isVisible() || !item->isEnabled())
-                    return false;
-                if (topLeft == item->mapToScene(QPointF())
-                    && bottomRight == item->mapToScene(QPointF(item->width(), item->height())))
-                    break;
-            }
-        }
-        QSignalSpy clicked(item, SIGNAL(clicked()));
-        if (!clicked.isValid())
-            return false;
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-        return clicked.count() == 1;
-    };
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     const auto selection = [&] { return item("localMapSelection"); };
-    QTRY_VERIFY2(item("localMapsTab") && item("localMapsTab")->isVisible() && item("localMapsTab")->isEnabled(),
-                 "Local maps tab must be visible and enabled before opening Local maps");
-    QVERIFY2(tap(QStringLiteral("localMapsTab")), "Unable to tap Local maps tab");
-    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
-    QTRY_VERIFY2(downloads.activity().isEmpty(), "Local maps catalog must settle before selection");
-    QTRY_VERIFY(item("offlineLocalGroupHeader"));
-    QCOMPARE(item("offlineLocalGroupHeader")->property("text").toString(),
-             QStringLiteral("Installed · Standard maps"));
-    QTRY_VERIFY2(item("selectLocalMapsButton") && item("selectLocalMapsButton")->isVisible()
-                 && item("selectLocalMapsButton")->isEnabled(),
-                 "Select local maps button must be visible and enabled after Local maps layout settles");
-    QVERIFY2(tap(QStringLiteral("selectLocalMapsButton")), "Unable to tap Select local maps");
-    QTRY_VERIFY2(selection() && selection()->isVisible(),
-                 "Local map checkbox must be visible after entering selection mode");
-    QVERIFY2(!selection()->property("checked").toBool(),
-             "Local map checkbox must start unchecked before selecting it");
-    QVERIFY2(tap(QStringLiteral("localMapSelection")), "Unable to tap the local map checkbox");
-    QTRY_VERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
-                 "Local map checkbox must be checked before batch backup");
+    selectInstalledMap(window, touch, downloads);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY2(item("batchBackupMapsButton") && item("batchBackupMapsButton")->isVisible()
              && item("batchBackupMapsButton")->isEnabled(), "Batch backup must be enabled for the selected map");
-    QVERIFY2(tap(QStringLiteral("batchBackupMapsButton")), "Unable to tap batch backup");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("batchBackupMapsButton")), "Unable to tap batch backup");
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
     auto *batchResult = window->findChild<QObject *>(QStringLiteral("offlineBatchResult"));
     QVERIFY(batchResult);
@@ -107,20 +119,20 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     QCOMPARE(accessibleResult->role(), QAccessible::AlertMessage);
     QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map(s) processed."));
     QTRY_VERIFY(selection() && !selection()->property("checked").toBool());
-    QVERIFY2(tap(QStringLiteral("localMapSelection")), "Unable to select the local map for restore");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("localMapSelection")), "Unable to select the local map for restore");
     QTRY_VERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
                  "Local map checkbox must be checked before batch restore");
     QVERIFY2(item("batchRestoreMapsButton") && item("batchRestoreMapsButton")->isVisible()
              && item("batchRestoreMapsButton")->isEnabled(), "Batch restore must be enabled for the selected map");
-    QVERIFY2(tap(QStringLiteral("batchRestoreMapsButton")), "Unable to tap batch restore");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("batchRestoreMapsButton")), "Unable to tap batch restore");
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
     QTRY_VERIFY(selection() && !selection()->property("checked").toBool());
-    QVERIFY2(tap(QStringLiteral("localMapSelection")), "Unable to select the local map for delete");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("localMapSelection")), "Unable to select the local map for delete");
     QTRY_VERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
                  "Local map checkbox must be checked before batch delete");
     QVERIFY2(item("batchDeleteMapsButton") && item("batchDeleteMapsButton")->isVisible()
              && item("batchDeleteMapsButton")->isEnabled(), "Batch delete must be enabled for the selected map");
-    QVERIFY2(tap(QStringLiteral("batchDeleteMapsButton")), "Unable to tap batch delete");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("batchDeleteMapsButton")), "Unable to tap batch delete");
     auto *dialog = window->findChild<QObject *>(QStringLiteral("deleteSelectedMapsDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
@@ -131,7 +143,7 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("Riga.obf"))));
     QVERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
              "Local map checkbox must remain visible and checked before retrying batch backup");
-    QVERIFY2(tap(QStringLiteral("batchBackupMapsButton")), "Unable to attempt backup with Riga.obf missing");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("batchBackupMapsButton")), "Unable to attempt backup with Riga.obf missing");
     QTRY_VERIFY(accessibleResult->text(QAccessible::Name).startsWith(
         QStringLiteral("0 succeeded; 1 failed:\nRiga.obf:")));
     QVERIFY(selection() && selection()->property("checked").toBool());
@@ -140,7 +152,7 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath(QStringLiteral("Riga.obf"))));
     QVERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
              "Local map checkbox must remain visible and checked before retrying batch backup");
-    QVERIFY2(tap(QStringLiteral("batchBackupMapsButton")), "Unable to tap batch backup after restoring Riga.obf");
+    QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("batchBackupMapsButton")), "Unable to tap batch backup after restoring Riga.obf");
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
     QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map(s) processed."));
     saveScreenshot(window, QStringLiteral("phone-local-map-selection.png"));
