@@ -686,6 +686,35 @@ private:
         }
     }
 
+    void showLocation(const MapRenderInput &input)
+    {
+        const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
+        m_anchor.reset();
+        m_renderer->resetMapTarget();
+        if (input.type == MapRenderInput::ShowPlace)
+            m_renderer->setZoom(input.zoomDelta > 0
+                ? std::clamp(float(input.zoomDelta), m_renderer->getMinZoomLevel(), m_renderer->getMaxZoomLevel())
+                : std::max(16.0f, m_renderer->getZoom()));
+        m_renderer->setTarget(location);
+        m_pick.show(*m_renderer, location, input.caption, m_scale);
+    }
+
+    void fitBounds(const MapRenderInput &input)
+    {
+        const auto &bounds = input.bounds;
+        const auto north = OsmAnd::Utilities::get31TileNumberY(bounds.topLeft().latitude());
+        const auto south = OsmAnd::Utilities::get31TileNumberY(bounds.bottomRight().latitude());
+        const auto longitude = bounds.center().longitude();
+        const double zoom = ViewportBounds::rotationSafeZoom(
+            bounds.width(), north, south, m_logicalSize, baseTileSize);
+        m_anchor.reset();
+        m_renderer->resetMapTarget();
+        m_renderer->setZoom(zoom);
+        m_renderer->setTarget({OsmAnd::Utilities::get31TileNumberX(longitude),
+                               north + (south - north) / 2});
+        m_pick.hide(*m_renderer, false);
+    }
+
     void handleInput(const MapRenderInput &input)
     {
         const auto point = pixel(input.position);
@@ -782,33 +811,12 @@ private:
             break;
         }
         case MapRenderInput::ShowManeuver:
-        case MapRenderInput::ShowPlace: {
-            const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
-            m_anchor.reset();
-            m_renderer->resetMapTarget();
-            if (input.type == MapRenderInput::ShowPlace)
-                m_renderer->setZoom(input.zoomDelta > 0
-                    ? std::clamp(float(input.zoomDelta), m_renderer->getMinZoomLevel(), m_renderer->getMaxZoomLevel())
-                    : std::max(16.0f, m_renderer->getZoom()));
-            m_renderer->setTarget(location);
-            m_pick.show(*m_renderer, location, input.caption, m_scale);
+        case MapRenderInput::ShowPlace:
+            showLocation(input);
             break;
-        }
-        case MapRenderInput::FitBounds: {
-            const auto &bounds = input.bounds;
-            const auto north = OsmAnd::Utilities::get31TileNumberY(bounds.topLeft().latitude());
-            const auto south = OsmAnd::Utilities::get31TileNumberY(bounds.bottomRight().latitude());
-            const auto longitude = bounds.center().longitude();
-            const double zoom = ViewportBounds::rotationSafeZoom(
-                bounds.width(), north, south, m_logicalSize, baseTileSize);
-            m_anchor.reset();
-            m_renderer->resetMapTarget();
-            m_renderer->setZoom(zoom);
-            m_renderer->setTarget({OsmAnd::Utilities::get31TileNumberX(longitude),
-                                   north + (south - north) / 2});
-            m_pick.hide(*m_renderer, false);
+        case MapRenderInput::FitBounds:
+            fitBounds(input);
             break;
-        }
         case MapRenderInput::HidePlace:
             // Reconsider markers that were obscured by the selection pin.
             m_pick.hide(*m_renderer, true);
