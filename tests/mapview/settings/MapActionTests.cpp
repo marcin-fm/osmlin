@@ -157,47 +157,37 @@ public:
         QCOMPARE(clicked.count(), 1);
     }
 
-    bool selectComboValue(QQuickItem *combo, const QString &value, QString *error)
+    int comboIndex(QQuickItem *combo, const QString &value, QString *error)
     {
-        if (!combo) {
-            *error = QStringLiteral("ComboBox control was not found");
-            return false;
-        }
-        revealControl(combo);
-        if (!QTest::qWaitFor([this, combo] { return touchTargetReady(combo); })) {
-            *error = QStringLiteral("ComboBox '%1' did not become touchable").arg(combo->objectName());
-            return false;
-        }
         QQmlExpression expression(engine.rootContext(), combo,
                                   QStringLiteral("indexOfValue('%1')").arg(value));
         bool ok = false;
         const int index = expression.evaluate().toInt(&ok);
         if (expression.hasError() || !ok || index < 0) {
             *error = QStringLiteral("ComboBox has no value '%1': %2").arg(value, expression.error().toString());
-            return false;
+            return -1;
         }
-        tap(combo);
-        auto *popup = combo->property("popup").value<QObject *>();
-        if (!popup || !QTest::qWaitFor([popup] { return popup->property("visible").toBool(); })) {
-            *error = QStringLiteral("ComboBox popup did not open for '%1'").arg(value);
-            return false;
-        }
+        return index;
+    }
+
+    QQuickItem *popupChoice(QObject *popup, int index, const QString &value, QString *error)
+    {
         auto *list = qobject_cast<QQuickItem *>(popup->property("contentItem").value<QObject *>());
         if (!list) {
             *error = QStringLiteral("ComboBox popup has no list content");
-            return false;
+            return nullptr;
         }
         auto *context = QQmlEngine::contextForObject(list);
         if (!context) {
             *error = QStringLiteral("ComboBox popup list has no QML context");
-            return false;
+            return nullptr;
         }
         QQmlExpression positionExpression(context, list,
                                           QStringLiteral("positionViewAtIndex(%1, 2)").arg(index));
         positionExpression.evaluate();
         if (positionExpression.hasError()) {
             *error = QStringLiteral("ComboBox popup list could not reveal '%1'").arg(value);
-            return false;
+            return nullptr;
         }
         QQuickItem *choice = nullptr;
         if (!QTest::qWaitFor([&] {
@@ -210,8 +200,34 @@ public:
                 return touchTargetReady(choice);
             })) {
             *error = QStringLiteral("ComboBox popup row '%1' did not become touchable").arg(value);
+            return nullptr;
+        }
+        return choice;
+    }
+
+    bool selectComboValue(QQuickItem *combo, const QString &value, QString *error)
+    {
+        if (!combo) {
+            *error = QStringLiteral("ComboBox control was not found");
             return false;
         }
+        revealControl(combo);
+        if (!QTest::qWaitFor([this, combo] { return touchTargetReady(combo); })) {
+            *error = QStringLiteral("ComboBox '%1' did not become touchable").arg(combo->objectName());
+            return false;
+        }
+        const int index = comboIndex(combo, value, error);
+        if (index < 0)
+            return false;
+        tap(combo);
+        auto *popup = combo->property("popup").value<QObject *>();
+        if (!popup || !QTest::qWaitFor([popup] { return popup->property("visible").toBool(); })) {
+            *error = QStringLiteral("ComboBox popup did not open for '%1'").arg(value);
+            return false;
+        }
+        auto *choice = popupChoice(popup, index, value, error);
+        if (!choice)
+            return false;
         tap(choice);
         if (!QTest::qWaitFor([popup] { return !popup->property("visible").toBool(); })) {
             *error = QStringLiteral("ComboBox popup did not close after selecting '%1'").arg(value);
