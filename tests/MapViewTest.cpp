@@ -11,6 +11,7 @@
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/backup/history/NavigationAddressTest.h"
+#include "mapview/sensors/ThermometerTest.h"
 #include "mapview/backup/history/HistoryImportTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
 #include "mapview/backup/roads/AvoidedRoadRestoreTest.h"
@@ -355,6 +356,7 @@ int main(int argc, char **argv)
         {"favorite-appearance-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<FavoriteAppearanceTest>();
          }},
+        {"thermometer-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ThermometerTest>(); }},
         {"navigation-address-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<NavigationAddressTest>(); }},
         {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},
         {"avoided-road-restore-gui", []() -> std::unique_ptr<QObject> {

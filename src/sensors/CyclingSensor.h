@@ -90,6 +90,7 @@ signals:
     void errorChanged();
 private:
     friend class MapViewTest;
+    friend class ThermometerTest;
     void startConnection(const QBluetoothDeviceInfo &device);
     void addDiscoveredDevice(const QBluetoothDeviceInfo &device);
     void openService();

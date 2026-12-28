@@ -1514,6 +1514,8 @@ if(BUILD_TESTING)
         tests/mapview/routing/progress/RouteProgressTests.cpp
         tests/mapview/routing/progress/PositionReentryTests.cpp
         tests/mapview/sensors/HeartRateSensorTests.cpp
+        tests/mapview/sensors/ThermometerTest.h
+        tests/mapview/sensors/ThermometerTests.cpp
         tests/mapview/sensors/Obd2Tests.cpp
         tests/mapview/astronomy/AstronomyTest.h
         tests/mapview/astronomy/SunriseSunsetTests.cpp
@@ -1750,6 +1752,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(route-poi-search-lifetime-gui routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(navigation-address-gui backup)
+    add_map_gui_suite(thermometer-gui sensors)
     add_map_gui_suite(history-import-gui backup)
     add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(avoided-road-restore-gui backup)
