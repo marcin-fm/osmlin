@@ -4,7 +4,7 @@
 
 namespace PoiOverlayFilter {
 OsmAnd::ObfPoiSectionReader::VisitorFunction make(const QStringList &selected,
-    const QStringList &languages, const QList<MapSearch::PoiQuery> &queries)
+    const QStringList &languages, const QList<PoiQuery> &queries)
 {
     const auto wikipedia = QStringLiteral("osmwiki");
     return [selected, languages, queries, wikipedia](const auto &amenity) {

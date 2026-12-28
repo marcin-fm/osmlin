@@ -7,6 +7,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "search/MapSearch.h"
 #include "offline-maps/MapDownloads.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapSession.h"

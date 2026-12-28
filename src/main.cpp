@@ -32,6 +32,7 @@
 #include "backup/CloudBackup.h"
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
+#include "search/MapSearch.h"
 #include "desktop/MapCoreSession.h"
 #include "imagery/StreetImageryLayer.h"
 #include "backup/PlaceBackup.h"

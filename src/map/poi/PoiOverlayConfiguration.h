@@ -1,6 +1,8 @@
 #pragma once
 
-#include "search/MapSearch.h"
+#include "search/filters/PoiQuery.h"
+
+class MapSearch;
 
 // GUI-thread selection and the value copied to the renderer during synchronize.
 class PoiOverlayConfiguration
@@ -9,7 +11,7 @@ public:
     struct Snapshot {
         QStringList categories;
         QStringList languages;
-        QList<MapSearch::PoiQuery> queries;
+        QList<PoiQuery> queries;
         quint64 filterRevision = 0;
         bool showLabels = false;
     };

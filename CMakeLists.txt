@@ -278,7 +278,7 @@ set(osmlin_shared_sources
     src/search/ProjectedCoordinates.cpp
     src/search/ProjectedCoordinates.h
     src/search/PoiConditions.cpp
-    src/search/PoiConditions.h
+    src/search/PoiConditions.h src/search/filters/PoiQuery.h
     src/search/filters/PoiCatalog.cpp
     src/search/filters/PoiCatalogResource.cpp
     src/search/filters/PoiCatalog.h

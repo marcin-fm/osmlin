@@ -13,7 +13,6 @@
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
-#include "search/MapSearch.h"
 #include "map/poi/PoiOverlayConfiguration.h"
 #include "MapStyles.h"
 #include "photo-layers/MapPhotoLayers.h"
@@ -33,6 +32,7 @@
 #include <functional>
 #include <limits>
 class MapDownloads;
+class MapSearch;
 class AisReceiver;
 class LocationSimulation;
 class LinkedRoadSpeed;
@@ -60,6 +60,7 @@ Q_MOC_INCLUDE("weather/WeatherForecast.h")
 Q_MOC_INCLUDE("articles/WikipediaLookup.h")
 Q_MOC_INCLUDE("editing/OsmNotes.h")
 Q_MOC_INCLUDE("tracks/recording/TrackRecorder.h")
+Q_MOC_INCLUDE("search/MapSearch.h")
 
 class MapView : public MapTerrainView
 {
@@ -616,7 +617,7 @@ private:
     double m_metersPerPixel = 0;
     QPointF m_restoreCenter;
     float m_restoreZoom = 0;
-    MapSearch m_search;
+    std::unique_ptr<MapSearch> m_search;
     RoutePlanner m_routePlanner;
     std::unique_ptr<NavigationCamera> m_navigationCamera;
     quint64 m_routeRevision = 0;

@@ -1,6 +1,7 @@
 #include "PoiOverlayConfiguration.h"
 
 #include "articles/WikiArticle.h"
+#include "search/MapSearch.h"
 
 #include <algorithm>
 #include <utility>

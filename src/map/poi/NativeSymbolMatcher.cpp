@@ -13,7 +13,7 @@
 namespace NativeSymbolMatcher {
 
 Winner nearest(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qreal scale,
-               bool stopOverlay, const QStringList &categories, const QList<MapSearch::PoiQuery> &queries)
+               bool stopOverlay, const QStringList &categories, const QList<PoiQuery> &queries)
 {
     // POIMapLayer uses a touch radius that increases with zoom.
     const auto zoom = renderer.getZoom();

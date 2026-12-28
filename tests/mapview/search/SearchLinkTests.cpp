@@ -6,6 +6,7 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "routing/RoutePlanner.h"
+#include "search/MapSearch.h"
 
 #include <QDateTime>
 #include <QGeoPositionInfo>

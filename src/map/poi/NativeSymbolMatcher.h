@@ -3,7 +3,7 @@
 #include <OsmAndCore/QtExtensions.h>
 #include <OsmAndCore/PointsAndAreas.h>
 
-#include "search/MapSearch.h"
+#include "search/filters/PoiQuery.h"
 
 #include <memory>
 
@@ -21,6 +21,6 @@ struct Winner {
 };
 
 Winner nearest(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qreal scale,
-               bool stopOverlay, const QStringList &categories, const QList<MapSearch::PoiQuery> &queries);
+               bool stopOverlay, const QStringList &categories, const QList<PoiQuery> &queries);
 
 }

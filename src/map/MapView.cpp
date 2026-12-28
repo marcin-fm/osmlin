@@ -2,6 +2,7 @@
 
 #include "LocationRadius.h"
 #include "MapView.h"
+#include "search/MapSearch.h"
 #include "articles/WikipediaLookup.h"
 #include "map/orientation/AutomaticBearingPolicy.h"
 #include "transit/TransitStopLookup.h"
@@ -95,12 +96,12 @@ using MapRenderAttributes::transportStopsOption;
 
 }
 
-MapView::MapView(QQuickItem *parent) : MapTerrainView(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this))
+MapView::MapView(QQuickItem *parent) : MapTerrainView(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this)), m_search(std::make_unique<MapSearch>())
 {
     m_wikipediaLookup = new WikipediaLookup(this);
     m_transitStopLookup = new TransitStopLookup(this);
     connect(m_transitStopLookup, &TransitStopLookup::loaded, this, &MapView::transitStopLoaded);
-    connect(&m_search, &MapSearch::categoriesChanged, this, [this] {
+    connect(m_search.get(), &MapSearch::categoriesChanged, this, [this] {
         m_poiOverlay.invalidateFilters();
         update();
     });
@@ -308,7 +309,7 @@ float MapView::zoom() const
 
 MapSearch *MapView::search()
 {
-    return &m_search;
+    return m_search.get();
 }
 
 RoutePlanner *MapView::routePlanner()
@@ -328,7 +329,7 @@ void MapView::setFavorites(Favorites *favorites)
     if (m_favorites)
         disconnect(m_favorites, nullptr, this, nullptr);
     m_favorites = favorites;
-    m_search.setFavorites(favorites);
+    m_search->setFavorites(favorites);
     if (m_favorites) {
         connect(m_favorites, &Favorites::locationsChanged, this, &MapView::refreshFavoriteLocations);
         connect(m_favorites, &QObject::destroyed, this, [this] {
@@ -813,7 +814,7 @@ void MapView::reportMap(const QString &name, const QString &error, const QList<Q
         m_collection = collection;
         m_transitStopLookup->setMapSnapshot(m_generation, collection);
         m_wikipediaLookup->setMapSnapshot(m_generation, collection);
-        m_search.setCollection(collection);
+        m_search->setCollection(collection);
         if (m_tracks)
             m_tracks->setMapCollection(collection);
     }
@@ -957,7 +958,7 @@ void MapView::reportViewport(const QPointF &center, float zoom, float azimuth, c
     m_center = center;
     m_zoom = zoom;
     m_azimuth = azimuth;
-    m_search.setCenter(center);
+    m_search->setCenter(center);
     if (effectivePalette() == Automatic && (!m_location || !m_location->deviceCoordinate().isValid()))
         refreshPalette();
     emit viewportChanged();

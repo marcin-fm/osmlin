@@ -1,6 +1,6 @@
 #pragma once
 
-#include "PoiConditions.h"
+#include "filters/PoiQuery.h"
 #include "address/SearchLastCity.h"
 #include "filters/PluginPoiFilters.h"
 #include "origin/SearchOriginSessions.h"
@@ -98,15 +98,7 @@ public:
                              std::optional<quint64> otherId = std::nullopt) const;
     };
 
-    struct PoiQuery {
-        std::shared_ptr<const OsmAnd::IObfsCollection> collection;
-        QHash<QString, QStringList> categories;
-        QString name;
-        QString language;
-        PoiConditions conditions;
-        bool matches(const OsmAnd::Amenity &place) const;
-
-    };
+    using PoiQuery = ::PoiQuery;
 
     explicit MapSearch(QObject *parent = nullptr);
     ~MapSearch() override;

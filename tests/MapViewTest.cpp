@@ -50,6 +50,7 @@
 #include "backup/CloudBackup.h"
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
+#include "search/MapSearch.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "weather/WeatherForecast.h"
 #include "media/MediaCapture.h"

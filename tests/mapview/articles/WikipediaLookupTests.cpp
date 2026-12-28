@@ -10,6 +10,7 @@
 #include "plugins/BundledPlugins.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
+#include "search/MapSearch.h"
 #include "articles/OfflineArticleText.h"
 #include "articles/TravelGuide.h"
 #include "articles/WikiArticle.h"

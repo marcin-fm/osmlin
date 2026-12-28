@@ -857,7 +857,7 @@ void MapSearch::lookupAddress(const QPointF &location, std::function<void(const 
     AddressSearch::lookupAddress(this, location, m_collection, std::move(completion));
 }
 
-bool MapSearch::PoiQuery::matches(const OsmAnd::Amenity &place) const
+bool PoiQuery::matches(const OsmAnd::Amenity &place) const
 {
     bool categoryMatches = false;
     for (const auto &category : place.getDecodedCategories()) {

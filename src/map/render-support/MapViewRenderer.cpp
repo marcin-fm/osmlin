@@ -189,7 +189,7 @@ public:
         }
         m_terrainRenderer.synchronize(view->m_terrain.rendererSnapshot());
         m_weatherRenderer.synchronize(view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{});
-        m_poiOverlayRenderer.synchronize(view->m_poiOverlay, view->m_search);
+        m_poiOverlayRenderer.synchronize(view->m_poiOverlay, *view->m_search);
         bool snapped = false;
         const auto fix = view->m_location
             ? view->m_routePlanner.displayPosition(view->m_location->fix(), &snapped) : QGeoPositionInfo();
