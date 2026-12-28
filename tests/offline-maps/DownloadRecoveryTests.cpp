@@ -146,24 +146,35 @@ void MapDownloadsTest::rejectsAmbiguousManualDownload()
     QCOMPARE(installed.readAll(), gpx);
 }
 
+namespace {
+struct UnavailableDownloadServer
+{
+    QList<QByteArray> requests;
+    QTcpServer server;
+
+    UnavailableDownloadServer()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
+            auto *socket = server.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
+                if (!socket->canReadLine())
+                    return;
+                requests.append(socket->readLine().trimmed());
+                socket->readAll();
+                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                socket->disconnectFromHost();
+            });
+        });
+    }
+};
+}
+
 void MapDownloadsTest::retryKeepsOriginalPluginVoiceOwner()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    QList<QByteArray> requests;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            requests.append(socket->readLine().trimmed());
-            socket->readAll();
-            socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            socket->disconnectFromHost();
-        });
-    });
+    UnavailableDownloadServer failure;
+    QVERIFY(failure.server.listen(QHostAddress::LocalHost));
     const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
     const auto id = QStringLiteral("en_0.voice.zip");
     const auto tail = QStringLiteral("later.obf.zip");
@@ -172,18 +183,18 @@ void MapDownloadsTest::retryKeepsOriginalPluginVoiceOwner()
         MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
         downloads.setSettings(settings);
         downloads.setMeteredConnectionProvider([] { return false; });
-        downloads.setPluginCatalog(QStringLiteral("a"), voiceCatalog(QStringLiteral("a"), server.serverPort()));
+        downloads.setPluginCatalog(QStringLiteral("a"), voiceCatalog(QStringLiteral("a"), failure.server.serverPort()));
         downloads.download(id);
-        QTRY_COMPARE(requests.size(), 1);
+        QTRY_COMPARE(failure.requests.size(), 1);
         QTRY_VERIFY(downloads.activity().isEmpty());
         QVERIFY(!downloads.error().isEmpty());
         settings.setValue(QStringLiteral("downloads/recoverableCatalogIds"), QStringList{id, tail});
         downloads.setPluginCatalog(QStringLiteral("a"), {});
-        downloads.setPluginCatalog(QStringLiteral("b"), voiceCatalog(QStringLiteral("b"), server.serverPort()));
+        downloads.setPluginCatalog(QStringLiteral("b"), voiceCatalog(QStringLiteral("b"), failure.server.serverPort()));
         QVERIFY(!downloads.retryRecoverableDownload());
         downloads.download(id);
         QVERIFY(downloads.activity().isEmpty());
-        QCOMPARE(requests.size(), 1);
+        QCOMPARE(failure.requests.size(), 1);
         QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), (QStringList{id, tail}));
     }
     {
@@ -191,18 +202,18 @@ void MapDownloadsTest::retryKeepsOriginalPluginVoiceOwner()
         MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
         downloads.setSettings(settings);
         downloads.setMeteredConnectionProvider([] { return false; });
-        downloads.setPluginCatalog(QStringLiteral("b"), voiceCatalog(QStringLiteral("b"), server.serverPort()));
+        downloads.setPluginCatalog(QStringLiteral("b"), voiceCatalog(QStringLiteral("b"), failure.server.serverPort()));
         QVERIFY(!downloads.retryRecoverableDownload());
-        QCOMPARE(requests.size(), 1);
+        QCOMPARE(failure.requests.size(), 1);
         QCOMPARE(downloads.recoverableDownload(), id);
         QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), (QStringList{id, tail}));
         downloads.setPluginCatalog(QStringLiteral("b"), {});
-        downloads.setPluginCatalog(QStringLiteral("a"), voiceCatalog(QStringLiteral("a"), server.serverPort()));
+        downloads.setPluginCatalog(QStringLiteral("a"), voiceCatalog(QStringLiteral("a"), failure.server.serverPort()));
         QVERIFY(downloads.retryRecoverableDownload());
-        QTRY_COMPARE(requests.size(), 2);
+        QTRY_COMPARE(failure.requests.size(), 2);
         QTRY_VERIFY(downloads.activity().isEmpty());
-        QCOMPARE(requests.at(0), QByteArray("GET /a HTTP/1.1"));
-        QCOMPARE(requests.at(1), QByteArray("GET /a HTTP/1.1"));
+        QCOMPARE(failure.requests.at(0), QByteArray("GET /a HTTP/1.1"));
+        QCOMPARE(failure.requests.at(1), QByteArray("GET /a HTTP/1.1"));
         QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), (QStringList{id, tail}));
         QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("maps/en_0.voice.zip"))));
         downloads.discardRecoverableDownload();
@@ -215,23 +226,11 @@ void MapDownloadsTest::retryRejectsChangedPluginSourceAfterRestart()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    QList<QByteArray> requests;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            requests.append(socket->readLine().trimmed());
-            socket->readAll();
-            socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            socket->disconnectFromHost();
-        });
-    });
+    UnavailableDownloadServer failure;
+    QVERIFY(failure.server.listen(QHostAddress::LocalHost));
     const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
     const auto id = QStringLiteral("en_0.voice.zip");
-    auto original = voiceCatalog(QStringLiteral("a"), server.serverPort());
+    auto original = voiceCatalog(QStringLiteral("a"), failure.server.serverPort());
     original.entries[0].sourceUrl.setQuery(QStringLiteral("token=secret-original"));
     auto changed = original;
     changed.entries[0].sourceUrl.setQuery(QStringLiteral("token=secret-changed"));
@@ -242,7 +241,7 @@ void MapDownloadsTest::retryRejectsChangedPluginSourceAfterRestart()
         downloads.setMeteredConnectionProvider([] { return false; });
         downloads.setPluginCatalog(QStringLiteral("a"), original);
         downloads.download(id);
-        QTRY_COMPARE(requests.size(), 1);
+        QTRY_COMPARE(failure.requests.size(), 1);
         QTRY_VERIFY(downloads.activity().isEmpty());
         settings.sync();
         QFile file(settingsPath);
@@ -260,20 +259,20 @@ void MapDownloadsTest::retryRejectsChangedPluginSourceAfterRestart()
         downloads.download(id);
         QVERIFY(!downloads.error().isEmpty());
         QVERIFY(downloads.activity().isEmpty());
-        QCOMPARE(requests.size(), 1);
+        QCOMPARE(failure.requests.size(), 1);
         QCOMPARE(downloads.recoverableDownload(), id);
         downloads.setPluginCatalog(QStringLiteral("a"), original);
         QVERIFY(downloads.retryRecoverableDownload());
-        QTRY_COMPARE(requests.size(), 2);
+        QTRY_COMPARE(failure.requests.size(), 2);
         QTRY_VERIFY(downloads.activity().isEmpty());
-        QCOMPARE(requests.at(0), QByteArray("GET /a?token=secret-original HTTP/1.1"));
-        QCOMPARE(requests.at(1), requests.at(0));
+        QCOMPARE(failure.requests.at(0), QByteArray("GET /a?token=secret-original HTTP/1.1"));
+        QCOMPARE(failure.requests.at(1), failure.requests.at(0));
         downloads.discardRecoverableDownload();
         QVERIFY(downloads.recoverableDownload().isEmpty());
         downloads.setPluginCatalog(QStringLiteral("a"), changed);
         downloads.download(id);
-        QTRY_COMPARE(requests.size(), 3);
-        QCOMPARE(requests.at(2), QByteArray("GET /a?token=secret-changed HTTP/1.1"));
+        QTRY_COMPARE(failure.requests.size(), 3);
+        QCOMPARE(failure.requests.at(2), QByteArray("GET /a?token=secret-changed HTTP/1.1"));
     }
 }
 
