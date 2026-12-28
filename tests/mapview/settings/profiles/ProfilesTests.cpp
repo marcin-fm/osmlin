@@ -447,6 +447,43 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     saveScreenshot(window, QStringLiteral("phone-follow-track-remove-next.png"));
 }
 
+static bool navigationMenuMatches(QObject *menu, const QString &resumeLabel,
+                                  bool resumeEnabled, bool removeEnabled)
+{
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    if (!content)
+        return false;
+    const auto actionMatches = [content](const QString &key, const QString &label, bool enabled) {
+        auto *action = sceneItem(content, QStringLiteral("quickActionRun-") + key);
+        return action && action->isVisible()
+            && action->property("text").toString() == label
+            && action->isEnabled() == enabled;
+    };
+    return actionMatches(QStringLiteral("navigationPauseResume"), resumeLabel, resumeEnabled)
+        && actionMatches(QStringLiteral("nav.resumepause"), resumeLabel, resumeEnabled)
+        && actionMatches(QStringLiteral("navigationStartStop"), QStringLiteral("Start navigation"), true)
+        && actionMatches(QStringLiteral("nav.destination.remove"),
+                         QStringLiteral("Remove next destination"), removeEnabled);
+}
+
+static bool openNavigationMenu(QQuickWindow *window, QPointingDevice *touch, QObject *menu)
+{
+    if (menu->property("opened").toBool())
+        return false;
+    QQuickItem *button = nullptr;
+    if (!QTest::qWaitFor([&] {
+            button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+            return controlInViewport(window, button);
+        }))
+        return false;
+    if (!MapViewTestSupport::waitForFramePresentation(window))
+        return false;
+    button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+    if (!controlInViewport(window, button))
+        return false;
+    return CheckedTouch::tapControl(window, touch, button);
+}
+
 void ProfilesTest::showsNavigationQuickActionLabelsAndEnabledState()
 {
     QTemporaryDir directory;
@@ -510,57 +547,24 @@ void ProfilesTest::showsNavigationQuickActionLabelsAndEnabledState()
         return action && action->isVisible() ? action->property("text").toString() : QString();
     };
     auto *touch = QTest::createTouchDevice();
-    const auto navigationMenuMatches = [menu](const QString &resumeLabel, bool resumeEnabled,
-                                               bool removeEnabled) {
-        auto *content = menu->property("contentItem").value<QQuickItem *>();
-        if (!content)
-            return false;
-        const auto actionMatches = [content](const QString &key, const QString &label, bool enabled) {
-            auto *action = sceneItem(content, QStringLiteral("quickActionRun-") + key);
-            return action && action->isVisible()
-                && action->property("text").toString() == label
-                && action->isEnabled() == enabled;
-        };
-        return actionMatches(QStringLiteral("navigationPauseResume"), resumeLabel, resumeEnabled)
-            && actionMatches(QStringLiteral("nav.resumepause"), resumeLabel, resumeEnabled)
-            && actionMatches(QStringLiteral("navigationStartStop"), QStringLiteral("Start navigation"), true)
-            && actionMatches(QStringLiteral("nav.destination.remove"),
-                             QStringLiteral("Remove next destination"), removeEnabled);
-    };
-    const auto openMenu = [window, touch, menu] {
-        if (menu->property("opened").toBool())
-            return false;
-        QQuickItem *button = nullptr;
-        if (!QTest::qWaitFor([&] {
-                button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-                return controlInViewport(window, button);
-            }))
-            return false;
-        if (!MapViewTestSupport::waitForFramePresentation(window))
-            return false;
-        button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-        if (!controlInViewport(window, button))
-            return false;
-        return CheckedTouch::tapControl(window, touch, button);
-    };
 
     auto *planner = map->routePlanner();
     QVERIFY(planner);
     planner->setSettings(settings);
     planner->setProfile(RouteProvider::aircraftProfile);
     QCOMPARE(planner->state(), RoutePlanner::Idle);
-    QVERIFY(openMenu());
+    QVERIFY(openNavigationMenu(window, touch, menu));
     QTRY_VERIFY(menu->property("opened").toBool());
-    QTRY_VERIFY(navigationMenuMatches(QStringLiteral("Resume navigation"), false, false));
+    QTRY_VERIFY(navigationMenuMatches(menu, QStringLiteral("Resume navigation"), false, false));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!menu->property("opened").toBool());
 
     planner->beginTo({0.02, 0}, QGeoPositionInfo(
         QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc()));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
-    QVERIFY(openMenu());
+    QVERIFY(openNavigationMenu(window, touch, menu));
     QTRY_VERIFY(menu->property("opened").toBool());
-    QTRY_VERIFY(navigationMenuMatches(QStringLiteral("Resume navigation"), true, true));
+    QTRY_VERIFY(navigationMenuMatches(menu, QStringLiteral("Resume navigation"), true, true));
 
     QVERIFY(profiles.showFavorites());
     QTRY_COMPARE(visibleActionText(QStringLiteral("favorites.showhide")), QStringLiteral("Hide favorites"));
