@@ -203,6 +203,38 @@ void MapViewTest::routesWithDerivedProfiles()
                                      QStringLiteral("motorcycle")).has_value());
 }
 
+static void verifySavedFlight(const RouteProvider::Route &route)
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    route.gpx->metadata = std::make_shared<OsmAnd::GpxDocument::Metadata>();
+    route.gpx->metadata->description = QStringLiteral("Flight metadata");
+    route.gpx->tracks.first()->description = QStringLiteral("Flight track");
+    const auto sourceTrackName = route.gpx->tracks.first()->name;
+    QVERIFY(tracks.saveRoute(*route.gpx, QStringLiteral("Flight"), false));
+    QCOMPARE(route.gpx->tracks.first()->name, sourceTrackName);
+    const auto saved = OsmAnd::GpxDocument::loadFrom(directory.filePath(QStringLiteral("Flight.gpx")));
+    QVERIFY(saved);
+    QCOMPARE(saved->creator, QStringLiteral("OsmAndRouterV2"));
+    QVERIFY(saved->metadata);
+    QCOMPARE(saved->metadata->description, QStringLiteral("Flight metadata"));
+    QCOMPARE(saved->tracks.first()->name, QStringLiteral("Flight"));
+    QCOMPARE(saved->tracks.first()->description, QStringLiteral("Flight track"));
+    QCOMPARE(saved->points.size(), 2);
+    for (const auto &point : saved->points)
+        QCOMPARE(point->description, point->name);
+    const auto &savedPoints = saved->tracks.first()->segments.first()->points;
+    QCOMPARE(savedPoints.size(), route.points.size());
+    double savedDistance = 0;
+    for (qsizetype i = 1; i < savedPoints.size(); ++i) {
+        const auto &a = savedPoints.at(i - 1)->position;
+        const auto &b = savedPoints.at(i)->position;
+        savedDistance += QGeoCoordinate(a.latitude, a.longitude).distanceTo(QGeoCoordinate(b.latitude, b.longitude));
+    }
+    QVERIFY(std::abs(savedDistance - route.distance) < 1.0);
+}
+
 void MapViewTest::routesAircraftWithoutOfflineData()
 {
     const QPointF start(178.0, 60.0);
@@ -235,34 +267,9 @@ void MapViewTest::routesAircraftWithoutOfflineData()
     QCOMPARE(route.gpx->points.size(), 2);
     for (const auto &point : route.gpx->points)
         QCOMPARE(point->description, point->name);
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.path());
-    route.gpx->metadata = std::make_shared<OsmAnd::GpxDocument::Metadata>();
-    route.gpx->metadata->description = QStringLiteral("Flight metadata");
-    route.gpx->tracks.first()->description = QStringLiteral("Flight track");
-    const auto sourceTrackName = route.gpx->tracks.first()->name;
-    QVERIFY(tracks.saveRoute(*route.gpx, QStringLiteral("Flight"), false));
-    QCOMPARE(route.gpx->tracks.first()->name, sourceTrackName);
-    const auto saved = OsmAnd::GpxDocument::loadFrom(directory.filePath(QStringLiteral("Flight.gpx")));
-    QVERIFY(saved);
-    QCOMPARE(saved->creator, QStringLiteral("OsmAndRouterV2"));
-    QVERIFY(saved->metadata);
-    QCOMPARE(saved->metadata->description, QStringLiteral("Flight metadata"));
-    QCOMPARE(saved->tracks.first()->name, QStringLiteral("Flight"));
-    QCOMPARE(saved->tracks.first()->description, QStringLiteral("Flight track"));
-    QCOMPARE(saved->points.size(), 2);
-    for (const auto &point : saved->points)
-        QCOMPARE(point->description, point->name);
-    const auto &savedPoints = saved->tracks.first()->segments.first()->points;
-    QCOMPARE(savedPoints.size(), route.points.size());
-    double savedDistance = 0;
-    for (qsizetype i = 1; i < savedPoints.size(); ++i) {
-        const auto &a = savedPoints.at(i - 1)->position;
-        const auto &b = savedPoints.at(i)->position;
-        savedDistance += QGeoCoordinate(a.latitude, a.longitude).distanceTo(QGeoCoordinate(b.latitude, b.longitude));
-    }
-    QVERIFY(std::abs(savedDistance - route.distance) < 1.0);
+    verifySavedFlight(route);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(route.roads.isEmpty());
 
     for (const auto &failed : {
