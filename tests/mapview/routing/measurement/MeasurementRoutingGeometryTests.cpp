@@ -31,6 +31,29 @@
 
 using namespace MapViewTestSupport;
 
+static void verifyMixedLegs(const QUrl &fixture, const QPointF &a, const QPointF &b,
+                            const QPointF &c, const QVariantList &after)
+{
+    const auto carFirst = RouteProvider::snapMeasurementLeg({fixture}, a, b, QStringLiteral("car"), {}, {});
+    const auto bicycle = RouteProvider::snapMeasurementLeg({fixture}, b, c, QStringLiteral("bicycle"), {}, {});
+    const auto carSecond = RouteProvider::snapMeasurementLeg({fixture}, a, b, QStringLiteral("car"), {}, {});
+    for (const auto *leg : {&carFirst, &bicycle, &carSecond}) {
+        QVERIFY2(leg->error.isEmpty(), qPrintable(leg->error));
+        QVERIFY(leg->points.size() > 2);
+    }
+    QList<QPointF> expectedFirst = carFirst.points;
+    for (const auto &point : bicycle.points)
+        if (expectedFirst.isEmpty() || expectedFirst.last() != point)
+            expectedFirst.append(point);
+    QVariantList expectedFirstVariant, expectedSecondVariant;
+    for (const auto &point : expectedFirst)
+        expectedFirstVariant.append(point);
+    for (const auto &point : carSecond.points)
+        expectedSecondVariant.append(point);
+    QCOMPARE(after.at(0).toList(), expectedFirstVariant);
+    QCOMPARE(after.at(1).toList(), expectedSecondVariant);
+}
+
 void MapViewTest::recalculatesMixedMeasurementSegments()
 {
     const auto fixture = testMap();
@@ -81,24 +104,9 @@ void MapViewTest::recalculatesMixedMeasurementSegments()
     QVERIFY(after.at(1).toList().size() > 2);
     // Compare each segment with independent native routes for its own legs;
     // in particular, no route may bridge c to a across the GPX gap.
-    const auto carFirst = RouteProvider::snapMeasurementLeg({fixture}, a, b, QStringLiteral("car"), {}, {});
-    const auto bicycle = RouteProvider::snapMeasurementLeg({fixture}, b, c, QStringLiteral("bicycle"), {}, {});
-    const auto carSecond = RouteProvider::snapMeasurementLeg({fixture}, a, b, QStringLiteral("car"), {}, {});
-    for (const auto *leg : {&carFirst, &bicycle, &carSecond}) {
-        QVERIFY2(leg->error.isEmpty(), qPrintable(leg->error));
-        QVERIFY(leg->points.size() > 2);
-    }
-    QList<QPointF> expectedFirst = carFirst.points;
-    for (const auto &point : bicycle.points)
-        if (expectedFirst.isEmpty() || expectedFirst.last() != point)
-            expectedFirst.append(point);
-    QVariantList expectedFirstVariant, expectedSecondVariant;
-    for (const auto &point : expectedFirst)
-        expectedFirstVariant.append(point);
-    for (const auto &point : carSecond.points)
-        expectedSecondVariant.append(point);
-    QCOMPARE(after.at(0).toList(), expectedFirstVariant);
-    QCOMPARE(after.at(1).toList(), expectedSecondVariant);
+    verifyMixedLegs(fixture, a, b, c, after);
+    if (QTest::currentTestFailed())
+        return;
     const auto result = route.toGpx();
     QVERIFY(result);
     QCOMPARE(result->tracks.first()->segments.size(), 2);
