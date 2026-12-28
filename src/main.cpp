@@ -252,6 +252,28 @@ void connectAverageSpeed(MapLocation &location, AverageSpeed &averageSpeed, Appl
     startAverageLocation();
 }
 
+void connectLiveMonitoring(MapLocation &location, MapView &map, LiveMonitoring &monitoring,
+                           TrackRecorder &recorder, DeviceBattery &battery, MapMarkers &markers)
+{
+    // The map owns the planner. The recording services outlive the QML engine.
+    QObject::connect(&location, &MapLocation::deviceFixProcessed, &map,
+                     [&map, &monitoring, &recorder, &battery, &markers](const QGeoPositionInfo &fix, bool displayed) {
+        if (!monitoring.acceptsFix(fix, recorder))
+            return;
+        LiveMonitoring::Navigation navigation;
+        battery.refresh();
+        navigation.batteryLevel = battery.percentage();
+        if (const auto *progress = displayed ? map.routePlanner()->progressForFix(fix) : nullptr) {
+            navigation.setRoute(progress->remainingSeconds, progress->secondsToStop,
+                                progress->remaining, progress->remainingToStop);
+        } else {
+            navigation.remainingDistance = LiveMonitoring::distanceToMarker(fix.coordinate(),
+                                                                            markers.firstActiveLocation());
+        }
+        monitoring.reportFix(fix, recorder.minimumDistance(), navigation);
+    });
+}
+
 void connectWeatherDownloads(MapDownloads &downloads, WeatherForecast &weather)
 {
     downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
@@ -554,22 +576,7 @@ int main(int argc, char **argv)
                 planner->setSettings(settings);
                 placeBackup.setRoutePlanner(planner);
                 navigationInfo.setRoutePlanner(planner);
-                QObject::connect(&location, &MapLocation::deviceFixProcessed, map,
-                                 [&, planner](const QGeoPositionInfo &fix, bool displayed) {
-                    if (!liveMonitoring.acceptsFix(fix, recorder))
-                        return;
-                    LiveMonitoring::Navigation navigation;
-                    battery.refresh();
-                    navigation.batteryLevel = battery.percentage();
-                    if (const auto *progress = displayed ? planner->progressForFix(fix) : nullptr) {
-                        navigation.setRoute(progress->remainingSeconds, progress->secondsToStop,
-                                            progress->remaining, progress->remainingToStop);
-                    } else {
-                        navigation.remainingDistance = LiveMonitoring::distanceToMarker(fix.coordinate(),
-                                                                                        markers.firstActiveLocation());
-                    }
-                    liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
-                });
+                connectLiveMonitoring(location, *map, liveMonitoring, recorder, battery, markers);
                 navigationSpeechOwner->connectSignals(&engine);
                 connectPointCues(planner, engine);
                 MapSession session(*map, settings, &profiles, &onlineRasterSources);
