@@ -6,6 +6,12 @@ class TrackLibraryChangeTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void staleTrackAppearanceDoesNotChangeNextTrack();
+    void trackIdentityFollowsMovesAndRejectsReplacements();
+    void removesEditedTrackDuringErrorClear();
+    void removesVisitedTrackDuringErrorClear();
+    void shiftsEditedTrackDuringErrorClear();
+    void reentersSavedWaypointEditOnErrorClear();
     void showOnMapFitsWhenVisibilitySaveFails();
     void directionsDoesNotFitWhenVisibilitySaveFails();
     void trackDirections_data();

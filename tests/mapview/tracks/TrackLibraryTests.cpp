@@ -1,4 +1,5 @@
 #include "appearance/OpenTrackAppearance.h"
+#include "library/TrackLibraryChangeTest.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -537,7 +538,7 @@ void MapViewTest::trackOverviewClosedDuringPlaceDismissal()
     QVERIFY(!tracks.isShown(tracks.rowForFile("a.gpx")));
 }
 
-static void staleTrackAppearanceDoesNotChangeNextTrack()
+void TrackLibraryChangeTest::staleTrackAppearanceDoesNotChangeNextTrack()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -682,7 +683,7 @@ static void staleTrackAppearanceDoesNotChangeNextTrack()
     QCOMPARE(survivor.readAll(), QByteArray("<gpx><broken"));
 }
 
-static void trackIdentityFollowsMovesAndRejectsReplacements()
+void TrackLibraryChangeTest::trackIdentityFollowsMovesAndRejectsReplacements()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -717,12 +718,6 @@ static void trackIdentityFollowsMovesAndRejectsReplacements()
 
 void MapViewTest::selectsRouteSurfaceWithTouch()
 {
-    staleTrackAppearanceDoesNotChangeNextTrack();
-    if (QTest::currentTestFailed())
-        return;
-    trackIdentityFollowsMovesAndRejectsReplacements();
-    if (QTest::currentTestFailed())
-        return;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><trk><trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/>

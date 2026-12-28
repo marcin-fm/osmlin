@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "library/TrackLibraryChangeTest.h"
 #include "mapview/TestSupport.h"
 #include "places/MapMarkers.h"
 #include "location/MapLocation.h"
@@ -257,7 +258,7 @@ void MapViewTest::backsUpLinkedGpxMarkers()
     }
 }
 
-static void reentersSavedWaypointEditOnErrorClear()
+void TrackLibraryChangeTest::reentersSavedWaypointEditOnErrorClear()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -296,7 +297,7 @@ static void reentersSavedWaypointEditOnErrorClear()
              QStringLiteral("Nested"));
 }
 
-static void removesEditedTrackDuringErrorClear()
+void TrackLibraryChangeTest::removesEditedTrackDuringErrorClear()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -329,7 +330,10 @@ static void removesEditedTrackDuringErrorClear()
     QCOMPARE(tracks.count(), 1);
     QCOMPARE(tracks.entryIdentity(0), secondIdentity);
     QCOMPARE(changed.size(), 0);
+}
 
+void TrackLibraryChangeTest::removesVisitedTrackDuringErrorClear()
+{
     QTemporaryDir visitDirectory;
     QVERIFY(visitDirectory.isValid());
     QVERIFY(writeFixture(visitDirectory.filePath(QStringLiteral("First.gpx")), source));
@@ -361,7 +365,10 @@ static void removesEditedTrackDuringErrorClear()
     QCOMPARE(visitChanged.size(), 0);
     QCOMPARE(visitWaypointsChanged.size(), 1);
     QCOMPARE(visitEvents, QStringList({QStringLiteral("error"), QStringLiteral("waypoints")}));
+}
 
+void TrackLibraryChangeTest::shiftsEditedTrackDuringErrorClear()
+{
     QTemporaryDir moveDirectory;
     QVERIFY(moveDirectory.isValid());
     QVERIFY(writeFixture(moveDirectory.filePath(QStringLiteral("First.gpx")), source));
@@ -399,13 +406,10 @@ static void removesEditedTrackDuringErrorClear()
     QCOMPARE(movedChanged.size(), 1);
     QCOMPARE(qvariant_cast<QModelIndex>(movedChanged.first().at(0)).row(), 0);
     QCOMPARE(movedEvents, QStringList({QStringLiteral("error"), QStringLiteral("data")}));
-    return;
 }
 
 void MapViewTest::editsSavedTrackWaypoints()
 {
-    removesEditedTrackDuringErrorClear();
-    reentersSavedWaypointEditOnErrorClear();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(trackName);
