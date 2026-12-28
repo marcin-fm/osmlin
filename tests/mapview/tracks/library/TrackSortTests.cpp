@@ -186,6 +186,68 @@ void MapViewTest::rejectsInvalidSavedSmartFolderSortModes()
     }
 }
 
+namespace {
+QObject *sortTracksAction(QQuickWindow *window)
+{
+    return window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
+}
+
+QObject *trackSortDialog(QQuickWindow *window)
+{
+    return window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
+}
+
+QObject *openSortDialog(QQuickWindow *window)
+{
+    auto *action = sortTracksAction(window);
+    if (!action || !QMetaObject::invokeMethod(action, "trigger")) return nullptr;
+    auto *dialog = trackSortDialog(window);
+    if (!dialog) return nullptr;
+    if (!QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }, 5000)) {
+        QTest::qFail("Sort dialog did not open", __FILE__, __LINE__);
+        return nullptr;
+    }
+    return dialog;
+}
+
+void checkSortKeyboardAndDismissal(QQuickWindow *window, Tracks &tracks)
+{
+    auto *sortActionObject = sortTracksAction(window);
+    QVERIFY(sortActionObject);
+    QQuickItem *sortButton = nullptr;
+    for (auto *control : window->findChildren<QQuickItem *>()) {
+        if (control->isVisible() && control->property("action").value<QObject *>() == sortActionObject) {
+            sortButton = control;
+            break;
+        }
+    }
+    QVERIFY(sortButton);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sortButton));
+    auto *keyboardDialog = trackSortDialog(window);
+    QVERIFY(keyboardDialog);
+    QTRY_VERIFY(keyboardDialog->property("opened").toBool());
+    auto *keyboardOption = sceneItem(window->contentItem(), QStringLiteral("trackSortOption1"));
+    QVERIFY(keyboardOption);
+    for (int i = 0; i < 24 && window->activeFocusItem() != keyboardOption; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY2(window->activeFocusItem() == keyboardOption, "Sort option is not keyboard reachable");
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!keyboardDialog->property("visible").toBool());
+    QCOMPARE(tracks.sortMode(), Tracks::NearestToMapCenter);
+    QTRY_COMPARE(window->activeFocusItem(), sortButton);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(keyboardDialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!keyboardDialog->property("visible").toBool());
+    QTRY_COMPARE(window->activeFocusItem(), sortButton);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sortButton));
+    QTRY_VERIFY(keyboardDialog->property("opened").toBool());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+    QTRY_VERIFY(!keyboardDialog->property("visible").toBool());
+    QTRY_COMPARE(window->activeFocusItem(), sortButton);
+}
+}
+
 void MapViewTest::sortsSavedTracksWithTouch()
 {
     const QTemporaryDir directory;
@@ -241,14 +303,9 @@ void MapViewTest::sortsSavedTracksWithTouch()
         return first() ? first()->property("name").toString() : QString();
     };
     const auto sort = [&](const char *option) {
-        auto *action = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
-        if (!action || !QMetaObject::invokeMethod(action, "trigger")) return false;
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
-        if (!dialog) return false;
-        if (!QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }, 5000)) {
-            QTest::qFail("Sort dialog did not open", __FILE__, __LINE__);
+        auto *dialog = openSortDialog(window);
+        if (!dialog)
             return false;
-        }
         if (dialog->property("compact").toBool()) {
             auto *overlay = dialog->property("parent").value<QQuickItem *>();
             if (!overlay) {
@@ -278,44 +335,11 @@ void MapViewTest::sortsSavedTracksWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("tracksPage") && item("tracksPage")->isVisible());
     waitForLayers(window);
-    auto *sortActionObject = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
-    QVERIFY(sortActionObject);
-    QQuickItem *sortButton = nullptr;
-    for (auto *control : window->findChildren<QQuickItem *>()) {
-        if (control->isVisible() && control->property("action").value<QObject *>() == sortActionObject) {
-            sortButton = control;
-            break;
-        }
-    }
-    QVERIFY(sortButton);
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sortButton));
-    auto *keyboardDialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
-    QVERIFY(keyboardDialog);
-    QTRY_VERIFY(keyboardDialog->property("opened").toBool());
-    auto *keyboardOption = item("trackSortOption1");
-    QVERIFY(keyboardOption);
-    for (int i = 0; i < 24 && window->activeFocusItem() != keyboardOption; ++i)
-        QTest::keyClick(window, Qt::Key_Tab);
-    QVERIFY2(window->activeFocusItem() == keyboardOption, "Sort option is not keyboard reachable");
-    QTest::keyClick(window, Qt::Key_Space);
-    QTRY_VERIFY(!keyboardDialog->property("visible").toBool());
-    QCOMPARE(tracks.sortMode(), Tracks::NearestToMapCenter);
-    QTRY_COMPARE(window->activeFocusItem(), sortButton);
-    QTest::keyClick(window, Qt::Key_Space);
-    QTRY_VERIFY(keyboardDialog->property("opened").toBool());
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!keyboardDialog->property("visible").toBool());
-    QTRY_COMPARE(window->activeFocusItem(), sortButton);
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sortButton));
-    QTRY_VERIFY(keyboardDialog->property("opened").toBool());
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
-    QTRY_VERIFY(!keyboardDialog->property("visible").toBool());
-    QTRY_COMPARE(window->activeFocusItem(), sortButton);
-    auto *sortAction = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
-    QVERIFY(sortAction && QMetaObject::invokeMethod(sortAction, "trigger"));
-    auto *sortDialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
+    checkSortKeyboardAndDismissal(window, tracks);
+    if (QTest::currentTestFailed())
+        return;
+    auto *sortDialog = openSortDialog(window);
     QVERIFY(sortDialog);
-    QTRY_VERIFY(sortDialog->property("opened").toBool());
     const auto originalSort = tracks.sortMode();
     auto *selectedOption = item(qPrintable(QStringLiteral("trackSortOption%1").arg(originalSort)));
     QVERIFY(selectedOption && selectedOption->property("checked").toBool());
