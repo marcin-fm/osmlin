@@ -520,24 +520,30 @@ void MapViewTest::summarizesTrackFolders()
     QCOMPARE(list.statistics(), summary);
 }
 
-void MapViewTest::exportsSelectedTracks()
+static void importExportCandidates(const QTemporaryDir &directory, Favorites &favorites, Tracks &tracks)
 {
-    using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup backup(favorites, tracks);
     QVERIFY(favorites.add("Old bridge", "Walks", {24.15, 56.93}));
     QVERIFY(tracks.smartFolders()->save({}, "Walks", {{"name", "River"}}));
     QVERIFY(tracks.createFolder({}, "Walks"));
     QVERIFY(tracks.createFolder("Walks", "Spring"));
     QVERIFY(tracks.createFolder({}, "Walks archive"));
     const auto source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
-    QVERIFY(writeFile(source.toLocalFile(), waypointGroupGpx));
+    QVERIFY(MapDownloadFixtures::writeFile(source.toLocalFile(), waypointGroupGpx));
     QVERIFY(tracks.importGpx(source));
     QVERIFY(tracks.importGpx(source, "Walks/Spring"));
     QVERIFY(tracks.importGpx(source, "Walks archive"));
+}
+
+void MapViewTest::exportsSelectedTracks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    importExportCandidates(directory, favorites, tracks);
+    if (QTest::currentTestFailed())
+        return;
     const QString nested = QStringLiteral("Walks/Spring/River.gpx");
     QCOMPARE(tracks.filesInFolders({}), QStringList{});
     const QStringList allFiles{
