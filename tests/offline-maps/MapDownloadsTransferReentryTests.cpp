@@ -447,6 +447,21 @@ void MapDownloadsTest::setPluginCatalogKeepsNestedReplacementAfterCancellation()
              nestedReplacement.title);
 }
 
+static MapCatalog::Entry pluginUpdateEntry(const QTemporaryDir &directory)
+{
+    MapCatalog::Entry entry;
+    entry.fileName = fileName;
+    entry.archiveName = fileName;
+    entry.title = fileName;
+    entry.timestamp = mapTimestamp;
+    entry.downloadSize = 100;
+    entry.installedSize = 100;
+    entry.type = MapCatalog::Type::Standard;
+    entry.regionId = QStringLiteral("plugin:owner/first");
+    entry.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("archive")));
+    return entry;
+}
+
 void MapDownloadsTest::batchConsentResumeSpaceReentry_data()
 {
     QTest::addColumn<bool>("destroy");
@@ -461,16 +476,7 @@ void MapDownloadsTest::batchConsentResumeSpaceReentry()
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(fileName);
     QVERIFY(writeFile(path, mapWithDate(mapTimestamp - 60000)));
-    MapCatalog::Entry entry;
-    entry.fileName = fileName;
-    entry.archiveName = fileName;
-    entry.title = fileName;
-    entry.timestamp = mapTimestamp;
-    entry.downloadSize = 100;
-    entry.installedSize = 100;
-    entry.type = MapCatalog::Type::Standard;
-    entry.regionId = QStringLiteral("plugin:owner/first");
-    entry.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("archive")));
+    const auto entry = pluginUpdateEntry(directory);
     QPointer<MapDownloads> downloads = new MapDownloads(directory.path());
     downloads->setMeteredConnectionProvider([] { return false; });
     downloads->setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
@@ -536,16 +542,7 @@ void MapDownloadsTest::destructionDuringStaleBatchConfirmation()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QVERIFY(writeFile(directory.filePath(fileName), mapWithDate(mapTimestamp - 60000)));
-    MapCatalog::Entry entry;
-    entry.fileName = fileName;
-    entry.archiveName = fileName;
-    entry.title = fileName;
-    entry.timestamp = mapTimestamp;
-    entry.downloadSize = 100;
-    entry.installedSize = 100;
-    entry.type = MapCatalog::Type::Standard;
-    entry.regionId = QStringLiteral("plugin:owner/first");
-    entry.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("archive")));
+    const auto entry = pluginUpdateEntry(directory);
     QPointer<MapDownloads> downloads = new MapDownloads(directory.path());
     downloads->setMeteredConnectionProvider([metered] { return metered; });
     downloads->setAvailableSpaceProvider([](const QString &) { return qint64(1000); });
@@ -610,16 +607,7 @@ void MapDownloadsTest::spaceProviderReplacementDuringBatch()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QVERIFY(writeFile(directory.filePath(fileName), mapWithDate(mapTimestamp - 60000)));
-    MapCatalog::Entry entry;
-    entry.fileName = fileName;
-    entry.archiveName = fileName;
-    entry.title = fileName;
-    entry.timestamp = mapTimestamp;
-    entry.downloadSize = 100;
-    entry.installedSize = 100;
-    entry.type = MapCatalog::Type::Standard;
-    entry.regionId = QStringLiteral("plugin:owner/first");
-    entry.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("archive")));
+    const auto entry = pluginUpdateEntry(directory);
     MapDownloads downloads(directory.path());
     downloads.setMeteredConnectionProvider([] { return false; });
     downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
