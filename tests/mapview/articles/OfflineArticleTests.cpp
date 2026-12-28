@@ -133,24 +133,8 @@ static auto articleItemLookup(QQuickWindow *window)
     };
 }
 
-void MapViewTest::storesOfflineTravelArticles()
+static void verifyTravelTranslations(const QVariantMap &article, const QPointF &location)
 {
-    const QHash<QString, QString> tags{
-        {QStringLiteral("route_id"), QStringLiteral("Q42")},
-        {QStringLiteral("image_title"), QStringLiteral("Harbour.jpg")},
-        {QStringLiteral("description:en"), QStringLiteral("<p>Docks &amp; piers</p>"
-            "<img src=\"data:image/png;base64,aGVsbG8=\" alt=\"Dock\">"
-            "<img src=\"https://example.test/port.png\">"
-            "<a href=\"/wiki/Other_Docks\">Other docks</a>")},
-        {QStringLiteral("content:en"), QStringLiteral("Must not replace the description")},
-        {QStringLiteral("is_part:fr"), QStringLiteral("Côte")},
-        {QStringLiteral("content:fr"), QStringLiteral("Docks en français")},
-        {QStringLiteral("description:de"), QStringLiteral("<a href=\"https://example.test/visit\">Hafen</a> und Molen")},
-    };
-    const QPointF location(24.16, 56.93);
-    const auto article = TravelGuide::fromTags(tags, {{QStringLiteral("fr"), QStringLiteral("Les Docks")}},
-                                               QStringLiteral("Docks"), QStringLiteral("fr"), location);
-    QCOMPARE(article.value(QStringLiteral("id")).toString(), QStringLiteral("Q42"));
     const auto englishMedia = article.value(QStringLiteral("translations")).toMap()
                                   .value(QStringLiteral("en")).toMap();
     const auto travelImages = englishMedia.value(QStringLiteral("images")).toList();
@@ -173,6 +157,29 @@ void MapViewTest::storesOfflineTravelArticles()
                                   .value(QStringLiteral("links")).toList();
     QCOMPARE(articleLinks.size(), 1);
     QCOMPARE(articleLinks.constFirst().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Hafen"));
+}
+
+static void buildMultilingualArticle(QVariantMap &article)
+{
+    const QHash<QString, QString> tags{
+        {QStringLiteral("route_id"), QStringLiteral("Q42")},
+        {QStringLiteral("image_title"), QStringLiteral("Harbour.jpg")},
+        {QStringLiteral("description:en"), QStringLiteral("<p>Docks &amp; piers</p>"
+            "<img src=\"data:image/png;base64,aGVsbG8=\" alt=\"Dock\">"
+            "<img src=\"https://example.test/port.png\">"
+            "<a href=\"/wiki/Other_Docks\">Other docks</a>")},
+        {QStringLiteral("content:en"), QStringLiteral("Must not replace the description")},
+        {QStringLiteral("is_part:fr"), QStringLiteral("Côte")},
+        {QStringLiteral("content:fr"), QStringLiteral("Docks en français")},
+        {QStringLiteral("description:de"), QStringLiteral("<a href=\"https://example.test/visit\">Hafen</a> und Molen")},
+    };
+    const QPointF location(24.16, 56.93);
+    article = TravelGuide::fromTags(tags, {{QStringLiteral("fr"), QStringLiteral("Les Docks")}},
+                                               QStringLiteral("Docks"), QStringLiteral("fr"), location);
+    QCOMPARE(article.value(QStringLiteral("id")).toString(), QStringLiteral("Q42"));
+    verifyTravelTranslations(article, location);
+    if (QTest::currentTestFailed())
+        return;
     const auto structured = TravelGuide::fromTags({
         {QStringLiteral("content:fr"), QStringLiteral("<p>Introduction</p><h2>À voir</h2>"
                                                        "<p>Le quai</p><h3>Musées</h3><p>Le musée</p>")}
@@ -187,7 +194,14 @@ void MapViewTest::storesOfflineTravelArticles()
     const auto fallback = TravelGuide::fromTags(tags, {}, QStringLiteral("Docks"), QStringLiteral("pl"), location);
     QCOMPARE(fallback.value(QStringLiteral("languages")).toStringList().constFirst(), QStringLiteral("en"));
     QVERIFY(TravelGuide::fromTags({}, {}, QStringLiteral("Docks"), {}, location).isEmpty());
+}
 
+void MapViewTest::storesOfflineTravelArticles()
+{
+    QVariantMap article;
+    buildMultilingualArticle(article);
+    if (QTest::currentTestFailed())
+        return;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("travel.ini"));
