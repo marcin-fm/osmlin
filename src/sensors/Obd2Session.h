@@ -38,6 +38,7 @@ signals:
 
 private:
     friend class MapViewTest;
+    friend class Obd2ReadingTest;
     void sendCommand();
     void readResponse();
     void fail(const QString &message);

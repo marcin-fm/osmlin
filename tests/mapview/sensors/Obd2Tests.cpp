@@ -136,6 +136,51 @@ void Obd2ReadingTest::validatesAdapterVoltageResponse()
     }
 }
 
+void Obd2ReadingTest::rejectsInvalidVoltage_data()
+{
+    QTest::addColumn<QByteArray>("response");
+    QTest::addColumn<bool>("clears");
+    QTest::newRow("malformed") << QByteArray("ATRV\r12x6V\r") << false;
+    QTest::newRow("unsupported") << QByteArray("ATRV\r?\r") << false;
+    QTest::newRow("no-data") << QByteArray("ATRV\rNO DATA\r") << true;
+}
+
+void Obd2ReadingTest::rejectsInvalidVoltage()
+{
+    QFETCH(QByteArray, response);
+    QFETCH(bool, clears);
+    using Reading = Obd2Session::Reading;
+    TestAdapter transport;
+    Obd2Session session;
+    session.start(transport);
+    transport.respond("ELM327\r>");
+    for (int i = 0; i < 5; ++i)
+        transport.respond("OK\r>");
+    for (int round = 0; round < 2; ++round) {
+        for (int i = 0; i < 48 && transport.requests.constLast() != "ATRV\r"; ++i) {
+            transport.respond(transport.requests.constLast() == "0142\r" ? "41423039\r>" : "?\r>");
+            QVERIFY(session.m_poll.isActive());
+            session.m_poll.stop();
+            session.sendCommand();
+        }
+        QCOMPARE(transport.requests.constLast(), "ATRV\r");
+        if (round == 0) {
+            transport.respond("ATRV\r12.6V\r>");
+            QVERIFY(session.m_poll.isActive());
+            session.m_poll.stop();
+            session.sendCommand();
+        }
+    }
+    QSignalSpy changes(&session, &Obd2Session::readingsChanged);
+    transport.respond(response);
+    QCOMPARE(session.reading(Reading::AdapterBatteryVoltage).value_or(-1), 12.6);
+    QCOMPARE(changes.size(), 0);
+    transport.respond(">");
+    QCOMPARE(session.reading(Reading::AdapterBatteryVoltage).value_or(-1), clears ? -1.0 : 12.6);
+    QCOMPARE(session.reading(Reading::BatteryVoltage).value_or(-1), 12.345);
+    QCOMPARE(changes.size(), clears ? 1 : 0);
+}
+
 void MapViewTest::pollsObd2AdapterVoltage()
 {
     TestAdapter transport;
