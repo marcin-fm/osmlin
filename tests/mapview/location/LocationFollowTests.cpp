@@ -27,6 +27,35 @@
 using namespace MapViewTestSupport;
 using CheckedTouch::tapControl;
 
+enum class AccuracyRegion { OutsideMarker, Ring };
+
+static std::optional<int> accuracyPixelDifference(const QImage &reference, const QImage &frame,
+                                                  AccuracyRegion region = AccuracyRegion::OutsideMarker)
+{
+    if (reference.isNull() || frame.isNull() || frame.size() != reference.size())
+        return std::nullopt;
+    const auto image = frame.convertToFormat(QImage::Format_RGB32);
+    int changed = 0;
+    const QPoint center(image.width() / 2, image.height() / 2);
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) {
+            const int dx = x - center.x(), dy = y - center.y();
+            if (region == AccuracyRegion::Ring) {
+                const int distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared < 25 * 25 || distanceSquared > 75 * 75)
+                    continue;
+            } else if (qAbs(dx) < 25 && qAbs(dy) < 25) {
+                continue;
+            }
+            const auto a = image.pixel(x, y);
+            const auto b = reference.pixel(x, y);
+            if (qAbs(qRed(a) - qRed(b)) + qAbs(qGreen(a) - qGreen(b))
+                    + qAbs(qBlue(a) - qBlue(b)) > 30)
+                ++changed;
+        }
+    return changed;
+}
+
 void LocationTest::followsLocationWithTouch()
 {
     auto *source = new TestPositionSource;
@@ -90,54 +119,29 @@ void LocationTest::followsLocationWithTouch()
     QVERIFY(!restingWithoutRadius.isNull());
     source->report(second, 4, 40, -1, 0);
     QTRY_COMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 40.0);
-    const auto pixelDifference = [](const QImage &reference, const QImage &frame, bool annulus = false)
-        -> std::optional<int> {
-        if (reference.isNull() || frame.isNull() || frame.size() != reference.size())
-            return std::nullopt;
-        const auto image = frame.convertToFormat(QImage::Format_RGB32);
-        int changed = 0;
-        const QPoint center(image.width() / 2, image.height() / 2);
-        for (int y = 0; y < image.height(); ++y)
-            for (int x = 0; x < image.width(); ++x) {
-                const int dx = x - center.x(), dy = y - center.y();
-                if (annulus) {
-                    const int distanceSquared = dx * dx + dy * dy;
-                    if (distanceSquared < 25 * 25 || distanceSquared > 75 * 75)
-                        continue;
-                } else if (qAbs(dx) < 25 && qAbs(dy) < 25) {
-                    continue;
-                }
-                const auto a = image.pixel(x, y);
-                const auto b = reference.pixel(x, y);
-                if (qAbs(qRed(a) - qRed(b)) + qAbs(qGreen(a) - qGreen(b))
-                        + qAbs(qBlue(a) - qBlue(b)) > 30)
-                    ++changed;
-            }
-        return changed;
-    };
     const auto hasMoreThan = [](const std::optional<int> &count, int threshold) {
         return count && *count > threshold;
     };
     const auto hasFewerThan = [](const std::optional<int> &count, int threshold) {
         return count && *count < threshold;
     };
-    QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(pixelDifference(restingWithoutRadius, mapImage(window)), 100), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(accuracyPixelDifference(restingWithoutRadius, mapImage(window)), 100), 10000);
     saveScreenshot(window, QStringLiteral("phone-location-circle-resting.png"));
     map->setLocationRadiusVisibility(0);
     QImage radiusOff;
     const auto captureRadiusOffFrame = [&] {
         radiusOff = mapImage(window).convertToFormat(QImage::Format_RGB32);
-        return hasFewerThan(pixelDifference(restingWithoutRadius, radiusOff), 100);
+        return hasFewerThan(accuracyPixelDifference(restingWithoutRadius, radiusOff), 100);
     };
     QTRY_VERIFY_WITH_TIMEOUT(captureRadiusOffFrame(), 10000);
     saveScreenshot(window, QStringLiteral("phone-stationary-radius-off.png"));
-    const auto ringDifference = [&radiusOff, &pixelDifference](const QImage &frame) {
-        return pixelDifference(radiusOff, frame, true);
+    const auto ringDifference = [&radiusOff](const QImage &frame) {
+        return accuracyPixelDifference(radiusOff, frame, AccuracyRegion::Ring);
     };
     QTest::qWait(500);
     QVERIFY(hasFewerThan(ringDifference(mapImage(window)), 100));
     map->setLocationRadiusVisibility(3);
-    QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(pixelDifference(restingWithoutRadius, mapImage(window)), 100), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(accuracyPixelDifference(restingWithoutRadius, mapImage(window)), 100), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(ringDifference(mapImage(window)), 100), 10000);
     saveScreenshot(window, QStringLiteral("phone-stationary-radius-on.png"));
     map->setLocationRadiusVisibility(0);
@@ -152,8 +156,8 @@ void LocationTest::followsLocationWithTouch()
     const QImage withoutRadius = mapImage(window).convertToFormat(QImage::Format_RGB32);
     QVERIFY(!withoutRadius.isNull());
     saveScreenshot(window, QStringLiteral("phone-location-circle-snapped.png"));
-    const auto changedPixels = [&withoutRadius, &pixelDifference](const QImage &frame) {
-        return pixelDifference(withoutRadius, frame);
+    const auto changedPixels = [&withoutRadius](const QImage &frame) {
+        return accuracyPixelDifference(withoutRadius, frame);
     };
     planner->setSnapToRoad(false);
     QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(changedPixels(mapImage(window)), 100), 10000);
