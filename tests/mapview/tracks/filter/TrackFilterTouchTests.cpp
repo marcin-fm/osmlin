@@ -12,61 +12,13 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-void MapViewTest::filtersTrackWithTouch()
+namespace {
+template<typename Item, typename Tap>
+void verifyFilterRanges(QQuickWindow *window, QObject *dialog, QQuickItem *flick,
+                        const Item &item, const Tap &tap)
 {
     using namespace MapViewTestSupport;
     using namespace TrackFilterTestSupport;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(importFixture(directory, tracks));
-    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    waitForLayers(window);
-
-    auto *touch = QTest::createTouchDevice();
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    QVERIFY(!tracks.importGpx(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gpx")))));
-    auto *error = item("tracksError");
-    QTRY_VERIFY(error && error->isVisible());
-    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
-    QVERIFY(accessibleError);
-    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessibleError->text(QAccessible::Name), tracks.error());
-    const auto tap = [&](const QPoint &position) {
-        QVERIFY(QRect(QPoint(), window->size()).contains(position));
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-    };
-    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
-    QVERIFY(!window->grabWindow().isNull());
-    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
-    QTRY_VERIFY(item("openTrackGpsFilter") && item("openTrackGpsFilter")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(item("openTrackGpsFilter")));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("trackGpsFilterDialog"));
-    QVERIFY(dialog);
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    auto *slider = item("gpsFilterSmoothing");
-    QVERIFY(slider && slider->isVisible());
-    auto *smoothingDescription = item("gpsFilterSmoothingDescription");
-    QVERIFY(smoothingDescription && smoothingDescription->isVisible());
-    QVERIFY(smoothingDescription->property("text").toString().contains(QStringLiteral("oversimplify")));
-    auto *scroll = item("gpsFilterScroll");
-    QVERIFY(scroll);
-    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(flick && flick->property("atYEnd").isValid());
     const auto filterToggleLayoutIsReady = [window, flick](QQuickItem *toggle, QQuickItem *description,
                                                            bool expanded) {
         if (!toggle || !description || !toggle->isVisible() || !toggle->isEnabled())
@@ -124,6 +76,67 @@ void MapViewTest::filtersTrackWithTouch()
     tap(sceneCenter(hdopToggle));
     QTRY_VERIFY(hdopToggle && !hdopToggle->property("checked").toBool());
     QTRY_VERIFY_WITH_TIMEOUT(filterToggleLayoutIsReady(hdopToggle, hdopDescription, false), 5000);
+}
+}
+
+void MapViewTest::filtersTrackWithTouch()
+{
+    using namespace MapViewTestSupport;
+    using namespace TrackFilterTestSupport;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(directory, tracks));
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QVERIFY(!tracks.importGpx(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gpx")))));
+    auto *error = item("tracksError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), tracks.error());
+    const auto tap = [&](const QPoint &position) {
+        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("openTrackGpsFilter") && item("openTrackGpsFilter")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("openTrackGpsFilter")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("trackGpsFilterDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *slider = item("gpsFilterSmoothing");
+    QVERIFY(slider && slider->isVisible());
+    auto *smoothingDescription = item("gpsFilterSmoothingDescription");
+    QVERIFY(smoothingDescription && smoothingDescription->isVisible());
+    QVERIFY(smoothingDescription->property("text").toString().contains(QStringLiteral("oversimplify")));
+    auto *scroll = item("gpsFilterScroll");
+    QVERIFY(scroll);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick && flick->property("atYEnd").isValid());
+    verifyFilterRanges(window, dialog, flick, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());
     auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
