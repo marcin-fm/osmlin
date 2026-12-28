@@ -8,6 +8,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -161,6 +162,36 @@ void TrackRecoveryTest::retriesRecoveryAfterSaveReadFailure()
     }
 }
 
+static void seedLegacyBoundaries(const QString &identityDb, qint64 firstTime, qint64 lastTime)
+{
+    const auto cleanup = qScopeGuard([] {
+        QSqlDatabase::removeDatabase(QStringLiteral("identity-seed"));
+    });
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("identity-seed"));
+        db.setDatabaseName(identityDb);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
+            " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL, speed REAL,"
+            " name TEXT NOT NULL, stem TEXT NOT NULL)")));
+        query.prepare(QStringLiteral("INSERT INTO fixes(time,segment,latitude,longitude,name,stem) "
+                                     "VALUES (?,0,56,24,'Trip','trip'),(?,1,57,25,'Trip','trip')"));
+        query.addBindValue(firstTime);
+        query.addBindValue(lastTime);
+        QVERIFY(query.exec());
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE explicit_breaks (after_fix INTEGER PRIMARY KEY, marker_time INTEGER NOT NULL)")));
+        query.prepare(QStringLiteral("INSERT INTO explicit_breaks VALUES (?,?)"));
+        query.addBindValue(firstTime);
+        query.addBindValue(firstTime + 500);
+        QVERIFY(query.exec());
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE segment_break (id INTEGER PRIMARY KEY CHECK (id = 1), time INTEGER NOT NULL)")));
+        query.prepare(QStringLiteral("INSERT INTO segment_break VALUES (1,?)"));
+        query.addBindValue(lastTime);
+        QVERIFY(query.exec());
+    }
+}
+
 void TrackRecoveryTest::preservesLegacyBoundaryIdentityOnRecovery()
 {
     QTemporaryDir directory;
@@ -172,30 +203,9 @@ void TrackRecoveryTest::preservesLegacyBoundaryIdentityOnRecovery()
         const auto epoch = QDateTime::currentDateTimeUtc().addSecs(-20);
         const auto firstTime = epoch.toMSecsSinceEpoch();
         const auto lastTime = epoch.addSecs(1).toMSecsSinceEpoch();
-        {
-            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("identity-seed"));
-            db.setDatabaseName(identityDb);
-            QVERIFY(db.open());
-            QSqlQuery query(db);
-            QVERIFY(query.exec(QStringLiteral("CREATE TABLE fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
-                " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL, speed REAL,"
-                " name TEXT NOT NULL, stem TEXT NOT NULL)")));
-            query.prepare(QStringLiteral("INSERT INTO fixes(time,segment,latitude,longitude,name,stem) "
-                                         "VALUES (?,0,56,24,'Trip','trip'),(?,1,57,25,'Trip','trip')"));
-            query.addBindValue(firstTime);
-            query.addBindValue(lastTime);
-            QVERIFY(query.exec());
-            QVERIFY(query.exec(QStringLiteral("CREATE TABLE explicit_breaks (after_fix INTEGER PRIMARY KEY, marker_time INTEGER NOT NULL)")));
-            query.prepare(QStringLiteral("INSERT INTO explicit_breaks VALUES (?,?)"));
-            query.addBindValue(firstTime);
-            query.addBindValue(firstTime + 500);
-            QVERIFY(query.exec());
-            QVERIFY(query.exec(QStringLiteral("CREATE TABLE segment_break (id INTEGER PRIMARY KEY CHECK (id = 1), time INTEGER NOT NULL)")));
-            query.prepare(QStringLiteral("INSERT INTO segment_break VALUES (1,?)"));
-            query.addBindValue(lastTime);
-            QVERIFY(query.exec());
-        }
-        QSqlDatabase::removeDatabase(QStringLiteral("identity-seed"));
+        seedLegacyBoundaries(identityDb, firstTime, lastTime);
+        if (QTest::currentTestFailed())
+            return;
         Tracks identityTracks(directory.filePath(QStringLiteral("identity-tracks")));
         {
             auto *source = new TestPositionSource;
