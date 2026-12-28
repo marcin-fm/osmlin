@@ -46,7 +46,6 @@
 #include "storage/StorageLocation.h"
 #include "weather/WeatherForecast.h"
 
-#include <QCommandLineParser>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -119,65 +118,20 @@ int main(int argc, char **argv)
     if (translator.load(QLocale(), QStringLiteral("osmlin"), QStringLiteral("_"), QStringLiteral(":/i18n")))
         app.installTranslator(&translator);
 
-    QCommandLineParser parser;
-    parser.setApplicationDescription(QObject::tr("Offline maps for Linux"));
-    parser.addHelpOption();
-    parser.addVersionOption();
-    parser.addPositionalArgument(QStringLiteral("input"), QObject::tr("OBF maps, GPX tracks, Wikivoyage books, one OsmAnd backup or one map link"),
-                                 QStringLiteral("[input…]"));
-    const QCommandLineOption shortcutOption(QStringLiteral("shortcut"),
-        QObject::tr("Open a launcher action."), QStringLiteral("action"));
-    parser.addOption(shortcutOption);
-    const QCommandLineOption liveUpdateOption(QStringLiteral("check-due-live-updates"),
-        QObject::tr("Check due live updates once without opening a window."));
-    parser.addOption(liveUpdateOption);
-    const QCommandLineOption liveFixtureOption(QStringLiteral("live-update-local-fixture"),
-        QObject::tr("Use a loopback HTTP fixture for the one-shot live update check."), QStringLiteral("url"));
-    parser.addOption(liveFixtureOption);
-    const QCommandLineOption downloadFixtureOption(QStringLiteral("download-local-fixture"),
-        QObject::tr("Use a loopback HTTP fixture for offline map downloads."), QStringLiteral("url"));
-    parser.addOption(downloadFixtureOption);
-    parser.process(app);
-    const bool liveUpdateOnly = parser.isSet(liveUpdateOption);
-    QUrl downloadFixture;
-    if (parser.isSet(downloadFixtureOption)) {
-        downloadFixture = QUrl(parser.value(downloadFixtureOption));
-        if (liveUpdateOnly || downloadFixture.scheme() != u"http"
-            || (downloadFixture.host() != u"127.0.0.1" && downloadFixture.host() != u"::1")
-            || !downloadFixture.userInfo().isEmpty() || downloadFixture.hasQuery() || downloadFixture.hasFragment()) {
-            qCritical("The download fixture must be a loopback HTTP URL used with the graphical app.");
-            return EXIT_FAILURE;
-        }
-    }
-    QUrl liveFixture;
-    if (parser.isSet(liveFixtureOption)) {
-        liveFixture = QUrl(parser.value(liveFixtureOption));
-        if (!liveUpdateOnly || liveFixture.scheme() != u"http"
-            || (liveFixture.host() != u"127.0.0.1" && liveFixture.host() != u"::1")
-            || !liveFixture.userInfo().isEmpty() || liveFixture.hasQuery() || liveFixture.hasFragment()) {
-            qCritical("The live-update fixture must be a loopback HTTP URL used with the one-shot check.");
-            return EXIT_FAILURE;
-        }
-    }
-    if (liveUpdateOnly && (!parser.positionalArguments().isEmpty() || parser.isSet(shortcutOption))) {
-        qCritical("The live-update check cannot be combined with files or launcher actions.");
+    auto launch = DesktopLaunch::parse(app);
+    if (!launch)
         return EXIT_FAILURE;
-    }
-    auto requested = parser.values(shortcutOption);
-    if (!LaunchInputs::acceptsShortcut(requested)) {
-        qCritical().noquote() << QObject::tr("Specify one of these launcher actions: %1")
-                                    .arg(LaunchInputs::shortcuts().join(QStringLiteral(", ")));
-        return EXIT_FAILURE;
-    }
-
-    LaunchInputs inputs;
-    if (!inputs.parse(parser.positionalArguments()))
-        return EXIT_FAILURE;
+    auto &inputs = launch->inputs;
+    auto &requested = launch->actions;
+    const bool liveUpdateOnly = launch->liveUpdateOnly;
+    const auto &downloadFixture = launch->downloadFixture;
+    const auto &liveFixture = launch->liveFixture;
+    const bool hasArguments = launch->hasArguments;
 
     QSettings settings;
     DesktopActivation activation(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
     const auto activationResult = activation.start(!liveUpdateOnly,
-        !liveUpdateOnly && !parser.isSet(downloadFixtureOption), inputs.activationArguments, requested, activationToken);
+        !liveUpdateOnly && downloadFixture.isEmpty(), inputs.activationArguments, requested, activationToken);
     if (activationResult == DesktopActivation::StartResult::Forwarded)
         return EXIT_SUCCESS;
     if (activationResult == DesktopActivation::StartResult::Failed)
@@ -398,10 +352,10 @@ int main(int argc, char **argv)
             {QStringLiteral("helpContent"), QVariant::fromValue(&helpContent)},
             {QStringLiteral("startupMaps"), inputs.maps},
             {QStringLiteral("previousRunStarted"), previousRunStarted},
-            {QStringLiteral("openDashboardOnStartup"), parser.positionalArguments().isEmpty() && requested.isEmpty()},
+            {QStringLiteral("openDashboardOnStartup"), !hasArguments && requested.isEmpty()},
             {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
             {QStringLiteral("firstRun"), !settings.value(QStringLiteral("firstRun/completed"), false).toBool()
-                 && installed.isEmpty() && parser.positionalArguments().isEmpty() && requested.isEmpty()},
+                 && installed.isEmpty() && !hasArguments && requested.isEmpty()},
             {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)},
             {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
             {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
