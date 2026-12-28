@@ -176,21 +176,30 @@ void MapViewTest::roundTripsBackupMaps()
     QVERIFY2(target.importSelected(archive, false, false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/Region.obf"));
     QVERIFY(!target.importSelected(archive, false, false, false, false, false, false, true));
-    {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
+}
+
+static void writeStyleAndMapArchive(const QUrl &archive)
+{
     QFile mapFile(QStringLiteral(OSMLIN_TEST_MAP));
     QVERIFY(mapFile.open(QIODevice::ReadOnly));
     const auto mapBytes = mapFile.readAll();
     QVERIFY(!mapBytes.isEmpty());
 
-    const auto archive = QUrl::fromLocalFile(directory.filePath("resources.osf"));
     QVERIFY(writeFile(archive.toLocalFile(), archiveBytes({
         {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"},{"type":"FILE","subtype":"obf_map","file":"maps/Region.obf"}]})"},
         {"rendering/custom.render.xml", "<renderingStyle name=\"custom\" depends=\"default\"/>"},
         {"maps/Region.obf", mapBytes}
     })));
+}
 
+void ResourceRestoreTest::keepsTrackWhenMapDirectoryIsBlocked()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = QUrl::fromLocalFile(directory.filePath("resources.osf"));
+    writeStyleAndMapArchive(archive);
+    if (QTest::currentTestFailed())
+        return;
     Favorites targetFavorites(directory.filePath("target/favorites.gpx"));
     Tracks targetTracks(directory.filePath("target/tracks"));
     PlaceBackup target(targetFavorites, targetTracks);
@@ -222,7 +231,6 @@ void MapViewTest::roundTripsBackupMaps()
     QCOMPARE(targetFavorites.rowCount(), 0);
     QCOMPARE(targetTracks.rowCount(), 1);
     QCOMPARE(targetTracks.fileName(0), trackName);
-    }
 }
 
 
