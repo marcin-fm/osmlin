@@ -1,4 +1,6 @@
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -224,13 +226,27 @@ void tapDrawerAction(QQuickWindow *window, QObject *drawer, QObject *action,
 
 void openPlaceActions(QQuickWindow *window, QPointingDevice *touch)
 {
-    const auto *button = sceneItem(window->contentItem(), QStringLiteral("openPlaceActions"));
+    const auto opener = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("openPlaceActions"));
+    };
+    QPointer<QQuickItem> button = opener();
     QVERIFY(button);
     if (!button->isVisible())
         return;
-    const auto center = sceneCenter(button);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
+    const auto ready = [&] {
+        if (!waitForFramePresentation(window) || !button || button != opener())
+            return false;
+        const auto bounds = button->mapRectToScene(button->boundingRect());
+        QPointF center;
+        return waitForFramePresentation(window) && button && button == opener()
+            && bounds == button->mapRectToScene(button->boundingRect())
+            && CheckedTouch::centerVisibleThroughClips(button, center);
+    };
+    QVERIFY(QTest::qWaitFor(ready));
+    QSignalSpy clicked(button.data(), SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QTRY_COMPARE(clicked.count(), 1);
     auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->property("opened").toBool());
