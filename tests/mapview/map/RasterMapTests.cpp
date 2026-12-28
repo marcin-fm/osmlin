@@ -880,22 +880,30 @@ void RasterTest::preservesOfflineTilesAcrossExpiration()
     }
 }
 
+static void serveSurveyCatalog(QTcpServer &server, QList<QByteArray> &requests,
+                               const QString &xml, QRgb color)
+{
+    const auto png = RasterTestSupport::pngTile(color);
+    QVERIFY(!png.isEmpty());
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    RasterTestSupport::servePngTiles(server, png, requests);
+    QVERIFY(MapDownloadFixtures::writeFile(xml,
+        "<tile_sources><tile_source name=\"Survey\" url_template=\"http://127.0.0.1:"
+        + QByteArray::number(server.serverPort()) + "/{z}/{x}/{y}.png\" min_zoom=\"2\" max_zoom=\"18\" "
+        "referer=\"https://tiles.example/\" user_agent=\"osmlin-test\"/></tile_sources>"));
+}
+
 void RasterTest::rendersOnlineRasterWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     constexpr QRgb color = qRgb(153, 208, 112);
-    const auto png = RasterTestSupport::pngTile(color);
-    QVERIFY(!png.isEmpty());
     QList<QByteArray> requests;
     QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    RasterTestSupport::servePngTiles(server, png, requests);
     const auto xml = directory.filePath(QStringLiteral("catalog.xml"));
-    QVERIFY(MapDownloadFixtures::writeFile(xml,
-        "<tile_sources><tile_source name=\"Survey\" url_template=\"http://127.0.0.1:"
-        + QByteArray::number(server.serverPort()) + "/{z}/{x}/{y}.png\" min_zoom=\"2\" max_zoom=\"18\" "
-        "referer=\"https://tiles.example/\" user_agent=\"osmlin-test\"/></tile_sources>"));
+    serveSurveyCatalog(server, requests, xml, color);
+    if (QTest::currentTestFailed())
+        return;
     OnlineRasterSources catalog(directory.filePath(QStringLiteral("installed.xml")),
                                 directory.filePath(QStringLiteral("cache")), QUrl::fromLocalFile(xml));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
