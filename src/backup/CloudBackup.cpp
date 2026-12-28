@@ -507,66 +507,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             || networkError >= QNetworkReply::InternalServerError;
         auto response = std::move(result.body);
         const bool downloaded = status == 200 && ok && response.size() <= limit;
-        if (operation == ConflictCloudDownload) {
-            m_resolvingCloud = false;
-            const auto generation = m_syncPreferences.generation();
-            const auto consent = m_syncPreferences.consent();
-            const auto requestGeneration = m_request.generation();
-            const auto conflict = m_conflict;
-            const auto backup = m_backup;
-            QPointer<CloudBackup> self(this);
-            const auto current = [self, backup, generation, consent, requestGeneration, conflict] {
-                return self && generation == self->m_syncPreferences.generation() && consent == self->m_syncPreferences.consent()
-                    && requestGeneration == self->m_request.generation() && self->m_backup == backup
-                    && self->m_state == SignedIn && self->m_conflict == conflict;
-            };
-            const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
-            if (!backup || !current())
-                return;
-            if (!downloaded || local.data.isEmpty()
-                || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
-                    != m_conflict.value("hash").toByteArray()) {
-                m_error = tr("Could not safely download the cloud version; the conflict remains.");
-                emit changed();
-                return;
-            }
-            const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
-            if (data.isEmpty()) {
-                m_error = tr("The cloud download is invalid.");
-                emit changed();
-                return;
-            }
-            m_schedule.stopSyncTimer();
-            m_retryReviewedUpload = false;
-            m_uploadReview = {};
-            m_resolvingConflict = false;
-            if (!m_syncPreferences.pauseForCloudRestore()) {
-                m_error = tr("Could not save the automatic backup pause. The local item was not changed; the conflict remains.");
-            } else {
-                const bool navigation = local.type == u"NAVIGATION_HISTORY";
-                const bool history = local.type == u"SEARCH_HISTORY" || navigation;
-                const bool restored = history ? backup->importCloudHistory(data, navigation)
-                    : backup->replaceCloudFavorites(data, conflict.value("key").toString(),
-                        [backup, current] { return backup && current(); });
-                if (!current())
-                    return;
-                if (!backup) {
-                    emit changed();
-                    return;
-                }
-                if (!restored)
-                    m_error = backup->error();
-                else {
-                    m_conflict.clear();
-                    m_result = history
-                        ? (navigation ? tr("Merged cloud navigation history. Automatic backup is paused for review; the merged history has not been uploaded.")
-                                      : tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded."))
-                        : tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
-                }
-            }
-            emit changed();
-            return;
-        }
+        if (operation == ConflictCloudDownload)
+            return completeConflictDownload(downloaded, response);
         if (operation == DownloadInfo) {
             if (m_restore.complete(m_restore.takeDownload(), downloaded ? response : QByteArray{}, true))
                 emit changed();
@@ -607,97 +549,164 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
     emit changed();
 }
 
+void CloudBackup::completeConflictDownload(bool downloaded, const QByteArray &response)
+{
+    m_resolvingCloud = false;
+    const auto generation = m_syncPreferences.generation();
+    const auto consent = m_syncPreferences.consent();
+    const auto requestGeneration = m_request.generation();
+    const auto conflict = m_conflict;
+    const auto backup = m_backup;
+    QPointer<CloudBackup> self(this);
+    const auto current = [self, backup, generation, consent, requestGeneration, conflict] {
+        return self && generation == self->m_syncPreferences.generation() && consent == self->m_syncPreferences.consent()
+            && requestGeneration == self->m_request.generation() && self->m_backup == backup
+            && self->m_state == SignedIn && self->m_conflict == conflict;
+    };
+    const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+    if (!backup || !current())
+        return;
+    if (!downloaded || local.data.isEmpty()
+        || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
+            != m_conflict.value("hash").toByteArray()) {
+        m_error = tr("Could not safely download the cloud version; the conflict remains.");
+        emit changed();
+        return;
+    }
+    const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
+    if (data.isEmpty()) {
+        m_error = tr("The cloud download is invalid.");
+        emit changed();
+        return;
+    }
+    m_schedule.stopSyncTimer();
+    m_retryReviewedUpload = false;
+    m_uploadReview = {};
+    m_resolvingConflict = false;
+    if (!m_syncPreferences.pauseForCloudRestore()) {
+        m_error = tr("Could not save the automatic backup pause. The local item was not changed; the conflict remains.");
+    } else {
+        const bool navigation = local.type == u"NAVIGATION_HISTORY";
+        const bool history = local.type == u"SEARCH_HISTORY" || navigation;
+        const bool restored = history ? backup->importCloudHistory(data, navigation)
+            : backup->replaceCloudFavorites(data, conflict.value("key").toString(),
+                [backup, current] { return backup && current(); });
+        if (!current())
+            return;
+        if (!backup) {
+            emit changed();
+            return;
+        }
+        if (!restored)
+            m_error = backup->error();
+        else {
+            m_conflict.clear();
+            m_result = history
+                ? (navigation ? tr("Merged cloud navigation history. Automatic backup is paused for review; the merged history has not been uploaded.")
+                              : tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded."))
+                : tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
+        }
+    }
+    emit changed();
+}
+
+void CloudBackup::completeConflictList(int status, bool hasError, const QJsonObject &body)
+{
+    const auto generation = m_syncPreferences.generation();
+    const auto consent = m_syncPreferences.consent();
+    const auto requestGeneration = m_request.generation();
+    const auto conflict = m_conflict;
+    const auto backup = m_backup;
+    QPointer<CloudBackup> self(this);
+    const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+    if (!self)
+        return;
+    if (generation != m_syncPreferences.generation() || consent != m_syncPreferences.consent() || requestGeneration != m_request.generation()
+        || !backup || m_backup != backup || m_state != SignedIn || m_conflict != conflict)
+        return;
+    if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
+         || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
+                != m_conflict.value("hash").toByteArray()
+        || m_inventory.currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
+        || m_inventory.currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
+        || m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("deleted").toBool()
+        || !m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("current").toBool()) {
+        m_resolvingCloud = false;
+        m_error = tr("The local or cloud version changed or could not be checked. The conflict remains.");
+        emit changed();
+        return;
+    }
+    sendDownload(ConflictCloudDownload, local.name, local.type, m_conflict.value("remote").toLongLong());
+}
+
+void CloudBackup::completeSyncList(Operation operation, int status, bool hasError, const QJsonObject &body)
+{
+    if (status != 200 || hasError || !readFiles(body)) {
+        stopSync(tr("Could not refresh the cloud file list; sync will retry."));
+        return;
+    }
+    if (operation == SyncAfterUpload) {
+        const auto version = m_inventory.currentVersion(m_syncType, m_syncName);
+        if (!version || version != m_syncUploadedVersion
+            || (m_syncUploadedInfoVersion && m_inventory.currentVersion(m_syncType, m_syncName + ".info") != m_syncUploadedInfoVersion)) {
+            stopSync(tr("The uploaded item changed or is missing from the cloud list; sync needs review."));
+            return;
+        }
+        const auto key = CloudSyncBaseline::itemKey(syncKey(), m_syncType, m_syncName);
+        const auto type = m_syncType;
+        const auto backup = m_backup;
+        const auto preparation = m_syncPreferences.beginPreparation(type);
+        QPointer<CloudBackup> self(this);
+        const auto local = backup ? backup->prepareCloudItem(type, m_syncLocalKey) : PlaceBackup::CloudItem{};
+        if (!self)
+            return;
+        m_syncPreferences.endPreparation(preparation);
+        // Preparing the local item emits synchronously. An observer can
+        // end or replace this transaction before its baseline is saved.
+        if (preparation.generation != m_syncPreferences.generation())
+            return;
+        if (!m_syncPreferences.current(preparation)
+            || !m_syncing || !autoSync() || m_state != SignedIn || !backup
+            || m_backup != backup || !syncCategoryEnabled(type)) {
+            stopSync(tr("The local item changed during upload. Review the cloud version."));
+            return;
+        }
+        if (local.data.isEmpty()
+            || CloudSyncBaseline::contentHash(local.type, local.data, local.info) != m_syncHash) {
+            stopSync(tr("The local item changed during upload. Review the cloud version."));
+            return;
+        }
+        if (!CloudSyncBaseline::saveConfirmed(
+                m_settings, key, m_syncHash, version,
+                m_inventory.currentVersion(m_syncType, m_syncName + ".info"),
+                m_syncType == u"FAVOURITES", m_syncLocalKey)) {
+            stopSync(tr("Could not save cloud sync state."));
+            return;
+        }
+        if (m_resolvingConflict) {
+            m_conflict.clear();
+            m_resolvingConflict = false;
+            m_conflictUploadStarted = false;
+        }
+    } else {
+        if (m_resolvingConflict)
+            m_syncItems = {QVariantMap{{"type", m_conflict.value("type")}, {"key", m_conflict.value("key")}}};
+        else
+            m_syncItems = localItems();
+    }
+    nextSyncItem();
+}
+
 void CloudBackup::complete(Operation operation, int status, const QJsonObject &body)
 {
     const auto errorValue = body.value(QStringLiteral("error"));
     const auto error = errorValue.toObject();
     const bool hasError = !errorValue.isUndefined() && !errorValue.isNull();
     const auto code = stringField(error.value(QStringLiteral("errorCode"))).toInt();
-    if (operation == ConflictCloudList) {
-        const auto generation = m_syncPreferences.generation();
-        const auto consent = m_syncPreferences.consent();
-        const auto requestGeneration = m_request.generation();
-        const auto conflict = m_conflict;
-        const auto backup = m_backup;
-        QPointer<CloudBackup> self(this);
-        const auto local = backup ? backup->prepareCloudItem(conflict.value("type").toString(), conflict.value("key").toString()) : PlaceBackup::CloudItem{};
-        if (!self)
-            return;
-        if (generation != m_syncPreferences.generation() || consent != m_syncPreferences.consent() || requestGeneration != m_request.generation()
-            || !backup || m_backup != backup || m_state != SignedIn || m_conflict != conflict)
-            return;
-        if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
-             || CloudSyncBaseline::contentHash(local.type, local.data, local.info)
-                    != m_conflict.value("hash").toByteArray()
-            || m_inventory.currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
-            || m_inventory.currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
-            || m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("deleted").toBool()
-            || !m_inventory.knownVersion(m_conflict.value("remoteRow").toMap()).value("current").toBool()) {
-            m_resolvingCloud = false;
-            m_error = tr("The local or cloud version changed or could not be checked. The conflict remains.");
-            emit changed();
-            return;
-        }
-        sendDownload(ConflictCloudDownload, local.name, local.type, m_conflict.value("remote").toLongLong());
-        return;
-    }
-    if (operation == SyncList || operation == SyncAfterUpload) {
-        if (status != 200 || hasError || !readFiles(body)) {
-            stopSync(tr("Could not refresh the cloud file list; sync will retry."));
-            return;
-        }
-        if (operation == SyncAfterUpload) {
-            const auto version = m_inventory.currentVersion(m_syncType, m_syncName);
-            if (!version || version != m_syncUploadedVersion
-                || (m_syncUploadedInfoVersion && m_inventory.currentVersion(m_syncType, m_syncName + ".info") != m_syncUploadedInfoVersion)) {
-                stopSync(tr("The uploaded item changed or is missing from the cloud list; sync needs review."));
-                return;
-            }
-            const auto key = CloudSyncBaseline::itemKey(syncKey(), m_syncType, m_syncName);
-            const auto type = m_syncType;
-            const auto backup = m_backup;
-            const auto preparation = m_syncPreferences.beginPreparation(type);
-            QPointer<CloudBackup> self(this);
-            const auto local = backup ? backup->prepareCloudItem(type, m_syncLocalKey) : PlaceBackup::CloudItem{};
-            if (!self)
-                return;
-            m_syncPreferences.endPreparation(preparation);
-            // Preparing the local item emits synchronously. An observer can
-            // end or replace this transaction before its baseline is saved.
-            if (preparation.generation != m_syncPreferences.generation())
-                return;
-            if (!m_syncPreferences.current(preparation)
-                || !m_syncing || !autoSync() || m_state != SignedIn || !backup
-                || m_backup != backup || !syncCategoryEnabled(type)) {
-                stopSync(tr("The local item changed during upload. Review the cloud version."));
-                return;
-            }
-            if (local.data.isEmpty()
-                || CloudSyncBaseline::contentHash(local.type, local.data, local.info) != m_syncHash) {
-                stopSync(tr("The local item changed during upload. Review the cloud version."));
-                return;
-            }
-            if (!CloudSyncBaseline::saveConfirmed(
-                    m_settings, key, m_syncHash, version,
-                    m_inventory.currentVersion(m_syncType, m_syncName + ".info"),
-                    m_syncType == u"FAVOURITES", m_syncLocalKey)) {
-                stopSync(tr("Could not save cloud sync state."));
-                return;
-            }
-            if (m_resolvingConflict) {
-                m_conflict.clear();
-                m_resolvingConflict = false;
-                m_conflictUploadStarted = false;
-            }
-        } else {
-            if (m_resolvingConflict)
-                m_syncItems = {QVariantMap{{"type", m_conflict.value("type")}, {"key", m_conflict.value("key")}}};
-            else
-                m_syncItems = localItems();
-        }
-        nextSyncItem();
-        return;
-    }
+    if (operation == ConflictCloudList)
+        return completeConflictList(status, hasError, body);
+    if (operation == SyncList || operation == SyncAfterUpload)
+        return completeSyncList(operation, status, hasError, body);
     if (operation == UploadFile || operation == UploadInfo) {
         completeUpload(operation, code, status, body);
         return;

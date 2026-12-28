@@ -117,6 +117,9 @@ private:
     void sendDownload(Operation operation, const QString &name, const QString &type, qint64 updated);
     void sendUpload(Operation operation, const QString &name, const QByteArray &gzip);
     void completeUpload(Operation operation, int code, int status, const QJsonObject &body);
+    void completeConflictDownload(bool downloaded, const QByteArray &response);
+    void completeConflictList(int status, bool hasError, const QJsonObject &body);
+    void completeSyncList(Operation operation, int status, bool hasError, const QJsonObject &body);
     void complete(Operation operation, int status, const QJsonObject &body);
     bool setDevice(const QJsonObject &body);
     bool readFiles(const QJsonObject &body);
