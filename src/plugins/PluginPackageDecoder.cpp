@@ -47,6 +47,29 @@ QHash<QString, qsizetype> PluginPackages::readDeclarations(const QJsonArray &ite
     return pluginIndices;
 }
 
+static bool validPackageDirectory(const QString &path)
+{
+    // Keep an original settings package. No archive entry is written to the filesystem.
+    auto reader = OsfArchive::openZip(path);
+    if (!reader)
+        return false;
+    QSet<QString> entries;
+    qsizetype count = 0;
+    archive_entry *header = nullptr;
+    int status;
+    while ((status = archive_read_next_header(reader.get(), &header)) == ARCHIVE_OK) {
+        if (++count > OsfArchive::maxEntries)
+            return false;
+        if (archive_entry_filetype(header) == AE_IFDIR)
+            continue;
+        const auto name = OsfArchive::zipEntryPath(header);
+        if (name.isEmpty() || !OsfArchive::regularFile(header) || entries.contains(name))
+            return false;
+        entries.insert(name);
+    }
+    return status == ARCHIVE_EOF && entries.contains(OsfArchive::manifestName);
+}
+
 PluginPackages::Package PluginPackages::inspect(const QString &path)
 {
     const auto size = QFileInfo(path).size();
@@ -160,23 +183,5 @@ PluginPackages::Package PluginPackages::inspect(const QString &path)
         }
     }
 
-    // Keep an original settings package. No archive entry is written to the filesystem.
-    auto reader = OsfArchive::openZip(path);
-    if (!reader)
-        return {};
-    QSet<QString> entries;
-    qsizetype count = 0;
-    archive_entry *header = nullptr;
-    int status;
-    while ((status = archive_read_next_header(reader.get(), &header)) == ARCHIVE_OK) {
-        if (++count > OsfArchive::maxEntries)
-            return {};
-        if (archive_entry_filetype(header) == AE_IFDIR)
-            continue;
-        const auto name = OsfArchive::zipEntryPath(header);
-        if (name.isEmpty() || !OsfArchive::regularFile(header) || entries.contains(name))
-            return {};
-        entries.insert(name);
-    }
-    return status == ARCHIVE_EOF && entries.contains(OsfArchive::manifestName) ? package : Package{};
+    return validPackageDirectory(path) ? package : Package{};
 }
