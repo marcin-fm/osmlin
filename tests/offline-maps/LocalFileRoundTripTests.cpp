@@ -138,7 +138,12 @@ void MapDownloadsTest::managesLocalMapsInBatch()
     QCOMPARE(result.value(QStringLiteral("failures")).toList().first().toMap().value(QStringLiteral("error")).toString(),
              QStringLiteral("blocked by guard"));
     QVERIFY(QFile::exists(twoPath));
+}
 
+void MapDownloadsTest::guardsTrackBackupDuringJournalRecovery()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     const auto maps = directory.filePath(QStringLiteral("maps"));
     QVERIFY(QDir().mkpath(maps));
     const auto journal = directory.filePath(QStringLiteral("markers.json.gpx-journal"));

@@ -134,6 +134,7 @@ private slots:
     void managesLocalMapsAndRejectsConflicts();
     void retainsLocalConflictAcrossRestart();
     void managesLocalMapsInBatch();
+    void guardsTrackBackupDuringJournalRecovery();
     void publishesLocalMapBatchInLegacyOrder();
     void localMapGuardKeepsCallableStateAndReentrantReplacement();
     void localMapDeletionDuringPublication();
