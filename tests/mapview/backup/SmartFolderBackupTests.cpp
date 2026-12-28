@@ -17,6 +17,44 @@
 #include <QtTest>
 
 #include <algorithm>
+
+static void writeExtendedFolders(const QUrl &extraSource, const QByteArray &globalManifest,
+                                 const QJsonObject &partialDate)
+{
+    using namespace MapDownloadFixtures;
+    const QJsonObject extended{{"folderName", "Extended"},
+        {"filters", QJsonArray{QJsonObject{{"filterType", "NAME"}, {"value", "river"},
+            {"futureMetadata", QJsonObject{{"color", "blue"}}}}}}};
+    const QJsonDocument extraSettings(QJsonObject{{"track_filters_settings_pref",
+        QString::fromUtf8(QJsonDocument(QJsonArray{partialDate, extended}).toJson(QJsonDocument::Compact))}});
+    QVERIFY(writeFile(extraSource.toLocalFile(), archiveBytes({
+        {"items.json", globalManifest}, {"general_settings.json", extraSettings.toJson()}
+    })));
+}
+
+static void verifyEditedFolderMetadata(QFile &persisted, const QJsonObject &partialDate)
+{
+    persisted.close();
+    QVERIFY(persisted.open(QIODevice::ReadOnly));
+    const auto folders = QJsonDocument::fromJson(persisted.readAll()).object();
+    const auto partialSaved = folders.value("Partial day").toObject().value("android").toObject();
+    QCOMPARE(partialSaved.value("futureMetadata"), partialDate.value("futureMetadata"));
+    const auto partialFilters = partialSaved.value("filters").toArray();
+    QVERIFY(std::any_of(partialFilters.begin(), partialFilters.end(), [](const QJsonValue &item) {
+        const auto filter = item.toObject();
+        return filter.value("filterType").toString() == "DATE_CREATION"
+            && filter.value("valueFrom").toInteger() == qint64(1388586638305)
+            && filter.value("valueTo").toInteger() == qint64(1420036231189);
+    }));
+    const auto filters = folders.value("Extended").toObject().value("android").toObject()
+        .value("filters").toArray();
+    QCOMPARE(filters.size(), 1);
+    const auto filter = filters.first().toObject();
+    QCOMPARE(filter.value("value").toString(), QStringLiteral("lake"));
+    const QJsonObject expectedMetadata{{"color", "blue"}};
+    QCOMPARE(filter.value("futureMetadata").toObject(), expectedMetadata);
+}
+
 void MapViewTest::roundTripsAndroidSmartFolderBackup()
 {
     using namespace MapDownloadFixtures;
@@ -77,53 +115,30 @@ void MapViewTest::roundTripsAndroidSmartFolderBackup()
         .value("track_filters_settings_pref").toString().toUtf8()).array().at(1).toObject();
     QCOMPARE(archived, original);
 
-// Android sub-day endpoints remain exact through edits, restart and export.
+    // Android sub-day endpoints remain exact through edits, restart and export.
     const QJsonObject partialDate{{"folderName", "Partial day"},
         {"filters", QJsonArray{QJsonObject{{"filterType", "DATE_CREATION"},
             {"valueFrom", 1388586638305.0}, {"valueTo", 1420036231189.0}}}},
         {"futureMetadata", QJsonObject{{"version", 7}}}};
-    const QJsonObject extended{{"folderName", "Extended"},
-        {"filters", QJsonArray{QJsonObject{{"filterType", "NAME"}, {"value", "river"},
-            {"futureMetadata", QJsonObject{{"color", "blue"}}}}}}};
-    const QJsonDocument extraSettings(QJsonObject{{"track_filters_settings_pref",
-        QString::fromUtf8(QJsonDocument(QJsonArray{partialDate, extended}).toJson(QJsonDocument::Compact))}});
     const auto extraSource = QUrl::fromLocalFile(directory.filePath(QStringLiteral("extra.osf")));
-    QVERIFY(writeFile(extraSource.toLocalFile(), archiveBytes({
-        {"items.json", globalManifest}, {"general_settings.json", extraSettings.toJson()}
-    })));
+    writeExtendedFolders(extraSource, globalManifest, partialDate);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY2(restore.importArchive(extraSource), qPrintable(restore.error()));
-QVERIFY(restored.smartFolders()->isSupported("Partial day"));
-auto partialCriteria = restored.smartFolders()->criteria("Partial day");
-QCOMPARE(partialCriteria.value("fromMillis").toLongLong(), qint64(1388586638305));
-QCOMPARE(partialCriteria.value("toMillis").toLongLong(), qint64(1420036231189));
-partialCriteria.insert("name", "walk");
-QVERIFY(restored.smartFolders()->save("Partial day", "Partial day", partialCriteria));
+    QVERIFY(restored.smartFolders()->isSupported("Partial day"));
+    auto partialCriteria = restored.smartFolders()->criteria("Partial day");
+    QCOMPARE(partialCriteria.value("fromMillis").toLongLong(), qint64(1388586638305));
+    QCOMPARE(partialCriteria.value("toMillis").toLongLong(), qint64(1420036231189));
+    partialCriteria.insert("name", "walk");
+    QVERIFY(restored.smartFolders()->save("Partial day", "Partial day", partialCriteria));
     QVERIFY(restored.smartFolders()->save("Extended", "Extended", {{"name", "lake"}}));
 
     Tracks extensionRestart(directory.filePath(QStringLiteral("restored")));
-QVERIFY(extensionRestart.smartFolders()->isSupported("Partial day"));
-QCOMPARE(extensionRestart.smartFolders()->criteria("Partial day"), partialCriteria);
+    QVERIFY(extensionRestart.smartFolders()->isSupported("Partial day"));
+    QCOMPARE(extensionRestart.smartFolders()->criteria("Partial day"), partialCriteria);
     QCOMPARE(extensionRestart.smartFolders()->criteria("Extended").value("name").toString(),
              QStringLiteral("lake"));
-    persisted.close();
-    QVERIFY(persisted.open(QIODevice::ReadOnly));
-    const auto folders = QJsonDocument::fromJson(persisted.readAll()).object();
-const auto partialSaved = folders.value("Partial day").toObject().value("android").toObject();
-QCOMPARE(partialSaved.value("futureMetadata"), partialDate.value("futureMetadata"));
-const auto partialFilters = partialSaved.value("filters").toArray();
-QVERIFY(std::any_of(partialFilters.begin(), partialFilters.end(), [](const QJsonValue &item) {
-    const auto filter = item.toObject();
-    return filter.value("filterType").toString() == "DATE_CREATION"
-        && filter.value("valueFrom").toInteger() == qint64(1388586638305)
-        && filter.value("valueTo").toInteger() == qint64(1420036231189);
-}));
-    const auto filters = folders.value("Extended").toObject().value("android").toObject()
-        .value("filters").toArray();
-    QCOMPARE(filters.size(), 1);
-    const auto filter = filters.first().toObject();
-    QCOMPARE(filter.value("value").toString(), QStringLiteral("lake"));
-    const QJsonObject expectedMetadata{{"color", "blue"}};
-    QCOMPARE(filter.value("futureMetadata").toObject(), expectedMetadata);
+    verifyEditedFolderMetadata(persisted, partialDate);
 }
 
 void MapViewTest::rejectsInvalidSmartFolderBackup()
