@@ -384,6 +384,35 @@ void MapViewTest::uploadsCloudProfile()
     QCOMPARE(after.info, item.info);
 }
 
+static void serveSyncRestart(CloudServer &fixture)
+{
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray favorite = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
+    const QByteArray both = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"source.gpx","filesize":100,"updatetimems":1235}]})";
+    fixture.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", favorite}, {"200 OK", R"({"status":"ok","updatetime":1235})"},
+        {"200 OK", both},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", both},
+        {"200 OK", both}
+    };
+}
+
+static void runSyncProcess(CloudServer &fixture, const QTemporaryDir &directory, const QString &step)
+{
+    QProcess child;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("OSMLIN_CLOUD_RESTART_PHASE", step);
+    environment.insert("OSMLIN_CLOUD_RESTART_DIR", directory.path());
+    environment.insert("OSMLIN_CLOUD_RESTART_ENDPOINT", fixture.endpoint().toString());
+    child.setProcessEnvironment(environment);
+    child.start(QCoreApplication::applicationFilePath(), {"cloudSyncProcessRestart"});
+    QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
+    const auto output = child.readAllStandardOutput() + child.readAllStandardError();
+    QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
+}
+
 void MapViewTest::cloudSyncProcessRestart()
 {
     const auto phase = qEnvironmentVariable("OSMLIN_CLOUD_RESTART_PHASE");
@@ -426,28 +455,11 @@ void MapViewTest::cloudSyncProcessRestart()
     QVERIFY(directory.isValid());
     CloudServer fixture;
     QVERIFY(fixture.listen(QHostAddress::LocalHost));
-    const QByteArray empty = R"({"allFiles":[]})";
-    const QByteArray favorite = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
-    const QByteArray both = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"source.gpx","filesize":100,"updatetimems":1235}]})";
-    fixture.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
-        {"200 OK", favorite}, {"200 OK", R"({"status":"ok","updatetime":1235})"},
-        {"200 OK", both},
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", both},
-        {"200 OK", both}
-    };
+    serveSyncRestart(fixture);
     for (const auto &step : {QStringLiteral("first"), QStringLiteral("second")}) {
-        QProcess child;
-        auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("OSMLIN_CLOUD_RESTART_PHASE", step);
-        environment.insert("OSMLIN_CLOUD_RESTART_DIR", directory.path());
-        environment.insert("OSMLIN_CLOUD_RESTART_ENDPOINT", fixture.endpoint().toString());
-        child.setProcessEnvironment(environment);
-        child.start(QCoreApplication::applicationFilePath(), {"cloudSyncProcessRestart"});
-        QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
-        const auto output = child.readAllStandardOutput() + child.readAllStandardError();
-        QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
+        runSyncProcess(fixture, directory, step);
+        if (QTest::currentTestFailed())
+            return;
     }
     QCOMPARE(fixture.requests.size(), 10); // second process only signs in and lists
 }
