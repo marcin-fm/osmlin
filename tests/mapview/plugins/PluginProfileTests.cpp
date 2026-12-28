@@ -315,6 +315,7 @@ void PluginTest::readsAndroidOpeningHoursWithTranslator()
 namespace {
 struct WinterPackage {
     void writeOriginal();
+    void openWinterSearch(QQuickWindow *window, QPointingDevice *touch, QObject *layers, MapView *map);
     void activateInWindow();
     void verifyDamagedRestore();
     void verifyFilterOwnership(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored);
@@ -522,6 +523,38 @@ void WinterPackage::verifyProfileRows(RoutePlanner &planner, MeasureRoute &measu
                           {QStringLiteral("offlineRouter"), true}}));
 }
 
+void WinterPackage::openWinterSearch(QQuickWindow *window, QPointingDevice *touch, QObject *layers, MapView *map)
+{
+    const auto tap = [window, touch](QQuickItem *target) {
+        return CheckedTouch::tapControl(window, touch, target);
+    };
+    auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+    QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
+    QVERIFY(tap(quickActions));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto packageAction = [content] {
+        return sceneItem(content, QStringLiteral("quickActionRun-plugin:example.winter/winter/0"));
+    };
+    QTRY_VERIFY(packageAction() && packageAction()->isVisible());
+    map->search()->setCategory({});
+    QVERIFY(tap(packageAction()));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    QVERIFY(layersReady(window));
+    auto *currentPage = layers->property("currentItem").value<QObject *>();
+    QVERIFY(currentPage);
+    QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories"))));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
+    map->search()->setCategory({});
+    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId)));
+    QTRY_COMPARE(map->search()->category(), filterId);
+}
+
 void WinterPackage::activateInWindow()
 {
     ApplicationProfiles profiles(settings);
@@ -595,34 +628,9 @@ void WinterPackage::activateInWindow()
     chooseMeasurementProfile(window, touch);
     if (QTest::currentTestFailed())
         return;
-    const auto tap = [window, touch](QQuickItem *target) {
-        return CheckedTouch::tapControl(window, touch, target);
-    };
-    auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-    QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
-    QVERIFY(tap(quickActions));
-    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
-    QVERIFY(menu);
-    QTRY_VERIFY(menu->property("opened").toBool());
-    auto *content = menu->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    const auto packageAction = [content] {
-        return sceneItem(content, QStringLiteral("quickActionRun-plugin:example.winter/winter/0"));
-    };
-    QTRY_VERIFY(packageAction() && packageAction()->isVisible());
-    map->search()->setCategory({});
-    QVERIFY(tap(packageAction()));
-    QTRY_COMPARE(layers->property("depth").toInt(), 2);
-    QVERIFY(layersReady(window));
-    auto *currentPage = layers->property("currentItem").value<QObject *>();
-    QVERIFY(currentPage);
-    QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
-    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories"))));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
-    map->search()->setCategory({});
-    QVERIFY(tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId)));
-    QTRY_COMPARE(map->search()->category(), filterId);
+    openWinterSearch(window, touch, layers, map);
+    if (QTest::currentTestFailed())
+        return;
 
     profiles.setActive(profileId);
     profiles.setStartup(profileId);
@@ -672,8 +680,10 @@ void WinterPackage::verifyDamagedRestore()
 void WinterPackage::verifyFilterOwnership(MapView &map, ApplicationProfiles &profiles, PluginPackages &restored)
 {
     QVERIFY(hasFilter(*map.search()));
-    QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
-    QCOMPARE(map.search()->poiQuery(filterId)->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
+    const auto query = map.search()->poiQuery(filterId);
+    QVERIFY(query);
+    QVERIFY(query->conditions.openNow);
+    QCOMPARE(query->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
     const auto personalFilters = map.search()->categories();
     QVERIFY(std::any_of(personalFilters.cbegin(), personalFilters.cend(), [](const QVariant &entry) {
         return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
