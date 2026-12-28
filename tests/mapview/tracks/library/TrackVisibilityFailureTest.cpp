@@ -306,6 +306,16 @@ void TrackVisibilityFailureTest::limitExperiment_data()
     QTest::newRow("same-value") << true;
 }
 
+static void runLimitedVisibilityWorker(const QString &root, qint64 limit, QByteArray &result)
+{
+    QProcess worker;
+    worker.start(QCoreApplication::applicationFilePath(), {"--track-limit-worker", root, QString::number(limit)});
+    QVERIFY(worker.waitForFinished(10000));
+    QCOMPARE(worker.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(worker.exitCode(), 0);
+    result = worker.readAllStandardOutput();
+}
+
 void TrackVisibilityFailureTest::limitExperiment()
 {
     QFETCH(bool, previousPresent);
@@ -359,12 +369,10 @@ void TrackVisibilityFailureTest::limitExperiment()
     const auto limit = qMax(initialSize, backupSize);
     QVERIFY(limit > 120);
     QVERIFY2(combinedSize > limit, qPrintable(QString("initial=%1 backup=%2 combined=%3").arg(initialSize).arg(backupSize).arg(combinedSize)));
-    QProcess worker;
-    worker.start(QCoreApplication::applicationFilePath(), {"--track-limit-worker", root, QString::number(limit)});
-    QVERIFY(worker.waitForFinished(10000));
-    QCOMPARE(worker.exitStatus(), QProcess::NormalExit);
-    QCOMPARE(worker.exitCode(), 0);
-    const auto result = worker.readAllStandardOutput();
+    QByteArray result;
+    runLimitedVisibilityWorker(root, limit, result);
+    if (QTest::currentTestFailed())
+        return;
     qInfo().noquote() << "sizes" << initialSize << backupSize << combinedSize << "worker" << result;
     QVERIFY2(result.contains(QByteArray("WORKER ok=0 visibility=0 errors=1 error=Could not save track settings. shown=") + river.toUtf8()), result.constData());
     QProcess inspect;
