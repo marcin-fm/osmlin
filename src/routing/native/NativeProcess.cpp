@@ -10,16 +10,18 @@ std::optional<QByteArray> NativeProcess::run(const QStringList &arguments, const
     if (cancelled)
         return {};
     bool complete = !fraction;
+    bool malformed = false;
     QProcess child;
     if (fraction) {
         QObject::connect(&child, &QProcess::readyReadStandardOutput, &child, [&] {
             char byte = 0;
-            while (!complete && child.getChar(&byte)) {
+            while (!complete && !malformed && child.getChar(&byte)) {
                 if (quint8(byte) == 255)
                     complete = true;
                 else if (quint8(byte) <= 100)
                     fraction->store(byte / 100.f);
                 else {
+                    malformed = true;
                     child.kill();
                     return;
                 }
@@ -48,7 +50,7 @@ std::optional<QByteArray> NativeProcess::run(const QStringList &arguments, const
             child.waitForFinished(-1);
         }
     }
-    if (!complete || cancelled || !sent || child.bytesToWrite() || child.error() == QProcess::WriteError
+    if (malformed || !complete || cancelled || !sent || child.bytesToWrite() || child.error() == QProcess::WriteError
         || child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0)
         return {};
     return child.readAllStandardOutput();

@@ -379,6 +379,17 @@ void RerouteLifecycleTest::rejectsFailedAndCancelledNativeRequests()
     const auto reply = NativeProcess::run(echo, data, cancelled);
     QVERIFY(reply);
     QCOMPARE(*reply, data);
+    std::atomic<float> fraction{0};
+    const auto progressReply = [&](const char *hex) {
+        return NativeProcess::run(echo, QByteArray::fromHex(hex), cancelled, {}, &fraction);
+    };
+    const auto payload = progressReply("003264ff65ff");
+    QVERIFY(payload);
+    QCOMPARE(*payload, QByteArray::fromHex("65ff"));
+    QCOMPARE(fraction.load(), 1.f);
+    QVERIFY(!progressReply("3265ff00"));
+    QCOMPARE(fraction.load(), 0.5f);
+    QVERIFY(!progressReply("64"));
     QVERIFY(!NativeProcess::run({QStringLiteral("--fail")}, data, cancelled));
     QVERIFY(!NativeProcess::run({QStringLiteral("--crash")}, {}, cancelled));
 }
