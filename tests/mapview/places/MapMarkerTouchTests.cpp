@@ -26,22 +26,13 @@
 
 using namespace MapViewTestSupport;
 
-void MapMarkerTest::managesMapMarkersWithTouch()
+namespace {
+struct MarkerFrames
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
-                                  MainWindowReady::Exposed);
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const auto fixture = testMap();
-    map->restoreMaps({fixture}, {24.159547, 56.92607}, 16);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
-    const auto matchingPinPixels = [](const QImage &image, const QRect &area) {
+    QQuickWindow *window;
+
+    auto matchingPinPixels(const QImage &image, const QRect &area) const
+    {
         if (image.isNull())
             return -1;
         const auto color = MapMarkers::color(0);
@@ -59,12 +50,16 @@ void MapMarkerTest::managesMapMarkersWithTouch()
             }
         }
         return pixels;
-    };
-    const auto mapCrop = [](const QImage &frame) {
+    }
+
+    auto mapCrop(const QImage &frame) const
+    {
         return frame.copy(frame.width() / 4, frame.height() / 4,
                           frame.width() / 2, frame.height() / 2);
-    };
-    const auto pinArea = [](const QPoint &anchor, qreal scale) {
+    }
+
+    auto pinArea(const QPoint &anchor, qreal scale) const
+    {
         // Core's Bottom alignment offsets the icon center down by half its
         // height, so the 32x40 artwork starts at the selected point.
         const int halfWidth = qCeil(16 * scale) + 2;
@@ -72,25 +67,70 @@ void MapMarkerTest::managesMapMarkersWithTouch()
         const QPoint pixelAnchor = anchor * scale;
         return QRect(pixelAnchor.x() - halfWidth, pixelAnchor.y() - 2,
                      2 * halfWidth + 1, height + 3);
-    };
-    const auto frameMatchesWindow = [window](const QImage &frame) {
+    }
+
+    auto frameMatchesWindow(const QImage &frame) const
+    {
         const qreal scale = frame.devicePixelRatio();
         return !frame.isNull() && scale > 0
             && qAbs(frame.width() - qRound(window->width() * scale)) <= 1
             && qAbs(frame.height() - qRound(window->height() * scale)) <= 1;
-    };
-    bool baselineReady = false;
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        const auto frame = window->grabWindow();
-        const auto crop = mapCrop(frame);
-        if (frameMatchesWindow(frame) && hasMapDetail(crop)
-            && matchingPinPixels(crop, crop.rect()) < 8) {
-            baselineReady = true;
-            break;
-        }
-        QTest::qWait(100);
     }
-    QVERIFY(baselineReady);
+
+    bool hasCleanBaseline() const
+    {
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            const auto frame = window->grabWindow();
+            const auto crop = mapCrop(frame);
+            if (frameMatchesWindow(frame) && hasMapDetail(crop)
+                && matchingPinPixels(crop, crop.rect()) < 8) {
+                return true;
+            }
+            QTest::qWait(100);
+        }
+        return false;
+    }
+
+    template<class Stable>
+    bool showsPin(const QPoint &position, const Stable &cameraStable) const
+    {
+        int stablePinFrames = 0;
+        for (int attempt = 0; attempt < 100 && stablePinFrames < 3; ++attempt) {
+            const auto frame = window->grabWindow();
+            const auto crop = mapCrop(frame);
+            const auto area = pinArea(position, frame.devicePixelRatio());
+            if (frameMatchesWindow(frame) && frame.rect().contains(area)
+                && hasMapDetail(crop) && cameraStable()
+                && matchingPinPixels(frame, area) >= 8) {
+                ++stablePinFrames;
+            } else {
+                stablePinFrames = 0;
+            }
+            if (stablePinFrames < 3)
+                QTest::qWait(100);
+        }
+        return stablePinFrames >= 3;
+    }
+};
+}
+
+void MapMarkerTest::managesMapMarkersWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto fixture = testMap();
+    map->restoreMaps({fixture}, {24.159547, 56.92607}, 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    const MarkerFrames frames{window};
+    QVERIFY(frames.hasCleanBaseline());
 
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
@@ -134,22 +174,7 @@ void MapMarkerTest::managesMapMarkersWithTouch()
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QCOMPARE(markers.activeMarkers().constFirst().location, selected);
     QTRY_VERIFY(panel() && !panel()->isVisible());
-    int stablePinFrames = 0;
-    for (int attempt = 0; attempt < 100 && stablePinFrames < 3; ++attempt) {
-        const auto frame = window->grabWindow();
-        const auto crop = mapCrop(frame);
-        const auto area = pinArea(position, frame.devicePixelRatio());
-        if (frameMatchesWindow(frame) && frame.rect().contains(area)
-            && hasMapDetail(crop) && cameraStable()
-            && matchingPinPixels(frame, area) >= 8) {
-            ++stablePinFrames;
-        } else {
-            stablePinFrames = 0;
-        }
-        if (stablePinFrames < 3)
-            QTest::qWait(100);
-    }
-    QVERIFY(stablePinFrames >= 3);
+    QVERIFY(frames.showsPin(position, cameraStable));
     QVERIFY(cameraStable());
     saveScreenshot(window, QStringLiteral("phone-map-markers-pin.png"));
 
