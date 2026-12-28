@@ -10,6 +10,7 @@ class TrackLibraryChangeTest : public QObject
     static void checkWalkFit(MapView *map, int before);
 private slots:
     void downloadedReplacementNotifiesIdentityChange();
+    void restoresMovedQuickSelection();
     void importsPastDanglingLinkWithSourceTime();
     void destroysNearestCityOwnerDuringNotification();
     void replacesNearestCityCollectionDuringClear();

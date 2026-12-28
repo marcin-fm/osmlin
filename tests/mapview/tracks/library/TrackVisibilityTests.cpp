@@ -177,19 +177,25 @@ void MapViewTest::refreshesDownloadedTrack()
     checkReopenedTrackStyles(trackDirectory);
 }
 
-void MapViewTest::persistsTrackVisibilitySelection()
+static void importVisibilityTracks(const QTemporaryDir &directory, Tracks &tracks)
 {
     using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto root = directory.filePath(QStringLiteral("tracks"));
-    Tracks tracks(root);
     for (const auto &name : {QStringLiteral("River.gpx"), QStringLiteral("Coast.gpx")}) {
         const auto source = directory.filePath(name);
         QVERIFY(writeFile(source, waypointGroupGpx));
         QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
     }
+}
 
+void MapViewTest::persistsTrackVisibilitySelection()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(root);
+    importVisibilityTracks(directory, tracks);
+    if (QTest::currentTestFailed())
+        return;
     QSignalSpy changed(&tracks, &Tracks::visibilityChanged);
     QVERIFY(!tracks.setShownFiles({"missing.gpx"}));
     QCOMPARE(changed.count(), 0);
@@ -208,13 +214,17 @@ void MapViewTest::persistsTrackVisibilitySelection()
     QCOMPARE(changed.count(), 1);
     Tracks restarted(root);
     QCOMPARE(restarted.shownFiles(), QStringList{"River.gpx"});
+}
 
+void TrackLibraryChangeTest::restoresMovedQuickSelection()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     const auto quickRoot = directory.filePath(QStringLiteral("quick-action"));
     Tracks quickTracks(quickRoot);
-    for (const auto &name : {QStringLiteral("River.gpx"), QStringLiteral("Coast.gpx")}) {
-        const auto source = directory.filePath(name);
-        QVERIFY(quickTracks.importGpx(QUrl::fromLocalFile(source)));
-    }
+    importVisibilityTracks(directory, quickTracks);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(quickTracks.createFolder({}, QStringLiteral("Hikes")));
     const auto quickSelection = QDir(quickRoot).filePath(QStringLiteral("selection.ini"));
     QVERIFY(QDir().mkdir(quickSelection));
