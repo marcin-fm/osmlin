@@ -36,6 +36,116 @@ bool tapDashboardControl(QQuickWindow *target, QPointingDevice *device, QQuickIt
         && control->contains(control->mapFromScene(sceneCenter(control)))
         && CheckedTouch::tapControl(target, device, control);
 }
+
+void verifyDashboardGuidance(QQuickWindow *window, QPointingDevice *touch, QObject *dashboard,
+                             const QPointF &location)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QPointF stop(24.165, 56.928);
+    const QPointF destination(24.17, 56.93);
+    QVERIFY(planner->beginThrough({location, stop, destination}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QTRY_VERIFY(item("dashboardDestination") && item("dashboardDestination")->isVisible());
+    auto *destinationDirections = item("dashboardDestinationDirections");
+    QVERIFY(destinationDirections);
+    auto *directionsAccessible = QAccessible::queryAccessibleInterface(destinationDirections);
+    QVERIFY(directionsAccessible);
+    QCOMPARE(directionsAccessible->text(QAccessible::Name),
+             QStringLiteral("Directions to Destination"));
+    auto *collapsedActions = item("dashboardWaypointActions-1");
+    QVERIFY(collapsedActions && collapsedActions->isVisible());
+    auto *collapsedAccessible = QAccessible::queryAccessibleInterface(collapsedActions);
+    QVERIFY(collapsedAccessible);
+    QCOMPARE(collapsedAccessible->text(QAccessible::Name), QStringLiteral("Remove Destination"));
+    QVERIFY(!item("dashboardWaypoint-0"));
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardShowWaypoints")));
+    QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
+    QTRY_VERIFY(sceneCenter(item("dashboardWaypoint-0")).y()
+                < sceneCenter(item("dashboardDestination")).y());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypoint-0")));
+    QTRY_COMPARE(item("placeName")->property("text").toString(), QStringLiteral("Stop 1"));
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardEditWaypoints") && item("dashboardEditWaypoints")->isVisible());
+    QVERIFY(profileLayersReady(window));
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardEditWaypoints")));
+    QTRY_VERIFY(item("routeStopsPage") && item("routeStopsPage")->isVisible());
+    QCOMPARE(planner->stops(), QList<QPointF>{stop});
+    auto *closeStops = item("routeStopsPage")->findChild<QObject *>(QStringLiteral("closeRouteStops"));
+    QVERIFY(closeStops && QMetaObject::invokeMethod(closeStops, "trigger"));
+    QVERIFY(profileLayersReady(window));
+    QTRY_VERIFY(!item("routeStopsPage") || !item("routeStopsPage")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
+    QVERIFY(profileLayersReady(window));
+    QTRY_VERIFY(item("dashboardShowWaypoints") && item("dashboardShowWaypoints")->isVisible());
+    if (!item("dashboardWaypoint-0") || !item("dashboardWaypoint-0")->isVisible())
+        QVERIFY(tapDashboardControl(window, touch, item("dashboardShowWaypoints")));
+    QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
+    QTRY_VERIFY(item("dashboardWaypointActions-1") && item("dashboardWaypointActions-1")->isVisible());
+    auto *waypointAccessible = QAccessible::queryAccessibleInterface(item("dashboardWaypointActions-1"));
+    QVERIFY(waypointAccessible);
+    QCOMPARE(waypointAccessible->text(QAccessible::Name), QStringLiteral("Actions for Destination"));
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
+    QTRY_VERIFY(item("dashboardVisitBefore-1") && item("dashboardVisitBefore-1")->isVisible());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardVisitBefore-1")));
+    QTRY_COMPARE(planner->stops(), QList<QPointF>{destination});
+    QTRY_COMPARE(planner->accessibilityDestination(), QGeoCoordinate(stop.y(), stop.x()));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
+    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardRemoveWaypoint-1")));
+    auto *removal = window->findChild<QObject *>(QStringLiteral("dashboardWaypointRemoval"));
+    QVERIFY(removal);
+    QTRY_VERIFY(removal->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(removal, "reject"));
+    QTRY_VERIFY(!removal->property("visible").toBool());
+    QCOMPARE(planner->accessibilityDestination(), QGeoCoordinate(stop.y(), stop.x()));
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
+    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardRemoveWaypoint-1")));
+    QTRY_VERIFY(removal->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(removal, "accept"));
+    QTRY_VERIFY(!removal->property("visible").toBool());
+    QTRY_COMPARE(planner->accessibilityDestination(), QGeoCoordinate(destination.y(), destination.x()));
+    QVERIFY(planner->stops().isEmpty());
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    QVERIFY(planner->guiding());
+    QTRY_VERIFY(item("dashboardGuidance") && item("dashboardGuidance")->isVisible()
+                && item("dashboardGuidance")->property("text").toString() == QStringLiteral("Pause"));
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardGuidance")));
+    QTRY_VERIFY(planner->guidancePaused());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardGuidance")));
+    QTRY_VERIFY(planner->guiding() && !planner->guidancePaused());
+    planner->clear();
+}
+
+void verifyDashboardHistoryOption(QQuickWindow *window, ApplicationProfiles &profiles)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *optionsDialog = item("dashboardPage")->findChild<QObject *>(QStringLiteral("dashboardOptions"));
+    QVERIFY(optionsDialog);
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    QTRY_VERIFY(optionsDialog->property("opened").toBool());
+    item("dashboardHistoryEnabled")->setProperty("checked", false);
+    QVERIFY(QMetaObject::invokeMethod(optionsDialog, "reject"));
+    QTRY_VERIFY(!optionsDialog->property("visible").toBool());
+    QVERIFY(profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    QTRY_VERIFY(optionsDialog->property("opened").toBool());
+    item("dashboardHistoryEnabled")->setProperty("checked", false);
+    QVERIFY(QMetaObject::invokeMethod(optionsDialog, "accept"));
+    QTRY_VERIFY(!item("dashboardHistory")->isVisible());
+    QVERIFY(!profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
+}
 }
 
 void ProfilesTest::opensDashboardAndMyPlacesWithTouch()
@@ -121,101 +231,12 @@ void ProfilesTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
     QTRY_VERIFY(item("dashboardPage") && item("dashboardPage")->isVisible());
     QVERIFY(profileLayersReady(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    auto *planner = map->routePlanner();
-    planner->setProfile(RouteProvider::aircraftProfile);
-    const QPointF stop(24.165, 56.928);
-    const QPointF destination(24.17, 56.93);
-    QVERIFY(planner->beginThrough({location, stop, destination}));
-    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
-    QTRY_VERIFY(item("dashboardDestination") && item("dashboardDestination")->isVisible());
-    auto *destinationDirections = item("dashboardDestinationDirections");
-    QVERIFY(destinationDirections);
-    auto *directionsAccessible = QAccessible::queryAccessibleInterface(destinationDirections);
-    QVERIFY(directionsAccessible);
-    QCOMPARE(directionsAccessible->text(QAccessible::Name),
-             QStringLiteral("Directions to Destination"));
-    auto *collapsedActions = item("dashboardWaypointActions-1");
-    QVERIFY(collapsedActions && collapsedActions->isVisible());
-    auto *collapsedAccessible = QAccessible::queryAccessibleInterface(collapsedActions);
-    QVERIFY(collapsedAccessible);
-    QCOMPARE(collapsedAccessible->text(QAccessible::Name), QStringLiteral("Remove Destination"));
-    QVERIFY(!item("dashboardWaypoint-0"));
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardShowWaypoints")));
-    QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
-    QTRY_VERIFY(sceneCenter(item("dashboardWaypoint-0")).y()
-                < sceneCenter(item("dashboardDestination")).y());
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypoint-0")));
-    QTRY_COMPARE(item("placeName")->property("text").toString(), QStringLiteral("Stop 1"));
-    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
-    QTRY_VERIFY(item("dashboardEditWaypoints") && item("dashboardEditWaypoints")->isVisible());
-    QVERIFY(profileLayersReady(window));
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardEditWaypoints")));
-    QTRY_VERIFY(item("routeStopsPage") && item("routeStopsPage")->isVisible());
-    QCOMPARE(planner->stops(), QList<QPointF>{stop});
-    auto *closeStops = item("routeStopsPage")->findChild<QObject *>(QStringLiteral("closeRouteStops"));
-    QVERIFY(closeStops && QMetaObject::invokeMethod(closeStops, "trigger"));
-    QVERIFY(profileLayersReady(window));
-    QTRY_VERIFY(!item("routeStopsPage") || !item("routeStopsPage")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
-    QVERIFY(profileLayersReady(window));
-    QTRY_VERIFY(item("dashboardShowWaypoints") && item("dashboardShowWaypoints")->isVisible());
-    if (!item("dashboardWaypoint-0") || !item("dashboardWaypoint-0")->isVisible())
-        QVERIFY(tapDashboardControl(window, touch, item("dashboardShowWaypoints")));
-    QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
-    QTRY_VERIFY(item("dashboardWaypointActions-1") && item("dashboardWaypointActions-1")->isVisible());
-    auto *waypointAccessible = QAccessible::queryAccessibleInterface(item("dashboardWaypointActions-1"));
-    QVERIFY(waypointAccessible);
-    QCOMPARE(waypointAccessible->text(QAccessible::Name), QStringLiteral("Actions for Destination"));
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
-    QTRY_VERIFY(item("dashboardVisitBefore-1") && item("dashboardVisitBefore-1")->isVisible());
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardVisitBefore-1")));
-    QTRY_COMPARE(planner->stops(), QList<QPointF>{destination});
-    QTRY_COMPARE(planner->accessibilityDestination(), QGeoCoordinate(stop.y(), stop.x()));
-    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
-    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardRemoveWaypoint-1")));
-    auto *removal = window->findChild<QObject *>(QStringLiteral("dashboardWaypointRemoval"));
-    QVERIFY(removal);
-    QTRY_VERIFY(removal->property("opened").toBool());
-    QVERIFY(QMetaObject::invokeMethod(removal, "reject"));
-    QTRY_VERIFY(!removal->property("visible").toBool());
-    QCOMPARE(planner->accessibilityDestination(), QGeoCoordinate(stop.y(), stop.x()));
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
-    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardRemoveWaypoint-1")));
-    QTRY_VERIFY(removal->property("opened").toBool());
-    QVERIFY(QMetaObject::invokeMethod(removal, "accept"));
-    QTRY_VERIFY(!removal->property("visible").toBool());
-    QTRY_COMPARE(planner->accessibilityDestination(), QGeoCoordinate(destination.y(), destination.x()));
-    QVERIFY(planner->stops().isEmpty());
-    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
-    planner->startGuidance();
-    QVERIFY(planner->guiding());
-    QTRY_VERIFY(item("dashboardGuidance") && item("dashboardGuidance")->isVisible()
-                && item("dashboardGuidance")->property("text").toString() == QStringLiteral("Pause"));
-    QVERIFY(!window->grabWindow().isNull());
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardGuidance")));
-    QTRY_VERIFY(planner->guidancePaused());
-    QVERIFY(tapDashboardControl(window, touch, item("dashboardGuidance")));
-    QTRY_VERIFY(planner->guiding() && !planner->guidancePaused());
-    planner->clear();
-    auto *optionsDialog = item("dashboardPage")->findChild<QObject *>(QStringLiteral("dashboardOptions"));
-    QVERIFY(optionsDialog);
-    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
-    QTRY_VERIFY(optionsDialog->property("opened").toBool());
-    item("dashboardHistoryEnabled")->setProperty("checked", false);
-    QVERIFY(QMetaObject::invokeMethod(optionsDialog, "reject"));
-    QTRY_VERIFY(!optionsDialog->property("visible").toBool());
-    QVERIFY(profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
-    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
-    QTRY_VERIFY(optionsDialog->property("opened").toBool());
-    item("dashboardHistoryEnabled")->setProperty("checked", false);
-    QVERIFY(QMetaObject::invokeMethod(optionsDialog, "accept"));
-    QTRY_VERIFY(!item("dashboardHistory")->isVisible());
-    QVERIFY(!profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
+    verifyDashboardGuidance(window, touch, dashboard, location);
+    if (QTest::currentTestFailed())
+        return;
+    verifyDashboardHistoryOption(window, profiles);
+    if (QTest::currentTestFailed())
+        return;
     options.insert(QStringLiteral("history"), true);
     QVERIFY(profiles.setDashboardOptions(options));
     QTRY_VERIFY(item("dashboardHistoryEntry")->isVisible());

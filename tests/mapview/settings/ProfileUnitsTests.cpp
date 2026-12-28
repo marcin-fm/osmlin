@@ -463,7 +463,7 @@ static void verifyDirectUnitSheetReopen()
 
 namespace {
 void openDistanceSheetFromGutter(QQuickWindow *window, QPointingDevice *touch,
-                                 QObject *&sheet, QQuickItem *&distanceRow)
+                                 QObject *&sheet)
 {
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -520,7 +520,7 @@ void openDistanceSheetFromGutter(QQuickWindow *window, QPointingDevice *touch,
     QTRY_VERIFY(item("enableProfile-truck") && !item("enableProfile-truck")->property("checked").toBool());
     sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
-    distanceRow = item("profileDistanceUnitMobile");
+    auto *distanceRow = item("profileDistanceUnitMobile");
     QVERIFY(distanceRow);
     revealControl(distanceRow);
     QCOMPARE(item("profileDistanceUnitMobile")->property("text").toString(), QStringLiteral("Kilometers and meters"));
@@ -559,8 +559,7 @@ void PreferencesTest::changesUnitsWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     auto *touch = QTest::createTouchDevice();
     QObject *sheet = nullptr;
-    QQuickItem *distanceRow = nullptr;
-    openDistanceSheetFromGutter(window, touch, sheet, distanceRow);
+    openDistanceSheetFromGutter(window, touch, sheet);
     if (QTest::currentTestFailed())
         return;
     const auto distanceChoiceName = QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet));
