@@ -431,15 +431,8 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     QVERIFY(!navigation->estimateTunnelPosition(2000).isValid());
 }
 
-void MapViewTest::savedNavigationTouch()
+static void defineNavigationNotifications(QQmlComponent &notifications)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
-    auto *source = new TestPositionSource;
-    MapLocation location(source);
-    QQmlApplicationEngine engine;
-    QQmlComponent notifications(&engine);
     notifications.setData(R"(
         import QtQml
         QtObject {
@@ -463,16 +456,61 @@ void MapViewTest::savedNavigationTouch()
             }
         }
     )", QUrl());
-    std::unique_ptr<QObject> notificationFixture(notifications.create());
-    QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
+}
+
+static void openRecoveryWindow(QQmlApplicationEngine &engine, MapLocation &location,
+                               QObject *notifications, QQuickWindow *&window)
+{
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())}});
+                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notifications)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
     QVERIFY(QTest::qWaitForWindowActive(window));
+}
+
+static void saveMissingSegment(const QTemporaryDir &directory, Tracks &tracks, QSettings &settings)
+{
+    QFile sourceFile(directory.filePath(QStringLiteral("resume.gpx")));
+    QVERIFY(sourceFile.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
+    QCOMPARE(sourceFile.write(gpx), gpx.size());
+    sourceFile.close();
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(sourceFile.fileName())));
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                                  {QStringLiteral("track"), tracks.fileName(0)},
+                                  {QStringLiteral("segment"), 1}, {QStringLiteral("route"), -1},
+                                  {QStringLiteral("paused"), true}});
+}
+
+static void restoreSecondSegment(const QTemporaryDir &directory, Tracks &tracks)
+{
+    QFile managed(directory.filePath(QStringLiteral("tracks/") + tracks.fileName(0)));
+    QVERIFY(managed.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    const QByteArray repaired = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
+    QCOMPARE(managed.write(repaired), repaired.size());
+    managed.close();
+}
+
+void MapViewTest::savedNavigationTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    QQmlComponent notifications(&engine);
+    defineNavigationNotifications(notifications);
+    std::unique_ptr<QObject> notificationFixture(notifications.create());
+    QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
+    QQuickWindow *window = nullptr;
+    openRecoveryWindow(engine, location, notificationFixture.get(), window);
+    if (QTest::currentTestFailed())
+        return;
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
@@ -516,27 +554,17 @@ void MapViewTest::savedNavigationTouch()
     QTRY_VERIFY(!planner->resumePending());
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
 
-    QFile sourceFile(directory.filePath(QStringLiteral("resume.gpx")));
-    QVERIFY(sourceFile.open(QIODevice::WriteOnly));
-    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
-    QCOMPARE(sourceFile.write(gpx), gpx.size());
-    sourceFile.close();
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(sourceFile.fileName())));
-    settings.setValue(QStringLiteral("navigation/activeRoute"),
-                      QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
-                                  {QStringLiteral("track"), tracks.fileName(0)},
-                                  {QStringLiteral("segment"), 1}, {QStringLiteral("route"), -1},
-                                  {QStringLiteral("paused"), true}});
+    saveMissingSegment(directory, tracks, settings);
+    if (QTest::currentTestFailed())
+        return;
     planner->setSettings(settings);
     planner->restoreNavigation(&tracks, fix);
     QTRY_VERIFY(planner->resumePending());
     QTRY_VERIFY(!planner->resumeProblem().isEmpty());
-    QFile managed(directory.filePath(QStringLiteral("tracks/") + tracks.fileName(0)));
-    QVERIFY(managed.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    const QByteArray repaired = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
-    QCOMPARE(managed.write(repaired), repaired.size());
-    managed.close();
+    restoreSecondSegment(directory, tracks);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(resume->isVisible());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-gpx-resume-retry.png"));
