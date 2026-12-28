@@ -63,7 +63,10 @@ void MapViewTest::respectsTemporaryRoutingLimitations()
     QVERIFY2(unrestricted.error.isEmpty(), qPrintable(unrestricted.error));
     QVERIFY(usesTemporarilyClosedRoad(unrestricted));
     QVERIFY(unrestricted.distance < restricted.distance);
+}
 
+void TrackTargetTest::restoresProfileRecalculationPolicy()
+{
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
