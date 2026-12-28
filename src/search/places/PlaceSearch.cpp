@@ -55,6 +55,47 @@ bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
     return matchesName && conditions.matches(poi, now);
 }
 
+namespace {
+struct AmenitySearch {
+    const std::shared_ptr<const OsmAnd::IObfsCollection> &collection;
+    const std::shared_ptr<OsmAnd::SimpleQueryController> &controller;
+    const QString &query;
+    const OsmAnd::PointI &origin;
+    int searchRadius;
+
+    template<typename AddPoi>
+    void byName(const OsmAnd::AreaI &box, const PoiCategories *categories, const AddPoi &addPoi) const
+    {
+        OsmAnd::AmenitiesByNameSearch::Criteria criteria;
+        criteria.name = query;
+        criteria.xy31 = origin;
+        criteria.bbox31 = box;
+        criteria.obfInfoAreaFilter = box;
+        if (categories)
+            criteria.categoriesFilter = *categories;
+        OsmAnd::AmenitiesByNameSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
+            addPoi(*static_cast<const OsmAnd::AmenitiesByNameSearch::ResultEntry &>(entry).amenity);
+        }, controller);
+    }
+
+    template<typename AddPoi>
+    void byCategory(const PoiCategories &categories, const AddPoi &addPoi) const
+    {
+        // SearchAmenityByTypeAPI starts with a 10 km search around the map center.
+        const auto box = localBox(searchRadius, origin);
+        if (!query.isEmpty())
+            return byName(box, &categories, addPoi);
+        OsmAnd::AmenitiesInAreaSearch::Criteria criteria;
+        criteria.bbox31 = box;
+        criteria.obfInfoAreaFilter = box;
+        criteria.categoriesFilter = categories;
+        OsmAnd::AmenitiesInAreaSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
+            addPoi(*static_cast<const OsmAnd::AmenitiesInAreaSearch::ResultEntry &>(entry).amenity);
+        }, controller);
+    }
+};
+}
+
 QList<MapSearch::Result> find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
                               const QString &query, const QPointF &center, const QString &language,
                               const PoiCategories &categoryFilter, const QString &savedName,
@@ -173,44 +214,17 @@ QList<MapSearch::Result> find(const std::shared_ptr<const OsmAnd::IObfsCollectio
              poi.id.isOsmId() ? std::optional<quint64>(poi.id.id) : std::nullopt);
     };
 
+    const AmenitySearch amenities{collection, controller, query, origin, searchRadius};
     if (!categoryFilter.isEmpty()) {
-        // SearchAmenityByTypeAPI starts with a 10 km search around the map center.
-        const auto box = localBox(searchRadius, origin);
-        if (query.isEmpty()) {
-            OsmAnd::AmenitiesInAreaSearch::Criteria criteria;
-            criteria.bbox31 = box;
-            criteria.obfInfoAreaFilter = box;
-            criteria.categoriesFilter = categoryFilter;
-            OsmAnd::AmenitiesInAreaSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
-                addPoi(*static_cast<const OsmAnd::AmenitiesInAreaSearch::ResultEntry &>(entry).amenity);
-            }, controller);
-        } else {
-            OsmAnd::AmenitiesByNameSearch::Criteria criteria;
-            criteria.name = query;
-            criteria.xy31 = origin;
-            criteria.bbox31 = box;
-            criteria.obfInfoAreaFilter = box;
-            criteria.categoriesFilter = categoryFilter;
-            OsmAnd::AmenitiesByNameSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
-                addPoi(*static_cast<const OsmAnd::AmenitiesByNameSearch::ResultEntry &>(entry).amenity);
-            }, controller);
-        }
+        amenities.byCategory(categoryFilter, addPoi);
         return results;
     }
 
-    // The POI-by-name and address-by-name sources used by Android quick search.
     if (addressMode == MapSearch::Everywhere) {
-        OsmAnd::AmenitiesByNameSearch::Criteria poiCriteria;
-        poiCriteria.name = query;
-        poiCriteria.xy31 = origin;
         // Android's name source begins at 500 km and expands with the
         // same radius level as the type and address sources.
         const auto box = localBox(std::min(20'000'000, 500'000 * (searchRadius / 10'000)), origin);
-        poiCriteria.bbox31 = box;
-        poiCriteria.obfInfoAreaFilter = box;
-        OsmAnd::AmenitiesByNameSearch(collection).performSearch(poiCriteria, [&](const auto &, const auto &entry) {
-            addPoi(*static_cast<const OsmAnd::AmenitiesByNameSearch::ResultEntry &>(entry).amenity);
-        }, controller);
+        amenities.byName(box, nullptr, addPoi);
     }
 
     if (controller->isAborted())

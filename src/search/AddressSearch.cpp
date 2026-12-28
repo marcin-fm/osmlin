@@ -193,6 +193,65 @@ void findStructuredAddresses(OsmAnd::ObfDataInterface &data, const QString &quer
 
 }
 
+namespace {
+struct AddressPasses {
+    const std::shared_ptr<const OsmAnd::IObfsCollection> &collection;
+    const QString &query;
+    const QString &language;
+    const OsmAnd::PointI &origin;
+    int searchRadius;
+    const std::shared_ptr<OsmAnd::SimpleQueryController> &controller;
+    const Add &add;
+
+    template<typename AddAddress>
+    void citiesByName(const std::optional<MapSearch::LastCity> &lastCity, const AddAddress &addAddress) const
+    {
+        const auto cities = OsmAnd::ObfAddressStreetGroupTypesMask().set(OsmAnd::ObfAddressStreetGroupType::CityOrTown);
+        // SearchAddressByNameAPI searches for city/town blocks within five address radii.
+        const auto box = localBox(std::min(20'000'000, 200'000 * (searchRadius / 10'000)), origin);
+        const auto data = collection->obtainDataInterface(&box, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
+                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
+        const auto files = lastCity ? collection->getObfFiles() : QList<std::shared_ptr<const OsmAnd::ObfFile>>{};
+        const OsmAnd::CollatorStringMatcher nameMatcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+        data->loadStreetGroups(nullptr, &box, cities, [&](const auto &group) {
+            if (lastCity) {
+                if (group->id.id == lastCity->id && regionFor(*group, files) == lastCity->region)
+                    addAddress(group);
+            } else if (query.isEmpty() || nameMatcher.matches(group->nativeName)
+                || std::any_of(group->localizedNames.cbegin(), group->localizedNames.cend(),
+                               [&](const auto &name) { return nameMatcher.matches(name); }))
+                addAddress(group);
+            return false;
+        }, controller);
+    }
+
+    template<typename AddAddress>
+    void buildings(const MapSearch::AddressSources &addressSources,
+                   const OsmAnd::AddressesByNameSearch::Criteria &criteria, const AddAddress &addAddress) const
+    {
+        const auto addressScope = addressSources.constFirst();
+        QList<std::shared_ptr<const OsmAnd::Street>> streets;
+        for (const auto &address : addressSources)
+            streets.append(std::static_pointer_cast<const OsmAnd::Street>(address));
+        const auto data = collection->obtainDataInterface(nullptr, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
+                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
+        const OsmAnd::CollatorStringMatcher nameMatcher(query, criteria.matcherMode);
+        const auto streetName = addressScope->getName(language, false);
+        data->loadBuildingsFromStreets(streets, nullptr, nullptr, [&](const auto &building) {
+            const auto match = matchHouse(*building, query, language);
+            if (match.match != HouseMatch::None) {
+                const auto settlement = building->street && building->street->streetGroup
+                    ? building->street->streetGroup->getName(language, false) : QString{};
+                const auto identity = MapSearch::structuredHouseIdentity(streetName, match.title, settlement);
+                add(match.title, streetName, match.position, nullptr, 0, -1, true, identity);
+            } else if (matchesAddressWord(*building, nameMatcher))
+                addAddress(building);
+            return false;
+        }, controller);
+    }
+};
+}
+
 void find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
           const QString &query, const QString &language, const OsmAnd::PointI &origin,
           int searchRadius, MapSearch::AddressMode addressMode,
@@ -235,24 +294,9 @@ void find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
     };
 
     using GroupType = OsmAnd::ObfAddressStreetGroupType;
-    const auto cities = OsmAnd::ObfAddressStreetGroupTypesMask().set(GroupType::CityOrTown);
+    const AddressPasses passes{collection, query, language, origin, searchRadius, controller, add};
     if (!addressScope && (nearestCities || addressMode == MapSearch::City || lastCity)) {
-        // SearchAddressByNameAPI searches for city/town blocks within five address radii.
-        const auto box = localBox(std::min(20'000'000, 200'000 * (searchRadius / 10'000)), origin);
-        const auto data = collection->obtainDataInterface(&box, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
-                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
-        const auto files = lastCity ? collection->getObfFiles() : QList<std::shared_ptr<const OsmAnd::ObfFile>>{};
-        const OsmAnd::CollatorStringMatcher nameMatcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
-        data->loadStreetGroups(nullptr, &box, cities, [&](const auto &group) {
-            if (lastCity) {
-                if (group->id.id == lastCity->id && regionFor(*group, files) == lastCity->region)
-                    addAddress(group);
-            } else if (query.isEmpty() || nameMatcher.matches(group->nativeName)
-                || std::any_of(group->localizedNames.cbegin(), group->localizedNames.cend(),
-                               [&](const auto &name) { return nameMatcher.matches(name); }))
-                addAddress(group);
-            return false;
-        }, controller);
+        passes.citiesByName(lastCity, addAddress);
         return;
     }
 
@@ -279,24 +323,7 @@ void find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
     }
     if (addressScope && addressScope->addressType == OsmAnd::AddressType::Street
         && !query.isEmpty() && query.front().isDigit()) {
-        QList<std::shared_ptr<const OsmAnd::Street>> streets;
-        for (const auto &address : addressSources)
-            streets.append(std::static_pointer_cast<const OsmAnd::Street>(address));
-        const auto data = collection->obtainDataInterface(nullptr, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
-                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
-        const OsmAnd::CollatorStringMatcher nameMatcher(query, criteria.matcherMode);
-        const auto streetName = addressScope->getName(language, false);
-        data->loadBuildingsFromStreets(streets, nullptr, nullptr, [&](const auto &building) {
-            const auto match = matchHouse(*building, query, language);
-            if (match.match != HouseMatch::None) {
-                const auto settlement = building->street && building->street->streetGroup
-                    ? building->street->streetGroup->getName(language, false) : QString{};
-                const auto identity = MapSearch::structuredHouseIdentity(streetName, match.title, settlement);
-                add(match.title, streetName, match.position, nullptr, 0, -1, true, identity);
-            } else if (matchesAddressWord(*building, nameMatcher))
-                addAddress(building);
-            return false;
-        }, controller);
+        passes.buildings(addressSources, criteria, addAddress);
         return;
     }
 
