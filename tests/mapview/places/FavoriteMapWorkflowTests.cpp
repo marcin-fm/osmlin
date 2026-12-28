@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "SavedPlaceSelectionTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -27,7 +28,7 @@
 
 using namespace MapViewTestSupport;
 
-static void checkSavedPlacesSelectionOrdering()
+void SavedPlaceSelectionTest::ordersEmbeddedAndStandaloneSelection()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -110,8 +111,6 @@ static void checkSavedPlacesSelectionOrdering()
 
 void MapViewTest::routesEmbeddedFavoriteWithTouch()
 {
-    checkSavedPlacesSelectionOrdering();
-    QVERIFY(!QTest::currentTestFailed());
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));

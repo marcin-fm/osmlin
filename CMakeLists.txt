@@ -1408,6 +1408,8 @@ if(BUILD_TESTING)
         tests/mapview/places/FavoriteMapWorkflowTests.cpp
         tests/mapview/places/FavoriteGroupTransactionTests.cpp
         tests/mapview/places/FavoriteAppearanceTest.h
+        tests/mapview/places/SavedPlaceSelectionTest.h
+        tests/mapview/search/SearchLinkTest.h
         tests/mapview/places/FavoriteAppearanceTests.cpp
         tests/mapview/places/MapMarkerTest.h
         tests/mapview/routing/GuidanceTests.cpp
@@ -1745,6 +1747,8 @@ if(BUILD_TESTING)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)
     add_map_gui_suite(search-history-gui search)
+    add_map_gui_suite(search-link-gui search)
+    add_map_gui_suite(saved-place-selection-gui places)
     add_map_gui_suite(search-history-deletion-gui search)
     add_map_gui_suite(article-image-gui articles)
     add_map_gui_suite(track-recovery-gui tracks)

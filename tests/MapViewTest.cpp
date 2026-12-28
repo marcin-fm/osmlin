@@ -15,6 +15,8 @@
 #include "mapview/backup/cloud/CloudReconciliationTest.h"
 #include "mapview/editing/OsmEditingTest.h"
 #include "mapview/places/FavoriteAppearanceTest.h"
+#include "mapview/places/SavedPlaceSelectionTest.h"
+#include "mapview/search/SearchLinkTest.h"
 #include "mapview/places/MapMarkerTest.h"
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/tracks/filter/TrackFilterCriteriaTest.h"
@@ -364,6 +366,8 @@ int main(int argc, char **argv)
         {"map-action-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapActionTest>(); }},
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
         {"search-history-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryTest>(); }},
+        {"search-link-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchLinkTest>(); }},
+        {"saved-place-selection-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SavedPlaceSelectionTest>(); }},
         {"search-history-deletion-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryDeletionTest>(); }},
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
         {"track-visibility-failure-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackVisibilityFailureTest>(); }},

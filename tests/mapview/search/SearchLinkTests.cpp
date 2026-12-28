@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "SearchLinkTest.h"
 #include "SearchMapWindow.h"
 #include "desktop/GeoLink.h"
 #include "mapview/CheckedTouch.h"
@@ -21,7 +22,7 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
-static void checkExternalEntriesDrainInOrder()
+void SearchLinkTest::drainsExternalEntriesInOrder()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine);
@@ -86,8 +87,6 @@ static void checkExternalEntriesDrainInOrder()
 
 void MapViewTest::opensGeoLinksOnPhone()
 {
-    checkExternalEntriesDrainInOrder();
-    if (QTest::currentTestFailed()) return;
     SearchMapWindow phone;
     phone.initialize({});
     if (QTest::currentTestFailed()) return;
