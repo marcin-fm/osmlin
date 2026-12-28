@@ -85,6 +85,56 @@ void StreetImageryTest::cancelsSequenceStartedDuringLoadingNotification()
     QVERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
 }
 
+namespace {
+void cycle(StreetImageryTileServer &server)
+{
+    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=cycle-a"}})";
+    server.sequenceBodies.insert("/api/images?after=cycle-a", R"({"data":[],"paging":{"next":"?after=cycle-b"}})");
+    server.sequenceBodies.insert("/api/images?after=cycle-b", R"({"data":[],"paging":{"next":"?after=cycle-a"}})");
+}
+
+void fragmentLoop(StreetImageryTileServer &server)
+{
+    server.sequenceBody = R"({"data":[
+      {"id":"fragment-partial","sequence":"river+&=test","captured_at":1721320000000,
+       "geometry":{"coordinates":[3,48]}}],"paging":{"next":"?after=fragment#first"}})";
+    server.sequenceBodies.insert("/api/images?after=fragment",
+                                 R"({"data":[],"paging":{"next":"?after=fragment#second"}})");
+}
+
+void overlappingPages(StreetImageryTileServer &server)
+{
+    server.sequenceBody = R"({"data":[
+      {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+    ],"paging":{"next":"?after=overlap"}})";
+    server.sequenceBodies.insert("/api/images?after=overlap", R"({"data":[
+      {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[4,49]}},
+      {"id":"unique","sequence":"river+&=test","captured_at":1721321000000,"geometry":{"coordinates":[5,50]}}
+    ]})");
+}
+
+void nextPage(StreetImageryTileServer &server)
+{
+    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=next-page"}})";
+    server.sequenceBodies.insert("/api/images?after=next-page", R"({"data":[
+      {"id":"offscreen","sequence":"river+&=test","captured_at":1721320000000,
+       "geometry":{"coordinates":[3,48]}}
+    ]})");
+}
+
+QByteArray oversizedSequencePage()
+{
+    QJsonArray many;
+    for (int i = 0; i < 10001; ++i)
+        many.append(QJsonObject{{QStringLiteral("id"), QString::number(i)},
+            {QStringLiteral("sequence"), QStringLiteral("river+&=test")},
+            {QStringLiteral("captured_at"), 1721320000000.0},
+            {QStringLiteral("geometry"), QJsonObject{{QStringLiteral("coordinates"), QJsonArray{3, 48}}}}});
+    many.prepend(many.first());
+    return QJsonDocument(QJsonObject{{QStringLiteral("data"), many}}).toJson(QJsonDocument::Compact);
+}
+}
+
 void StreetImageryTest::navigatesLoadedImagerySequence()
 {
     StreetImageryTileServer server(sampleMapillaryTile(true, "river+&=test"), QStringLiteral("/tiles/"));
@@ -127,11 +177,7 @@ void StreetImageryTest::navigatesLoadedImagerySequence()
     QCOMPARE(server.requests.size(), 2);
 
     layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
-    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=next-page"}})";
-    server.sequenceBodies.insert("/api/images?after=next-page", R"({"data":[
-      {"id":"offscreen","sequence":"river+&=test","captured_at":1721320000000,
-       "geometry":{"coordinates":[3,48]}}
-    ]})");
+    nextPage(server);
     QVERIFY(layer.setFilters({}, {}, false));
     layer.loadSequence(first);
     QTRY_VERIFY(std::any_of(server.requests.cbegin(), server.requests.cend(), [](const auto &request) {
@@ -208,29 +254,17 @@ void StreetImageryTest::navigatesLoadedImagerySequence()
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
     const auto beforeCycle = server.requests.size();
-    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=cycle-a"}})";
-    server.sequenceBodies.insert("/api/images?after=cycle-a", R"({"data":[],"paging":{"next":"?after=cycle-b"}})");
-    server.sequenceBodies.insert("/api/images?after=cycle-b", R"({"data":[],"paging":{"next":"?after=cycle-a"}})");
+    cycle(server);
     layer.retrySequence(first);
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QCOMPARE(server.requests.size() - beforeCycle, 3);
-    server.sequenceBody = R"({"data":[
-      {"id":"fragment-partial","sequence":"river+&=test","captured_at":1721320000000,
-       "geometry":{"coordinates":[3,48]}}],"paging":{"next":"?after=fragment#first"}})";
-    server.sequenceBodies.insert("/api/images?after=fragment",
-                                 R"({"data":[],"paging":{"next":"?after=fragment#second"}})");
+    fragmentLoop(server);
     const auto beforeFragment = server.requests.size();
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("fragment-partial")).isEmpty());
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QCOMPARE(server.requests.size() - beforeFragment, 2);
-    server.sequenceBody = R"({"data":[
-      {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
-    ],"paging":{"next":"?after=overlap"}})";
-    server.sequenceBodies.insert("/api/images?after=overlap", R"({"data":[
-      {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[4,49]}},
-      {"id":"unique","sequence":"river+&=test","captured_at":1721321000000,"geometry":{"coordinates":[5,50]}}
-    ]})");
+    overlappingPages(server);
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("unique")).isEmpty());
     QCOMPARE(layer.pictureDetails(QStringLiteral("duplicate")).value(QStringLiteral("coordinate")).value<QGeoCoordinate>(),
@@ -284,14 +318,7 @@ void StreetImageryTest::navigatesLoadedImagerySequence()
         QVERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
         QVERIFY(layer.pictureDetails(QStringLiteral("partial-again")).isEmpty());
     }
-    QJsonArray many;
-    for (int i = 0; i < 10001; ++i)
-        many.append(QJsonObject{{QStringLiteral("id"), QString::number(i)},
-            {QStringLiteral("sequence"), QStringLiteral("river+&=test")},
-            {QStringLiteral("captured_at"), 1721320000000.0},
-            {QStringLiteral("geometry"), QJsonObject{{QStringLiteral("coordinates"), QJsonArray{3, 48}}}}});
-    many.prepend(many.first());
-    server.sequenceBody = QJsonDocument(QJsonObject{{QStringLiteral("data"), many}}).toJson(QJsonDocument::Compact);
+    server.sequenceBody = oversizedSequencePage();
     layer.retrySequence(first);
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QVERIFY(!layer.pictureDetails(QStringLiteral("9999")).isEmpty());
