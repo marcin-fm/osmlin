@@ -18,39 +18,45 @@ using namespace MapViewTestSupport;
 
 static void verifyDirectUnitSheetReopen();
 
-void PreferencesTest::formatsProfileUnits()
-{
-    const QLocale previous;
-    struct RestoreLocale {
-        QLocale locale;
-        ~RestoreLocale() { QLocale::setDefault(locale); }
-    } restore{previous};
-    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedKingdom));
+namespace {
+struct BritishUnitLocale {
+    QLocale previous;
+    BritishUnitLocale() { QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedKingdom)); }
+    ~BritishUnitLocale() { QLocale::setDefault(previous); }
+};
+}
 
+void PreferencesTest::fallsBackOnInvalidPedestrianUnits()
+{
+    BritishUnitLocale locale;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    {
-        QSettings invalidSettings(directory.filePath(QStringLiteral("invalid-units.ini")), QSettings::IniFormat);
-        ApplicationProfiles invalidProfiles(invalidSettings);
-        invalidProfiles.setActive(QStringLiteral("pedestrian"));
-        for (const int invalid : {-1, 99}) {
-            invalidSettings.setValue(QStringLiteral("units/pedestrian/distance"), invalid);
-            QCOMPARE(invalidProfiles.distanceUnit(), UnitFormatter::MilesMeters);
+    QSettings invalidSettings(directory.filePath(QStringLiteral("invalid-units.ini")), QSettings::IniFormat);
+    ApplicationProfiles invalidProfiles(invalidSettings);
+    invalidProfiles.setActive(QStringLiteral("pedestrian"));
+    for (const int invalid : {-1, 99}) {
+        invalidSettings.setValue(QStringLiteral("units/pedestrian/distance"), invalid);
+        QCOMPARE(invalidProfiles.distanceUnit(), UnitFormatter::MilesMeters);
 
-            invalidSettings.setValue(QStringLiteral("units/pedestrian/distance"),
-                                     int(UnitFormatter::KilometersMeters));
-            invalidSettings.setValue(QStringLiteral("units/pedestrian/speed"), invalid);
-            QCOMPARE(invalidProfiles.speedUnit(), UnitFormatter::MinutesPerKilometer);
+        invalidSettings.setValue(QStringLiteral("units/pedestrian/distance"),
+                                 int(UnitFormatter::KilometersMeters));
+        invalidSettings.setValue(QStringLiteral("units/pedestrian/speed"), invalid);
+        QCOMPARE(invalidProfiles.speedUnit(), UnitFormatter::MinutesPerKilometer);
 
-            invalidSettings.setValue(QStringLiteral("units/pedestrian/distance"),
-                                     int(invalid < 0 ? UnitFormatter::MilesFeet : UnitFormatter::KilometersMeters));
-            invalidSettings.setValue(QStringLiteral("units/pedestrian/altitude"), invalid);
-            QCOMPARE(invalidProfiles.altitudeUnit(), invalid < 0 ? UnitFormatter::Feet : UnitFormatter::Meters);
-        }
-        invalidSettings.setValue(QStringLiteral("units/pedestrian/angle"), 99);
-        QCOMPARE(invalidProfiles.angleUnit(), UnitFormatter::SignedDegrees);
+        invalidSettings.setValue(QStringLiteral("units/pedestrian/distance"),
+                                 int(invalid < 0 ? UnitFormatter::MilesFeet : UnitFormatter::KilometersMeters));
+        invalidSettings.setValue(QStringLiteral("units/pedestrian/altitude"), invalid);
+        QCOMPARE(invalidProfiles.altitudeUnit(), invalid < 0 ? UnitFormatter::Feet : UnitFormatter::Meters);
     }
+    invalidSettings.setValue(QStringLiteral("units/pedestrian/angle"), 99);
+    QCOMPARE(invalidProfiles.angleUnit(), UnitFormatter::SignedDegrees);
+}
 
+void PreferencesTest::derivesAltitudeFromDistanceUnits()
+{
+    BritishUnitLocale locale;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesMeters);
@@ -68,6 +74,19 @@ void PreferencesTest::formatsProfileUnits()
         QCOMPARE(profiles.distanceUnit(), distance);
         QCOMPARE(profiles.altitudeUnit(), altitude);
     }
+}
+
+void PreferencesTest::formatsProfileUnits()
+{
+    BritishUnitLocale locale;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesMeters);
+    QCOMPARE(profiles.speedUnit(), UnitFormatter::MilesPerHour);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
+    profiles.setActive(QStringLiteral("pedestrian"));
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     QCOMPARE(profiles.speedUnit(), UnitFormatter::MinutesPerKilometer);
     profiles.setDistanceUnit(UnitFormatter::MilesFeet);
@@ -81,7 +100,10 @@ void PreferencesTest::formatsProfileUnits()
     profiles.setSpeedUnit(UnitFormatter::MetersPerSecond);
     profiles.setRememberLast(true);
     settings.setValue(QStringLiteral("units/car/speed"), QStringLiteral("invalid"));
-    ApplicationProfiles reloaded(settings);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    QSettings reopened(settings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles reloaded(reopened);
     QCOMPARE(reloaded.distanceUnit(), UnitFormatter::MilesFeet);
     QCOMPARE(reloaded.altitudeUnit(), UnitFormatter::Meters);
     QCOMPARE(reloaded.speedUnit(), UnitFormatter::MetersPerSecond);

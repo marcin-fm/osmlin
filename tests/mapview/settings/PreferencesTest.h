@@ -12,6 +12,8 @@ private slots:
     void changesCompactUnitsWithKeyboard_data();
     void changesCompactUnitsWithKeyboard();
     void formatsProfileUnits();
+    void fallsBackOnInvalidPedestrianUnits();
+    void derivesAltitudeFromDistanceUnits();
     void changesUnitsWithTouch();
     void adjustsScreenControlWithTouch();
     void changesUnitsOnDesktop();
