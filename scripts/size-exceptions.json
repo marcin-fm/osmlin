@@ -1,11 +1,5 @@
 [
-{
-"kind": "file",
-"path": "tests/mapview/routing/NavigationRecoveryTests.cpp",
-"max": 1016,
-"reason": "Keep live arrival departure and rollback observer coverage with the existing arrival lifecycle fixtures."
-},
-{
+  {
     "kind": "file",
     "path": "src/map/MapView.h",
     "max": 733,
@@ -24,36 +18,6 @@
     "reason": "Allow focused routing lifecycle tests to exercise failed-arrival calculation without introducing a production fault injection hook."
   },
   {
-    "kind": "directory",
-    "path": "qml/map",
-    "max": 22,
-    "reason": "PlaceShareDialog is a cohesive map-place owner for share composition, copy actions and modal lifetime. Keep the map control quick-action workflow alongside map appearance actions and place UI owners."
-  },
-  {
-    "kind": "directory",
-    "path": "qml/tracks",
-    "max": 22,
-    "reason": "Keep the selection workflow and independently owned chart plotting component with the track library while the existing track components await a cohesive directory migration."
-  },
-  {
-    "kind": "directory",
-    "path": "src/offline-maps",
-    "max": 22,
-    "reason": "Add a cohesive installed-map inventory owner alongside existing offline-map domain owners."
-  },
-  {
-    "kind": "file",
-    "path": "src/offline-maps/MapDownloads.cpp",
-    "max": 1171,
-    "reason": "Guard synchronous schedule notification against host deletion in finish until live scheduler ownership is extracted."
-  },
-  {
-    "kind": "file",
-    "path": "src/backup/CloudBackup.cpp",
-    "max": 1101,
-    "reason": "Keep preparation and conflict import reentry guards beside the cloud state machines. Synchronous notifications can destroy the owner or provider or change the account and request."
-  },
-  {
     "kind": "file",
     "path": "tests/MapViewTest.h",
     "max": 538,
@@ -64,17 +28,5 @@
     "path": "qml/Main.qml",
     "max": 2282,
     "reason": "Keep selected track identity capture and dismissal guards at the existing overview navigation boundary."
-  },
-  {
-    "kind": "file",
-    "path": "src/map/render-support/MapViewRenderer.cpp",
-    "max": 1100,
-    "reason": "Temporary reviewed exception for the remaining renderer-thread owner: synchronize(), handleInput(), render() and publishViewport() share generation, input queue, viewport state, camera state and pending-frame flags; GL release/destruction must remain ordered with the weak frame callback and queued GUI publications. Pin snapshots/provider replacement are already isolated in PinLayerOwner. Keep exception pending focused stale-generation and callback-teardown tests before considering a narrower viewport/selection boundary."
-  },
-  {
-    "kind": "file",
-    "path": "src/tracks/Tracks.cpp",
-    "max": 1032,
-    "reason": "Revalidate the edited track UUID after synchronous errorChanged observers before emitting row-based dataChanged in waypoint edits; preserve waypointsChanged even when the edited row is removed."
   }
 ]

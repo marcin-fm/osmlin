@@ -1,4 +1,4 @@
-#include "offline-maps/LiveMapInventory.h"
+#include "offline-maps/inventory/LiveMapInventory.h"
 
 #include "MapDownloadsTest.h"
 #include "MapDownloadsTestFixtures.h"

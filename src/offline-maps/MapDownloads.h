@@ -1,8 +1,8 @@
 #pragma once
 
 #include "live-updates/LiveUpdateController.h"
-#include "LiveMapInventory.h"
-#include "InstalledMapInventory.h"
+#include "inventory/LiveMapInventory.h"
+#include "inventory/InstalledMapInventory.h"
 #include "consent/DownloadConsentTransaction.h"
 #include "DownloadRecovery.h"
 #include "catalog/DownloadCatalog.h"

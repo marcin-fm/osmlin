@@ -1,6 +1,6 @@
 #include "LiveMapInventory.h"
 
-#include "MapCatalog.h"
+#include "offline-maps/MapCatalog.h"
 
 #include <QDir>
 #include <QFileInfo>

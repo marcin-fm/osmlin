@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MapCatalog.h"
+#include "offline-maps/MapCatalog.h"
 
 #include <QDir>
 #include <QSet>

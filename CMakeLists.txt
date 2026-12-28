@@ -213,10 +213,10 @@ set(osmlin_shared_sources
     src/offline-maps/MapCatalog.h
     src/offline-maps/file-discovery/MapFileDiscovery.cpp
     src/offline-maps/file-discovery/MapFileDiscovery.h
-    src/offline-maps/LiveMapInventory.cpp
-    src/offline-maps/LiveMapInventory.h
-    src/offline-maps/InstalledMapInventory.cpp
-    src/offline-maps/InstalledMapInventory.h
+    src/offline-maps/inventory/LiveMapInventory.cpp
+    src/offline-maps/inventory/LiveMapInventory.h
+    src/offline-maps/inventory/InstalledMapInventory.cpp
+    src/offline-maps/inventory/InstalledMapInventory.h
     src/offline-maps/catalog/InstalledSource.h
     src/offline-maps/LocalResourceOperation.cpp
     src/offline-maps/LocalResourceOperation.h
@@ -578,8 +578,8 @@ set(osmlin_qml_files
     qml/map/CoordinateGridDialog.qml
     qml/map/configuration/RasterSourceChooser.qml
     qml/map/configuration/MapAppearanceDialog.qml
-    qml/map/MapAppearanceQuickActions.qml
-    qml/map/MapControlQuickActions.qml
+    qml/map/quickactions/MapAppearanceQuickActions.qml
+    qml/map/quickactions/MapControlQuickActions.qml
     qml/quickactions/QuickActionCatalog.qml
     qml/quickactions/QuickActionWorkflow.qml
     qml/routing/quickactions/RouteQuickActions.qml
@@ -701,8 +701,8 @@ set(osmlin_qml_files
     qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackSelectionWorkflow.qml
     qml/tracks/TrackAnalysisPage.qml
-    qml/tracks/TrackChartPlot.qml
-    qml/tracks/TrackChartOptionsSheet.qml
+    qml/tracks/charts/TrackChartPlot.qml
+    qml/tracks/charts/TrackChartOptionsSheet.qml
     qml/tracks/BatchTrackAppearanceDialog.qml
     qml/tracks/TrackAppearanceChoice.qml
     qml/tracks/TrackAppearanceDialog.qml
@@ -1776,7 +1776,7 @@ if(BUILD_TESTING)
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
         tests/offline-maps/live-updates/MapDownloadsDueScheduleTests.cpp
         tests/offline-maps/LiveMapInventoryTests.cpp
-         src/offline-maps/MapCatalog.cpp src/offline-maps/file-discovery/MapFileDiscovery.cpp src/offline-maps/LiveMapInventory.cpp src/offline-maps/InstalledMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/presentation/MapRowPresentation.cpp src/offline-maps/presentation/MapRowPresentation.h src/offline-maps/presentation/LocalMapOrder.h src/offline-maps/presentation/LocalMapSorting.h src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.h src/offline-maps/transfer/MapTransfer.cpp src/offline-maps/transfer/MapTransfer.h src/offline-maps/transfer/MapDownloadStorage.cpp src/offline-maps/transfer/MapDownloadStorage.h src/offline-maps/MapDownloadConsent.cpp src/offline-maps/consent/DownloadConsentTransaction.cpp src/offline-maps/consent/DownloadConsentTransaction.h src/offline-maps/LocalResourceOperation.cpp src/offline-maps/local-operations/LocalMapOperations.cpp src/offline-maps/catalog/InstalledSource.cpp src/offline-maps/live-updates/LiveUpdateController.cpp
+         src/offline-maps/MapCatalog.cpp src/offline-maps/file-discovery/MapFileDiscovery.cpp src/offline-maps/inventory/LiveMapInventory.cpp src/offline-maps/inventory/InstalledMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/presentation/MapRowPresentation.cpp src/offline-maps/presentation/MapRowPresentation.h src/offline-maps/presentation/LocalMapOrder.h src/offline-maps/presentation/LocalMapSorting.h src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.h src/offline-maps/transfer/MapTransfer.cpp src/offline-maps/transfer/MapTransfer.h src/offline-maps/transfer/MapDownloadStorage.cpp src/offline-maps/transfer/MapDownloadStorage.h src/offline-maps/MapDownloadConsent.cpp src/offline-maps/consent/DownloadConsentTransaction.cpp src/offline-maps/consent/DownloadConsentTransaction.h src/offline-maps/LocalResourceOperation.cpp src/offline-maps/local-operations/LocalMapOperations.cpp src/offline-maps/catalog/InstalledSource.cpp src/offline-maps/live-updates/LiveUpdateController.cpp
         src/offline-maps/DownloadRecovery.cpp src/offline-maps/catalog/DownloadCatalog.cpp
         src/offline-maps/MapRegionBrowser.cpp src/offline-maps/RegionGeometry.cpp src/offline-maps/RegionBoundaryDownload.cpp src/offline-maps/region-coverage/RegionCoverage.cpp
         src/offline-maps/LiveUpdateSchedule.cpp)
