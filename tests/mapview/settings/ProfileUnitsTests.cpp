@@ -461,34 +461,13 @@ static void verifyDirectUnitSheetReopen()
     QTRY_VERIFY(hasHeading(QStringLiteral("Speed")));
 }
 
-void PreferencesTest::changesUnitsWithTouch()
+namespace {
+void openDistanceSheetFromGutter(QQuickWindow *window, QPointingDevice *touch,
+                                 QObject *&sheet, QQuickItem *&distanceRow)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
-    profiles.setAngleUnit(UnitFormatter::SignedDegrees);
-    QQmlApplicationEngine engine;
-    const bool portrait = qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH");
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), portrait ? 480 : 390},
-                                           {QStringLiteral("height"), portrait ? 853 : 720},
-                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    QVERIFY(window);
-    if (portrait) {
-        window->showFullScreen();
-        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
-        QTRY_COMPARE(window->grabWindow().size(), QSize(720, 1280));
-        QCOMPARE(window->devicePixelRatio(), 1.5);
-    }
-    QVERIFY(triggerProfilesAction(window));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    QTRY_VERIFY(item("profileDistanceUnitMobile") && item("profileDistanceUnitMobile")->isVisible());
-    QVERIFY(layersReady(window));
-    QVERIFY(!window->grabWindow().isNull());
-    auto *touch = QTest::createTouchDevice();
     saveScreenshot(window, QStringLiteral("phone-profile-settings-initial.png"));
     const auto beforeScroll = item("profileDistanceUnitMobile")->mapToScene(QPointF()).y();
     // Start in the page gutter, not on the units button, which handles presses.
@@ -539,15 +518,51 @@ void PreferencesTest::changesUnitsWithTouch()
     QTest::qWait(500);
     QVERIFY(tapTruckIndicator());
     QTRY_VERIFY(item("enableProfile-truck") && !item("enableProfile-truck")->property("checked").toBool());
-    auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+    sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
-    auto *distanceRow = item("profileDistanceUnitMobile");
+    distanceRow = item("profileDistanceUnitMobile");
     QVERIFY(distanceRow);
     revealControl(distanceRow);
     QCOMPARE(item("profileDistanceUnitMobile")->property("text").toString(), QStringLiteral("Kilometers and meters"));
     saveScreenshot(window, QStringLiteral("phone-profile-length-row.png"));
     QVERIFY(CheckedTouch::tapControl(window, touch, item("profileDistanceUnitMobile")));
     QTRY_VERIFY(sheet->property("visible").toBool());
+}
+}
+
+void PreferencesTest::changesUnitsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    profiles.setAngleUnit(UnitFormatter::SignedDegrees);
+    QQmlApplicationEngine engine;
+    const bool portrait = qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH");
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), portrait ? 480 : 390},
+                                           {QStringLiteral("height"), portrait ? 853 : 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    if (portrait) {
+        window->showFullScreen();
+        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+        QTRY_COMPARE(window->grabWindow().size(), QSize(720, 1280));
+        QCOMPARE(window->devicePixelRatio(), 1.5);
+    }
+    QVERIFY(triggerProfilesAction(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("profileDistanceUnitMobile") && item("profileDistanceUnitMobile")->isVisible());
+    QVERIFY(layersReady(window));
+    QVERIFY(!window->grabWindow().isNull());
+    auto *touch = QTest::createTouchDevice();
+    QObject *sheet = nullptr;
+    QQuickItem *distanceRow = nullptr;
+    openDistanceSheetFromGutter(window, touch, sheet, distanceRow);
+    if (QTest::currentTestFailed())
+        return;
     const auto distanceChoiceName = QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet));
     QQuickItem *choice = nullptr;
     QVERIFY2(prepareChoice(window, sheet, distanceChoiceName, choice), "Distance choice did not become touchable");
