@@ -131,6 +131,41 @@ void RasterTest::reconcilesRasterRendererLayers()
     QVERIFY(renderer->getState().mapLayersProviders.isEmpty());
 }
 
+namespace {
+// Cover the viewport and nearby tiles the renderer may prefetch.
+bool writeViewportTiles(const QString &root, const QPointF &location, int zoom, QRgb color,
+                        int size, const QString &suffix)
+{
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
+    QImage tile(size, size, QImage::Format_RGB32);
+    tile.fill(color);
+    for (int level = zoom - 3; level <= zoom + 1; ++level) {
+        const int x = point.x >> (31 - level);
+        const int y = point.y >> (31 - level);
+        for (int dx = -3; dx <= 3; ++dx) {
+            const auto column = QDir(root).filePath(QStringLiteral("%1/%2").arg(level).arg(x + dx));
+            if (!QDir().mkpath(column))
+                return false;
+            for (int dy = -3; dy <= 3; ++dy)
+                if (!tile.save(QDir(column).filePath(QString::number(y + dy) + suffix), "PNG"))
+                    return false;
+        }
+    }
+    return true;
+}
+
+bool showsRasterColor(QQuickWindow *window, QRgb color)
+{
+    return showsTrack(mapImage(window), color);
+}
+
+bool showsVectorDetail(QQuickWindow *window, QRgb overlay)
+{
+    const auto image = mapImage(window);
+    return hasMapDetail(image) && !showsTrack(image, overlay);
+}
+}
+
 void RasterTest::switchesPrimaryMapSourceWithTouch()
 {
     const QTemporaryDir directory;
@@ -146,40 +181,13 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
     const QPointF location(24.159547, 56.92607);
     const int zoom = 16;
-    const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
     const auto color = qRgb(205, 42, 166);
-    QImage tile(512, 512, QImage::Format_RGB32);
-    tile.fill(color);
     const auto tileCache = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
         .filePath(QStringLiteral("tiles/") + OsmAnd::OnlineTileSources::BuiltInOsmAndHD);
-    // Cover the viewport and nearby tiles the renderer may prefetch.
-    for (int level = zoom - 3; level <= zoom + 1; ++level) {
-        const int x = point.x >> (31 - level);
-        const int y = point.y >> (31 - level);
-        for (int dx = -3; dx <= 3; ++dx) {
-            const auto column = QDir(tileCache).filePath(QStringLiteral("%1/%2").arg(level).arg(x + dx));
-            QVERIFY(QDir().mkpath(column));
-            for (int dy = -3; dy <= 3; ++dy)
-                QVERIFY(tile.save(QDir(column).filePath(QStringLiteral("%1.tile").arg(y + dy)), "PNG"));
-        }
-    }
+    QVERIFY(writeViewportTiles(tileCache, location, zoom, color, 512, QStringLiteral(".tile")));
     const auto rasterDirectory = [&](const QString &name, QRgb fill) {
         const auto root = directory.filePath(name);
-        QImage image(256, 256, QImage::Format_RGB32);
-        image.fill(fill);
-        for (int level = zoom - 3; level <= zoom + 1; ++level) {
-            const int x = point.x >> (31 - level);
-            const int y = point.y >> (31 - level);
-            for (int dx = -3; dx <= 3; ++dx) {
-                const auto column = QDir(root).filePath(QStringLiteral("%1/%2").arg(level).arg(x + dx));
-                if (!QDir().mkpath(column))
-                    return QString();
-                for (int dy = -3; dy <= 3; ++dy)
-                    if (!image.save(QDir(column).filePath(QStringLiteral("%1.png.tile").arg(y + dy)), "PNG"))
-                        return QString();
-            }
-        }
-        return root;
+        return writeViewportTiles(root, location, zoom, fill, 256, QStringLiteral(".png.tile")) ? root : QString();
     };
     const auto basePath = rasterDirectory(QStringLiteral("base"), qRgb(20, 40, 220));
     const auto underPath = rasterDirectory(QStringLiteral("under"), qRgb(20, 220, 40));
@@ -222,19 +230,15 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QCOMPARE(map->overlayOpacity(), 255);
         QVERIFY(closeConfigureMap());
         QVERIFY(layersReady(window));
-        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        QTRY_VERIFY(showsRasterColor(window, color));
 
         map->setRasterLayersEnabled(false);
-        const auto mapHasDetailWithoutTrack = [window, color] {
-            const auto image = mapImage(window);
-            return hasMapDetail(image) && !showsTrack(image, color);
-        };
-        QTRY_VERIFY(mapHasDetailWithoutTrack());
+        QTRY_VERIFY(showsVectorDetail(window, color));
         QVERIFY(map->rasterOverlay());
         QCOMPARE(map->overlayOpacity(), 255);
         QCOMPARE(map->mapSource(), MapView::OfflineVector);
         map->setRasterLayersEnabled(true);
-        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        QTRY_VERIFY(showsRasterColor(window, color));
 
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
         QVERIFY(layersReady(window));
@@ -244,7 +248,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QTRY_VERIFY(!map->rasterOverlay());
         QVERIFY(closeConfigureMap());
         QVERIFY(layersReady(window));
-        QTRY_VERIFY(mapHasDetailWithoutTrack());
+        QTRY_VERIFY(showsVectorDetail(window, color));
 
         action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
@@ -259,7 +263,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QCOMPARE(map->vectorOpacity(), 0);
         QVERIFY(closeConfigureMap());
         QVERIFY(layersReady(window));
-        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        QTRY_VERIFY(showsRasterColor(window, color));
 
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
         QVERIFY(layersReady(window));
@@ -271,14 +275,14 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QVERIFY(item("rasterUnderlay")->isEnabled());
         QVERIFY(closeConfigureMap());
         QVERIFY(layersReady(window));
-        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        QTRY_VERIFY(showsRasterColor(window, color));
         QCOMPARE(map->openedMaps(), QList<QUrl>{fixture});
         QCOMPARE(map->zoom(), zoom);
         QVERIFY(QLineF(map->center(), location).length() < 0.00001);
         map->deactivateInstalledMap(fixture);
         QTRY_VERIFY(map->openedMaps().isEmpty());
         QVERIFY(map->mapAvailable());
-        QVERIFY(showsTrack(mapImage(window), color));
+        QVERIFY(showsRasterColor(window, color));
         saveScreenshot(window, QStringLiteral("phone-online-map.png"));
 
         QVERIFY(map->setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(basePath)));
@@ -286,15 +290,15 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(overPath)));
         map->setMapSource(MapView::LocalRaster);
         map->setVectorOpacity(255);
-        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(20, 40, 220)));
+        QTRY_VERIFY(showsRasterColor(window, qRgb(20, 40, 220)));
         map->setVectorOpacity(0);
-        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(20, 220, 40)));
+        QTRY_VERIFY(showsRasterColor(window, qRgb(20, 220, 40)));
         map->setOverlayOpacity(255);
         map->setRasterOverlay(true);
-        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(220, 40, 20)));
+        QTRY_VERIFY(showsRasterColor(window, qRgb(220, 40, 20)));
         saveScreenshot(window, QStringLiteral("phone-raster-layer-order.png"));
         map->setOverlayOpacity(128);
-        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(120, 130, 30)));
+        QTRY_VERIFY(showsRasterColor(window, qRgb(120, 130, 30)));
         map->setRasterOverlay(false);
         map->setOverlayOpacity(255);
         map->setMapSource(MapView::OsmAndHd);
@@ -318,7 +322,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         QTRY_COMPARE(map->zoom(), zoom);
         QVERIFY(QLineF(map->center(), location).length() < 0.00001);
         map->setMapSource(MapView::OfflineVector);
-        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(20, 220, 40)));
+        QTRY_VERIFY(showsRasterColor(window, qRgb(20, 220, 40)));
         map->setRasterUnderlay(false);
         QTRY_VERIFY(!map->mapAvailable());
     }
