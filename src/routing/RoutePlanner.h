@@ -443,6 +443,7 @@ private:
     std::function<QString(const QString &)> m_maneuverRenderer;
     bool canEditRouteTargets() const;
     friend class MapViewTest;
+    friend class PublicTransportTest;
     friend class TrackTargetTest;
     QString formatDistance(double distance) const;
     QString guidanceText(const RouteProgress::Update &progress) const;

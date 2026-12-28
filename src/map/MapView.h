@@ -565,6 +565,7 @@ private:
     friend class MapViewRenderer;
     friend class MapPickController;
     friend class MapViewTest;
+    friend class PublicTransportTest;
     friend class TrackLibraryChangeTest;
     friend class PoiFilterTest;
     // Installed on the GUI thread; render-thread callbacks can outlive removal and receive nullptr on failure.

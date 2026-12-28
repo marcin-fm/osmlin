@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "SmartTrackFolderTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
@@ -26,7 +26,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::organizesSmartFolderTracks()
+void SmartTrackFolderTest::organizesSmartFolderTracks()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -101,7 +101,7 @@ void MapViewTest::organizesSmartFolderTracks()
     QVERIFY(restored.smartFolders()->organization("Outdoors").isEmpty());
 }
 
-void MapViewTest::groupsTracksByMeasuredValues_data()
+void SmartTrackFolderTest::groupsTracksByMeasuredValues_data()
 {
     QTest::addColumn<QString>("type");
     QTest::addColumn<double>("step");
@@ -123,7 +123,7 @@ void MapViewTest::groupsTracksByMeasuredValues_data()
     QTest::newRow("avg temperature") << QString("TEMP_AVG") << 1.0 << QString("13") << QString("-1");
 }
 
-void MapViewTest::groupsTracksByMeasuredValues()
+void SmartTrackFolderTest::groupsTracksByMeasuredValues()
 {
     QFETCH(QString, type);
     QFETCH(double, step);
@@ -184,7 +184,7 @@ void MapViewTest::groupsTracksByMeasuredValues()
     }
 }
 
-void MapViewTest::sortsSmartFolderGroups()
+void SmartTrackFolderTest::sortsSmartFolderGroups()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -271,7 +271,7 @@ void MapViewTest::sortsSmartFolderGroups()
     QCOMPARE(restored.sortMode(), Tracks::NameAscending);
 }
 
-void MapViewTest::opensNearestCityGroupWithTouch()
+void SmartTrackFolderTest::opensNearestCityGroupWithTouch()
 {
     const auto path = qEnvironmentVariable("OSMLIN_TEST_MONACO");
     if (path.isEmpty())
@@ -316,7 +316,7 @@ void MapViewTest::opensNearestCityGroupWithTouch()
     QCOMPARE(item("trackEntry")->property("fileName").toString(), QStringLiteral("Harbor.gpx"));
 }
 
-void MapViewTest::positionsCompactSmartFolderSortSheet()
+void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -356,7 +356,7 @@ void MapViewTest::positionsCompactSmartFolderSortSheet()
                  - overlay->height()) < 1);
 }
 
-void MapViewTest::organizesSmartFolderWithTouch()
+void SmartTrackFolderTest::organizesSmartFolderWithTouch()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -510,7 +510,7 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
 }
 
-void MapViewTest::filtersTracksAndPersistsSmartFolders()
+void SmartTrackFolderTest::filtersTracksAndPersistsSmartFolders()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
@@ -824,7 +824,7 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     QCOMPARE(preserved.readAll(), malformed);
 }
 
-void MapViewTest::managesSmartTrackFoldersWithTouch()
+void SmartTrackFolderTest::managesSmartTrackFoldersWithTouch()
 {
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;

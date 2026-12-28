@@ -1,6 +1,9 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/transport/PublicTransportTest.h"
+#include "mapview/tracks/SmartTrackFolderTest.h"
+#include "mapview/settings/profiles/ProfilesTest.h"
 #include "mapview/media/MediaNotesTest.h"
 #include "mapview/offline-maps/OfflineMapsTest.h"
 #include "mapview/location/LocationTest.h"
@@ -91,7 +94,7 @@
 #include <malloc.h>
 #endif
 
-void MapViewTest::cleanup()
+static void trimTestHeap()
 {
 #ifdef __GLIBC__
     // Long map-view batches retain free heap pages between cases.
@@ -99,6 +102,11 @@ void MapViewTest::cleanup()
     malloc_trim(0);
 #endif
 }
+
+void MapViewTest::cleanup() { trimTestHeap(); }
+void ProfilesTest::cleanup() { trimTestHeap(); }
+void SmartTrackFolderTest::cleanup() { trimTestHeap(); }
+void PublicTransportTest::cleanup() { trimTestHeap(); }
 
 int main(int argc, char **argv)
 {
@@ -243,6 +251,9 @@ int main(int argc, char **argv)
     }
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
+        {"profiles-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ProfilesTest>(); } },
+        {"smart-track-folders-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackFolderTest>(); } },
+        {"public-transport-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PublicTransportTest>(); } },
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},
         {"cloud-reconciliation-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<CloudReconciliationTest>(); }},
 

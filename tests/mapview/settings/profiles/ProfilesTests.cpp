@@ -1,7 +1,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
-#include "MapViewTest.h"
-#include "ProfilesTestSupport.h"
+#include "ProfilesTest.h"
+#include "mapview/settings/ProfilesTestSupport.h"
 #include "mapview/MainWindow.h"
 #include "desktop/TouchpadScroll.h"
 #include "mapview/TestSupport.h"
@@ -41,7 +41,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::profileHeaderLargeTextWithTouch()
+void ProfilesTest::profileHeaderLargeTextWithTouch()
 {
     const QFont previousFont = QGuiApplication::font();
     const auto restoreFont = qScopeGuard([previousFont] { QGuiApplication::setFont(previousFont); });
@@ -127,7 +127,7 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
                 && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
 }
 
-void MapViewTest::persistsAccessibilitySpeechRate()
+void ProfilesTest::persistsAccessibilitySpeechRate()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -159,7 +159,7 @@ void MapViewTest::persistsAccessibilitySpeechRate()
     QCOMPARE(reopened.accessibilitySpeechRate(), 1.0);
 }
 
-void MapViewTest::changesAccessibilitySpeechRateWithTouch()
+void ProfilesTest::changesAccessibilitySpeechRateWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -190,7 +190,7 @@ void MapViewTest::changesAccessibilitySpeechRateWithTouch()
 
 
 
-void MapViewTest::pausesAndResumesNavigationWithTouch()
+void ProfilesTest::pausesAndResumesNavigationWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -401,7 +401,7 @@ void MapViewTest::pausesAndResumesNavigationWithTouch()
     saveScreenshot(window, QStringLiteral("phone-follow-track-remove-next.png"));
 }
 
-void MapViewTest::showsNavigationQuickActionLabelsAndEnabledState()
+void ProfilesTest::showsNavigationQuickActionLabelsAndEnabledState()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -534,7 +534,7 @@ void MapViewTest::showsNavigationQuickActionLabelsAndEnabledState()
     QCOMPARE(callCatalogString("runName", QStringLiteral("gpx.showhide")), QStringLiteral("Show all tracks"));
 }
 
-void MapViewTest::persistsApplicationProfiles()
+void ProfilesTest::persistsApplicationProfiles()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -588,7 +588,7 @@ void MapViewTest::persistsApplicationProfiles()
     QCOMPARE(profiles.startup(), QStringLiteral("default"));
 }
 
-void MapViewTest::ordersDuplicateWidgetIdsInSavedLayout()
+void ProfilesTest::ordersDuplicateWidgetIdsInSavedLayout()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -637,7 +637,7 @@ void MapViewTest::ordersDuplicateWidgetIdsInSavedLayout()
     QCOMPARE(profiles.widgetsForLayout(QStringLiteral("invalid")), invalidLayout);
 }
 
-void MapViewTest::scrollsProfileWithPhasedWheel_data()
+void ProfilesTest::scrollsProfileWithPhasedWheel_data()
 {
     QTest::addColumn<int>("width");
     QTest::addColumn<int>("angle");
@@ -646,7 +646,7 @@ void MapViewTest::scrollsProfileWithPhasedWheel_data()
     QTest::newRow("mobile-pixel") << 390 << 0;
 }
 
-void MapViewTest::scrollsProfileWithPhasedWheel()
+void ProfilesTest::scrollsProfileWithPhasedWheel()
 {
     QFETCH(int, width);
     QFETCH(int, angle);
@@ -741,7 +741,7 @@ void MapViewTest::scrollsProfileWithPhasedWheel()
 
 
 
-void MapViewTest::opensDashboardAndMyPlacesWithTouch()
+void ProfilesTest::opensDashboardAndMyPlacesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

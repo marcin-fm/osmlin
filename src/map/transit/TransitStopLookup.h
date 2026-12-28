@@ -29,6 +29,7 @@ signals:
 
 private:
     friend class MapViewTest;
+    friend class PublicTransportTest;
 
     using StartLookup = std::function<QFuture<TransportStops::Stop>(
         const std::shared_ptr<const OsmAnd::IObfsCollection> &, quint64, const QPointF &, const QString &)>;

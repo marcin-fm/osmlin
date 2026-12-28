@@ -1,0 +1,20 @@
+#pragma once
+
+#include <QObject>
+
+class SmartTrackFolderTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void cleanup();
+    void organizesSmartFolderTracks();
+    void groupsTracksByMeasuredValues_data();
+    void groupsTracksByMeasuredValues();
+    void sortsSmartFolderGroups();
+    void opensNearestCityGroupWithTouch();
+    void positionsCompactSmartFolderSortSheet();
+    void organizesSmartFolderWithTouch();
+    void filtersTracksAndPersistsSmartFolders();
+    void managesSmartTrackFoldersWithTouch();
+};

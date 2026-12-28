@@ -1522,7 +1522,8 @@ if(BUILD_TESTING)
         tests/mapview/astronomy/AstronomyTests.cpp
         tests/mapview/settings/ScreenControlTests.cpp
         tests/mapview/settings/CoordinateSettingsTests.cpp
-        tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/settings/profiles/ProfilesTests.cpp
+        tests/mapview/settings/profiles/ProfilesTest.h
         tests/mapview/settings/DashboardRoutingTests.cpp
         tests/mapview/settings/DashboardWorkflowTests.cpp
         tests/mapview/settings/ProfileLauncherTests.cpp
@@ -1544,6 +1545,7 @@ if(BUILD_TESTING)
         tests/mapview/desktop/ScreenWakeTests.cpp
         tests/mapview/backup/ProfileArchiveTests.cpp
         tests/mapview/transport/PublicTransportTests.cpp
+        tests/mapview/transport/PublicTransportTest.h
         tests/mapview/map/RasterMapTests.cpp
         tests/mapview/map/RasterTest.h
         tests/mapview/routing/OnlineRoutingProviderTests.cpp
@@ -1579,6 +1581,7 @@ if(BUILD_TESTING)
         tests/mapview/articles/ArticleImageTest.h
         tests/mapview/search/PoiCatalogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTests.cpp
+        tests/mapview/tracks/SmartTrackFolderTest.h
         tests/mapview/tracks/browsing/SmartTrackBrowsingTests.cpp
         tests/mapview/tracks/browsing/SmartTrackBrowsingTest.h
         tests/mapview/tracks/grouping/NearestTrackCitiesTests.cpp
@@ -1680,6 +1683,9 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-target-gui routing)
     add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
+    add_map_gui_suite(profiles-gui settings)
+    add_map_gui_suite(smart-track-folders-gui tracks)
+    add_map_gui_suite(public-transport-gui transport)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(smart-track-browsing-gui tracks)
     add_map_gui_suite(route-overview routing)

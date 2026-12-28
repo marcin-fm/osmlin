@@ -1,0 +1,21 @@
+#pragma once
+
+#include <QObject>
+
+class ProfilesTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void cleanup();
+    void profileHeaderLargeTextWithTouch();
+    void persistsAccessibilitySpeechRate();
+    void changesAccessibilitySpeechRateWithTouch();
+    void pausesAndResumesNavigationWithTouch();
+    void showsNavigationQuickActionLabelsAndEnabledState();
+    void persistsApplicationProfiles();
+    void ordersDuplicateWidgetIdsInSavedLayout();
+    void scrollsProfileWithPhasedWheel_data();
+    void scrollsProfileWithPhasedWheel();
+    void opensDashboardAndMyPlacesWithTouch();
+};

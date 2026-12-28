@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "PublicTransportTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/transit/TransitStopLookup.h"
@@ -26,7 +26,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::transitStopLookupPublishesNewestOnly()
+void PublicTransportTest::transitStopLookupPublishesNewestOnly()
 {
     MapView map;
     QPromise<TransportStops::Stop> oldRequest;
@@ -76,7 +76,7 @@ void MapViewTest::transitStopLookupPublishesNewestOnly()
     QCOMPARE(loaded.size(), 1);
 }
 
-void MapViewTest::transitStopLookupInvalidatesOnMapReplacement()
+void PublicTransportTest::transitStopLookupInvalidatesOnMapReplacement()
 {
     MapView map;
     const auto original = std::make_shared<OsmAnd::ObfsCollection>();
@@ -126,7 +126,7 @@ void MapViewTest::transitStopLookupInvalidatesOnMapReplacement()
     QCOMPARE(loaded.first().at(0).toString(), QStringLiteral("new map"));
 }
 
-void MapViewTest::transitStopLookupWaitsDuringMapDestruction()
+void PublicTransportTest::transitStopLookupWaitsDuringMapDestruction()
 {
     auto *map = new MapView;
     QPromise<TransportStops::Stop> request;
@@ -148,7 +148,7 @@ void MapViewTest::transitStopLookupWaitsDuringMapDestruction()
     QVERIFY(!returnedBeforeCompletion);
 }
 
-void MapViewTest::editsTransportExclusionsWithTouch()
+void PublicTransportTest::editsTransportExclusionsWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -268,7 +268,7 @@ void MapViewTest::editsTransportExclusionsWithTouch()
     QTRY_VERIFY(settings.value(key).toBool());
 }
 
-void MapViewTest::browsesTransitStopWithTouch()
+void PublicTransportTest::browsesTransitStopWithTouch()
 {
     const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
                                             .filePath(QStringLiteral("Routing_test_archive.obf")));
@@ -472,7 +472,7 @@ void MapViewTest::browsesTransitStopWithTouch()
     QVERIFY(loaded.last().at(1).toList().isEmpty());
 }
 
-void MapViewTest::routesPublicTransportOffline()
+void PublicTransportTest::routesPublicTransportOffline()
 {
     const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
                                             .filePath(QStringLiteral("Routing_test_archive.obf")));
@@ -577,7 +577,7 @@ void MapViewTest::routesPublicTransportOffline()
     QVERIFY(withStop.points.isEmpty());
 }
 
-void MapViewTest::showsTransitItineraryWithTouch()
+void PublicTransportTest::showsTransitItineraryWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
