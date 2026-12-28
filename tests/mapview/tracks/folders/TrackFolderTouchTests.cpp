@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/tracks/TrackBackupExportTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "backup/PlaceBackup.h"
@@ -239,39 +240,36 @@ void MapViewTest::managesTrackFoldersWithTouch()
 
 }
 
-void MapViewTest::selectsTracksAndFoldersWithTouch()
+namespace {
+struct TrackSelectionWindow
 {
-    using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup backup(favorites, tracks);
-    QVERIFY(tracks.createFolder({}, "Trips"));
-    QVERIFY(tracks.createFolder("Trips", "Spring"));
-    QVERIFY(tracks.createFolder({}, "Archive"));
-    const auto source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
-    QVERIFY(writeFile(source.toLocalFile(), waypointGroupGpx));
-    QVERIFY(tracks.importGpx(source));
-    QVERIFY(tracks.importGpx(source, "Trips/Spring"));
-    QVERIFY(tracks.importGpx(source, "Archive"));
-    QVERIFY(tracks.setShownFiles({"Archive/River.gpx"}));
-
+    QTemporaryDir directory;
+    Favorites favorites{directory.filePath("favorites.gpx")};
+    Tracks tracks{directory.filePath("tracks")};
+    PlaceBackup backup{favorites, tracks};
+    const QUrl source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
     QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
-                                          {"tracks", QVariant::fromValue(&tracks)},
-                                          {"placeBackup", QVariant::fromValue(&backup)}},
-                                  MainWindowReady::Exposed);
-    QVERIFY(window);
-    const auto item = [window](const char *name) {
+    QQuickWindow *window = nullptr;
+    QQuickItem *page = nullptr;
+    QPointingDevice *touch = QTest::createTouchDevice();
+
+    void open(bool withArchive);
+    void moveAndDelete();
+    void exportSelection();
+
+    QQuickItem *item(const char *name) const
+    {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    const auto trigger = [window](const char *name) {
+    }
+
+    bool trigger(const char *name) const
+    {
         auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
         return action && QMetaObject::invokeMethod(action, "trigger");
-    };
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
+    }
+
+    bool tap(const char *name) const
+    {
         if (!QTest::qWaitFor([&] {
                 const auto *control = item(name);
                 return control && control->isVisible() && control->isEnabled()
@@ -287,14 +285,40 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
         return true;
-    };
+    }
+};
+
+void TrackSelectionWindow::open(bool withArchive)
+{
+    using namespace MapDownloadFixtures;
+    QVERIFY(directory.isValid());
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder("Trips", "Spring"));
+    QVERIFY(writeFile(source.toLocalFile(), waypointGroupGpx));
+    QVERIFY(tracks.importGpx(source));
+    QVERIFY(tracks.importGpx(source, "Trips/Spring"));
+    if (withArchive) {
+        QVERIFY(tracks.createFolder({}, "Archive"));
+        QVERIFY(tracks.importGpx(source, "Archive"));
+        QVERIFY(tracks.setShownFiles({"Archive/River.gpx"}));
+    }
+
+    window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                    {"tracks", QVariant::fromValue(&tracks)},
+                                    {"placeBackup", QVariant::fromValue(&backup)}},
+                            MainWindowReady::Exposed);
+    QVERIFY(window);
     QVERIFY(trigger("tracksAction"));
     QTRY_VERIFY(item("trackFolder-Trips") && item("trackFolder-Trips")->isVisible());
     waitForLayers(window);
     QTRY_VERIFY(item("trackFolder-Trips") && item("trackFolder-Trips")->isVisible()
                 && item("trackFolder-Trips")->isEnabled());
-    auto *page = item("tracksPage");
+    page = item("tracksPage");
     QVERIFY(page);
+}
+
+void TrackSelectionWindow::moveAndDelete()
+{
     auto *folder = item("trackFolder-Trips");
     QVERIFY(folder && folder->isVisible() && folder->isEnabled());
     const auto position = sceneCenter(folder);
@@ -394,13 +418,12 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QTRY_VERIFY(!page->property("selecting").toBool());
     QVERIFY(tracks.folders().isEmpty());
     QCOMPARE(tracks.rowCount(), 0);
+}
 
-    // Keep picker reentry at the end so its window teardown cannot interrupt
-    // the existing touch-driven move and delete sequence.
-    QVERIFY(tracks.createFolder({}, "Trips"));
-    QVERIFY(tracks.createFolder("Trips", "Spring"));
-    QVERIFY(tracks.importGpx(source));
-    QVERIFY(tracks.importGpx(source, "Trips/Spring"));
+void TrackSelectionWindow::exportSelection()
+{
+    auto *files = item("trackFiles");
+    QVERIFY(files);
     QVERIFY(trigger("selectTracksAction"));
     QTRY_VERIFY(page->property("selecting").toBool());
     QVERIFY(QMetaObject::invokeMethod(files, "forceLayout"));
@@ -409,6 +432,8 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(tap("selectTrack-River.gpx"));
     QTRY_COMPARE(page->property("selectionCount").toInt(), 2);
     QVERIFY(tap("selectedTracksOptions"));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("selectedTracksMenu"));
+    QVERIFY(menu);
     QTRY_VERIFY(menu->property("visible").toBool());
     auto *exportPicker = window->findChild<QObject *>(QStringLiteral("exportSelectedTracksPicker"));
     QVERIFY(exportPicker);
@@ -441,12 +466,12 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(exportPicker->setProperty("selectedFile", target));
     bool exportNotified = false;
     bool snapshotReset = false;
-    const auto exportConnection = connect(&backup, &PlaceBackup::resultChanged, window, [&] {
+    const auto exportConnection = QObject::connect(&backup, &PlaceBackup::resultChanged, window, [&] {
         exportNotified = true;
         snapshotReset = exportPicker->setProperty("selectionSnapshot", QVariant());
     });
     QVERIFY(QMetaObject::invokeMethod(exportPicker, "accepted"));
-    disconnect(exportConnection);
+    QObject::disconnect(exportConnection);
     QVERIFY(exportNotified);
     QVERIFY(snapshotReset);
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
@@ -458,12 +483,12 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(QFile::rename(selectedSource, parkedSource));
     PlaceBackup replacement(favorites, tracks);
     bool replacedOnFailure = false;
-    const auto failureConnection = connect(&backup, &PlaceBackup::resultChanged, window, [&] {
+    const auto failureConnection = QObject::connect(&backup, &PlaceBackup::resultChanged, window, [&] {
         replacedOnFailure = !backup.error().isEmpty()
             && page->setProperty("placeBackup", QVariant::fromValue(&replacement));
     });
     QVERIFY(QMetaObject::invokeMethod(exportPicker, "accepted"));
-    disconnect(failureConnection);
+    QObject::disconnect(failureConnection);
     QVERIFY(QFile::rename(parkedSource, selectedSource));
     QVERIFY(replacedOnFailure);
     QCOMPARE(page->property("placeBackup").value<PlaceBackup *>(), &replacement);
@@ -475,4 +500,21 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(QMetaObject::invokeMethod(exportPicker, "reject"));
     QTRY_VERIFY(!exportPicker->property("visible").toBool());
 
+}
+}
+
+void MapViewTest::selectsTracksAndFoldersWithTouch()
+{
+    TrackSelectionWindow selection;
+    selection.open(true);
+    if (!QTest::currentTestFailed())
+        selection.moveAndDelete();
+}
+
+void TrackBackupExportTest::preservesSelectionDuringPickerReentry()
+{
+    TrackSelectionWindow selection;
+    selection.open(false);
+    if (!QTest::currentTestFailed())
+        selection.exportSelection();
 }
