@@ -552,23 +552,44 @@ void MapViewTest::reversalYieldsToTargetObserver()
     QVERIFY(!planner->m_calculationLifecycle.scheduler.m_busy);
 }
 
-void MapViewTest::reversesOrdinaryTrackDestinationVariants()
+namespace {
+struct ReversalTrack
 {
     using Document = OsmAnd::GpxDocument;
-    const QPointF a(0, 0), b(0.01, 0), c(0.02, 0), d(0.03, 0);
-    auto makePoint = [](const QPointF &point) {
+    const QPointF a{0, 0}, b{0.01, 0}, c{0.02, 0}, d{0.03, 0};
+    static std::shared_ptr<Document::WptPt> makePoint(const QPointF &point)
+    {
         auto entry = std::make_shared<Document::WptPt>();
         entry->position = {point.y(), point.x()};
         return entry;
-    };
-    auto document = std::make_shared<Document>();
-    auto track = std::make_shared<Document::Track>();
-    auto first = std::make_shared<Document::TrkSegment>();
-    auto second = std::make_shared<Document::TrkSegment>();
-    first->points = {makePoint(a), makePoint(b)};
-    second->points = {makePoint(c), makePoint(d)};
-    track->segments = {first, second};
-    document->tracks.append(track);
+    }
+    std::shared_ptr<Document> document = std::make_shared<Document>();
+    std::shared_ptr<Document::Track> track = std::make_shared<Document::Track>();
+    std::shared_ptr<Document::TrkSegment> first = std::make_shared<Document::TrkSegment>();
+    std::shared_ptr<Document::TrkSegment> second = std::make_shared<Document::TrkSegment>();
+
+    ReversalTrack()
+    {
+        first->points = {makePoint(a), makePoint(b)};
+        second->points = {makePoint(c), makePoint(d)};
+        track->segments = {first, second};
+        document->tracks.append(track);
+    }
+
+    void addRoute()
+    {
+        auto rte = std::make_shared<Document::Route>();
+        rte->points = {makePoint(a), makePoint(d)};
+        document->routes.append(rte);
+    }
+};
+}
+
+void MapViewTest::reversesOrdinaryTrackDestinationVariants()
+{
+    using Document = OsmAnd::GpxDocument;
+    ReversalTrack fixture;
+    const auto &[a, b, c, d, document, track, first, second] = fixture;
     auto run = [&](RouteProvider::TrackSelection selection, QPointF end, bool destination,
                    QPointF expected, QList<QPointF> stops = {}) {
         RoutePlanner planner;
@@ -594,9 +615,7 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     track->segments.prepend(std::make_shared<Document::TrkSegment>());
     run({document, 1}, b, true, b);       // Android and osmlin indexes disagree
     track->segments.removeFirst();
-    auto rte = std::make_shared<Document::Route>();
-    rte->points = {makePoint(a), makePoint(d)};
-    document->routes.append(rte);
+    fixture.addRoute();
     run({document, -1, 0}, d, true, d);  // route point preparation excluded
     second->routeSegments.append(std::make_shared<Document::RouteSegment>());
     second->routeTypes.append(std::make_shared<Document::RouteType>());
@@ -624,27 +643,32 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
         QVERIFY(empty.trackFollowingState().reverse());
         QTRY_VERIFY(!empty.m_calculationLifecycle.scheduler.m_busy);
     }
+}
 
+void TrackTargetTest::reversesOrdinaryTrackWithExplicitStart()
+{
+    ReversalTrack fixture;
+    fixture.addRoute();
     RoutePlanner explicitStart;
     explicitStart.setProfile(RouteProvider::aircraftProfile);
-    QVERIFY(explicitStart.followTrack({document}, QGeoPositionInfo(
+    QVERIFY(explicitStart.followTrack({fixture.document}, QGeoPositionInfo(
         QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc())));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.busy());
     explicitStart.trackFollowingState().approachState().checkpoint(321);
     QVERIFY(explicitStart.quickActionPoint(QPointF(0.004, 0.004), 0));
     QCOMPARE(explicitStart.trackFollowingState().approachState().start().coordinate(), QGeoCoordinate(0.004, 0.004));
     QCOMPARE(explicitStart.trackFollowingState().approachState().remaining(), 321.0);
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
-    QVERIFY(explicitStart.quickActionPoint(d, 1));
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.busy());
+    QVERIFY(explicitStart.quickActionPoint(fixture.d, 1));
     QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
-    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.busy());
     const auto explicitPosition = explicitStart.trackFollowingState().approachState().start();
     explicitStart.reverse();
-    QCOMPARE(explicitStart.m_planning.targets.m_end, a);
+    QCOMPARE(explicitStart.m_planning.targets.m_end, fixture.a);
     QCOMPARE(explicitStart.trackFollowingState().approachState().start(), explicitPosition); // outside 10m of old start
-    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.m_busy);
+    QTRY_VERIFY(!explicitStart.m_calculationLifecycle.scheduler.busy());
 }
 
 namespace {
