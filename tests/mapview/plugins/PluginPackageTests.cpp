@@ -26,19 +26,31 @@ const auto packageManifest = QByteArrayLiteral(
     R"({"type":"FILE","pluginId":"example.poi","subtype":"other","file":"/styles/source.txt"}]})");
 }
 
+static QByteArray androidPackageArchive()
+{
+    return MapDownloadFixtures::archiveBytes({{"bundle.osf/items.json", packageManifest},
+                                                           {"bundle.osf/styles/source.txt", "Android resource"}});
+}
+
+static void checkExportedPackage(PluginPackages &restored, const QString &key,
+                                 const QString &source, const QByteArray &archive)
+{
+    QFile input(source);
+    QVERIFY(restored.exportPackage(key, QUrl::fromLocalFile(source)));
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QCOMPARE(input.readAll(), archive);
+    input.close();
+}
+
 void PluginTest::storesAndroidPluginPackages()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto source = directory.filePath(QStringLiteral("source.osf"));
     const auto storage = directory.filePath(QStringLiteral("packages"));
-    const auto archive = MapDownloadFixtures::archiveBytes({{"bundle.osf/items.json", packageManifest},
-                                                           {"bundle.osf/styles/source.txt", "Android resource"}});
+    const auto archive = androidPackageArchive();
     QVERIFY(!archive.isEmpty());
-    QFile input(source);
-    QVERIFY(input.open(QIODevice::WriteOnly));
-    QCOMPARE(input.write(archive), archive.size());
-    input.close();
+    QVERIFY(writeBytes(source, archive));
     const auto originalLocale = QLocale();
     const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(originalLocale); });
     QLocale::setDefault(QLocale(QStringLiteral("de_DE")));
@@ -67,17 +79,15 @@ void PluginTest::storesAndroidPluginPackages()
     QCOMPARE(restored.packages().size(), 1);
     QCOMPARE(restored.packages().first().toMap().value(QStringLiteral("name")).toString(),
              QStringLiteral("Offline points"));
-    QVERIFY(restored.exportPackage(key, QUrl::fromLocalFile(source)));
-    QVERIFY(input.open(QIODevice::ReadOnly));
-    QCOMPARE(input.readAll(), archive);
-    input.close();
+    checkExportedPackage(restored, key, source, archive);
+    if (QTest::currentTestFailed())
+        return;
     const auto invalid = directory.filePath(QStringLiteral("invalid.osf"));
     QVERIFY(writeBytes(invalid, QByteArrayLiteral("not a package")));
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalid)));
-    QVERIFY(restored.exportPackage(key, QUrl::fromLocalFile(source)));
-    QVERIFY(input.open(QIODevice::ReadOnly));
-    QCOMPARE(input.readAll(), archive);
-    input.close();
+    checkExportedPackage(restored, key, source, archive);
+    if (QTest::currentTestFailed())
+        return;
     auto updatedManifest = packageManifest;
     updatedManifest.replace("Offline points", "Updated points");
     const auto updated = MapDownloadFixtures::archiveBytes({{"items.json", updatedManifest}});
