@@ -108,6 +108,57 @@ void MapViewTest::importsExternalBackupWithTouch()
     QVERIFY(!backup.result().isEmpty());
 }
 
+namespace {
+void chooseBackupFile(QObject *picker, const QString &target)
+{
+    QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf")));
+    auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf"));
+    auto *importWindow = entry->window();
+    importWindow->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(importWindow));
+    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
+    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(target));
+    auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
+    QVERIFY(open);
+    QTRY_VERIFY(open->isEnabled());
+    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
+}
+
+void saveBackupFile()
+{
+    QTRY_VERIFY(fileNameTextField(PickerWindows::Visible));
+    auto *field = fileNameTextField(PickerWindows::Visible);
+    auto *exportWindow = field->window();
+    exportWindow->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(exportWindow));
+    field->forceActiveFocus();
+    QTRY_VERIFY(field->hasActiveFocus());
+    QTest::keyClick(exportWindow, Qt::Key_A, Qt::ControlModifier);
+    for (const auto key : {Qt::Key_W, Qt::Key_A, Qt::Key_L, Qt::Key_K,
+                           Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F})
+        QTest::keyClick(exportWindow, key);
+    QCOMPARE(field->property("text").toString(), QStringLiteral("walk.osf"));
+    auto *save = visibleItemWithText(exportWindow, QStringLiteral("Save"));
+    QVERIFY(save);
+    QTRY_VERIFY(save->isEnabled());
+    QTest::mouseClick(exportWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(save));
+}
+
+void checkExportedFavorite(const QTemporaryDir &directory, const QString &target)
+{
+    Favorites restoredFavorites(directory.filePath(QStringLiteral("restored-favorites.gpx")));
+    Tracks restoredTracks(directory.filePath(QStringLiteral("restored-tracks")));
+    PlaceBackup restoredBackup(restoredFavorites, restoredTracks);
+    QVERIFY2(restoredBackup.importArchive(QUrl::fromLocalFile(target)),
+             qPrintable(restoredBackup.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    const auto details = restoredFavorites.favoriteDetails(0);
+    QCOMPARE(details.value(QStringLiteral("group")).toString(), QStringLiteral("Walks"));
+    QCOMPARE(details.value(QStringLiteral("name")).toString(), QStringLiteral("River walk"));
+    QCOMPARE(details.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.93));
+}
+}
+
 void MapViewTest::opensPlaceBackupWithTouch()
 {
     QFETCH(bool, import);
@@ -228,47 +279,19 @@ void MapViewTest::opensPlaceBackupWithTouch()
     QVERIFY(error->property("text").toString().isEmpty());
 
     if (import) {
-        QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf")));
-        auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf"));
-        auto *importWindow = entry->window();
-        importWindow->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(importWindow));
-        QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
-        QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(target));
-        auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
-        QVERIFY(open);
-        QTRY_VERIFY(open->isEnabled());
-        QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
+        chooseBackupFile(picker, target);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY2(favorites.rowCount() == 2, qPrintable(backup.error()));
         QVERIFY(!QFileInfo::exists(stylePath));
     } else {
-        QTRY_VERIFY(fileNameTextField(PickerWindows::Visible));
-        auto *field = fileNameTextField(PickerWindows::Visible);
-        auto *exportWindow = field->window();
-        exportWindow->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(exportWindow));
-        field->forceActiveFocus();
-        QTRY_VERIFY(field->hasActiveFocus());
-        QTest::keyClick(exportWindow, Qt::Key_A, Qt::ControlModifier);
-        for (const auto key : {Qt::Key_W, Qt::Key_A, Qt::Key_L, Qt::Key_K,
-                               Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F})
-            QTest::keyClick(exportWindow, key);
-        QCOMPARE(field->property("text").toString(), QStringLiteral("walk.osf"));
-        auto *save = visibleItemWithText(exportWindow, QStringLiteral("Save"));
-        QVERIFY(save);
-        QTRY_VERIFY(save->isEnabled());
-        QTest::mouseClick(exportWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(save));
+        saveBackupFile();
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY2(QFile::exists(target), qPrintable(backup.error()));
-        Favorites restoredFavorites(directory.filePath(QStringLiteral("restored-favorites.gpx")));
-        Tracks restoredTracks(directory.filePath(QStringLiteral("restored-tracks")));
-        PlaceBackup restoredBackup(restoredFavorites, restoredTracks);
-        QVERIFY2(restoredBackup.importArchive(QUrl::fromLocalFile(target)),
-                 qPrintable(restoredBackup.error()));
-        QCOMPARE(restoredFavorites.rowCount(), 1);
-        const auto details = restoredFavorites.favoriteDetails(0);
-        QCOMPARE(details.value(QStringLiteral("group")).toString(), QStringLiteral("Walks"));
-        QCOMPARE(details.value(QStringLiteral("name")).toString(), QStringLiteral("River walk"));
-        QCOMPARE(details.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.93));
+        checkExportedFavorite(directory, target);
+        if (QTest::currentTestFailed())
+            return;
     }
     QTRY_VERIFY(!picker->property("visible").toBool());
     auto *result = sceneItem(window->contentItem(), QStringLiteral("placeBackupResult"));
