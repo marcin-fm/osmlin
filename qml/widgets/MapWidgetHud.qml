@@ -16,20 +16,16 @@ Item {
     required property var battery
     required property var satellites
     required property var averageSpeed
-    required property var cyclingSensor
-    required property var runningSensor
+    required property DeviceIntegrations devices
     required property var recorder
-    required property var obd2Adapter
     required property real statusBottom
     required property bool placeVisible
     required property bool measuring
     required property bool compact
     required property bool compassVisible
     required property real compassBottom
-    required property bool heartRateActive
     required property bool recordingCanStart
     required property bool developmentActive
-    required property bool vehicleMetricsActive
 
     signal markerLocationRequested(var location)
     signal recordingRequested()
@@ -117,8 +113,7 @@ Item {
         battery: hud.battery
         satellites: hud.satellites
         averageSpeed: hud.averageSpeed
-        cyclingSensor: hud.cyclingSensor
-        runningSensor: hud.runningSensor
+        motionSensor: hud.devices?.motionSensor ?? null
         profiles: hud.profiles
         mapView: hud.mapView
         recorder: hud.recorder
@@ -128,7 +123,7 @@ Item {
         onRecordingRequested: hud.recordingRequested()
         visible: hud.available && widgets.length > 0
         widgets: hud.orderedWidgets.filter(widget => widget.enabled
-            && ((widget.panel === "sensors" && placement === "right" && hud.heartRateActive)
+            && ((widget.panel === "sensors" && placement === "right" && (hud.devices?.heartRateActive ?? false))
                 || (widget.panel === "recording" && hud.recordingCanStart
                     && (widget.placement === undefined ? placement === "right" : widget.placement === placement))
                 || (widget.placement === placement
@@ -176,7 +171,7 @@ Item {
         readonly property real stackBottom: visible ? y + height : rightDevice.stackBottom
         anchors.right: parent.right
         anchors.margins: Kirigami.Units.largeSpacing
-        visible: hud.vehicleMetricsActive && hud.available && metrics.length > 0
+        visible: (hud.devices?.vehicleMetricsActive ?? false) && hud.available && metrics.length > 0
         readonly property var metrics: hud.profiles?.widgets.filter(widget =>
             widget.enabled && widget.panel === "obd") ?? []
 
@@ -185,7 +180,7 @@ Item {
             delegate: HudValueLabel {
                 readonly property bool speedWidget: modelData.id === "obd_speed"
                 readonly property int reading: speedWidget
-                    ? hud.obd2Adapter?.speedKmh ?? -1 : hud.obd2Adapter?.engineRpm ?? -1
+                    ? hud.devices?.obd2Adapter?.speedKmh ?? -1 : hud.devices?.obd2Adapter?.engineRpm ?? -1
                 text: reading < 0 ? "—" : speedWidget
                     ? UnitFormatter.speed(reading / 3.6,
                         hud.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour, true)

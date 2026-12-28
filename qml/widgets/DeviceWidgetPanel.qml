@@ -21,15 +21,7 @@ ColumnLayout {
     property string magneticBearingText: ""
     property string relativeBearingText: ""
     signal recordingRequested
-    property CyclingSensor cyclingSensor
-    property CyclingSensor runningSensor
-    readonly property CyclingSensor motionSensor: {
-        const walking = profiles?.routingProfile === "pedestrian"
-        const preferred = walking ? runningSensor : cyclingSensor
-        const alternate = walking ? cyclingSensor : runningSensor
-        return preferred?.state === CyclingSensor.Connected ? preferred
-            : alternate?.state === CyclingSensor.Connected ? alternate : null
-    }
+    required property CyclingSensor motionSensor
     required property var widgets
     property string clockText: ""
     readonly property bool showsClock: widgets.some(widget => widget.id === "plain_time")

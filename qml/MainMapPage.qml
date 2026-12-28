@@ -45,9 +45,7 @@ Kirigami.Page {
     required property DeviceBattery deviceBattery
     required property SatelliteStatus satelliteStatus
     required property AverageSpeed averageSpeed
-    required property CyclingSensor cyclingSensor
-    required property CyclingSensor runningSensor
-    required property Obd2Adapter obd2Adapter
+    required property DeviceIntegrations devices
 
     required property var startupMaps
     required property var orientationModes
@@ -61,12 +59,9 @@ Kirigami.Page {
     required property bool developmentActive
     required property bool recordingAvailable
     required property bool recordingCanStart
-    required property bool heartRateActive
-    required property bool vehicleMetricsActive
     required property bool poiEditingAvailable
     required property OsmNotes osmNotes
     required property MediaNotes mediaNotes
-    required property AisReceiver aisReceiver
     required property WeatherForecast weather
 
     signal menuRequested()
@@ -167,7 +162,7 @@ Kirigami.Page {
         markers: page.markers
         osmNotes: page.osmNotes
         mediaNotes: page.mediaNotes
-        aisReceiver: page.aisReceiver
+        aisReceiver: page.devices?.aisActive ? page.devices.aisReceiver : null
         panoramax: page.panoramaxActive ? page.panoramax : null
         mapillary: page.mapillaryActive ? page.mapillary : null
         tracks: page.tracks
@@ -300,10 +295,8 @@ Kirigami.Page {
         battery: page.deviceBattery
         satellites: page.satelliteStatus
         averageSpeed: page.averageSpeed
-        cyclingSensor: page.cyclingSensor
-        runningSensor: page.runningSensor
+        devices: page.devices
         recorder: page.recorder
-        obd2Adapter: page.obd2Adapter
         statusBottom: mapAvailability.statusMessageItem.visible
                       ? mapAvailability.statusMessageItem.y
                           + mapAvailability.statusMessageItem.height : 0
@@ -312,10 +305,8 @@ Kirigami.Page {
         compact: page.compactMapChrome
         compassVisible: mapZoomPanel.compassVisible
         compassBottom: mapZoomPanel.compassBottom
-        heartRateActive: page.heartRateActive
         recordingCanStart: page.recordingCanStart
         developmentActive: page.developmentActive
-        vehicleMetricsActive: page.vehicleMetricsActive
         onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
         onRecordingRequested: page.recordingRequested()
         onCoordinatesCopied: page.notificationRequested(qsTranslate("Main", "Copied to clipboard"))

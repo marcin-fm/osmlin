@@ -326,6 +326,7 @@ Kirigami.ApplicationWindow {
 
     DeviceIntegrations {
         id: deviceIntegrations
+        profiles: root.profiles
         aisReceiver: root.aisReceiver
         plugins: root.plugins
         obd2Adapter: root.obd2Adapter
@@ -729,9 +730,7 @@ Kirigami.ApplicationWindow {
         deviceBattery: root.deviceBattery
         satelliteStatus: root.satelliteStatus
         averageSpeed: root.averageSpeed
-        cyclingSensor: root.cyclingSensor
-        runningSensor: root.runningSensor
-        obd2Adapter: root.obd2Adapter
+        devices: deviceIntegrations
 
         startupMaps: root.startupMaps
         orientationModes: root.orientationModes
@@ -745,12 +744,9 @@ Kirigami.ApplicationWindow {
         developmentActive: root.developmentActive
         recordingAvailable: root.recordingAvailable
         recordingCanStart: recordingWorkflow.canStart
-        heartRateActive: root.heartRateActive
-        vehicleMetricsActive: root.vehicleMetricsActive
         poiEditingAvailable: root.editingActive && root.osmPoiEdits !== null
         osmNotes: root.editingActive ? root.osmNotes : null
         mediaNotes: root.mediaNotesActive ? root.mediaNotes : null
-        aisReceiver: root.aisActive ? root.aisReceiver : null
         weather: root.weatherActive ? root.weather : null
 
         onMenuRequested: root.globalDrawer.open()

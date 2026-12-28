@@ -23,6 +23,15 @@ Item {
     required property var powerSensor
     required property var temperatureSensor
 
+    required property ApplicationProfiles profiles
+    readonly property CyclingSensor motionSensor: {
+        const walking = profiles?.routingProfile === "pedestrian"
+        const preferred = walking ? runningSensor : cyclingSensor
+        const alternate = walking ? cyclingSensor : runningSensor
+        return preferred?.state === CyclingSensor.Connected ? preferred
+            : alternate?.state === CyclingSensor.Connected ? alternate : null
+    }
+
     readonly property alias aisReceiverAction: aisAction
     readonly property alias obd2AdapterAction: obdAction
     readonly property alias heartRateSensorAction: sensorAction
