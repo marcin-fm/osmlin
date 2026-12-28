@@ -33,6 +33,39 @@ using namespace MapViewTestSupport;
 
 using namespace RoutePlacesTestSupport;
 
+namespace {
+bool spokeAbout(const QSignalSpy &speech, const QString &text)
+{
+    return std::any_of(speech.cbegin(), speech.cend(), [&](const auto &row) {
+        return row.first().toString().contains(text);
+    });
+}
+
+QStringList commandNames(const QSignalSpy &recorded)
+{
+    QStringList names;
+    for (const auto &event : recorded)
+        for (const auto &value : event.at(1).toList())
+            names.append(value.toMap().value(QStringLiteral("name")).toString());
+    return names;
+}
+
+QStringList pointCommandOrder(const QSignalSpy &recorded)
+{
+    QStringList result;
+    for (const auto &name : commandNames(recorded)) {
+        if (name == QLatin1String("and_arrive_waypoint")
+            || name == QLatin1String("and_arrive_poi")
+            || name == QLatin1String("and_arrive_favorite")
+            || name == QLatin1String("reached_waypoint")
+            || name == QLatin1String("reached_poi")
+            || name == QLatin1String("reached_favorite"))
+            result.append(name);
+    }
+    return result;
+}
+}
+
 void MapViewTest::showsFollowedTrackWaypoints()
 {
     QTemporaryDir directory;
@@ -164,26 +197,18 @@ void MapViewTest::showsFollowedTrackWaypoints()
     cues.clear();
     report(0.005, 1);
     QCOMPARE(cues.size(), 1);
-    QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-        return row.first().toString().contains(QStringLiteral("Approaching Rest"));
-    }));
+    QVERIFY(spokeAbout(speech, QStringLiteral("Approaching Rest")));
     speech.clear();
     report(0.0051, 2);
     QCOMPARE(cues.size(), 1);
-    QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-        return row.first().toString().contains(QStringLiteral("Rest"));
-    }));
+    QVERIFY(!spokeAbout(speech, QStringLiteral("Rest")));
     report(0.0095, 3);
     QCOMPARE(cues.size(), 2);
-    QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-        return row.first().toString().contains(QStringLiteral("reached Rest"));
-    }));
+    QVERIFY(spokeAbout(speech, QStringLiteral("reached Rest")));
     speech.clear();
     report(0.0096, 4);
     QCOMPARE(cues.size(), 2);
-    QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-        return row.first().toString().contains(QStringLiteral("Rest"));
-    }));
+    QVERIFY(!spokeAbout(speech, QStringLiteral("Rest")));
     route.planner.stopGuidance();
     route.planner.startGuidance();
     route.planner.setVoiceMuted(true);
@@ -195,9 +220,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(cues.isEmpty());
     route.planner.setVoiceMuted(false);
     report(0.0096, 7);
-    QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
-        return row.first().toString().contains(QStringLiteral("Rest"));
-    }));
+    QVERIFY(!spokeAbout(speech, QStringLiteral("Rest")));
     route.planner.stopGuidance();
     route.planner.setVoiceProvider(QStringLiteral("disabled"));
     route.planner.startGuidance();
@@ -268,34 +291,11 @@ void MapViewTest::showsFollowedTrackWaypoints()
     const auto poiPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 1);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 1);
-    const auto findCommand = [&](const QString &name) {
-        for (const auto &event : recorded)
-            for (const auto &value : event.at(1).toList())
-                if (value.toMap().value(QStringLiteral("name")).toString() == name)
-                    return true;
-        return false;
-    };
-    QVERIFY(findCommand(QStringLiteral("go_ahead")));
-    QVERIFY(findCommand(QStringLiteral("and_arrive_waypoint")));
-    QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
-    QVERIFY(findCommand(QStringLiteral("and_arrive_poi")));
-    const auto pointCommandOrder = [&]() {
-        QStringList result;
-        for (const auto &event : recorded) {
-            for (const auto &value : event.at(1).toList()) {
-                const auto name = value.toMap().value(QStringLiteral("name")).toString();
-                if (name == QLatin1String("and_arrive_waypoint")
-                    || name == QLatin1String("and_arrive_poi")
-                    || name == QLatin1String("and_arrive_favorite")
-                    || name == QLatin1String("reached_waypoint")
-                    || name == QLatin1String("reached_poi")
-                    || name == QLatin1String("reached_favorite"))
-                    result.append(name);
-            }
-        }
-        return result;
-    };
-    QCOMPARE(pointCommandOrder(), (QStringList{QStringLiteral("and_arrive_waypoint"),
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("go_ahead")));
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("and_arrive_waypoint")));
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("and_arrive_favorite")));
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("and_arrive_poi")));
+    QCOMPARE(pointCommandOrder(recorded), (QStringList{QStringLiteral("and_arrive_waypoint"),
         QStringLiteral("and_arrive_poi"), QStringLiteral("and_arrive_favorite")}));
     QCOMPARE(dispatchOrder, (QStringList{QStringLiteral("cue"), QStringLiteral("and_arrive_waypoint"),
         QStringLiteral("and_arrive_poi"), QStringLiteral("cue"), QStringLiteral("and_arrive_favorite")}));
@@ -323,10 +323,10 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QCOMPARE(cues.size(), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 2);
-    QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
-    QVERIFY(findCommand(QStringLiteral("reached_favorite")));
-    QVERIFY(findCommand(QStringLiteral("reached_poi")));
-    QCOMPARE(pointCommandOrder(), (QStringList{QStringLiteral("reached_waypoint"),
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("reached_waypoint")));
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("reached_favorite")));
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("reached_poi")));
+    QCOMPARE(pointCommandOrder(recorded), (QStringList{QStringLiteral("reached_waypoint"),
         QStringLiteral("reached_poi"), QStringLiteral("reached_favorite")}));
     QCOMPARE(dispatchOrder, (QStringList{QStringLiteral("cue"), QStringLiteral("reached_waypoint"),
         QStringLiteral("reached_poi"), QStringLiteral("cue"), QStringLiteral("reached_favorite")}));
@@ -350,7 +350,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QCOMPARE(restored.places().at(favoriteRow()).toMap().value(QStringLiteral("description")).toString(), description);
     recorded.clear();
     report(0.0096, 12);
-    QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
+    QVERIFY(commandNames(recorded).contains(QStringLiteral("and_arrive_favorite")));
 
     route.planner.clear();
     QVERIFY(restored.places().isEmpty());
