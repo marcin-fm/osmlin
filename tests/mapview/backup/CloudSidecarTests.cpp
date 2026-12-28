@@ -49,6 +49,19 @@ struct CloudSidecarFixture
             QCryptographicHash::hash((type + QChar(0) + name).toUtf8(), QCryptographicHash::Sha256).toHex());
     }
 };
+
+struct SidecarSession
+{
+    PlaceBackup local;
+    CloudBackup cloud;
+
+    explicit SidecarSession(CloudSidecarFixture &fixture)
+        : local(fixture.favorites, fixture.tracks)
+        , cloud(fixture.settings, fixture.server.endpoint())
+    {
+        cloud.setLocalBackup(local);
+    }
+};
 } // namespace
 
 void MapViewTest::stopsCloudSidecarWhenCategoryDisabled()
@@ -59,9 +72,8 @@ void MapViewTest::stopsCloudSidecarWhenCategoryDisabled()
         CloudSidecarFixture fixture{directory};
         fixture.prepare();
         if (QTest::currentTestFailed()) return;
-        PlaceBackup local(fixture.favorites, fixture.tracks);
-        CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-        cloud.setLocalBackup(local);
+        SidecarSession session(fixture);
+        auto &cloud = session.cloud;
         const QByteArray empty = R"({"allFiles":[]})";
         const QByteArray remote = R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234}]})";
         fixture.server.results = {
@@ -73,7 +85,7 @@ void MapViewTest::stopsCloudSidecarWhenCategoryDisabled()
         };
         fixture.signInForTrackSync(cloud);
         if (QTest::currentTestFailed()) return;
-        const auto item = local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
+        const auto item = session.local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
         QVERIFY(!item.info.isEmpty());
         const auto key = fixture.pendingKey(cloud.syncKey(), item.type, item.name);
         cloud.syncNow();
@@ -98,9 +110,8 @@ void MapViewTest::stopsCloudSidecarAfterCategoryReenabled()
     CloudSidecarFixture fixture{directory};
     fixture.prepare();
     if (QTest::currentTestFailed()) return;
-    PlaceBackup local(fixture.favorites, fixture.tracks);
-    CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-    cloud.setLocalBackup(local);
+    SidecarSession session(fixture);
+    auto &cloud = session.cloud;
     const QByteArray empty = R"({"allFiles":[]})";
     fixture.server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
@@ -116,7 +127,7 @@ void MapViewTest::stopsCloudSidecarAfterCategoryReenabled()
     };
     fixture.signInForTrackSync(cloud);
     if (QTest::currentTestFailed()) return;
-    const auto item = local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
+    const auto item = session.local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
     QVERIFY(!item.info.isEmpty());
     const auto key = fixture.pendingKey(cloud.syncKey(), item.type, item.name);
     cloud.syncNow();
@@ -145,9 +156,8 @@ void MapViewTest::stopsCloudSidecarAfterAutoSyncReenabled()
     CloudSidecarFixture fixture{directory};
     fixture.prepare();
     if (QTest::currentTestFailed()) return;
-    PlaceBackup local(fixture.favorites, fixture.tracks);
-    CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-    cloud.setLocalBackup(local);
+    SidecarSession session(fixture);
+    auto &cloud = session.cloud;
     const QByteArray empty = R"({"allFiles":[]})";
     fixture.server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
@@ -163,7 +173,7 @@ void MapViewTest::stopsCloudSidecarAfterAutoSyncReenabled()
     };
     fixture.signInForTrackSync(cloud);
     if (QTest::currentTestFailed()) return;
-    const auto item = local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
+    const auto item = session.local.prepareCloudItem("GPX", fixture.tracks.fileName(0));
     QVERIFY(!item.info.isEmpty());
     const auto key = fixture.pendingKey(cloud.syncKey(), item.type, item.name);
     cloud.syncNow();
@@ -192,9 +202,8 @@ void MapViewTest::cloudSidecarIgnoresOtherCategoryToggle()
     CloudSidecarFixture fixture{directory};
     fixture.prepare();
     if (QTest::currentTestFailed()) return;
-    PlaceBackup local(fixture.favorites, fixture.tracks);
-    CloudBackup cloud(fixture.settings, fixture.server.endpoint());
-    cloud.setLocalBackup(local);
+    SidecarSession session(fixture);
+    auto &cloud = session.cloud;
     const QByteArray empty = R"({"allFiles":[]})";
     fixture.server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
