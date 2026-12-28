@@ -597,6 +597,44 @@ void MapViewTest::restoresObd2ConnectionTransport()
     QVERIFY(!settings.contains(key));
 }
 
+static void openAdapterFromDrawer(QQuickWindow *window)
+{
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *row = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-obd2AdapterAction"));
+    QVERIFY(row);
+    auto *drawerScroll = row->parentItem();
+    while (drawerScroll && !drawerScroll->property("contentY").isValid())
+        drawerScroll = drawerScroll->parentItem();
+    QVERIFY(drawerScroll);
+    auto *touch = QTest::createTouchDevice();
+    QString swipeFailure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, drawerScroll, row, &swipeFailure),
+             qPrintable(swipeFailure));
+    QVERIFY(row->isVisible() && row->isEnabled());
+    const auto rowPoint = sceneCenter(row);
+    QVERIFY(QRect(QPoint(), window->size()).contains(rowPoint));
+    QTest::touchEvent(window, touch).press(0, rowPoint, window);
+    QTest::touchEvent(window, touch).release(0, rowPoint, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QVERIFY(layersReady(window));
+}
+
+static bool tapAdapterControl(QQuickWindow *window, QPointingDevice *touch, const QString &name)
+{
+    const auto readyControl = [&]() -> QQuickItem * {
+        auto *control = sceneItem(window->contentItem(), name);
+        return control && control->isVisible() && control->isEnabled() ? control : nullptr;
+    };
+    if (!QTest::qWaitFor([&] { return readyControl() != nullptr; }, 5000))
+        return false;
+    window->grabWindow();
+    return CheckedTouch::tapControl(window, touch, readyControl());
+}
+
 void MapViewTest::configuresObd2WithTouch()
 {
     const QTemporaryDir directory;
@@ -627,17 +665,8 @@ void MapViewTest::configuresObd2WithTouch()
     QTRY_VERIFY(map->mapAvailable());
 
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
-    const auto tap = [&, touch = QTest::createTouchDevice()](const QString &name) {
-        const auto readyControl = [&]() -> QQuickItem * {
-            auto *control = item(name);
-            return control && control->isVisible() && control->isEnabled() ? control : nullptr;
-        };
-        if (!QTest::qWaitFor([&] { return readyControl() != nullptr; }, 5000))
-            return false;
-        window->grabWindow();
-        return CheckedTouch::tapControl(window, touch, readyControl());
-    };
 
+    auto *touch = QTest::createTouchDevice();
     auto *action = window->findChild<QObject *>(QStringLiteral("obd2AdapterAction"));
     QVERIFY(action && !action->property("visible").toBool());
     QVERIFY(window->metaObject()->indexOfProperty("vehicleMetricsActive") >= 0);
@@ -651,28 +680,9 @@ void MapViewTest::configuresObd2WithTouch()
     QVERIFY(plugins.setEnabled(pluginId, true));
     QTRY_VERIFY(window->property("vehicleMetricsActive").toBool());
     QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
-    QVERIFY(drawerContent);
-    auto *row = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-obd2AdapterAction"));
-    QVERIFY(row);
-    auto *drawerScroll = row->parentItem();
-    while (drawerScroll && !drawerScroll->property("contentY").isValid())
-        drawerScroll = drawerScroll->parentItem();
-    QVERIFY(drawerScroll);
-    auto *touch = QTest::createTouchDevice();
-    QString swipeFailure;
-    QVERIFY2(swipeDrawerRowIntoView(window, touch, drawerScroll, row, &swipeFailure),
-             qPrintable(swipeFailure));
-    QVERIFY(row->isVisible() && row->isEnabled());
-    const auto rowPoint = sceneCenter(row);
-    QVERIFY(QRect(QPoint(), window->size()).contains(rowPoint));
-    QTest::touchEvent(window, touch).press(0, rowPoint, window);
-    QTest::touchEvent(window, touch).release(0, rowPoint, window);
-    QTRY_VERIFY(!drawer->property("opened").toBool());
-    QVERIFY(layersReady(window));
+    openAdapterFromDrawer(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *page = item(QStringLiteral("obd2AdapterPage"));
     QVERIFY(page);
     auto *forget = item(QStringLiteral("forgetObd2Adapter"));
@@ -690,7 +700,7 @@ void MapViewTest::configuresObd2WithTouch()
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), adapter.error());
     QCOMPARE(adapter.error(), QStringLiteral("Adapter connection lost"));
-    QVERIFY(tap(QStringLiteral("forgetObd2Adapter")));
+    QVERIFY(tapAdapterControl(window, touch, QStringLiteral("forgetObd2Adapter")));
     QTRY_VERIFY(adapter.savedAddress().isEmpty());
     QTRY_VERIFY(adapter.error().isEmpty());
     QTRY_VERIFY(!error->isVisible());
@@ -702,7 +712,7 @@ void MapViewTest::configuresObd2WithTouch()
     auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
     QVERIFY(layersReady(window));
-    QVERIFY(tap(QStringLiteral("configureMapWidgets")));
+    QVERIFY(tapAdapterControl(window, touch, QStringLiteral("configureMapWidgets")));
     QVERIFY(layersReady(window));
     const auto widgetsPage = QStringLiteral("widgetsPage");
     QTRY_VERIFY(item(widgetsPage));
@@ -713,7 +723,7 @@ void MapViewTest::configuresObd2WithTouch()
     if (overflow > 0)
         QVERIFY(scroll->setProperty("contentY", scroll->property("originY").toReal() + overflow));
     const auto checkbox = QStringLiteral("showWidget-") + widgetId;
-    QVERIFY(tap(checkbox));
+    QVERIFY(tapAdapterControl(window, touch, checkbox));
     QTRY_VERIFY(item(checkbox) && item(checkbox)->property("checked").toBool());
     QVERIFY(QMetaObject::invokeMethod(item(widgetsPage), "closeRequested"));
     QVERIFY(layersReady(window));
