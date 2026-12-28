@@ -517,7 +517,7 @@ static void editTrailAndCheckOverrides(Favorites &reopened, const QString &path,
     QCOMPARE(pointDetails.value(QStringLiteral("color")).toString(), QStringLiteral("#ff123456"));
     QVERIFY(appearanceRestored.editFavorite(3, pointDetails, QStringLiteral("Renamed trail"), home, {}, {}));
     const auto persisted = OsmAnd::GpxDocument::loadFrom(path);
-    QVERIFY(persisted);
+    QVERIFY(persisted && persisted->points.size() >= 4);
     const auto values = persisted->points.at(3)->getValues();
     QCOMPARE(values.value(QStringLiteral("icon")).toString(), QStringLiteral("special_walking"));
     QCOMPARE(values.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
@@ -536,6 +536,23 @@ static void editTrailAndCheckOverrides(Favorites &reopened, const QString &path,
     QCOMPARE(created.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
 }
 
+static void moveFavoriteBetweenGroups(const QString &path, const QString &home,
+                                       const QString &travel, const QString &outings)
+{
+    Favorites favorites(path);
+    QVERIFY(favorites.add(QStringLiteral("Cafe"), travel, {24.15, 56.93}));
+    QVERIFY(favorites.add(QStringLiteral("Park"), home, {24.16, 56.94}));
+    QCOMPARE(favorites.groups(), QStringList({home, travel}));
+    QVERIFY(!favorites.editGroup(travel, home, QStringLiteral("#123abc"), false, false));
+    QVERIFY(!favorites.editGroup(travel, outings, QStringLiteral("invalid"), false, false));
+    QVERIFY(favorites.editGroup(travel, outings, QStringLiteral("#123abc"), false, true));
+    QCOMPARE(favorites.mapLocations()->getVisibleFavoriteLocationsCount(), 1u);
+    QVERIFY(favorites.add(QStringLiteral("Museum"), outings, {24.17, 56.95}));
+    QCOMPARE(favorites.mapLocations()->getVisibleFavoriteLocationsCount(), 1u);
+    QVERIFY(favorites.move(0, home));
+    QCOMPARE(favorites.mapLocations()->getVisibleFavoriteLocationsCount(), 2u);
+}
+
 void MapViewTest::managesFavoriteGroups()
 {
     const QTemporaryDir directory;
@@ -544,20 +561,9 @@ void MapViewTest::managesFavoriteGroups()
     const auto home = QStringLiteral("Home");
     const auto travel = QStringLiteral("Travel");
     const auto outings = QStringLiteral("Outings");
-    {
-        Favorites favorites(path);
-        QVERIFY(favorites.add(QStringLiteral("Cafe"), travel, {24.15, 56.93}));
-        QVERIFY(favorites.add(QStringLiteral("Park"), home, {24.16, 56.94}));
-        QCOMPARE(favorites.groups(), QStringList({home, travel}));
-        QVERIFY(!favorites.editGroup(travel, home, QStringLiteral("#123abc"), false, false));
-        QVERIFY(!favorites.editGroup(travel, outings, QStringLiteral("invalid"), false, false));
-        QVERIFY(favorites.editGroup(travel, outings, QStringLiteral("#123abc"), false, true));
-        QCOMPARE(favorites.mapLocations()->getVisibleFavoriteLocationsCount(), 1u);
-        QVERIFY(favorites.add(QStringLiteral("Museum"), outings, {24.17, 56.95}));
-        QCOMPARE(favorites.mapLocations()->getVisibleFavoriteLocationsCount(), 1u);
-        QVERIFY(favorites.move(0, home));
-        QCOMPARE(favorites.mapLocations()->getVisibleFavoriteLocationsCount(), 2u);
-    }
+    moveFavoriteBetweenGroups(path, home, travel, outings);
+    if (QTest::currentTestFailed())
+        return;
 
     Favorites restored(path);
     QCOMPARE(restored.groups(), QStringList({home, outings}));
@@ -565,6 +571,7 @@ void MapViewTest::managesFavoriteGroups()
     QVERIFY(!restored.groupVisible(outings));
     QCOMPARE(restored.mapLocations()->getVisibleFavoriteLocationsCount(), 2u);
     auto document = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(document && document->points.size() >= 3);
     QCOMPARE(document->points.at(0)->type, home);
     QCOMPARE(document->points.at(0)->getValues().value(QStringLiteral("color")).toString(), QStringLiteral("#ff123abc"));
     QCOMPARE(document->points.at(2)->type, outings);
@@ -583,7 +590,7 @@ void MapViewTest::managesFavoriteGroups()
     QCOMPARE(reopened.groupIcon(outings), icon);
     QCOMPARE(reopened.groupBackground(outings), shape);
     document = OsmAnd::GpxDocument::loadFrom(path);
-    QVERIFY(document);
+    QVERIFY(document && document->points.size() >= 3);
     QCOMPARE(document->points.at(2)->getValues().value(QStringLiteral("icon")).toString(),
              QStringLiteral("special_star"));
     QCOMPARE(document->points.at(2)->getValues().value(QStringLiteral("background")).toString(),
@@ -591,7 +598,7 @@ void MapViewTest::managesFavoriteGroups()
     QVERIFY(reopened.editGroupAppearance(outings, outings, QStringLiteral("#318060"),
                                           icon, shape, true, true));
     document = OsmAnd::GpxDocument::loadFrom(path);
-    QVERIFY(document);
+    QVERIFY(document && document->points.size() >= 3);
     QCOMPARE(document->points.at(2)->getValues().value(QStringLiteral("icon")).toString(), icon);
     QCOMPARE(document->points.at(2)->getValues().value(QStringLiteral("background")).toString(), shape);
 
