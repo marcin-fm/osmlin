@@ -430,44 +430,49 @@ void HelpTest::dismissesDrawerOverSearchWithTouch()
     QTRY_COMPARE(query->property("text").toString(), QStringLiteral("ca"));
 }
 
-void HelpTest::browsesHelpWithTouch()
+namespace {
+class HelpIndexServer
 {
-    QTest::failOnWarning(QRegularExpression(QStringLiteral("HelpPage\\.qml:.*Binding loop detected.*implicitWidth")));
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto cacheArticle = [&directory](const QByteArray &url, const QByteArray &body) {
-        const auto key = QCryptographicHash::hash(url, QCryptographicHash::Sha256).toHex();
-        QFile file(directory.filePath(QString::fromLatin1(key)));
-        return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
-    };
-    QVERIFY(cacheArticle("https://osmand.net/docs/user/map/",
-                         "<article><h1>Map display</h1><p><a href='../tracks/'>Track guide</a></p>"
-                         "<p><a href='#details'>See details</a></p>"
-                         + QByteArray("<p>Map instructions</p>").repeated(50)
-                         + "<h2><a name='details'>Details</a></h2></article>"));
-    QVERIFY(cacheArticle("https://osmand.net/docs/user/tracks/",
-                         "<article><h1>Track guide</h1><p>Saved track instructions.</p></article>"));
-
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    bool indexAvailable = true;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            const auto request = socket->readAll();
-            const bool serveIndex = indexAvailable && request.startsWith("GET ");
-            const QByteArray body = serveIndex
-                ? R"({"articles":[{"level":2,"label":"Maps","url":"/docs/user/maps/"},{"level":3,"label":"Map display","url":"/docs/user/map/"},{"level":2,"label":"Track guide","url":"/docs/user/tracks/"}]})"
-                : QByteArray();
-            socket->write(QByteArray(serveIndex ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 503 Unavailable\r\n")
-                          + "Content-Length: " + QByteArray::number(body.size())
-                          + "\r\nConnection: close\r\n\r\n" + body);
-            socket->disconnectFromHost();
+public:
+    HelpIndexServer()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
+            auto *socket = server.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
+                const auto request = socket->readAll();
+                const bool serveIndex = indexAvailable && request.startsWith("GET ");
+                const QByteArray body = serveIndex
+                    ? R"({"articles":[{"level":2,"label":"Maps","url":"/docs/user/maps/"},{"level":3,"label":"Map display","url":"/docs/user/map/"},{"level":2,"label":"Track guide","url":"/docs/user/tracks/"}]})"
+                    : QByteArray();
+                socket->write(QByteArray(serveIndex ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 503 Unavailable\r\n")
+                              + "Content-Length: " + QByteArray::number(body.size())
+                              + "\r\nConnection: close\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
         });
-    });
+    }
 
-    const QUrl indexUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
+    bool listen() { return server.listen(QHostAddress::LocalHost); }
+    void failRefresh() { indexAvailable = false; }
+    QUrl url() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
+    }
 
+    void proxyRequests(HelpContent &content) const
+    {
+        auto *network = content.findChild<QNetworkAccessManager *>();
+        QVERIFY(network);
+        network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
+    }
+
+private:
+    bool indexAvailable = true;
+    QTcpServer server;
+};
+
+void checkTranslatedHelp(const QTemporaryDir &directory, const HelpIndexServer &server)
+{
     const auto previousLocale = QLocale();
     const auto previousDirection = QGuiApplication::layoutDirection();
     const auto restoreLocale = qScopeGuard([previousLocale, previousDirection] {
@@ -497,11 +502,10 @@ void HelpTest::browsesHelpWithTouch()
             const auto removeTranslator = qScopeGuard([&translator] {
                 QCoreApplication::removeTranslator(&translator);
             });
-            HelpContent translatedHelp(directory.path(), nullptr, indexUrl);
-            auto *network = translatedHelp.findChild<QNetworkAccessManager *>();
-            QVERIFY(network);
-            network->setProxy(
-                QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
+            HelpContent translatedHelp(directory.path(), nullptr, server.url());
+            server.proxyRequests(translatedHelp);
+            if (QTest::currentTestFailed())
+                return;
             QQmlApplicationEngine translatedEngine;
             auto *translatedWindow = loadMainWindow(
                 translatedEngine, {{QStringLiteral("width"), 390},
@@ -523,13 +527,37 @@ void HelpTest::browsesHelpWithTouch()
             QCOMPARE(QGuiApplication::layoutDirection(), direction);
         }
     }
-    QLocale::setDefault(previousLocale);
-    QGuiApplication::setLayoutDirection(previousDirection);
+}
+}
 
-    HelpContent help(directory.path(), nullptr, indexUrl);
-    auto *network = help.findChild<QNetworkAccessManager *>();
-    QVERIFY(network);
-    network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
+void HelpTest::browsesHelpWithTouch()
+{
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("HelpPage\\.qml:.*Binding loop detected.*implicitWidth")));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto cacheArticle = [&directory](const QByteArray &url, const QByteArray &body) {
+        const auto key = QCryptographicHash::hash(url, QCryptographicHash::Sha256).toHex();
+        QFile file(directory.filePath(QString::fromLatin1(key)));
+        return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+    };
+    QVERIFY(cacheArticle("https://osmand.net/docs/user/map/",
+                         "<article><h1>Map display</h1><p><a href='../tracks/'>Track guide</a></p>"
+                         "<p><a href='#details'>See details</a></p>"
+                         + QByteArray("<p>Map instructions</p>").repeated(50)
+                         + "<h2><a name='details'>Details</a></h2></article>"));
+    QVERIFY(cacheArticle("https://osmand.net/docs/user/tracks/",
+                         "<article><h1>Track guide</h1><p>Saved track instructions.</p></article>"));
+
+    HelpIndexServer server;
+    QVERIFY(server.listen());
+    checkTranslatedHelp(directory, server);
+    if (QTest::currentTestFailed())
+        return;
+
+    HelpContent help(directory.path(), nullptr, server.url());
+    server.proxyRequests(help);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390},
                                            {QStringLiteral("height"), 720},
@@ -836,7 +864,7 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("helpError")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-help-cached-topic.png"));
 
-    indexAvailable = false;
+    server.failRefresh();
     auto *back = item("helpPage")->findChild<QObject *>(QStringLiteral("helpBack"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Map display")));
