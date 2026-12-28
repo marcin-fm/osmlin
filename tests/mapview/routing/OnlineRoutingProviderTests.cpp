@@ -117,26 +117,28 @@ void MapViewTest::routeRequestReplacementAndClear()
     QVERIFY(!server.hasPendingConnections());
 }
 
-void MapViewTest::onlineRoutingProvider()
+static void verifyOsrmRequestLine(const QByteArray &requestLine, const QString &path)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("provider.ini")), QSettings::IniFormat);
-    RoutePlanner planner;
-    planner.setSettings(settings);
-    planner.setRoutingProvider(QStringLiteral("osrm"));
-    planner.setOnlineRoutingVehicle(QStringLiteral("bike"));
-    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1234/route/v1/"));
-    RoutePlanner restored;
-    restored.setSettings(settings);
-    QCOMPARE(restored.routingProvider(), QStringLiteral("osrm"));
-    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("bike"));
-    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route/v1/"));
-    restored.setProfile(QStringLiteral("pedestrian"));
-    QCOMPARE(restored.routingProvider(), QStringLiteral("offline"));
+    const auto parts = requestLine.trimmed().split(' ');
+    QCOMPARE(parts.size(), 3);
+    QCOMPARE(parts.at(0), QByteArray("GET"));
+    QCOMPARE(parts.at(2), QByteArray("HTTP/1.1"));
+    const auto target = QUrl::fromEncoded(parts.at(1));
+    QCOMPARE(target.path(), path);
+    QCOMPARE(QUrlQuery(target).allQueryItemValues(QStringLiteral("alternatives")),
+             QStringList{QStringLiteral("true")});
+}
 
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
+static void replyWithOsrmAlternatives(QTcpSocket *connection)
+{
+    const QByteArray body = R"({"code":"Ok","routes":[{"distance":1000,"duration":100,"geometry":{"type":"LineString","coordinates":[[1,2],[3,4]]},"legs":[{"steps":[{"distance":20,"name":"Main","maneuver":{"type":"turn","modifier":"left","location":[1,2]}},{"distance":30,"name":"","maneuver":{"type":"roundabout","exit":2,"location":[3,4]}}]}]},{"distance":1200,"duration":120,"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"legs":[]}]})";
+    connection->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+    connection->flush();
+}
+
+static void verifyOsrmProvider(RoutePlanner &planner, QTcpServer &server)
+{
     auto options = planner.optionsForProfile(QStringLiteral("car"));
     options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort());
     auto future = QtConcurrent::run([options] {
@@ -145,27 +147,11 @@ void MapViewTest::onlineRoutingProvider()
     QTRY_VERIFY(server.hasPendingConnections());
     auto *socket = server.nextPendingConnection();
     QTRY_VERIFY(socket->canReadLine());
-    const auto verifyOsrmRequestLine = [](const QByteArray &requestLine, const QString &path) {
-        const auto parts = requestLine.trimmed().split(' ');
-        QCOMPARE(parts.size(), 3);
-        QCOMPARE(parts.at(0), QByteArray("GET"));
-        QCOMPARE(parts.at(2), QByteArray("HTTP/1.1"));
-        const auto target = QUrl::fromEncoded(parts.at(1));
-        QCOMPARE(target.path(), path);
-        QCOMPARE(QUrlQuery(target).allQueryItemValues(QStringLiteral("alternatives")),
-                 QStringList{QStringLiteral("true")});
-    };
     verifyOsrmRequestLine(socket->readLine(), QStringLiteral(
         "/route/v1/bike/1.000000,2.000000;2.000000,3.000000;3.000000,4.000000"));
     if (QTest::currentTestFailed())
         return;
-    const QByteArray body = R"({"code":"Ok","routes":[{"distance":1000,"duration":100,"geometry":{"type":"LineString","coordinates":[[1,2],[3,4]]},"legs":[{"steps":[{"distance":20,"name":"Main","maneuver":{"type":"turn","modifier":"left","location":[1,2]}},{"distance":30,"name":"","maneuver":{"type":"roundabout","exit":2,"location":[3,4]}}]}]},{"distance":1200,"duration":120,"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"legs":[]}]})";
-    const auto replyWithBody = [&body](QTcpSocket *connection) {
-        connection->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
-                          + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
-        connection->flush();
-    };
-    replyWithBody(socket);
+    replyWithOsrmAlternatives(socket);
     QTRY_VERIFY(future.isFinished());
     auto route = future.result();
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
@@ -186,6 +172,31 @@ void MapViewTest::onlineRoutingProvider()
     options.onlineUrl = QStringLiteral("file:///bad");
     route = RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {}, options);
     QVERIFY(!route.error.isEmpty());
+}
+
+void MapViewTest::onlineRoutingProvider()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("provider.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("osrm"));
+    planner.setOnlineRoutingVehicle(QStringLiteral("bike"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1234/route/v1/"));
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QCOMPARE(restored.routingProvider(), QStringLiteral("osrm"));
+    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("bike"));
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route/v1/"));
+    restored.setProfile(QStringLiteral("pedestrian"));
+    QCOMPARE(restored.routingProvider(), QStringLiteral("offline"));
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    verifyOsrmProvider(planner, server);
+    if (QTest::currentTestFailed())
+        return;
 
     // Exercise selection through the real directions page, using only the local server.
     QQmlApplicationEngine engine;
@@ -232,13 +243,13 @@ void MapViewTest::onlineRoutingProvider()
     uiPlanner->choosePoint({1, 2});
     uiPlanner->choosePoint({3, 4});
     QTRY_VERIFY(server.hasPendingConnections());
-    socket = server.nextPendingConnection();
+    auto *socket = server.nextPendingConnection();
     QTRY_VERIFY(socket->canReadLine());
     verifyOsrmRequestLine(socket->readLine(), QStringLiteral(
         "/route/v1/bike/1.000000,2.000000;3.000000,4.000000"));
     if (QTest::currentTestFailed())
         return;
-    replyWithBody(socket);
+    replyWithOsrmAlternatives(socket);
     QTRY_COMPARE(uiPlanner->state(), RoutePlanner::Ready);
     QCOMPARE(uiPlanner->routeAlternatives().size(), 2);
     auto *directions = sceneItem(window->contentItem(), QStringLiteral("routeDirections"));
