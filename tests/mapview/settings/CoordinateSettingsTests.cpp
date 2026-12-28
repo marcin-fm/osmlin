@@ -47,6 +47,18 @@ void PreferencesTest::roundTripsCoordinateFormats()
         const QGeoCoordinate found(point.y(), point.x());
         QVERIFY2(found.distanceTo(QGeoCoordinate(bern.y(), bern.x())) < 25, qPrintable(formatted));
     }
+    search.setQuery(fourDecimalMinutes);
+    QCOMPARE(search.rowCount(), 1);
+    search.setQuery(QStringLiteral("46°xx′ N, 7°26.3178′ E"));
+    QCOMPARE(search.rowCount(), 0);
+    search.setQuery(QStringLiteral("91°57.0648′ N, 7°26.3178′ E"));
+    QCOMPARE(search.rowCount(), 0);
+    search.setQuery(QStringLiteral("46°60.0000′ N, 7°26.3178′ E"));
+    QCOMPARE(search.rowCount(), 0);
+}
+
+void PreferencesTest::checksTaggedSwissGrids()
+{
     // Android SwissGridApproximation values, displayed with grouped metres.
     const QPointF zurich(8.5417, 47.3769);
     const auto lv03 = QStringLiteral("683 304.03, 247 925.60");
@@ -61,15 +73,10 @@ void PreferencesTest::roundTripsCoordinateFormats()
     }
     QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("LV03 ") + lv95));
     QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("LV95 ") + lv03));
-    search.setQuery(fourDecimalMinutes);
-    QCOMPARE(search.rowCount(), 1);
-    search.setQuery(QStringLiteral("46°xx′ N, 7°26.3178′ E"));
-    QCOMPARE(search.rowCount(), 0);
-    search.setQuery(QStringLiteral("91°57.0648′ N, 7°26.3178′ E"));
-    QCOMPARE(search.rowCount(), 0);
-    search.setQuery(QStringLiteral("46°60.0000′ N, 7°26.3178′ E"));
-    QCOMPARE(search.rowCount(), 0);
+}
 
+void PreferencesTest::restoresNormalizedFormats()
+{
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);

@@ -18,6 +18,8 @@ private slots:
     void opensSettingsLanding_data();
     void opensSettingsLanding();
     void roundTripsCoordinateFormats();
+    void checksTaggedSwissGrids();
+    void restoresNormalizedFormats();
     void searchesProjectedCoordinateSystems();
     void changesCoordinateFormatsWithTouch();
     void opensProjectedCoordinatesWithTouch();
