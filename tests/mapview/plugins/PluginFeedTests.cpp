@@ -568,14 +568,11 @@ void PluginTest::doesNotRestartPendingPluginFeedOnRepeatedEnable()
     QCOMPARE(catalogChanges.size(), 8);
 }
 
-void PluginTest::installsPluginFeedGpxInSubfolder()
+static void serveWalkFeed(QTcpServer &server, const QByteArray &good)
 {
-    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"><name>Summit</name><type>Walk</type></wpt></gpx>");
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
             if (!socket->canReadLine())
                 return;
             const auto request = socket->readLine();
@@ -588,15 +585,10 @@ void PluginTest::installsPluginFeedGpxInSubfolder()
             socket->disconnectFromHost();
         });
     });
-    const auto itemName = [](const QString &path) {
-        return QStringLiteral("plugin-%1-walk.gpx").arg(QString::fromLatin1(
-            QCryptographicHash::hash(("plugin:example.gpx/" + path + "/walk.gpx").toUtf8(),
-                                     QCryptographicHash::Sha256).toHex().left(24)));
-    };
-    const QStringList invalid{QStringLiteral("../escape"), QStringLiteral("/abs"), QStringLiteral("a/../b"),
-                              QStringLiteral("a//b"), QStringLiteral("a\\b")};
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
+}
+
+static void writeWalkPackage(const QTcpServer &server, const QStringList &invalid, const QString &package)
+{
     QString regions;
     const auto region = [&](const QString &path, const QString &subfolder) {
         QString json = QStringLiteral(R"({"path":"%1","subfolder":"%2","name":{"":"Walks"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%3/index.json",)"
@@ -611,8 +603,28 @@ void PluginTest::installsPluginFeedGpxInSubfolder()
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.gpx","name":{"":"Tracks"},"regionsJson":[%1]}]})")
         .arg(regions).toUtf8();
-    const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+}
+
+void PluginTest::installsPluginFeedGpxInSubfolder()
+{
+    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"><name>Summit</name><type>Walk</type></wpt></gpx>");
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    serveWalkFeed(server, good);
+    const auto itemName = [](const QString &path) {
+        return QStringLiteral("plugin-%1-walk.gpx").arg(QString::fromLatin1(
+            QCryptographicHash::hash(("plugin:example.gpx/" + path + "/walk.gpx").toUtf8(),
+                                     QCryptographicHash::Sha256).toHex().left(24)));
+    };
+    const QStringList invalid{QStringLiteral("../escape"), QStringLiteral("/abs"), QStringLiteral("a/../b"),
+                              QStringLiteral("a//b"), QStringLiteral("a\\b")};
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    writeWalkPackage(server, invalid, package);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(writePluginCatalog(directory));
     PluginFeedFixture fixture(directory);
     QVERIFY(fixture.plugins.importPackage(QUrl::fromLocalFile(package)));
