@@ -25,6 +25,67 @@ QString speakableExit(QString ref)
             ref.insert(i, u' ');
     return ref;
 }
+
+const QHash<QString, QString> turns{{QStringLiteral("TL"), QStringLiteral("left")},
+            {QStringLiteral("TR"), QStringLiteral("right")}, {QStringLiteral("TSLL"), QStringLiteral("left_sl")},
+            {QStringLiteral("TSLR"), QStringLiteral("right_sl")}, {QStringLiteral("TSHL"), QStringLiteral("left_sh")},
+            {QStringLiteral("TSHR"), QStringLiteral("right_sh")}, {QStringLiteral("KL"), QStringLiteral("left_keep")},
+            {QStringLiteral("KR"), QStringLiteral("right_keep")}};
+
+enum class Bearing { Neither, Left, Right };
+
+Bearing bearing(const QString &turn)
+{
+    const auto name = turns.value(turn);
+    if (name.startsWith(QLatin1String("left")) || turn == QLatin1String("TU"))
+        return Bearing::Left;
+    if (name.startsWith(QLatin1String("right")) || turn == QLatin1String("TRU"))
+        return Bearing::Right;
+    return Bearing::Neither;
+}
+
+QVariant command(const QString &name, const QVariantList &args = {})
+{
+    return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
+}
+
+QVariant maneuver(const RouteProvider::Step *target, double metres, bool prepare, bool exitsEnabled)
+{
+    if (!target)
+        return {};
+    const auto code = target->turn;
+    if (exitsEnabled && turns.contains(code) && !prepare && !target->exitRef.isEmpty()) {
+        const QString exitString = speakableExit(target->exitRef);
+        qsizetype digits = 0;
+        while (digits < target->exitRef.size() && target->exitRef.at(digits).isDigit())
+            ++digits;
+        bool ok = false;
+        const int number = target->exitRef.left(digits).toInt(&ok);
+        // The English recorded package only contains ordinal clips for
+        // exits 1–17; do not silently drop unsupported exit numbers.
+        if (!ok || number < 1 || number > 17 || digits != target->exitRef.size())
+            return {};
+        return command(QStringLiteral("take_exit"),
+                       {turns.value(code), metres, exitString, ok ? number : -1, QVariantMap{}});
+    }
+    if (code == QLatin1String("C") && !prepare)
+        return command(QStringLiteral("go_ahead"), {metres, QVariantMap{}});
+    if (turns.contains(code))
+        return command(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"),
+                       {turns.value(code), metres, QVariantMap{}});
+    if (code == QLatin1String("TU") || code == QLatin1String("TRU"))
+        return command(prepare ? QStringLiteral("prepare_make_ut") : QStringLiteral("make_ut"),
+                       {metres, QVariantMap{}});
+    if (code.startsWith(QLatin1String("RNDB")) || code.startsWith(QLatin1String("RNLB"))) {
+        bool ok = false;
+        const int exit = code.mid(4).toInt(&ok);
+        if (ok && exit > 0)
+            return command(prepare ? QStringLiteral("prepare_roundabout") : QStringLiteral("roundabout"),
+                           prepare ? QVariantList{metres, exit, QVariantMap{}}
+                                   : QVariantList{metres, target->turnAngle, exit, QVariantMap{}});
+    }
+    return {};
+}
 }
 
 double RoutePlanner::pointAnnouncementRadius(double speed, int seconds) const
@@ -138,137 +199,91 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const auto render = [savedStep, savedFollowing, currentRef, currentName, namesEnabled, exitsEnabled,
                          followingDistance, distance, prompt, destination, followingIntermediate, followingDestination,
                          intermediateTurnArrival, straightIntermediate, straightArrival, progress](const QString &locale) {
-    const auto *step = savedStep ? &*savedStep : nullptr;
-    const auto *following = savedFollowing ? &*savedFollowing : nullptr;
-    const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
-        if (!turn)
-            return QString();
-        const auto street = namesEnabled
-            ? RouteAnnouncements::spokenStreet(turn->streetRef, turn->streetName, locale)
-            : QString();
-        auto instruction = turn->instruction;
-        if (exitsEnabled && !turn->exitRef.isEmpty())
-            instruction = tr("%1 toward exit %2").arg(instruction, speakableExit(turn->exitRef));
-        return street.isEmpty() ? instruction : tr("%1 onto %2").arg(instruction, street);
-    };
-    QString message;
-    switch (prompt) {
-    case RouteAnnouncements::Continue:
-        message = tr("Continue for %1.").arg(distance);
-        if (step && exitsEnabled && !step->exitRef.isEmpty())
-            message = tr("Continue for %1. Then %2.").arg(distance, spokenInstruction(step));
-        else if (step && namesEnabled) {
-            const auto street = RouteAnnouncements::spokenStreet(step->streetRef, step->streetName, locale);
-            if (!street.isEmpty())
-                message = tr("Continue for %1 toward %2.").arg(distance, street);
-            else {
-                const auto current = RouteAnnouncements::spokenStreet(currentRef, currentName, locale);
-                if (!current.isEmpty())
-                    message = tr("Continue for %1 on %2.").arg(distance, current);
+        const auto *step = savedStep ? &*savedStep : nullptr;
+        const auto *following = savedFollowing ? &*savedFollowing : nullptr;
+        const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
+            if (!turn)
+                return QString();
+            const auto street = namesEnabled
+                ? RouteAnnouncements::spokenStreet(turn->streetRef, turn->streetName, locale)
+                : QString();
+            auto instruction = turn->instruction;
+            if (exitsEnabled && !turn->exitRef.isEmpty())
+                instruction = tr("%1 toward exit %2").arg(instruction, speakableExit(turn->exitRef));
+            return street.isEmpty() ? instruction : tr("%1 onto %2").arg(instruction, street);
+        };
+        QString message;
+        switch (prompt) {
+        case RouteAnnouncements::Continue:
+            message = tr("Continue for %1.").arg(distance);
+            if (step && exitsEnabled && !step->exitRef.isEmpty())
+                message = tr("Continue for %1. Then %2.").arg(distance, spokenInstruction(step));
+            else if (step && namesEnabled) {
+                const auto street = RouteAnnouncements::spokenStreet(step->streetRef, step->streetName, locale);
+                if (!street.isEmpty())
+                    message = tr("Continue for %1 toward %2.").arg(distance, street);
+                else {
+                    const auto current = RouteAnnouncements::spokenStreet(currentRef, currentName, locale);
+                    if (!current.isEmpty())
+                        message = tr("Continue for %1 on %2.").arg(distance, current);
+                }
             }
-        }
-        break;
-    case RouteAnnouncements::Prepare:
-    case RouteAnnouncements::Approach:
-        if (straightIntermediate && !following) {
-            if (straightArrival)
-                message = tr("Continue for %1, then arrive at the intermediate destination.").arg(distance);
             break;
-        }
-        if (destination) {
-            message = tr("Destination in %1.").arg(distance);
-            break;
-        }
-        message = straightIntermediate ? tr("Continue for %1.").arg(distance)
-                                       : tr("In %1: %2.").arg(distance, spokenInstruction(step));
-        if (following) {
-            const auto &turn = following->turn;
-            if (turn == QStringLiteral("TL") || turn == QStringLiteral("TSLL") || turn == QStringLiteral("TSHL")
-                || turn == QStringLiteral("TU") || turn == QStringLiteral("KL")) {
-                message = straightIntermediate ? tr("Continue for %1. Then bear left.").arg(distance)
-                                               : tr("In %1: %2. Then bear left.").arg(distance, spokenInstruction(step));
-            } else if (turn == QStringLiteral("TR") || turn == QStringLiteral("TSLR") || turn == QStringLiteral("TSHR")
-                       || turn == QStringLiteral("TRU") || turn == QStringLiteral("KR")) {
-                message = straightIntermediate ? tr("Continue for %1. Then bear right.").arg(distance)
-                                               : tr("In %1: %2. Then bear right.").arg(distance, spokenInstruction(step));
+        case RouteAnnouncements::Prepare:
+        case RouteAnnouncements::Approach:
+            if (straightIntermediate && !following) {
+                if (straightArrival)
+                    message = tr("Continue for %1, then arrive at the intermediate destination.").arg(distance);
+                break;
             }
-        }
-        if (intermediateTurnArrival || straightArrival)
-            message += tr(" Then arrive at the intermediate destination.");
-        break;
-    case RouteAnnouncements::Now:
-        if (!step)
+            if (destination) {
+                message = tr("Destination in %1.").arg(distance);
+                break;
+            }
+            message = straightIntermediate ? tr("Continue for %1.").arg(distance)
+                                           : tr("In %1: %2.").arg(distance, spokenInstruction(step));
+            if (following) {
+                const auto side = bearing(following->turn);
+                if (side == Bearing::Left) {
+                    message = straightIntermediate ? tr("Continue for %1. Then bear left.").arg(distance)
+                                                   : tr("In %1: %2. Then bear left.").arg(distance, spokenInstruction(step));
+                } else if (side == Bearing::Right) {
+                    message = straightIntermediate ? tr("Continue for %1. Then bear right.").arg(distance)
+                                                   : tr("In %1: %2. Then bear right.").arg(distance, spokenInstruction(step));
+                }
+            }
+            if (intermediateTurnArrival || straightArrival)
+                message += tr(" Then arrive at the intermediate destination.");
             break;
-        if (following && following->turn != QStringLiteral("C") && following->turn != QStringLiteral("TRU")) {
-            const auto next = spokenInstruction(following);
-            if (!next.isEmpty())
-                return tr("%1. Then in %2: %3.").arg(spokenInstruction(step), followingDistance, next);
+        case RouteAnnouncements::Now:
+            if (!step)
+                break;
+            if (following && following->turn != QStringLiteral("C") && following->turn != QStringLiteral("TRU")) {
+                const auto next = spokenInstruction(following);
+                if (!next.isEmpty())
+                    return tr("%1. Then in %2: %3.").arg(spokenInstruction(step), followingDistance, next);
+            }
+            if (followingIntermediate)
+                return tr("%1. Continue for %2, then arrive at the intermediate destination.")
+                    .arg(spokenInstruction(step), followingDistance);
+            if (followingDestination)
+                return tr("%1. Continue for %2, then arrive at the destination.")
+                    .arg(spokenInstruction(step), followingDistance);
+            if (step->turn != QStringLiteral("C"))
+                return spokenInstruction(step);
+            break;
+        case RouteAnnouncements::None:
+            break;
         }
-        if (followingIntermediate)
-            return tr("%1. Continue for %2, then arrive at the intermediate destination.")
-                .arg(spokenInstruction(step), followingDistance);
-        if (followingDestination)
-            return tr("%1. Continue for %2, then arrive at the destination.")
-                .arg(spokenInstruction(step), followingDistance);
-        if (step->turn != QStringLiteral("C"))
-            return spokenInstruction(step);
-        break;
-    case RouteAnnouncements::None:
-        break;
-    }
-    return message;
+        return message;
     };
     const auto text = render(QLocale().name());
     if (!text.isEmpty()) {
-        const QHash<QString, QString> turns{{QStringLiteral("TL"), QStringLiteral("left")},
-            {QStringLiteral("TR"), QStringLiteral("right")}, {QStringLiteral("TSLL"), QStringLiteral("left_sl")},
-            {QStringLiteral("TSLR"), QStringLiteral("right_sl")}, {QStringLiteral("TSHL"), QStringLiteral("left_sh")},
-            {QStringLiteral("TSHR"), QStringLiteral("right_sh")}, {QStringLiteral("KL"), QStringLiteral("left_keep")},
-            {QStringLiteral("KR"), QStringLiteral("right_keep")}};
-        const auto command = [](const QString &name, const QVariantList &args = {}) -> QVariant {
-            return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
-        };
-        const auto maneuver = [&](const RouteProvider::Step *target, double metres, bool prepare, bool allowExit = true) -> QVariant {
-            if (!target)
-                return {};
-            const auto code = target->turn;
-            if (allowExit && turns.contains(code) && !prepare && speakExitNumbers() && !target->exitRef.isEmpty()) {
-                const QString exitString = speakableExit(target->exitRef);
-                qsizetype digits = 0;
-                while (digits < target->exitRef.size() && target->exitRef.at(digits).isDigit())
-                    ++digits;
-                bool ok = false;
-                const int number = target->exitRef.left(digits).toInt(&ok);
-                // The English recorded package only contains ordinal clips for
-                // exits 1–17; do not silently drop unsupported exit numbers.
-                if (!ok || number < 1 || number > 17 || digits != target->exitRef.size())
-                    return {};
-                return command(QStringLiteral("take_exit"),
-                               {turns.value(code), metres, exitString, ok ? number : -1, QVariantMap{}});
-            }
-            if (code == QLatin1String("C") && !prepare)
-                return command(QStringLiteral("go_ahead"), {metres, QVariantMap{}});
-            if (turns.contains(code))
-                return command(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"),
-                               {turns.value(code), metres, QVariantMap{}});
-            if (code == QLatin1String("TU") || code == QLatin1String("TRU"))
-                return command(prepare ? QStringLiteral("prepare_make_ut") : QStringLiteral("make_ut"),
-                               {metres, QVariantMap{}});
-            if (code.startsWith(QLatin1String("RNDB")) || code.startsWith(QLatin1String("RNLB"))) {
-                bool ok = false;
-                const int exit = code.mid(4).toInt(&ok);
-                if (ok && exit > 0)
-                    return command(prepare ? QStringLiteral("prepare_roundabout") : QStringLiteral("roundabout"),
-                                   prepare ? QVariantList{metres, exit, QVariantMap{}}
-                                           : QVariantList{metres, target->turnAngle, exit, QVariantMap{}});
-            }
-            return {};
-        };
         QVariantList commands;
         if (prompt == RouteAnnouncements::Continue) {
             commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}});
-            if (step && speakExitNumbers() && !step->exitRef.isEmpty()) {
-                const auto exit = maneuver(step, -1, false);
+            if (step && exitsEnabled && !step->exitRef.isEmpty()) {
+                const auto exit = maneuver(step, -1, false, exitsEnabled);
                 if (exit.isValid())
                     commands << command(QStringLiteral("then")) << exit;
                 else
@@ -281,7 +296,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
             commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}})
                      << command(QStringLiteral("and_arrive_destination"), {QString()});
         else if (const auto first = maneuver(step, prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,
-                                             prompt == RouteAnnouncements::Prepare); first.isValid()) {
+                                             prompt == RouteAnnouncements::Prepare, exitsEnabled); first.isValid()) {
             commands << first;
             if (followingIntermediate || followingDestination) {
                 commands << command(QStringLiteral("then"))
@@ -295,9 +310,9 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 QVariant next;
                 if (prompt == RouteAnnouncements::Now)
                     next = maneuver(following, progress.followingDistance, false, false);
-                else if (turns.value(following->turn).startsWith(QLatin1String("left")) || following->turn == QLatin1String("TU"))
+                else if (bearing(following->turn) == Bearing::Left)
                     next = command(QStringLiteral("bear_left"), {QVariantMap{}});
-                else if (turns.value(following->turn).startsWith(QLatin1String("right")) || following->turn == QLatin1String("TRU"))
+                else if (bearing(following->turn) == Bearing::Right)
                     next = command(QStringLiteral("bear_right"), {QVariantMap{}});
                 if (next.isValid())
                     commands << command(QStringLiteral("then")) << next;
