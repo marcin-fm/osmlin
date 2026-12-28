@@ -85,31 +85,36 @@ void ParkingCountdownPresenterTest::showsFallbackWhenNotParked()
     QCOMPARE(presenter->property("text").toString(), QStringLiteral("Favorite details"));
 }
 
+namespace {
+class PickupDateEnvironment
+{
+    const QByteArray timezone = qgetenv("TZ");
+    const bool hadTimezone = qEnvironmentVariableIsSet("TZ");
+    const QLocale locale;
+
+public:
+    PickupDateEnvironment()
+    {
+        qputenv("TZ", "UTC");
+        tzset();
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+    }
+
+    ~PickupDateEnvironment()
+    {
+        if (hadTimezone)
+            qputenv("TZ", timezone);
+        else
+            qunsetenv("TZ");
+        tzset();
+        QLocale::setDefault(locale);
+    }
+};
+}
+
 void ParkingCountdownPresenterTest::includesFormattedPickupDate()
 {
-    const QByteArray previousTimezone = qgetenv("TZ");
-    const bool hadTimezone = qEnvironmentVariableIsSet("TZ");
-    const QLocale previousLocale = QLocale();
-    struct TimezoneRestore
-    {
-        QByteArray value;
-        bool wasSet;
-        QLocale locale;
-        ~TimezoneRestore()
-        {
-            if (wasSet)
-                qputenv("TZ", value);
-            else
-                qunsetenv("TZ");
-            tzset();
-            QLocale::setDefault(locale);
-        }
-    } restoreTimezone{previousTimezone, hadTimezone, previousLocale};
-    qputenv("TZ", "UTC");
-    tzset();
-    const QLocale testLocale(QLocale::English, QLocale::UnitedStates);
-    QLocale::setDefault(testLocale);
-
+    const PickupDateEnvironment environment;
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl::fromLocalFile(
         QStringLiteral(OSMLIN_SOURCE_DIR "/qml/places/ParkingCountdownPresenter.qml")));
