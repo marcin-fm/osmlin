@@ -1401,7 +1401,9 @@ if(BUILD_TESTING)
         tests/mapview/routing/speech/SpokenManeuverTests.cpp
         tests/mapview/routing/TurnLaneTests.cpp
         tests/mapview/routing/RoadSpeedTests.cpp
-        tests/mapview/routing/NavigationRecoveryTests.cpp
+        tests/mapview/routing/recovery/ArrivalRollbackTests.cpp
+        tests/mapview/routing/recovery/NavigationPersistenceTests.cpp
+        tests/mapview/routing/recovery/TrackNavigationRestoreTests.cpp
         tests/mapview/routing/recovery/NavigationResetTests.cpp
         tests/mapview/routing/recovery/RecoveryInterruptionTests.cpp
         tests/mapview/routing/recovery/RecoverySessionTests.cpp
