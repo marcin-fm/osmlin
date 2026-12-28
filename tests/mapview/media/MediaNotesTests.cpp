@@ -341,6 +341,44 @@ void MediaNotesTest::migratesMediaLibrary()
     }
 }
 
+template<typename Tap>
+static void chooseMediaDirectory(QQuickWindow *window, const QString &destination, const Tap &tap)
+{
+    const auto manual = [window] { return mediaItem(window, "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    tap(manual());
+    waitForLayers(window);
+    const auto storageButton = [window] { return mediaItem(window, "firstRunMapsStorage"); };
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+    revealControl(storageButton());
+    tap(storageButton());
+    QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
+    const auto choose = [window] { return mediaItem(window, "chooseMediaLocation"); };
+    QTRY_VERIFY(choose() && choose()->isVisible());
+    revealControl(choose());
+    QTest::qWait(500);
+    tap(choose());
+    auto *chooser = window->findChild<QObject *>("storageFolderChooser");
+    QVERIFY(chooser);
+    QTRY_VERIFY(chooser->property("visible").toBool());
+    auto *pathField = mediaItem(window, "storageFolderPath");
+    QVERIFY(pathField && pathField->isVisible());
+    tap(pathField);
+    QTRY_VERIFY(pathField->hasActiveFocus());
+    QInputMethodEvent input;
+    input.setCommitString(destination);
+    QCoreApplication::sendEvent(pathField, &input);
+    QCOMPARE(pathField->property("text").toString(), destination);
+    auto *openPath = mediaItem(window, "storageFolderOpenPath");
+    QVERIFY(openPath && openPath->isEnabled());
+    tap(openPath);
+    auto *select = mediaItem(window, "storageFolderSelect");
+    QVERIFY(select);
+    QTRY_VERIFY(select->isEnabled());
+    tap(select);
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+}
+
 void MediaNotesTest::selectsMediaStorageWithTouch()
 {
     QTemporaryDir root;
@@ -368,43 +406,13 @@ void MediaNotesTest::selectsMediaStorageWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
-    QTRY_VERIFY(manual() && manual()->isVisible());
-    tap(manual());
-    waitForLayers(window);
-    const auto storageButton = [window] { return sceneItem(window->contentItem(), "firstRunMapsStorage"); };
-    QTRY_VERIFY(storageButton() && storageButton()->isVisible());
-    revealControl(storageButton());
-    tap(storageButton());
-    QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
-    const auto choose = [window] { return sceneItem(window->contentItem(), "chooseMediaLocation"); };
-    QTRY_VERIFY(choose() && choose()->isVisible());
-    revealControl(choose());
-    QTest::qWait(500);
-    tap(choose());
-    auto *chooser = window->findChild<QObject *>("storageFolderChooser");
-    QVERIFY(chooser);
-    QTRY_VERIFY(chooser->property("visible").toBool());
-    auto *pathField = sceneItem(window->contentItem(), "storageFolderPath");
-    QVERIFY(pathField && pathField->isVisible());
-    tap(pathField);
-    QTRY_VERIFY(pathField->hasActiveFocus());
-    QInputMethodEvent input;
-    input.setCommitString(destination);
-    QCoreApplication::sendEvent(pathField, &input);
-    QCOMPARE(pathField->property("text").toString(), destination);
-    auto *openPath = sceneItem(window->contentItem(), "storageFolderOpenPath");
-    QVERIFY(openPath && openPath->isEnabled());
-    tap(openPath);
-    auto *select = sceneItem(window->contentItem(), "storageFolderSelect");
-    QVERIFY(select);
-    QTRY_VERIFY(select->isEnabled());
-    tap(select);
-    QTRY_VERIFY(!chooser->property("visible").toBool());
+    chooseMediaDirectory(window, destination, tap);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY2(storage.pending(), qPrintable(storage.error()));
     QVERIFY(settings.value(QStringLiteral("storage/pendingMedia")).toBool());
     saveScreenshot(window, QStringLiteral("phone-media-storage-pending.png"));
-    const auto cancel = [window] { return sceneItem(window->contentItem(), "cancelScheduledStorage"); };
+    const auto cancel = [window] { return mediaItem(window, "cancelScheduledStorage"); };
     QTRY_VERIFY(cancel() && cancel()->isVisible());
     revealControl(cancel());
     QTest::qWait(300);
