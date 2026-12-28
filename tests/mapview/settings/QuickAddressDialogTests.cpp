@@ -165,19 +165,16 @@ void MapActionTest::quickPlaceCreationUsesCurrentCenter()
     QCOMPARE(object->property("recorded").toPointF(), QPointF(3, 4));
 }
 
-void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
+static void writePresentTrack(const QTemporaryDir &directory)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     QFile file(directory.filePath(QStringLiteral("present.gpx")));
     QVERIFY(file.open(QIODevice::WriteOnly));
     QVERIFY(file.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
     file.close();
-    Tracks tracks(directory.path());
-    QCOMPARE(tracks.rowCount(), 1);
-    QQmlEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("testTracks"), &tracks);
-    QQmlComponent component(&engine);
+}
+
+static void loadAddressHarness(QQmlComponent &component)
+{
     component.setData(R"(
         import QtQuick
         Window {
@@ -231,6 +228,21 @@ void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
             }
         }
     )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/QuickPlaceResolvedTest.qml")));
+}
+
+void MapActionTest::quickPlaceResolvedAddressAndWaypointFallback()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    writePresentTrack(directory);
+    if (QTest::currentTestFailed())
+        return;
+    Tracks tracks(directory.path());
+    QCOMPARE(tracks.rowCount(), 1);
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("testTracks"), &tracks);
+    QQmlComponent component(&engine);
+    loadAddressHarness(component);
     std::unique_ptr<QObject> object(component.create());
     QVERIFY2(object, qPrintable(component.errorString()));
     auto *window = qobject_cast<QQuickWindow *>(object.get());
