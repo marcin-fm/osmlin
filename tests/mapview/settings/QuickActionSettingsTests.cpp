@@ -333,6 +333,28 @@ static void runQuickMenuAction(QQuickWindow *window, QPointingDevice *touch, con
     QVERIFY(CheckedTouch::tapControl(window, touch, action()));
 }
 
+static void verifyMapKeyboardBindings(QQuickWindow *window, MapView *map, ApplicationProfiles &profiles)
+{
+    map->forceActiveFocus();
+    const auto originalCenter = map->center();
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(map->center().y() > originalCenter.y());
+    const auto downCenter = map->center();
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(map->center().y() < downCenter.y());
+    const auto leftCenter = map->center();
+    QTest::keyClick(window, Qt::Key_Left);
+    QTRY_VERIFY(map->center().x() < leftCenter.x());
+    const auto keyboardZoom = map->zoom();
+    QTest::keyClick(window, Qt::Key_Equal);
+    QTRY_VERIFY(map->zoom() > keyboardZoom);
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("zoomOut")));
+    const auto remappedZoom = map->zoom();
+    QTest::keyClick(window, Qt::Key_S);
+    QTRY_VERIFY(map->zoom() < remappedZoom);
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("search")));
+}
+
 void MapViewTest::quickMapActions()
 {
     QTemporaryDir directory;
@@ -356,24 +378,9 @@ void MapViewTest::quickMapActions()
     QTRY_VERIFY(map->mapAvailable());
     waitForLayers(window);
     QVERIFY(!QTest::currentTestFailed());
-    map->forceActiveFocus();
-    const auto originalCenter = map->center();
-    QTest::keyClick(window, Qt::Key_Up);
-    QTRY_VERIFY(map->center().y() > originalCenter.y());
-    const auto downCenter = map->center();
-    QTest::keyClick(window, Qt::Key_Down);
-    QTRY_VERIFY(map->center().y() < downCenter.y());
-    const auto leftCenter = map->center();
-    QTest::keyClick(window, Qt::Key_Left);
-    QTRY_VERIFY(map->center().x() < leftCenter.x());
-    const auto keyboardZoom = map->zoom();
-    QTest::keyClick(window, Qt::Key_Equal);
-    QTRY_VERIFY(map->zoom() > keyboardZoom);
-    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("zoomOut")));
-    const auto remappedZoom = map->zoom();
-    QTest::keyClick(window, Qt::Key_S);
-    QTRY_VERIFY(map->zoom() < remappedZoom);
-    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("search")));
+    verifyMapKeyboardBindings(window, map, profiles);
+    if (QTest::currentTestFailed())
+        return;
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -407,17 +414,15 @@ void MapViewTest::quickMapActions()
     auto *planner = map->routePlanner();
     planner->clear();
     QVERIFY(profiles.addQuickAction(QStringLiteral("navigation.view.showhide")));
-    const auto openNavigation = [&] {
-        const auto action = [&] { return item("quickActionRun-navigation.view.showhide"); };
-        return CheckedTouch::tapControl(window, touch, item("quickActionsButton"))
-            && QTest::qWaitFor([&] { return action() && action()->isVisible(); })
-            && CheckedTouch::tapControl(window, touch, action());
-    };
-    QVERIFY(openNavigation());
+    runQuickMenuAction(window, touch, QStringLiteral("quickActionRun-navigation.view.showhide"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->state(), RoutePlanner::PickStart);
     planner->choosePoint(fix);
     QTRY_COMPARE(planner->state(), RoutePlanner::PickDestination);
-    QVERIFY(openNavigation());
+    runQuickMenuAction(window, touch, QStringLiteral("quickActionRun-navigation.view.showhide"));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->state(), RoutePlanner::PickDestination);
     map->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_S);
