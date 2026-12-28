@@ -6,6 +6,13 @@ class TrackFilterReentryTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void filtersRouteOnlyDisplay();
+    void rejectsReplacementAfterParsing();
+    void filtersBelowLinkedStorageRoot();
+    void keepsMetadataAfterEmptySegments();
+    void retainsOriginalRouteEdges();
+    void dropsMetadataOnDiscontinuousJoin();
+    void dropsMetadataAcrossFilteredGap();
     void filterSaveFailureReentrantDeletion();
     void filterSaveFailureRestoresBeforeErrorWithoutPublishing();
     void filterSaveSuccessReentrantRelocation();
