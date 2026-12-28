@@ -12,6 +12,7 @@ public:
 
     bool guiding() const { return m_phase == Phase::Guiding; }
     bool paused() const { return m_phase == Phase::Paused; }
+    bool active() const { return guiding() || paused(); }
     quint64 publication() const { return m_publication; }
 
     void beginInitialization() { ++m_publication; }

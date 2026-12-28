@@ -329,7 +329,7 @@ QVariantList RoutePlanner::routeAlternatives() const
 
 void RoutePlanner::setRouteAlternativeIndex(int index)
 {
-    if (!m_result.selectAlternative(index, !m_calculationLifecycle.live().guiding() && !m_calculationLifecycle.live().paused() && m_state == Ready))
+    if (!m_result.selectAlternative(index, !m_calculationLifecycle.live().active() && m_state == Ready))
         return;
     ++m_resultPublication;
     emit routeChanged();
@@ -635,7 +635,7 @@ void RoutePlanner::setSettings(QSettings &settings)
 
 QList<QPointF> RoutePlanner::stops() const
 {
-    return m_progressSession.remainingStops(m_planning.targets.allStops(), m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused());
+    return m_progressSession.remainingStops(m_planning.targets.allStops(), m_calculationLifecycle.live().active());
 }
 
 QList<QPointF> RoutePlanner::navigationTargets() const
@@ -651,7 +651,7 @@ const RouteProgress::Update *RoutePlanner::progressForFix(const QGeoPositionInfo
 
 QGeoCoordinate RoutePlanner::nextTarget() const
 {
-    const auto nextStop = m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() ? m_progressSession.passed() : 0;
+    const auto nextStop = m_calculationLifecycle.live().active() ? m_progressSession.passed() : 0;
     if (nextStop < m_planning.targets.allStops().size())
         return m_planning.targets.nextExplicitTarget(nextStop);
     return accessibilityDestination();
@@ -659,7 +659,7 @@ QGeoCoordinate RoutePlanner::nextTarget() const
 
 QGeoCoordinate RoutePlanner::bearingTarget() const
 {
-    const auto nextStop = m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() ? m_progressSession.passed() : 0;
+    const auto nextStop = m_calculationLifecycle.live().active() ? m_progressSession.passed() : 0;
     return m_planning.targets.nextExplicitTarget(nextStop);
 }
 
@@ -693,7 +693,7 @@ QGeoCoordinate RoutePlanner::accessibilityDirectionTarget() const
 
 void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || m_trackFollowing.recalculateReverse() == enabled)
+    if (m_calculationLifecycle.live().active() || m_trackFollowing.recalculateReverse() == enabled)
         return;
     m_trackFollowing.setRecalculateReverse(enabled, m_settings);
     emit trackReverseStrategyChanged();
@@ -703,7 +703,7 @@ void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 
 void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || m_trackFollowing.connectRoutePointsStraight() == enabled)
+    if (m_calculationLifecycle.live().active() || m_trackFollowing.connectRoutePointsStraight() == enabled)
         return;
     m_trackFollowing.setConnectRoutePointsStraight(enabled);
     emit trackConnectRoutePointsStraightChanged();
@@ -713,7 +713,7 @@ void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 
 void RoutePlanner::setTrackFromBeginning(bool enabled)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || m_trackFollowing.fromBeginning() == enabled)
+    if (m_calculationLifecycle.live().active() || m_trackFollowing.fromBeginning() == enabled)
         return;
     m_trackFollowing.setFromBeginning(enabled, m_settings);
     emit trackFromBeginningChanged();
@@ -723,7 +723,7 @@ void RoutePlanner::setTrackFromBeginning(bool enabled)
 
 void RoutePlanner::setTrackRouteConnections(bool enabled)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || m_trackFollowing.routeConnections() == enabled)
+    if (m_calculationLifecycle.live().active() || m_trackFollowing.routeConnections() == enabled)
         return;
     m_trackFollowing.setRouteConnections(enabled, m_settings);
     emit trackRouteConnectionsChanged();
@@ -901,7 +901,7 @@ bool RoutePlanner::quickActionRemoveNext()
 bool RoutePlanner::applyStopEdit()
 {
     const auto snapshot = stopEditSnapshot();
-    if (!m_planning.draft.active() || m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused()
+    if (!m_planning.draft.active() || m_calculationLifecycle.live().active()
         || followingTrack() || publicTransport())
         return false;
     const auto accepted = m_planning.acceptDraft(snapshot);
@@ -913,7 +913,7 @@ bool RoutePlanner::applyStopEdit()
 
 bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name, bool address)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || followingTrack() || publicTransport())
+    if (m_calculationLifecycle.live().active() || followingTrack() || publicTransport())
         return false;
     if (!m_planning.draft.replaceEndpoint(point, start, name, address))
         return false;
@@ -934,7 +934,7 @@ QGeoCoordinate RoutePlanner::draftDestination() const
 
 void RoutePlanner::reverse()
 {
-    if (m_state != Ready || m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused())
+    if (m_state != Ready || m_calculationLifecycle.live().active())
         return;
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);

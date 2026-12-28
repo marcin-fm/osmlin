@@ -15,7 +15,7 @@ void RoutePlanner::clearNavigation()
 
 void RoutePlanner::saveNavigation()
 {
-    if (!m_settings || (!m_calculationLifecycle.live().guiding() && !m_calculationLifecycle.live().paused()))
+    if (!m_settings || (!m_calculationLifecycle.live().active()))
         return;
     NavigationRecovery::SavedNavigation state;
     state.profile = m_profileTransaction.router();

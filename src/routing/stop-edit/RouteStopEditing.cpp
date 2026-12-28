@@ -7,7 +7,7 @@ void RoutePlanner::addStop(const QPointF &point)
 
 bool RoutePlanner::insertStop(const QPointF &point, int position, const QString &name, bool address)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || followingTrack() || publicTransport()
+    if (m_calculationLifecycle.live().active() || followingTrack() || publicTransport()
         || (m_state != Ready && m_state != Failed && m_state != Calculating
             && !(m_planning.draft.active() && m_state == PickStart)))
         return false;
@@ -98,7 +98,7 @@ void RoutePlanner::notifyLiveStopsChanged()
 
 void RoutePlanner::moveStop(int from, int to)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused())
+    if (m_calculationLifecycle.live().active())
         return;
     const auto edit = m_planning.move(from, to);
     if (edit == RoutePlanningSession::Edit::Draft)
@@ -110,7 +110,7 @@ void RoutePlanner::moveStop(int from, int to)
 void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 {
     const auto &stops = m_planning.draft.active() ? m_planning.draft.stops() : m_planning.targets.allStops();
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || followingTrack() || publicTransport() || !m_planning.targets.destinationSet() || stops.size() < 2)
+    if (m_calculationLifecycle.live().active() || followingTrack() || publicTransport() || !m_planning.targets.destinationSet() || stops.size() < 2)
         return;
 
     const QPointF fallbackStart = m_planning.draft.active() ? m_planning.draft.start().value_or(stops.first())
@@ -129,7 +129,7 @@ void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 
 void RoutePlanner::removeStop(int index)
 {
-    if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused())
+    if (m_calculationLifecycle.live().active())
         return;
     const auto edit = m_planning.remove(index);
     if (edit == RoutePlanningSession::Edit::Draft)
@@ -140,7 +140,7 @@ void RoutePlanner::removeStop(int index)
 
 bool RoutePlanner::canEditRouteTargets() const
 {
-    return m_planning.targets.destinationSet() && !m_planning.draft.active() && !m_calculationLifecycle.live().guiding() && !m_calculationLifecycle.live().paused()
+    return m_planning.targets.destinationSet() && !m_planning.draft.active() && !m_calculationLifecycle.live().active()
         && !followingTrack() && !publicTransport();
 }
 
