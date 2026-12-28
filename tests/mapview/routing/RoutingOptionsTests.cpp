@@ -1,6 +1,9 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "routing/native/NativeRouter.h"
+#include "routing/native/NativeRouteData.h"
+#include <QTranslator>
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
@@ -328,6 +331,135 @@ void MapViewTest::appliesRoutingOptions_data()
         << QStringList{QStringLiteral("661016568")} << QStringList{QStringLiteral("180298830")};
 }
 
+static void compareBundles(const OsmAnd::GpxDocument::TrkSegment &a, const OsmAnd::GpxDocument::TrkSegment &b)
+{
+    for (qsizetype j = 0; j < a.points.size(); ++j) {
+        const auto &x = a.points.at(j);
+        const auto &y = b.points.at(j);
+        QCOMPARE(x->position.latitude, y->position.latitude);
+        QCOMPARE(x->position.longitude, y->position.longitude);
+        QVERIFY(x->speed == y->speed || (qIsNaN(x->speed) && qIsNaN(y->speed)));
+        QVERIFY(x->elevation == y->elevation || (qIsNaN(x->elevation) && qIsNaN(y->elevation)));
+    }
+    for (qsizetype j = 0; j < a.extensions.size(); ++j) {
+        const auto &x = a.extensions.at(j);
+        const auto &y = b.extensions.at(j);
+        QCOMPARE(x->name, y->name);
+        QCOMPARE(x->subextensions.size(), y->subextensions.size());
+        for (qsizetype k = 0; k < x->subextensions.size(); ++k) {
+            QCOMPARE(x->subextensions.at(k)->name, y->subextensions.at(k)->name);
+            QCOMPARE(x->subextensions.at(k)->attributes, y->subextensions.at(k)->attributes);
+        }
+    }
+    for (qsizetype j = 0; j < a.routeTypes.size(); ++j) {
+        QCOMPARE(a.routeTypes.at(j)->tag, b.routeTypes.at(j)->tag);
+        QCOMPARE(a.routeTypes.at(j)->value, b.routeTypes.at(j)->value);
+    }
+    for (qsizetype j = 0; j < a.routeSegments.size(); ++j) {
+        const auto &x = a.routeSegments.at(j);
+        const auto &y = b.routeSegments.at(j);
+        QCOMPARE(x->id, y->id);
+        QCOMPARE(x->length, y->length);
+        QCOMPARE(x->startTrackPointIndex, y->startTrackPointIndex);
+        QCOMPARE(x->segmentTime, y->segmentTime);
+        QCOMPARE(x->speed, y->speed);
+        QCOMPARE(x->turnType, y->turnType);
+        QCOMPARE(x->skipTurn, y->skipTurn);
+        QCOMPARE(x->turnLanes, y->turnLanes);
+        QCOMPARE(x->turnAngle, y->turnAngle);
+        QCOMPARE(x->types, y->types);
+        QCOMPARE(x->pointTypes, y->pointTypes);
+        QCOMPARE(x->names, y->names);
+    }
+}
+
+static void checkOfflineWorker(const QUrl &fixture, const QPointF &start, const QPointF &end,
+                               RouteProvider::Options options, const RouteProvider::Route &expected,
+                               const QList<QPointF> &stops = {})
+{
+    options.progress = std::make_shared<RouteProvider::ApproximationProgress>();
+    const auto actual = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"), stops, options);
+    QVERIFY2(actual.error.isEmpty(), qPrintable(actual.error));
+    QCOMPARE(actual.points, expected.points);
+    QCOMPARE(actual.duration, expected.duration);
+    QCOMPARE(actual.distance, expected.distance);
+    QCOMPARE(actual.edgeTimes, expected.edgeTimes);
+    QCOMPARE(actual.trafficLights, expected.trafficLights);
+    QCOMPARE(actual.alarms, expected.alarms);
+    QCOMPARE(actual.stopIndices, expected.stopIndices);
+    QCOMPARE(actual.roads.size(), expected.roads.size());
+    for (qsizetype i = 0; i < actual.roads.size(); ++i) {
+        const auto &x = actual.roads.at(i);
+        const auto &y = expected.roads.at(i);
+        QCOMPARE(x.road.id, y.road.id);
+        QCOMPARE(x.road.name, y.road.name);
+        QCOMPARE(x.road.location, y.road.location);
+        QCOMPARE(x.first, y.first);
+        QCOMPARE(x.last, y.last);
+        QCOMPARE(x.maximumSpeed, y.maximumSpeed);
+        QCOMPARE(x.ref, y.ref);
+    }
+    QCOMPARE(actual.steps.size(), expected.steps.size());
+    for (qsizetype i = 0; i < actual.steps.size(); ++i) {
+        const auto &x = actual.steps.at(i).lanes;
+        const auto &y = expected.steps.at(i).lanes;
+        QCOMPARE(x.size(), y.size());
+        for (qsizetype j = 0; j < x.size(); ++j) {
+            QCOMPARE(x.at(j).turns, y.at(j).turns);
+            QCOMPARE(x.at(j).recommended, y.at(j).recommended);
+        }
+        QCOMPARE(actual.steps.at(i).turn, expected.steps.at(i).turn);
+        QCOMPARE(actual.steps.at(i).instruction, expected.steps.at(i).instruction);
+    }
+    QVERIFY(actual.gpx);
+    QCOMPARE(actual.gpx->points.size(), expected.gpx->points.size());
+    for (qsizetype i = 0; i < actual.gpx->points.size(); ++i) {
+        const auto &x = actual.gpx->points.at(i);
+        const auto &y = expected.gpx->points.at(i);
+        QCOMPARE(x->position.latitude, y->position.latitude);
+        QCOMPARE(x->position.longitude, y->position.longitude);
+        QCOMPARE(x->name, y->name);
+        QCOMPARE(x->description, y->description);
+    }
+    QCOMPARE(actual.gpx->tracks.size(), 1);
+    const auto &segments = actual.gpx->tracks.first()->segments;
+    const auto &original = expected.gpx->tracks.first()->segments;
+    QCOMPARE(segments.size(), original.size());
+    for (qsizetype i = 0; i < segments.size(); ++i) {
+        QCOMPARE(segments.at(i)->points.size(), original.at(i)->points.size());
+        QCOMPARE(segments.at(i)->routeSegments.size(), original.at(i)->routeSegments.size());
+        QCOMPARE(segments.at(i)->routeTypes.size(), original.at(i)->routeTypes.size());
+        QCOMPARE(segments.at(i)->extensions.size(), original.at(i)->extensions.size());
+        compareBundles(*segments.at(i), *original.at(i));
+    }
+}
+
+static void checkWorkerErrors()
+{
+    const auto failure = QObject::tr("Route calculation failed.");
+    QCOMPARE(NativeRouter::calculationReply({}, false).error, failure);
+    QCOMPARE(NativeRouter::calculationReply(QByteArray(2, 0), false).error, failure);
+    QCOMPARE(NativeRouter::calculationReply({}, true).error,
+             QCoreApplication::translate("RouteProvider", "Route calculation cancelled."));
+    class Translation final : public QTranslator {
+    public:
+        bool isEmpty() const override { return false; }
+        QString translate(const char *context, const char *text, const char *, int) const override
+        {
+            return qstrcmp(context, "RouteProvider") == 0 ? QStringLiteral("translated:") + QString::fromUtf8(text)
+                                                         : QString();
+        }
+    } translation;
+    QVERIFY(QCoreApplication::installTranslator(&translation));
+    const auto local = RouteProvider::calculate({}, {}, {1, 1}, QStringLiteral("car"));
+    RouteProvider::Options options;
+    options.progress = std::make_shared<RouteProvider::ApproximationProgress>();
+    const auto remote = RouteProvider::calculate({}, {}, {1, 1}, QStringLiteral("car"), {}, options);
+    QCoreApplication::removeTranslator(&translation);
+    QVERIFY(local.error.startsWith(QStringLiteral("translated:")));
+    QCOMPARE(remote.error, local.error);
+}
+
 void MapViewTest::appliesRoutingOptions()
 {
     QFETCH(QString, mapName);
@@ -345,6 +477,19 @@ void MapViewTest::appliesRoutingOptions()
     const auto route = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"), {}, options);
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
     QVERIFY(route.gpx);
+    checkOfflineWorker(fixture, start, end, options, route);
+    if (optionId == QLatin1String("short_way")) {
+        checkWorkerErrors();
+        QVERIFY(route.points.size() > 2);
+        const QList<QPointF> stops{route.points.at(route.points.size() / 2)};
+        const auto stopped = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"), stops, options);
+        QVERIFY2(stopped.error.isEmpty(), qPrintable(stopped.error));
+        QVERIFY(!stopped.stopIndices.isEmpty());
+        QVERIFY(stopped.gpx && stopped.gpx->points.size() == 2);
+        checkOfflineWorker(fixture, start, end, options, stopped, stops);
+    }
+    if (QTest::currentTestFailed())
+        return;
     QStringList roads;
     for (const auto &track : route.gpx->tracks) {
         for (const auto &segment : track->segments) {

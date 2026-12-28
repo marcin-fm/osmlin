@@ -4,6 +4,7 @@
 
 #include "NativeRouter.h"
 #include "NativeProcess.h"
+#include "NativeRouteData.h"
 #include "routing/plugins/PluginRouterRegistry.h"
 
 #include <QCoreApplication>
@@ -12,18 +13,23 @@
 #include <unistd.h>
 
 namespace {
-enum class Operation : quint8 { Road, Speed };
+enum class Operation : quint8 { Road, Speed, Calculate };
+
+void writeHeader(QDataStream &out, Operation operation, const QList<QUrl> &maps, const QString &profile)
+{
+    out << operation << maps << profile;
+    const auto plugin = PluginRouterRegistry::findPluginRouter(profile);
+    out << bool(plugin);
+    if (plugin)
+        out << plugin->fileName << plugin->xml;
+}
 
 QByteArray request(Operation operation, const QList<QUrl> &maps, const QString &profile,
                    const QPointF &point, const RouteProvider::WorkerProgress &progress)
 {
     QByteArray bytes;
     QDataStream out(&bytes, QIODevice::WriteOnly);
-    out << operation << maps << profile;
-    const auto plugin = PluginRouterRegistry::findPluginRouter(profile);
-    out << bool(plugin);
-    if (plugin)
-        out << plugin->fileName << plugin->xml;
+    writeHeader(out, operation, maps, profile);
     out << point;
     if (out.status() != QDataStream::Ok)
         return {};
@@ -49,6 +55,18 @@ bool dispatch(QDataStream &in, QDataStream &out)
     }
     QPointF point;
     in >> point;
+    if (operation == Operation::Calculate) {
+        QPointF end;
+        QList<QPointF> stops;
+        in >> end >> stops;
+        const auto options = NativeRouteData::readOptions(in);
+        const auto walking = NativeRouteData::readOptions(in);
+        if (in.status() != QDataStream::Ok || !in.atEnd())
+            return false;
+        const auto route = RouteProvider::calculate(maps, point, end, profile, stops, options, walking);
+        NativeRouteData::writeRoute(out, route);
+        return out.status() == QDataStream::Ok;
+    }
     if (in.status() != QDataStream::Ok || !in.atEnd())
         return false;
     switch (operation) {
@@ -69,6 +87,37 @@ bool dispatch(QDataStream &in, QDataStream &out)
     }
     return out.status() == QDataStream::Ok;
 }
+}
+
+RouteProvider::Route NativeRouter::calculate(
+    const QList<QUrl> &maps, const QPointF &start, const QPointF &end,
+    const QString &profile, const QList<QPointF> &stops, const RouteProvider::Options &options,
+    const RouteProvider::Options &walkingOptions)
+{
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    writeHeader(out, Operation::Calculate, maps, profile);
+    out << start << end << stops;
+    NativeRouteData::writeOptions(out, options);
+    NativeRouteData::writeOptions(out, walkingOptions);
+    std::optional<QByteArray> reply;
+    if (!out.status())
+        reply = NativeProcess::run({QStringLiteral("--native-router")}, bytes, options.progress->cancelled);
+    return calculationReply(reply, options.progress->cancelled);
+}
+
+RouteProvider::Route NativeRouter::calculationReply(const std::optional<QByteArray> &reply, bool cancelled)
+{
+    if (reply && !cancelled) {
+        QDataStream in(*reply);
+        auto result = NativeRouteData::readRoute(in);
+        if (!in.status() && in.atEnd())
+            return result;
+    }
+    RouteProvider::Route failed;
+    failed.error = cancelled ? QCoreApplication::translate("RouteProvider", "Route calculation cancelled.")
+                             : QObject::tr("Route calculation failed.");
+    return failed;
 }
 
 int NativeRouter::serve(int argc, char **argv, const QString &bundle)

@@ -363,6 +363,8 @@ RouteProvider::Route calculateTransit(const QList<QUrl> &maps, const QPointF &st
                                       const RouteProvider::Options &options,
                                       const RouteProvider::Options &walkingOptions)
 {
+    if (options.progress)
+        return NativeRouter::calculate(maps, start, end, RouteProvider::transitProfile, {}, options, walkingOptions);
     RouteProvider::Route route;
     const auto fail = [&route](const char *message) {
         route.error = QCoreApplication::translate("RouteProvider", message);
@@ -423,6 +425,8 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
                                                const std::shared_ptr<RouteProvider::ApproximationProgress> &measurement)
 {
     const auto &progress = measurement ? measurement : options.progress;
+    if (progress && !geometry)
+        return NativeRouter::calculate(maps, start, end, profile, stops, options);
     RouteProvider::Route route;
     const auto fail = [](const char *message) {
         RouteProvider::Route failed;

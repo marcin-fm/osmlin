@@ -22,6 +22,24 @@ QGeoCoordinate geoCoordinate(const QPointF &point) { return {point.y(), point.x(
 }
 
 namespace RouteGpxExporter {
+std::shared_ptr<Gpx::RouteSegment> savedSegment(const QHash<QString, QString> &attributes)
+{
+    auto saved = std::make_shared<Gpx::RouteSegment>();
+    saved->id = attributes.value(QStringLiteral("id"));
+    saved->length = attributes.value(QStringLiteral("length"));
+    saved->startTrackPointIndex = attributes.value(QStringLiteral("startTrkptIdx"));
+    saved->segmentTime = attributes.value(QStringLiteral("segmentTime"));
+    saved->speed = attributes.value(QStringLiteral("speed"));
+    saved->turnType = attributes.value(QStringLiteral("turnType"));
+    saved->skipTurn = attributes.value(QStringLiteral("skipTurn"));
+    saved->turnLanes = attributes.value(QStringLiteral("turnLanes"));
+    saved->turnAngle = attributes.value(QStringLiteral("turnAngle"));
+    saved->types = attributes.value(QStringLiteral("types"));
+    saved->pointTypes = attributes.value(QStringLiteral("pointTypes"));
+    saved->names = attributes.value(QStringLiteral("names"));
+    return saved;
+}
+
 // RouteExporter generates the track points and types needed by RouteImporter.
 // Each bundle after the first shares its starting point with the preceding bundle.
 std::shared_ptr<Gpx::TrkSegment> exportSegment(const NativeSegments &segments,
@@ -51,21 +69,7 @@ std::shared_ptr<Gpx::TrkSegment> exportSegment(const NativeSegments &segments,
                 entry->attributes.insert(QString::fromStdString(key), QString::fromStdString(value));
         }
         route->subextensions.append(entry);
-        const auto &attributes = entry->attributes;
-        auto saved = std::make_shared<Gpx::RouteSegment>();
-        saved->id = attributes.value(QStringLiteral("id"));
-        saved->length = attributes.value(QStringLiteral("length"));
-        saved->startTrackPointIndex = attributes.value(QStringLiteral("startTrkptIdx"));
-        saved->segmentTime = attributes.value(QStringLiteral("segmentTime"));
-        saved->speed = attributes.value(QStringLiteral("speed"));
-        saved->turnType = attributes.value(QStringLiteral("turnType"));
-        saved->skipTurn = attributes.value(QStringLiteral("skipTurn"));
-        saved->turnLanes = attributes.value(QStringLiteral("turnLanes"));
-        saved->turnAngle = attributes.value(QStringLiteral("turnAngle"));
-        saved->types = attributes.value(QStringLiteral("types"));
-        saved->pointTypes = attributes.value(QStringLiteral("pointTypes"));
-        saved->names = attributes.value(QStringLiteral("names"));
-        result->routeSegments.append(saved);
+        result->routeSegments.append(savedSegment(entry->attributes));
 
         const auto first = segment->getStartPointIndex();
         const auto last = segment->getEndPointIndex();

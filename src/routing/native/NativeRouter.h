@@ -4,7 +4,13 @@
 
 namespace NativeRouter {
 
+RouteProvider::Route calculationReply(const std::optional<QByteArray> &reply, bool cancelled);
 int serve(int argc, char **argv, const QString &bundle);
+
+RouteProvider::Route calculate(const QList<QUrl> &maps, const QPointF &start, const QPointF &end,
+                               const QString &profile, const QList<QPointF> &stops,
+                               const RouteProvider::Options &options,
+                               const RouteProvider::Options &walkingOptions = {});
 
 std::optional<RouteProvider::Road> road(const QList<QUrl> &maps, const QPointF &point,
                                         const QString &profile, const RouteProvider::WorkerProgress &progress);

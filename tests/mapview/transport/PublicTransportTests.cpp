@@ -472,6 +472,43 @@ void PublicTransportTest::browsesTransitStopWithTouch()
     QVERIFY(loaded.last().at(1).toList().isEmpty());
 }
 
+static void compareTransitWorker(const QUrl &file, QPointF start, QPointF end, const RouteProvider::Route &plan)
+{
+    RouteProvider::Options options;
+    options.progress = std::make_shared<RouteProvider::ApproximationProgress>();
+    const auto result = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile, {}, options);
+    QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+    QCOMPARE(result.transit.size(), plan.transit.size());
+    for (qsizetype i = 0; i < plan.transit.size(); ++i) {
+        const auto &trip = result.transit.at(i);
+        const auto &expected = plan.transit.at(i);
+        QCOMPARE(trip.duration, expected.duration);
+        QCOMPARE(trip.walkingDistance, expected.walkingDistance);
+        QCOMPARE(trip.transfers, expected.transfers);
+        QCOMPARE(trip.legs.size(), expected.legs.size());
+        for (qsizetype j = 0; j < trip.legs.size(); ++j) {
+            const auto &a = trip.legs.at(j);
+            const auto &b = expected.legs.at(j);
+            QCOMPARE(a.start, b.start);
+            QCOMPARE(a.end, b.end);
+            QCOMPARE(a.from, b.from);
+            QCOMPARE(a.to, b.to);
+            QCOMPARE(a.type, b.type);
+            QCOMPARE(a.line, b.line);
+            QCOMPARE(a.stops, b.stops);
+            QCOMPARE(a.distance, b.distance);
+            QCOMPARE(a.duration, b.duration);
+            QCOMPARE(a.paths, b.paths);
+            QCOMPARE(a.estimated, b.estimated);
+            QCOMPARE(a.colorAttribute, b.colorAttribute);
+            QCOMPARE(a.stopLocations, b.stopLocations);
+            QCOMPARE(a.interval, b.interval);
+            QCOMPARE(a.transferTime, b.transferTime);
+            QCOMPARE(a.stopNames, b.stopNames);
+        }
+    }
+}
+
 void PublicTransportTest::routesPublicTransportOffline()
 {
     const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
@@ -480,6 +517,9 @@ void PublicTransportTest::routesPublicTransportOffline()
     const QPointF end(35.3248, 45.7479);
     const auto plan = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile);
     QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+    compareTransitWorker(file, start, end, plan);
+    if (QTest::currentTestFailed())
+        return;
     RoutePlanner planner;
     planner.setMaps({file});
     planner.setProfile(RouteProvider::transitProfile);
