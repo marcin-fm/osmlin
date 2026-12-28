@@ -8,4 +8,6 @@ class MapChromeTest : public QObject
 private slots:
     void layout_data();
     void layout();
+    void normalizesTransportOptions();
+    void restoresTransportOverridesByProfile();
 };

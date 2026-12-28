@@ -3,6 +3,7 @@
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
 #include "MapViewTest.h"
+#include "MapChromeTest.h"
 
 #include "plugins/BundledPlugins.h"
 #include "settings/ApplicationProfiles.h"
@@ -22,17 +23,9 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::configuresRenderAttributes()
+void MapChromeTest::normalizesTransportOptions()
 {
-    const auto collection = MapStyles::bundled();
-    const auto style = collection->getResolvedStyleByName(QStringLiteral("default"));
-    QVERIFY(style);
     const auto detail = QStringLiteral("moreDetailed");
-    const auto hide = QStringLiteral("hideBuildings");
-    const auto street = QStringLiteral("streetLighting");
-    const auto night = QStringLiteral("streetLightingNight");
-    const auto road = QStringLiteral("roadStyle");
-    const auto roadValue = QStringLiteral("highContrastRoads");
     const auto yes = QStringLiteral("true");
     const auto no = QStringLiteral("false");
     const auto bus = QStringLiteral("busLines");
@@ -56,7 +49,21 @@ void MapViewTest::configuresRenderAttributes()
     QCOMPARE(options, QStringList({detail}));
     QCOMPARE(overrides, (QVariantMap{{bus, no}, {detail, no}, {QStringLiteral("tramLines"), no}}));
     QCOMPARE(MapRenderAttributes::merged(options, overrides), overrides);
+}
 
+void MapViewTest::configuresRenderAttributes()
+{
+    const auto collection = MapStyles::bundled();
+    const auto style = collection->getResolvedStyleByName(QStringLiteral("default"));
+    QVERIFY(style);
+    const auto detail = QStringLiteral("moreDetailed");
+    const auto hide = QStringLiteral("hideBuildings");
+    const auto street = QStringLiteral("streetLighting");
+    const auto night = QStringLiteral("streetLightingNight");
+    const auto road = QStringLiteral("roadStyle");
+    const auto roadValue = QStringLiteral("highContrastRoads");
+    const auto yes = QStringLiteral("true");
+    const auto no = QStringLiteral("false");
     const auto row = [&](const QString &group, const QString &id) {
         for (const auto &item : MapRenderAttributes::choices(*style, group)) {
             const auto map = item.toMap();
@@ -142,31 +149,39 @@ void MapViewTest::configuresRenderAttributes()
     QCOMPARE(values.size(), 2);
     QCOMPARE(values.value(surface), QStringLiteral("unpaved"));
     QCOMPARE(values.value(QStringLiteral("busLines")), yes);
+}
 
+void MapChromeTest::restoresTransportOverridesByProfile()
+{
+    const auto collection = MapStyles::bundled();
+    const auto style = collection->getResolvedStyleByName(QStringLiteral("default"));
+    QVERIFY(style);
+    const auto yes = QStringLiteral("true");
+    const auto no = QStringLiteral("false");
     // Transport overrides follow the same profile and restart path as map details.
     const auto choices = MapRenderAttributes::choices(*style, QStringLiteral("transport"));
-    if (!choices.isEmpty()) {
-        const auto id = choices.first().toMap().value(QStringLiteral("id")).toString();
-        const QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        QSettings stored(directory.filePath(QStringLiteral("transport.ini")), QSettings::IniFormat);
-        ApplicationProfiles profiles(stored);
-        {
-            MapView map;
-            MapSession session(map, stored, &profiles);
-            QVERIFY(map.setRenderAttribute(id, yes));
-            profiles.setActive(QStringLiteral("pedestrian"));
-            QVERIFY(!map.renderAttributeOverrides().contains(id));
-            QVERIFY(map.setRenderAttribute(id, no));
-            profiles.setActive(QStringLiteral("default"));
-            QCOMPARE(map.renderAttributeOverrides().value(id).toString(), yes);
-        }
-        MapView reopened;
-        MapSession session(reopened, stored, &profiles);
-        QCOMPARE(reopened.renderAttributeOverrides().value(id).toString(), yes);
+    QVERIFY(!choices.isEmpty());
+    const auto id = choices.first().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(!id.isEmpty());
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings stored(directory.filePath(QStringLiteral("transport.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(stored);
+    {
+        MapView map;
+        MapSession session(map, stored, &profiles);
+        QVERIFY(map.setRenderAttribute(id, yes));
         profiles.setActive(QStringLiteral("pedestrian"));
-        QCOMPARE(reopened.renderAttributeOverrides().value(id).toString(), no);
+        QVERIFY(!map.renderAttributeOverrides().contains(id));
+        QVERIFY(map.setRenderAttribute(id, no));
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.renderAttributeOverrides().value(id).toString(), yes);
     }
+    MapView reopened;
+    MapSession session(reopened, stored, &profiles);
+    QCOMPARE(reopened.renderAttributeOverrides().value(id).toString(), yes);
+    profiles.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(reopened.renderAttributeOverrides().value(id).toString(), no);
 }
 
 void MapViewTest::showsDepthContoursWithTouch()
