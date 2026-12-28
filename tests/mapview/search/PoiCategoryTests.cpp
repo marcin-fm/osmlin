@@ -651,6 +651,39 @@ void PoiFilterTest::matchesTranslatedKeysByKind()
     QVERIFY(collisionIds(QStringLiteral("absent")).isEmpty());
 }
 
+void PoiFilterTest::checkPackagedCategories(MapSearch &search)
+{
+    search.setQuery(QStringLiteral("education"));
+    const auto education = search.localResults();
+    const auto educationId = QStringLiteral("poi-category:education");
+    QCOMPARE(std::count_if(education.cbegin(), education.cend(), [&](const auto &entry) {
+        return entry.categorySuggestion == educationId;
+    }), 1);
+    const auto educationQuery = search.poiQuery(educationId);
+    QVERIFY(educationQuery);
+    QVERIFY(educationQuery->categories.contains(QStringLiteral("education")));
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:other")));
+    // Android creates a synthetic map category named "Other"; it is not
+    // the packaged user_defined_other category.
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:Other")));
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:fee")));
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:shop")));
+    const auto otherId = QStringLiteral("poi-category:user_defined_other");
+    search.setQuery(QStringLiteral("user_defined_other"));
+    const auto otherRows = search.localResults();
+    QCOMPARE(std::count_if(otherRows.cbegin(), otherRows.cend(), [&](const auto &entry) {
+        return entry.categorySuggestion == otherId;
+    }), 1);
+    QTRY_VERIFY(firstPoiSuggestionRow(search, poiTypePhrase(QStringLiteral("user_defined_other"))) >= 0);
+    search.enterCategorySuggestion(firstPoiSuggestionRow(search, poiTypePhrase(QStringLiteral("user_defined_other"))));
+    QCOMPARE(search.category(), otherId);
+    const auto otherQuery = search.poiQuery(otherId);
+    QVERIFY(otherQuery);
+    QCOMPARE(otherQuery->categories.size(), 1);
+    QVERIFY(otherQuery->categories.contains(QStringLiteral("user_defined_other")));
+    QVERIFY(otherQuery->categories.value(QStringLiteral("user_defined_other")).isEmpty());
+}
+
 void PoiFilterTest::persistsLocalizedCategoryAlongsideCustomFilter()
 {
     const auto previousLocale = QLocale();
@@ -711,35 +744,9 @@ void PoiFilterTest::persistsLocalizedCategoryAlongsideCustomFilter()
     QVERIFY(customQuery->categories.contains(QStringLiteral("shop")));
     QVERIFY(customQuery->categories.value(QStringLiteral("shop")).isEmpty());
     QVERIFY(!customQuery->categories.contains(QStringLiteral("transportation")));
-    search.setQuery(QStringLiteral("education"));
-    const auto education = search.localResults();
-    const auto educationId = QStringLiteral("poi-category:education");
-    QCOMPARE(std::count_if(education.cbegin(), education.cend(), [&](const auto &entry) {
-        return entry.categorySuggestion == educationId;
-    }), 1);
-    const auto educationQuery = search.poiQuery(educationId);
-    QVERIFY(educationQuery);
-    QVERIFY(educationQuery->categories.contains(QStringLiteral("education")));
-    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:other")));
-    // Android creates a synthetic map category named "Other"; it is not
-    // the packaged user_defined_other category.
-    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:Other")));
-    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:fee")));
-    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:shop")));
-    const auto otherId = QStringLiteral("poi-category:user_defined_other");
-    search.setQuery(QStringLiteral("user_defined_other"));
-    const auto otherRows = search.localResults();
-    QCOMPARE(std::count_if(otherRows.cbegin(), otherRows.cend(), [&](const auto &entry) {
-        return entry.categorySuggestion == otherId;
-    }), 1);
-    QTRY_VERIFY(firstPoiSuggestionRow(search, poiTypePhrase(QStringLiteral("user_defined_other"))) >= 0);
-    search.enterCategorySuggestion(firstPoiSuggestionRow(search, poiTypePhrase(QStringLiteral("user_defined_other"))));
-    QCOMPARE(search.category(), otherId);
-    const auto otherQuery = search.poiQuery(otherId);
-    QVERIFY(otherQuery);
-    QCOMPARE(otherQuery->categories.size(), 1);
-    QVERIFY(otherQuery->categories.contains(QStringLiteral("user_defined_other")));
-    QVERIFY(otherQuery->categories.value(QStringLiteral("user_defined_other")).isEmpty());
+    checkPackagedCategories(search);
+    if (QTest::currentTestFailed())
+        return;
 
     auto collection = std::make_shared<OsmAnd::ObfsCollection>();
     collection->addFile(QFileInfo(QStringLiteral(OSMLIN_TEST_MAP)));

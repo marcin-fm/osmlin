@@ -2,9 +2,13 @@
 
 #include <QObject>
 
+class MapSearch;
+
 class PoiFilterTest : public QObject
 {
     Q_OBJECT
+
+    static void checkPackagedCategories(MapSearch &search);
 
 private slots:
     void matchesTranslatedKeysByKind();
