@@ -7,6 +7,7 @@ class PluginTest : public QObject
     Q_OBJECT
 
 private slots:
+    void readsAndroidOpeningHoursWithTranslator();
     void persistsBundledPlugins();
     void skiPluginProfileLifecycle();
     void nauticalPluginProfileLifecycle();

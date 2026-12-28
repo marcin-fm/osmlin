@@ -286,7 +286,7 @@ void PluginTest::isolatesPluginRoutersByOwner()
     QCOMPARE(survivingParameters.first().id, QStringLiteral("second_owner_parameter"));
 }
 
-void PluginTest::activatesAndroidPluginProfiles()
+void PluginTest::readsAndroidOpeningHoursWithTranslator()
 {
     FrenchPluginTokens translator;
     QVERIFY(QCoreApplication::installTranslator(&translator));
@@ -310,6 +310,13 @@ void PluginTest::activatesAndroidPluginProfiles()
         QVERIFY(filter.conditions.openNow);
         QVERIFY(filter.conditions.openAlways);
     }
+}
+
+void PluginTest::activatesAndroidPluginProfiles()
+{
+    FrenchPluginTokens translator;
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto storage = directory.filePath(QStringLiteral("packages"));
