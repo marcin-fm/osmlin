@@ -96,6 +96,7 @@ signals:
     void sideMarkersChanged();
 
 private:
+    void restoreMarkers();
     friend class MarkerHistoryTransaction;
     enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup, CreatedAt };
     using TrackGroups = QMap<QString, QStringList>;

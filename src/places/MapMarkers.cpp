@@ -115,11 +115,16 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         });
     }
 
-    if (!LinkedGpxArchive::recover(path) || !m_history->recover()) {
+    restoreMarkers();
+}
+
+void MapMarkers::restoreMarkers()
+{
+    if (!LinkedGpxArchive::recover(m_path) || !m_history->recover()) {
         m_loadFailed = true;
         return;
     }
-    QFile file(path);
+    QFile file(m_path);
     if (!file.exists())
         return;
     const auto document = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()) : QJsonDocument();
