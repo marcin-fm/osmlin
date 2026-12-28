@@ -204,6 +204,81 @@ bool RouteProvider::hasNavigableTrackSelection(const TrackSelection &selection)
     return extractTrack(selection).valid;
 }
 
+namespace {
+// Prefix removal changes every point-based index, including ranges that
+// straddle the join. Saved segment parts have no native road metadata.
+void trimTrackPrefix(Route &part, qsizetype skip)
+{
+    part.points.remove(0, skip);
+    part.edgeTimes.remove(0, std::min(skip, part.edgeTimes.size()));
+    part.steps.removeIf([skip](const auto &step) { return step.pointIndex < skip; });
+    for (auto &step : part.steps)
+        step.pointIndex -= skip;
+    part.roads.removeIf([skip](const auto &road) { return road.last < skip; });
+    for (auto &road : part.roads) {
+        road.first = std::max(qsizetype(0), road.first - skip);
+        road.last -= skip;
+    }
+    part.alarms.removeIf([skip](const auto &alarm) { return alarm.last < skip; });
+    for (auto &alarm : part.alarms) {
+        alarm.first = std::max(qsizetype(0), alarm.first - skip);
+        alarm.last -= skip;
+    }
+    part.trafficLights.removeIf([skip](const auto index) { return index < skip; });
+    for (auto &index : part.trafficLights)
+        index -= skip;
+}
+
+bool readSavedInstructions(Route &part, const Gpx::TrkSegment &segment, const QList<qsizetype> &indices,
+                           const Options &options, double speed, bool &hasSavedRoute)
+{
+    for (const auto &bundle : segment.routeSegments) {
+        if (options.progress && options.progress->cancelled)
+            return false;
+        bool validIndex = false;
+        const auto start = bundle->startTrackPointIndex.toLongLong(&validIndex);
+        if (!validIndex || start < 0 || start >= indices.size() || indices.at(start) < 0)
+            continue;
+        const auto point = indices.at(start);
+        if (!bundle->turnType.isEmpty()) {
+            auto turn = TurnType::fromString(bundle->turnType.toStdString(), false);
+            const auto text = instruction(turn);
+            if (!text.isEmpty()) {
+                QString street, ref, exitRef;
+                const auto names = bundle->names.split(QLatin1Char(','), Qt::SkipEmptyParts);
+                for (const auto &name : names) {
+                    bool valid = false;
+                    const auto index = name.toInt(&valid);
+                    if (!valid || index < 0 || index >= segment.routeTypes.size())
+                        continue;
+                    const auto &type = segment.routeTypes.at(index);
+                    if (type->tag == QStringLiteral("name"))
+                        street = type->value;
+                    else if (type->tag == QStringLiteral("ref"))
+                        ref = type->value;
+                    else if (type->tag == QStringLiteral("junction:ref"))
+                        exitRef = type->value;
+                }
+                part.steps.append({part.points.at(point), text, 0, point, bundle->turnType,
+                                   bundle->skipTurn == QStringLiteral("true"),
+                                   laneDirections(TurnType::lanesFromString(bundle->turnLanes.toStdString())),
+                                   street, ref, exitRef, bundle->turnAngle.toFloat()});
+            }
+        }
+        const auto length = bundle->length.toLongLong();
+        const double seconds = bundle->segmentTime.toDouble();
+        if (length > 1 && length <= indices.size() - start) {
+            const auto end = indices.at(start + length - 1);
+            if (end > point) {
+                hasSavedRoute = true;
+                addSegmentTime(part, point, end, seconds, speed);
+            }
+        }
+    }
+    return true;
+}
+}
+
 RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection, const QList<QUrl> &maps,
                                                 const QString &profile, const TrackApproach &approach,
                                                 const Options &options)
@@ -244,6 +319,28 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     const auto &document = *selection.document;
     auto segments = std::move(extracted.segments);
     auto routePoints = std::move(extracted.routePoints);
+    const auto speed = profileSpeed(profile);
+    enum class PartKind { Recalculated, SavedSegment, PlainSegment };
+    const auto join = [&](Route &result, const Route &part, PartKind kind) {
+        const auto endpoint = part.points.constFirst();
+        const auto previous = result.points.isEmpty() ? start : std::optional(result.points.constLast());
+        const auto gap = previous ? geoCoordinate(*previous).distanceTo(geoCoordinate(endpoint)) : 0;
+        if (routeConnections && gap > 60) {
+            const auto connector = calculateRoadRoute(maps, *previous, endpoint, profile, {}, options);
+            if (connector.error.isEmpty())
+                appendTrackPart(result, connector, speed);
+            else
+                result.warning = QCoreApplication::translate("RouteProvider",
+                    "Could not calculate one or more offline track connections; straight lines are used.");
+        }
+        // A whole saved route without connections is followed as-is.
+        const bool saved = kind != PartKind::PlainSegment;
+        const bool insertStart = gap > (saved ? 15 : 60) && !(saved && wholeTrack && !routeConnections);
+        const bool isolated = kind != PartKind::Recalculated && gap > 0 && part.points.size() == 1;
+        if (result.points.isEmpty() && (insertStart || isolated))
+            result.points.append(*previous);
+        appendTrackPart(result, part, speed);
+    };
     if (extracted.reverseSaved) {
         const auto origin = routePoints.takeFirst();
         const auto destination = routePoints.takeLast();
@@ -263,43 +360,10 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         }
         if (skip == recalculated.points.size() - 1 && start == recalculated.points.last())
             --skip;
-        if (skip > 0) {
-            recalculated.points.remove(0, skip);
-            recalculated.edgeTimes.remove(0, std::min(skip, recalculated.edgeTimes.size()));
-            recalculated.steps.removeIf([skip](const auto &step) { return step.pointIndex < skip; });
-            for (auto &step : recalculated.steps)
-                step.pointIndex -= skip;
-            recalculated.roads.removeIf([skip](const auto &road) { return road.last < skip; });
-            for (auto &road : recalculated.roads) {
-                road.first = std::max(qsizetype(0), road.first - skip);
-                road.last -= skip;
-            }
-            recalculated.alarms.removeIf([skip](const auto &alarm) { return alarm.last < skip; });
-            for (auto &alarm : recalculated.alarms) {
-                alarm.first = std::max(qsizetype(0), alarm.first - skip);
-                alarm.last -= skip;
-            }
-            recalculated.trafficLights.removeIf([skip](const auto index) { return index < skip; });
-            for (auto &index : recalculated.trafficLights)
-                index -= skip;
-        }
+        if (skip > 0)
+            trimTrackPrefix(recalculated, skip);
         Route joined;
-        const auto speed = profileSpeed(profile);
-        const auto gap = start ? geoCoordinate(*start).distanceTo(geoCoordinate(recalculated.points.constFirst())) : 0;
-        if (start && routeConnections && gap > 60) {
-            const auto connector = calculateRoadRoute(maps, *start, recalculated.points.constFirst(), profile, {}, options);
-            if (connector.error.isEmpty()) {
-                appendTrackPart(joined, connector, speed);
-            } else {
-                joined.warning = QCoreApplication::translate("RouteProvider",
-                    "Could not calculate one or more offline track connections; straight lines are used.");
-            }
-        }
-        if (start && joined.points.isEmpty() && gap > 15
-            && !(wholeTrack && !routeConnections)) {
-            joined.points.append(*start);
-        }
-        appendTrackPart(joined, recalculated, speed);
+        join(joined, recalculated, PartKind::Recalculated);
         for (qsizetype i = 1; i < joined.points.size(); ++i)
             joined.distance += geoCoordinate(joined.points.at(i - 1)).distanceTo(geoCoordinate(joined.points.at(i)));
         for (const auto seconds : joined.edgeTimes)
@@ -335,7 +399,6 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     QList<Route> parts;
     QList<QPointF> trackPoints;
     bool hasSavedRoute = false;
-    const auto speed = profileSpeed(profile);
     if (selection.reverse)
         std::reverse(segments.begin(), segments.end());
     for (const auto &segment : segments) {
@@ -356,51 +419,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         part.edgeTimes.resize(part.points.size() - 1);
         addSegmentTime(part, 0, part.points.size() - 1, 0, speed);
         // GPXRouteParams prefers saved OsmAndRouterV2 turn instructions.
-        if (useInstructions) {
-            for (const auto &bundle : segment->routeSegments) {
-                if (options.progress && options.progress->cancelled)
-                    return {};
-                bool validIndex = false;
-                const auto start = bundle->startTrackPointIndex.toLongLong(&validIndex);
-                if (!validIndex || start < 0 || start >= indices.size() || indices.at(start) < 0)
-                    continue;
-                const auto point = indices.at(start);
-                if (!bundle->turnType.isEmpty()) {
-                    auto turn = TurnType::fromString(bundle->turnType.toStdString(), false);
-                    const auto text = instruction(turn);
-                    if (!text.isEmpty()) {
-                        QString street, ref, exitRef;
-                        const auto names = bundle->names.split(QLatin1Char(','), Qt::SkipEmptyParts);
-                        for (const auto &name : names) {
-                            bool valid = false;
-                            const auto index = name.toInt(&valid);
-                            if (!valid || index < 0 || index >= segment->routeTypes.size())
-                                continue;
-                            const auto &type = segment->routeTypes.at(index);
-                            if (type->tag == QStringLiteral("name"))
-                                street = type->value;
-                            else if (type->tag == QStringLiteral("ref"))
-                                ref = type->value;
-                            else if (type->tag == QStringLiteral("junction:ref"))
-                                exitRef = type->value;
-                        }
-                        part.steps.append({part.points.at(point), text, 0, point, bundle->turnType,
-                                           bundle->skipTurn == QStringLiteral("true"),
-                                           laneDirections(TurnType::lanesFromString(bundle->turnLanes.toStdString())),
-                                           street, ref, exitRef, bundle->turnAngle.toFloat()});
-                    }
-                }
-                const auto length = bundle->length.toLongLong();
-                const double seconds = bundle->segmentTime.toDouble();
-                if (length > 1 && length <= indices.size() - start) {
-                    const auto end = indices.at(start + length - 1);
-                    if (end > point) {
-                        hasSavedRoute = true;
-                        addSegmentTime(part, point, end, seconds, speed);
-                    }
-                }
-            }
-        }
+        if (useInstructions && !readSavedInstructions(part, *segment, indices, options, speed, hasSavedRoute))
+            return {};
         if (part.steps.isEmpty())
             addMissingTurns(part, speed);
         trackPoints.append(part.points);
@@ -424,31 +444,10 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
             continue;
         }
         if (skip > 0) {
-            part.points.remove(0, skip);
-            part.edgeTimes.remove(0, skip);
-            part.steps.removeIf([skip](const auto &step) { return step.pointIndex < skip; });
-            for (auto &step : part.steps)
-                step.pointIndex -= skip;
+            trimTrackPrefix(part, skip);
             skip = 0;
         }
-        const auto endpoint = part.points.constFirst();
-        const auto previous = route.points.isEmpty() ? start : std::optional(route.points.constLast());
-        const auto gap = previous ? geoCoordinate(*previous).distanceTo(geoCoordinate(endpoint)) : 0;
-        if (routeConnections && gap > 60) {
-            const auto connector = calculateRoadRoute(maps, *previous, endpoint, profile, {}, options);
-            if (connector.error.isEmpty())
-                appendTrackPart(route, connector, speed);
-            else
-                route.warning = QCoreApplication::translate("RouteProvider",
-                    "Could not calculate one or more offline track connections; straight lines are used.");
-        }
-        // RouteCalculationResult adds the actual position for a saved route; a
-        // whole saved route with connections disabled is followed as-is.
-        const double initialGap = hasSavedRoute ? 15 : 60;
-        const bool insertStart = gap > initialGap && !(hasSavedRoute && wholeTrack && !routeConnections);
-        if (route.points.isEmpty() && (insertStart || (gap > 0 && part.points.size() == 1)))
-            route.points.append(*previous);
-        appendTrackPart(route, part, speed);
+        join(route, part, hasSavedRoute ? PartKind::SavedSegment : PartKind::PlainSegment);
     }
     if (route.points.size() < 2)
         return noPath();
