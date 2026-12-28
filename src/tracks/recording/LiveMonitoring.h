@@ -30,6 +30,8 @@ public:
         int nextStopDistance = 0;
         int batteryLevel = -1;
         bool hasRoute = false;
+
+        void setRoute(double remainingSeconds, double secondsToStop, double remaining, double remainingToStop);
     };
 
     LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles,

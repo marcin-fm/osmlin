@@ -153,6 +153,16 @@ QUrl LiveMonitoring::expand(const QString &urlTemplate, const QGeoPositionInfo &
     return url;
 }
 
+void LiveMonitoring::Navigation::setRoute(double remainingSeconds, double secondsToStop,
+                                          double remaining, double remainingToStop)
+{
+    hasRoute = true;
+    arrivalDuration = qRound64(remainingSeconds * 1000);
+    nextStopDuration = secondsToStop > 0 ? qRound64(secondsToStop * 1000) : arrivalDuration;
+    remainingDistance = qRound(remaining);
+    nextStopDistance = remainingToStop > 0 ? qRound(remainingToStop) : remainingDistance;
+}
+
 int LiveMonitoring::distanceToMarker(const QGeoCoordinate &location, const QGeoCoordinate &marker)
 {
     if (!location.isValid() || !marker.isValid())

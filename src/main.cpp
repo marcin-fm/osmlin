@@ -434,13 +434,8 @@ int main(int argc, char **argv)
                     battery.refresh();
                     navigation.batteryLevel = battery.percentage();
                     if (const auto *progress = displayed ? planner->progressForFix(fix) : nullptr) {
-                        navigation.hasRoute = true;
-                        navigation.arrivalDuration = qRound64(progress->remainingSeconds * 1000);
-                        navigation.nextStopDuration = progress->secondsToStop > 0
-                            ? qRound64(progress->secondsToStop * 1000) : navigation.arrivalDuration;
-                        navigation.remainingDistance = qRound(progress->remaining);
-                        navigation.nextStopDistance = progress->remainingToStop > 0
-                            ? qRound(progress->remainingToStop) : navigation.remainingDistance;
+                        navigation.setRoute(progress->remainingSeconds, progress->secondsToStop,
+                                            progress->remaining, progress->remainingToStop);
                     } else {
                         navigation.remainingDistance = LiveMonitoring::distanceToMarker(fix.coordinate(),
                                                                                         markers.firstActiveLocation());
