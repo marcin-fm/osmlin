@@ -369,6 +369,8 @@ void MapViewTest::completesPartialCoordinateWithTouch()
              QStringLiteral("Complete coordinates: -90"));
     map->search()->setQuery(QStringLiteral("S 90.01"));
     QTRY_VERIFY(!offersCompletion());
+    map->search()->setQuery(QStringLiteral("S 12.5"));
+    QTRY_VERIFY(offersCompletion());
     map->search()->setQuery(QStringLiteral("S-12.5"));
     QTRY_VERIFY(!offersCompletion());
     map->search()->setQuery(QStringLiteral("S 12.5"));

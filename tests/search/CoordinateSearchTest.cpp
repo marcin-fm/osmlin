@@ -16,6 +16,8 @@ class CoordinateSearchTest : public QObject
     Q_OBJECT
 
 private slots:
+    void incompleteLatitude_data();
+    void incompleteLatitude();
     void searchesCoordinates_data();
     void searchesCoordinates();
     void shortlinkZoom_data();
@@ -30,6 +32,25 @@ private slots:
     void completesEmptyQuickActionAddressWithoutCollection_data();
     void completesEmptyQuickActionAddressWithoutCollection();
 };
+
+void CoordinateSearchTest::incompleteLatitude_data()
+{
+    QTest::addColumn<QString>("input");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("overflow") << QStringLiteral("9").repeated(400) << QString();
+    QTest::newRow("south-pole") << QStringLiteral("S 90") << QStringLiteral("-90");
+    QTest::newRow("past-pole") << QStringLiteral("S 90.01") << QString();
+    QTest::newRow("signed-hemisphere") << QStringLiteral("S-12.5") << QString();
+    QTest::newRow("south") << QStringLiteral("S 12.5") << QStringLiteral("-12.5");
+}
+
+void CoordinateSearchTest::incompleteLatitude()
+{
+    QFETCH(QString, input);
+    QFETCH(QString, expected);
+    MapSearch search;
+    QCOMPARE(search.incompleteLatitude(input), expected);
+}
 
 void CoordinateSearchTest::searchesCoordinates_data()
 {
