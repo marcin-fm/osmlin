@@ -17,6 +17,7 @@ private slots:
     void ranksAndFiltersCombinedHistory();
     void groupsFutureHistoryByStandaloneMonth();
     void recordsAlternateNamesFromIndexedPoiSearch();
+    void filtersTourismInEnglishAndFrench();
     void retainsRecordedPoiMetadataUntilMoved();
     void resolvesHistoryAddressTypes();
     void sortsHistoryByAnalyzedTrackStart();

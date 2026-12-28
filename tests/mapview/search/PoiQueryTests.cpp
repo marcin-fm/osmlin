@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QPromise>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -77,33 +78,6 @@ void SearchHistoryTest::recordsAlternateNamesFromIndexedPoiSearch()
         }
     }
     QVERIFY(foundAlternate);
-    QSettings filterSettings(directory.filePath(QStringLiteral("eiffel-filter.ini")), QSettings::IniFormat);
-    multilingual.setSettings(filterSettings);
-    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Tourist attraction Q243"),
-                                                        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
-    QVERIFY2(!filterId.isEmpty(), qPrintable(multilingual.filterError()));
-    multilingual.setQuery({});
-    multilingual.setCategory(filterId);
-    QTRY_VERIFY(!multilingual.busy());
-    bool foundFiltered = false;
-    for (int row = 0; row < multilingual.rowCount(); ++row)
-        foundFiltered |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
-            == QLatin1String("Tour Eiffel");
-    QVERIFY(foundFiltered);
-    const auto previousLocale = QLocale();
-    QLocale::setDefault(QLocale(QLocale::French, QLocale::France));
-    const auto frenchId = multilingual.saveCustomFilter({}, QStringLiteral("French Eiffel lookup"),
-        QStringLiteral("Attraction touristique Q243"),
-        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
-    multilingual.setCategory(frenchId);
-    QTRY_VERIFY(!multilingual.busy());
-    bool foundFrench = false;
-    for (int row = 0; row < multilingual.rowCount(); ++row)
-        foundFrench |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
-            == QLatin1String("Tour Eiffel");
-    QLocale::setDefault(previousLocale);
-    QVERIFY(!frenchId.isEmpty());
-    QVERIFY(foundFrench);
     multilingual.setCategory({});
     multilingual.setQuery(QStringLiteral("Q243"));
     QTRY_VERIFY(!multilingual.busy());
@@ -130,6 +104,47 @@ void SearchHistoryTest::recordsAlternateNamesFromIndexedPoiSearch()
         const auto names = multilingual.osmPoi(row).value(QStringLiteral("names")).toMap();
         QVERIFY(names.value(QString()).toString() != QLatin1String("Tour Eiffel"));
     }
+}
+
+void SearchHistoryTest::filtersTourismInEnglishAndFrench()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
+    QVERIFY(eiffel.isLocalFile());
+    auto paris = std::make_shared<OsmAnd::ObfsCollection>();
+    paris->addFile(QFileInfo(eiffel.toLocalFile()));
+    QSettings filterSettings(directory.filePath(QStringLiteral("eiffel-filter.ini")), QSettings::IniFormat);
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([previousLocale] { QLocale::setDefault(previousLocale); });
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+    MapSearch multilingual;
+    multilingual.setCenter(QPointF(2.2945, 48.8584));
+    multilingual.setCollection(paris);
+    multilingual.setSettings(filterSettings);
+    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Tourist attraction Q243"),
+                                                        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
+    QVERIFY2(!filterId.isEmpty(), qPrintable(multilingual.filterError()));
+    multilingual.setQuery({});
+    multilingual.setCategory(filterId);
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundFiltered = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row)
+        foundFiltered |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            == QLatin1String("Tour Eiffel");
+    QVERIFY(foundFiltered);
+    QLocale::setDefault(QLocale(QLocale::French, QLocale::France));
+    const auto frenchId = multilingual.saveCustomFilter({}, QStringLiteral("French Eiffel lookup"),
+        QStringLiteral("Attraction touristique Q243"),
+        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
+    multilingual.setCategory(frenchId);
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundFrench = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row)
+        foundFrench |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            == QLatin1String("Tour Eiffel");
+    QVERIFY(!frenchId.isEmpty());
+    QVERIFY(foundFrench);
 }
 
 void MapViewTest::searchesNamedPointsOfInterest()
