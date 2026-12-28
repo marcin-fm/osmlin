@@ -307,14 +307,6 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     QCOMPARE(downloads.drawerUpdateCount(), 1);
     QCOMPARE(downloads.updateCount(), 1);
 
-    const auto localIndex = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeFile(localIndex, body));
-    MapDownloads local(directory.path(), QUrl::fromLocalFile(localIndex), {});
-    local.refresh();
-    QTRY_VERIFY(local.activity().isEmpty());
-    QCOMPARE(local.updateCount(), 1);
-    QCOMPARE(local.drawerUpdateCount(), 0);
-
     QVERIFY(QFile::rename(active, backup));
     fail = false;
     downloads.refresh();
@@ -322,6 +314,22 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(downloads.drawerUpdateCount(), 0);
     QCOMPARE(downloads.updateCount(), 1);
+}
+
+void MapDownloadsTest::excludesLocalCatalogUpdatesFromDrawer()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto active = directory.filePath(fileName);
+    QVERIFY(writeFile(active, mapWithDate(mapTimestamp - 60000)));
+    const auto body = catalog();
+    const auto localIndex = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(localIndex, body));
+    MapDownloads local(directory.path(), QUrl::fromLocalFile(localIndex), {});
+    local.refresh();
+    QTRY_VERIFY(local.activity().isEmpty());
+    QCOMPARE(local.updateCount(), 1);
+    QCOMPARE(local.drawerUpdateCount(), 0);
 }
 
 void MapDownloadsTest::recoversFromMalformedCatalogRefresh()
