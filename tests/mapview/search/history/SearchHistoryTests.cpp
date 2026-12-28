@@ -309,13 +309,8 @@ void SearchHistoryTest::retriesClearWhileDisabled()
     QVERIFY(!afterClear.enabled());
 }
 
-void SearchHistoryTest::ranksAndFiltersCombinedHistory()
+static void checkCombinedChronology(SearchHistory &recentSearch, SearchHistory &recentNavigation)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    SearchHistory recentSearch(directory.filePath(QStringLiteral("recent-search.json")));
-    SearchHistory recentNavigation(directory.filePath(QStringLiteral("recent-navigation.json")), nullptr, nullptr,
-                                   SearchHistory::Source::Navigation);
     const QJsonObject older{{"latitude", 51.0}, {"longitude", 13.0},
                             {"pointDescription", "location#Older"},
                             {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
@@ -328,9 +323,10 @@ void SearchHistoryTest::ranksAndFiltersCombinedHistory()
     QCOMPARE(ordered.size(), 2);
     QCOMPARE(ordered.at(0).toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Newer"));
     QCOMPARE(ordered.at(1).toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Older"));
-    // The History tab is chronological, while query suggestions use Android's
-    // frequency-sensitive rank across both sources.
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+}
+
+static void checkSuggestionOrder(SearchHistory &recentSearch, SearchHistory &recentNavigation, qint64 now)
+{
     QJsonObject frequent{{"latitude", 51.0}, {"longitude", 13.0},
                          {"pointDescription", "location#Shared frequent"},
                          {"lastAccessedTime", now - 60'000}, {"source", "SEARCH"},
@@ -371,6 +367,11 @@ void SearchHistoryTest::ranksAndFiltersCombinedHistory()
                                                          QGeoCoordinate());
     QCOMPARE(noOrigin.at(0).toMap().value(QStringLiteral("placeTitle")).toString(),
              QStringLiteral("Shared recent"));
+}
+
+static void checkStoredHistoryLabels(SearchHistory &recentSearch, SearchHistory &recentNavigation,
+                                     const QTemporaryDir &directory, qint64 now)
+{
     QJsonObject typed{{"latitude", 51.0}, {"longitude", 15.0},
                        {"pointDescription", "poi.Coffee shop#Espresso"},
                        {"poiCategoryKey", "sustenance"}, {"poiSubtypeKey", "cafe"},
@@ -400,6 +401,27 @@ void SearchHistoryTest::ranksAndFiltersCombinedHistory()
                  QStringLiteral("Ancient Citadel"));
         QVERIFY(reloaded.filteredHistory(nullptr, QStringLiteral("unknown citadel")).isEmpty());
     }
+}
+
+void SearchHistoryTest::ranksAndFiltersCombinedHistory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory recentSearch(directory.filePath(QStringLiteral("recent-search.json")));
+    SearchHistory recentNavigation(directory.filePath(QStringLiteral("recent-navigation.json")), nullptr, nullptr,
+                                   SearchHistory::Source::Navigation);
+    checkCombinedChronology(recentSearch, recentNavigation);
+    if (QTest::currentTestFailed())
+        return;
+    // The History tab is chronological, while query suggestions use Android's
+    // frequency-sensitive rank across both sources.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    checkSuggestionOrder(recentSearch, recentNavigation, now);
+    if (QTest::currentTestFailed())
+        return;
+    checkStoredHistoryLabels(recentSearch, recentNavigation, directory, now);
+    if (QTest::currentTestFailed())
+        return;
     QJsonObject filter{{"latitude", 51.0}, {"longitude", 16.0},
                        {"pointDescription", "custom_poi_filter#Cafes"},
                        {"lastAccessedTime", now}, {"source", "SEARCH"}};
