@@ -25,6 +25,7 @@
 #include "mapview/places/FavoriteAppearanceTest.h"
 #include "mapview/places/SavedPlaceSelectionTest.h"
 #include "mapview/search/SearchLinkTest.h"
+#include "mapview/search/lifecycle/SearchReplacementTest.h"
 #include "mapview/places/MapMarkerTest.h"
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/tracks/filter/TrackFilterCriteriaTest.h"
@@ -364,6 +365,7 @@ static auto guiTestSuites()
         {"poi-filter-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PoiFilterTest>(); }},
         {"search-history-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryTest>(); }},
         {"search-link-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchLinkTest>(); }},
+        {"search-replacement-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchReplacementTest>(); }},
         {"saved-place-selection-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SavedPlaceSelectionTest>(); }},
         {"search-history-deletion-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SearchHistoryDeletionTest>(); }},
         {"track-recovery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRecoveryTest>(); }},
