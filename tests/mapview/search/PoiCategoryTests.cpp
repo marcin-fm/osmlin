@@ -347,6 +347,30 @@ void MapViewTest::reopensRealPoiHistoryWithLocale()
     QCOMPARE(search.historyPoiCategoryTitle(key), QStringLiteral("Tourism"));
 }
 
+static void verifyLegacyRecentFilters(QSettings &settings, const QString &custom)
+{
+    settings.setValue(QStringLiteral("search/recentPoiFilters"), QStringList{QStringLiteral("bakery"), custom});
+    MapSearch legacy;
+    legacy.setSettings(settings);
+    const auto legacyRecent = legacy.recentCategories();
+    QCOMPARE(legacyRecent.size(), 2);
+    QCOMPARE(legacyRecent.at(0).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("poi-type:shop/bakery"));
+    QCOMPARE(legacyRecent.at(1).toMap().value(QStringLiteral("key")).toString(), custom);
+}
+
+void PoiFilterTest::decodesLegacyRecentFilters()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
+    MapSearch search;
+    search.setSettings(settings);
+    const auto custom = search.saveCustomFilter({}, QStringLiteral("Defined other postcode"), {},
+        {{QStringLiteral("shop"), QVariant::fromValue(nullptr)}});
+    QCOMPARE(custom, QStringLiteral("user_defined_other_postcode"));
+    verifyLegacyRecentFilters(settings, custom);
+}
+
 void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
 {
     const QTemporaryDir directory;
@@ -492,13 +516,7 @@ void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
     QVERIFY(std::any_of(saved.cbegin(), saved.cend(), [&](const auto &entry) {
         return entry.toMap().value(QStringLiteral("key")).toString() == registryId;
     }));
-    settings.setValue(QStringLiteral("search/recentPoiFilters"), QStringList{QStringLiteral("bakery"), custom});
-    MapSearch legacy;
-    legacy.setSettings(settings);
-    const auto legacyRecent = legacy.recentCategories();
-    QCOMPARE(legacyRecent.size(), 2);
-    QCOMPARE(legacyRecent.at(0).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("poi-type:shop/bakery"));
-    QCOMPARE(legacyRecent.at(1).toMap().value(QStringLiteral("key")).toString(), custom);
+    verifyLegacyRecentFilters(settings, custom);
 }
 
 void MapViewTest::searchesLocalizedPoiFilters()
