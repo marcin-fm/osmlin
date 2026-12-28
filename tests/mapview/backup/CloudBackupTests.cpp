@@ -662,6 +662,42 @@ void MapViewTest::reviewsUnconfirmedManualCloudVersion()
     QVERIFY(cloud.lastManualUploadTime() > 0);
 }
 
+namespace {
+void verifyManualTrackUpload(const CloudServer &server, PlaceBackup &local, const QString &name)
+{
+    const auto request = server.requests.at(6);
+    QCOMPARE(request.method, QByteArray("POST"));
+    QCOMPARE(request.path, QStringLiteral("/userdata/upload-file"));
+    QCOMPARE(request.fields.queryItemValue("type"), QStringLiteral("GPX"));
+    QCOMPARE(request.fields.queryItemValue("name", QUrl::FullyDecoded), name);
+    QCOMPARE(request.fields.queryItemValue("deviceid"), QStringLiteral("33"));
+    QCOMPARE(request.fields.queryItemValue("accessToken", QUrl::FullyDecoded), QStringLiteral("test+token/?&"));
+    QCOMPARE(request.fields.queryItemValue("autoSync"), QStringLiteral("false"));
+    QVERIFY(request.fields.queryItemValue("clienttime").toLongLong() > 0);
+    QCOMPARE(uploadedData(request, name.toUtf8()), local.prepareCloudItem("GPX", name).data);
+    const auto sidecar = server.requests.at(7);
+    const auto infoName = name + QStringLiteral(".info");
+    QCOMPARE(sidecar.fields.queryItemValue("name", QUrl::FullyDecoded), infoName);
+    const auto metadata = QJsonDocument::fromJson(uploadedData(sidecar, infoName.toUtf8())).object();
+    QCOMPARE(metadata.value("file").toString(), QStringLiteral("/tracks/") + name);
+    QCOMPARE(metadata.value("color").toString(), QStringLiteral("#0033aa"));
+    QCOMPARE(metadata.value("width").toString(), QStringLiteral("thin"));
+    QCOMPARE(metadata.value("split_type").toString(), QStringLiteral("distance"));
+    QCOMPARE(metadata.value("split_interval").toDouble(), 125.5);
+}
+
+void verifyFavoriteGroupUpload(const CloudServer &server)
+{
+    const auto group = server.requests.at(9);
+    QCOMPARE(group.fields.queryItemValue("type"), QStringLiteral("FAVOURITES"));
+    QCOMPARE(group.fields.queryItemValue("name", QUrl::FullyDecoded), QStringLiteral("favorites-Trips_%_North.gpx"));
+    const auto data = uploadedData(group, "favorites-Trips_%_North.gpx");
+    QVERIFY(data.contains("Campsite"));
+    QVERIFY(data.contains("Trips/North"));
+    QVERIFY(!data.contains("Other place"));
+}
+}
+
 void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
 {
     const QTemporaryDir directory;
@@ -748,25 +784,9 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
         QTRY_VERIFY(reopened.state() == CloudBackup::SignedIn && !reopened.busy());
         QCOMPARE(reopened.lastManualUploadTime(), 0);
     }
-    const auto request = server.requests.at(6);
-    QCOMPARE(request.method, QByteArray("POST"));
-    QCOMPARE(request.path, QStringLiteral("/userdata/upload-file"));
-    QCOMPARE(request.fields.queryItemValue("type"), QStringLiteral("GPX"));
-    QCOMPARE(request.fields.queryItemValue("name", QUrl::FullyDecoded), name);
-    QCOMPARE(request.fields.queryItemValue("deviceid"), QStringLiteral("33"));
-    QCOMPARE(request.fields.queryItemValue("accessToken", QUrl::FullyDecoded), QStringLiteral("test+token/?&"));
-    QCOMPARE(request.fields.queryItemValue("autoSync"), QStringLiteral("false"));
-    QVERIFY(request.fields.queryItemValue("clienttime").toLongLong() > 0);
-    QCOMPARE(uploadedData(request, name.toUtf8()), local.prepareCloudItem("GPX", name).data);
-    const auto sidecar = server.requests.at(7);
-    const auto infoName = name + QStringLiteral(".info");
-    QCOMPARE(sidecar.fields.queryItemValue("name", QUrl::FullyDecoded), infoName);
-    const auto metadata = QJsonDocument::fromJson(uploadedData(sidecar, infoName.toUtf8())).object();
-    QCOMPARE(metadata.value("file").toString(), QStringLiteral("/tracks/") + name);
-    QCOMPARE(metadata.value("color").toString(), QStringLiteral("#0033aa"));
-    QCOMPARE(metadata.value("width").toString(), QStringLiteral("thin"));
-    QCOMPARE(metadata.value("split_type").toString(), QStringLiteral("distance"));
-    QCOMPARE(metadata.value("split_interval").toDouble(), 125.5);
+    verifyManualTrackUpload(server, local, name);
+    if (QTest::currentTestFailed())
+        return;
 
     cloud.upload(QStringLiteral("FAVOURITES"), QStringLiteral("Trips/North"));
     QTRY_VERIFY(!cloud.busy());
@@ -774,13 +794,9 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     QVERIFY(!cloud.result().isEmpty());
     QVERIFY(!cloud.error().isEmpty()); // The upload succeeded even though refreshing failed.
     QCOMPARE(cloud.files().size(), 3);
-    const auto group = server.requests.at(9);
-    QCOMPARE(group.fields.queryItemValue("type"), QStringLiteral("FAVOURITES"));
-    QCOMPARE(group.fields.queryItemValue("name", QUrl::FullyDecoded), QStringLiteral("favorites-Trips_%_North.gpx"));
-    const auto data = uploadedData(group, "favorites-Trips_%_North.gpx");
-    QVERIFY(data.contains("Campsite"));
-    QVERIFY(data.contains("Trips/North"));
-    QVERIFY(!data.contains("Other place"));
+    verifyFavoriteGroupUpload(server);
+    if (QTest::currentTestFailed())
+        return;
 
     // Automatic backup is opt-in and only uploads selected local categories.
     {
