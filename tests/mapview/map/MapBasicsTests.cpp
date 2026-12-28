@@ -10,8 +10,6 @@
 #include <QAccessible>
 #include <QDir>
 #include <QQmlApplicationEngine>
-#include <QQmlComponent>
-#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QScopeGuard>
@@ -19,8 +17,6 @@
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QtTest>
-
-#include <array>
 
 using namespace MapViewTestSupport;
 
@@ -41,80 +37,6 @@ void panMapAndVerifyRendered(QQuickWindow *window, MapView *map)
     QTRY_VERIFY(hasMapDetail(changedMapImage(window, {previous})));
 }
 
-}
-
-void verifyMapChromeLayoutPolicy()
-{
-    struct Scenario {
-        const char *name;
-        bool compact;
-        int layerDepth;
-        bool measuring;
-        bool placeVisible;
-        bool placeDetailsExpanded;
-        bool routeVisible;
-        qreal placePanelY;
-        qreal routePanelY;
-        qreal pageHeight;
-        qreal zoomPanelHeight;
-        bool compactActionsVisible;
-        bool topActionsVisible;
-        bool compassAvailable;
-        qreal unobstructedBottom;
-        qreal zoomPanelY;
-    };
-    const std::array scenarios{
-        Scenario{"compact-clear-map", true, 1, false, false, false, false, 500, 400, 720, 120, true, true, true, 720, 592},
-        Scenario{"layered-page", true, 2, false, false, false, false, 500, 400, 720, 120, false, false, false, 720, 592},
-        Scenario{"measuring", true, 1, true, false, false, false, 500, 400, 720, 120, false, true, true, 720, 592},
-        Scenario{"place-panel", true, 1, false, true, false, false, 520, 400, 720, 120, false, true, true, 520, 392},
-        Scenario{"expanded-place-details", true, 1, false, true, true, false, 520, 400, 720, 120, false, false, false, 520, 392},
-        Scenario{"route-panel", true, 1, false, false, false, true, 520, 360, 720, 120, false, true, true, 360, 232},
-        Scenario{"place-over-route", true, 1, false, true, false, true, 520, 360, 720, 120, false, true, true, 520, 392},
-        Scenario{"wide-layout", false, 1, false, false, false, false, 520, 360, 720, 120, false, false, true, 720, 592},
-        Scenario{"zoom-panel-edge-floor", false, 1, false, false, false, true, 520, 20, 120, 120, false, false, true, 20, 8}
-    };
-
-    for (const auto &scenario : scenarios) {
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
-        import QtQuick
-        import Osmlin
-        MapChromeLayout {}
-        )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/MapChromeLayoutTest.qml")));
-        auto *layout = component.createWithInitialProperties({
-            {QStringLiteral("compact"), scenario.compact},
-            {QStringLiteral("layerDepth"), scenario.layerDepth},
-            {QStringLiteral("measuring"), scenario.measuring},
-            {QStringLiteral("placeVisible"), scenario.placeVisible},
-            {QStringLiteral("placeDetailsExpanded"), scenario.placeDetailsExpanded},
-            {QStringLiteral("routeActive"), scenario.routeVisible},
-            {QStringLiteral("resumePending"), false},
-            {QStringLiteral("pageWidth"), 800.0},
-            {QStringLiteral("panelMaxWidth"), 400.0},
-            {QStringLiteral("placePanelY"), scenario.placePanelY},
-            {QStringLiteral("routePanelY"), scenario.routePanelY},
-            {QStringLiteral("pageHeight"), scenario.pageHeight},
-            {QStringLiteral("zoomPanelHeight"), scenario.zoomPanelHeight},
-            {QStringLiteral("edgeSpacing"), 8.0}
-        });
-        QVERIFY2(layout, qPrintable(QString::fromLatin1(scenario.name) + ": " + component.errorString()));
-        QCOMPARE(layout->property("compactActionsVisible").toBool(), scenario.compactActionsVisible);
-        QCOMPARE(layout->property("topActionsVisible").toBool(), scenario.topActionsVisible);
-        QCOMPARE(layout->property("compassAvailable").toBool(), scenario.compassAvailable);
-        QCOMPARE(layout->property("unobstructedBottom").toReal(), scenario.unobstructedBottom);
-        QCOMPARE(layout->property("zoomPanelY").toReal(), scenario.zoomPanelY);
-        QCOMPARE(layout->property("routeVisible").toBool(),
-                 scenario.routeVisible && !scenario.measuring && !scenario.placeVisible);
-        QCOMPARE(layout->property("panelWidth").toReal(), scenario.compact ? 800.0 : 400.0);
-        layout->setProperty("routeActive", false);
-        layout->setProperty("resumePending", true);
-        QCOMPARE(layout->property("routeVisible").toBool(), !scenario.measuring && !scenario.placeVisible);
-        layout->setProperty("resumePending", false);
-        QCOMPARE(layout->property("routeVisible").toBool(), false);
-        delete layout;
-    }
 }
 
 void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
@@ -159,7 +81,6 @@ void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
 
 void MapViewTest::rendersAndRespondsToInput()
 {
-    verifyMapChromeLayoutPolicy();
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));

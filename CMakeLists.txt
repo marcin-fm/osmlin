@@ -1466,6 +1466,8 @@ if(BUILD_TESTING)
         tests/mapview/routing/RouteLayerTests.cpp
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
+        tests/mapview/map/MapChromeTest.h
+        tests/mapview/map/MapChromeTests.cpp
         tests/mapview/places/MapMarkerHistoryTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
         tests/mapview/places/PlaceSelectionOrderTests.cpp
@@ -1738,6 +1740,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(cloud-navigation-history-gui backup)
     add_map_gui_suite(map-marker-gui places)
     add_map_gui_suite(raster-gui map)
+    add_map_gui_suite(map-chrome-gui map)
     add_map_gui_suite(media-gui media)
     add_map_gui_suite(map-action-gui settings)
     add_map_gui_suite(poi-filter-gui search)
