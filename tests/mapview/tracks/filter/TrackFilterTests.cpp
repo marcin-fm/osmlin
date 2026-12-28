@@ -10,6 +10,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QXmlStreamReader>
@@ -215,6 +216,47 @@ void MapViewTest::filterVisibilityReentrantHide()
     QVERIFY(!tracks.m_display->filterForTesting().running());
 }
 
+namespace {
+// Hold the parsed source across invalidation. The worker owns its semaphores
+// even if a failed assertion unwinds the test before the watcher finishes.
+struct LoadedFilterBarrier
+{
+    QSemaphore loaded;
+    QSemaphore resume;
+    std::atomic<bool> released{false};
+};
+
+static void invalidateLoadedFilter(Tracks &tracks, FilteredTrackDisplay &display,
+                                   const QString &file, bool remove)
+{
+    QTRY_VERIFY(!display.running());
+    auto barrier = std::make_shared<LoadedFilterBarrier>();
+    display.m_loadedTestHook = [barrier] {
+        barrier->loaded.release();
+        barrier->released = barrier->resume.tryAcquire(1, 10000);
+    };
+    const auto release = qScopeGuard([&] {
+        display.m_loadedTestHook = {};
+        barrier->resume.release();
+    });
+    QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
+    QVERIFY(barrier->loaded.tryAcquire(1, 5000));
+    display.m_loadedTestHook = {};
+    if (remove) {
+        QVERIFY(tracks.removeTrackFile(file));
+    } else {
+        QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 3.0}}));
+        QVERIFY(tracks.setShownFiles({}));
+    }
+    QVERIFY(display.running());
+    barrier->resume.release();
+    QTRY_VERIFY(!display.running());
+    QVERIFY(barrier->released.load());
+    QVERIFY(display.results().isEmpty());
+    QVERIFY(tracks.visibleSegments().isEmpty());
+}
+}
+
 void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
 {
     const QTemporaryDir directory;
@@ -253,12 +295,9 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     QVERIFY(tracks.setJoinSegments(0, false));
     QTRY_COMPARE(tracks.visibleSegments().size(), 2);
 
-    // Queued old results cannot undo a rapid change, hide, or deletion.
-    QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
-    QVERIFY(tracks.setGpsFilterSettings(file, filter));
-    QVERIFY(tracks.setShownFiles({}));
-    QTest::qWait(100);
-    QVERIFY(tracks.visibleSegments().isEmpty());
+    invalidateLoadedFilter(tracks, tracks.m_display->filterForTesting(), file, false);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tracks.setShownFiles({file}));
     QTRY_COMPARE(tracks.visibleSegments().first().points.size(), 3);
     {
@@ -266,10 +305,9 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
         QCOMPARE(reopened.visibleSegments().first().points.size(), 4);
         QTRY_COMPARE(reopened.visibleSegments().first().points.size(), 3);
     }
-    QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
-    QVERIFY(tracks.removeTrackFile(file));
-    QTest::qWait(100);
-    QVERIFY(tracks.visibleSegments().isEmpty());
+    invalidateLoadedFilter(tracks, tracks.m_display->filterForTesting(), file, true);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(importFixture(directory, tracks));
     QCOMPARE(tracks.visibleSegments().first().points.size(), 4);
 
