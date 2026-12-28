@@ -12,7 +12,7 @@
 #include <optional>
 
 class ApplicationProfiles;
-class QBluetoothDeviceDiscoveryAgent;
+class LowEnergyDiscovery;
 class QLowEnergyController;
 class QLowEnergyService;
 class QSettings;
@@ -76,7 +76,6 @@ private:
     friend class MapViewTest;
     QString trackPreferenceKey() const;
     void restoreTrackPreference();
-    void finishScan();
     void addDevice(const QBluetoothDeviceInfo &device);
     void startConnection(const QBluetoothDeviceInfo &device);
     void openHeartRateService();
@@ -87,7 +86,7 @@ private:
 
     QSettings &m_settings;
     const ApplicationProfiles &m_profiles;
-    QBluetoothDeviceDiscoveryAgent *m_scanner = nullptr;
+    LowEnergyDiscovery *m_scanner = nullptr;
     QLowEnergyController *m_controller = nullptr;
     QLowEnergyService *m_service = nullptr;
     QHash<QString, QBluetoothDeviceInfo> m_devices;

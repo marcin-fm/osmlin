@@ -10,6 +10,7 @@
 #include "sensors/AntHeartRateSensor.h"
 #include "plugins/BundledPlugins.h"
 #include "sensors/HeartRateSensor.h"
+#include "sensors/LowEnergyDiscovery.h"
 #include "sensors/Obd2Adapter.h"
 #include "sensors/CyclingSensor.h"
 #include "sensors/MotionSensorSelection.h"
@@ -32,8 +33,85 @@
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QtTest>
+#include <type_traits>
 
 using namespace MapViewTestSupport;
+
+void RunningMeasurementTest::ignoresRetiredDiscoverySignals()
+{
+    using Agent = QBluetoothDeviceDiscoveryAgent;
+    LowEnergyDiscovery discovery;
+    QSignalSpy devices(&discovery, &LowEnergyDiscovery::discovered);
+    QSignalSpy failures(&discovery, &LowEnergyDiscovery::failed);
+    QSignalSpy completions(&discovery, &LowEnergyDiscovery::finished);
+    discovery.prepare();
+    QPointer<Agent> retired(discovery.pending());
+    QVERIFY(retired);
+    const QBluetoothDeviceInfo device(QBluetoothAddress(QStringLiteral("01:23:45:67:89:AE")),
+                                      QStringLiteral("Motion"), 0);
+    retired->deviceDiscovered(device);
+    QCOMPARE(devices.size(), 1);
+    discovery.finish();
+    discovery.prepare();
+    auto *replacement = discovery.pending();
+    QVERIFY(replacement && replacement != retired.data());
+    retired->deviceDiscovered(device);
+    retired->deviceUpdated(device, QBluetoothDeviceInfo::Field::RSSI);
+    retired->canceled();
+    retired->errorOccurred(Agent::InputOutputError);
+    retired->finished();
+    QCOMPARE(discovery.pending(), replacement);
+    QCOMPARE(devices.size(), 1);
+    QCOMPARE(failures.size(), 0);
+    QCOMPARE(completions.size(), 1);
+    QCoreApplication::sendPostedEvents(retired.data(), QEvent::DeferredDelete);
+    QVERIFY(!retired);
+    replacement->deviceUpdated(device, QBluetoothDeviceInfo::Field::RSSI);
+    QCOMPARE(devices.size(), 2);
+    const auto restart = connect(&discovery, &LowEnergyDiscovery::failed, &discovery, [&] {
+        discovery.finish();
+        discovery.prepare();
+    });
+    replacement->errorOccurred(Agent::InputOutputError);
+    disconnect(restart);
+    QVERIFY(discovery.pending() && discovery.pending() != replacement);
+    QCOMPARE(failures.size(), 1);
+    QCOMPARE(completions.size(), 2);
+    discovery.pending()->errorOccurred(Agent::InputOutputError);
+    QVERIFY(!discovery.pending());
+    QCOMPARE(failures.size(), 2);
+    discovery.prepare();
+    discovery.pending()->canceled();
+    discovery.prepare();
+    discovery.pending()->finished();
+    QCOMPARE(completions.size(), 5);
+    QVERIFY(!discovery.pending());
+}
+
+void RunningMeasurementTest::cancelsBeforeDiscoveryStarts()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("scan.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    CyclingSensor motion(settings, CyclingSensor::Running);
+    HeartRateSensor pulse(settings, profiles);
+    const auto cancel = [](auto &sensor) {
+        using Sensor = std::decay_t<decltype(sensor)>;
+        sensor.setEnabled(true);
+        QSignalSpy states(&sensor, &Sensor::stateChanged);
+        const auto connection = connect(&sensor, &Sensor::stateChanged, &sensor, [&sensor] {
+            if (sensor.state() == Sensor::Scanning)
+                sensor.stopScan();
+        });
+        sensor.scan();
+        disconnect(connection);
+        const auto *discovery = sensor.template findChild<LowEnergyDiscovery *>();
+        return states.size() == 2 && sensor.state() == Sensor::Idle && discovery && !discovery->pending();
+    };
+    QVERIFY(cancel(motion));
+    QVERIFY(cancel(pulse));
+}
 
 void MapViewTest::ordersHeartRateAndObdDevicesByNameAndAddress()
 {

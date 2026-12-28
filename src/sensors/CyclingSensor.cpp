@@ -1,7 +1,7 @@
 #include "CyclingSensor.h"
 #include "BleTemperatureMeasurement.h"
 
-#include <QBluetoothDeviceDiscoveryAgent>
+#include "LowEnergyDiscovery.h"
 #include <QBluetoothUuid>
 #include <QLowEnergyController>
 #include <QLowEnergyService>
@@ -154,27 +154,40 @@ void CyclingSensor::addDiscoveredDevice(const QBluetoothDeviceInfo &device)
 
 void CyclingSensor::scan()
 {
-    if (!m_enabled || m_state != Idle) return;
+    if (!m_enabled || m_state != Idle || (m_scanner && m_scanner->pending()))
+        return;
     if (!m_scanner) {
-        m_scanner = new QBluetoothDeviceDiscoveryAgent(this);
-        m_scanner->setLowEnergyDiscoveryTimeout(10000);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered, this, &CyclingSensor::addDiscoveredDevice);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::deviceUpdated, this, &CyclingSensor::addDiscoveredDevice);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::finished, this, [this] { if (m_state == Scanning) setState(Idle); });
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::canceled, this, [this] { if (m_state == Scanning) setState(Idle); });
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::errorOccurred, this, [this] {
-            if (m_state == Scanning) { m_error = m_scanner->errorString(); emit errorChanged(); setState(Idle); }
+        m_scanner = new LowEnergyDiscovery(this);
+        connect(m_scanner, &LowEnergyDiscovery::discovered, this, &CyclingSensor::addDiscoveredDevice);
+        connect(m_scanner, &LowEnergyDiscovery::finished, this, [this] {
+            if (m_state == Scanning)
+                setState(Idle);
+        });
+        connect(m_scanner, &LowEnergyDiscovery::failed, this, [this](const QString &message) {
+            if (m_state == Scanning) {
+                m_error = message; emit errorChanged();
+            }
         });
     }
+    const QPointer<CyclingSensor> alive(this);
+    m_scanner->prepare();
+    const QPointer<QBluetoothDeviceDiscoveryAgent> scan(m_scanner->pending());
     m_error.clear(); emit errorChanged();
-    m_devices.clear(); emit devicesChanged();
+    if (!alive || !scan || m_scanner->pending() != scan)
+        return;
+    m_devices.clear();
+    emit devicesChanged();
+    if (!alive || !scan || m_scanner->pending() != scan)
+        return;
     setState(Scanning);
-    m_scanner->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
+    if (alive && scan && m_scanner->pending() == scan && m_state == Scanning)
+        m_scanner->start();
 }
 
 void CyclingSensor::stopScan()
 {
-    if (m_state == Scanning) { setState(Idle); m_scanner->stop(); }
+    if (m_scanner)
+        m_scanner->finish();
 }
 
 void CyclingSensor::connectToDevice(const QString &address)

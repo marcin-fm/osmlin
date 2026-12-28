@@ -9,7 +9,7 @@
 #include <QTimer>
 #include <QtQmlIntegration>
 
-class QBluetoothDeviceDiscoveryAgent;
+class LowEnergyDiscovery;
 class QLowEnergyController;
 class QLowEnergyService;
 class QSettings;
@@ -103,7 +103,7 @@ private:
     QSettings &m_settings;
     const Service m_serviceType;
     const QString m_deviceKey;
-    QBluetoothDeviceDiscoveryAgent *m_scanner = nullptr;
+    LowEnergyDiscovery *m_scanner = nullptr;
     QLowEnergyController *m_controller = nullptr;
     QLowEnergyService *m_service = nullptr;
     QHash<QString, QBluetoothDeviceInfo> m_devices;

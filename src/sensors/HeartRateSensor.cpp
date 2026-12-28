@@ -3,7 +3,7 @@
 
 #include "settings/ApplicationProfiles.h"
 
-#include <QBluetoothDeviceDiscoveryAgent>
+#include "LowEnergyDiscovery.h"
 #include <QBluetoothUuid>
 #include <QLowEnergyController>
 #include <QLowEnergyService>
@@ -133,27 +133,34 @@ QVariantList HeartRateSensor::devices() const
 
 void HeartRateSensor::scan()
 {
-    if (!m_enabled || m_state != Idle)
+    if (!m_enabled || m_state != Idle || (m_scanner && m_scanner->pending()))
         return;
     if (!m_scanner) {
-        m_scanner = new QBluetoothDeviceDiscoveryAgent(this);
-        m_scanner->setLowEnergyDiscoveryTimeout(10000);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered, this, &HeartRateSensor::addDevice);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::deviceUpdated, this, &HeartRateSensor::addDevice);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::finished, this, &HeartRateSensor::finishScan);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::canceled, this, &HeartRateSensor::finishScan);
-        connect(m_scanner, &QBluetoothDeviceDiscoveryAgent::errorOccurred, this, [this] {
+        m_scanner = new LowEnergyDiscovery(this);
+        connect(m_scanner, &LowEnergyDiscovery::discovered, this, &HeartRateSensor::addDevice);
+        connect(m_scanner, &LowEnergyDiscovery::finished, this, [this] {
+            if (m_state == Scanning)
+                setState(Idle);
+        });
+        connect(m_scanner, &LowEnergyDiscovery::failed, this, [this](const QString &message) {
             if (m_state == Scanning) {
-                setError(m_scanner->errorString());
-                finishScan();
+                setError(message);
             }
         });
     }
+    const QPointer<HeartRateSensor> alive(this);
+    m_scanner->prepare();
+    const QPointer<QBluetoothDeviceDiscoveryAgent> scan(m_scanner->pending());
     setError({});
+    if (!alive || !scan || m_scanner->pending() != scan)
+        return;
     m_devices.clear();
     emit devicesChanged();
+    if (!alive || !scan || m_scanner->pending() != scan)
+        return;
     setState(Scanning);
-    m_scanner->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
+    if (alive && scan && m_scanner->pending() == scan && m_state == Scanning)
+        m_scanner->start();
 }
 
 void HeartRateSensor::addDevice(const QBluetoothDeviceInfo &device)
@@ -169,18 +176,10 @@ void HeartRateSensor::addDevice(const QBluetoothDeviceInfo &device)
     emit devicesChanged();
 }
 
-void HeartRateSensor::finishScan()
-{
-    if (m_state == Scanning)
-        setState(Idle);
-}
-
 void HeartRateSensor::stopScan()
 {
-    if (m_state != Scanning)
-        return;
-    finishScan();
-    m_scanner->stop();
+    if (m_scanner)
+        m_scanner->finish();
 }
 
 void HeartRateSensor::connectToDevice(const QString &address)

@@ -192,6 +192,7 @@ set(osmlin_shared_sources
     src/media/MediaCapture.h
     src/routing/NavigationInfo.cpp
     src/routing/NavigationInfo.h
+    src/sensors/LowEnergyDiscovery.h
     src/sensors/HeartRateSensor.cpp
     src/sensors/HeartRateSensor.h
     src/sensors/AntHeartRateSensor.cpp src/sensors/AntHeartRateSensor.h
