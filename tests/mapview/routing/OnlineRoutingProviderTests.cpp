@@ -315,28 +315,17 @@ void MapViewTest::onlineRoutingProvider()
 }
 
 namespace {
-void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArray &body,
-                     const QByteArray &expected, bool success, bool credential = true,
-                     const QString &expectedTurn = QStringLiteral("TL"),
-                     const QString &expectedError = {})
+static void sendRouteResponse(QTcpSocket *socket, const QByteArray &body)
 {
-    RouteProvider::Options options;
-    options.onlineRouting = true;
-    options.onlineProvider = provider;
-    options.onlineVehicle = provider == QLatin1String("ors") ? QStringLiteral("foot-hiking") : QStringLiteral("bike");
-    if (credential)
-        options.onlineApiKey = provider == QLatin1String("graphhopper")
-            ? QStringLiteral("fixture key&value") : QStringLiteral("fixture-key");
-    options.onlineGpxTimestamps = true;
-    options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
-    if (provider == QLatin1String("graphhopper"))
-        options.onlineUrl += QStringLiteral("?existing=retained");
-    auto future = QtConcurrent::run([options] {
-        return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {{2, 3}}, options);
-    });
+    socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                  + "\r\nConnection: close\r\n\r\n" + body);
+    socket->flush();
+}
 
+static bool exchangeRouteRequest(QTcpServer &server, const QString &provider, const QByteArray &body,
+                                 const QFuture<RouteProvider::Route> &future, QByteArray &request)
+{
     QTcpSocket *socket = nullptr;
-    QByteArray request;
     bool complete = false;
     QElapsedTimer timer;
     timer.start();
@@ -364,14 +353,37 @@ void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArr
             QTest::qWait(10);
     }
     if (socket && complete) {
-        socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
-                      + "\r\nConnection: close\r\n\r\n" + body);
-        socket->flush();
+        sendRouteResponse(socket, body);
     } else if (socket) {
         socket->abort();
     } else {
         server.close();
     }
+    return complete;
+}
+
+void runOnlineEngine(QTcpServer &server, const QString &provider, const QByteArray &body,
+                     const QByteArray &expected, bool success, bool credential = true,
+                     const QString &expectedTurn = QStringLiteral("TL"),
+                     const QString &expectedError = {})
+{
+    RouteProvider::Options options;
+    options.onlineRouting = true;
+    options.onlineProvider = provider;
+    options.onlineVehicle = provider == QLatin1String("ors") ? QStringLiteral("foot-hiking") : QStringLiteral("bike");
+    if (credential)
+        options.onlineApiKey = provider == QLatin1String("graphhopper")
+            ? QStringLiteral("fixture key&value") : QStringLiteral("fixture-key");
+    options.onlineGpxTimestamps = true;
+    options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
+    if (provider == QLatin1String("graphhopper"))
+        options.onlineUrl += QStringLiteral("?existing=retained");
+    auto future = QtConcurrent::run([options] {
+        return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {{2, 3}}, options);
+    });
+
+    QByteArray request;
+    const bool complete = exchangeRouteRequest(server, provider, body, future, request);
     future.waitForFinished();
     const auto route = future.result();
     QVERIFY2(complete, "Timed out receiving the complete HTTP request");
@@ -696,6 +708,52 @@ void OnlineEngineTest::parsesDownloadedGpx()
     runOnlineEngine(server, QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
 }
 
+static QByteArray timestampedTrace(const QList<QPointF> &trace, const QDateTime &timestamp)
+{
+    QByteArray gpx = R"(<gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>)";
+    for (qsizetype i = 0; i < trace.size(); ++i) {
+        const auto &point = trace.at(i);
+        gpx += "<trkpt lat=\"" + QByteArray::number(point.y(), 'f', 8)
+            + "\" lon=\"" + QByteArray::number(point.x(), 'f', 8) + "\"><time>"
+            + timestamp.addSecs(i * 30).toString(Qt::ISODate).toUtf8() + "</time></trkpt>";
+    }
+    gpx += "</trkseg></trk></gpx>";
+    return gpx;
+}
+
+static void serveDownloadedTrace(QTcpServer &server, const QByteArray &gpx)
+{
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->canReadLine());
+    QVERIFY(socket->readLine().contains("point="));
+    sendRouteResponse(socket, gpx);
+}
+
+static void verifySavedMatch(const RouteProvider::Route &matched, const QTemporaryDir &directory,
+                             const QDateTime &timestamp, const QList<QPointF> &trace)
+{
+    const auto savedSegment = matched.gpx->tracks.first()->segments.first();
+    QCOMPARE(savedSegment->points.first()->timestamp, timestamp);
+    QCOMPARE(savedSegment->points.last()->timestamp, timestamp.addSecs((trace.size() - 1) * 30));
+    QVERIFY(!savedSegment->routeSegments.isEmpty());
+    const auto savedPath = directory.filePath(QStringLiteral("online-matched.gpx"));
+    QVERIFY(matched.gpx->saveTo(savedPath, QStringLiteral("OsmAndRouterV2")));
+    const auto reopenedDocument = OsmAnd::GpxDocument::loadFrom(savedPath);
+    QVERIFY(reopenedDocument && !reopenedDocument->tracks.isEmpty());
+    QCOMPARE(reopenedDocument->tracks.first()->segments.first()->points.last()->timestamp,
+             timestamp.addSecs((trace.size() - 1) * 30));
+    RouteProvider::TrackSelection savedSelection;
+    savedSelection.document = reopenedDocument;
+    RouteProvider::TrackApproach savedApproach;
+    savedApproach.fromBeginning = true;
+    savedApproach.routeConnections = false;
+    const auto reopenedMatch = RouteProvider::followTrack(savedSelection, {}, QStringLiteral("car"), savedApproach);
+    QVERIFY2(reopenedMatch.error.isEmpty(), qPrintable(reopenedMatch.error));
+    QCOMPARE(reopenedMatch.steps.size(), matched.steps.size());
+    QVERIFY(qAbs(reopenedMatch.duration - matched.duration) < 0.1);
+}
+
 void OnlineEngineTest::matchesFallbackTraceWithAndWithoutRoads()
 {
     QTemporaryDir directory;
@@ -728,22 +786,11 @@ void OnlineEngineTest::matchesFallbackTraceWithAndWithoutRoads()
         return RouteProvider::calculate(maps, trace.constFirst(), trace.constLast(),
                                         QStringLiteral("car"), {}, approximation);
     });
-    QTRY_VERIFY(server.hasPendingConnections());
-    auto *socket = server.nextPendingConnection();
-    QTRY_VERIFY(socket->canReadLine());
-    QVERIFY(socket->readLine().contains("point="));
-    QByteArray gpx = R"(<gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>)";
     const auto timestamp = QDateTime::fromString(QStringLiteral("2026-01-01T00:00:00Z"), Qt::ISODate);
-    for (qsizetype i = 0; i < trace.size(); ++i) {
-        const auto &point = trace.at(i);
-        gpx += "<trkpt lat=\"" + QByteArray::number(point.y(), 'f', 8)
-            + "\" lon=\"" + QByteArray::number(point.x(), 'f', 8) + "\"><time>"
-            + timestamp.addSecs(i * 30).toString(Qt::ISODate).toUtf8() + "</time></trkpt>";
-    }
-    gpx += "</trkseg></trk></gpx>";
-    socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(gpx.size())
-                  + "\r\nConnection: close\r\n\r\n" + gpx);
-    socket->flush();
+    const auto gpx = timestampedTrace(trace, timestamp);
+    serveDownloadedTrace(server, gpx);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(future.isFinished());
     const auto matched = future.result();
     QVERIFY2(matched.error.isEmpty(), qPrintable(matched.error));
@@ -756,37 +803,16 @@ void OnlineEngineTest::matchesFallbackTraceWithAndWithoutRoads()
              qPrintable(QStringLiteral("duration %1 expected %2 original points %3 matched %4 mapped last %5")
                  .arg(matched.duration).arg((trace.size() - 1) * 30.0).arg(trace.size())
                  .arg(matched.points.size()).arg(matched.approximationIndices.last())));
-    const auto savedSegment = matched.gpx->tracks.first()->segments.first();
-    QCOMPARE(savedSegment->points.first()->timestamp, timestamp);
-    QCOMPARE(savedSegment->points.last()->timestamp, timestamp.addSecs((trace.size() - 1) * 30));
-    QVERIFY(!savedSegment->routeSegments.isEmpty());
-    const auto savedPath = directory.filePath(QStringLiteral("online-matched.gpx"));
-    QVERIFY(matched.gpx->saveTo(savedPath, QStringLiteral("OsmAndRouterV2")));
-    const auto reopenedDocument = OsmAnd::GpxDocument::loadFrom(savedPath);
-    QVERIFY(reopenedDocument && !reopenedDocument->tracks.isEmpty());
-    QCOMPARE(reopenedDocument->tracks.first()->segments.first()->points.last()->timestamp,
-             timestamp.addSecs((trace.size() - 1) * 30));
-    RouteProvider::TrackSelection savedSelection;
-    savedSelection.document = reopenedDocument;
-    RouteProvider::TrackApproach savedApproach;
-    savedApproach.fromBeginning = true;
-    savedApproach.routeConnections = false;
-    const auto reopenedMatch = RouteProvider::followTrack(savedSelection, {}, QStringLiteral("car"), savedApproach);
-    QVERIFY2(reopenedMatch.error.isEmpty(), qPrintable(reopenedMatch.error));
-    QCOMPARE(reopenedMatch.steps.size(), matched.steps.size());
-    QVERIFY(qAbs(reopenedMatch.duration - matched.duration) < 0.1);
-
+    verifySavedMatch(matched, directory, timestamp, trace);
+    if (QTest::currentTestFailed())
+        return;
     // Missing offline roads retains the downloaded GPX and its timestamps.
     auto failureFuture = QtConcurrent::run([trace, approximation] {
         return RouteProvider::calculate({}, trace.first(), trace.last(), QStringLiteral("car"), {}, approximation);
     });
-    QTRY_VERIFY(server.hasPendingConnections());
-    socket = server.nextPendingConnection();
-    QTRY_VERIFY(socket->canReadLine());
-    socket->readAll();
-    socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(gpx.size())
-                  + "\r\nConnection: close\r\n\r\n" + gpx);
-    socket->flush();
+    serveDownloadedTrace(server, gpx);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(failureFuture.isFinished());
     const auto unmatched = failureFuture.result();
     QVERIFY2(unmatched.error.isEmpty(), qPrintable(unmatched.error));
