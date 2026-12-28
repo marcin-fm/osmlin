@@ -33,27 +33,9 @@ public:
 
 } // namespace
 
-void LocationTest::showsSatelliteStatusWithTouch()
+static void enableSatelliteWidget(QQuickWindow *window)
 {
     using namespace MapViewTestSupport;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("satellites.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    auto *source = new FixtureSatelliteSource;
-    SatelliteStatus status(source);
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                           {QStringLiteral("satelliteStatus"), QVariant::fromValue(&status)}},
-                                  MainWindowReady::Exposed);
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
-    QTRY_VERIFY(map->mapAvailable());
-    QVERIFY(!source->running);
-
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -92,6 +74,35 @@ void LocationTest::showsSatelliteStatusWithTouch()
     QVERIFY(layersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
     QVERIFY(layersReady(window));
+}
+
+void LocationTest::showsSatelliteStatusWithTouch()
+{
+    using namespace MapViewTestSupport;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("satellites.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    auto *source = new FixtureSatelliteSource;
+    SatelliteStatus status(source);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("satelliteStatus"), QVariant::fromValue(&status)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QVERIFY(!source->running);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    enableSatelliteWidget(window);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(source->running);
     QCOMPARE(status.used(), -1);
     QCOMPARE(status.inView(), -1);
