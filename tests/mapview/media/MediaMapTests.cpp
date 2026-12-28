@@ -267,6 +267,77 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     // The map handler clears the page stack; do not dereference page or menu here.
 }
 
+namespace {
+void importRiverPhoto(MediaNotes &notes, const QString &source, QImage &photo)
+{
+    photo.fill(Qt::red);
+    QVERIFY(photo.save(source));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+}
+
+template<typename Item, typename Reveal>
+void verifyPhotoPreview(QQuickWindow *window, QPointingDevice *touch, const Item &item, const Reveal &reveal)
+{
+    QTRY_VERIFY(item("showMediaNoteOnMap") && item("showMediaNoteOnMap")->isVisible());
+    QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
+    const auto created = QDateTime(QDate(2026, 1, 2), QTime(3, 4, 5));
+    QCOMPARE(item("mediaNoteCreated")->property("text").toString(),
+             QStringLiteral("Created: %1").arg(QLocale().toString(created, QLocale::ShortFormat)));
+    QVERIFY(reveal("mediaNoteCreated"));
+    QGuiApplication::clipboard()->setText(QStringLiteral("creation-date-sentinel"));
+    auto *createdControl = item("mediaNoteCreated");
+    QVERIFY(createdControl && createdControl->isVisible());
+    const auto createdPoint = sceneCenter(createdControl);
+    QTest::touchEvent(window, touch).press(0, createdPoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, createdPoint, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QLocale().toString(created, QLocale::ShortFormat));
+    QCOMPARE(item("mediaNoteDetails")->property("text").toString(), QStringLiteral("Format: PNG"));
+    QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
+    QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 8 × 8"));
+    saveScreenshot(window, QStringLiteral("phone-media-note.png"));
+}
+
+template<typename Item, typename Tap>
+void verifyVideoPreviews(MediaNotes &notes, QObject *action, QQuickWindow *window,
+                         const Item &item, const Tap &tap)
+{
+    const auto videoFixture = QFINDTESTDATA("../../fixtures/media-details.webm");
+    const auto wideVideoFixture = QFINDTESTDATA("../../fixtures/media-details-wide.webm");
+    QVERIFY(!videoFixture.isEmpty());
+    QVERIFY(!wideVideoFixture.isEmpty());
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(videoFixture)));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(wideVideoFixture)));
+    notes.setSortMode(MediaNotes::SizeAscending);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *videoPage = item("mediaNotesPage");
+    QTRY_VERIFY(videoPage && videoPage->isVisible());
+    QVERIFY(videoPage->setProperty("noteId", QStringLiteral("media-details.webm")));
+    QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
+    QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
+    QCOMPARE(item("mediaNotePlaybackTime")->property("text").toString(), QStringLiteral("0:00 / 0:02"));
+    QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+
+    QTRY_VERIFY(item("nextMediaNote") && item("nextMediaNote")->isVisible()
+                && item("nextMediaNote")->isEnabled());
+    QVERIFY(tap("nextMediaNote"));
+    QCOMPARE(videoPage->property("noteId").toString(), QStringLiteral("media-details-wide.webm"));
+    QVERIFY(item("mediaNoteResolution")->property("detailValue").toString() != QStringLiteral("64 × 48"));
+    QTRY_COMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 96 × 64"));
+    QTRY_COMPARE(item("mediaNoteDuration")->property("text").toString(), QStringLiteral("Duration: 00:03"));
+    saveScreenshot(window, QStringLiteral("phone-media-second-video-resolution.png"));
+
+    QTRY_VERIFY(item("previousMediaNote") && item("previousMediaNote")->isVisible()
+                && item("previousMediaNote")->isEnabled());
+    QVERIFY(tap("previousMediaNote"));
+    QCOMPARE(videoPage->property("noteId").toString(), QStringLiteral("media-details.webm"));
+    QVERIFY(item("mediaNoteResolution")->property("detailValue").toString() != QStringLiteral("96 × 64"));
+    QTRY_COMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
+    QTRY_COMPARE(item("mediaNoteDuration")->property("text").toString(), QStringLiteral("Duration: 00:02"));
+}
+}
+
 void MediaNotesTest::opensMediaNotePinWithTouch()
 {
     QTemporaryDir directory;
@@ -282,9 +353,9 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     const auto fileName = QStringLiteral("River Photo_2026-01-02_03-04-05_0wJdvAa0--.png");
     const auto source = directory.filePath(fileName);
     QImage photo(8, 8, QImage::Format_RGB32);
-    photo.fill(Qt::red);
-    QVERIFY(photo.save(source));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+    importRiverPhoto(notes, source, photo);
+    if (QTest::currentTestFailed())
+        return;
 
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
@@ -367,24 +438,9 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(notes.showOnMap());
     QTRY_VERIFY(item("mediaNote-0"));
     QVERIFY(tap("mediaNote-0"));
-    QTRY_VERIFY(item("showMediaNoteOnMap") && item("showMediaNoteOnMap")->isVisible());
-    QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
-    const auto created = QDateTime(QDate(2026, 1, 2), QTime(3, 4, 5));
-    QCOMPARE(item("mediaNoteCreated")->property("text").toString(),
-             QStringLiteral("Created: %1").arg(QLocale().toString(created, QLocale::ShortFormat)));
-    QVERIFY(reveal("mediaNoteCreated"));
-    QGuiApplication::clipboard()->setText(QStringLiteral("creation-date-sentinel"));
-    auto *createdControl = item("mediaNoteCreated");
-    QVERIFY(createdControl && createdControl->isVisible());
-    const auto createdPoint = sceneCenter(createdControl);
-    QTest::touchEvent(window, touch).press(0, createdPoint, window);
-    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
-    QTest::touchEvent(window, touch).release(0, createdPoint, window);
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QLocale().toString(created, QLocale::ShortFormat));
-    QCOMPARE(item("mediaNoteDetails")->property("text").toString(), QStringLiteral("Format: PNG"));
-    QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
-    QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 8 × 8"));
-    saveScreenshot(window, QStringLiteral("phone-media-note.png"));
+    verifyPhotoPreview(window, touch, item, reveal);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("mediaNoteLocation") && item("mediaNoteLocation")->isVisible());
     QVERIFY(reveal("mediaNoteLocation"));
     QVERIFY(!window->grabWindow().isNull());
@@ -556,39 +612,9 @@ void MediaNotesTest::opensMediaNotePinWithTouch()
     QVERIFY(tapMediaControl(window, touch, favoriteControl));
     QTRY_VERIFY(QLineF(map->center(), favoriteLocation).length() < 0.00005);
 
-    const auto videoFixture = QFINDTESTDATA("../../fixtures/media-details.webm");
-    const auto wideVideoFixture = QFINDTESTDATA("../../fixtures/media-details-wide.webm");
-    QVERIFY(!videoFixture.isEmpty());
-    QVERIFY(!wideVideoFixture.isEmpty());
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(videoFixture)));
-    QVERIFY(notes.importFile(QUrl::fromLocalFile(wideVideoFixture)));
-    notes.setSortMode(MediaNotes::SizeAscending);
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
-    QVERIFY(layersReady(window));
-    auto *videoPage = item("mediaNotesPage");
-    QTRY_VERIFY(videoPage && videoPage->isVisible());
-    QVERIFY(videoPage->setProperty("noteId", QStringLiteral("media-details.webm")));
-    QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
-    QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
-    QCOMPARE(item("mediaNotePlaybackTime")->property("text").toString(), QStringLiteral("0:00 / 0:02"));
-    QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
-
-    QTRY_VERIFY(item("nextMediaNote") && item("nextMediaNote")->isVisible()
-                && item("nextMediaNote")->isEnabled());
-    QVERIFY(tap("nextMediaNote"));
-    QCOMPARE(videoPage->property("noteId").toString(), QStringLiteral("media-details-wide.webm"));
-    QVERIFY(item("mediaNoteResolution")->property("detailValue").toString() != QStringLiteral("64 × 48"));
-    QTRY_COMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 96 × 64"));
-    QTRY_COMPARE(item("mediaNoteDuration")->property("text").toString(), QStringLiteral("Duration: 00:03"));
-    saveScreenshot(window, QStringLiteral("phone-media-second-video-resolution.png"));
-
-    QTRY_VERIFY(item("previousMediaNote") && item("previousMediaNote")->isVisible()
-                && item("previousMediaNote")->isEnabled());
-    QVERIFY(tap("previousMediaNote"));
-    QCOMPARE(videoPage->property("noteId").toString(), QStringLiteral("media-details.webm"));
-    QVERIFY(item("mediaNoteResolution")->property("detailValue").toString() != QStringLiteral("96 × 64"));
-    QTRY_COMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
-    QTRY_COMPARE(item("mediaNoteDuration")->property("text").toString(), QStringLiteral("Duration: 00:02"));
+    verifyVideoPreviews(notes, action, window, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(plugins.setEnabled(id, false));
     QCOMPARE(map->mediaNotes(), nullptr);
     QVERIFY(notes.showOnMap());
