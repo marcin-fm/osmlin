@@ -171,25 +171,6 @@ void PluginTest::nauticalPluginProfileLifecycle()
         QVERIFY(restartedPlugins.setEnabled(id, false));
         QVERIFY(restartedProfiles.active() != boat);
     }
-    // Existing installations can have either manual or plugin-owned availability.
-    for (const bool owned : {false, true}) {
-        const QTemporaryDir migrationDirectory;
-        QVERIFY(migrationDirectory.isValid());
-        QSettings migrationSettings(migrationDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        migrationSettings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/enabled"), true);
-        migrationSettings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/activatedProfile"), owned);
-        migrationSettings.setValue(QStringLiteral("plugins/osmand.aistracker/enabled"), true);
-        migrationSettings.setValue(QStringLiteral("profiles/available"), QStringList{QStringLiteral("default"), boat});
-        ApplicationProfiles migratedProfiles(migrationSettings);
-        BundledPlugins migratedPlugins(migrationSettings, &migratedProfiles);
-        QVERIFY(migratedPlugins.setEnabled(id, false));
-        migratedProfiles.setActive(boat);
-        QCOMPARE(migratedProfiles.active(), boat);
-        QVERIFY(migratedPlugins.setEnabled(ais, false));
-        migratedProfiles.setActive(QStringLiteral("default"));
-        migratedProfiles.setActive(boat);
-        QCOMPARE(migratedProfiles.active() == boat, !owned);
-    }
 
     // A profile already available, or explicitly toggled by the user, is not owned.
     QVERIFY(profiles.setAvailable(boat, true));
@@ -204,6 +185,37 @@ void PluginTest::nauticalPluginProfileLifecycle()
     QVERIFY(profiles.setAvailable(boat, true));
     QVERIFY(plugins.setEnabled(ais, false));
     QVERIFY(available());
+}
+
+void PluginTest::migratesBoatAvailability_data()
+{
+    QTest::addColumn<bool>("owned");
+    QTest::newRow("manual") << false;
+    QTest::newRow("plugin") << true;
+}
+
+void PluginTest::migratesBoatAvailability()
+{
+    QFETCH(bool, owned);
+    const auto id = QStringLiteral("nauticalPlugin.plugin");
+    const auto ais = QStringLiteral("osmand.aistracker");
+    const auto boat = QStringLiteral("boat");
+    const QTemporaryDir migrationDirectory;
+    QVERIFY(migrationDirectory.isValid());
+    QSettings migrationSettings(migrationDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    migrationSettings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/enabled"), true);
+    migrationSettings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/activatedProfile"), owned);
+    migrationSettings.setValue(QStringLiteral("plugins/osmand.aistracker/enabled"), true);
+    migrationSettings.setValue(QStringLiteral("profiles/available"), QStringList{QStringLiteral("default"), boat});
+    ApplicationProfiles migratedProfiles(migrationSettings);
+    BundledPlugins migratedPlugins(migrationSettings, &migratedProfiles);
+    QVERIFY(migratedPlugins.setEnabled(id, false));
+    migratedProfiles.setActive(boat);
+    QCOMPARE(migratedProfiles.active(), boat);
+    QVERIFY(migratedPlugins.setEnabled(ais, false));
+    migratedProfiles.setActive(QStringLiteral("default"));
+    migratedProfiles.setActive(boat);
+    QCOMPARE(migratedProfiles.active() == boat, !owned);
 }
 
 void PluginTest::duplicateRoutingProfilesUseFirstRouter()

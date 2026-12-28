@@ -11,6 +11,8 @@ private slots:
     void persistsBundledPlugins();
     void skiPluginProfileLifecycle();
     void nauticalPluginProfileLifecycle();
+    void migratesBoatAvailability_data();
+    void migratesBoatAvailability();
     void duplicateRoutingProfilesUseFirstRouter();
     void isolatesPluginRoutersByOwner();
     void togglesBundledPluginsWithTouch();
