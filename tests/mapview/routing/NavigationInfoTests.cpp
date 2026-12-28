@@ -77,6 +77,65 @@ public:
 };
 }
 
+static void checkAnnouncementThrottle(TestPositionSource *source, NavigationInfo &info,
+                                      QSignalSpy &announcements)
+{
+    source->report({}, 2, 5, 0);
+    QTRY_COMPARE(announcements.size(), 1);
+    QVERIFY(announcements.first().first().toString().endsWith(QStringLiteral("to the right")));
+    source->report({}, 3, 5, 90);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 1);
+    QTest::qWait(5000);
+    source->report({}, 4, 5, 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 1);
+    source->report({}, 5, 5, 90);
+    QTRY_COMPARE(announcements.size(), 2);
+    QVERIFY(announcements.last().first().toString().endsWith(QStringLiteral("straight ahead")));
+
+    // Disabling and restarting automatic announcements resets the throttle.
+    info.setAutomatic(false);
+    info.setAutomatic(true);
+    info.setSmartAnnouncements(false);
+    source->report({}, 6, 5, 90);
+    QTRY_COMPARE(announcements.size(), 3);
+    source->report({}, 7, 5, 90);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 3);
+    info.setPluginEnabled(false);
+    QVERIFY(!info.automatic());
+    source->report({}, 8, 5, 90);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 3);
+    info.setPluginEnabled(true);
+}
+
+static void checkProfileIntervals(ApplicationProfiles &profiles, NavigationInfo &info)
+{
+    const auto originalProfile = profiles.active();
+    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QCOMPARE(info.mode(), NavigationInfo::System);
+    QVERIFY(!info.clockDirections());
+    QCOMPARE(info.announcementSeconds(), 10);
+    const int announcementIntervals[]{5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300};
+    for (const int seconds : announcementIntervals) {
+        info.setAnnouncementSeconds(seconds);
+        QCOMPARE(info.announcementSeconds(), seconds);
+    }
+    info.setAnnouncementSeconds(7);
+    QCOMPARE(info.announcementSeconds(), 300);
+    profiles.setActive(originalProfile);
+    QCOMPARE(info.announcementSeconds(), 5);
+    info.setAnnouncementSeconds(300);
+    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QCOMPARE(info.announcementSeconds(), 300);
+    profiles.setActive(originalProfile);
+    QCOMPARE(info.mode(), NavigationInfo::On);
+    QVERIFY(info.clockDirections());
+    QCOMPARE(info.announcementSeconds(), 300);
+}
+
 void MapViewTest::announcesNavigationInformation()
 {
     QTemporaryDir directory;
@@ -117,36 +176,9 @@ void MapViewTest::announcesNavigationInformation()
     QCOMPARE(announcements.takeFirst().first().toString(), info.status().first());
     QCOMPARE(announcements.size(), 0);
 
-    source->report({}, 2, 5, 0);
-    QTRY_COMPARE(announcements.size(), 1);
-    QVERIFY(announcements.first().first().toString().endsWith(QStringLiteral("to the right")));
-    source->report({}, 3, 5, 90);
-    QCoreApplication::processEvents();
-    QCOMPARE(announcements.size(), 1);
-    QTest::qWait(5000);
-    source->report({}, 4, 5, 0);
-    QCoreApplication::processEvents();
-    QCOMPARE(announcements.size(), 1);
-    source->report({}, 5, 5, 90);
-    QTRY_COMPARE(announcements.size(), 2);
-    QVERIFY(announcements.last().first().toString().endsWith(QStringLiteral("straight ahead")));
-
-    // Disabling and restarting automatic announcements resets the throttle.
-    info.setAutomatic(false);
-    info.setAutomatic(true);
-    info.setSmartAnnouncements(false);
-    source->report({}, 6, 5, 90);
-    QTRY_COMPARE(announcements.size(), 3);
-    source->report({}, 7, 5, 90);
-    QCoreApplication::processEvents();
-    QCOMPARE(announcements.size(), 3);
-    info.setPluginEnabled(false);
-    QVERIFY(!info.automatic());
-    source->report({}, 8, 5, 90);
-    QCoreApplication::processEvents();
-    QCOMPARE(announcements.size(), 3);
-    info.setPluginEnabled(true);
-
+    checkAnnouncementThrottle(source, info, announcements);
+    if (QTest::currentTestFailed())
+        return;
     info.setClockDirections(true);
     QVERIFY(info.status().first().endsWith(QStringLiteral("towards 12 o’clock")));
     planner.clear();
@@ -154,27 +186,9 @@ void MapViewTest::announcesNavigationInformation()
     QVERIFY(!info.automatic());
     QVERIFY(!info.status().first().contains(QStringLiteral("o’clock")));
 
-    const auto originalProfile = profiles.active();
-    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
-    QCOMPARE(info.mode(), NavigationInfo::System);
-    QVERIFY(!info.clockDirections());
-    QCOMPARE(info.announcementSeconds(), 10);
-    const int announcementIntervals[]{5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300};
-    for (const int seconds : announcementIntervals) {
-        info.setAnnouncementSeconds(seconds);
-        QCOMPARE(info.announcementSeconds(), seconds);
-    }
-    info.setAnnouncementSeconds(7);
-    QCOMPARE(info.announcementSeconds(), 300);
-    profiles.setActive(originalProfile);
-    QCOMPARE(info.announcementSeconds(), 5);
-    info.setAnnouncementSeconds(300);
-    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
-    QCOMPARE(info.announcementSeconds(), 300);
-    profiles.setActive(originalProfile);
-    QCOMPARE(info.mode(), NavigationInfo::On);
-    QVERIFY(info.clockDirections());
-    QCOMPARE(info.announcementSeconds(), 300);
+    checkProfileIntervals(profiles, info);
+    if (QTest::currentTestFailed())
+        return;
     planner.beginTo(QPointF(0.01, 0), {});
     info.setAutomatic(true);
     QVERIFY(info.automatic());
