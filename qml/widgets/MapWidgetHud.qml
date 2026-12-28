@@ -32,7 +32,6 @@ Item {
     required property bool vehicleMetricsActive
 
     signal markerLocationRequested(var location)
-    signal markerModeToggleRequested(string widgetId, string currentMode)
     signal recordingRequested()
     signal coordinatesCopied()
 
@@ -100,7 +99,6 @@ Item {
         location: hud.location
         blocked: hud.placeVisible || hud.measuring
         onLocationRequested: markerLocation => hud.markerLocationRequested(markerLocation)
-        onModeToggleRequested: (widgetId, currentMode) => hud.markerModeToggleRequested(widgetId, currentMode)
     }
 
     SolarWidgetPanel {

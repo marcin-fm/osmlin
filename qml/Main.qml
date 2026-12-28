@@ -903,8 +903,6 @@ Kirigami.ApplicationWindow {
             developmentActive: root.developmentActive
             vehicleMetricsActive: deviceIntegrations.vehicleMetricsActive
             onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
-            onMarkerModeToggleRequested: (widgetId, currentMode) =>
-                root.profiles.setMarkerWidgetOption(widgetId, "mode", currentMode === "distance" ? "eta" : "distance")
             onRecordingRequested: recordingWorkflow.open()
             onCoordinatesCopied: root.showPassiveNotification(qsTr("Copied to clipboard"))
         }

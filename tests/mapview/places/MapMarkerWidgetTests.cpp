@@ -98,12 +98,18 @@ void MapMarkerTest::markerSideWidgetTouch()
     const auto item = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapWidget-side_marker_1")); };
     QTRY_VERIFY(item() && item()->isVisible());
     QVERIFY(item()->property("text").toString().contains("Target"));
+    QSignalSpy widgetChanges(&profiles, &ApplicationProfiles::widgetsChanged);
     auto *touch = QTest::createTouchDevice();
     const auto position = sceneCenter(item());
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(item()->property("text").toString().contains("ETA"));
+    QCOMPARE(widgetChanges.size(), 1);
     QVERIFY(item()->property("text").toString().contains("—"));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(item()->property("text").toString().contains("Target"));
+    QCOMPARE(widgetChanges.size(), 2);
     QVERIFY(profiles.setMarkerWidgetOption("side_marker_1", "click", "location"));
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);

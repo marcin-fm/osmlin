@@ -18,7 +18,6 @@ ColumnLayout {
         widget.enabled && widget.panel === "markers") ?? []
 
     signal locationRequested(var location)
-    signal modeToggleRequested(string widgetId, string currentMode)
 
     Timer {
         interval: 1000
@@ -58,7 +57,8 @@ ColumnLayout {
                 if (modelData.markerClick === "location")
                     panel.locationRequested(marker.location)
                 else
-                    panel.modeToggleRequested(modelData.id, modelData.markerMode)
+                    panel.profiles.setMarkerWidgetOption(modelData.id, "mode",
+                        modelData.markerMode === "distance" ? "eta" : "distance")
             }
         }
     }
