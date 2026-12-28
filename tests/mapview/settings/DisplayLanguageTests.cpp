@@ -12,6 +12,54 @@
 
 using namespace MapViewTestSupport;
 
+static void revealLanguageRow(QQuickWindow *window, QPointingDevice *touch, QQuickItem *scroll,
+                              QQuickItem *row, qreal x)
+{
+    QVERIFY(scroll && row);
+    const auto rowInView = [&] {
+        return scroll->contains(row->mapToItem(scroll, row->boundingRect().center()));
+    };
+    const auto start = scroll->mapToScene({x, scroll->height() * 0.8}).toPoint();
+    const auto end = scroll->mapToScene({x, scroll->height() * 0.2}).toPoint();
+    auto gesture = QTest::touchEvent(window, touch, false);
+    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+        gesture.press(0, start, window).commit();
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(16);
+            gesture.move(0, start + (end - start) * step / 6, window).commit();
+        }
+        gesture.release(0, end, window).commit();
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    }
+    QVERIFY2(rowInView(), qPrintable(QStringLiteral("%1: contentY %2, contentHeight %3, height %4, interactive %5")
+                                         .arg(scroll->objectName())
+                                         .arg(scroll->property("contentY").toReal())
+                                         .arg(scroll->property("contentHeight").toReal())
+                                         .arg(scroll->height())
+                                         .arg(scroll->property("interactive").toBool())));
+}
+
+template<class Find, class Tap>
+static void openLanguageDialog(QQuickWindow *window, QPointingDevice *touch, QObject *drawer,
+                               QObject *dialog, const Find &item, const Tap &tap)
+{
+    tap(item(QStringLiteral("compactMapMenu")));
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *row = item(QStringLiteral("compactDrawerAction-displayLanguageAction"));
+    QVERIFY(row);
+    auto *scroll = row->parentItem();
+    while (scroll && !scroll->property("contentY").isValid())
+        scroll = scroll->parentItem();
+    QVERIFY(scroll);
+    revealLanguageRow(window, touch, scroll, row, scroll->width() * 0.6);
+    QVERIFY(!QTest::currentTestFailed());
+    tap(row);
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(!drawer->property("visible").toBool());
+}
+
 void PreferencesTest::selectsDisplayLanguageWithTouch()
 {
     QSettings settings;
@@ -48,47 +96,6 @@ void PreferencesTest::selectsDisplayLanguageWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    const auto reveal = [&](QQuickItem *scroll, QQuickItem *row, qreal x) {
-        QVERIFY(scroll && row);
-        const auto rowInView = [&] {
-            return scroll->contains(row->mapToItem(scroll, row->boundingRect().center()));
-        };
-        const auto start = scroll->mapToScene({x, scroll->height() * 0.8}).toPoint();
-        const auto end = scroll->mapToScene({x, scroll->height() * 0.2}).toPoint();
-        auto gesture = QTest::touchEvent(window, touch, false);
-        for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
-            gesture.press(0, start, window).commit();
-            for (int step = 1; step <= 6; ++step) {
-                QTest::qWait(16);
-                gesture.move(0, start + (end - start) * step / 6, window).commit();
-            }
-            gesture.release(0, end, window).commit();
-            QTRY_VERIFY(!scroll->property("moving").toBool());
-        }
-        QVERIFY2(rowInView(), qPrintable(QStringLiteral("%1: contentY %2, contentHeight %3, height %4, interactive %5")
-                                             .arg(scroll->objectName())
-                                             .arg(scroll->property("contentY").toReal())
-                                             .arg(scroll->property("contentHeight").toReal())
-                                             .arg(scroll->height())
-                                             .arg(scroll->property("interactive").toBool())));
-    };
-    const auto openDialog = [&] {
-        tap(item(QStringLiteral("compactMapMenu")));
-        QVERIFY(!QTest::currentTestFailed());
-        QTRY_VERIFY(drawer->property("opened").toBool());
-        auto *row = item(QStringLiteral("compactDrawerAction-displayLanguageAction"));
-        QVERIFY(row);
-        auto *scroll = row->parentItem();
-        while (scroll && !scroll->property("contentY").isValid())
-            scroll = scroll->parentItem();
-        QVERIFY(scroll);
-        reveal(scroll, row, scroll->width() * 0.6);
-        QVERIFY(!QTest::currentTestFailed());
-        tap(row);
-        QVERIFY(!QTest::currentTestFailed());
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QVERIFY(!drawer->property("visible").toBool());
-    };
     const auto footerButton = [dialog](const QString &label) -> QQuickItem * {
         auto *footer = dialog->property("footer").value<QQuickItem *>();
         if (!footer)
@@ -103,7 +110,7 @@ void PreferencesTest::selectsDisplayLanguageWithTouch()
     QVERIFY(confirmed.isValid());
     const auto choiceName = QStringLiteral("displayLanguageRadio-") + nextLocale;
     const auto selectChoice = [&](bool firstOpening, bool capture) {
-        openDialog();
+        openLanguageDialog(window, touch, drawer, dialog, item, tap);
         QVERIFY(!QTest::currentTestFailed());
         QTRY_COMPARE(dialog->property("selectedLocale").toString(), originalLocale);
         QTRY_VERIFY(item(choiceName) && item(choiceName)->isVisible());
@@ -119,7 +126,7 @@ void PreferencesTest::selectsDisplayLanguageWithTouch()
         auto *choice = item(choiceName);
         QVERIFY(choice);
         const bool needsScroll = !options->contains(choice->mapToItem(options, choice->boundingRect().center()));
-        reveal(options, choice, 4);
+        revealLanguageRow(window, touch, options, choice, 4);
         QVERIFY(!QTest::currentTestFailed());
         if (capture)
             saveScreenshot(window, QStringLiteral("phone-display-language-scrolled.png"));
