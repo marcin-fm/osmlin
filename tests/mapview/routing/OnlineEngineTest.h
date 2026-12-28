@@ -8,6 +8,8 @@ class OnlineEngineTest : public QObject
 
 private slots:
     void providerChangeDuringNotification();
+    void nestedApiKeyNotification();
+    void deletionDuringInstanceRename();
     void removeSharedEngineAcrossProfiles();
     void parsesDownloadedGpx();
     void matchesFallbackTraceWithAndWithoutRoads();

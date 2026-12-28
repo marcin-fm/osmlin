@@ -18,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
@@ -559,6 +560,51 @@ void OnlineEngineTest::providerChangeDuringNotification()
     QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Vehicle/car")).toString(),
              QStringLiteral("bike"));
     disconnect(connection);
+}
+
+void OnlineEngineTest::nestedApiKeyNotification()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("nested.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingProvider(QStringLiteral("graphhopper"));
+    QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
+    QStringList providers;
+    connect(&planner, &RoutePlanner::routingOptionsChanged, &planner, [&] {
+        providers.append(planner.routingProvider());
+        if (providers.size() == 1) {
+            QCOMPARE(planner.onlineRoutingApiKey(), QStringLiteral("sample"));
+            planner.setOnlineRoutingApiKey(QStringLiteral("sample"));
+            planner.setRoutingProvider(QStringLiteral("offline"));
+            planner.m_state = RoutePlanner::Ready;
+        }
+    });
+    planner.setRoutingProvider(QStringLiteral("graphhopper"));
+    planner.setOnlineRoutingVehicle(QStringLiteral("invalid"));
+    QVERIFY(providers.isEmpty());
+    planner.setOnlineRoutingApiKey(QStringLiteral("sample"));
+    QCOMPARE(providers, QStringList({"graphhopper", "offline"}));
+    QCOMPARE(routes.size(), 0);
+    QCOMPARE(planner.m_state, RoutePlanner::Ready);
+}
+
+void OnlineEngineTest::deletionDuringInstanceRename()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("rename.ini")), QSettings::IniFormat);
+    QPointer<RoutePlanner> planner = new RoutePlanner(this);
+    planner->setSettings(settings);
+    planner->setRoutingProvider(QStringLiteral("graphhopper"));
+    planner->addOnlineRoutingInstance();
+    const auto id = planner->onlineRoutingInstance();
+    QVERIFY(!id.isEmpty());
+    connect(planner, &RoutePlanner::routingOptionsChanged, this, [&] { delete planner.data(); });
+    planner->setOnlineRoutingInstanceName(QStringLiteral("Weekend"));
+    QVERIFY(!planner);
+    QCOMPARE(settings.value("routing/onlineInstances/" + id + "/Name").toString(), QStringLiteral("Weekend"));
 }
 
 void OnlineEngineTest::removeSharedEngineAcrossProfiles()
