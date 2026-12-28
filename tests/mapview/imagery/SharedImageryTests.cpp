@@ -24,8 +24,7 @@ using namespace MapViewTestSupport;
 
 namespace
 {
-template<typename Scenario>
-void withBothProviders(Scenario scenario)
+void overlappingTiles(QByteArray &mapillaryBytes, QGeoCoordinate &coordinate)
 {
     OsmAnd::VectorTile::Tile mapillaryTile;
     QVERIFY(mapillaryTile.ParseFromString(sampleMapillaryTile().toStdString()));
@@ -33,21 +32,37 @@ void withBothProviders(Scenario scenario)
     // The Panoramax tile's center is 9/16 across this zoom-14 tile.
     point->set_geometry(1, 4608);
     point->set_geometry(2, 4608);
-    const QByteArray mapillaryBytes = QByteArray::fromStdString(mapillaryTile.SerializeAsString());
+    mapillaryBytes = QByteArray::fromStdString(mapillaryTile.SerializeAsString());
     const auto mapillaryDecoded = Mapillary::decodeTile(mapillaryBytes, 14, 9291, 5025);
     const auto panoramaxDecoded = Panoramax::decodeTile(sampleTile(), 17, 74332, 40204);
     QVERIFY(mapillaryDecoded && mapillaryDecoded->pictures.size() == 1);
     QVERIFY(panoramaxDecoded && panoramaxDecoded->pictures.size() == 1);
-    const auto coordinate = panoramaxDecoded->pictures.first().coordinate;
+    coordinate = panoramaxDecoded->pictures.first().coordinate;
     QCOMPARE(mapillaryDecoded->pictures.first().coordinate, coordinate);
+}
 
-    StreetImageryTileServer panoramaxServer(sampleTile());
+void serveOverlappingTiles(StreetImageryTileServer &panoramaxServer, StreetImageryTileServer &mapillaryServer)
+{
     panoramaxServer.selectedPath = "/api/map/2/17/74332/40204.mvt";
     QVERIFY(panoramaxServer.listen(QHostAddress::LocalHost));
     panoramaxServer.sequenceBody = R"({"features":[],"links":[]})";
-    StreetImageryTileServer mapillaryServer(mapillaryBytes, QStringLiteral("/tiles/"));
     mapillaryServer.selectedPath = "/tiles/14/9291/5025/";
     QVERIFY(mapillaryServer.listen(QHostAddress::LocalHost));
+}
+
+template<typename Scenario>
+void withBothProviders(Scenario scenario)
+{
+    QByteArray mapillaryBytes;
+    QGeoCoordinate coordinate;
+    overlappingTiles(mapillaryBytes, coordinate);
+    if (QTest::currentTestFailed())
+        return;
+    StreetImageryTileServer panoramaxServer(sampleTile());
+    StreetImageryTileServer mapillaryServer(mapillaryBytes, QStringLiteral("/tiles/"));
+    serveOverlappingTiles(panoramaxServer, mapillaryServer);
+    if (QTest::currentTestFailed())
+        return;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
