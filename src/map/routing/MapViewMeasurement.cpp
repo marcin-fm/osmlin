@@ -1,6 +1,8 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "tracks/Tracks.h"
+#include "location/MapLocation.h"
 #include "routing/measurement/MeasureRoute.h"
 
 #include <QFileInfo>

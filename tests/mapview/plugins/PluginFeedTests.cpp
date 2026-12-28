@@ -6,6 +6,8 @@
 #include "fixtures/MapDownloadFixtures.h"
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
+#include "places/MapMarkers.h"
+#include "tracks/Tracks.h"
 #include "weather/WeatherForecast.h"
 #include "plugins/PluginPackages.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"

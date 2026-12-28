@@ -9,6 +9,7 @@
 #include "mapview/location/TestPositionSource.h"
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
 #include "tracks/Tracks.h"

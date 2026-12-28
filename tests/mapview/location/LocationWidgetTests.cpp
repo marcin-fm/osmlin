@@ -6,6 +6,8 @@
 #include "mapview/TestSupport.h"
 #include "mapview/location/TestPositionSource.h"
 #include "map/MapView.h"
+#include "places/MapMarkers.h"
+#include "location/MapLocation.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
 

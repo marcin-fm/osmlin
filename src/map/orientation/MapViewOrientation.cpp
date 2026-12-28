@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "map/orientation/AutomaticBearingPolicy.h"
 
 #include <QGeoPositionInfo>

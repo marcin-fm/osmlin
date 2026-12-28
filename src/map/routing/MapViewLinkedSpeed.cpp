@@ -1,4 +1,5 @@
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "map/routing/LinkedRoadSpeed.h"
 
 void MapView::initializeLinkedRoadSpeed()

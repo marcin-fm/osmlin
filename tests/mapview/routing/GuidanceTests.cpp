@@ -7,6 +7,8 @@
 #include "mapview/location/TestPositionSource.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
+#include "tracks/Tracks.h"
+#include "location/MapLocation.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "offline-maps/MapCatalog.h"
 #include "routing/RouteProvider.h"

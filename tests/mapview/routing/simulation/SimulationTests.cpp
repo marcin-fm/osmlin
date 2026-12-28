@@ -3,6 +3,7 @@
 #include "mapview/routing/TrackTargetTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "tracks/Tracks.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "mapview/TestSupport.h"

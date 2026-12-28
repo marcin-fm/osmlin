@@ -1,6 +1,9 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "places/MapMarkers.h"
+#include "tracks/Tracks.h"
+#include "location/MapLocation.h"
 #include "map/open/MapOpenRequests.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "map/LocationRadius.h"

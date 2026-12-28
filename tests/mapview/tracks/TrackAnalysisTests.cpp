@@ -5,6 +5,7 @@
 #include "library/TrackVisibilityFailureTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "tracks/Tracks.h"
 #include "routing/RouteProvider.h"
 #include "tracks/TrackList.h"
 

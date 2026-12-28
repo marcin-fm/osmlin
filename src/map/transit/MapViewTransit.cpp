@@ -1,4 +1,5 @@
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 
 #include "routing/RouteProvider.h"
 #include "TransitStopLookup.h"

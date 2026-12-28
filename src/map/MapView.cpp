@@ -2,6 +2,10 @@
 
 #include "LocationRadius.h"
 #include "MapView.h"
+#include "places/Favorites.h"
+#include "places/MapMarkers.h"
+#include "tracks/Tracks.h"
+#include "location/MapLocation.h"
 #include "map/open/MapOpenRequests.h"
 #include "search/MapSearch.h"
 #include "articles/WikipediaLookup.h"

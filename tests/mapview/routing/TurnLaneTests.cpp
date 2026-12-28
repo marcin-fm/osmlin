@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "mapview/location/TestPositionSource.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "routing/RouteProvider.h"
 #include "tracks/Tracks.h"
 

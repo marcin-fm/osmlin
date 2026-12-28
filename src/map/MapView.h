@@ -1,29 +1,29 @@
 #pragma once
 
-#include "places/Favorites.h"
 #include "navigation/NavigationCamera.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "ruler/MapTapRuler.h"
 #include "raster/RasterLayers.h"
 #include "render-support/FrameRateMonitor.h"
 #include "appearance/MapAppearanceView.h"
-#include "location/MapLocation.h"
-#include "places/MapMarkers.h"
 #include "photo-layers/MapPhotoLayers.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteSimulation.h"
-#include "tracks/Tracks.h"
 #include "render-support/MapRenderInput.h"
 #include <QCompass>
 #include <QElapsedTimer>
 #include <QPointer>
-#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
 
 #include <functional>
 #include <limits>
+
+class Favorites;
+class MapMarkers;
+class Tracks;
+class MapLocation;
 class MapDownloads;
 class MapOpenRequests;
 class MapSearch;
@@ -41,9 +41,13 @@ class WikipediaLookup;
 
 namespace OsmAnd {
 class IMapRenderer;
-class SimpleQueryController;
+class IFavoriteLocationsCollection;
 }
 
+Q_MOC_INCLUDE("places/Favorites.h")
+Q_MOC_INCLUDE("places/MapMarkers.h")
+Q_MOC_INCLUDE("tracks/Tracks.h")
+Q_MOC_INCLUDE("location/MapLocation.h")
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
 Q_MOC_INCLUDE("marine/AisReceiver.h")
 Q_MOC_INCLUDE("media/MediaNotes.h")

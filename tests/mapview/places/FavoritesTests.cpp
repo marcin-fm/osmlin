@@ -6,6 +6,8 @@
 #include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
+#include "places/MapMarkers.h"
+#include "places/Favorites.h"
 #include "search/NavigationHistoryRecorder.h"
 
 #include <QByteArray>

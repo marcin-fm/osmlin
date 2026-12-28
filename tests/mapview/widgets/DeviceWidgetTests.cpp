@@ -7,6 +7,7 @@
 #include "sensors/Obd2Adapter.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "MapViewTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"

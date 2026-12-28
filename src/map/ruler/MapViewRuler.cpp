@@ -1,4 +1,5 @@
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 
 bool MapViewPrivate::RulerDisplay::operator==(const RulerDisplay &other) const
 {

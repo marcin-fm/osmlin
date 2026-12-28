@@ -7,6 +7,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
+#include "places/Favorites.h"
 #include "location/MapLocation.h"
 #include "search/NavigationHistoryRecorder.h"
 #include "tracks/Tracks.h"

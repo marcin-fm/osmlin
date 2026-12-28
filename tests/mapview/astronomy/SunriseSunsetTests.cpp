@@ -5,6 +5,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "astronomy/SunriseSunset.h"
 
 #include <QQmlApplicationEngine>

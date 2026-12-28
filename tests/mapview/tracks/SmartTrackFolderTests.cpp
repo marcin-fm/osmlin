@@ -6,6 +6,8 @@
 #include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
+#include "places/Favorites.h"
+#include "tracks/Tracks.h"
 #include "backup/PlaceBackup.h"
 #include "tracks/TrackList.h"
 #include "tracks/filter/TrackFilters.h"

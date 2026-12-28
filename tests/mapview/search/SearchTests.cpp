@@ -6,6 +6,7 @@
 #include "SearchTestSupport.h"
 #include "desktop/GeoLink.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
