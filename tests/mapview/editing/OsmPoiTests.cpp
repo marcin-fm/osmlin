@@ -191,6 +191,69 @@ QByteArray traceXml(QByteArray gzip)
 }
 }
 
+static void verifyPoiBackup(const QUrl &backup, const QVariantMap &updated, const QVariantMap &cafe)
+{
+    QFile backupFile(backup.toLocalFile());
+    QVERIFY(backupFile.open(QIODevice::ReadOnly));
+    const auto items = QJsonDocument::fromJson(backupFile.readAll()).object().value("items").toArray();
+    QCOMPARE(items.size(), 3);
+    bool foundExisting = false;
+    for (const auto &item : items) {
+        const auto entry = item.toObject();
+        const auto entity = entry.value("entity").toObject();
+        if (entity.value("id").toInteger() == 9007199254740993LL) {
+            foundExisting = true;
+            QCOMPARE(entity.value("type").toString(), QStringLiteral("NODE"));
+            QCOMPARE(entity.value("action").toString(), QStringLiteral("modify"));
+            QCOMPARE(entity.value("tags").toObject().toVariantMap(), updated);
+            QCOMPARE(entry.value("original").toObject().toVariantMap(), cafe);
+            QVERIFY(!entry.value("publicationUncertain").toBool());
+        }
+    }
+    QVERIFY(foundExisting);
+}
+
+static void verifyChangedNode(QXmlStreamReader &xml, const QString &action, const QString &id,
+                              const QVariantMap &tags)
+{
+    QVERIFY(xml.readNextStartElement());
+    QCOMPARE(xml.name(), action);
+    QVERIFY(xml.readNextStartElement());
+    QCOMPARE(xml.name(), QStringLiteral("node"));
+    QCOMPARE(xml.attributes().value(u"id"), id);
+    QCOMPARE(xml.attributes().value(u"lat").toDouble(), 56.92607);
+    QCOMPARE(xml.attributes().value(u"lon").toDouble(), 24.159547);
+    QVariantMap readTags;
+    while (xml.readNextStartElement()) {
+        QCOMPARE(xml.name(), QStringLiteral("tag"));
+        readTags.insert(xml.attributes().value(u"k").toString(), xml.attributes().value(u"v").toString());
+        xml.skipCurrentElement();
+    }
+    QCOMPARE(readTags, tags);
+    QVERIFY(!xml.readNextStartElement());
+}
+
+static void verifyPoiChanges(const QUrl &output, const QVariantMap &existing, const QVariantMap &deletion,
+                             const QVariantMap &updated, const QVariantMap &cafe)
+{
+    QFile file(output.toLocalFile());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QXmlStreamReader xml(&file);
+    QVERIFY(xml.readNextStartElement());
+    QCOMPARE(xml.name(), QStringLiteral("osmChange"));
+    verifyChangedNode(xml, QStringLiteral("create"), QStringLiteral("-2"), cafe);
+    if (QTest::currentTestFailed())
+        return;
+    verifyChangedNode(xml, QStringLiteral("modify"), existing.value("id").toString(), updated);
+    if (QTest::currentTestFailed())
+        return;
+    verifyChangedNode(xml, QStringLiteral("delete"), deletion.value("id").toString(), cafe);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(!xml.readNextStartElement());
+    QVERIFY(!xml.hasError());
+}
+
 void OsmEditingTest::persistsAndExportsOsmPoiDrafts()
 {
     const QTemporaryDir directory;
@@ -242,52 +305,13 @@ void OsmEditingTest::persistsAndExportsOsmPoiDrafts()
     QVERIFY(!reopened.exportBackup(QUrl(QStringLiteral("https://example.com/drafts.json"))));
     QVERIFY(!reopened.exportBackup(QUrl::fromLocalFile(directory.filePath("missing/drafts.json"))));
     QVERIFY2(reopened.exportBackup(backup), qPrintable(reopened.error()));
-    QFile backupFile(backup.toLocalFile());
-    QVERIFY(backupFile.open(QIODevice::ReadOnly));
-    const auto items = QJsonDocument::fromJson(backupFile.readAll()).object().value("items").toArray();
-    QCOMPARE(items.size(), 3);
-    bool foundExisting = false;
-    for (const auto &item : items) {
-        const auto entry = item.toObject();
-        const auto entity = entry.value("entity").toObject();
-        if (entity.value("id").toInteger() == 9007199254740993LL) {
-            foundExisting = true;
-            QCOMPARE(entity.value("type").toString(), QStringLiteral("NODE"));
-            QCOMPARE(entity.value("action").toString(), QStringLiteral("modify"));
-            QCOMPARE(entity.value("tags").toObject().toVariantMap(), updated);
-            QCOMPARE(entry.value("original").toObject().toVariantMap(), cafe);
-            QVERIFY(!entry.value("publicationUncertain").toBool());
-        }
-    }
-    QVERIFY(foundExisting);
+    verifyPoiBackup(backup, updated, cafe);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY2(reopened.exportChanges(output), qPrintable(reopened.error()));
-    QFile file(output.toLocalFile());
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QXmlStreamReader xml(&file);
-    QVERIFY(xml.readNextStartElement());
-    QCOMPARE(xml.name(), QStringLiteral("osmChange"));
-    const auto checkNode = [&xml](const QString &action, const QString &id, const QVariantMap &tags) {
-        QVERIFY(xml.readNextStartElement());
-        QCOMPARE(xml.name(), action);
-        QVERIFY(xml.readNextStartElement());
-        QCOMPARE(xml.name(), QStringLiteral("node"));
-        QCOMPARE(xml.attributes().value(u"id"), id);
-        QCOMPARE(xml.attributes().value(u"lat").toDouble(), 56.92607);
-        QCOMPARE(xml.attributes().value(u"lon").toDouble(), 24.159547);
-        QVariantMap readTags;
-        while (xml.readNextStartElement()) {
-            QCOMPARE(xml.name(), QStringLiteral("tag"));
-            readTags.insert(xml.attributes().value(u"k").toString(), xml.attributes().value(u"v").toString());
-            xml.skipCurrentElement();
-        }
-        QCOMPARE(readTags, tags);
-        QVERIFY(!xml.readNextStartElement());
-    };
-    checkNode(QStringLiteral("create"), QStringLiteral("-2"), cafe);
-    checkNode(QStringLiteral("modify"), existing.value("id").toString(), updated);
-    checkNode(QStringLiteral("delete"), deletion.value("id").toString(), cafe);
-    QVERIFY(!xml.readNextStartElement());
-    QVERIFY(!xml.hasError());
+    verifyPoiChanges(output, existing, deletion, updated, cafe);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(reopened.discard(QStringLiteral("-2")));
     QVERIFY(!reopened.discard(QStringLiteral("-2")));
 }
