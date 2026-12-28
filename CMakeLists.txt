@@ -1404,6 +1404,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudSidecarTests.cpp
         tests/mapview/backup/CloudServer.h
         tests/mapview/backup/history/HistoryImportTests.cpp
+        tests/mapview/backup/history/NavigationAddressTest.h
         tests/mapview/backup/history/HistoryImportTest.h
         tests/mapview/backup/ProfileArchiveGuiTest.h
         tests/mapview/places/FavoritesTests.cpp
@@ -1748,6 +1749,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(route-planner-publication routing)
     add_map_gui_suite(route-poi-search-lifetime-gui routing)
     add_map_gui_suite(favorite-appearance-gui places)
+    add_map_gui_suite(navigation-address-gui backup)
     add_map_gui_suite(history-import-gui backup)
     add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(avoided-road-restore-gui backup)

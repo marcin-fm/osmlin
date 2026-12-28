@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "NavigationAddressTest.h"
 #include "search/SearchHistory.h"
 #include "search/NavigationHistoryRecorder.h"
 #include "routing/RoutePlanner.h"
@@ -116,60 +117,6 @@ void MapViewTest::defersNavigationHistoryAddress()
     QCOMPARE(replacementMatches.first().toMap().value(QStringLiteral("location")).toPointF(), first);
     QVERIFY(reopenedReplacement.matching(QStringLiteral("Superseded lookup")).isEmpty());
 
-    // Complete the replacement first, then deliver the old target's late lookup.
-    SearchHistory changedHistory(directory.filePath("changed-target.json"), &settings, nullptr,
-                                 SearchHistory::Source::Navigation);
-    RoutePlanner changedPlanner;
-    QList<NavigationHistoryRecorder::Completion> changedCallbacks;
-    NavigationHistoryRecorder changedRecorder(&changedPlanner, &changedHistory,
-        [&changedCallbacks](const QPointF &, NavigationHistoryRecorder::Completion complete) {
-            changedCallbacks.append(std::move(complete));
-        });
-    changedPlanner.beginTo(first, {});
-    changedPlanner.beginTo(second, {});
-    QCOMPARE(changedCallbacks.size(), 2);
-    changedCallbacks[1](QStringLiteral("Current target address"));
-    changedCallbacks[0](QStringLiteral("Stale target address"));
-    const auto current = changedHistory.matching(QStringLiteral("Current target address"));
-    QCOMPARE(current.size(), 1);
-    QCOMPARE(current.first().toMap().value(QStringLiteral("location")).toPointF(), second);
-    QVERIFY(changedHistory.matching(QStringLiteral("Stale target address")).isEmpty());
-    SearchHistory reopenedChanged(directory.filePath("changed-target.json"), &settings, nullptr,
-                                  SearchHistory::Source::Navigation);
-    const auto reopenedCurrent = reopenedChanged.matching(QStringLiteral("Current target address"));
-    QCOMPARE(reopenedCurrent.size(), 1);
-    QCOMPARE(reopenedCurrent.first().toMap().value(QStringLiteral("location")).toPointF(), second);
-    QVERIFY(reopenedChanged.matching(QStringLiteral("Stale target address")).isEmpty());
-
-    RoutePlanner draftPlanner;
-    NavigationHistoryRecorder draftRecorder(&draftPlanner, &history,
-        [](const QPointF &, NavigationHistoryRecorder::Completion complete) {
-            complete(QStringLiteral("Resolved immediately"));
-        });
-    draftPlanner.beginTo(first, {}, QStringLiteral("Original destination"));
-    draftPlanner.beginStopEdit();
-    QVERIFY(draftPlanner.replaceDraftEndpoint(second, false));
-    QVERIFY(draftPlanner.applyStopEdit());
-    QCOMPARE(history.matching(QStringLiteral("Resolved immediately")).size(), 1);
-
-    SearchHistory blocked(directory.filePath("blocked.json"), &settings, nullptr, SearchHistory::Source::Navigation);
-    QVERIFY(QDir().mkdir(directory.filePath("blocked.json")));
-    RoutePlanner otherPlanner;
-    NavigationHistoryRecorder::Completion failedSave;
-    NavigationHistoryRecorder otherRecorder(&otherPlanner, &blocked,
-        [&failedSave](const QPointF &, NavigationHistoryRecorder::Completion callback) {
-            failedSave = std::move(callback);
-        });
-    otherPlanner.beginTo(first, {});
-    QVERIFY(bool(failedSave));
-    failedSave(QStringLiteral("Cannot save"));
-    QCOMPARE(blocked.count(), 0);
-    QVERIFY(!blocked.error().isEmpty());
-    otherPlanner.beginTo(second, {});
-    failedSave(QString());
-    QCOMPARE(blocked.count(), 0);
-    QVERIFY(!blocked.error().isEmpty());
-
     NavigationHistoryRecorder::Completion afterDestruction;
     {
         RoutePlanner temporaryPlanner;
@@ -196,6 +143,82 @@ void MapViewTest::defersNavigationHistoryAddress()
         afterPlannerDestruction(QStringLiteral("Destroyed planner"));
         QVERIFY(history.matching(QStringLiteral("Destroyed planner")).isEmpty());
     }
+}
+
+void NavigationAddressTest::ignoresOldAddressAfterTargetReplacement()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    const QPointF first(24.1, 56.9), second(24.2, 57.0);
+    // Complete the replacement first, then deliver the old target's late lookup.
+    SearchHistory changedHistory(directory.filePath("changed-target.json"), &settings, nullptr,
+                                 SearchHistory::Source::Navigation);
+    RoutePlanner changedPlanner;
+    QList<NavigationHistoryRecorder::Completion> changedCallbacks;
+    NavigationHistoryRecorder changedRecorder(&changedPlanner, &changedHistory,
+        [&changedCallbacks](const QPointF &, NavigationHistoryRecorder::Completion complete) {
+            changedCallbacks.append(std::move(complete));
+        });
+    changedPlanner.beginTo(first, {});
+    changedPlanner.beginTo(second, {});
+    QCOMPARE(changedCallbacks.size(), 2);
+    changedCallbacks[1](QStringLiteral("Current target address"));
+    changedCallbacks[0](QStringLiteral("Stale target address"));
+    const auto current = changedHistory.matching(QStringLiteral("Current target address"));
+    QCOMPARE(current.size(), 1);
+    QCOMPARE(current.first().toMap().value(QStringLiteral("location")).toPointF(), second);
+    QVERIFY(changedHistory.matching(QStringLiteral("Stale target address")).isEmpty());
+    SearchHistory reopenedChanged(directory.filePath("changed-target.json"), &settings, nullptr,
+                                  SearchHistory::Source::Navigation);
+    const auto reopenedCurrent = reopenedChanged.matching(QStringLiteral("Current target address"));
+    QCOMPARE(reopenedCurrent.size(), 1);
+    QCOMPARE(reopenedCurrent.first().toMap().value(QStringLiteral("location")).toPointF(), second);
+    QVERIFY(reopenedChanged.matching(QStringLiteral("Stale target address")).isEmpty());
+}
+
+void NavigationAddressTest::recordsAppliedDraftAddress()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    const QPointF first(24.1, 56.9), second(24.2, 57.0);
+    SearchHistory history(directory.filePath("draft.json"), &settings, nullptr, SearchHistory::Source::Navigation);
+    RoutePlanner draftPlanner;
+    NavigationHistoryRecorder draftRecorder(&draftPlanner, &history,
+        [](const QPointF &, NavigationHistoryRecorder::Completion complete) {
+            complete(QStringLiteral("Resolved immediately"));
+        });
+    draftPlanner.beginTo(first, {}, QStringLiteral("Original destination"));
+    draftPlanner.beginStopEdit();
+    QVERIFY(draftPlanner.replaceDraftEndpoint(second, false));
+    QVERIFY(draftPlanner.applyStopEdit());
+    QCOMPARE(history.matching(QStringLiteral("Resolved immediately")).size(), 1);
+}
+
+void NavigationAddressTest::restoresUnnamedNavigationTarget()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    const QPointF first(24.1, 56.9), second(24.2, 57.0);
+    SearchHistory blocked(directory.filePath("blocked.json"), &settings, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(QDir().mkdir(directory.filePath("blocked.json")));
+    RoutePlanner otherPlanner;
+    NavigationHistoryRecorder::Completion failedSave;
+    NavigationHistoryRecorder otherRecorder(&otherPlanner, &blocked,
+        [&failedSave](const QPointF &, NavigationHistoryRecorder::Completion callback) {
+            failedSave = std::move(callback);
+        });
+    otherPlanner.beginTo(first, {});
+    QVERIFY(bool(failedSave));
+    failedSave(QStringLiteral("Cannot save"));
+    QCOMPARE(blocked.count(), 0);
+    QVERIFY(!blocked.error().isEmpty());
+    otherPlanner.beginTo(second, {});
+    failedSave(QString());
+    QCOMPARE(blocked.count(), 0);
+    QVERIFY(!blocked.error().isEmpty());
 
     SearchHistory unnamed(directory.filePath("unnamed.json"), &settings, nullptr,
                           SearchHistory::Source::Navigation);
