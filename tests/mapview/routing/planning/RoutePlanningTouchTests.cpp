@@ -21,6 +21,7 @@
 #include <QQmlExpression>
 #include <QLineF>
 #include <QFileInfo>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -115,6 +116,66 @@ void MapViewTest::clearsOrdinaryRoutePixels()
     QVERIFY(elevationChanges.isEmpty());
 }
 
+namespace {
+struct RoutePointTouch
+{
+    QQuickWindow *window;
+    QPointingDevice *touch;
+
+    QQuickItem *item(const QString &name) const
+    {
+        return sceneItem(window->contentItem(), name);
+    }
+
+    bool operator()(const QString &name, const QString &within = {}) const
+    {
+        const auto find = [&] {
+            if (within.isEmpty())
+                return item(name);
+            auto *parent = item(within);
+            return parent ? sceneItem(parent, name) : nullptr;
+        };
+        QQuickItem *control = nullptr;
+        const auto visible = [&] {
+            control = find();
+            return control && control->isVisible() && control->isEnabled();
+        };
+        if (!QTest::qWaitFor(visible)) {
+            qWarning() << "Route control did not appear:" << name;
+            return false;
+        }
+        revealControl(control);
+        if (window->grabWindow().isNull()) {
+            qWarning() << "Empty route frame before tapping" << name;
+            return false;
+        }
+        return CheckedTouch::tapControl(window, touch, find());
+    }
+
+    void searchForCoordinates(const QString &coordinates) const
+    {
+        QTRY_VERIFY(item(QStringLiteral("placeQuery")) && item(QStringLiteral("placeQuery"))->isVisible());
+        QVERIFY((*this)(QStringLiteral("placeQuery")));
+        QPointer<QQuickItem> query = item(QStringLiteral("placeQuery"));
+        if (!query || !query->hasActiveFocus())
+            saveScreenshot(window, QStringLiteral("phone-route-endpoint-search-focus.png"));
+        QTRY_VERIFY(query && query == item(QStringLiteral("placeQuery")) && query->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const auto character : coordinates) {
+            const auto key = character == u'.' ? Qt::Key_Period
+                : character == u',' ? Qt::Key_Comma
+                : static_cast<Qt::Key>(Qt::Key_0 + character.digitValue());
+            QTest::keyClick(window, key);
+        }
+        QVERIFY(query && query == item(QStringLiteral("placeQuery")));
+        QCOMPARE(query->property("text").toString(), coordinates);
+        QTRY_VERIFY(item(QStringLiteral("searchResult"))
+                    && item(QStringLiteral("searchResult"))->property("placeDetail").toString() == QStringLiteral("Coordinates"));
+        QVERIFY((*this)(QStringLiteral("searchResult")));
+    }
+};
+}
+
 void MapViewTest::replacesRouteEndpointsWithTouch()
 {
     QTemporaryDir directory;
@@ -139,49 +200,14 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
 
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
-    const auto tap = [window, touch, &item](const QString &name, const QString &within = {}) {
-        const auto find = [&] {
-            if (within.isEmpty())
-                return item(name);
-            auto *page = item(within);
-            return page ? sceneItem(page, name) : nullptr;
-        };
-        QQuickItem *button = nullptr;
-        const auto visible = [&] {
-            button = find();
-            return button && button->isVisible();
-        };
-        if (!QTest::qWaitFor(visible)) {
-            qWarning() << "Route control did not appear:" << name;
-            return false;
-        }
-        revealControl(button);
-        if (window->grabWindow().isNull()) {
-            qWarning() << "Empty route frame before tapping" << name;
-            return false;
-        }
-        return CheckedTouch::tapControl(window, touch, find());
-    };
+    const RoutePointTouch tap{window, touch};
     const auto choosePoint = [window, &item, &tap](const QString &button, const QString &coordinates) {
         QVERIFY(tap(button));
         QVERIFY(tap(QStringLiteral("routePointSearch")));
         QVERIFY(layersReady(window));
-        QVERIFY(tap(QStringLiteral("placeQuery")));
-        const auto *query = item(QStringLiteral("placeQuery"));
-        if (!query || !query->hasActiveFocus())
-            saveScreenshot(window, QStringLiteral("phone-route-endpoint-search-focus.png"));
-        QTRY_VERIFY(query && query->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        for (const auto character : coordinates) {
-            const auto key = character == u'.' ? Qt::Key_Period
-                : character == u',' ? Qt::Key_Comma
-                : static_cast<Qt::Key>(Qt::Key_0 + character.digitValue());
-            QTest::keyClick(window, key);
-        }
-        QCOMPARE(query->property("text").toString(), coordinates);
-        QTRY_VERIFY(item(QStringLiteral("searchResult"))
-                    && item(QStringLiteral("searchResult"))->property("placeDetail").toString() == QStringLiteral("Coordinates"));
-        QVERIFY(tap(QStringLiteral("searchResult")));
+        tap.searchForCoordinates(coordinates);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
         QVERIFY(layersReady(window));
         QTRY_VERIFY(item(QStringLiteral("routeStopsPage")));
@@ -318,47 +344,7 @@ void MapViewTest::retainsRoutePointSearchAfterRejectedDuplicateStop()
     QVERIFY(chooser);
     auto *chooserContent = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
     QVERIFY(chooserContent);
-    const auto tap = [window, touch, &item](const QString &name, const QString &within = {}) {
-        const auto find = [&] {
-            if (within.isEmpty())
-                return item(name);
-            auto *parent = item(within);
-            return parent ? sceneItem(parent, name) : nullptr;
-        };
-        QQuickItem *control = nullptr;
-        const auto visible = [&] {
-            control = find();
-            return control && control->isVisible() && control->isEnabled();
-        };
-        if (!QTest::qWaitFor(visible)) {
-            qWarning() << "Route control did not appear:" << name;
-            return false;
-        }
-        revealControl(control);
-        if (window->grabWindow().isNull()) {
-            qWarning() << "Empty route frame before tapping" << name;
-            return false;
-        }
-        return CheckedTouch::tapControl(window, touch, find());
-    };
-    const auto searchForCoordinates = [&](const QString &coordinates) {
-        auto *query = item(QStringLiteral("placeQuery"));
-        QVERIFY(query && query->isVisible());
-        QVERIFY(tap(QStringLiteral("placeQuery")));
-        QTRY_VERIFY(query->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        for (const auto character : coordinates) {
-            const auto key = character == u'.' ? Qt::Key_Period
-                : character == u',' ? Qt::Key_Comma
-                : static_cast<Qt::Key>(Qt::Key_0 + character.digitValue());
-            QTest::keyClick(window, key);
-        }
-        QCOMPARE(query->property("text").toString(), coordinates);
-        QTRY_VERIFY(item(QStringLiteral("searchResult"))
-                    && item(QStringLiteral("searchResult"))->property("placeDetail").toString()
-                        == QStringLiteral("Coordinates"));
-        QVERIFY(tap(QStringLiteral("searchResult")));
-    };
+    const RoutePointTouch tap{window, touch};
 
     QVERIFY(tap(QStringLiteral("routeStops")));
     QTRY_VERIFY(item(QStringLiteral("routeStopsPage")));
@@ -372,7 +358,7 @@ void MapViewTest::retainsRoutePointSearchAfterRejectedDuplicateStop()
     QTRY_VERIFY(item(QStringLiteral("routePointSearchPage")));
     QVERIFY(layersReady(window));
     QTRY_VERIFY(item(QStringLiteral("placeQuery")));
-    searchForCoordinates(QStringLiteral("56.92000,24.16000"));
+    tap.searchForCoordinates(QStringLiteral("56.92000,24.16000"));
     if (QTest::currentTestFailed())
         return;
 
@@ -418,7 +404,7 @@ void MapViewTest::retainsRoutePointSearchAfterRejectedDuplicateStop()
     QCOMPARE(planner->stops(), committedStops);
     QCOMPARE(planner->points(), committedRoute);
 
-    searchForCoordinates(QStringLiteral("56.93500,24.17500"));
+    tap.searchForCoordinates(QStringLiteral("56.93500,24.17500"));
     if (QTest::currentTestFailed())
         return;
     const QPointF retryStop(24.175, 56.935);
