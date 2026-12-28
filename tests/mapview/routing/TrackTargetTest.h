@@ -7,6 +7,15 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void routesExplicitGpxStops();
+    void advancesDuplicateGpxStops();
+    void resumesReversedGpxRoute();
+    void keepsGpxStopsOffline();
+    void retainsPreviousGpxTargetsOnFailure();
+    void connectsGpxRouteEndpointOffline();
+    void connectsGpxTrackEndpointsOffline();
+    void changesGpxEndpointAndDirection();
+    void recalculatesReversedSavedRoute();
     void savedTrackSelectionPublishesFileIdentity();
     void recoveryTrackSelectionPublishesPolicyAndIdentityInOrder();
     void recoverySettingsReplacementAtPolicyNotificationStopsInstallation();

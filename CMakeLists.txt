@@ -1580,6 +1580,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/planning/RouteStopEditingTests.cpp
         tests/mapview/routing/planning/RouteArrivalGuidanceTests.cpp
         tests/mapview/routing/RoutingTests.cpp
+        tests/mapview/routing/planning/OfflineTrackRoutingTests.cpp
         tests/mapview/routing/presentation/RouteOverviewTest.cpp
         tests/mapview/routing/presentation/RouteOverviewTest.h
         tests/mapview/routing/planning/LiveRouteTargetTests.cpp
