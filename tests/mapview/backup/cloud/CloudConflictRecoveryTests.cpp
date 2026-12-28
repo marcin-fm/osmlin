@@ -288,66 +288,72 @@ void MapViewTest::persistsCloudConflictPauseBeforeRestore()
     }
 }
 
+static void runConflictRestartChild(const QString &phase)
+{
+    QVERIFY(phase == "first" || phase == "second");
+    const QDir directory(qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_DIR"));
+    const bool fail = qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_FAIL") == "1";
+    const auto prefsPath = directory.filePath("sync.ini");
+    const auto savedPath = directory.filePath("sync.saved");
+    QSettings prefs(prefsPath, QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    if (phase == "first")
+        QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
+    CloudBackup cloud(prefs, QUrl(qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_ENDPOINT")));
+    cloud.setLocalBackup(local);
+    cloud.begin("pause-restart@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    if (phase == "first") {
+        cloud.setSyncCategoryEnabled("FAVOURITES", true);
+        cloud.setAutoSync(true);
+        cloud.syncNow();
+        QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+        prefs.sync();
+        QCOMPARE(prefs.status(), QSettings::NoError);
+        if (fail) {
+            QVERIFY(QFile::rename(prefsPath, savedPath));
+            QVERIFY(QDir().mkdir(prefsPath));
+        }
+        cloud.resolveConflictWithCloud();
+        QTRY_VERIFY(!cloud.busy());
+        if (fail) {
+            QVERIFY(cloud.error().contains("pause"));
+            QVERIFY(!cloud.conflict().isEmpty());
+            QCOMPARE(favorites.rowCount(), 1);
+            QVERIFY(QDir().rmdir(prefsPath));
+            QVERIFY(QFile::rename(savedPath, prefsPath));
+        } else {
+            QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+            QVERIFY(cloud.conflict().isEmpty());
+            QCOMPARE(favorites.rowCount(), 2);
+        }
+    } else {
+        QCOMPARE(cloud.autoSync(), fail);
+        QCOMPARE(favorites.rowCount(), fail ? 1 : 2);
+        QStringList names;
+        for (int row = 0; row < favorites.rowCount(); ++row)
+            names.append(favorites.favoriteDetails(row).value("name").toString());
+        QVERIFY(names.contains(QStringLiteral("Local home")));
+        QCOMPARE(names.contains(QStringLiteral("Cloud home")), !fail);
+        if (fail) {
+            cloud.syncNow();
+            QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+            cloud.resolveConflictWithCloud();
+            QTRY_VERIFY(!cloud.busy());
+            QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+            QVERIFY(!cloud.autoSync());
+            QCOMPARE(favorites.rowCount(), 2);
+        }
+    }
+}
+
 void MapViewTest::cloudConflictPauseProcessRestart()
 {
     const auto phase = qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_PHASE");
     if (!phase.isEmpty()) {
-        const QDir directory(qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_DIR"));
-        const bool fail = qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_FAIL") == "1";
-        const auto prefsPath = directory.filePath("sync.ini");
-        const auto savedPath = directory.filePath("sync.saved");
-        QSettings prefs(prefsPath, QSettings::IniFormat);
-        Favorites favorites(directory.filePath("favorites.gpx"));
-        Tracks tracks(directory.filePath("tracks"));
-        PlaceBackup local(favorites, tracks);
-        if (phase == "first")
-            QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
-        CloudBackup cloud(prefs, QUrl(qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_ENDPOINT")));
-        cloud.setLocalBackup(local);
-        cloud.begin("pause-restart@example.org", true);
-        QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-        if (phase == "first") {
-            cloud.setSyncCategoryEnabled("FAVOURITES", true);
-            cloud.setAutoSync(true);
-            cloud.syncNow();
-            QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
-            prefs.sync();
-            QCOMPARE(prefs.status(), QSettings::NoError);
-            if (fail) {
-                QVERIFY(QFile::rename(prefsPath, savedPath));
-                QVERIFY(QDir().mkdir(prefsPath));
-            }
-            cloud.resolveConflictWithCloud();
-            QTRY_VERIFY(!cloud.busy());
-            if (fail) {
-                QVERIFY(cloud.error().contains("pause"));
-                QVERIFY(!cloud.conflict().isEmpty());
-                QCOMPARE(favorites.rowCount(), 1);
-                QVERIFY(QDir().rmdir(prefsPath));
-                QVERIFY(QFile::rename(savedPath, prefsPath));
-            } else {
-                QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
-                QVERIFY(cloud.conflict().isEmpty());
-                QCOMPARE(favorites.rowCount(), 2);
-            }
-        } else {
-            QCOMPARE(cloud.autoSync(), fail);
-            QCOMPARE(favorites.rowCount(), fail ? 1 : 2);
-            QStringList names;
-            for (int row = 0; row < favorites.rowCount(); ++row)
-                names.append(favorites.favoriteDetails(row).value("name").toString());
-            QVERIFY(names.contains(QStringLiteral("Local home")));
-            QCOMPARE(names.contains(QStringLiteral("Cloud home")), !fail);
-            if (fail) {
-                cloud.syncNow();
-                QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
-                cloud.resolveConflictWithCloud();
-                QTRY_VERIFY(!cloud.busy());
-                QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
-                QVERIFY(!cloud.autoSync());
-                QCOMPARE(favorites.rowCount(), 2);
-            }
-        }
+        runConflictRestartChild(phase);
         return;
     }
 
