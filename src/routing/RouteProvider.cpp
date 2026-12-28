@@ -784,6 +784,52 @@ RouteProvider::Route RouteProvider::snapMeasurementLeg(const QList<QUrl> &maps, 
     return route;
 }
 
+static QList<qsizetype> approximationIndices(const RouteProvider::RouteGeometry &geometry,
+                                              const GpxRouteApproximation &approximation,
+                                              qsizetype sampleCount)
+{
+    // Native finalPoints identify the original input index at the beginning of
+    // each run of route segments. Count exactly as exportMeasurement does,
+    // including the straight connector inserted at a discontinuity.
+    QHash<const RouteSegmentResult *, qsizetype> starts;
+    qsizetype count = 0;
+    std::shared_ptr<RouteSegmentResult> previous;
+    for (const auto &segment : geometry.segments) {
+        if (previous && !segment->continuesBeyondRouteSegment(previous))
+            ++count;
+        starts.insert(segment.get(), previous ? count - 1 : 0);
+        count += std::abs(segment->getEndPointIndex() - segment->getStartPointIndex())
+            + (previous ? 0 : 1);
+        previous = segment;
+    }
+    QList<QPair<qsizetype, qsizetype>> anchors;
+    anchors.append({0, 0});
+    for (const auto &point : approximation.finalPoints) {
+        if (!point || point->ind < 0 || point->ind >= sampleCount || point->routeToTarget.empty())
+            continue;
+        const auto start = starts.constFind(point->routeToTarget.front().get());
+        if (start == starts.cend() || point->ind <= anchors.last().first || *start < anchors.last().second)
+            continue;
+        anchors.append({point->ind, *start});
+    }
+    const qsizetype lastIndex = count - 1;
+    if (anchors.last().first == sampleCount - 1)
+        anchors.last().second = lastIndex;
+    else
+        anchors.append({sampleCount - 1, lastIndex});
+    QList<qsizetype> indices;
+    indices.reserve(sampleCount);
+    qsizetype anchor = 0;
+    for (qsizetype i = 0; i < sampleCount; ++i) {
+        while (anchor + 1 < anchors.size() - 1 && i > anchors.at(anchor + 1).first)
+            ++anchor;
+        const auto &a = anchors.at(anchor);
+        const auto &b = anchors.at(anchor + 1);
+        indices.append(a.second + (i - a.first) * (b.second - a.second) / (b.first - a.first));
+    }
+    return indices;
+}
+
 RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, const QList<QPointF> &points,
                                                      const QString &profile, double distance,
                                                      const Options &options,
@@ -862,44 +908,7 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
         return fail("No matching roads found. Check offline map coverage.");
     }
 
-    // Native finalPoints identify the original input index at the beginning of
-    // each run of route segments. Count exactly as exportMeasurement does,
-    // including the straight connector inserted at a discontinuity.
-    QHash<const RouteSegmentResult *, qsizetype> starts;
-    qsizetype count = 0;
-    std::shared_ptr<RouteSegmentResult> previous;
-    for (const auto &segment : geometry->segments) {
-        if (previous && !segment->continuesBeyondRouteSegment(previous))
-            ++count;
-        starts.insert(segment.get(), previous ? count - 1 : 0);
-        count += std::abs(segment->getEndPointIndex() - segment->getStartPointIndex())
-            + (previous ? 0 : 1);
-        previous = segment;
-    }
-    QList<QPair<qsizetype, qsizetype>> anchors;
-    anchors.append({0, 0});
-    for (const auto &point : approximation->finalPoints) {
-        if (!point || point->ind < 0 || point->ind >= points.size() || point->routeToTarget.empty())
-            continue;
-        const auto start = starts.constFind(point->routeToTarget.front().get());
-        if (start == starts.cend() || point->ind <= anchors.last().first || *start < anchors.last().second)
-            continue;
-        anchors.append({point->ind, *start});
-    }
-    const qsizetype lastIndex = count - 1;
-    if (anchors.last().first == points.size() - 1)
-        anchors.last().second = lastIndex;
-    else
-        anchors.append({points.size() - 1, lastIndex});
-    result.approximationIndices.reserve(points.size());
-    qsizetype anchor = 0;
-    for (qsizetype i = 0; i < points.size(); ++i) {
-        while (anchor + 1 < anchors.size() - 1 && i > anchors.at(anchor + 1).first)
-            ++anchor;
-        const auto &a = anchors.at(anchor);
-        const auto &b = anchors.at(anchor + 1);
-        result.approximationIndices.append(a.second + (i - a.first) * (b.second - a.second) / (b.first - a.first));
-    }
+    result.approximationIndices = approximationIndices(*geometry, *approximation, points.size());
     result.geometry = std::move(geometry);
     return result;
 }
