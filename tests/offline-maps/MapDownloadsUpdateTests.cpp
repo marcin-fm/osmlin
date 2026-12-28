@@ -737,6 +737,25 @@ void MapDownloadsTest::changedBatchNotificationPrecedesMeteredReset()
     QCOMPARE(MapCatalog::installedTimestamp(directory.filePath(fileName)), mapTimestamp - 60000);
 }
 
+static void serveFirstPluginMap(QTcpServer &server, QList<QByteArray> &requests,
+                                const QByteArray &payload)
+{
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &requests, payload] {
+        auto *socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&requests, payload, socket] {
+            if (!socket->canReadLine())
+                return;
+            requests.append(socket->readLine().trimmed());
+            socket->readAll();
+            const auto body = archiveBytes("first.obf", payload, false);
+            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                          + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+}
+
 void MapDownloadsTest::updateAllStopsAfterPluginCatalogChangesDuringTransfer()
 {
     QTemporaryDir directory;
@@ -748,23 +767,11 @@ void MapDownloadsTest::updateAllStopsAfterPluginCatalogChangesDuringTransfer()
     QVERIFY(writeFile(QDir(maps).filePath(firstName), mapWithDate(mapTimestamp - 60000)));
     QVERIFY(writeFile(QDir(maps).filePath(secondName), mapWithDate(mapTimestamp - 60000)));
 
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
     QList<QByteArray> requests;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            requests.append(socket->readLine().trimmed());
-            socket->readAll();
-            const auto body = archiveBytes("first.obf", mapBytes, false);
-            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
-                          + "\r\nConnection: close\r\n\r\n" + body);
-            socket->disconnectFromHost();
-        });
-    });
-
+    QTcpServer server;
+    serveFirstPluginMap(server, requests, mapBytes);
+    if (QTest::currentTestFailed())
+        return;
     const auto firstUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/first").arg(server.serverPort()));
     const auto oldSecondUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/old-second").arg(server.serverPort()));
     const auto replacementSecondUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/replacement-second").arg(server.serverPort()));
