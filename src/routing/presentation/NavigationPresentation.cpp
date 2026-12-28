@@ -71,6 +71,16 @@ QString guidanceText(const RouteProgress::Update &progress, bool rerouting, bool
         .arg(progress.instruction, distance(progress.nextTurn), distance(progress.remaining));
 }
 
+static void addArrival(QVariantMap &navigation, const QString &arrivalKey, const QString &durationKey,
+                       qint64 seconds, const QLocale &locale, const QDateTime &now)
+{
+    navigation.insert(arrivalKey, locale.toString(now.addSecs(seconds).time(), QLocale::ShortFormat));
+    const int minutes = qMax(1, int(seconds / 60));
+    navigation.insert(durationKey, minutes < 60
+        ? RoutePlanner::tr("%n min", nullptr, minutes)
+        : RoutePlanner::tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60)));
+}
+
 QVariantMap build(const RouteProvider::Route &route, const RouteProgress::Update &progress,
                   const QGeoPositionInfo &fix, bool guiding, bool rerouting,
                   bool trackUsesLinkedRoad, const Preferences &preferences)
@@ -152,23 +162,15 @@ QVariantMap build(const RouteProvider::Route &route, const RouteProgress::Update
                 const auto intermediateSeconds = qRound64(progress.secondsToStop);
                 if (intermediateSeconds > 0) {
                     const QLocale locale;
-                    const auto eta = QDateTime::currentDateTime().addSecs(intermediateSeconds).time();
-                    navigation.insert(QStringLiteral("intermediateArrival"), locale.toString(eta, QLocale::ShortFormat));
-                    const int minutes = qMax(1, int(intermediateSeconds / 60));
-                    navigation.insert(QStringLiteral("intermediateTimeLeft"), minutes < 60
-                        ? RoutePlanner::tr("%n min", nullptr, minutes)
-                        : RoutePlanner::tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60)));
+                    addArrival(navigation, QStringLiteral("intermediateArrival"), QStringLiteral("intermediateTimeLeft"),
+                               intermediateSeconds, locale, QDateTime::currentDateTime());
                 }
             }
             const auto seconds = qRound64(progress.remainingSeconds);
             if (seconds > 0) {
                 const QLocale locale;
-                const auto eta = QDateTime::currentDateTime().addSecs(seconds).time();
-                navigation.insert(QStringLiteral("arrival"), locale.toString(eta, QLocale::ShortFormat));
-                const int minutes = qMax(1, int(seconds / 60));
-                const auto duration = minutes < 60 ? RoutePlanner::tr("%n min", nullptr, minutes)
-                    : RoutePlanner::tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60));
-                navigation.insert(QStringLiteral("timeLeft"), duration);
+                addArrival(navigation, QStringLiteral("arrival"), QStringLiteral("timeLeft"),
+                           seconds, locale, QDateTime::currentDateTime());
             }
         }
     }
