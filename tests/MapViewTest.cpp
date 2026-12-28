@@ -17,6 +17,7 @@
 #include "mapview/places/FavoriteAppearanceTest.h"
 #include "mapview/places/MapMarkerTest.h"
 #include "mapview/weather/WeatherTest.h"
+#include "mapview/tracks/filter/TrackFilterCriteriaTest.h"
 #include "mapview/routing/TrackTargetTest.h"
 #include "mapview/routing/presentation/RouteOverviewTest.h"
 #include "mapview/routing/speech/SpokenManeuverTest.h"
@@ -286,6 +287,7 @@ int main(int argc, char **argv)
          }},
         {"map-marker-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapMarkerTest>(); }},
         {"weather-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<WeatherTest>(); }},
+        {"track-filter-criteria", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterCriteriaTest>(); }},
         {"track-target-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackTargetTest>(); }},
         {"track-chart-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackChartTest>(); }},
         {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},

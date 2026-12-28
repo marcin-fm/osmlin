@@ -1621,6 +1621,8 @@ if(BUILD_TESTING)
         tests/mapview/tracks/appearance/TrackSpeedTests.cpp
         tests/mapview/tracks/folders/TrackFolderTouchTests.cpp
         tests/mapview/tracks/folders/TrackFolderStorageTests.cpp
+        tests/mapview/tracks/filter/TrackFilterCriteriaTest.h
+        tests/mapview/tracks/filter/TrackFilterCriteriaTest.cpp
         tests/mapview/tracks/filter/TrackFilterTests.cpp
         tests/mapview/tracks/filter/TrackFilterReentryTest.h
         tests/mapview/tracks/filter/TrackFilterReentryTest.cpp
@@ -1707,6 +1709,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(location-gui location)
     add_map_gui_suite(editing-gui editing)
     add_map_gui_suite(weather-gui weather)
+    add_map_gui_suite(track-filter-criteria tracks)
     add_map_gui_suite(track-target-gui routing)
     add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
