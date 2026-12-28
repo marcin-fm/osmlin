@@ -353,17 +353,39 @@ using OfflineMapsTestFixtures::catalog;
     QCOMPARE(downloads.updateCount(), 2);
 }
 
+namespace {
+struct LowSpaceCatalog {
+    QTemporaryDir directory;
+    const QByteArray zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    const QString catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    const QString zipPath = directory.filePath(archiveName);
+
+    void write() const
+    {
+        QVERIFY(directory.isValid());
+        QVERIFY(writeFile(catalogPath, catalog(zip.size(), mapTimestamp, mapBytes.size())));
+        QVERIFY(writeFile(zipPath, zip));
+    }
+
+    void setMargin(MapDownloads &downloads, qint64 margin) const
+    {
+        const qint64 available = zip.size() + mapBytes.size() + margin;
+        downloads.setAvailableSpaceProvider([available](const QString &) { return available; });
+    }
+};
+}
+
 void MapDownloadsTest::warnsBeforeDownloadLeavesLittleSpace()
 {
-    QTemporaryDir directory;
-    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
-    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
-    const auto zipPath = directory.filePath(archiveName);
-    QVERIFY(writeFile(catalogPath, catalog(zip.size(), mapTimestamp, mapBytes.size())));
-    QVERIFY(writeFile(zipPath, zip));
-    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath), QUrl::fromLocalFile(zipPath));
+    LowSpaceCatalog fixture;
+    fixture.write();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &directory = fixture.directory;
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(fixture.catalogPath),
+                           QUrl::fromLocalFile(fixture.zipPath));
     OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
-    downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
+    fixture.setMargin(downloads, 0);
     QSignalSpy warning(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested);
     QVERIFY(warning.isValid());
     downloads.refresh();
@@ -399,20 +421,18 @@ void MapDownloadsTest::warnsBeforeDownloadLeavesLittleSpace()
     QVERIFY(!QFile::exists(directory.filePath(fileName)));
     downloads.download(archiveName);
     QCOMPARE(warning.size(), 2);
-    downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size() - 1); });
+    fixture.setMargin(downloads, -1);
     downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QVERIFY(!downloads.error().isEmpty());
     QVERIFY(!QFile::exists(directory.filePath(fileName)));
-    downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
+    fixture.setMargin(downloads, 0);
     downloads.download(archiveName);
     QCOMPARE(warning.size(), 3);
     downloads.confirmLowSpaceDownload(presentations.lowSpace, true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(QFile::exists(directory.filePath(fileName)));
-    downloads.setAvailableSpaceProvider([&](const QString &) {
-        return qint64(zip.size() + mapBytes.size()) + 10 * 1024 * 1024;
-    });
+    fixture.setMargin(downloads, 10 * 1024 * 1024);
     downloads.download(archiveName);
     QCOMPARE(warning.size(), 3);
     QTRY_VERIFY(downloads.activity().isEmpty());
