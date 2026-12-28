@@ -104,11 +104,15 @@ void MapViewTest::preservesBackupMetadata()
     QVERIFY(writeFile(directory.filePath("tracks/test.gpx"), gpx + "\n"));
     const auto changed = directory.filePath("changed.osf");
     QVERIFY(backup.exportSelected(QUrl::fromLocalFile(changed), false, true, false));
+    bool foundChangedTrack = false;
     for (const auto &item : OsfArchive::readManifest(changed).value("items").toArray()) {
         const auto object = item.toObject();
-        if (object.value("file").toString() == "/tracks/test.gpx")
+        if (object.value("file").toString() == "/tracks/test.gpx") {
+            foundChangedTrack = true;
             QVERIFY(!object.contains("future"));
+        }
     }
+    QVERIFY(foundChangedTrack);
 }
 
 void HistoryImportTest::rejectsForeignThreadChanges()
