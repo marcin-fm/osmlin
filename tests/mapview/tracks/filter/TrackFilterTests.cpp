@@ -690,7 +690,10 @@ void MapViewTest::savesFilteredTrackCopy()
     Tracks reopenedFolders(path);
     QVERIFY(reopenedFolders.rowForFile(nestedFile) >= 0);
     QVERIFY(reopenedFolders.rowForFile(nestedCopy) >= 0);
+}
 
+void TrackFilterReentryTest::keepsPublishedCopyAfterSettingsFailure()
+{
     QTemporaryDir settingsFailureDirectory;
     QVERIFY(settingsFailureDirectory.isValid());
     const auto settingsFailurePath = settingsFailureDirectory.filePath(QStringLiteral("tracks"));

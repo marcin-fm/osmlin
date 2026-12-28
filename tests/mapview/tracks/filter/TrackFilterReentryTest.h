@@ -13,6 +13,7 @@ private slots:
     void retainsOriginalRouteEdges();
     void dropsMetadataOnDiscontinuousJoin();
     void dropsMetadataAcrossFilteredGap();
+    void keepsPublishedCopyAfterSettingsFailure();
     void filterSaveFailureReentrantDeletion();
     void filterSaveFailureRestoresBeforeErrorWithoutPublishing();
     void filterSaveSuccessReentrantRelocation();
