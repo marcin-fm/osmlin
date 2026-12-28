@@ -99,6 +99,9 @@ private slots:
     void invalidatesActivePluginReplacement();
     void preservesIndexRefreshAfterPluginReplacement();
     void rejectsReplacedPluginDuringConfirmation();
+    void rejectsRemovedPluginDuringConfirmation();
+    void rejectsPluginChangedByMeteredProvider();
+    void rejectsPluginChangedBySpaceProvider();
     void rejectsReaddedPluginDuringConfirmation();
     void meteredDeclineResumesOneShotCheck();
     void migratesLegacyDownloadRecovery();
