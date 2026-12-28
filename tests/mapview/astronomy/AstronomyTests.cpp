@@ -109,19 +109,9 @@ void AstronomyTest::calculatesSkyAndEclipses()
     QCOMPARE(missing.sky(soria, august), sky);
 }
 
-void AstronomyTest::opensAstronomyWithTouch()
+static void openSkyFromDrawer(QQuickWindow *window, BundledPlugins &plugins,
+                              QPointingDevice *&touch, QQuickItem *&page)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    BundledPlugins plugins(settings);
-    Astronomy astronomy(settings);
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(
-        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
-                 {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
-    QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("astronomyAction"));
     QVERIFY(action);
     QVERIFY(!action->property("visible").toBool());
@@ -139,7 +129,7 @@ void AstronomyTest::opensAstronomyWithTouch()
     while (scroll && !scroll->property("contentY").isValid())
         scroll = scroll->parentItem();
     QVERIFY(scroll);
-    auto *touch = QTest::createTouchDevice();
+    touch = QTest::createTouchDevice();
     QString swipeFailure;
     QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, skyMap, &swipeFailure),
              qPrintable(swipeFailure));
@@ -151,31 +141,14 @@ void AstronomyTest::opensAstronomyWithTouch()
     QTRY_VERIFY(!drawer->property("opened").toBool());
     waitForLayers(window);
 
-    QQuickItem *page = nullptr;
     QTRY_VERIFY((page = sceneItem(window->contentItem(), QStringLiteral("astronomyPage")))
                 && page->isVisible());
-    const auto originalTime = page->property("observationTime").toDateTime();
-    QVERIFY(originalTime.isValid());
-    const auto tap = [&](const QString &name) {
-        // Showing and updating the editor can relayout the controls before the next frame.
-        window->grabWindow();
-        auto *item = sceneItem(page, name);
-        QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
-        const auto point = sceneCenter(item);
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    tap(QStringLiteral("astronomyNextHour"));
-    QTRY_COMPARE(page->property("observationTime").toDateTime(), originalTime.addSecs(3600));
-    saveScreenshot(window, QStringLiteral("phone-astronomy-sky.png"));
+}
 
-    tap(QStringLiteral("astronomyEditTime"));
-    tap(QStringLiteral("astronomyTimeUp-minute"));
-    QTRY_COMPARE(page->property("observationTime").toDateTime(), originalTime.addSecs(3900));
-    tap(QStringLiteral("astronomyTimeDown-minute"));
-    QTRY_COMPARE(page->property("observationTime").toDateTime(), originalTime.addSecs(3600));
-    tap(QStringLiteral("astronomyEditTime"));
-
+template<typename Tap>
+static void followMars(QQuickWindow *window, QQuickItem *page, QPointingDevice *touch,
+                       const QDateTime &originalTime, const Tap &tap)
+{
     tap(QStringLiteral("astronomyFindObject"));
     auto *search = page->findChild<QObject *>(QStringLiteral("astronomyObjectSearch"));
     QVERIFY(search);
@@ -203,7 +176,51 @@ void AstronomyTest::opensAstronomyWithTouch()
     QVERIFY(selected->property("text").toString().startsWith(QStringLiteral("Mars")));
     QVERIFY(selected->property("text").toString() != before);
     saveScreenshot(window, QStringLiteral("phone-astronomy-selection.png"));
+}
 
+void AstronomyTest::opensAstronomyWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    Astronomy astronomy(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                 {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
+    QVERIFY(window);
+    QPointingDevice *touch = nullptr;
+    QQuickItem *page = nullptr;
+    openSkyFromDrawer(window, plugins, touch, page);
+    if (QTest::currentTestFailed())
+        return;
+    const auto originalTime = page->property("observationTime").toDateTime();
+    QVERIFY(originalTime.isValid());
+    const auto tap = [&](const QString &name) {
+        // Showing and updating the editor can relayout the controls before the next frame.
+        window->grabWindow();
+        auto *item = sceneItem(page, name);
+        QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(QStringLiteral("astronomyNextHour"));
+    QTRY_COMPARE(page->property("observationTime").toDateTime(), originalTime.addSecs(3600));
+    saveScreenshot(window, QStringLiteral("phone-astronomy-sky.png"));
+
+    tap(QStringLiteral("astronomyEditTime"));
+    tap(QStringLiteral("astronomyTimeUp-minute"));
+    QTRY_COMPARE(page->property("observationTime").toDateTime(), originalTime.addSecs(3900));
+    tap(QStringLiteral("astronomyTimeDown-minute"));
+    QTRY_COMPARE(page->property("observationTime").toDateTime(), originalTime.addSecs(3600));
+    tap(QStringLiteral("astronomyEditTime"));
+
+    followMars(window, page, touch, originalTime, tap);
+    if (QTest::currentTestFailed())
+        return;
     tap(QStringLiteral("astronomyEclipses"));
     auto *dialog = page->findChild<QObject *>(QStringLiteral("astronomyEclipseDialog"));
     QVERIFY(dialog);
