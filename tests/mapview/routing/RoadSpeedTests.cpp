@@ -44,31 +44,20 @@ void MapViewTest::findsSpeedAtMatchedRoadEdge()
     }
 }
 
-void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
+struct SpeedLimitProbe
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    auto *source = new TestPositionSource;
-    MapLocation location(source);
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_FULLSCREEN"))
-        window->showFullScreen();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const auto fixture = testMap();
+    QPointF position;
+    double maximumSpeed = 0;
+    QString limit;
+};
+
+static void prepareSpeedLimitRoute(MapView *map, RoutePlanner *planner, QSettings &settings,
+                                   const QUrl &fixture, SpeedLimitProbe &probe)
+{
     const QPointF start(24.159547, 56.92607);
     const QPointF destination(24.169659, 56.923128);
     map->restoreMaps({fixture}, start, 17);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
-    auto *planner = map->routePlanner();
     planner->setSettings(settings);
     planner->begin();
     planner->choosePoint(start);
@@ -81,66 +70,16 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
         return span.maximumSpeed > 0 && span.maximumSpeed != 40;
     });
     QVERIFY(road != route.roads.cend());
-    const auto position = (route.points.at(road->first) + route.points.at(road->first + 1)) / 2;
-    const auto limit = QLocale().toString(qRound(road->maximumSpeed * 3.6));
+    probe.position = (route.points.at(road->first) + route.points.at(road->first + 1)) / 2;
+    probe.maximumSpeed = road->maximumSpeed;
+    probe.limit = QLocale().toString(qRound(road->maximumSpeed * 3.6));
+}
+
+static void configureSpokenOptions(QQuickWindow *window, QPointingDevice *touch, RoutePlanner *planner)
+{
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    auto *touch = QTest::createTouchDevice();
-    const auto alert = [planner] {
-        return planner->navigation().value(QStringLiteral("speedLimitAlert")).toString();
-    };
-    const auto signVisible = [&item] {
-        auto *sign = item("navigationSpeedLimit");
-        return sign && sign->isVisible();
-    };
-    QVERIFY(!window->grabWindow().isNull());
-    QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
-    QVERIFY(tapControl(window, touch, item("startGuidance")));
-    QTRY_VERIFY(planner->guiding());
-    QTRY_VERIFY(item("routeVoice") && item("routeVoice")->isVisible());
-    QSignalSpy stopped(planner, &RoutePlanner::stopSpeaking);
-    QVERIFY(tapControl(window, touch, item("routeVoice")));
-    QTRY_VERIFY(planner->voiceMuted());
-    QCOMPARE(stopped.count(), 1);
-    QVERIFY(tapControl(window, touch, item("routeVoice")));
-    QTRY_VERIFY(!planner->voiceMuted());
-    QVERIFY(!planner->alwaysShowSpeedLimit());
-    map->setMaximumSpeedWidgetEnabled(true);
-    source->report(position, 1, 5, -1, road->maximumSpeed);
-    QTRY_VERIFY(!signVisible());
-    QCOMPARE(alert(), QString());
-    QTRY_COMPARE(map->maximumSpeedWidget(), limit + QStringLiteral(" km/h"));
-    source->report(position, 2, 5, -1, road->maximumSpeed + 3.0 / 3.6);
-    QTRY_COMPARE(alert(), QStringLiteral("warning"));
-    QVERIFY(!signVisible());
-    source->report(position, 3, 5, -1, road->maximumSpeed + 6.0 / 3.6);
-    QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
-    QTRY_VERIFY(signVisible());
-    QCOMPARE(item("navigationSpeedLimit")->property("limit").toString(), limit);
-    saveScreenshot(window, QStringLiteral("phone-speed-limit.png"));
-    planner->setSpeedLimitTolerance(10);
-    source->report(position, 4, 5, -1, road->maximumSpeed + 6.0 / 3.6);
-    QTRY_COMPARE(alert(), QStringLiteral("warning"));
-    QTRY_VERIFY(!signVisible());
-    source->report(position, 5, 5, -1, road->maximumSpeed + 11.0 / 3.6);
-    QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
-    QTRY_VERIFY(signVisible());
-
-    QVERIFY(tapControl(window, touch, item("startGuidance")));
-    QTRY_VERIFY(!planner->guiding());
-    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    revealControl(item("routeOptions"));
-    QVERIFY(!window->grabWindow().isNull());
-    QVERIFY(tapControl(window, touch, item("routeOptions")));
-    continueToRouteOptions(window, touch);
-    if (QTest::currentTestFailed()) return;
-    QTRY_VERIFY(item("alwaysShowSpeedLimitOption") && item("alwaysShowSpeedLimitOption")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed()) return;
-    revealControl(item("alwaysShowSpeedLimitOption"));
-    QVERIFY(tapControl(window, touch, item("alwaysShowSpeedLimitOption")));
-    QTRY_VERIFY(planner->alwaysShowSpeedLimit());
     auto *page = item("routeOptionsPage");
     QVERIFY(page);
     auto *flickable = page->property("flickable").value<QQuickItem *>();
@@ -174,6 +113,96 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     saveScreenshot(window, QStringLiteral("phone-spoken-alerts.png"));
     QVERIFY(tapOption("spokenGpsStatus"));
     QTRY_VERIFY(!planner->speakGpsStatus());
+}
+
+void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_FULLSCREEN"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto fixture = testMap();
+    auto *planner = map->routePlanner();
+    SpeedLimitProbe probe;
+    prepareSpeedLimitRoute(map, planner, settings, fixture, probe);
+    if (QTest::currentTestFailed())
+        return;
+    const auto &position = probe.position;
+    const auto &limit = probe.limit;
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto alert = [planner] {
+        return planner->navigation().value(QStringLiteral("speedLimitAlert")).toString();
+    };
+    const auto signVisible = [&item] {
+        auto *sign = item("navigationSpeedLimit");
+        return sign && sign->isVisible();
+    };
+    QVERIFY(!window->grabWindow().isNull());
+    QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
+    QTRY_VERIFY(planner->guiding());
+    QTRY_VERIFY(item("routeVoice") && item("routeVoice")->isVisible());
+    QSignalSpy stopped(planner, &RoutePlanner::stopSpeaking);
+    QVERIFY(tapControl(window, touch, item("routeVoice")));
+    QTRY_VERIFY(planner->voiceMuted());
+    QCOMPARE(stopped.count(), 1);
+    QVERIFY(tapControl(window, touch, item("routeVoice")));
+    QTRY_VERIFY(!planner->voiceMuted());
+    QVERIFY(!planner->alwaysShowSpeedLimit());
+    map->setMaximumSpeedWidgetEnabled(true);
+    source->report(position, 1, 5, -1, probe.maximumSpeed);
+    QTRY_VERIFY(!signVisible());
+    QCOMPARE(alert(), QString());
+    QTRY_COMPARE(map->maximumSpeedWidget(), limit + QStringLiteral(" km/h"));
+    source->report(position, 2, 5, -1, probe.maximumSpeed + 3.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("warning"));
+    QVERIFY(!signVisible());
+    source->report(position, 3, 5, -1, probe.maximumSpeed + 6.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
+    QTRY_VERIFY(signVisible());
+    QCOMPARE(item("navigationSpeedLimit")->property("limit").toString(), limit);
+    saveScreenshot(window, QStringLiteral("phone-speed-limit.png"));
+    planner->setSpeedLimitTolerance(10);
+    source->report(position, 4, 5, -1, probe.maximumSpeed + 6.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("warning"));
+    QTRY_VERIFY(!signVisible());
+    source->report(position, 5, 5, -1, probe.maximumSpeed + 11.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
+    QTRY_VERIFY(signVisible());
+
+    QVERIFY(tapControl(window, touch, item("startGuidance")));
+    QTRY_VERIFY(!planner->guiding());
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    revealControl(item("routeOptions"));
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(tapControl(window, touch, item("routeOptions")));
+    continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed()) return;
+    QTRY_VERIFY(item("alwaysShowSpeedLimitOption") && item("alwaysShowSpeedLimitOption")->isVisible());
+    waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
+    revealControl(item("alwaysShowSpeedLimitOption"));
+    QVERIFY(tapControl(window, touch, item("alwaysShowSpeedLimitOption")));
+    QTRY_VERIFY(planner->alwaysShowSpeedLimit());
+    configureSpokenOptions(window, touch, planner);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
     QTRY_VERIFY(!item("routeOptionsPage"));
     waitForLayers(window);
