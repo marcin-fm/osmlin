@@ -118,6 +118,67 @@ void MapViewTest::rendersAndRespondsToInput()
     saveScreenshot(window, QStringLiteral("phone-after-pinch.png"));
 }
 
+static void verifyZoomControls(QQuickWindow *window, MapView *map, QPointingDevice *touch,
+                               const QPointF &initialCenter)
+{
+    auto *zoomIn = sceneItem(window->contentItem(), QStringLiteral("mapZoomIn"));
+    auto *zoomOut = sceneItem(window->contentItem(), QStringLiteral("mapZoomOut"));
+    QVERIFY(zoomIn && zoomOut);
+    auto *accessibleZoom = QAccessible::queryAccessibleInterface(zoomIn);
+    QVERIFY(accessibleZoom);
+    QCOMPARE(accessibleZoom->text(QAccessible::Name), QStringLiteral("Zoom in"));
+    QCOMPARE(accessibleZoom->role(), QAccessible::Button);
+    zoomIn->forceActiveFocus();
+    QTRY_VERIFY(zoomIn->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(map->zoom(), 17);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(map->zoom(), 18);
+    map->zoomAt(QPointF(map->width() / 2, map->height() / 2), -2);
+    QTRY_COMPARE(map->zoom(), 16);
+    QCOMPARE(zoomIn->width(), 48);
+    QCOMPARE(zoomIn->height(), 48);
+    QVERIFY(sceneCenter(zoomIn).y() < sceneCenter(zoomOut).y());
+    const auto previousDirection = QGuiApplication::layoutDirection();
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+        const auto restore = qScopeGuard([previousDirection] {
+            QGuiApplication::setLayoutDirection(previousDirection);
+        });
+        QGuiApplication::setLayoutDirection(direction);
+        QTRY_VERIFY(zoomIn->isVisible() && zoomOut->isVisible());
+        QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomIn)));
+        QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomOut)));
+        QVERIFY(CheckedTouch::tapControl(window, touch, zoomIn));
+        QTRY_COMPARE(map->zoom(), 17);
+        QVERIFY(QLineF(initialCenter, map->center()).length() < 0.00005);
+        QVERIFY(CheckedTouch::tapControl(window, touch, zoomOut));
+        QTRY_COMPARE(map->zoom(), 16);
+        QVERIFY(QLineF(initialCenter, map->center()).length() < 0.00005);
+    }
+}
+
+static void dragTiltGesture(QQuickWindow *window, MapView *map, QPointingDevice *touch)
+{
+    const auto center = sceneCenter(map);
+    const auto first = center - QPoint(56, 0);
+    const auto second = center + QPoint(56, 0);
+    const QPoint motion(0, -160);
+    QTest::touchEvent(window, touch).press(0, first, window).press(1, second, window);
+    QTest::touchEvent(window, touch).move(0, first + motion / 4, window)
+        .move(1, second + motion / 4, window);
+    QTest::touchEvent(window, touch).move(0, first + motion, window).move(1, second + motion, window);
+    QTest::touchEvent(window, touch).release(0, first + motion, window)
+        .release(1, second + motion, window);
+}
+
+static void loadFlatMap(QQuickWindow *window, MapView *map, const QUrl &fixture,
+                        const QPointF &location, QImage &flatMap)
+{
+    map->restoreMaps({fixture}, location, 16);
+    QTRY_COMPARE(map->zoom(), 16);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(flatMap = mapImage(window)), 15000);
+}
+
 void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
 {
     const QTemporaryDir directory;
@@ -138,46 +199,15 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
         MapSession session(*map, settings, &profiles);
-        map->restoreMaps({fixture}, location, 16);
-        QTRY_COMPARE(map->zoom(), 16);
         QImage flatMap;
-        QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(flatMap = mapImage(window)), 15000);
+        loadFlatMap(window, map, fixture, location, flatMap);
+        if (QTest::currentTestFailed())
+            return;
         const auto initialCenter = map->center();
         auto *touch = QTest::createTouchDevice();
-        auto *zoomIn = sceneItem(window->contentItem(), QStringLiteral("mapZoomIn"));
-        auto *zoomOut = sceneItem(window->contentItem(), QStringLiteral("mapZoomOut"));
-        QVERIFY(zoomIn && zoomOut);
-        auto *accessibleZoom = QAccessible::queryAccessibleInterface(zoomIn);
-        QVERIFY(accessibleZoom);
-        QCOMPARE(accessibleZoom->text(QAccessible::Name), QStringLiteral("Zoom in"));
-        QCOMPARE(accessibleZoom->role(), QAccessible::Button);
-        zoomIn->forceActiveFocus();
-        QTRY_VERIFY(zoomIn->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_Space);
-        QTRY_COMPARE(map->zoom(), 17);
-        QTest::keyClick(window, Qt::Key_Space);
-        QTRY_COMPARE(map->zoom(), 18);
-        map->zoomAt(QPointF(map->width() / 2, map->height() / 2), -2);
-        QTRY_COMPARE(map->zoom(), 16);
-        QCOMPARE(zoomIn->width(), 48);
-        QCOMPARE(zoomIn->height(), 48);
-        QVERIFY(sceneCenter(zoomIn).y() < sceneCenter(zoomOut).y());
-        const auto previousDirection = QGuiApplication::layoutDirection();
-        for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
-            const auto restore = qScopeGuard([previousDirection] {
-                QGuiApplication::setLayoutDirection(previousDirection);
-            });
-            QGuiApplication::setLayoutDirection(direction);
-            QTRY_VERIFY(zoomIn->isVisible() && zoomOut->isVisible());
-            QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomIn)));
-            QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomOut)));
-            QVERIFY(CheckedTouch::tapControl(window, touch, zoomIn));
-            QTRY_COMPARE(map->zoom(), 17);
-            QVERIFY(QLineF(initialCenter, map->center()).length() < 0.00005);
-            QVERIFY(CheckedTouch::tapControl(window, touch, zoomOut));
-            QTRY_COMPARE(map->zoom(), 16);
-            QVERIFY(QLineF(initialCenter, map->center()).length() < 0.00005);
-        }
+        verifyZoomControls(window, map, touch, initialCenter);
+        if (QTest::currentTestFailed())
+            return;
         auto *button = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
         QVERIFY(button);
         QCOMPARE(map->elevation(), 90);
@@ -186,16 +216,7 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(changedMapImage(window, {flatMap})), 15000);
         QVERIFY(CheckedTouch::tapControl(window, touch, button));
         QTRY_COMPARE(map->elevation(), 90);
-        const auto center = sceneCenter(map);
-        const auto first = center - QPoint(56, 0);
-        const auto second = center + QPoint(56, 0);
-        const QPoint motion(0, -160);
-        QTest::touchEvent(window, touch).press(0, first, window).press(1, second, window);
-        QTest::touchEvent(window, touch).move(0, first + motion / 4, window)
-            .move(1, second + motion / 4, window);
-        QTest::touchEvent(window, touch).move(0, first + motion, window).move(1, second + motion, window);
-        QTest::touchEvent(window, touch).release(0, first + motion, window)
-            .release(1, second + motion, window);
+        dragTiltGesture(window, map, touch);
         QTRY_COMPARE(map->elevation(), 70);
         QCOMPARE(map->preferredTilt(), 70);
         QCOMPARE(map->zoom(), 16);
