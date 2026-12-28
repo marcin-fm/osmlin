@@ -442,85 +442,99 @@ void PoiFilterTest::storesCustomPoiFilters()
     afterRemoval.setSettings(reloadedSettings);
     QVERIFY(afterRemoval.customFilter(id).isEmpty());
     QCOMPARE(afterRemoval.recentCategories().size(), 1);
+}
 
-    // Unwritable settings leave filters and recents unchanged.
-    {
-        QSettings blocked(QStringLiteral("/dev/null/poi.ini"), QSettings::IniFormat);
-        MapSearch writeFailed;
-        writeFailed.setSettings(blocked);
-        QVERIFY(writeFailed.saveCustomFilter({}, title, {}, all).isEmpty());
-        QVERIFY(!writeFailed.filterError().isEmpty());
-        QVERIFY(writeFailed.customFilter(id).isEmpty());
-        writeFailed.selectCategory(QStringLiteral("sustenance"));
-        QCOMPARE(writeFailed.category(), QStringLiteral("sustenance"));
-        QVERIFY(writeFailed.recentCategories().isEmpty());
-        QVERIFY(!writeFailed.filterError().isEmpty());
-        QVERIFY(!blocked.contains(QStringLiteral("search/recentPoiFilters")));
+void PoiFilterTest::rejectsUnwritablePoiSettings()
+{
+    const auto id = QStringLiteral("user_beer_gardens");
+    const auto title = QStringLiteral("Beer gardens");
+    const QVariantMap all{{QStringLiteral("sustenance"), QVariant::fromValue(nullptr)}};
+    QSettings blocked(QStringLiteral("/dev/null/poi.ini"), QSettings::IniFormat);
+    MapSearch writeFailed;
+    writeFailed.setSettings(blocked);
+    QVERIFY(writeFailed.saveCustomFilter({}, title, {}, all).isEmpty());
+    QVERIFY(!writeFailed.filterError().isEmpty());
+    QVERIFY(writeFailed.customFilter(id).isEmpty());
+    writeFailed.selectCategory(QStringLiteral("sustenance"));
+    QCOMPARE(writeFailed.category(), QStringLiteral("sustenance"));
+    QVERIFY(writeFailed.recentCategories().isEmpty());
+    QVERIFY(!writeFailed.filterError().isEmpty());
+    QVERIFY(!blocked.contains(QStringLiteral("search/recentPoiFilters")));
+}
 
-    }
+void PoiFilterTest::rollsBackCoupledHistoryClear()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // Both stores retain their data when either half of a coupled clear fails.
+    QSettings blockedClear(QStringLiteral("/dev/null/clear.ini"), QSettings::IniFormat);
+    blockedClear.setValue(QStringLiteral("search/recentPoiFilters"), QStringList{QStringLiteral("sustenance")});
+    MapSearch blockedSearch;
+    blockedSearch.setSettings(blockedClear);
+    SearchHistory validHistory(directory.filePath(QStringLiteral("clear-history.json")), nullptr);
+    QVERIFY(validHistory.record(QStringLiteral("Place"), {}, QPointF(1, 2)));
+    QVERIFY(!blockedSearch.clearSearchHistory(&validHistory));
+    QCOMPARE(validHistory.rowCount(), 1);
+    QCOMPARE(blockedSearch.recentCategories().size(), 1);
 
-    // A failed coupled clear preserves both stores.
-    {
-        // Both stores retain their data when either half of a coupled clear fails.
-        QSettings blockedClear(QStringLiteral("/dev/null/clear.ini"), QSettings::IniFormat);
-        blockedClear.setValue(QStringLiteral("search/recentPoiFilters"), QStringList{QStringLiteral("sustenance")});
-        MapSearch blockedSearch;
-        blockedSearch.setSettings(blockedClear);
-        SearchHistory validHistory(directory.filePath(QStringLiteral("clear-history.json")), nullptr);
-        QVERIFY(validHistory.record(QStringLiteral("Place"), {}, QPointF(1, 2)));
-        QVERIFY(!blockedSearch.clearSearchHistory(&validHistory));
-        QCOMPARE(validHistory.rowCount(), 1);
-        QCOMPARE(blockedSearch.recentCategories().size(), 1);
+    QSettings rollbackSettings(directory.filePath(QStringLiteral("clear-rollback.ini")), QSettings::IniFormat);
+    MapSearch rollbackSearch;
+    rollbackSearch.setSettings(rollbackSettings);
+    const QVariantMap all{{QStringLiteral("sustenance"), QVariant::fromValue(nullptr)}};
+    const auto id = rollbackSearch.saveCustomFilter({}, QStringLiteral("Beer gardens"), {}, all);
+    QCOMPARE(id, QStringLiteral("user_beer_gardens"));
+    const auto saved = rollbackSearch.customFilter(id);
+    QVERIFY(!saved.isEmpty());
+    rollbackSearch.selectCategory(id);
+    QFile corrupt(directory.filePath(QStringLiteral("corrupt-history.json")));
+    QVERIFY(corrupt.open(QIODevice::WriteOnly));
+    QCOMPARE(corrupt.write("invalid"), qint64(7));
+    corrupt.close();
+    SearchHistory corruptHistory(corrupt.fileName(), nullptr);
+    QVERIFY(!rollbackSearch.clearSearchHistory(&corruptHistory));
+    QCOMPARE(rollbackSearch.recentCategories().size(), 1);
+    QCOMPARE(rollbackSearch.customFilter(id), saved);
+    QCOMPARE(rollbackSearch.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), id);
+    QSettings rollbackReload(rollbackSettings.fileName(), QSettings::IniFormat);
+    MapSearch restoredSearch;
+    restoredSearch.setSettings(rollbackReload);
+    QCOMPARE(restoredSearch.recentCategories().size(), 1);
+    QCOMPARE(restoredSearch.customFilter(id), saved);
+    QCOMPARE(restoredSearch.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), id);
+    QVERIFY(corrupt.open(QIODevice::ReadOnly));
+    QCOMPARE(corrupt.readAll(), QByteArray("invalid"));
+    QVERIFY(rollbackSearch.clearSearchHistory(&validHistory));
+    QCOMPARE(validHistory.rowCount(), 0);
+    QVERIFY(rollbackSearch.recentCategories().isEmpty());
+    QCOMPARE(rollbackSearch.customFilter(id), saved);
+}
 
-        QSettings rollbackSettings(directory.filePath(QStringLiteral("clear-rollback.ini")), QSettings::IniFormat);
-        MapSearch rollbackSearch;
-        rollbackSearch.setSettings(rollbackSettings);
-        rollbackSearch.selectCategory(QStringLiteral("sustenance"));
-        QFile corrupt(directory.filePath(QStringLiteral("corrupt-history.json")));
-        QVERIFY(corrupt.open(QIODevice::WriteOnly));
-        QCOMPARE(corrupt.write("invalid"), qint64(7));
-        corrupt.close();
-        SearchHistory corruptHistory(corrupt.fileName(), nullptr);
-        QVERIFY(!rollbackSearch.clearSearchHistory(&corruptHistory));
-        QCOMPARE(rollbackSearch.recentCategories().size(), 1);
-        QSettings rollbackReload(rollbackSettings.fileName(), QSettings::IniFormat);
-        MapSearch restoredSearch;
-        restoredSearch.setSettings(rollbackReload);
-        QCOMPARE(restoredSearch.recentCategories().size(), 1);
-        QVERIFY(corrupt.open(QIODevice::ReadOnly));
-        QCOMPARE(corrupt.readAll(), QByteArray("invalid"));
-        QVERIFY(rollbackSearch.clearSearchHistory(&validHistory));
-        QCOMPARE(validHistory.rowCount(), 0);
-        QVERIFY(rollbackSearch.recentCategories().isEmpty());
-
-    }
-
-    // Late plugin filters reconcile persisted recents.
-    {
-        QSettings pluginSettings(directory.filePath(QStringLiteral("plugin.ini")), QSettings::IniFormat);
-        const auto pluginKey = QStringLiteral("plugin:example/food");
-        pluginSettings.setValue(QStringLiteral("search/recentPoiFilters"),
-                                QStringList{QStringLiteral("deleted-filter"), pluginKey, pluginKey,
-                                            QStringLiteral("sustenance")});
-        MapSearch latePlugin;
-        latePlugin.setSettings(pluginSettings);
-        QCOMPARE(latePlugin.recentCategories().size(), 1);
-        latePlugin.setPluginFilters(QStringLiteral("example"), {{pluginKey, {QStringLiteral("Plugin food"), {},
-            {{QStringLiteral("sustenance"), {}}}, {}}}});
-        QCOMPARE(latePlugin.recentCategories().size(), 2);
-        QCOMPARE(latePlugin.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), pluginKey);
-        latePlugin.setPluginFilters(QStringLiteral("example"), {});
-        QCOMPARE(latePlugin.recentCategories().size(), 1);
-        latePlugin.clearRecentCategories();
-        latePlugin.setPluginFilters(QStringLiteral("example"), {{pluginKey, {QStringLiteral("Plugin food"), {},
-            {{QStringLiteral("sustenance"), {}}}, {}}}});
-        QVERIFY(latePlugin.recentCategories().isEmpty());
-        latePlugin.setCategory(QStringLiteral("sustenance"));
-        QVERIFY(!latePlugin.canSearchMore());
-        latePlugin.searchMore();
-        QCOMPARE(latePlugin.searchRadius(), 10000);
-    }
-
+void PoiFilterTest::reconcilesLatePluginRecents()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings pluginSettings(directory.filePath(QStringLiteral("plugin.ini")), QSettings::IniFormat);
+    const auto pluginKey = QStringLiteral("plugin:example/food");
+    pluginSettings.setValue(QStringLiteral("search/recentPoiFilters"),
+                            QStringList{QStringLiteral("deleted-filter"), pluginKey, pluginKey,
+                                        QStringLiteral("sustenance")});
+    MapSearch latePlugin;
+    latePlugin.setSettings(pluginSettings);
+    QCOMPARE(latePlugin.recentCategories().size(), 1);
+    latePlugin.setPluginFilters(QStringLiteral("example"), {{pluginKey, {QStringLiteral("Plugin food"), {},
+        {{QStringLiteral("sustenance"), {}}}, {}}}});
+    QCOMPARE(latePlugin.recentCategories().size(), 2);
+    QCOMPARE(latePlugin.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), pluginKey);
+    latePlugin.setPluginFilters(QStringLiteral("example"), {});
+    QCOMPARE(latePlugin.recentCategories().size(), 1);
+    latePlugin.clearRecentCategories();
+    latePlugin.setPluginFilters(QStringLiteral("example"), {{pluginKey, {QStringLiteral("Plugin food"), {},
+        {{QStringLiteral("sustenance"), {}}}, {}}}});
+    QVERIFY(latePlugin.recentCategories().isEmpty());
+    latePlugin.setCategory(QStringLiteral("sustenance"));
+    QVERIFY(!latePlugin.canSearchMore());
+    latePlugin.searchMore();
+    QCOMPARE(latePlugin.searchRadius(), 10000);
 }
 
 void PoiFilterTest::matchesCustomPoiConditions()

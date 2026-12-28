@@ -17,6 +17,9 @@ private slots:
     void historyLostDuringFilterClear();
     void searchLostDuringFilterRecovery();
     void storesCustomPoiFilters();
+    void rejectsUnwritablePoiSettings();
+    void rollsBackCoupledHistoryClear();
+    void reconcilesLatePluginRecents();
     void observesFailedFilterWriteBeforeRollback();
     void preservesFilterBindingDuringError_data();
     void preservesFilterBindingDuringError();
