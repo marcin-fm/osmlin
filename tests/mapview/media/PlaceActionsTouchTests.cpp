@@ -507,6 +507,32 @@ void MediaNotesTest::placeActionsDragPinchHandoff()
     map->setLocation(nullptr);
 }
 
+static void verifyDesktopChooser(QQuickWindow *window, QObject *chooser, QObject *sheet)
+{
+    const QStringList expected{
+        QStringLiteral("saveWaypointAtPlace"), QStringLiteral("recordAudioNoteAtPlace"),
+        QStringLiteral("takePhotoNoteAtPlace"), QStringLiteral("recordVideoNoteAtPlace"),
+        QStringLiteral("addOsmNote"), QStringLiteral("editOsmPoi"),
+        QStringLiteral("deleteOsmPoi"), QStringLiteral("measureFromPlace"),
+        QStringLiteral("routeFromPlace"), QStringLiteral("searchNearbyPlace"),
+        QStringLiteral("addRouteStop"), QStringLiteral("avoidRoadAtPlace")};
+    QCOMPARE(chooser->property("desktopActionOrder").toString().split(','), expected);
+    QVERIFY(window->findChild<QObject *>(QStringLiteral("saveWaypointAtPlace")));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QTRY_VERIFY(sheet->property("activeFocus").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+}
+
+static void clickAboveChooser(QQuickWindow *window, QObject *sheet)
+{
+    const int popupY = qRound(sheet->property("y").toReal());
+    QVERIFY(popupY > 0);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, popupY - 4));
+    QTRY_VERIFY(!sheet->property("opened").toBool());
+}
+
 void MediaNotesTest::placeActionsDesktopChooserLifecycle()
 {
     QQmlApplicationEngine engine;
@@ -529,21 +555,9 @@ void MediaNotesTest::placeActionsDesktopChooserLifecycle()
     QTRY_VERIFY(panel->property("opened").toBool());
     QVERIFY(!panel->property("compactLayout").toBool());
 
-    const QStringList expected{
-        QStringLiteral("saveWaypointAtPlace"), QStringLiteral("recordAudioNoteAtPlace"),
-        QStringLiteral("takePhotoNoteAtPlace"), QStringLiteral("recordVideoNoteAtPlace"),
-        QStringLiteral("addOsmNote"), QStringLiteral("editOsmPoi"),
-        QStringLiteral("deleteOsmPoi"), QStringLiteral("measureFromPlace"),
-        QStringLiteral("routeFromPlace"), QStringLiteral("searchNearbyPlace"),
-        QStringLiteral("addRouteStop"), QStringLiteral("avoidRoadAtPlace")};
-    QCOMPARE(chooser->property("desktopActionOrder").toString().split(','), expected);
-    QVERIFY(window->findChild<QObject *>(QStringLiteral("saveWaypointAtPlace")));
-    QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
-    QTRY_VERIFY(sheet->property("opened").toBool());
-    QTRY_VERIFY(sheet->property("activeFocus").toBool());
-    QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!sheet->property("opened").toBool());
-
+    verifyDesktopChooser(window, chooser, sheet);
+    if (QTest::currentTestFailed())
+        return;
     panel->setProperty("compactLayout", true);
     QTRY_VERIFY(panel->property("compactLayout").toBool());
     QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
@@ -579,11 +593,9 @@ void MediaNotesTest::placeActionsDesktopChooserLifecycle()
 
     QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
     QTRY_VERIFY(sheet->property("opened").toBool());
-    const int popupY = qRound(sheet->property("y").toReal());
-    QVERIFY(popupY > 0);
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, popupY - 4));
-    QTRY_VERIFY(!sheet->property("opened").toBool());
-
+    clickAboveChooser(window, sheet);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
     QTRY_VERIFY(sheet->property("opened").toBool());
     QSignalSpy desktopSelectionClosed(sheet, SIGNAL(closed()));
