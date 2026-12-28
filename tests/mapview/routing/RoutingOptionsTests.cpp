@@ -43,6 +43,57 @@ QQuickItem *positionRoutingOption(QQuickWindow *window, const RoutePlanner *plan
 }
 }
 
+template<typename Find>
+static void selectNoTransfers(QQuickWindow *window, QPointingDevice *touch, const Find &item)
+{
+    QTRY_VERIFY(item("routingChoice-max_num_changes"));
+    QQuickItem *combo = item("routingChoice-max_num_changes");
+    QCOMPARE(combo->property("currentText").toString(), QStringLiteral("2"));
+    auto *popup = combo->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QVERIFY(CheckedTouch::tapControl(window, touch, combo));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    auto *choices = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(choices);
+    const auto first = [&] { return sceneItem(choices, QStringLiteral("routingChoiceValue-0.0")); };
+    QTRY_VERIFY(first() && first()->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, first()));
+}
+
+static void checkReopenedNumericChoices(QSettings &settings, const QString &key)
+{
+    const auto selection = [](const RoutePlanner &routing, const QString &id) {
+        for (const auto &entry : routing.routingOptions()) {
+            const auto row = entry.toMap();
+            if (row.value(QStringLiteral("id")) != id)
+                continue;
+            const auto choices = row.value(QStringLiteral("choices")).toList();
+            const auto index = row.value(QStringLiteral("current")).toInt();
+            return choices.value(index).toMap().value(QStringLiteral("id")).toString();
+        }
+        return QString();
+    };
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    const auto transfers = QStringLiteral("max_num_changes");
+    restored.setProfile(RouteProvider::transitProfile);
+    QCOMPARE(selection(restored, transfers), QStringLiteral("0.0"));
+    restored.setRoutingChoice(transfers, QStringLiteral("4.0"));
+    QCOMPARE(selection(restored, transfers), QStringLiteral("0.0"));
+    restored.setProfile(QStringLiteral("truck"));
+    const auto axleLoad = QStringLiteral("maxaxleload");
+    QCOMPARE(selection(restored, axleLoad), QStringLiteral("0.0"));
+    QVERIFY(selection(restored, transfers).isEmpty());
+    restored.setRoutingChoice(axleLoad, QStringLiteral("7.5"));
+    QCOMPARE(selection(restored, axleLoad), QStringLiteral("7.5"));
+    settings.setValue(key, QStringLiteral("invalid"));
+    restored.setSettings(settings);
+    restored.setProfile(RouteProvider::transitProfile);
+    QCOMPARE(selection(restored, transfers), QStringLiteral("2.0"));
+    restored.setRoutingChoice(transfers, QStringLiteral("2.0"));
+    QVERIFY(!settings.contains(key));
+}
+
 void MapViewTest::editsNumericRoutingChoicesWithTouch()
 {
     const QTemporaryDir directory;
@@ -77,54 +128,16 @@ void MapViewTest::editsNumericRoutingChoicesWithTouch()
     waitForLayers(window);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(item("routingChoice-max_num_changes"));
-    auto *combo = item("routingChoice-max_num_changes");
-    QCOMPARE(combo->property("currentText").toString(), QStringLiteral("2"));
-    auto *popup = combo->property("popup").value<QObject *>();
-    QVERIFY(popup);
-    QVERIFY(CheckedTouch::tapControl(window, touch, combo));
-    QTRY_VERIFY(popup->property("visible").toBool());
-    auto *choices = popup->property("contentItem").value<QQuickItem *>();
-    QVERIFY(choices);
-    const auto first = [&] { return sceneItem(choices, QStringLiteral("routingChoiceValue-0.0")); };
-    QTRY_VERIFY(first() && first()->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, first()));
+    selectNoTransfers(window, touch, item);
+    if (QTest::currentTestFailed())
+        return;
     const auto key = QStringLiteral("routing/numericChoices/public_transport/max_num_changes");
     QTRY_COMPARE(settings.value(key).toString(), QStringLiteral("0.0"));
     QTRY_VERIFY(item("routingChoice-max_num_changes"));
     QCOMPARE(item("routingChoice-max_num_changes")->property("currentText").toString(), QStringLiteral("0"));
     saveScreenshot(window, QStringLiteral("phone-transit-routing-options.png"));
 
-    const auto selection = [](const RoutePlanner &routing, const QString &id) {
-        for (const auto &entry : routing.routingOptions()) {
-            const auto row = entry.toMap();
-            if (row.value(QStringLiteral("id")) != id)
-                continue;
-            const auto choices = row.value(QStringLiteral("choices")).toList();
-            const auto index = row.value(QStringLiteral("current")).toInt();
-            return choices.value(index).toMap().value(QStringLiteral("id")).toString();
-        }
-        return QString();
-    };
-    RoutePlanner restored;
-    restored.setSettings(settings);
-    const auto transfers = QStringLiteral("max_num_changes");
-    restored.setProfile(RouteProvider::transitProfile);
-    QCOMPARE(selection(restored, transfers), QStringLiteral("0.0"));
-    restored.setRoutingChoice(transfers, QStringLiteral("4.0"));
-    QCOMPARE(selection(restored, transfers), QStringLiteral("0.0"));
-    restored.setProfile(QStringLiteral("truck"));
-    const auto axleLoad = QStringLiteral("maxaxleload");
-    QCOMPARE(selection(restored, axleLoad), QStringLiteral("0.0"));
-    QVERIFY(selection(restored, transfers).isEmpty());
-    restored.setRoutingChoice(axleLoad, QStringLiteral("7.5"));
-    QCOMPARE(selection(restored, axleLoad), QStringLiteral("7.5"));
-    settings.setValue(key, QStringLiteral("invalid"));
-    restored.setSettings(settings);
-    restored.setProfile(RouteProvider::transitProfile);
-    QCOMPARE(selection(restored, transfers), QStringLiteral("2.0"));
-    restored.setRoutingChoice(transfers, QStringLiteral("2.0"));
-    QVERIFY(!settings.contains(key));
+    checkReopenedNumericChoices(settings, key);
 }
 
 static void verifyTrackRejectsTransit(QSettings &settings, ApplicationProfiles &profiles)
