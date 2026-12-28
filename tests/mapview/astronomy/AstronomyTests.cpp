@@ -53,7 +53,14 @@ void AstronomyTest::calculatesSkyAndEclipses()
     }
     const auto sydney = astronomy.eclipses({151.21, -33.86}, august).first().toMap();
     QVERIFY(sydney.value(QStringLiteral("peak")).toDateTime().date() > eclipseDate);
+}
 
+void AstronomyTest::restoresAndRemovesStarCatalog()
+{
+    const Astronomy astronomy;
+    const QPointF soria(-2.47, 41.76);
+    const QDateTime august(QDate(2026, 8, 1), QTime(0, 0), QTimeZone::UTC);
+    const auto sky = astronomy.sky(soria, august);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("stars.stardb"));

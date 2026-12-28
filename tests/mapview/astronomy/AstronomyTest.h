@@ -8,6 +8,7 @@ class AstronomyTest : public QObject
 
 private slots:
     void calculatesSkyAndEclipses();
+    void restoresAndRemovesStarCatalog();
     void opensAstronomyWithTouch();
     void calculatesSunriseAndSunset();
     void selectsMapModeFromAmbientLight();
