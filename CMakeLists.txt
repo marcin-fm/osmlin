@@ -1552,6 +1552,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/BackupResourceTests.cpp
         tests/mapview/backup/SmartFolderBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/marine/AisIntegrationTest.h
         tests/mapview/marine/AisTargetSelectionTests.cpp
         tests/mapview/plugins/PluginPackageUiTests.cpp
         tests/mapview/plugins/PluginProfileTests.cpp
@@ -1752,6 +1753,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(route-poi-search-lifetime-gui routing)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(navigation-address-gui backup)
+    add_map_gui_suite(ais-integration-gui marine)
     add_map_gui_suite(thermometer-gui sensors)
     add_map_gui_suite(history-import-gui backup)
     add_map_gui_suite(profile-archive-gui backup)

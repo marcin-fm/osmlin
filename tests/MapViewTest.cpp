@@ -11,6 +11,7 @@
 #include "mapview/articles/ArticleImageTest.h"
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/backup/history/NavigationAddressTest.h"
+#include "mapview/marine/AisIntegrationTest.h"
 #include "mapview/sensors/ThermometerTest.h"
 #include "mapview/backup/history/HistoryImportTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
@@ -329,6 +330,7 @@ static auto guiTestSuites()
         {"favorite-appearance-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<FavoriteAppearanceTest>();
          }},
+        {"ais-integration-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<AisIntegrationTest>(); }},
         {"thermometer-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ThermometerTest>(); }},
         {"navigation-address-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<NavigationAddressTest>(); }},
         {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},

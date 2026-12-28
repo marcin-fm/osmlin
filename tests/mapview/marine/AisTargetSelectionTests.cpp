@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "AisIntegrationTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/DrawerSwipe.h"
@@ -18,6 +19,29 @@
 
 using namespace MapViewTestSupport;
 
+void AisIntegrationTest::showsAisReceiverWithoutPlugins()
+{
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("ais.ini")), QSettings::IniFormat);
+    AisReceiver receiver(settings);
+    receiver.setHost(QStringLiteral("127.0.0.1"));
+    QQmlApplicationEngine fallbackEngine;
+    fallbackEngine.setInitialProperties({
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("aisReceiver"), QVariant::fromValue(&receiver)},
+    });
+    fallbackEngine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(fallbackEngine.rootObjects().size(), 1);
+    auto *fallbackWindow = qobject_cast<QQuickWindow *>(fallbackEngine.rootObjects().first());
+    QVERIFY(fallbackWindow);
+    QVERIFY(fallbackWindow->property("plugins").isNull());
+    QVERIFY(fallbackWindow->property("aisActive").toBool());
+    auto *fallbackAction = fallbackWindow->findChild<QObject *>(
+        QStringLiteral("aisReceiverAction"));
+    QVERIFY(fallbackAction && fallbackAction->property("visible").toBool());
+}
+
 void MapViewTest::selectsAisTargetWithTouch()
 {
     QTemporaryDir directory;
@@ -30,23 +54,6 @@ void MapViewTest::selectsAisTargetWithTouch()
     for (qsizetype i = 1; i < sentence.size(); ++i)
         checksum ^= sentence.at(i);
     sentence += '*' + QByteArray::number(checksum, 16).rightJustified(2, '0');
-    {
-        QQmlApplicationEngine fallbackEngine;
-        fallbackEngine.setInitialProperties({
-            {QStringLiteral("width"), 390},
-            {QStringLiteral("height"), 720},
-            {QStringLiteral("aisReceiver"), QVariant::fromValue(&receiver)},
-        });
-        fallbackEngine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        QCOMPARE(fallbackEngine.rootObjects().size(), 1);
-        auto *fallbackWindow = qobject_cast<QQuickWindow *>(fallbackEngine.rootObjects().first());
-        QVERIFY(fallbackWindow);
-        QVERIFY(fallbackWindow->property("plugins").isNull());
-        QVERIFY(fallbackWindow->property("aisActive").toBool());
-        auto *fallbackAction = fallbackWindow->findChild<QObject *>(
-            QStringLiteral("aisReceiverAction"));
-        QVERIFY(fallbackAction && fallbackAction->property("visible").toBool());
-    }
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
