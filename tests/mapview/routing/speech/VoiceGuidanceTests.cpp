@@ -405,12 +405,17 @@ void MapViewTest::speaksRouteChanges()
     RouteProgress::Update deviation;
     deviation.matchedEdge = 0;
     deviation.distanceFromRoute = 10000;
-    planner.m_deviationAnnouncements.m_repeatAfter = 3'000'000;
-    planner.m_deviationAnnouncements.m_announcedAt = 1000;
-    planner.announceDeviation(deviation, 3'001'001);
-    QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(7'500'000));
-    speech.clear();
+    const auto checkInterval = [&](qint64 previous, qint64 announcedAt, qint64 now, qint64 expected) {
+        planner.m_deviationAnnouncements.m_repeatAfter = previous;
+        planner.m_deviationAnnouncements.m_announcedAt = announcedAt;
+        planner.announceDeviation(deviation, now);
+        QCOMPARE(speech.count(), 1);
+        QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, expected);
+        speech.clear();
+    };
+    checkInterval(3'000'000, 1000, 3'001'001, 7'500'000);
+    if (QTest::currentTestFailed())
+        return;
     planner.announceDeviation(deviation, 10'501'001);
     QVERIFY(speech.isEmpty());
     planner.announceDeviation(deviation, 10'501'002);
@@ -426,29 +431,24 @@ void MapViewTest::speaksRouteChanges()
     QCOMPARE(speech.count(), 1);
     QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(60'000));
     speech.clear();
-    planner.m_deviationAnnouncements.m_repeatAfter = std::numeric_limits<qint64>::max() / 2;
-    planner.m_deviationAnnouncements.m_announcedAt = 0;
-    planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
-    QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, std::numeric_limits<qint64>::max());
-    speech.clear();
+    const auto maximum = std::numeric_limits<qint64>::max();
+    checkInterval(maximum / 2, 0, maximum, maximum);
+    if (QTest::currentTestFailed())
+        return;
     planner.announceDeviation(deviation, 1); // Clock rollback rebases without announcing.
     QVERIFY(speech.isEmpty());
     QCOMPARE(planner.m_deviationAnnouncements.m_announcedAt, qint64(1));
-    planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
+    planner.announceDeviation(deviation, maximum);
     QVERIFY(speech.isEmpty());
     planner.m_deviationAnnouncements.m_announcedAt = -1;
-    planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
+    planner.announceDeviation(deviation, maximum);
     QCOMPARE(speech.count(), 1); // Unsigned elapsed comparison avoids signed overflow.
-    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, std::numeric_limits<qint64>::max());
+    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, maximum);
     speech.clear();
     // Java rounds to double before multiplying and narrowing back to long.
-    planner.m_deviationAnnouncements.m_repeatAfter = 9'007'199'254'740'993LL;
-    planner.m_deviationAnnouncements.m_announcedAt = 0;
-    planner.announceDeviation(deviation, 9'007'199'254'740'994LL);
-    QCOMPARE(speech.count(), 1);
-    QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, qint64(22'517'998'136'852'480LL));
-    speech.clear();
+    checkInterval(9'007'199'254'740'993LL, 0, 9'007'199'254'740'994LL, 22'517'998'136'852'480LL);
+    if (QTest::currentTestFailed())
+        return;
 
     auto route = planner.m_result.m_route;
     route.points = {{0, 0.01}, {0.01, 0.01}};
@@ -467,8 +467,7 @@ void MapViewTest::speaksRouteChanges()
     restored.setSettings(settings);
     restored.setProfile(QStringLiteral("car"));
     QCOMPARE(restored.spokenWarnings(), int(RoutePlanner::Cameras));
-    {
-        // Boundaries and callbacks are part of the same deviation journey.
+    const auto checkDeviationDelivery = [] {
         for (const bool recorded : {false, true}) {
             RoutePlanner planner;
             planner.setProfile(QStringLiteral("car"));
@@ -522,7 +521,12 @@ void MapViewTest::speaksRouteChanges()
             else
                 QCOMPARE(text.last().first().toString(), QStringLiteral("You are back on the route."));
         }
+    };
+    checkDeviationDelivery();
+    if (QTest::currentTestFailed())
+        return;
 
+    const auto checkResetOrder = [] {
         RoutePlanner planner;
         planner.setOffRouteRecalculation(false);
         planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
@@ -549,23 +553,26 @@ void MapViewTest::speaksRouteChanges()
         });
         planner.setSpokenWarning(RoutePlanner::RouteDeviation, false);
         QVERIFY(warningResetVisible);
+    };
+    checkResetOrder();
+    if (QTest::currentTestFailed())
+        return;
 
-        auto *doomed = new RoutePlanner;
-        doomed->setProfile(QStringLiteral("car"));
-        doomed->setOffRouteRecalculation(false);
-        doomed->m_result.m_route.points = {{0, 0}, {0.01, 0}};
-        doomed->m_result.m_route.distance = 1112;
-        doomed->m_result.m_route.duration = 90;
-        doomed->m_state = RoutePlanner::Ready;
-        doomed->startGuidance();
-        QPointer<RoutePlanner> alive(doomed);
-        connect(doomed, &RoutePlanner::speak, doomed, [doomed](const QString &message) {
-            if (message.contains(QStringLiteral("off route.")))
-                delete doomed;
-        });
-        doomed->updatePosition({{0.01, 0.001}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC)});
-        QVERIFY(alive.isNull());
-    }
+    auto *doomed = new RoutePlanner;
+    doomed->setProfile(QStringLiteral("car"));
+    doomed->setOffRouteRecalculation(false);
+    doomed->m_result.m_route.points = {{0, 0}, {0.01, 0}};
+    doomed->m_result.m_route.distance = 1112;
+    doomed->m_result.m_route.duration = 90;
+    doomed->m_state = RoutePlanner::Ready;
+    doomed->startGuidance();
+    QPointer<RoutePlanner> alive(doomed);
+    connect(doomed, &RoutePlanner::speak, doomed, [doomed](const QString &message) {
+        if (message.contains(QStringLiteral("off route.")))
+            delete doomed;
+    });
+    doomed->updatePosition({{0.01, 0.001}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC)});
+    QVERIFY(alive.isNull());
 }
 
 void MapViewTest::spacesRecalculationAnnouncements()
