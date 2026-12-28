@@ -252,30 +252,46 @@ void MapViewTest::selectsTrackPass()
     QCOMPARE(TrackStartPointFinder::find(path, {}), 0);
 }
 
-void MapViewTest::rejoinsTrackWithoutRestartingLoop()
+struct GuidanceLoop
 {
     using Document = OsmAnd::GpxDocument;
-    auto document = std::make_shared<Document>();
-    auto track = std::make_shared<Document::Track>();
-    auto segment = std::make_shared<Document::TrkSegment>();
+    std::shared_ptr<Document> document = std::make_shared<Document>();
+    std::shared_ptr<Document::TrkSegment> segment = std::make_shared<Document::TrkSegment>();
     const QList<QPointF> path{{0, 0}, {0.005, 0}, {0.01, 0}, {0.01, 0.005}, {0.01, 0.01},
                              {0.005, 0.01}, {0, 0.01}, {0, 0.005}, {0, 0.001}, {0, 0.0004}};
-    QVERIFY(QGeoCoordinate(path.constFirst().y(), path.constFirst().x()).distanceTo(
-                QGeoCoordinate(path.constLast().y(), path.constLast().x())) > 25);
-    for (const auto &point : path) {
-        auto entry = std::make_shared<Document::WptPt>();
-        entry->position = {point.y(), point.x()};
-        segment->points.append(entry);
+
+    void populate()
+    {
+        auto track = std::make_shared<Document::Track>();
+        QVERIFY(QGeoCoordinate(path.constFirst().y(), path.constFirst().x()).distanceTo(
+                    QGeoCoordinate(path.constLast().y(), path.constLast().x())) > 25);
+        for (const auto &point : path) {
+            auto entry = std::make_shared<Document::WptPt>();
+            entry->position = {point.y(), point.x()};
+            segment->points.append(entry);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
     }
-    track->segments.append(segment);
-    document->tracks.append(track);
-    const auto fixAt = [](const QPointF &point, double bearing) {
+
+    static QGeoPositionInfo fixAt(const QPointF &point, double bearing) {
         QGeoPositionInfo fix({point.y(), point.x()}, QDateTime::currentDateTimeUtc());
         fix.setAttribute(QGeoPositionInfo::Direction, bearing);
         fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
         return fix;
-    };
+    }
+};
 
+void MapViewTest::rejoinsTrackWithoutRestartingLoop()
+{
+    GuidanceLoop loop;
+    loop.populate();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &document = loop.document;
+    const auto &path = loop.path;
+    const auto fixAt = GuidanceLoop::fixAt;
+    const auto &segment = loop.segment;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
@@ -317,22 +333,6 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     reversed.reverse = true;
     QVERIFY(!RouteProvider::hasNavigableTrackSelection(reversed));
     QVERIFY(!restored.followTrack(reversed, {}));
-    auto routeOnly = std::make_shared<OsmAnd::GpxDocument>();
-    auto route = std::make_shared<OsmAnd::GpxDocument::Route>();
-    route->points = segment->points;
-    routeOnly->routes.append(route);
-    QVERIFY(RouteProvider::hasNavigableTrackSelection({routeOnly}));
-    QVERIFY(RouteProvider::followTrack({routeOnly}, {}, RouteProvider::aircraftProfile).error.isEmpty());
-    QVERIFY(RouteProvider::hasNavigableTrackSelection({document}));
-    auto invalidSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
-    auto invalidPoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-    invalidPoint->position = {999, 999};
-    invalidSegment->points.append(invalidPoint);
-    auto invalidTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
-    invalidTrack->segments.append(invalidSegment);
-    routeOnly->tracks.append(invalidTrack);
-    QVERIFY(!RouteProvider::hasNavigableTrackSelection({routeOnly}));
-    QVERIFY(!RouteProvider::followTrack({routeOnly}, {}, RouteProvider::aircraftProfile).error.isEmpty());
     QVERIFY(restored.guiding());
     QCOMPARE(restored.points(), activePoints);
     QCOMPARE(restored.nextTarget(), activeTarget);
@@ -381,7 +381,45 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     restored.updatePosition(fixAt(path.constLast(), 90));
     QVERIFY(!restored.guiding());
     QCOMPARE(restored.guidance(), QStringLiteral("You have arrived."));
+}
 
+void TrackTargetTest::rejectsInvalidTrackOverRouteFallback()
+{
+    GuidanceLoop loop;
+    loop.populate();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &segment = loop.segment;
+    const auto &document = loop.document;
+    auto routeOnly = std::make_shared<OsmAnd::GpxDocument>();
+    auto route = std::make_shared<OsmAnd::GpxDocument::Route>();
+    route->points = segment->points;
+    routeOnly->routes.append(route);
+    QVERIFY(RouteProvider::hasNavigableTrackSelection({routeOnly}));
+    QVERIFY(RouteProvider::followTrack({routeOnly}, {}, RouteProvider::aircraftProfile).error.isEmpty());
+    QVERIFY(RouteProvider::hasNavigableTrackSelection({document}));
+    auto invalidSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    auto invalidPoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    invalidPoint->position = {999, 999};
+    invalidSegment->points.append(invalidPoint);
+    auto invalidTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    invalidTrack->segments.append(invalidSegment);
+    routeOnly->tracks.append(invalidTrack);
+    QVERIFY(!RouteProvider::hasNavigableTrackSelection({routeOnly}));
+    QVERIFY(!RouteProvider::followTrack({routeOnly}, {}, RouteProvider::aircraftProfile).error.isEmpty());
+}
+
+void TrackTargetTest::replacesLoopStartDuringGuidance()
+{
+    GuidanceLoop loop;
+    loop.populate();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &document = loop.document;
+    const auto &path = loop.path;
+    const auto fixAt = GuidanceLoop::fixAt;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QSettings replacementSettings(directory.filePath(QStringLiteral("replacement.ini")), QSettings::IniFormat);
     RoutePlanner replacement;
     replacement.setSettings(replacementSettings);

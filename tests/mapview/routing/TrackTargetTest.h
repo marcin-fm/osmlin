@@ -10,6 +10,8 @@ private slots:
     void savedRouteGapThreshold_data();
     void savedRouteGapThreshold();
     void routesExplicitGpxStops();
+    void rejectsInvalidTrackOverRouteFallback();
+    void replacesLoopStartDuringGuidance();
     void advancesDuplicateGpxStops();
     void resumesReversedGpxRoute();
     void keepsGpxStopsOffline();
