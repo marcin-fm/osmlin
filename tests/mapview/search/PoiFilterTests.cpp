@@ -606,11 +606,15 @@ static void verifyContactChoices(OsmAnd::Amenity &place)
     QCOMPARE(phones.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("+1 234"));
     QCOMPARE(phones.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("tel:+1234"));
     QCOMPARE(contacts.at(1).toMap().value(QStringLiteral("choices")).toList().size(), 2);
-    QCOMPARE(PoiInterpretation::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org")).toString(),
-             QStringLiteral("mailto:a@example.org"));
     const auto sites = contacts.at(2).toMap().value(QStringLiteral("choices")).toList();
     QCOMPARE(sites.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.org"));
     QVERIFY(sites.at(1).toMap().value(QStringLiteral("url")).toString().isEmpty());
+}
+
+void PoiFilterTest::validatesContactUrls()
+{
+    QCOMPARE(PoiInterpretation::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org")).toString(),
+             QStringLiteral("mailto:a@example.org"));
     QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("phone"), QStringLiteral("123?x=1")).isEmpty());
     QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org?subject=x")).isEmpty());
     QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("website"), QStringLiteral("https://user@example.org")).isEmpty());

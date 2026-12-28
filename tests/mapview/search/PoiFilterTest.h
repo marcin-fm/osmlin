@@ -39,6 +39,7 @@ private slots:
     void matchesCustomPoiConditions();
     void prefersSelectedAdditionalToRawTag();
     void interpretsLocalizedNamesAndContacts();
+    void validatesContactUrls();
     void editsCustomPoiFiltersWithTouch();
     void resolvesLocalizedPoiPhrases();
     void preservesNamedPlaceIdentity();
