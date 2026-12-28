@@ -30,6 +30,12 @@ struct PoiRouteFixture {
 
     bool prepare(QTemporaryDir &directory)
     {
+        QPointF location;
+        return findPoi(directory, location) && followTrackPast(location);
+    }
+
+    bool findPoi(QTemporaryDir &directory, QPointF &location)
+    {
         const auto file = searchMap(QStringLiteral("poi_biergarten"), directory);
         if (!file.isLocalFile())
             return false;
@@ -54,7 +60,6 @@ struct PoiRouteFixture {
             return false;
         const auto locationRole = search.roleNames().key("placeLocation");
         const auto suggestionRole = search.roleNames().key("categorySuggestion");
-        QPointF location;
         for (int row = 0; row < search.rowCount(); ++row) {
             const auto index = search.index(row);
             if (!search.data(index, suggestionRole).toBool()
@@ -63,8 +68,11 @@ struct PoiRouteFixture {
                 break;
             }
         }
-        if (location.isNull())
-            return false;
+        return !location.isNull();
+    }
+
+    bool followTrackPast(const QPointF &location)
+    {
         auto document = std::make_shared<OsmAnd::GpxDocument>();
         auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
         auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
