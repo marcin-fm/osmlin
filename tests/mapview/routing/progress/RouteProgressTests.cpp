@@ -304,6 +304,7 @@ void TrackTargetTest::supersedesPublishedProgress()
     // Pausing or stopping during progress publication supersedes the outer
     // update, which must not republish its old navigation and guidance.
     for (const bool pause : {false, true}) {
+        QStringList events;
         RoutePlanner reentrant;
         reentrant.m_result.m_route = route;
         reentrant.m_state = RoutePlanner::Ready;
@@ -313,7 +314,6 @@ void TrackTargetTest::supersedesPublishedProgress()
         reentrant.startGuidance();
         reentrant.updatePosition(progressFix(0.001, 0, 90));
         QVERIFY(!reentrant.navigation().isEmpty());
-        QStringList events;
         connect(&reentrant, &RoutePlanner::navigationChanged, &reentrant, [&] {
             events << (reentrant.navigation().isEmpty() ? QStringLiteral("empty") : QStringLiteral("populated"));
         });
@@ -333,44 +333,46 @@ void TrackTargetTest::supersedesPublishedProgress()
         QVERIFY(reentrant.navigation().isEmpty());
         QCOMPARE(reentrant.guidance(), pause ? QStringLiteral("Navigation paused") : QString());
     }
+}
 
+void TrackTargetTest::replacesRouteInsideMeasuredProgress()
+{
+    const auto route = intermediateTurnRoute();
+    auto replacement = route;
+    QStringList events;
+    bool nested = false;
+    double outerRemaining = 0;
+    QVariantMap nestedNavigation;
+    QStringList routeEvents;
     // finishReroute resets the live progress and advances the replacement
     // route inside the callback, before the original update resumes.
-    {
-        RoutePlanner reentrant;
-        reentrant.m_result.m_route = route;
-        reentrant.m_state = RoutePlanner::Ready;
-        reentrant.setOffRouteRecalculation(false);
-        reentrant.setWrongDirectionRecalculation(false);
-        reentrant.setVoiceMuted(true);
-        reentrant.startGuidance();
-        reentrant.updatePosition(progressFix(0.001, 0, 90));
-        QStringList events;
-        bool nested = false;
-        double outerRemaining = 0;
-        QVariantMap nestedNavigation;
-        auto replacement = route;
-        replacement.steps[1].instruction = QStringLiteral("Replacement turn");
-        replacement.points[2] = {0.003, 0.006};
-        QStringList routeEvents;
-        connect(&reentrant, &RoutePlanner::routeChanged, &reentrant, [&] { routeEvents << QStringLiteral("route"); });
-        connect(&reentrant, &RoutePlanner::navigationChanged, &reentrant, [&] { events << QStringLiteral("navigation"); });
-        connect(&reentrant, &RoutePlanner::measuredRouteProgress, &reentrant, [&] {
-            events << QStringLiteral("progress");
-            if (!nested) {
-                nested = true;
-                outerRemaining = reentrant.m_progressSession.latest().remaining;
-                reentrant.finishReroute(replacement);
-                nestedNavigation = reentrant.navigation();
-            }
-        });
-        reentrant.updatePosition(progressFix(0.0015, 0, 90));
-        QCOMPARE(events, QStringList({QStringLiteral("progress"), QStringLiteral("progress"),
-                                      QStringLiteral("navigation")}));
-        QCOMPARE(reentrant.navigation().value(QStringLiteral("instruction")).toString(),
-                 QStringLiteral("Replacement turn"));
-        QCOMPARE(routeEvents, QStringList({QStringLiteral("route")}));
-        QVERIFY(reentrant.m_progressSession.latest().remaining > outerRemaining);
-        QCOMPARE(reentrant.navigation(), nestedNavigation);
-    }
+    RoutePlanner reentrant;
+    reentrant.m_result.m_route = route;
+    reentrant.m_state = RoutePlanner::Ready;
+    reentrant.setOffRouteRecalculation(false);
+    reentrant.setWrongDirectionRecalculation(false);
+    reentrant.setVoiceMuted(true);
+    reentrant.startGuidance();
+    reentrant.updatePosition(progressFix(0.001, 0, 90));
+    replacement.steps[1].instruction = QStringLiteral("Replacement turn");
+    replacement.points[2] = {0.003, 0.006};
+    connect(&reentrant, &RoutePlanner::routeChanged, &reentrant, [&] { routeEvents << QStringLiteral("route"); });
+    connect(&reentrant, &RoutePlanner::navigationChanged, &reentrant, [&] { events << QStringLiteral("navigation"); });
+    connect(&reentrant, &RoutePlanner::measuredRouteProgress, &reentrant, [&] {
+        events << QStringLiteral("progress");
+        if (!nested) {
+            nested = true;
+            outerRemaining = reentrant.m_progressSession.latest().remaining;
+            reentrant.finishReroute(replacement);
+            nestedNavigation = reentrant.navigation();
+        }
+    });
+    reentrant.updatePosition(progressFix(0.0015, 0, 90));
+    QCOMPARE(events, QStringList({QStringLiteral("progress"), QStringLiteral("progress"),
+                                  QStringLiteral("navigation")}));
+    QCOMPARE(reentrant.navigation().value(QStringLiteral("instruction")).toString(),
+             QStringLiteral("Replacement turn"));
+    QCOMPARE(routeEvents, QStringList({QStringLiteral("route")}));
+    QVERIFY(reentrant.m_progressSession.latest().remaining > outerRemaining);
+    QCOMPARE(reentrant.navigation(), nestedNavigation);
 }
