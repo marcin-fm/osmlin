@@ -179,7 +179,13 @@ void AstronomyTest::calculatesSunriseAndSunset()
     QCOMPARE(nextEvent(manhattan, fallBack.sunrise, Event::Next), fallBack.sunset);
     QCOMPARE(nextEvent(manhattan, fallBack.sunset, Event::Sunset),
              onDate(manhattan, dstEnd.addDays(1), newYork).sunset);
+    QVERIFY(!nextEvent(manhattan, QDateTime(), Event::Sunrise).isValid());
+}
 
+void AstronomyTest::checksPolarDayAndNight()
+{
+    using namespace SunriseSunset;
+    const auto utc = QTimeZone::utc();
     const QGeoCoordinate longyearbyen(78.2232, 15.6469);
     const QDateTime summer(QDate(2025, 6, 21), QTime(0, 0), utc);
     const QDateTime winter(QDate(2025, 12, 21), QTime(12, 0), utc);
@@ -187,27 +193,40 @@ void AstronomyTest::calculatesSunriseAndSunset()
     QCOMPARE(isDaytime(longyearbyen, winter), std::optional(false));
     QVERIFY(!nextEvent(longyearbyen, summer, Event::Next).isValid());
     QVERIFY(!nextEvent(longyearbyen, winter, Event::Next).isValid());
-
-    const QTimeZone tokyoZone("Asia/Tokyo");
-    const auto tokyo = onDate(QGeoCoordinate(35.6762, 139.6503), equinox, tokyoZone);
-    QVERIFY(tokyo.sunrise.isValid() && tokyo.sunset.isValid());
-    QVERIFY(tokyo.sunrise.toUTC().date() < equinox);
-    QVERIFY(qAbs(tokyo.sunrise.time().secsTo(QTime(5, 45))) <= 120);
-    QVERIFY(qAbs(tokyo.sunset.time().secsTo(QTime(17, 53))) <= 120);
-
-    // Kathmandu's UTC+05:45 offset must be retained (not rounded to an hour)
-    // when constructing local event times.
-    const QTimeZone kathmanduZone("Asia/Kathmandu");
-    const auto kathmandu = onDate(QGeoCoordinate(27.7172, 85.3240), equinox, kathmanduZone);
-    QVERIFY(kathmandu.sunrise.isValid() && kathmandu.sunset.isValid());
-    QCOMPARE(kathmandu.sunrise.date(), equinox);
-    QCOMPARE(kathmandu.sunset.date(), equinox);
-    QCOMPARE(kathmandu.sunrise.offsetFromUtc(), 5 * 3600 + 45 * 60);
-    QCOMPARE(kathmandu.sunset.offsetFromUtc(), 5 * 3600 + 45 * 60);
-    QVERIFY(qAbs(kathmandu.sunrise.time().secsTo(QTime(6, 8))) <= 120);
-    QVERIFY(qAbs(kathmandu.sunset.time().secsTo(QTime(18, 16))) <= 120);
     QVERIFY(!isDaytime(QGeoCoordinate(), summer).has_value());
-    QVERIFY(!nextEvent(manhattan, QDateTime(), Event::Sunrise).isValid());
+}
+
+void AstronomyTest::calculatesLocalSolarEvents_data()
+{
+    QTest::addColumn<QGeoCoordinate>("location");
+    QTest::addColumn<QByteArray>("zoneId");
+    QTest::addColumn<QTime>("rise");
+    QTest::addColumn<QTime>("setTime");
+    QTest::addColumn<int>("offset");
+    QTest::newRow("Tokyo") << QGeoCoordinate(35.6762, 139.6503) << QByteArray("Asia/Tokyo")
+                           << QTime(5, 45) << QTime(17, 53) << 9 * 3600;
+    QTest::newRow("Kathmandu") << QGeoCoordinate(27.7172, 85.3240) << QByteArray("Asia/Kathmandu")
+                               << QTime(6, 8) << QTime(18, 16) << (5 * 3600 + 45 * 60);
+}
+
+void AstronomyTest::calculatesLocalSolarEvents()
+{
+    QFETCH(QGeoCoordinate, location);
+    QFETCH(QByteArray, zoneId);
+    QFETCH(QTime, rise);
+    QFETCH(QTime, setTime);
+    QFETCH(int, offset);
+    const QDate equinox(2025, 3, 20);
+    const auto times = SunriseSunset::onDate(location, equinox, QTimeZone(zoneId));
+    QVERIFY(times.sunrise.isValid() && times.sunset.isValid());
+    QCOMPARE(times.sunrise.date(), equinox);
+    QCOMPARE(times.sunset.date(), equinox);
+    QCOMPARE(times.sunrise.offsetFromUtc(), offset);
+    QCOMPARE(times.sunset.offsetFromUtc(), offset);
+    if (zoneId == "Asia/Tokyo")
+        QVERIFY(times.sunrise.toUTC().date() < equinox);
+    QVERIFY(qAbs(times.sunrise.time().secsTo(rise)) <= 120);
+    QVERIFY(qAbs(times.sunset.time().secsTo(setTime)) <= 120);
 }
 
 void AstronomyTest::configuresDesktopSolarWidgetMode()

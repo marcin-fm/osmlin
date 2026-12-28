@@ -11,6 +11,9 @@ private slots:
     void restoresAndRemovesStarCatalog();
     void opensAstronomyWithTouch();
     void calculatesSunriseAndSunset();
+    void checksPolarDayAndNight();
+    void calculatesLocalSolarEvents_data();
+    void calculatesLocalSolarEvents();
     void selectsMapModeFromAmbientLight();
     void suppressesAmbientChangesThroughTenSeconds();
     void showsSolarWidgetsWithTouch();
