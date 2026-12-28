@@ -11,4 +11,5 @@ private slots:
     void normalizesTransportOptions();
     void restoresTransportOverridesByProfile();
     void restoresMapLabelsAcrossProfilesAndSessions();
+    void selectsUniqueProjectedGridFormats();
 };

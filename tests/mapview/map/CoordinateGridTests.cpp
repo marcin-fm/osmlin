@@ -3,6 +3,7 @@
 #include <OsmAndCore/Utilities.h>
 
 #include "MapViewTest.h"
+#include "MapChromeTest.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
 #include "map/coordinate-grid/CoordinateGrid.h"
@@ -184,7 +185,13 @@ void MapViewTest::projectsNativeCoordinateGrids()
         const auto components = QString(expected).remove(u' ').split(u',');
         QCOMPARE(components.size(), 2);
         const auto expectedMetres = QPointF(components[0].toDouble(), components[1].toDouble());
-        const auto delta = QLineF(expectedMetres, {projected.x * 100000, projected.y * 100000}).length();
+        const QPointF metres(projected.x * 100000, projected.y * 100000);
+        // Bern's old observatory is the Swiss grid origin in both systems.
+        if (control.code == 21781)
+            QVERIFY(QLineF(metres, QPointF(600000, 200000)).length() < control.toleranceMeters);
+        if (control.code == 2056)
+            QVERIFY(QLineF(metres, QPointF(2600000, 1200000)).length() < control.toleranceMeters);
+        const auto delta = QLineF(expectedMetres, metres).length();
         QVERIFY2(delta < control.toleranceMeters,
                  qPrintable(QStringLiteral("EPSG:%1 differs from PROJ by %2 m").arg(control.code).arg(delta)));
         const QString coordinate = QStringLiteral("epsg:%1 %2, %3").arg(control.code)
@@ -196,6 +203,16 @@ void MapViewTest::projectsNativeCoordinateGrids()
                  qPrintable(coordinate));
     }
 
+    OsmAnd::GridConfiguration grid;
+    QVERIFY(!ProjectedCoordinates::configureGrid(3857, grid));
+    QVERIFY(!ProjectedCoordinates::configureGrid(2263, grid)); // US survey feet
+    QVERIFY(!ProjectedCoordinates::configureGrid(4326, grid));
+    QVERIFY(!ProjectedCoordinates::configureGrid(999999, grid));
+    QVERIFY(ProjectedCoordinates::search(QStringLiteral("3857"), {}, true).isEmpty());
+}
+
+void MapChromeTest::selectsUniqueProjectedGridFormats()
+{
     const auto countId = [](const QVariantList &choices, const QString &id) {
         return std::count_if(choices.cbegin(), choices.cend(), [&id](const QVariant &choice) {
             return choice.toMap().value(QStringLiteral("id")).toString() == id;
@@ -225,12 +242,6 @@ void MapViewTest::projectsNativeCoordinateGrids()
         QCOMPARE(countId(map.searchProjectedGridFormats(QString::number(code)), id), 0);
     }
 
-    OsmAnd::GridConfiguration grid;
-    QVERIFY(!ProjectedCoordinates::configureGrid(3857, grid));
-    QVERIFY(!ProjectedCoordinates::configureGrid(2263, grid)); // US survey feet
-    QVERIFY(!ProjectedCoordinates::configureGrid(4326, grid));
-    QVERIFY(!ProjectedCoordinates::configureGrid(999999, grid));
-    QVERIFY(ProjectedCoordinates::search(QStringLiteral("3857"), {}, true).isEmpty());
     const auto choices = map.searchProjectedGridFormats(QStringLiteral("32635"));
     QCOMPARE(choices.size(), 1);
     QCOMPARE(choices.first().toMap().value(QStringLiteral("code")).toInt(), 32635);
