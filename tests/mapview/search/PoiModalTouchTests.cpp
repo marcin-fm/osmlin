@@ -28,6 +28,99 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+template<typename Tap>
+void checkPoiCategories(QQuickWindow *window, MapView *map, QSettings &settings, const Tap &tap)
+{
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("poiCategoriesDialog"));
+    QVERIFY(dialog);
+    auto *categoryList = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
+    QVERIFY(categoryList);
+    QVERIFY(categoryList->property("model").toList().isEmpty());
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("poiCategory-sustenance"));
+    QVERIFY(category && category->isVisible());
+    tap(sceneCenter(category));
+    QTRY_COMPARE(map->poiCategories(), QStringList{QStringLiteral("sustenance")});
+    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    auto *configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(configList);
+    const auto entries = configList->property("model").toList();
+    int categoryIndex = 0;
+    while (categoryIndex < entries.size()
+           && !entries.at(categoryIndex).toMap().value(QStringLiteral("poiCategories")).toBool())
+        ++categoryIndex;
+    QVERIFY(categoryIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
+        Q_ARG(int, categoryIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *more = sceneItem(window->contentItem(), QStringLiteral("openPoiCategories"));
+    QTRY_VERIFY(more && more->isVisible());
+    tap(sceneCenter(more));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    const auto available = categoryList->property("model").toList();
+    QVERIFY(!available.isEmpty());
+    const auto key = available.first().toMap().value(QStringLiteral("key")).toString();
+    QVERIFY(!key.isEmpty());
+    const auto choiceName = QStringLiteral("poiCategoryChoice-") + key;
+    auto *choice = sceneItem(window->contentItem(), choiceName);
+    QTRY_VERIFY(choice && choice->isVisible());
+    const bool wasSelected = map->poiCategories().contains(key);
+    tap(sceneCenter(choice));
+    QTRY_COMPARE(map->poiCategories().contains(key), !wasSelected);
+    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    tap(sceneCenter(choice));
+    QTRY_COMPARE(map->poiCategories().contains(key), wasSelected);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(categoryList->property("model").toList().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(!categoryList->property("model").toList().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    map->setPoiCategories({});
+}
+
+template<typename Tap>
+void selectBeerGardenFilter(QQuickWindow *window, MapView *map, QSettings &settings,
+                            const Tap &tap, const QString &filterId)
+{
+    auto *configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(configList);
+    const auto entries = configList->property("model").toList();
+    int filterIndex = 0;
+    while (filterIndex < entries.size()
+           && !entries.at(filterIndex).toMap().value(QStringLiteral("poiFilters")).toBool())
+        ++filterIndex;
+    QVERIFY(filterIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
+        Q_ARG(int, filterIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *filtersButton = sceneItem(window->contentItem(), QStringLiteral("openPoiFilters"));
+    QTRY_VERIFY(filtersButton && filtersButton->isVisible());
+    tap(sceneCenter(filtersButton));
+    auto *filtersDialog = window->findChild<QObject *>(QStringLiteral("poiFiltersDialog"));
+    QTRY_VERIFY(filtersDialog && filtersDialog->property("opened").toBool());
+    auto *filtersList = sceneItem(window->contentItem(), QStringLiteral("poiFiltersList"));
+    QVERIFY(filtersList);
+    const auto filters = filtersList->property("model").toList();
+    int selectedIndex = 0;
+    while (selectedIndex < filters.size()
+           && filters.at(selectedIndex).toMap().value(QStringLiteral("key")).toString() != filterId)
+        ++selectedIndex;
+    QVERIFY(selectedIndex < filters.size());
+    QVERIFY(QMetaObject::invokeMethod(filtersList, "positionViewAtIndex",
+        Q_ARG(int, selectedIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *filterChoice = sceneItem(window->contentItem(), QStringLiteral("poiFilter-") + filterId);
+    QTRY_VERIFY(filterChoice && filterChoice->isVisible());
+    tap(sceneCenter(filterChoice));
+    QTRY_COMPARE(map->poiFilters(), QStringList{filterId});
+    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/poiFilters")).toStringList(), map->poiFilters());
+    QVERIFY(QMetaObject::invokeMethod(filtersDialog, "close"));
+    QTRY_VERIFY(!filtersDialog->property("visible").toBool());
+}
+}
+
 void MapViewTest::selectsMapPoiWithTouch()
 {
     QTest::failOnWarning(QRegularExpression(
@@ -78,91 +171,20 @@ void MapViewTest::selectsMapPoiWithTouch()
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     QVERIFY(layersReady(window));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("poiCategoriesDialog"));
-    QVERIFY(dialog);
-    auto *categoryList = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
-    QVERIFY(categoryList);
-    QVERIFY(categoryList->property("model").toList().isEmpty());
-    auto *category = sceneItem(window->contentItem(), QStringLiteral("poiCategory-sustenance"));
-    QVERIFY(category && category->isVisible());
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QPoint &point) {
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    tap(sceneCenter(category));
-    QTRY_COMPARE(map->poiCategories(), QStringList{QStringLiteral("sustenance")});
-    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
-    auto *configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
-    QVERIFY(configList);
-    const auto entries = configList->property("model").toList();
-    int categoryIndex = 0;
-    while (categoryIndex < entries.size()
-           && !entries.at(categoryIndex).toMap().value(QStringLiteral("poiCategories")).toBool())
-        ++categoryIndex;
-    QVERIFY(categoryIndex < entries.size());
-    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
-        Q_ARG(int, categoryIndex), Q_ARG(int, 2)));
-    window->grabWindow();
-    auto *more = sceneItem(window->contentItem(), QStringLiteral("openPoiCategories"));
-    QTRY_VERIFY(more && more->isVisible());
-    tap(sceneCenter(more));
-    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
-    const auto available = categoryList->property("model").toList();
-    QVERIFY(!available.isEmpty());
-    const auto key = available.first().toMap().value(QStringLiteral("key")).toString();
-    QVERIFY(!key.isEmpty());
-    const auto choiceName = QStringLiteral("poiCategoryChoice-") + key;
-    auto *choice = sceneItem(window->contentItem(), choiceName);
-    QTRY_VERIFY(choice && choice->isVisible());
-    const bool wasSelected = map->poiCategories().contains(key);
-    tap(sceneCenter(choice));
-    QTRY_COMPARE(map->poiCategories().contains(key), !wasSelected);
-    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
-    tap(sceneCenter(choice));
-    QTRY_COMPARE(map->poiCategories().contains(key), wasSelected);
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-    QTRY_VERIFY(categoryList->property("model").toList().isEmpty());
-    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    QTRY_VERIFY(!categoryList->property("model").toList().isEmpty());
-    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-    QTRY_VERIFY(!dialog->property("visible").toBool());
-    map->setPoiCategories({});
+    checkPoiCategories(window, map, settings, tap);
+    if (QTest::currentTestFailed())
+        return;
     const auto filterId = map->search()->saveCustomFilter({}, QStringLiteral("Beer garden overlay"), {},
         {{QStringLiteral("sustenance"), QStringList{QStringLiteral("biergarten")}}});
     QVERIFY(!filterId.isEmpty());
-    int filterIndex = 0;
-    while (filterIndex < entries.size()
-           && !entries.at(filterIndex).toMap().value(QStringLiteral("poiFilters")).toBool())
-        ++filterIndex;
-    QVERIFY(filterIndex < entries.size());
-    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
-        Q_ARG(int, filterIndex), Q_ARG(int, 2)));
-    window->grabWindow();
-    auto *filtersButton = sceneItem(window->contentItem(), QStringLiteral("openPoiFilters"));
-    QTRY_VERIFY(filtersButton && filtersButton->isVisible());
-    tap(sceneCenter(filtersButton));
-    auto *filtersDialog = window->findChild<QObject *>(QStringLiteral("poiFiltersDialog"));
-    QTRY_VERIFY(filtersDialog && filtersDialog->property("opened").toBool());
-    auto *filtersList = sceneItem(window->contentItem(), QStringLiteral("poiFiltersList"));
-    QVERIFY(filtersList);
-    const auto filters = filtersList->property("model").toList();
-    int selectedIndex = 0;
-    while (selectedIndex < filters.size()
-           && filters.at(selectedIndex).toMap().value(QStringLiteral("key")).toString() != filterId)
-        ++selectedIndex;
-    QVERIFY(selectedIndex < filters.size());
-    QVERIFY(QMetaObject::invokeMethod(filtersList, "positionViewAtIndex",
-        Q_ARG(int, selectedIndex), Q_ARG(int, 2)));
-    window->grabWindow();
-    auto *filterChoice = sceneItem(window->contentItem(), QStringLiteral("poiFilter-") + filterId);
-    QTRY_VERIFY(filterChoice && filterChoice->isVisible());
-    tap(sceneCenter(filterChoice));
-    QTRY_COMPARE(map->poiFilters(), QStringList{filterId});
-    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/poiFilters")).toStringList(), map->poiFilters());
-    QVERIFY(QMetaObject::invokeMethod(filtersDialog, "close"));
-    QTRY_VERIFY(!filtersDialog->property("visible").toBool());
+    selectBeerGardenFilter(window, map, settings, tap, filterId);
+    if (QTest::currentTestFailed())
+        return;
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close);
     QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
@@ -331,7 +353,7 @@ void MapViewTest::selectsMapPoiWithTouch()
     saveScreenshot(window, QStringLiteral("phone-map-poi-no-labels.png"));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
     QVERIFY(layersReady(window));
-    configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    auto *configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
     QVERIFY(configList);
     const auto newEntries = configList->property("model").toList();
     int labelIndex = 0;
