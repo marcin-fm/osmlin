@@ -660,6 +660,32 @@ void MapDownloadsTest::retainsLocalConflictAcrossRestart()
     }
 }
 
+static void backUpOutdatedMap(MapDownloads &downloads, const QSignalSpy &removed,
+                              const QUrl &activeUrl, const QString &backup)
+{
+    downloads.refresh();
+    QTRY_COMPARE(downloads.updateCount(), 1);
+    downloads.setView(MapDownloads::LocalMaps);
+
+    const auto backedUpRole = downloads.roleNames().key("backedUp");
+    const auto archiveRole = downloads.roleNames().key("archiveName");
+    const auto updateRole = downloads.roleNames().key("updateAvailable");
+    QCOMPARE(downloads.rowCount(), 1);
+    QVERIFY(!downloads.data(downloads.index(0), archiveRole).toString().isEmpty());
+    QVERIFY(downloads.data(downloads.index(0), updateRole).toBool());
+    downloads.changeLocalMap(fileName, false, MapDownloads::Backup);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(removed.size(), 1);
+    QCOMPARE(removed.first().at(0).toUrl(), activeUrl);
+    QVERIFY(downloads.installedMaps().isEmpty());
+    QCOMPARE(downloads.updateCount(), 1);
+    QCOMPARE(downloads.rowCount(), 1);
+    QVERIFY(downloads.data(downloads.index(0), backedUpRole).toBool());
+    QVERIFY(!downloads.data(downloads.index(0), updateRole).toBool());
+    QVERIFY(!downloads.data(downloads.index(0), archiveRole).toString().isEmpty());
+    QCOMPARE(MapCatalog::installedTimestamp(backup), mapTimestamp - 60000);
+}
+
 void MapDownloadsTest::managesLocalMapsAndRejectsConflicts()
 {
     QTemporaryDir directory;
@@ -672,30 +698,11 @@ void MapDownloadsTest::managesLocalMapsAndRejectsConflicts()
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
     QSignalSpy removed(&downloads, &MapDownloads::mapRemoved);
     QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
-    downloads.refresh();
-    QTRY_COMPARE(downloads.updateCount(), 1);
-    downloads.setView(MapDownloads::LocalMaps);
-
-    const auto backedUpRole = downloads.roleNames().key("backedUp");
-    const auto archiveRole = downloads.roleNames().key("archiveName");
-    const auto updateRole = downloads.roleNames().key("updateAvailable");
-    QCOMPARE(downloads.rowCount(), 1);
-    QVERIFY(!downloads.data(downloads.index(0), archiveRole).toString().isEmpty());
-    QVERIFY(downloads.data(downloads.index(0), updateRole).toBool());
     const auto activeUrl = QUrl::fromLocalFile(path);
     const auto backup = directory.filePath(QStringLiteral("backup/") + fileName);
-    downloads.changeLocalMap(fileName, false, MapDownloads::Backup);
-    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
-    QCOMPARE(removed.size(), 1);
-    QCOMPARE(removed.first().at(0).toUrl(), activeUrl);
-    QVERIFY(downloads.installedMaps().isEmpty());
-    QCOMPARE(downloads.updateCount(), 1);
-    QCOMPARE(downloads.rowCount(), 1);
-    QVERIFY(downloads.data(downloads.index(0), backedUpRole).toBool());
-    QVERIFY(!downloads.data(downloads.index(0), updateRole).toBool());
-    QVERIFY(!downloads.data(downloads.index(0), archiveRole).toString().isEmpty());
-    QCOMPARE(MapCatalog::installedTimestamp(backup), mapTimestamp - 60000);
-
+    backUpOutdatedMap(downloads, removed, activeUrl, backup);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(writeFile(path, mapBytes));
     downloads.changeLocalMap(fileName, true, MapDownloads::Restore);
     QVERIFY(!downloads.error().isEmpty());
