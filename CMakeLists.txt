@@ -1145,6 +1145,7 @@ if(BUILD_TESTING)
     set_tests_properties(search-origin-sessions PROPERTIES LABELS "unit;feature:search;qt-test")
 
     add_executable(osmlin-reroute-lifecycle-test tests/routing/RerouteLifecycleTest.cpp
+        src/routing/calculation/NativeProcess.cpp
         src/routing/calculation/RerouteLifecycle.cpp
         src/routing/calculation/RerouteDirectionPolicy.cpp
         src/routing/calculation/RouteCalculationScheduler.cpp

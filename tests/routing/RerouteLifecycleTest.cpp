@@ -1,16 +1,21 @@
 #include "routing/calculation/CalculationLifecycle.h"
+#include "routing/calculation/NativeProcess.h"
 #include "routing/calculation/RouteCalculationScheduler.h"
 
 #include <QDateTime>
 #include <QPromise>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 #include <memory>
+#include <csignal>
+#include <future>
 
 class RerouteLifecycleTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void reapsStalledProvidersBeforeRelease();
     void guidanceCompletionIsOneShot();
     void rolledBackQuickActionReactivates();
     void onlyStartsEligibleMeasuredFixes();
@@ -324,5 +329,52 @@ void RerouteLifecycleTest::cancellationPreservesQueuedReplacement()
     second.finish();
 }
 
-QTEST_GUILESS_MAIN(RerouteLifecycleTest)
+void RerouteLifecycleTest::reapsStalledProvidersBeforeRelease()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    std::atomic_bool cancelled{false};
+    auto start = [&](const QString &name) {
+        return std::async(std::launch::async, [&, path = directory.filePath(name)] {
+            return NativeProcess::run({QStringLiteral("--stall"), path}, {}, cancelled);
+        });
+    };
+    auto first = start(QStringLiteral("first"));
+    auto second = start(QStringLiteral("second"));
+    const auto cancel = qScopeGuard([&] { cancelled = true; });
+    const auto pid = [&](const QString &name) {
+        QFile file(directory.filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll().toInt() : 0;
+    };
+    QTRY_VERIFY(pid(QStringLiteral("first")) > 0 && pid(QStringLiteral("second")) > 0);
+    QElapsedTimer elapsed;
+    elapsed.start();
+    cancelled = true;
+    QVERIFY(!first.get());
+    QVERIFY(!second.get());
+    QVERIFY(elapsed.elapsed() < NativeProcess::shutdownBudgetMs);
+    for (const auto &name : {QStringLiteral("first"), QStringLiteral("second")}) {
+        const auto child = pid(name);
+        QVERIFY(child > 0);
+        QCOMPARE(::kill(child, 0), -1);
+        QCOMPARE(errno, ESRCH);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    if (argc == 3 && app.arguments().at(1) == QStringLiteral("--stall")) {
+        std::signal(SIGTERM, SIG_IGN);
+        QFile file(app.arguments().at(2));
+        if (!file.open(QIODevice::WriteOnly))
+            return 1;
+        file.write(QByteArray::number(app.applicationPid()));
+        file.close();
+        QTimer::singleShot(15000, &app, &QCoreApplication::quit);
+        return app.exec();
+    }
+    RerouteLifecycleTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "RerouteLifecycleTest.moc"
