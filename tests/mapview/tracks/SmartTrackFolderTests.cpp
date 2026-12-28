@@ -26,23 +26,29 @@
 
 using namespace MapViewTestSupport;
 
+static void importDatedTracks(const QTemporaryDir &directory, Tracks &tracks)
+{
+    const auto river = directory.filePath("River.gpx");
+    const auto coast = directory.filePath("Coast.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(river, R"(<gpx xmlns:osmand="https://osmand.net">
+        <metadata><time>2024-06-02T12:00:00Z</time><extensions><osmand:activity>hiking</osmand:activity></extensions></metadata>
+        <trk><trkseg><trkpt lat="56" lon="24"><ele>120</ele><time>2024-06-02T12:00:00Z</time></trkpt>
+        <trkpt lat="56" lon="24.03"><ele>200</ele><time>2024-06-02T12:02:00Z</time></trkpt></trkseg></trk></gpx>)"));
+    QVERIFY(MapDownloadFixtures::writeFile(coast, R"(<gpx><metadata><time>2023-08-03T12:00:00Z</time></metadata>
+        <wpt lat="56" lon="24"><name>Coast</name></wpt></gpx>)"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(river)));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coast)));
+}
+
 void SmartTrackFolderTest::organizesSmartFolderTracks()
 {
-    using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto root = directory.filePath("tracks");
     Tracks tracks(root);
-    const auto river = directory.filePath("River.gpx");
-    const auto coast = directory.filePath("Coast.gpx");
-    QVERIFY(writeFile(river, R"(<gpx xmlns:osmand="https://osmand.net">
-        <metadata><time>2024-06-02T12:00:00Z</time><extensions><osmand:activity>hiking</osmand:activity></extensions></metadata>
-        <trk><trkseg><trkpt lat="56" lon="24"><ele>120</ele><time>2024-06-02T12:00:00Z</time></trkpt>
-        <trkpt lat="56" lon="24.03"><ele>200</ele><time>2024-06-02T12:02:00Z</time></trkpt></trkseg></trk></gpx>)"));
-    QVERIFY(writeFile(coast, R"(<gpx><metadata><time>2023-08-03T12:00:00Z</time></metadata>
-        <wpt lat="56" lon="24"><name>Coast</name></wpt></gpx>)"));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(river)));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coast)));
+    importDatedTracks(directory, tracks);
+    if (QTest::currentTestFailed())
+        return;
     auto *folders = tracks.smartFolders();
     QVERIFY(folders->save({}, "Outdoors", {}));
     QVERIFY(!folders->setOrganization("Missing", "ACTIVITY", 0));
