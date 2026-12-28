@@ -170,7 +170,7 @@ Kirigami.ApplicationWindow {
         mapView: map
         markers: root.markers
         parkingActive: root.parkingActive
-        measurementPanel: measurementPanel
+        measurementPanel: root.measurementPanel
         compactLayout: !root.globalDrawer.isMenu
         menuLayout: root.globalDrawer.isMenu
         drawerIconSource: root.drawerIconSource
@@ -196,7 +196,7 @@ Kirigami.ApplicationWindow {
         fileDialogWindow: root
         dialogParent: root.contentItem
         windowWidth: root.width
-        pointPicker: pointPicker
+        pointPicker: root.pointPicker
         profileWorkflow: applicationProfileWorkflow
         onSearchRequested: searchAction.trigger()
         onConfigureMapRequested: configureMapWorkflow.action.trigger()
@@ -214,7 +214,7 @@ Kirigami.ApplicationWindow {
         quickActionWorkflow.keyboardAction(action)
     }
 
-    property alias navigationPointAction: pointPicker.action
+    property alias navigationPointAction: page.navigationPointAction
     QuickPlaceActions {
         id: quickPlaceActions
         mapView: map
@@ -639,321 +639,140 @@ Kirigami.ApplicationWindow {
     pageStack.globalToolBar.style: !root.globalDrawer.isMenu && root.pageStack.layers.depth === 1
         ? Kirigami.ApplicationHeaderStyle.None : Kirigami.ApplicationHeaderStyle.Auto
 
-    pageStack.initialPage: Kirigami.Page {
+    Connections {
+        target: articleReturn
+        function onSavedPlaceRequested(location, title, detail) {
+            savedPlaces.showSavedPlace(location, title, detail, false)
+        }
+        function onGeoLinkRequested(target) {
+            root.openGeoLink(target)
+        }
+        function onWikipediaDownloadsRequested(location, title) {
+            root.openWikipediaDownloads(location, title)
+        }
+        function onMapDownloadsRequested() {
+            offlineNavigation.openFromArticle()
+        }
+        function onTrackOverviewRequested(row, title, travelContext) {
+            savedPlaces.openTrackOverview(row, title, travelContext)
+        }
+        function onNotificationRequested(message) {
+            root.showPassiveNotification(message)
+        }
+        function onArticleRemoved(message, action, undo) {
+            root.showPassiveNotification(message, "long", action, undo)
+        }
+    }
+
+    Connections {
+        target: placePanel
+        function onSearchNearbyRequested(coordinates) {
+            mapSearchWorkflow.openNearbySearch(coordinates)
+        }
+        function onFavoriteRequested() {
+            addFavorite.showFor(placePanel.location, placePanel.placeName, "", "")
+        }
+        function onTrackWaypointRequested() {
+            waypointDialog.showFor(placePanel.location, placePanel.placeName, placePanel.detail,
+                                   placePanel.waypointFile, placePanel.trackWaypoint)
+        }
+        function onOsmNoteRequested() {
+            osmEditing.newNote(placePanel.location)
+        }
+        function onOsmPoiRequested() {
+            osmEditing.editPoi(placePanel.location, placePanel.osmPoi)
+        }
+        function onOsmPoiDeletionRequested() {
+            osmEditing.deletePoi(placePanel.location, placePanel.osmPoi)
+        }
+    }
+
+    readonly property alias map: page.mapView
+    readonly property alias measurementPanel: page.measurementSession
+    readonly property alias placePanel: page.placeSelection
+    readonly property alias pointPicker: page.navigationPicker
+    readonly property alias articleReturn: page.articles
+
+    pageStack.initialPage: MainMapPage {
         id: page
-        objectName: "mainMapPage"
-        readonly property bool compactMapChrome: !root.globalDrawer.isMenu
-        title: ""
-        globalToolBarStyle: compactMapChrome ? Kirigami.ApplicationHeaderStyle.None
-                                            : Kirigami.ApplicationHeaderStyle.ToolBar
-        padding: 0
         actions: root.profiles?.dashboardEntry === "dashboard"
             ? [dashboardAction, searchAction, directionsWorkflow.action, savedPlaces.myPlacesAction, configureMapWorkflow.action]
             : [searchAction, directionsWorkflow.action, savedPlaces.myPlacesAction, configureMapWorkflow.action]
 
-        MapChromeLayout {
-            id: mapChromeLayout
-            compact: page.compactMapChrome
-            layerDepth: root.pageStack.layers.depth
-            measuring: root.measuring
-            placeVisible: placePanel.visible
-            placeDetailsExpanded: placePanel.detailsExpanded
-            routeActive: map.routePlanner.state !== RoutePlanner.Idle
-            resumePending: map.routePlanner.resumePending
-            pageWidth: page.width
-            panelMaxWidth: Kirigami.Units.gridUnit * 26
-            pageHeight: page.height
-            placePanelY: placePanel.y
-            routePanelY: routePanel.y
-            zoomPanelHeight: mapZoomPanel.height
-            edgeSpacing: Kirigami.Units.largeSpacing
-        }
+        dialogWindow: root
+        layers: root.pageStack.layers
+        compactMapChrome: !root.globalDrawer.isMenu
+        drawerOpened: root.globalDrawer.opened
+        drawerIconSource: root.drawerIconSource
+        configureMapIcon: root.globalDrawer.titleIcon
+        activeProfileColor: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
+        routeAction: directionsWorkflow.action
+        blocksMapInput: directionsWorkflow.blocksMapInput
+        downloadsAction: offlineNavigation.drawerAction
+        mapFilePickerAction: mapFilePicker.action
 
-        CompactMapActions {
-            actionsVisible: mapChromeLayout.compactActionsVisible
-            nightColors: map.nightColors
-            routeAction: directionsWorkflow.action
-            onMenuRequested: root.globalDrawer.open()
-        }
+        profiles: root.profiles
+        plugins: root.plugins
+        pluginPackages: root.pluginPackages
+        location: root.location
+        favorites: root.favorites
+        markers: root.markers
+        tracks: root.tracks
+        navigationInfo: root.navigationInfo
+        downloads: root.downloads
+        travelGuide: root.travelGuide
 
-        CompactMapTopActions {
-            actionsVisible: mapChromeLayout.topActionsVisible
-            nightColors: map.nightColors
-            configureMapIcon: root.globalDrawer.titleIcon
-            activeProfileColor: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
-            searchIcon: map.nightColors ? Qt.resolvedUrl("drawer-search-dark.svg")
-                                        : Qt.resolvedUrl("drawer-search-light.svg")
-            onConfigureMapRequested: configureMapWorkflow.action.trigger()
-            onSearchRequested: searchAction.trigger()
-        }
+        panoramax: root.panoramax
+        mapillary: root.mapillary
+        mediaCapture: root.mediaCapture
+        recorder: root.recorder
+        deviceBattery: root.deviceBattery
+        satelliteStatus: root.satelliteStatus
+        averageSpeed: root.averageSpeed
+        cyclingSensor: root.cyclingSensor
+        runningSensor: root.runningSensor
+        obd2Adapter: root.obd2Adapter
 
-        StreetImageryProvider {
-            imageryLayer: root.panoramax
-            mapView: map
-            active: root.panoramaxActive
-            provider: "Panoramax"
-            dialogObjectName: "panoramaxPictureDialog"
-            onPictureAboutToOpen: placePanel.dismiss()
-        }
-        StreetImageryProvider {
-            imageryLayer: root.mapillary
-            mapView: map
-            active: root.mapillaryActive
-            provider: "Mapillary"
-            dialogObjectName: "mapillaryPictureDialog"
-            onPictureAboutToOpen: placePanel.dismiss()
-        }
+        startupMaps: root.startupMaps
+        orientationModes: root.orientationModes
+        catalog: quickActionWorkflow.catalog
+        placeActions: quickPlaceActions
+        waypointRecordingAvailable: waypointDialog.recordingAvailable
+        parkingActive: root.parkingActive
+        mediaNotesActive: root.mediaNotesActive
+        panoramaxActive: root.panoramaxActive
+        mapillaryActive: root.mapillaryActive
+        developmentActive: root.developmentActive
+        recordingAvailable: root.recordingAvailable
+        recordingCanStart: recordingWorkflow.canStart
+        heartRateActive: root.heartRateActive
+        vehicleMetricsActive: root.vehicleMetricsActive
+        poiEditingAvailable: root.editingActive && root.osmPoiEdits !== null
+        osmNotes: root.editingActive ? root.osmNotes : null
+        mediaNotes: root.mediaNotesActive ? root.mediaNotes : null
+        aisReceiver: root.aisActive ? root.aisReceiver : null
+        weather: root.weatherActive ? root.weather : null
 
-        InteractiveMapView {
-            id: map
-            anchors.fill: parent
-            focus: true
-            enabled: !directionsWorkflow.blocksMapInput
-            placeActionsPanel: placePanel
-            keyboardProfiles: root.profiles
-            navigationInfo: root.navigationInfo
-            measuring: root.measuring
-            drawerOpened: root.globalDrawer.opened
-            editPointsOpen: measurementPanel.editPointsOpen
-            onKeyboardActionRequested: action => root.runKeyboardAction(action)
-            favorites: root.favorites
-            showParking: root.parkingActive
-            showFavorites: root.profiles?.showFavorites ?? true
-            rasterLayersEnabled: !root.plugins || root.plugins.activeIds.includes("osmand.rastermaps")
-            topographyEnabled: !root.plugins || root.plugins.activeIds.includes("osmand.srtm.paid")
-            wikipediaEnabled: !root.plugins || root.plugins.activeIds.includes("osmand.wikipedia")
-            markers: root.markers
-            osmNotes: root.editingActive ? root.osmNotes : null
-            mediaNotes: root.mediaNotesActive ? root.mediaNotes : null
-            aisReceiver: deviceIntegrations.aisActive ? root.aisReceiver : null
-            panoramax: root.panoramaxActive ? root.panoramax : null
-            mapillary: root.mapillaryActive ? root.mapillary : null
-            tracks: root.tracks
-            location: root.location
-            weather: root.weatherActive ? root.weather : null
-            recorder: root.recordingAvailable ? root.recorder : null
-            routePlanner.applicationProfiles: root.profiles
-            relativeBearingEnabled: mapWidgetHud.relativeBearingEnabled
-            maximumSpeedWidgetEnabled: mapWidgetHud.maximumSpeedWidgetEnabled
-            measureFrameRate: mapWidgetHud.measureFrameRate
-            measureCameraDistances: mapWidgetHud.measureCameraDistances
-            onMediaNoteSelected: id => media.openNote(id)
-            onOsmNoteSelected: id => osmEditing.openSelectedNote(id)
-            onTransitStopSelected: (location, name, id) => {
-                placePanel.dismiss()
-                root.pageStack.layers.push(transportStopPage, {location, stopName: name, stopId: id})
-            }
-            onMapsLoadingChanged: {
-                externalEntry.mapsLoadingChanged()
-            }
-            onMeasurementPointPicked: coordinates => measurementPanel.pickPoint(coordinates)
-
-            Connections {
-                target: map.routePlanner
-                function onRoadAvoidanceFailed(message) { root.showPassiveNotification(message) }
-            }
-
-            Component.onCompleted: {
-                applicationProfileWorkflow.applyActiveProfile()
-                if (root.startupMaps.length)
-                    openMaps(root.startupMaps)
-            }
-        }
-
-        TapDistanceRuler {
-            anchors.fill: map
-            visible: map.rulerDistance > 0 && !root.measuring && !map.pickingRoutePoint
-            start: map.rulerStart
-            end: map.rulerEnd
-            distance: map.rulerDistance
-            night: map.rulerNight
-            large: map.distanceByTapLarge
-            distanceUnit: root.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
-        }
-
-        MapAvailability {
-            id: mapAvailability
-            anchors.fill: parent
-            mapView: map
-            location: root.location
-            compactLayout: page.compactMapChrome
-            downloads: root.downloads
-            downloadsAction: offlineNavigation.drawerAction
-            mapFilePickerAction: mapFilePicker.action
-        }
-
-        ArticleReturnWorkflow {
-            id: articleReturn
-            layers: root.pageStack.layers
-            guide: root.travelGuide
-            downloads: root.downloads
-            tracks: root.tracks
-            mapView: map
-            compactLayout: !root.globalDrawer.isMenu
-            drawerIconSource: root.drawerIconSource
-            statusMessageVisible: mapAvailability.statusMessageItem.visible
-            statusMessageY: mapAvailability.y + mapAvailability.statusMessageItem.y
-            statusMessageHeight: mapAvailability.statusMessageItem.height
-            onDismissPlaceRequested: placePanel.dismiss()
-            onSavedPlaceRequested: (location, title, detail) =>
-                savedPlaces.showSavedPlace(location, title, detail, false)
-            onGeoLinkRequested: target => root.openGeoLink(target)
-            onWikipediaDownloadsRequested: (location, title) => root.openWikipediaDownloads(location, title)
-            onMapDownloadsRequested: offlineNavigation.openFromArticle()
-            onTrackOverviewRequested: (row, title, travelContext) =>
-                savedPlaces.openTrackOverview(row, title, travelContext)
-            onNotificationRequested: message => root.showPassiveNotification(message)
-            onArticleRemoved: (message, action, undo) => root.showPassiveNotification(message, "long", action, undo)
-        }
-
-        QuickActionPointPicker {
-            id: pointPicker
-            anchors.fill: parent
-            z: 50
-            profiles: root.profiles
-            planner: map.routePlanner
-            canonicalize: quickActionWorkflow.catalog.canonicalize
-            mapView: map
-            favorites: root.favorites
-            markers: root.markers
-            tracks: root.tracks
-            placeActions: quickPlaceActions
-            onDismissPlaceRequested: placePanel.dismiss()
-            onNotificationRequested: message => root.showPassiveNotification(message)
-        }
-
-        MapZoomPanel {
-            id: mapZoomPanel
-            anchors.right: parent.right
-            anchors.rightMargin: Kirigami.Units.largeSpacing
-            y: mapChromeLayout.zoomPanelY
-            mapView: map
-            profiles: root.profiles
-            location: root.location
-            compact: page.compactMapChrome
-            compassParent: page
-            compassAvailable: mapChromeLayout.compassAvailable
-            placeVisible: placePanel.visible
-            navigationInfoEnabled: root.navigationInfo?.enabled ?? false
-            orientationModes: root.orientationModes
-            onOrientationHintRequested: root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
-            onAccessibleLocationRequested: navigationAccessibility.openAccessibleLocation()
-            quickActions: mapQuickActions
-
-            MapQuickActionsOverlay {
-                id: mapQuickActions
-                parent: mapZoomPanel.quickActionsSlot
-                anchors.fill: parent
-                profiles: root.profiles
-                pluginPackages: root.pluginPackages
-                overlayParent: root.contentItem
-                mapWidth: map.width
-                actionName: quickActionWorkflow.catalog.runName
-                actionEnabled: quickActionWorkflow.catalog.actionEnabled
-                onActionSelected: (type, confirmStop, manualLocation, simulation) =>
-                    root.runQuickAction(type, confirmStop, manualLocation, simulation)
-            }
-        }
-
-        // Run after page/root setup; the panel can complete before its dependencies are ready.
-        Component.onCompleted: mapWidgetHud.startCoordinateUpdates()
-
-        MapWidgetHud {
-            id: mapWidgetHud
-            anchors.fill: parent
-            mapView: map
-            profiles: root.profiles
-            location: root.location
-            markers: root.markers
-            battery: root.deviceBattery
-            satellites: root.satelliteStatus
-            averageSpeed: root.averageSpeed
-            cyclingSensor: root.cyclingSensor
-            runningSensor: root.runningSensor
-            recorder: root.recorder
-            obd2Adapter: root.obd2Adapter
-            statusBottom: mapAvailability.statusMessageItem.visible
-                          ? mapAvailability.statusMessageItem.y
-                              + mapAvailability.statusMessageItem.height : 0
-            placeVisible: placePanel.visible
-            measuring: root.measuring
-            compact: page.compactMapChrome
-            compassVisible: mapZoomPanel.compassVisible
-            compassBottom: mapZoomPanel.compassBottom
-            heartRateActive: deviceIntegrations.heartRateActive
-            recordingCanStart: recordingWorkflow.canStart
-            developmentActive: root.developmentActive
-            vehicleMetricsActive: deviceIntegrations.vehicleMetricsActive
-            onMarkerLocationRequested: markerLocation => map.showLinkedPlace(markerLocation, 15)
-            onRecordingRequested: recordingWorkflow.open()
-            onCoordinatesCopied: root.showPassiveNotification(qsTr("Copied to clipboard"))
-        }
-
-        RoutePanel {
-            id: routePanel
-            compactLayout: page.compactMapChrome
-            widgets: root.profiles?.widgets ?? []
-
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            width: mapChromeLayout.panelWidth
-            planner: map.routePlanner
-            location: root.location
-            simulating: map.simulateNavigation && map.routePlanner.guiding
-            visible: mapChromeLayout.routeVisible
-            onDirectionsRequested: directionsWorkflow.open()
-            onStopsRequested: root.pageStack.layers.push(directionsWorkflow.stopsPage)
-            onEditRoutePointRequested: point => directionsWorkflow.choosePlannerPoint(point)
-            onOptionsRequested: directionsWorkflow.openOptions()
-            onShowTransitRequested: map.showTransitRoute()
-            onFindParkingRequested: mapSearchWorkflow.openParkingSearch()
-        }
-
-        MeasureRouteSession {
-            id: measurementPanel
-            compactLayout: !root.globalDrawer.isMenu
-            drawerIsMenu: root.globalDrawer.isMenu
-            drawerIconSource: root.drawerIconSource
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
-            visible: root.measuring
-            mapView: map
-            profiles: root.profiles
-            pluginPackages: root.pluginPackages
-            tracks: root.tracks
-            onDismissPlaceRequested: placePanel.dismiss()
-        }
-
-        MapPlacePanel {
-            id: placePanel
-
-            compactLayout: page.compactMapChrome
-            mapView: map
-            measurementSession: measurementPanel
-            markers: root.markers
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            width: mapChromeLayout.panelWidth
-            z: detailsExpanded ? 50 : 0
-            dialogWindow: root
-            favorites: root.favorites
-            mediaCapture: root.mediaCapture
-            parkingAvailable: root.parkingActive
-            audioNoteAvailable: root.mediaNotesActive && root.mediaCapture !== null
-            trackWaypointsAvailable: (root.tracks?.count ?? 0) > 0 || waypointDialog.recordingAvailable
-            osmNotesAvailable: root.editingActive && root.osmNotes !== null
-            osmPoiEditsAvailable: root.editingActive && root.osmPoiEdits !== null
-            profiles: root.profiles
-            onWikipediaRequested: articleReturn.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
-            onNotificationRequested: message => root.showPassiveNotification(message)
-            onSearchNearbyRequested: coordinates => mapSearchWorkflow.openNearbySearch(coordinates)
-            onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
-            onTrackWaypointRequested: waypointDialog.showFor(location, placeName, detail, waypointFile, trackWaypoint)
-            onOsmNoteRequested: osmEditing.newNote(location)
-            onOsmPoiRequested: osmEditing.editPoi(location, osmPoi)
-            onOsmPoiDeletionRequested: osmEditing.deletePoi(location, osmPoi)
-        }
+        onMenuRequested: root.globalDrawer.open()
+        onConfigureMapRequested: configureMapWorkflow.action.trigger()
+        onSearchRequested: searchAction.trigger()
+        onProfileRequested: applicationProfileWorkflow.applyActiveProfile()
+        onMapLoadingChanged: externalEntry.mapsLoadingChanged()
+        onKeyboardActionRequested: (action) => root.runKeyboardAction(action)
+        onQuickActionRequested: (type, confirmStop, manualLocation, simulation) =>
+            root.runQuickAction(type, confirmStop, manualLocation, simulation)
+        onNotificationRequested: (message) => root.showPassiveNotification(message)
+        onAccessibleLocationRequested: navigationAccessibility.openAccessibleLocation()
+        onRecordingRequested: recordingWorkflow.open()
+        onMediaNoteSelected: (id) => media.openNote(id)
+        onOsmNoteSelected: (id) => osmEditing.openSelectedNote(id)
+        onTransitStopSelected: (location, name, id) =>
+            root.pageStack.layers.push(transportStopPage, {location, stopName: name, stopId: id})
+        onDirectionsRequested: directionsWorkflow.open()
+        onStopsRequested: root.pageStack.layers.push(directionsWorkflow.stopsPage)
+        onEditRoutePointRequested: (point) => directionsWorkflow.choosePlannerPoint(point)
+        onOptionsRequested: directionsWorkflow.openOptions()
+        onFindParkingRequested: mapSearchWorkflow.openParkingSearch()
     }
 
     TrackWaypointDialog {
