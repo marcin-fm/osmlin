@@ -422,6 +422,7 @@ private slots:
     void rendersTerrainOverlayWithTouch();
     void readsGeoTiffElevation();
     void terrainZoomRangeModel();
+    void terrainModeReentrantRestoration();
     void terrainOpacityProfiles();
     void announcesNavigationInformation();
     void vibratesWhenLeavingAccessibleHeading();

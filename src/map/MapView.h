@@ -9,6 +9,7 @@
 #include "ruler/MapTapRuler.h"
 #include "raster/RasterLayers.h"
 #include "render-support/FrameRateMonitor.h"
+#include "elevation/TerrainConfiguration.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
@@ -355,25 +356,25 @@ public:
     QVariantMap renderAttributeOverrides() const { return m_renderAttributes; }
     void restoreRenderAttributes(const QVariantMap &attributes);
     Q_INVOKABLE bool setRenderAttribute(const QString &id, const QString &value);
-    int contourZoom() const { return m_contourZoom; }
+    int contourZoom() const { return m_terrain.contourZoom(); }
     void setContourZoom(int zoom);
-    TerrainMode terrainMode() const { return m_terrainMode; }
+    TerrainMode terrainMode() const { return TerrainMode(m_terrain.mode()); }
     void setTerrainMode(TerrainMode mode);
     QVariantList terrainPalettes() const;
     Q_INVOKABLE void refreshTerrainPalettes();
     Q_INVOKABLE QString terrainPaletteText(bool secondary = false) const;
     Q_INVOKABLE bool saveTerrainPaletteText(const QString &text, bool secondary = false);
-    QString terrainPalette() const { return m_terrainPalette; }
-    QString requestedTerrainPalette() const { return m_requestedTerrainPalette; }
+    QString terrainPalette() const { return m_terrain.palette(); }
+    QString requestedTerrainPalette() const { return m_terrain.requestedPalette(); }
     void setTerrainPalette(const QString &key);
-    QList<QUrl> terrainFiles() const { return m_terrainFiles; }
-    int terrainOpacity() const { return m_terrainOpacity; }
-    int terrainMinimumZoom() const { return m_terrainMinimumZoom; }
-    int terrainMaximumZoom() const { return m_terrainMaximumZoom; }
+    QList<QUrl> terrainFiles() const { return m_terrain.files(); }
+    int terrainOpacity() const { return m_terrain.opacity(); }
+    int terrainMinimumZoom() const { return m_terrain.minimumZoom(); }
+    int terrainMaximumZoom() const { return m_terrain.maximumZoom(); }
     static constexpr int TerrainMinimumZoom = 4;
     static constexpr int TerrainMaximumZoom = 19;
     static constexpr int TerrainDefaultMaximumZoom = 17;
-    bool topographyEnabled() const { return m_topographyEnabled; }
+    bool topographyEnabled() const { return m_terrain.topographyEnabled(); }
     void setTopographyEnabled(bool enabled);
     void setTerrainOpacity(int opacity);
     void setTerrainMinimumZoom(int zoom);
@@ -700,17 +701,7 @@ private:
     AmbientLightPolicy m_ambientLight;
     QStringList m_renderOptions;
     QVariantMap m_renderAttributes;
-    int m_contourZoom = 0;
-    TerrainMode m_terrainMode = NoTerrain;
-    QString m_terrainPalette;
-    QStringList m_terrainPaletteFiles;
-    quint64 m_terrainPaletteRevision = 0;
-    QString m_requestedTerrainPalette;
-    QList<QUrl> m_terrainFiles;
-    int m_terrainOpacity = 100;
-    int m_terrainMinimumZoom = TerrainMinimumZoom;
-    int m_terrainMaximumZoom = TerrainDefaultMaximumZoom;
-    bool m_topographyEnabled = true;
+    MapViewPrivate::TerrainConfiguration m_terrain;
     PoiOverlayConfiguration m_poiOverlay;
     bool m_showTransport = true;
     bool m_night = false;

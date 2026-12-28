@@ -1,6 +1,7 @@
 #pragma once
 
 #include "map/MapView.h"
+#include "TerrainConfiguration.h"
 
 #include <QHash>
 #include <QTemporaryDir>
@@ -14,16 +15,6 @@ class IRasterMapLayerProvider;
 }
 
 namespace MapViewPrivate {
-
-struct TerrainSnapshot {
-    QList<QUrl> files;
-    MapView::TerrainMode mode = MapView::NoTerrain;
-    int opacity = 100;
-    QStringList paletteFiles;
-    quint64 paletteRevision = 0;
-    int minimumZoom = MapView::TerrainMinimumZoom;
-    int maximumZoom = MapView::TerrainDefaultMaximumZoom;
-};
 
 class TerrainRenderer
 {
@@ -41,7 +32,7 @@ private:
     bool m_sourcesChanged = false;
     std::unique_ptr<QTemporaryDir> m_palettes;
     std::shared_ptr<OsmAnd::GeoTiffCollection> m_collection;
-    QHash<MapView::TerrainMode, std::shared_ptr<OsmAnd::IRasterMapLayerProvider>> m_providers;
+    QHash<int, std::shared_ptr<OsmAnd::IRasterMapLayerProvider>> m_providers;
 };
 
 }

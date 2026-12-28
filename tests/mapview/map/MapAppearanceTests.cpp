@@ -700,6 +700,31 @@ void MapViewTest::rendersOfflineContourLines()
     QTRY_COMPARE(mapImage(window), withoutContours);
 }
 
+void MapViewTest::terrainModeReentrantRestoration()
+{
+    MapView map;
+    map.setTerrainPalette(QStringLiteral("missing"));
+    QStringList events;
+    connect(&map, &MapView::terrainModeChanged, &map, [&] {
+        events.append(QStringLiteral("mode"));
+        map.setTerrainOpacity(42);
+        map.setTerrainZoomRange(5, 18);
+        map.setTerrainPalette(QStringLiteral("restored"));
+    });
+    connect(&map, &MapView::terrainChanged, &map, [&] { events.append(QStringLiteral("terrain")); });
+    connect(&map, &MapView::terrainZoomRangeChanged, &map, [&] { events.append(QStringLiteral("zoom")); });
+    connect(&map, &MapView::terrainPaletteChanged, &map, [&] { events.append(QStringLiteral("palette")); });
+    connect(&map, &MapView::terrainPalettesChanged, &map, [&] { events.append(QStringLiteral("palettes")); });
+    map.setTerrainMode(MapView::Slope);
+    QCOMPARE(events, QStringList({QStringLiteral("mode"), QStringLiteral("terrain"), QStringLiteral("zoom"),
+                                  QStringLiteral("palette"), QStringLiteral("terrain"),
+                                  QStringLiteral("palettes"), QStringLiteral("palette")}));
+    QCOMPARE(map.terrainOpacity(), 42);
+    QCOMPARE(map.terrainMinimumZoom(), 5);
+    QCOMPARE(map.terrainMaximumZoom(), 18);
+    QCOMPARE(map.requestedTerrainPalette(), QStringLiteral("restored"));
+}
+
 void MapViewTest::terrainZoomRangeModel()
 {
     MapView map;

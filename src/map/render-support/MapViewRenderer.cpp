@@ -181,15 +181,12 @@ public:
             m_stylePending |= m_rasterRenderer.mapSource() == MapView::OfflineVector;
             m_trackRenderer.invalidate();
         }
-        const int contourZoom = view->m_topographyEnabled ? view->m_contourZoom : 0;
+        const int contourZoom = view->topographyEnabled() ? view->contourZoom() : 0;
         if (m_contourZoom != contourZoom) {
             m_contourZoom = contourZoom;
             m_stylePending = true;
         }
-        m_terrainRenderer.synchronize({view->m_terrainFiles,
-            view->m_topographyEnabled ? view->m_terrainMode : MapView::NoTerrain,
-            view->terrainOpacity(), view->m_terrainPaletteFiles, view->m_terrainPaletteRevision,
-            view->terrainMinimumZoom(), view->terrainMaximumZoom()});
+        m_terrainRenderer.synchronize(view->m_terrain.rendererSnapshot());
         m_weatherRenderer.synchronize(view->m_weather ? view->m_weather->layer() : WeatherForecast::Layer{});
         m_poiOverlayRenderer.synchronize(view->m_poiOverlay, view->m_search);
         bool snapped = false;
