@@ -107,6 +107,19 @@ WaypointMetadata importWaypoints(const Gpx &document, QSet<QString> &hiddenGroup
     }
     return metadata;
 }
+
+void finalizeSegmentChoices(QVariantList &choices, int rawCount, const QByteArray &contents)
+{
+    if (choices.isEmpty())
+        return;
+    const auto revision = QCryptographicHash::hash(contents, QCryptographicHash::Sha256).toHex();
+    for (auto &entry : choices) {
+        auto choice = entry.toMap();
+        choice.insert(QStringLiteral("segmentCount"), rawCount);
+        choice.insert(QStringLiteral("revision"), revision);
+        entry = choice;
+    }
+}
 }
 
 Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
@@ -225,15 +238,7 @@ Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
         }
     }
     const auto navigableSegments = choices.size();
-    if (!segmentChoices.isEmpty()) {
-        const auto revision = QCryptographicHash::hash(snapshot.data(), QCryptographicHash::Sha256).toHex();
-        for (auto &entry : segmentChoices) {
-            auto choice = entry.toMap();
-            choice.insert(QStringLiteral("segmentCount"), segmentIndex);
-            choice.insert(QStringLiteral("revision"), revision);
-            entry = choice;
-        }
-    }
+    finalizeSegmentChoices(segmentChoices, segmentIndex, snapshot.data());
     if (!analysis.coordinates.isEmpty())
         result.analysisStart = analysis.coordinates.constFirst();
     result.historyAnalysisStart = rawNonemptySegments > 1 ? firstNonemptyStart : firstMultiPointStart;
