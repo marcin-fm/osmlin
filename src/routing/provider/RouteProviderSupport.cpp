@@ -48,10 +48,13 @@ QList<RouteProvider::Lane> laneDirections(const std::vector<int> &encoded)
     return lanes;
 }
 
-QList<QPointF> gpxPoints(const QList<OsmAnd::Ref<Gpx::WptPt>> &source, QList<qsizetype> *indices)
+QList<QPointF> gpxPoints(const QList<OsmAnd::Ref<Gpx::WptPt>> &source, QList<qsizetype> *indices,
+                         const RouteProvider::WorkerProgress &progress)
 {
     QList<QPointF> result;
     for (const auto &point : source) {
+        if (progress && progress->cancelled)
+            return {};
         if (!point) {
             if (indices)
                 indices->append(-1);

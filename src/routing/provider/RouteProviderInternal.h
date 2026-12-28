@@ -10,7 +10,7 @@ namespace RouteProviderInternal {
 QString instruction(TurnType &turn);
 QList<RouteProvider::Lane> laneDirections(const std::vector<int> &encoded);
 QList<QPointF> gpxPoints(const QList<OsmAnd::Ref<OsmAnd::GpxDocument::WptPt>> &source,
-                         QList<qsizetype> *indices = nullptr);
+                         QList<qsizetype> *indices, const RouteProvider::WorkerProgress &progress);
 void addSegmentTime(RouteProvider::Route &route, qsizetype first, qsizetype last,
                     double seconds, double fallbackSpeed);
 RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QPointF &start, const QPointF &end,

@@ -130,7 +130,8 @@ bool RouteProvider::TrackSelection::hasSavedRoute() const
 }
 
 namespace {
-ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection)
+ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection,
+                            const RouteProvider::WorkerProgress &progress = {})
 {
     ExtractedTrack result;
     if (!selection.document || selection.segment < -1 || selection.route < -1
@@ -139,10 +140,10 @@ ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection)
     const auto &document = *selection.document;
     int index = 0;
     for (const auto &track : document.tracks) {
-        if (!track)
+        if (!track || (progress && progress->cancelled))
             return result;
         for (const auto &segment : track->segments) {
-            if (!segment)
+            if (!segment || (progress && progress->cancelled))
                 return result;
             if (selection.segment < 0 || index == selection.segment)
                 result.segments.append(segment);
@@ -158,25 +159,25 @@ ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection)
     if (result.reverseSaved) {
         if (selection.segment >= 0) {
             if (selection.segment < document.routes.size() && document.routes.at(selection.segment))
-                result.routePoints = gpxPoints(document.routes.at(selection.segment)->points);
+                result.routePoints = gpxPoints(document.routes.at(selection.segment)->points, nullptr, progress);
         } else {
             for (const auto &entry : document.routes) {
-                if (!entry)
+                if (!entry || (progress && progress->cancelled))
                     return result;
-                result.routePoints.append(gpxPoints(entry->points));
+                result.routePoints.append(gpxPoints(entry->points, nullptr, progress));
             }
         }
     } else if (selection.route >= 0) {
         if (selection.route >= document.routes.size() || !document.routes.at(selection.route))
             return result;
-        result.routePoints = gpxPoints(document.routes.at(selection.route)->points);
+        result.routePoints = gpxPoints(document.routes.at(selection.route)->points, nullptr, progress);
         result.routeMode = true;
     } else if (selection.segment < 0 && std::none_of(result.segments.cbegin(), result.segments.cend(),
                    [](const auto &segment) { return !segment->points.isEmpty(); })) {
         for (const auto &entry : document.routes) {
-            if (!entry)
+            if (!entry || (progress && progress->cancelled))
                 return result;
-            result.routePoints.append(gpxPoints(entry->points));
+            result.routePoints.append(gpxPoints(entry->points, nullptr, progress));
         }
         result.routeMode = !result.routePoints.isEmpty();
     }
@@ -187,8 +188,11 @@ ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection)
         result.valid = result.routePoints.size() >= 2;
     } else {
         qsizetype count = 0;
-        for (const auto &segment : result.segments)
-            count += gpxPoints(segment->points).size();
+        for (const auto &segment : result.segments) {
+            if (progress && progress->cancelled)
+                return {};
+            count += gpxPoints(segment->points, nullptr, progress).size();
+        }
         result.valid = count >= 2;
     }
     return result;
@@ -212,7 +216,9 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     };
     if (options.progress && options.progress->cancelled)
         return {};
-    auto extracted = extractTrack(selection);
+    auto extracted = extractTrack(selection, options.progress);
+    if (options.progress && options.progress->cancelled)
+        return {};
     if (!extracted.valid)
         return noPath();
 
@@ -339,7 +345,9 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         const bool useInstructions = !selection.reverse && document.creator == QStringLiteral("OsmAndRouterV2")
             && !segment->routeSegments.isEmpty();
         QList<qsizetype> indices;
-        part.points = gpxPoints(segment->points, useInstructions ? &indices : nullptr);
+        part.points = gpxPoints(segment->points, useInstructions ? &indices : nullptr, options.progress);
+        if (options.progress && options.progress->cancelled)
+            return {};
         if (part.points.isEmpty())
             continue;
         if (selection.reverse)
@@ -470,7 +478,9 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
 {
     if (options.progress && options.progress->cancelled)
         return {};
-    const auto extracted = extractTrack(selection);
+    const auto extracted = extractTrack(selection, options.progress);
+    if (options.progress && options.progress->cancelled)
+        return {};
     if (extracted.valid && extracted.routeMode && approach.position.isValid() && profile != transitProfile) {
         if (stops.isEmpty() && destination == extracted.routePoints.constLast())
             return followTrack(selection, maps, profile, approach, options);

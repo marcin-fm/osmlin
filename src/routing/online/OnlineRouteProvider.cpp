@@ -22,7 +22,8 @@ using Gpx = OsmAnd::GpxDocument;
 
 RouteProvider::Route prepareMatchedRoute(const RouteProvider::Route &matched,
                                          const RouteProvider::Route &original,
-                                         const QString &profile, const QDateTime &startTime)
+                                         const QString &profile, const QDateTime &startTime,
+                                         const RouteProvider::Options &offline)
 {
     const QList<QPointF> endpoints{matched.points.constFirst(), matched.points.constLast()};
     auto document = RouteProvider::exportMeasurement(endpoints, {profile, profile}, {matched});
@@ -32,13 +33,13 @@ RouteProvider::Route prepareMatchedRoute(const RouteProvider::Route &matched,
     RouteProvider::TrackApproach approach;
     approach.fromBeginning = true;
     approach.routeConnections = false;
-    auto result = RouteProvider::followTrack(selection, {}, profile, approach);
+    auto result = RouteProvider::followTrack(selection, {}, profile, approach, offline);
     if (!result.error.isEmpty() || result.points.size() < 2)
         return result;
     result.geometry = matched.geometry;
     auto segment = document->tracks.first()->segments.first();
     QList<qsizetype> exportedIndices;
-    const auto exportedPoints = RouteProviderInternal::gpxPoints(segment->points, &exportedIndices);
+    const auto exportedPoints = RouteProviderInternal::gpxPoints(segment->points, &exportedIndices, offline.progress);
     if (exportedPoints != result.points)
         return RouteProvider::Route{};
     for (const auto index : matched.approximationIndices) {
@@ -121,7 +122,11 @@ RouteProvider::Route decodeGpx(const QByteArray &payload, const QList<QPointF> &
     selection.connectRoutePointsStraight = true;
     TrackApproach approach;
     approach.fromBeginning = true;
-    auto route = followTrack(selection, {}, profile, approach);
+    Options offline;
+    offline.progress = options.progress;
+    auto route = followTrack(selection, {}, profile, approach, offline);
+    if (options.progress && options.progress->cancelled)
+        return {};
     if (route.points.size() < 2) {
         route.error = QCoreApplication::translate("RouteProvider", "GPX routing response contains no route.");
         return route;
@@ -134,6 +139,8 @@ RouteProvider::Route decodeGpx(const QByteArray &payload, const QList<QPointF> &
         for (const auto &track : document->tracks)
             for (const auto &segment : track->segments)
                 for (const auto &point : segment->points) {
+                    if (options.progress && options.progress->cancelled)
+                        return {};
                     points.append({point->position.longitude, point->position.latitude});
                     times.append(point->timestamp);
                 }
@@ -156,9 +163,11 @@ RouteProvider::Route decodeGpx(const QByteArray &payload, const QList<QPointF> &
     if (options.onlineGpxApproximate) {
         const auto approximationProfile = options.onlineGpxApproximationProfile.isEmpty()
             ? profile : options.onlineGpxApproximationProfile;
-        auto approximated = approximateTrack(maps, route.points, approximationProfile, 50.0, options);
+        auto approximated = approximateTrack(maps, route.points, approximationProfile, 50.0, options, options.progress);
+        if (options.progress && options.progress->cancelled)
+            return {};
         if (approximated.error.isEmpty() && approximated.points.size() >= 2) {
-            auto prepared = prepareMatchedRoute(approximated, route, approximationProfile, externalStartTime);
+            auto prepared = prepareMatchedRoute(approximated, route, approximationProfile, externalStartTime, offline);
             if (prepared.error.isEmpty() && prepared.points.size() >= 2)
                 route = std::move(prepared);
         }
@@ -168,6 +177,8 @@ RouteProvider::Route decodeGpx(const QByteArray &payload, const QList<QPointF> &
         double best = std::numeric_limits<double>::infinity();
         qsizetype nearest = from;
         for (qsizetype i = from; i < route.points.size(); ++i) {
+            if (options.progress && options.progress->cancelled)
+                return {};
             const auto delta = route.points.at(i) - stop;
             const auto distance = delta.x() * delta.x() + delta.y() * delta.y();
             if (distance < best) { best = distance; nearest = i; }

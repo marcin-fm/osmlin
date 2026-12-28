@@ -769,6 +769,8 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
     }
     try {
         auto gpxPoints = planner.generateGpxPoints(approximation, locations);
+        if (progress && progress->cancelled)
+            return fail("Track approximation cancelled.");
         planner.searchGpxRoute(approximation, gpxPoints);
     } catch (const std::exception &) {
         return fail("Could not match this track to roads.");
