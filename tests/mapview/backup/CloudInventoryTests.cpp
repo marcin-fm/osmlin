@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/backup/cloud/CloudReconciliationTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/backup/CloudTouch.h"
@@ -287,9 +288,35 @@ void MapViewTest::signsInToCloudAndListsVersions()
     cloud.begin(QStringLiteral("new@example.org"), false);
     QTRY_COMPARE(cloud.state(), CloudBackup::CodeRequired);
     QCOMPARE(server.requests.last().fields.queryItemValue("login"), QStringLiteral("false"));
+}
 
-    CloudServer trashServer;
-    QVERIFY(trashServer.listen(QHostAddress::LocalHost));
+namespace {
+struct TrashAccount
+{
+    QTemporaryDir directory;
+    QSettings settings{directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat};
+    CloudServer server;
+
+    bool listen()
+    {
+        if (!directory.isValid())
+            return false;
+        settings.setValue(QStringLiteral("cloud/deviceId"), QStringLiteral("test-device"));
+        return server.listen(QHostAddress::LocalHost);
+    }
+
+    void signIn(CloudBackup &cloud, int fileCount)
+    {
+        cloud.begin(QStringLiteral("test@example.org"), true);
+        QTRY_COMPARE(cloud.files().size(), fileCount);
+    }
+};
+}
+
+void CloudReconciliationTest::movesCurrentTrackAndAppearanceToTrash()
+{
+    TrashAccount account;
+    auto &trashServer = account.server;
     trashServer.results = {
         {"200 OK", R"({"id":33,"accesstoken":"test-token"})"},
         {"200 OK", R"({"allFiles":[
@@ -305,9 +332,11 @@ void MapViewTest::signsInToCloudAndListsVersions()
           {"type":"GPX","name":"Trip.gpx","filesize":11,"updatetimems":20},
           {"type":"GPX","name":"Trip.gpx","filesize":-1,"updatetimems":30}]})"}
     };
-    CloudBackup trash(settings, trashServer.endpoint());
-    trash.begin(QStringLiteral("test@example.org"), true);
-    QTRY_COMPARE(trash.files().size(), 3);
+    QVERIFY(account.listen());
+    CloudBackup trash(account.settings, account.server.endpoint());
+    account.signIn(trash, 3);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!trash.canMoveToTrash(trash.files().at(0).toMap()));
     QVERIFY(trash.canMoveToTrash(trash.files().at(1).toMap()));
     QVERIFY(!trash.canMoveToTrash(trash.files().at(2).toMap()));
@@ -333,9 +362,12 @@ void MapViewTest::signsInToCloudAndListsVersions()
     QVERIFY(!trashServer.requests.at(5).fields.hasQueryItem("updatetime"));
     QCOMPARE(trashServer.requests.at(6).path, QStringLiteral("/userdata/delete-file"));
     QCOMPARE(trashServer.requests.at(6).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
+}
 
-    CloudServer partialServer;
-    QVERIFY(partialServer.listen(QHostAddress::LocalHost));
+void CloudReconciliationTest::refreshesAfterPartialTrashFailure()
+{
+    TrashAccount account;
+    auto &partialServer = account.server;
     partialServer.results = {
         {"200 OK", R"({"id":33,"accesstoken":"test-token"})"},
         {"200 OK", R"({"allFiles":[
@@ -347,17 +379,22 @@ void MapViewTest::signsInToCloudAndListsVersions()
           {"type":"GPX","name":"Trip.gpx","filesize":-1,"updatetimems":20},
           {"type":"GPX","name":"Trip.gpx.info","filesize":2,"updatetimems":11}]})"}
     };
-    CloudBackup partial(settings, partialServer.endpoint());
-    partial.begin(QStringLiteral("test@example.org"), true);
-    QTRY_COMPARE(partial.files().size(), 2);
+    QVERIFY(account.listen());
+    CloudBackup partial(account.settings, account.server.endpoint());
+    account.signIn(partial, 2);
+    if (QTest::currentTestFailed())
+        return;
     partial.moveToTrash(partial.files().first().toMap());
     QTRY_VERIFY(!partial.busy());
     QVERIFY(partial.error().contains(QStringLiteral("appearance settings were not")));
     QCOMPARE(partialServer.requests.size(), 5);
     QVERIFY(partial.files().first().toMap().value(QStringLiteral("deleted")).toBool());
+}
 
-    CloudServer restoreServer;
-    QVERIFY(restoreServer.listen(QHostAddress::LocalHost));
+void CloudReconciliationTest::restoresVersionFromTrash()
+{
+    TrashAccount account;
+    auto &restoreServer = account.server;
     restoreServer.results = {
         {"200 OK", R"({"id":33,"accesstoken":"test-token"})"},
         {"200 OK", R"({"allFiles":[
@@ -369,9 +406,11 @@ void MapViewTest::signsInToCloudAndListsVersions()
         {"200 OK", R"({"allFiles":[
           {"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":10}]})"}
     };
-    CloudBackup restored(settings, restoreServer.endpoint());
-    restored.begin(QStringLiteral("test@example.org"), true);
-    QTRY_COMPARE(restored.files().size(), 3);
+    QVERIFY(account.listen());
+    CloudBackup restored(account.settings, account.server.endpoint());
+    account.signIn(restored, 3);
+    if (QTest::currentTestFailed())
+        return;
     const auto marker = restored.files().at(1).toMap();
     QVERIFY(restored.canRestoreFromTrash(marker));
     QVERIFY(!restored.canRestoreFromTrash(restored.files().at(2).toMap()));
