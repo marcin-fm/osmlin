@@ -16,6 +16,60 @@
 
 namespace {
 
+struct SequenceContinuation {
+    QUrl next;
+    bool invalid;
+};
+
+SequenceContinuation sequenceContinuation(const QJsonObject &root, const QUrl &url,
+                                          StreetImageryLayer::Provider provider)
+{
+    QUrl next;
+    bool invalidPagination = false;
+    if (provider == StreetImageryLayer::MapillaryProvider) {
+        const auto paging = root.value(QStringLiteral("paging"));
+        const auto nextValue = paging.toObject().value(QStringLiteral("next"));
+        invalidPagination = (!paging.isUndefined() && !paging.isNull() && !paging.isObject())
+            || (!nextValue.isUndefined() && !nextValue.isNull() && !nextValue.isString());
+        const auto href = nextValue.toString();
+        if (!href.isEmpty()) {
+            const QUrl link(href, QUrl::StrictMode);
+            if (!link.isValid())
+                invalidPagination = true;
+            else
+                next = url.resolved(link);
+        }
+    } else {
+        const auto links = root.value(QStringLiteral("links"));
+        invalidPagination = !links.isUndefined() && !links.isNull() && !links.isArray();
+        bool foundNext = false;
+        for (const auto &link : links.toArray()) {
+            if (!link.isObject()) {
+                invalidPagination = true;
+                continue;
+            }
+            const auto obj = link.toObject();
+            if (!foundNext && obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next")) {
+                foundNext = true;
+                const auto hrefValue = obj.value(QStringLiteral("href"));
+                const auto href = hrefValue.toString();
+                if (!hrefValue.isString() || href.isEmpty())
+                    invalidPagination = true;
+                else {
+                    const QUrl nextLink(href, QUrl::StrictMode);
+                    if (!nextLink.isValid())
+                        invalidPagination = true;
+                    else
+                        next = url.resolved(nextLink);
+                }
+            }
+        }
+    }
+    if (next.hasFragment())
+        next.setFragment(QString());
+    return {next, invalidPagination};
+}
+
 constexpr int MaxViewportTiles = 32;
 constexpr int CacheCost = 8 * 1024 * 1024;
 constexpr qsizetype MaxContributorResponse = 1024 * 1024;
@@ -610,49 +664,7 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page, quint64 
             m_sequencePictures.append(picture);
             m_sequencePictureIds.insert(picture.id);
         }
-        QUrl next;
-        bool invalidPagination = false;
-        if (m_provider == MapillaryProvider) {
-            const auto paging = root.value(QStringLiteral("paging"));
-            const auto nextValue = paging.toObject().value(QStringLiteral("next"));
-            invalidPagination = (!paging.isUndefined() && !paging.isNull() && !paging.isObject())
-                || (!nextValue.isUndefined() && !nextValue.isNull() && !nextValue.isString());
-            const auto href = nextValue.toString();
-            if (!href.isEmpty()) {
-                const QUrl link(href, QUrl::StrictMode);
-                if (!link.isValid())
-                    invalidPagination = true;
-                else
-                    next = url.resolved(link);
-            }
-        } else {
-            const auto links = root.value(QStringLiteral("links"));
-            invalidPagination = !links.isUndefined() && !links.isNull() && !links.isArray();
-            bool foundNext = false;
-            for (const auto &link : links.toArray()) {
-                if (!link.isObject()) {
-                    invalidPagination = true;
-                    continue;
-                }
-                const auto obj = link.toObject();
-                if (!foundNext && obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next")) {
-                    foundNext = true;
-                    const auto hrefValue = obj.value(QStringLiteral("href"));
-                    const auto href = hrefValue.toString();
-                    if (!hrefValue.isString() || href.isEmpty())
-                        invalidPagination = true;
-                    else {
-                        const QUrl nextLink(href, QUrl::StrictMode);
-                        if (!nextLink.isValid())
-                            invalidPagination = true;
-                        else
-                            next = url.resolved(nextLink);
-                    }
-                }
-            }
-        }
-        if (next.hasFragment())
-            next.setFragment(QString());
+        const auto [next, invalidPagination] = sequenceContinuation(root, url, m_provider);
         if (!invalidPagination && !next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
             && next.host() == m_sequenceEndpoint.host() && next.port() == m_sequenceEndpoint.port()
             && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99
