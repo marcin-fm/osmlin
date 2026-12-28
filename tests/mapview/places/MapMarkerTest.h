@@ -28,6 +28,7 @@ private slots:
     void rendersFavoritePinAtMapCenter();
     void enablesFavoriteMarkersWithTouch();
     void recoversWaypointHistoryAcrossMarkerCommit();
+    void blocksWritesWithMalformedHistoryJournal();
     void synchronizesTrackWaypointMarkers();
     void selectsTrackWaypointCategoriesWithTouch();
     void managesMapMarkersWithTouch();
