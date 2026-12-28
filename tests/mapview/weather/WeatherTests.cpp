@@ -167,6 +167,31 @@ void WeatherTest::webClientReplyLifetimeLoopback()
     QVERIFY(future.get());
 }
 
+static void checkGfsDownload(WeatherForecast &forecast, const QPointF &riga,
+                             WeatherTestSupport::WeatherForecastFixture &fixture)
+{
+    QVERIFY(!forecast.downloadAt({181, 56}, false));
+    QVERIFY(!forecast.error().isEmpty());
+    QVERIFY(forecast.downloadAt(riga, false));
+    QVERIFY(forecast.downloading());
+    QVERIFY(!forecast.downloadAt(riga, true));
+    QTRY_VERIFY(!forecast.busy());
+    QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
+    QCOMPARE(forecast.title(), QStringLiteral("GFS forecast"));
+    QCOMPARE(forecast.times().size(), 2);
+    QVERIFY(forecast.downloadSummary().contains(QStringLiteral("73")));
+    const auto urls = fixture.client->urlsSnapshot();
+    QCOMPARE(urls.size(), 73);
+    for (const auto &url : urls) {
+        QCOMPARE(url.scheme(), QStringLiteral("https"));
+        QCOMPARE(url.host(), QStringLiteral("osmand.net"));
+        QVERIFY(url.path().startsWith(QStringLiteral("/weather/gfs/tiff/")));
+        QVERIFY(url.path().endsWith(QStringLiteral("/4_9_11.tiff.gz")));
+    }
+    QCOMPARE(urls.at(0).path().section(u'/', 4, 4),
+             OsmAnd::Utilities::getDateTimeString(forecast.times().constFirst().toDateTime().toMSecsSinceEpoch()));
+}
+
 void WeatherTest::downloadsWeatherForecast()
 {
     WeatherTestSupport::WeatherForecastFixture fixture;
@@ -177,26 +202,9 @@ void WeatherTest::downloadsWeatherForecast()
     QDateTime selected;
     {
         WeatherForecast forecast(settings, fixture.cachePath, fixture.client);
-        QVERIFY(!forecast.downloadAt({181, 56}, false));
-        QVERIFY(!forecast.error().isEmpty());
-        QVERIFY(forecast.downloadAt(riga, false));
-        QVERIFY(forecast.downloading());
-        QVERIFY(!forecast.downloadAt(riga, true));
-        QTRY_VERIFY(!forecast.busy());
-        QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
-        QCOMPARE(forecast.title(), QStringLiteral("GFS forecast"));
-        QCOMPARE(forecast.times().size(), 2);
-        QVERIFY(forecast.downloadSummary().contains(QStringLiteral("73")));
-        const auto urls = fixture.client->urlsSnapshot();
-        QCOMPARE(urls.size(), 73);
-        for (const auto &url : urls) {
-            QCOMPARE(url.scheme(), QStringLiteral("https"));
-            QCOMPARE(url.host(), QStringLiteral("osmand.net"));
-            QVERIFY(url.path().startsWith(QStringLiteral("/weather/gfs/tiff/")));
-            QVERIFY(url.path().endsWith(QStringLiteral("/4_9_11.tiff.gz")));
-        }
-        QCOMPARE(urls.at(0).path().section(u'/', 4, 4),
-                 OsmAnd::Utilities::getDateTimeString(forecast.times().constFirst().toDateTime().toMSecsSinceEpoch()));
+        checkGfsDownload(forecast, riga, fixture);
+        if (QTest::currentTestFailed())
+            return;
         path = settings.value(QStringLiteral("weather/file")).toString();
         QVERIFY(QFileInfo::exists(path));
         forecast.setSelectedTime(0);
