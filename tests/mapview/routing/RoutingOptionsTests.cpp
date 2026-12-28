@@ -777,6 +777,28 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     QVERIFY(!settings.contains(width));
 }
 
+namespace {
+// The fixture's OSM way 43992440 retains its low bits in the routing index.
+constexpr qint64 avoidedWayId = 2815516217;
+
+bool matchesAvoidedWay(const RouteProvider::Route::RoadSpan &span)
+{
+    return span.road.id == avoidedWayId;
+}
+
+void identifyAvoidedWay(const RouteProvider::Route &baseline, QPointF &middle,
+                        std::optional<RouteProvider::Road> &picked)
+{
+    const auto span = std::find_if(baseline.roads.cbegin(), baseline.roads.cend(), matchesAvoidedWay);
+    QVERIFY(span != baseline.roads.cend());
+    middle = (baseline.points.at(span->first) + baseline.points.at(span->first + 1)) / 2;
+    picked = RouteProvider::roadOnRoute(baseline, middle, 5);
+    QVERIFY(picked);
+    QCOMPARE(picked->id, avoidedWayId);
+    QVERIFY(!RouteProvider::roadOnRoute(baseline, QPointF(), 100));
+}
+}
+
 void MapViewTest::managesAvoidedRoadWithTouch()
 {
     const QTemporaryDir directory;
@@ -789,16 +811,11 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     const auto car = QStringLiteral("car");
     const auto baseline = RouteProvider::calculate({fixture}, start, end, car);
     QVERIFY2(baseline.error.isEmpty(), qPrintable(baseline.error));
-    // The fixture's OSM way 43992440 retains its low bits in the routing index.
-    constexpr qint64 roadId = 2815516217;
-    const auto matchesRoad = [](const auto &span) { return span.road.id == roadId; };
-    const auto span = std::find_if(baseline.roads.cbegin(), baseline.roads.cend(), matchesRoad);
-    QVERIFY(span != baseline.roads.cend());
-    const auto middle = (baseline.points.at(span->first) + baseline.points.at(span->first + 1)) / 2;
-    const auto picked = RouteProvider::roadOnRoute(baseline, middle, 5);
-    QVERIFY(picked);
-    QCOMPARE(picked->id, roadId);
-    QVERIFY(!RouteProvider::roadOnRoute(baseline, QPointF(), 100));
+    QPointF middle;
+    std::optional<RouteProvider::Road> picked;
+    identifyAvoidedWay(baseline, middle, picked);
+    if (QTest::currentTestFailed())
+        return;
 
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
@@ -834,13 +851,13 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     settings.sync();
     const auto stored = settings.value(QStringLiteral("routing/avoidedRoads/car")).toList();
     QCOMPARE(stored.size(), 1);
-    QCOMPARE(stored.first().toMap().value(QStringLiteral("id")).toLongLong(), roadId);
+    QCOMPARE(stored.first().toMap().value(QStringLiteral("id")).toLongLong(), avoidedWayId);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     RouteProvider::Options options;
     options.avoidedRoads.append(*picked);
     const auto detour = RouteProvider::calculate({fixture}, start, end, car, {}, options);
     QVERIFY2(detour.error.isEmpty(), qPrintable(detour.error));
-    QVERIFY(std::none_of(detour.roads.cbegin(), detour.roads.cend(), matchesRoad));
+    QVERIFY(std::none_of(detour.roads.cbegin(), detour.roads.cend(), matchesAvoidedWay));
     QVERIFY(detour.points != baseline.points);
     QCOMPARE(planner->points(), detour.points);
 
