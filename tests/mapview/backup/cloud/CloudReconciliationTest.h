@@ -6,6 +6,7 @@ class CloudReconciliationTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void suppressesCancelledCloudRequest();
     void movesCurrentTrackAndAppearanceToTrash();
     void refreshesAfterPartialTrashFailure();
     void restoresVersionFromTrash();

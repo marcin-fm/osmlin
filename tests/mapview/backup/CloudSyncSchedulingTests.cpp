@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "cloud/CloudReconciliationTest.h"
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/TestSupport.h"
 #include "places/Favorites.h"
@@ -28,7 +29,7 @@
 
 using CloudBackupTestSupport::CloudServer;
 
-void MapViewTest::schedulesCloudSyncOnResume()
+void CloudReconciliationTest::suppressesCancelledCloudRequest()
 {
     QTcpServer pendingServer;
     QVERIFY(pendingServer.listen(QHostAddress::LocalHost));
@@ -71,6 +72,10 @@ void MapViewTest::schedulesCloudSyncOnResume()
     QCOMPARE(completedBody, currentBody);
     QVERIFY(!request.busy());
     delete cancelledSocket;
+}
+
+void MapViewTest::schedulesCloudSyncOnResume()
+{
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
