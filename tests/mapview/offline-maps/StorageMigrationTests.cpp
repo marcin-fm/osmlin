@@ -179,7 +179,19 @@ static void chooseStorageFolder(QQuickWindow *window, const QTemporaryDir &direc
     QTRY_COMPARE(currentFolder->property("text").toString(), destination);
     auto *folderCapacity = sceneItem(window->contentItem(), "storageFolderCapacity");
     QTRY_VERIFY(folderCapacity && folderCapacity->isVisible());
-    QTRY_COMPARE(folderCapacity->property("text").toString(), storage.pathSpaceDescription(destination));
+    // Free space can change while the folder model loads. Refresh the same
+    // selection before comparing its label to a new filesystem sample.
+    const auto refreshCapacity = [&] {
+        QVariant accepted;
+        const auto url = QUrl::fromLocalFile(destination);
+        return QMetaObject::invokeMethod(chooser, "navigateTo", Q_RETURN_ARG(QVariant, accepted),
+                                         Q_ARG(QVariant, QVariant::fromValue(url)))
+            && accepted.toBool() && chooser->property("selectedFolder").toUrl() == url
+            && folderCapacity->property("text").toString() == storage.pathSpaceDescription(destination);
+    };
+    QCOMPARE(folderCapacity->property("text").toString(), chooser->property("folderCapacity").toString());
+    if (folderCapacity->property("text").toString() != storage.pathSpaceDescription(destination))
+        QTRY_VERIFY(refreshCapacity());
     saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
     tap(selectFolder());
 }
@@ -229,7 +241,12 @@ void OfflineMapsTest::storageSettingsRestartWithTouch()
     waitForLayers(window);
     auto *dataCapacity = sceneItem(window->contentItem(), "storageDataCapacity");
     QTRY_VERIFY(dataCapacity && dataCapacity->isVisible());
-    QCOMPARE(dataCapacity->property("text").toString(), storage.pathSpaceDescription(storage.dataPath()));
+    // Re-evaluate the dataPath binding synchronously with each fresh sample.
+    const auto currentCapacity = [&] {
+        storage.changed();
+        return dataCapacity->property("text").toString();
+    };
+    QTRY_COMPARE(currentCapacity(), storage.pathSpaceDescription(storage.dataPath()));
     QVERIFY(!storage.schedule(QUrl::fromLocalFile(directory.filePath("missing")), false));
     auto *storageError = sceneItem(window->contentItem(), "storageSettingsError");
     QTRY_VERIFY(storageError && storageError->isVisible());
