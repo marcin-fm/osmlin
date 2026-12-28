@@ -652,18 +652,26 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QVERIFY(!favorites.markerPoints(QStringLiteral("Walks")).first().passed);
 }
-void MapMarkerTest::synchronizesTrackWaypointMarkers()
+namespace {
+void writeWaypointGroup(const QString &trackPath)
+{
+    QFile source(trackPath);
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QCOMPARE(source.write(waypointGroupGpx), waypointGroupGpx.size());
+    source.close();
+}
+}
+
+void MapMarkerTest::recoversWaypointHistoryAcrossMarkerCommit()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QDir folder(directory.path());
     const auto file = QStringLiteral("Trip.gpx");
     const auto trackPath = folder.filePath(file);
-    QFile source(trackPath);
-    QVERIFY(source.open(QIODevice::WriteOnly));
-    QCOMPARE(source.write(waypointGroupGpx), waypointGroupGpx.size());
-    source.close();
-    const auto markersPath = folder.filePath(QStringLiteral("markers.json"));
+    writeWaypointGroup(trackPath);
+    if (QTest::currentTestFailed())
+        return;
     // Bulk history and undo include multiple GPX points and standalone
     // markers, preserving the original active order across restart.
     const auto bulkPath = folder.filePath(QStringLiteral("bulk-markers.json"));
@@ -799,12 +807,24 @@ void MapMarkerTest::synchronizesTrackWaypointMarkers()
         QVERIFY(QFileInfo::exists(journalPath));
         QVERIFY(badJournal.remove());
     }
-    // Restore the fixture to its initial state for the other scenarios.
     {
         Tracks tracks(directory.path());
         QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).first().index, 0));
         QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).last().index, 0));
     }
+}
+
+void MapMarkerTest::synchronizesTrackWaypointMarkers()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir folder(directory.path());
+    const auto file = QStringLiteral("Trip.gpx");
+    const auto trackPath = folder.filePath(file);
+    writeWaypointGroup(trackPath);
+    if (QTest::currentTestFailed())
+        return;
+    const auto markersPath = folder.filePath(QStringLiteral("markers.json"));
     {
         Tracks tracks(directory.path());
         QCOMPARE(tracks.rowCount(), 1);
@@ -862,12 +882,12 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QFile source(directory.filePath(QStringLiteral("Walk.v2.gpx")));
-    QVERIFY(source.open(QIODevice::WriteOnly));
-    QCOMPARE(source.write(waypointGroupGpx), waypointGroupGpx.size());
-    source.close();
+    const auto source = directory.filePath(QStringLiteral("Walk.v2.gpx"));
+    writeWaypointGroup(source);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
     MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), nullptr, &tracks);
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
