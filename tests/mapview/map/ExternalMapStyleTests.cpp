@@ -22,6 +22,34 @@
 
 using namespace MapViewTestSupport;
 
+static void rejectUnwritableStyleDirectory(const QString &installedParent)
+{
+    MapView blocked;
+    blocked.setMapStyleDirectory(QStringLiteral("/dev/null/rendering"));
+    QVERIFY(blocked.importMapStyle(QUrl::fromLocalFile(installedParent)).isEmpty());
+    QCOMPARE(blocked.mapStyleError(),
+             QCoreApplication::translate("MapStyles", "Could not save %1.").arg(QStringLiteral("Parent.render.xml")));
+    QCOMPARE(blocked.mapStyles().size(), 12);
+}
+
+static void checkRestoredStyles(const QString &installed, QSettings &settings)
+{
+    // A broken sibling file must not hide valid styles on the next launch.
+    QVERIFY(MapDownloadFixtures::writeFile(installed + QStringLiteral("/Broken.render.xml"),
+                                          R"(<renderingStyle depends="nowhere"/>)"));
+    MapView restored;
+    restored.setMapStyleDirectory(installed);
+    MapSession restoredSession(restored, settings);
+    QCOMPARE(restored.mapStyle(), QStringLiteral("child"));
+    QCOMPARE(restored.mapStyles().size(), 14);
+    QVERIFY(restored.removeMapStyle(QStringLiteral("child")));
+    QCOMPARE(restored.mapStyle(), QStringLiteral("default"));
+    QCOMPARE(restored.mapMagnifier(), 125);
+    QVERIFY(!QFileInfo::exists(installed + QStringLiteral("/Child.render.xml")));
+    QVERIFY(restored.removeMapStyle(QStringLiteral("parent")));
+    QVERIFY(!restored.removeMapStyle(QStringLiteral("default")));
+}
+
 void MapViewTest::managesExternalMapStyles()
 {
     const QTemporaryDir directory;
@@ -70,13 +98,9 @@ void MapViewTest::managesExternalMapStyles()
     const auto installedParent = installed + QStringLiteral("/Parent.render.xml");
     QVERIFY(QFileInfo::exists(installedParent));
 
-    MapView blocked;
-    blocked.setMapStyleDirectory(QStringLiteral("/dev/null/rendering"));
-    QVERIFY(blocked.importMapStyle(QUrl::fromLocalFile(installedParent)).isEmpty());
-    QCOMPARE(blocked.mapStyleError(),
-             QCoreApplication::translate("MapStyles", "Could not save %1.").arg(QStringLiteral("Parent.render.xml")));
-    QCOMPARE(blocked.mapStyles().size(), 12);
-
+    rejectUnwritableStyleDirectory(installedParent);
+    if (QTest::currentTestFailed())
+        return;
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
     MapSession session(view, settings);
     QVERIFY(view.setMapAppearance(QStringLiteral("child"), 125, 150));
@@ -93,20 +117,7 @@ void MapViewTest::managesExternalMapStyles()
     QVERIFY(parentAfterFailure.open(QIODevice::ReadOnly));
     QCOMPARE(parentAfterFailure.readAll(), parentBytesBeforeFailure);
     QVERIFY(view.mapStyles().size() == 14);
-    // A broken sibling file must not hide valid styles on the next launch.
-    QVERIFY(MapDownloadFixtures::writeFile(installed + QStringLiteral("/Broken.render.xml"),
-                                          R"(<renderingStyle depends="nowhere"/>)"));
-    MapView restored;
-    restored.setMapStyleDirectory(installed);
-    MapSession restoredSession(restored, settings);
-    QCOMPARE(restored.mapStyle(), QStringLiteral("child"));
-    QCOMPARE(restored.mapStyles().size(), 14);
-    QVERIFY(restored.removeMapStyle(QStringLiteral("child")));
-    QCOMPARE(restored.mapStyle(), QStringLiteral("default"));
-    QCOMPARE(restored.mapMagnifier(), 125);
-    QVERIFY(!QFileInfo::exists(installed + QStringLiteral("/Child.render.xml")));
-    QVERIFY(restored.removeMapStyle(QStringLiteral("parent")));
-    QVERIFY(!restored.removeMapStyle(QStringLiteral("default")));
+    checkRestoredStyles(installed, settings);
 }
 
 static void importRoseStyle(QQuickWindow *window, QPointingDevice *touch, MapView *map,
