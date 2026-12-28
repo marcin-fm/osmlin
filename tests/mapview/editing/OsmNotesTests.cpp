@@ -761,18 +761,8 @@ void OsmEditingTest::publishesOsmNotesWithTouch_data()
 #endif
 }
 
-void OsmEditingTest::publishesOsmNotesWithTouch()
+static void preparePublicationDraft(OsmNotes &notes, NotesServer &server, OsmAccount &account, bool signedIn)
 {
-    QFETCH(bool, signedIn);
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    NotesServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    const auto endpoint = server.endpoint();
-    OsmAccount account(QStringLiteral("test-client"), endpoint.resolved(QUrl(QStringLiteral("/oauth2/authorize"))),
-                       endpoint.resolved(QUrl(QStringLiteral("/oauth2/token"))));
-    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, endpoint, signedIn ? &account : nullptr);
     if (signedIn) {
         account.signIn();
         const QUrlQuery authorization(account.authorizationUrl());
@@ -790,6 +780,23 @@ void OsmEditingTest::publishesOsmNotesWithTouch()
     } else {
         QVERIFY(notes.saveDraft({}, {24.159547, 56.92607}, QStringLiteral("CREATE"), QStringLiteral("New entrance")));
     }
+}
+
+void OsmEditingTest::publishesOsmNotesWithTouch()
+{
+    QFETCH(bool, signedIn);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    NotesServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto endpoint = server.endpoint();
+    OsmAccount account(QStringLiteral("test-client"), endpoint.resolved(QUrl(QStringLiteral("/oauth2/authorize"))),
+                       endpoint.resolved(QUrl(QStringLiteral("/oauth2/token"))));
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, endpoint, signedIn ? &account : nullptr);
+    preparePublicationDraft(notes, server, account, signedIn);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
