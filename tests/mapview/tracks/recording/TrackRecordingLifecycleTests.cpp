@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/tracks/TrackRecordingFilterTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "tracks/recording/TrackRecorder.h"
@@ -31,10 +32,6 @@ using namespace MapViewTestSupport;
 
 void MapViewTest::normalizesRecordedFixTimestamps()
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    const auto databasePath = directory.filePath(QStringLiteral("recording.sqlite"));
     const auto now = QDateTime::currentDateTimeUtc();
     constexpr qint64 limit = 28LL * 24 * 60 * 60 * 1000;
     for (const int sign : {-1, 1}) {
@@ -43,6 +40,14 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * limit), now), now);
         QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * (limit + 1)), now), now);
     }
+}
+
+void TrackRecordingFilterTest::rejectsFutureProviderFixBeforeRecording()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto now = QDateTime::currentDateTimeUtc();
     // The location guard rejects a far-future callback without poisoning the next fix.
     {
         auto *source = new TestPositionSource;
@@ -62,6 +67,14 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         const auto timestamp = recorder.recordedPositions().first().timestamp();
         QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
     }
+}
+
+void TrackRecordingFilterTest::recordsStaleFixWithoutRewindingMap()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto now = QDateTime::currentDateTimeUtc();
     // A stale provider sample is eligible for recording, but must not rewind the map.
     const auto stalePath = directory.filePath(QStringLiteral("stale-provider.sqlite"));
     const QGeoCoordinate stalePoint(56.92607, 24.159547);
@@ -89,6 +102,14 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         QCOMPARE(recorder.recordedPositions().first().timestamp(), storedTime);
         QCOMPARE(recorder.recordedPositions().first().coordinate(), stalePoint);
     }
+}
+
+void TrackRecordingFilterTest::normalizesFutureRecorderInput()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto now = QDateTime::currentDateTimeUtc();
     // Exercise the recorder's future fallback independently of the location guard.
     {
         MapLocation location(new TestPositionSource);
@@ -102,6 +123,15 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         const auto timestamp = recorder.recordedPositions().first().timestamp();
         QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
     }
+}
+
+void TrackRecordingFilterTest::persistsNormalizedFixIntervals()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto databasePath = directory.filePath(QStringLiteral("recording.sqlite"));
+    const auto now = QDateTime::currentDateTimeUtc();
     QDateTime normalized;
     {
         MapLocation location(new TestPositionSource);
@@ -131,6 +161,14 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         QCOMPARE(recorder.recordedPositions().first().timestamp(), normalized);
         QCOMPARE(recorder.recordedPositions().last().timestamp(), normalized.addSecs(10));
     }
+}
+
+void TrackRecordingFilterTest::rollsBackRejectedNormalizedFix()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto now = QDateTime::currentDateTimeUtc();
     const auto failingPath = directory.filePath(QStringLiteral("failing-recording.sqlite"));
     {
         MapLocation location(new TestPositionSource);

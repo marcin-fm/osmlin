@@ -7,6 +7,11 @@ class TrackRecordingFilterTest : public QObject
     Q_OBJECT
 
 private slots:
+    void rejectsFutureProviderFixBeforeRecording();
+    void recordsStaleFixWithoutRewindingMap();
+    void normalizesFutureRecorderInput();
+    void persistsNormalizedFixIntervals();
+    void rollsBackRejectedNormalizedFix();
     void filtersRecordingFixes();
     void manualRecordingBoundaryCanBeRetried();
     void filtersRecordingSpeedAtConfiguredThreshold();
