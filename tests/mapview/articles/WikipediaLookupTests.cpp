@@ -63,6 +63,60 @@ void MapViewTest::offlineArticleLookupRejectsNullCollection()
                 .translations.isEmpty());
 }
 
+namespace {
+class ArticleViewport
+{
+public:
+    explicit ArticleViewport(QQuickWindow *window) : window(window) {}
+
+    QQuickItem *item(const char *name) const
+    {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    }
+
+    bool tap(const char *name) const
+    {
+        auto *control = item(name);
+        if (!control || !control->isVisible())
+            return false;
+        revealControl(control);
+        return QTest::qWaitFor([&] { return fullyVisible(item(name)); })
+            && CheckedTouch::tapControl(window, touch, item(name));
+    }
+
+    QQuickItem *visibleBody() const
+    {
+        auto *plain = item("wikiArticleBody");
+        return plain && plain->isVisible() ? plain : item("wikiArticleSectionBody");
+    }
+
+    void followFirstLink() const
+    {
+        revealControl(item("wikiArticleLink0"));
+        const auto linkPoint = sceneCenter(item("wikiArticleLink0"));
+        QTest::touchEvent(window, touch).press(0, linkPoint, window);
+        QTest::touchEvent(window, touch).release(0, linkPoint, window);
+    }
+
+private:
+    bool fullyVisible(QQuickItem *control) const
+    {
+        if (!control || !control->isVisible() || !control->isEnabled())
+            return false;
+        const auto bounds = control->mapRectToScene(control->boundingRect());
+        if (!QRectF(0, 0, window->width(), window->height()).contains(bounds))
+            return false;
+        for (auto *parent = control->parentItem(); parent; parent = parent->parentItem())
+            if (parent->clip() && !parent->mapRectToScene(parent->boundingRect()).contains(bounds))
+                return false;
+        return true;
+    }
+
+    QQuickWindow *window;
+    QPointingDevice *touch = QTest::createTouchDevice();
+};
+}
+
 void MapViewTest::readsOfflineArticleWithTouch()
 {
     const auto wiki = qEnvironmentVariable("OSMLIN_TEST_WIKIPEDIA");
@@ -90,55 +144,29 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QTRY_COMPARE(map->openedMaps(), maps);
     auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
     QVERIFY(searchAction && QMetaObject::invokeMethod(searchAction, "trigger"));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    auto *touch = QTest::createTouchDevice();
-    const auto fullyVisible = [window](QQuickItem *control) {
-        if (!control || !control->isVisible() || !control->isEnabled())
-            return false;
-        const auto bounds = control->mapRectToScene(control->boundingRect());
-        if (!QRectF(0, 0, window->width(), window->height()).contains(bounds))
-            return false;
-        for (auto *parent = control->parentItem(); parent; parent = parent->parentItem())
-            if (parent->clip() && !parent->mapRectToScene(parent->boundingRect()).contains(bounds))
-                return false;
-        return true;
-    };
-    const auto tap = [&](const char *name) {
-        auto *control = item(name);
-        if (!control || !control->isVisible())
-            return false;
-        revealControl(control);
-        return QTest::qWaitFor([&] { return fullyVisible(item(name)); })
-            && CheckedTouch::tapControl(window, touch, item(name));
-    };
-    QTRY_VERIFY(item("placeQuery"));
+    const ArticleViewport view(window);
+    QTRY_VERIFY(view.item("placeQuery"));
     QVERIFY(layersReady(window));
     map->search()->setCategory(QStringLiteral("osmwiki"));
     map->search()->setQuery(QStringLiteral("Monte Carlo"));
-    QTRY_VERIFY(!map->search()->busy() && item("searchResult"));
+    QTRY_VERIFY(!map->search()->busy() && view.item("searchResult"));
     QVERIFY(map->search()->hasWikipedia(0));
-    QVERIFY(tap("searchResult"));
-    QTRY_VERIFY(item("readWikipedia") && item("readWikipedia")->isVisible());
+    QVERIFY(view.tap("searchResult"));
+    QTRY_VERIFY(view.item("readWikipedia") && view.item("readWikipedia")->isVisible());
     QVERIFY(layersReady(window));
-    QVERIFY(tap("readWikipedia"));
-    QTRY_VERIFY(item("wikiArticlePage"));
+    QVERIFY(view.tap("readWikipedia"));
+    QTRY_VERIFY(view.item("wikiArticlePage"));
     QVERIFY(layersReady(window));
-    const auto visibleBody = [&item] {
-        auto *plain = item("wikiArticleBody");
-        return plain && plain->isVisible() ? plain : item("wikiArticleSectionBody");
-    };
-    QTRY_VERIFY(visibleBody() && visibleBody()->isVisible());
-    QVERIFY(!visibleBody()->property("text").toString().trimmed().isEmpty());
-    const auto translations = item("wikiArticlePage")->property("translations").toMap();
+    QTRY_VERIFY(view.visibleBody() && view.visibleBody()->isVisible());
+    QVERIFY(!view.visibleBody()->property("text").toString().trimmed().isEmpty());
+    const auto translations = view.item("wikiArticlePage")->property("translations").toMap();
     QVERIFY(translations.contains(QStringLiteral("en")));
-    QCOMPARE(item("wikiArticleLanguage")->isVisible(), translations.size() > 1);
+    QCOMPARE(view.item("wikiArticleLanguage")->isVisible(), translations.size() > 1);
     saveScreenshot(window, QStringLiteral("phone-wikipedia.png"));
 
     auto *wikipediaLookup = map->wikipediaLookup();
     QSignalSpy article(wikipediaLookup, &WikipediaLookup::loaded);
-    auto *activeWikiPage = item("wikiArticlePage");
+    auto *activeWikiPage = view.item("wikiArticlePage");
     QVERIFY(activeWikiPage);
     wikipediaLookup->lookup({7.434, 43.747}, QStringLiteral("Monte Carlo"), QStringLiteral("en:Monte_Carlo"));
     const auto cancelWatchers = wikipediaLookup->findChildren<QFutureWatcherBase *>();
@@ -224,7 +252,7 @@ void MapViewTest::readsOfflineArticleWithTouch()
         QVariantMap{{QStringLiteral("text"), QStringLiteral("Show Monaco on the map")},
                     {QStringLiteral("url"), QStringLiteral("geo:43.739,7.427?z=16")}}});
     articleWithLocation.insert(QStringLiteral("en"), english);
-    auto *wikiPage = item("wikiArticlePage");
+    auto *wikiPage = view.item("wikiArticlePage");
     QVERIFY(QMetaObject::invokeMethod(wikiPage, "showArticle", Q_ARG(QString, QStringLiteral("en")),
                                       Q_ARG(QVariant, QVariant(articleWithLocation))));
     const auto originalLocation = wikiPage->property("location").toPointF();
@@ -238,23 +266,20 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
-    QTRY_VERIFY(item("wikiArticleLink0"));
-    revealControl(item("wikiArticleLink0"));
-    const auto linkPoint = sceneCenter(item("wikiArticleLink0"));
-    QTest::touchEvent(window, touch).press(0, linkPoint, window);
-    QTest::touchEvent(window, touch).release(0, linkPoint, window);
-    QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
-    QCOMPARE(item("returnToTravelArticle")->property("text").toString(),
+    QTRY_VERIFY(view.item("wikiArticleLink0"));
+    view.followFirstLink();
+    QTRY_VERIFY(view.item("returnToTravelArticle") && view.item("returnToTravelArticle")->isVisible());
+    QCOMPARE(view.item("returnToTravelArticle")->property("text").toString(),
              QStringLiteral("Return to Wikipedia article"));
     QVERIFY(layersReady(window));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    QVERIFY(tap("returnToTravelArticle"));
+    QVERIFY(view.tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
-    QTRY_VERIFY(item("wikiArticlePage") && item("wikiArticlePage")->isVisible());
-    QCOMPARE(item("wikiArticlePage")->property("translations").toMap(), articleWithLocation);
-    QCOMPARE(item("wikiArticlePage")->property("language").toString(), QStringLiteral("en"));
+    QTRY_VERIFY(view.item("wikiArticlePage") && view.item("wikiArticlePage")->isVisible());
+    QCOMPARE(view.item("wikiArticlePage")->property("translations").toMap(), articleWithLocation);
+    QCOMPARE(view.item("wikiArticlePage")->property("language").toString(), QStringLiteral("en"));
 
-    auto *returned = item("wikiArticlePage");
+    auto *returned = view.item("wikiArticlePage");
     QCOMPARE(layers->property("currentItem").value<QObject *>(), returned);
     QCOMPARE(returned->property("location").toPointF(), originalLocation);
     auto *back = returned->findChild<QObject *>(QStringLiteral("closeWikiArticle"));
