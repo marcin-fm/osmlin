@@ -116,6 +116,14 @@ QVariantList trackWaypoints(const Tracks &tracks)
 }
 }
 
+static void connectMarkerRefresh(MapDownloads &downloads, Tracks &tracks, MapMarkers &markers)
+{
+    QObject::connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
+    QObject::connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+    QObject::connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
+    QObject::connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+}
+
 void MapViewTest::backsUpLinkedGpxMarkers()
 {
     QTemporaryDir directory;
@@ -132,10 +140,7 @@ void MapViewTest::backsUpLinkedGpxMarkers()
         Tracks tracks(tracksPath);
         MapMarkers markers(markerPath, nullptr, &tracks);
         MapDownloads downloads(mapsPath, {}, {});
-        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
-        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        connectMarkerRefresh(downloads, tracks, markers);
         QVERIFY(markers.add(QStringLiteral("standalone"), QPointF(24.1, 56.9)));
         QVERIFY(markers.setWaypointCategories(trackName, {QStringLiteral("Walk")}));
         QCOMPARE(markers.activeMarkers().size(), 2);
@@ -162,10 +167,7 @@ void MapViewTest::backsUpLinkedGpxMarkers()
         MapMarkers markers(markerPath, nullptr, &tracks);
         QCOMPARE(markers.activeMarkers().size(), 1);
         MapDownloads downloads(mapsPath, {}, {});
-        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
-        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        connectMarkerRefresh(downloads, tracks, markers);
         downloads.changeLocalMap(trackName, true, MapDownloads::Restore);
         QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
         QCOMPARE(markers.activeMarkers().size(), 2);
@@ -181,10 +183,7 @@ void MapViewTest::backsUpLinkedGpxMarkers()
         QCOMPARE(markers.rowCount(), 2);
         QVERIFY(markers.canUndoMoveToHistory());
         MapDownloads downloads(mapsPath, {}, {});
-        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
-        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        connectMarkerRefresh(downloads, tracks, markers);
         downloads.changeLocalMap(trackName, false, MapDownloads::Backup);
         QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
         QCOMPARE(markers.rowCount(), 1);
@@ -194,10 +193,7 @@ void MapViewTest::backsUpLinkedGpxMarkers()
         MapMarkers markers(markerPath, nullptr, &tracks);
         QCOMPARE(markers.rowCount(), 1);
         MapDownloads downloads(mapsPath, {}, {});
-        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
-        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
-        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        connectMarkerRefresh(downloads, tracks, markers);
         downloads.changeLocalMap(trackName, true, MapDownloads::Restore);
         QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
         QCOMPARE(markers.rowCount(), 2);
