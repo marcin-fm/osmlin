@@ -34,60 +34,55 @@ QString RoutePlanner::onlineRoutingInstanceName() const
     return onlineRoutingNameForInstance(onlineRoutingInstance());
 }
 
-namespace {
-bool notifyOnlineOptionChange(RoutePlanner *planner)
+void RoutePlanner::routingOptionChanged(OptionRefresh refresh)
 {
-    const QPointer<RoutePlanner> alive(planner);
-    emit planner->routingOptionsChanged();
-    return !alive.isNull();
-}
+    const QPointer<RoutePlanner> alive(this);
+    emit routingOptionsChanged();
+    if (!alive || refresh == OptionRefresh::Never)
+        return;
+    // URL, API key and GPX options follow the provider after synchronous
+    // observers return. Vehicle changes use the provider that was written.
+    if (refresh == OptionRefresh::Online && routingProvider() == QLatin1String("offline"))
+        return;
+    if (refresh == OptionRefresh::Gpx && routingProvider() != QLatin1String("gpx"))
+        return;
+    if (m_state == Ready || m_state == Calculating || m_state == Failed)
+        calculate();
 }
 
 void RoutePlanner::setOnlineRoutingInstance(const QString &id)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).selectInstance(id))
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
+    routingOptionChanged(OptionRefresh::Always);
 }
 
 void RoutePlanner::addOnlineRoutingInstance()
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).addInstance())
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
+    routingOptionChanged(OptionRefresh::Always);
 }
 
 void RoutePlanner::removeOnlineRoutingInstance()
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).removeInstance())
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
+    routingOptionChanged(OptionRefresh::Always);
 }
 
 void RoutePlanner::setOnlineRoutingInstanceName(const QString &name)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setInstanceName(name))
         return;
-    emit routingOptionsChanged();
+    routingOptionChanged(OptionRefresh::Never);
 }
 
 void RoutePlanner::setRoutingProvider(const QString &provider)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setProvider(provider))
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
+    routingOptionChanged(OptionRefresh::Always);
 }
 
 QString RoutePlanner::onlineRoutingUrl() const
@@ -99,10 +94,7 @@ void RoutePlanner::setOnlineRoutingUrl(const QString &url)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(routingProvider(), QStringLiteral("Url"), url))
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (routingProvider() != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
-        calculate();
+    routingOptionChanged(OptionRefresh::Online);
 }
 
 QString RoutePlanner::onlineRoutingVehicle() const
@@ -115,10 +107,7 @@ void RoutePlanner::setOnlineRoutingVehicle(const QString &vehicle)
     const auto provider = routingProvider();
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(provider, QStringLiteral("Vehicle"), vehicle))
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (provider != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
-        calculate();
+    routingOptionChanged(provider == QLatin1String("offline") ? OptionRefresh::Never : OptionRefresh::Always);
 }
 
 QString RoutePlanner::onlineRoutingApiKey() const
@@ -130,10 +119,7 @@ void RoutePlanner::setOnlineRoutingApiKey(const QString &key)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(routingProvider(), QStringLiteral("ApiKey"), key))
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (routingProvider() != QLatin1String("offline") && (m_state == Ready || m_state == Calculating || m_state == Failed))
-        calculate();
+    routingOptionChanged(OptionRefresh::Online);
 }
 
 #define GPX_SETTING(Name, Field) \
@@ -142,8 +128,7 @@ bool RoutePlanner::onlineGpx##Name() const { \
 } \
 void RoutePlanner::setOnlineGpx##Name(bool value) { \
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setFlag(QStringLiteral(Field), value)) return; \
-    if (!notifyOnlineOptionChange(this)) return; \
-    if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed)) calculate(); \
+    routingOptionChanged(OptionRefresh::Gpx); \
 }
 GPX_SETTING(Approximate, "Approximate")
 GPX_SETTING(Timestamps, "Timestamps")
@@ -159,8 +144,5 @@ void RoutePlanner::setOnlineGpxApproximationProfile(const QString &value)
 {
     if (m_calculationLifecycle.live().active() || !OnlineRoutingConfiguration(m_settings, m_profileTransaction.router()).setValue(QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"), value))
         return;
-    if (!notifyOnlineOptionChange(this))
-        return;
-    if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed))
-        calculate();
+    routingOptionChanged(OptionRefresh::Gpx);
 }

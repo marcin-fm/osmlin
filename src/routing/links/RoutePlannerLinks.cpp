@@ -38,7 +38,7 @@ void RoutePlanner::beginLinkedRoute(const NavigationLink &link, const QGeoPositi
 
 void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
 {
-    if (link.parameters.isEmpty() || availableParameters().isEmpty())
+    if (link.parameters.isEmpty() || m_routingOptions.parameters(m_profileTransaction.router()).isEmpty())
         return;
 
     m_routingOptions.clearLinkedOverrides(m_profileTransaction.router(), m_settings);
@@ -48,7 +48,7 @@ void RoutePlanner::applyLinkedRoutingParameters(const NavigationLink &link)
             continue;
         // A setter can synchronously change the profile or reload the options.
         // Resolve each parameter against the live profile after that callback.
-        const auto parameters = availableParameters();
+        const auto parameters = m_routingOptions.parameters(m_profileTransaction.router());
         const auto parameter = std::find_if(parameters.cbegin(), parameters.cend(),
                                             [&id](const auto &entry) { return entry.id == id; });
         if (parameter == parameters.cend())

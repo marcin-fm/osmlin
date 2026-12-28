@@ -20,7 +20,7 @@ QVariantMap choiceRow(const QString &id, const QString &name)
 QVariantList RoutePlanner::routingOptions() const
 {
     const auto saved = optionsForProfile(m_profileTransaction.router());
-    const auto &parameters = availableParameters();
+    const auto &parameters = m_routingOptions.parameters(m_profileTransaction.router());
     QSet<QString> shownGroups;
     QVariantList result;
     for (const auto &parameter : parameters) {
@@ -102,11 +102,6 @@ void RoutePlanner::setRoutingDimension(const QString &id, double value)
         routingOptionChanged();
 }
 
-const QList<RouteProvider::Parameter> &RoutePlanner::availableParameters() const
-{
-    return m_routingOptions.parameters(m_profileTransaction.router());
-}
-
 RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
 {
     return static_cast<CalculationMethod>(optionsForProfile(m_profileTransaction.router()).calculationMethod);
@@ -131,11 +126,4 @@ void RoutePlanner::setConsiderTemporaryLimitations(bool enabled)
         return;
     if (m_routingOptions.setTemporaryLimitations(m_profileTransaction.router(), enabled, m_settings))
         routingOptionChanged();
-}
-
-void RoutePlanner::routingOptionChanged()
-{
-    emit routingOptionsChanged();
-    if (m_state == Ready || m_state == Calculating || m_state == Failed)
-        calculate();
 }

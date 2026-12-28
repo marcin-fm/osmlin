@@ -457,9 +457,9 @@ private:
     void resetRouteWarnings();
     void updateNavigation(const RouteProgress::Update &progress, const QGeoPositionInfo &fix);
     void setRouteEdge(qsizetype edge);
-    const QList<RouteProvider::Parameter> &availableParameters() const;
     void applyLinkedRoutingParameters(const NavigationLink &link);
-    void routingOptionChanged();
+    enum class OptionRefresh { Never, Always, Online, Gpx };
+    void routingOptionChanged(OptionRefresh refresh = OptionRefresh::Always);
     void saveNavigation();
     void initializeGuidance(bool paused, bool restarting = true);
     std::optional<quint64> pauseGuidanceTransaction();

@@ -629,6 +629,7 @@ void OnlineEngineTest::deletionBeforeOptionRecalculation()
     QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineGpxFallback(!p.onlineGpxFallback()); }));
     QVERIFY(exercise([](RoutePlanner &p) { p.setOnlineGpxApproximationProfile("bike"); }));
     QVERIFY(exercise([](RoutePlanner &p) { p.addOnlineRoutingInstance(); }));
+    QVERIFY(exercise([](RoutePlanner &p) { p.setConsiderTemporaryLimitations(!p.considerTemporaryLimitations()); }));
 }
 
 void OnlineEngineTest::removeSharedEngineAcrossProfiles()
