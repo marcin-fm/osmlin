@@ -66,140 +66,7 @@ void MapViewTest::tracksRouteProgress()
     QTemporaryDir navigationDirectory;
     QVERIFY(navigationDirectory.isValid());
     QSettings navigationSettings(navigationDirectory.filePath(QStringLiteral("route.ini")), QSettings::IniFormat);
-    {
-        RouteAnnouncements timing;
-        const auto limit = int(RouteProvider::profileSpeed(QStringLiteral("car")) * 22);
-        QVERIFY(!timing.intermediateTurnArrival(0, 2 * limit + 2, QStringLiteral("car"), RouteAnnouncements::Prepare));
-        QVERIFY(timing.intermediateTurnArrival(0, 2 * limit + 1, QStringLiteral("car"), RouteAnnouncements::Prepare));
-        QVERIFY(!timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
-        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach, true));
-        QVERIFY(!timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
-        QVERIFY(timing.intermediateTurnArrival(1, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
-        timing.reset();
-        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
-        timing.update(0, 200, 12.5, QStringLiteral("car"), false);
-        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
-        timing.update(1, 200, 12.5, QStringLiteral("car"), false);
-        timing.update(0, 200, 12.5, QStringLiteral("car"), false);
-        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
-
-        RoutePlanner turnStop;
-        turnStop.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
-        turnStop.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
-        turnStop.m_result.m_route.points = {{0, 0}, {0.0045, 0}, {0.006, 0}};
-        turnStop.m_result.m_route.steps = {{{0.0045, 0}, QStringLiteral("Turn left"), 500, 1, QStringLiteral("TL")}};
-        turnStop.m_result.m_route.stopIndices = {1};
-        turnStop.m_progressSession.matcher().reset(turnStop.m_result.m_route, {{0.0045, 0}});
-        QGeoPositionInfo moving(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
-        moving.setAttribute(QGeoPositionInfo::GroundSpeed, 25);
-        const auto atTurn = turnStop.m_progressSession.matcher().advance(moving, turnStop.m_result.m_route, 12);
-        QVERIFY(atTurn.guidanceIntermediate);
-        QSignalSpy recordedTurn(&turnStop, &RoutePlanner::speakCommands);
-        turnStop.announce(atTurn, moving);
-        QCOMPARE(recordedTurn.size(), 1);
-        turnStop.announce(atTurn, moving, true);
-        QCOMPARE(recordedTurn.size(), 2);
-        const auto repeatedCommands = recordedTurn.last().at(1).toList();
-        QCOMPARE(repeatedCommands.size(), 2);
-        QCOMPARE(repeatedCommands.last().toMap().value(QStringLiteral("name")).toString(),
-                 QStringLiteral("and_arrive_intermediate"));
-        QVERIFY(recordedTurn.last().first().toString().contains(QStringLiteral("intermediate destination")));
-        turnStop.announce(atTurn, moving);
-        QCOMPARE(recordedTurn.size(), 2);
-        const auto recordedCommands = recordedTurn.first().at(1).toList();
-        QCOMPARE(recordedCommands.size(), 2);
-        QCOMPARE(recordedCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
-        QCOMPARE(recordedCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
-        QVERIFY(recordedTurn.first().first().toString().contains(QStringLiteral("intermediate destination")));
-        QTemporaryDir voiceDirectory;
-        QVERIFY(voiceDirectory.isValid());
-        QVERIFY(MapDownloadFixtures::writeFile(voiceDirectory.filePath(QStringLiteral("en_0.voice.zip")),
-            MapDownloadFixtures::archiveBytes({
-                {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
-                              "function turn(){return 'turn.ogg';} "
-                              "function and_arrive_intermediate(){return 'missing.ogg';}"},
-                {"turn.ogg", "audio"}})));
-        RecordedVoice voice(voiceDirectory.path());
-        QSignalSpy started(&voice, &RecordedVoice::clipStarted);
-        const bool dispatched = voice.dispatchCommands(turnStop.voiceProvider(), false, false,
-                                                        UnitFormatter::KilometersMeters, recordedCommands);
-        QVERIFY(!dispatched);
-        QVERIFY(started.isEmpty());
-        // main.cpp speaks the supplied text when dispatchCommands rejects.
-        const auto fallbackText = dispatched ? QString() : recordedTurn.first().first().toString();
-        QVERIFY(fallbackText.contains(QStringLiteral("Turn left")));
-        QVERIFY(fallbackText.contains(QStringLiteral("intermediate destination")));
-        turnStop.announce(atTurn, moving);
-        QCOMPARE(recordedTurn.size(), 2);
-
-        // Unknown recorded maneuver falls back to complete text, including arrival.
-        turnStop.m_result.m_route.steps[0].turn = QStringLiteral("unsupported");
-        turnStop.m_progressSession.matcher().reset(turnStop.m_result.m_route, {{0.0045, 0}});
-        turnStop.m_announcements.reset();
-        QSignalSpy fallbackSpeech(&turnStop, &RoutePlanner::speak);
-        turnStop.announce(turnStop.m_progressSession.matcher().advance(moving, turnStop.m_result.m_route, 12), moving);
-        QCOMPARE(fallbackSpeech.size(), 1);
-        QVERIFY(fallbackSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
-    }
-    // Neither projected arrival nor a measured off-route fix consumes the stop.
-    {
-        RoutePlanner projected;
-        projected.m_result.m_route = route;
-        projected.m_planning.targets.m_stops = {{0.003, 0}};
-        projected.m_state = RoutePlanner::Ready;
-        projected.setVoiceMuted(true);
-        projected.setOffRouteRecalculation(false);
-        projected.setWrongDirectionRecalculation(false);
-        QSignalSpy intermediate(&projected, &RoutePlanner::intermediateArrived);
-        projected.startGuidance();
-        projected.updatePosition(progressFix(0.003, 0.001, 0), true);
-        QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
-        QVERIFY(intermediate.isEmpty());
-        const auto away = progressFix(0.003, 0.02, 0);
-        projected.updatePosition(away);
-        QCOMPARE(projected.m_progressSession.latestFix(), away);
-        QVERIFY(projected.m_progressSession.latest().offRoute);
-        QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
-        QVERIFY(intermediate.isEmpty());
-        projected.updatePosition(progressFix(0.003, 0.001, 0));
-        QVERIFY(projected.stops().isEmpty());
-        QCOMPARE(intermediate.count(), 1);
-    }
-    // Each accepted replacement reports progress relative to its own route.
-    {
-        RoutePlanner rerouted;
-        rerouted.m_result.m_route.points = {{0, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
-        rerouted.m_result.m_route.stopIndices = {1, 2, 3};
-        rerouted.m_planning.targets.m_stops = {{0.003, 0}, {0.006, 0}, {0.009, 0}};
-        rerouted.m_state = RoutePlanner::Ready;
-        rerouted.setVoiceMuted(true);
-        rerouted.setOffRouteRecalculation(false);
-        rerouted.setWrongDirectionRecalculation(false);
-        rerouted.startGuidance();
-        rerouted.updatePosition(progressFix(0.003, 0, 90));
-        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
-        QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculationLifecycle.scheduler));
-        rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
-        auto replacement = rerouted.m_result.m_route;
-        replacement.points = {{0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
-        replacement.stopIndices = {1, 2};
-        rerouted.finishReroute(replacement);
-        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
-        rerouted.updatePosition(progressFix(0.006, 0, 90));
-        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
-        rerouted.pauseGuidance();
-        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
-        rerouted.startGuidance();
-        QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
-        rerouted.m_calculationLifecycle.reroute.resetRetry();
-        QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculationLifecycle.scheduler));
-        rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
-        replacement.points = {{0.006, 0}, {0.009, 0}, {0.012, 0}};
-        replacement.stopIndices = {1};
-        rerouted.finishReroute(replacement);
-        rerouted.updatePosition(progressFix(0.009, 0, 90));
-        QVERIFY(rerouted.stops().isEmpty());
-    }
+    QStringList arrivalEvents;
     RoutePlanner planner;
     planner.setSettings(navigationSettings);
     planner.m_result.m_route = route;
@@ -212,7 +79,6 @@ void MapViewTest::tracksRouteProgress()
     QSignalSpy stopped(&planner, &RoutePlanner::stopSpeaking);
     QSignalSpy intermediate(&planner, &RoutePlanner::intermediateArrived);
     planner.startGuidance();
-    QStringList arrivalEvents;
     connect(&planner, &RoutePlanner::nextTargetChanged, &planner, [&] { arrivalEvents << QStringLiteral("target"); });
     connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { arrivalEvents << QStringLiteral("stops"); });
     connect(&planner, &RoutePlanner::intermediateArrived, &planner, [&] { arrivalEvents << QStringLiteral("intermediate"); });
@@ -254,7 +120,153 @@ void MapViewTest::tracksRouteProgress()
     QCOMPARE(speech.count(), 2);
     planner.finishArrival();
     QCOMPARE(speech.count(), 2);
+}
 
+void TrackTargetTest::timesIntermediateTurnArrival()
+{
+    RouteAnnouncements timing;
+    const auto limit = int(RouteProvider::profileSpeed(QStringLiteral("car")) * 22);
+    QVERIFY(!timing.intermediateTurnArrival(0, 2 * limit + 2, QStringLiteral("car"), RouteAnnouncements::Prepare));
+    QVERIFY(timing.intermediateTurnArrival(0, 2 * limit + 1, QStringLiteral("car"), RouteAnnouncements::Prepare));
+    QVERIFY(!timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+    QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach, true));
+    QVERIFY(!timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+    QVERIFY(timing.intermediateTurnArrival(1, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+    timing.reset();
+    QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+    timing.update(0, 200, 12.5, QStringLiteral("car"), false);
+    QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+    timing.update(1, 200, 12.5, QStringLiteral("car"), false);
+    timing.update(0, 200, 12.5, QStringLiteral("car"), false);
+    QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+}
+
+void TrackTargetTest::announcesRecordedIntermediateTurn()
+{
+    RoutePlanner turnStop;
+    turnStop.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+    turnStop.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    turnStop.m_result.m_route.points = {{0, 0}, {0.0045, 0}, {0.006, 0}};
+    turnStop.m_result.m_route.steps = {{{0.0045, 0}, QStringLiteral("Turn left"), 500, 1, QStringLiteral("TL")}};
+    turnStop.m_result.m_route.stopIndices = {1};
+    turnStop.m_progressSession.matcher().reset(turnStop.m_result.m_route, {{0.0045, 0}});
+    QGeoPositionInfo moving(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    moving.setAttribute(QGeoPositionInfo::GroundSpeed, 25);
+    const auto atTurn = turnStop.m_progressSession.matcher().advance(moving, turnStop.m_result.m_route, 12);
+    QVERIFY(atTurn.guidanceIntermediate);
+    QSignalSpy recordedTurn(&turnStop, &RoutePlanner::speakCommands);
+    turnStop.announce(atTurn, moving);
+    QCOMPARE(recordedTurn.size(), 1);
+    turnStop.announce(atTurn, moving, true);
+    QCOMPARE(recordedTurn.size(), 2);
+    const auto repeatedCommands = recordedTurn.last().at(1).toList();
+    QCOMPARE(repeatedCommands.size(), 2);
+    QCOMPARE(repeatedCommands.last().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("and_arrive_intermediate"));
+    QVERIFY(recordedTurn.last().first().toString().contains(QStringLiteral("intermediate destination")));
+    turnStop.announce(atTurn, moving);
+    QCOMPARE(recordedTurn.size(), 2);
+    const auto recordedCommands = recordedTurn.first().at(1).toList();
+    QCOMPARE(recordedCommands.size(), 2);
+    QCOMPARE(recordedCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QCOMPARE(recordedCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
+    QVERIFY(recordedTurn.first().first().toString().contains(QStringLiteral("intermediate destination")));
+    QTemporaryDir voiceDirectory;
+    QVERIFY(voiceDirectory.isValid());
+    QVERIFY(MapDownloadFixtures::writeFile(voiceDirectory.filePath(QStringLiteral("en_0.voice.zip")),
+        MapDownloadFixtures::archiveBytes({
+            {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                          "function turn(){return 'turn.ogg';} "
+                          "function and_arrive_intermediate(){return 'missing.ogg';}"},
+            {"turn.ogg", "audio"}})));
+    RecordedVoice voice(voiceDirectory.path());
+    QSignalSpy started(&voice, &RecordedVoice::clipStarted);
+    const bool dispatched = voice.dispatchCommands(turnStop.voiceProvider(), false, false,
+                                                    UnitFormatter::KilometersMeters, recordedCommands);
+    QVERIFY(!dispatched);
+    QVERIFY(started.isEmpty());
+    // main.cpp speaks the supplied text when dispatchCommands rejects.
+    const auto fallbackText = dispatched ? QString() : recordedTurn.first().first().toString();
+    QVERIFY(fallbackText.contains(QStringLiteral("Turn left")));
+    QVERIFY(fallbackText.contains(QStringLiteral("intermediate destination")));
+    turnStop.announce(atTurn, moving);
+    QCOMPARE(recordedTurn.size(), 2);
+
+    // Unknown recorded maneuver falls back to complete text, including arrival.
+    turnStop.m_result.m_route.steps[0].turn = QStringLiteral("unsupported");
+    turnStop.m_progressSession.matcher().reset(turnStop.m_result.m_route, {{0.0045, 0}});
+    turnStop.m_announcements.reset();
+    QSignalSpy fallbackSpeech(&turnStop, &RoutePlanner::speak);
+    turnStop.announce(turnStop.m_progressSession.matcher().advance(moving, turnStop.m_result.m_route, 12), moving);
+    QCOMPARE(fallbackSpeech.size(), 1);
+    QVERIFY(fallbackSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
+}
+
+void TrackTargetTest::ignoresProjectedAndOffRouteArrival()
+{
+    const auto route = intermediateTurnRoute();
+    RoutePlanner projected;
+    projected.m_result.m_route = route;
+    projected.m_planning.targets.m_stops = {{0.003, 0}};
+    projected.m_state = RoutePlanner::Ready;
+    projected.setVoiceMuted(true);
+    projected.setOffRouteRecalculation(false);
+    projected.setWrongDirectionRecalculation(false);
+    QSignalSpy intermediate(&projected, &RoutePlanner::intermediateArrived);
+    projected.startGuidance();
+    projected.updatePosition(progressFix(0.003, 0.001, 0), true);
+    QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
+    QVERIFY(intermediate.isEmpty());
+    const auto away = progressFix(0.003, 0.02, 0);
+    projected.updatePosition(away);
+    QCOMPARE(projected.m_progressSession.latestFix(), away);
+    QVERIFY(projected.m_progressSession.latest().offRoute);
+    QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
+    QVERIFY(intermediate.isEmpty());
+    projected.updatePosition(progressFix(0.003, 0.001, 0));
+    QVERIFY(projected.stops().isEmpty());
+    QCOMPARE(intermediate.count(), 1);
+}
+
+void TrackTargetTest::countsStopsAcrossReroutes()
+{
+    RoutePlanner rerouted;
+    rerouted.m_result.m_route.points = {{0, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
+    rerouted.m_result.m_route.stopIndices = {1, 2, 3};
+    rerouted.m_planning.targets.m_stops = {{0.003, 0}, {0.006, 0}, {0.009, 0}};
+    rerouted.m_state = RoutePlanner::Ready;
+    rerouted.setVoiceMuted(true);
+    rerouted.setOffRouteRecalculation(false);
+    rerouted.setWrongDirectionRecalculation(false);
+    rerouted.startGuidance();
+    rerouted.updatePosition(progressFix(0.003, 0, 90));
+    QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
+    QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculationLifecycle.scheduler));
+    rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
+    auto replacement = rerouted.m_result.m_route;
+    replacement.points = {{0.003, 0}, {0.006, 0}, {0.009, 0}, {0.012, 0}};
+    replacement.stopIndices = {1, 2};
+    rerouted.finishReroute(replacement);
+    QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
+    rerouted.updatePosition(progressFix(0.006, 0, 90));
+    QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
+    rerouted.pauseGuidance();
+    QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
+    rerouted.startGuidance();
+    QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
+    rerouted.m_calculationLifecycle.reroute.resetRetry();
+    QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculationLifecycle.scheduler));
+    rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
+    replacement.points = {{0.006, 0}, {0.009, 0}, {0.012, 0}};
+    replacement.stopIndices = {1};
+    rerouted.finishReroute(replacement);
+    rerouted.updatePosition(progressFix(0.009, 0, 90));
+    QVERIFY(rerouted.stops().isEmpty());
+}
+
+void TrackTargetTest::arrivesWithMutedVoice()
+{
+    const auto route = intermediateTurnRoute();
     RoutePlanner muted;
     muted.m_result.m_route = route;
     muted.m_planning.targets.m_stops = {{0.003, 0}};
@@ -267,7 +279,11 @@ void MapViewTest::tracksRouteProgress()
     muted.updatePosition(progressFix(0.003, 0.00295, 0));
     QCOMPARE(mutedSpeech.count(), 0);
     QVERIFY(!muted.guiding());
+}
 
+void TrackTargetTest::arrivesWithDisabledProvider()
+{
+    const auto route = intermediateTurnRoute();
     RoutePlanner disabled;
     disabled.m_result.m_route = route;
     disabled.m_planning.targets.m_stops = {{0.003, 0}};
@@ -280,7 +296,11 @@ void MapViewTest::tracksRouteProgress()
     disabled.updatePosition(progressFix(0.003, 0.00295, 0));
     QCOMPARE(disabledSpeech.count(), 0);
     QVERIFY(disabled.arrivalPending());
+}
 
+void TrackTargetTest::supersedesPublishedProgress()
+{
+    const auto route = intermediateTurnRoute();
     // Pausing or stopping during progress publication supersedes the outer
     // update, which must not republish its old navigation and guidance.
     for (const bool pause : {false, true}) {

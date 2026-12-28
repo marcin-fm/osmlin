@@ -10,6 +10,13 @@ private slots:
     void reversesOrdinaryTrackWithExplicitStart();
     void exportsLoopUntilDestinationChanges();
     void serializesPausedTrackTargets();
+    void timesIntermediateTurnArrival();
+    void announcesRecordedIntermediateTurn();
+    void ignoresProjectedAndOffRouteArrival();
+    void countsStopsAcrossReroutes();
+    void arrivesWithMutedVoice();
+    void arrivesWithDisabledProvider();
+    void supersedesPublishedProgress();
     void savedRouteGapThreshold_data();
     void savedRouteGapThreshold();
     void routesExplicitGpxStops();
