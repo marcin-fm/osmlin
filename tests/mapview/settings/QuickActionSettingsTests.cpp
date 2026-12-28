@@ -540,6 +540,24 @@ void MapViewTest::quickActionsWithTouch()
     }, 5000));
 }
 
+static void chooseOrientation(QQuickWindow *window, QPointingDevice *touch, QObject *menu)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [touch](QQuickItem *target) {
+        return target && target->window() && CheckedTouch::tapControl(target->window(), touch, target);
+    };
+
+    QVERIFY(tap(item("quickActionsButton")));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *action = sceneItem(content, QStringLiteral("quickActionRun-orientation"));
+    QTRY_VERIFY(action && action->isVisible());
+    QVERIFY(tap(action));
+}
+
 void MapViewTest::cyclesOrientationWithQuickAction()
 {
     QTemporaryDir directory;
@@ -562,13 +580,6 @@ void MapViewTest::cyclesOrientationWithQuickAction()
     waitForLayers(window);
     QVERIFY(!QTest::currentTestFailed());
     auto *touch = QTest::createTouchDevice();
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    const auto tap = [touch](QQuickItem *target) {
-        return target && target->window() && CheckedTouch::tapControl(target->window(), touch, target);
-    };
-
     QCOMPARE(map->orientation(), MapView::ManualRotation);
     const QList<MapView::Orientation> expected{
         MapView::MovementDirection, MapView::CompassDirection, MapView::NorthUp, MapView::ManualRotation
@@ -576,13 +587,9 @@ void MapViewTest::cyclesOrientationWithQuickAction()
     auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
     QVERIFY(menu);
     for (const auto orientation : expected) {
-        QVERIFY(tap(item("quickActionsButton")));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        auto *content = menu->property("contentItem").value<QQuickItem *>();
-        QVERIFY(content);
-        auto *action = sceneItem(content, QStringLiteral("quickActionRun-orientation"));
-        QTRY_VERIFY(action && action->isVisible());
-        QVERIFY(tap(action));
+        chooseOrientation(window, touch, menu);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_COMPARE(map->orientation(), orientation);
     }
 
@@ -591,13 +598,9 @@ void MapViewTest::cyclesOrientationWithQuickAction()
     ApplicationProfiles optionsReloaded(settings);
     QCOMPARE(optionsReloaded.mapQuickActionChoices(QStringLiteral("orientation")),
              (QStringList{QString::number(MapView::NorthUp), QString::number(MapView::MovementDirection)}));
-    QVERIFY(tap(item("quickActionsButton")));
-    QTRY_VERIFY(menu->property("opened").toBool());
-    auto *content = menu->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    auto *configuredAction = sceneItem(content, QStringLiteral("quickActionRun-orientation"));
-    QVERIFY(configuredAction && configuredAction->isVisible());
-    QVERIFY(tap(configuredAction));
+    chooseOrientation(window, touch, menu);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(map->orientation(), MapView::NorthUp);
 
     QVERIFY(profiles.addQuickAction(QStringLiteral("mapstyle.change")));
