@@ -16,6 +16,7 @@ private slots:
     void isolatesSparseElevationSegments();
     void analyzesTrackJoinedClockCorrection();
     void analyzesTrackMissingClocks();
+    void analyzesTrackMissingClocks_data();
     void analyzesTrackBoundaryClocks();
     void analyzesTrackGeneralSlopes();
     void analyzesTrackClockCorrection();

@@ -347,11 +347,8 @@ void TrackChartTest::analyzesTrackJoinedClockCorrection()
     checkTrailingCorrection(true);
 }
 
-void TrackChartTest::analyzesTrackMissingClocks()
+static void checkTrailingMissingTime(Tracks &tracks, const QTemporaryDir &directory)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(importGpx(tracks, directory, QStringLiteral("trailing-missing"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
@@ -372,7 +369,10 @@ void TrackChartTest::analyzesTrackMissingClocks()
                  trailingOrigin + qint64(offset));
         QCOMPARE(trailingSlope.at(i).toMap().value(QStringLiteral("elapsed")).toDouble(), offset / 1000.0);
     }
+}
 
+static void checkResumedTime(Tracks &tracks, const QTemporaryDir &directory)
+{
     QVERIFY(importGpx(tracks, directory, QStringLiteral("resumed-time"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
@@ -394,7 +394,10 @@ void TrackChartTest::analyzesTrackMissingClocks()
     QCOMPARE(resumedSpeeds.size(), 2);
     QCOMPARE(resumedSpeeds.last().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(),
              resumedOrigin + 180000);
+}
 
+static void checkSegmentClocks(Tracks &tracks, const QTemporaryDir &directory)
+{
     QVERIFY(importGpx(tracks, directory, QStringLiteral("clock"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-11-30T23:59:00Z</time></trkpt>
@@ -424,6 +427,29 @@ void TrackChartTest::analyzesTrackMissingClocks()
     const auto clockSegment = tracks.segmentChart(clockRow, clockChoices.last().toMap());
     QCOMPARE(clockSegment.value(QStringLiteral("endTimestamp")).toLongLong()
                  - clockSegment.value(QStringLiteral("startTimestamp")).toLongLong(), 60000);
+}
+
+void TrackChartTest::analyzesTrackMissingClocks_data()
+{
+    QTest::addColumn<QString>("track");
+    for (const auto &name : {"trailing-missing", "resumed-time", "clock"})
+        QTest::newRow(name) << QString::fromLatin1(name);
+}
+
+void TrackChartTest::analyzesTrackMissingClocks()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QFETCH(QString, track);
+    if (track == QStringLiteral("trailing-missing"))
+        checkTrailingMissingTime(tracks, directory);
+    else if (track == QStringLiteral("resumed-time"))
+        checkResumedTime(tracks, directory);
+    else {
+        QCOMPARE(track, QStringLiteral("clock"));
+        checkSegmentClocks(tracks, directory);
+    }
 }
 
 void TrackChartTest::analyzesTrackBoundaryClocks()
