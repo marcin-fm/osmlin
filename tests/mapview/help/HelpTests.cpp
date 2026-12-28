@@ -258,6 +258,24 @@ void HelpTest::drawerDismissalDoesNotTapMap_data()
     QTest::newRow("escape") << QStringLiteral("escape");
 }
 
+static void swipeDrawerOverlay(QQuickWindow *window, QPointingDevice *touch, QPoint outside, QPoint end)
+{
+    QTest::touchEvent(window, touch).press(0, outside, window);
+    QTest::touchEvent(window, touch).move(0, (outside + end) / 2, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+}
+
+static void panAfterDismissal(QQuickWindow *window, QPointingDevice *touch, QPoint outside, QPoint end)
+{
+    QTest::touchEvent(window, touch).press(0, outside, window);
+    for (int step = 1; step <= 8; ++step) {
+        QTest::qWait(20);
+        QTest::touchEvent(window, touch).move(0, outside + (end - outside) * step / 8, window);
+    }
+    QTest::touchEvent(window, touch).release(0, end, window);
+}
+
 void HelpTest::drawerDismissalDoesNotTapMap()
 {
     QFETCH(QString, dismissal);
@@ -293,20 +311,6 @@ void HelpTest::drawerDismissalDoesNotTapMap()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    const auto quickSwipe = [&] {
-        QTest::touchEvent(window, touch).press(0, outside, window);
-        QTest::touchEvent(window, touch).move(0, (outside + end) / 2, window);
-        QTest::touchEvent(window, touch).move(0, end, window);
-        QTest::touchEvent(window, touch).release(0, end, window);
-    };
-    const auto pacedSwipe = [&] {
-        QTest::touchEvent(window, touch).press(0, outside, window);
-        for (int step = 1; step <= 8; ++step) {
-            QTest::qWait(20);
-            QTest::touchEvent(window, touch).move(0, outside + (end - outside) * step / 8, window);
-        }
-        QTest::touchEvent(window, touch).release(0, end, window);
-    };
     // Escape used to be checked with an active ruler; establish it without a pan.
     if (dismissal == QStringLiteral("escape")) {
         tap(QPoint(320, 350));
@@ -335,7 +339,7 @@ void HelpTest::drawerDismissalDoesNotTapMap()
         });
         {
             SwipeObserver observer(window);
-            quickSwipe();
+            swipeDrawerOverlay(window, touch, outside, end);
             QVERIFY(observer.completed());
         }
         // A swipe is not required to dismiss the drawer.
@@ -374,7 +378,7 @@ void HelpTest::drawerDismissalDoesNotTapMap()
                              5000);
     QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
     const auto beforeSwipe = map->center();
-    pacedSwipe();
+    panAfterDismissal(window, touch, outside, end);
     QTRY_VERIFY(map->center() != beforeSwipe);
 }
 
