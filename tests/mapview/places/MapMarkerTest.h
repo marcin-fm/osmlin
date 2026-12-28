@@ -8,6 +8,8 @@ class MapMarkerTest : public QObject
 
 private slots:
     void storesMapMarkers();
+    void preservesMissingLegacyCreationTime();
+    void refusesToOverwriteCorruptMarkers();
     void tracksMarkerModelLifetime();
     void notifiesActiveMarkerProperties();
     void selectsActiveMarkerRouteLocations();

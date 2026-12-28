@@ -86,7 +86,13 @@ void MapMarkerTest::storesMapMarkers()
     QCOMPARE(restored.activeMarkers().constFirst().name, QStringLiteral("Second"));
     QVERIFY(restored.remove(0));
     QCOMPARE(restored.rowCount(), 0);
+}
 
+void MapMarkerTest::preservesMissingLegacyCreationTime()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("markers.json"));
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     const QByteArray legacy = R"([{"name":"Legacy","longitude":24,"latitude":56,"color":0}])";
@@ -94,11 +100,20 @@ void MapMarkerTest::storesMapMarkers()
     file.close();
     MapMarkers legacyMarkers(path);
     QCOMPARE(legacyMarkers.rowCount(), 1);
+    const int createdRole = legacyMarkers.roleNames().key("markerCreatedAt", -1);
+    QVERIFY(createdRole >= Qt::UserRole);
     QCOMPARE(legacyMarkers.data(legacyMarkers.index(0), createdRole).toLongLong(), qint64(0));
     QVERIFY(legacyMarkers.setPassed(0, true));
     MapMarkers legacyReopened(path);
     QCOMPARE(legacyReopened.data(legacyReopened.index(0), createdRole).toLongLong(), qint64(0));
+}
 
+void MapMarkerTest::refusesToOverwriteCorruptMarkers()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("markers.json"));
+    QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write("{invalid"), 8);
     file.close();
