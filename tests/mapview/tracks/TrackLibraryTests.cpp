@@ -796,10 +796,8 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     QVERIFY(!tracks.error().isEmpty());
 }
 
-void MapViewTest::colorsTracksByElevationWithTouch()
+static void writeElevationPalettes(const QTemporaryDir &directory)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     const QByteArray gpx = "<gpx version=\"1.1\"><extensions><coloring_type>route_info_surface</coloring_type></extensions><trk><trkseg>"
         "<trkpt lat=\"0\" lon=\"0\"><ele>10</ele></trkpt>"
         "<trkpt lat=\"0\" lon=\"0.004\"><ele>60</ele></trkpt>"
@@ -809,6 +807,83 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("color-palette/route_elevation_test.txt"), "0,0,0,255\n1,0,0,255\n"));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("color-palette/route_elevation_initial.txt"), "0,255,0,255\n1,255,0,255\n"));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("tracks/elevation.gpx"), gpx));
+}
+
+template<typename Find, typename Tap>
+static void saveElevationPalette(QQuickWindow *window, QPointingDevice *touch,
+                                 const Find &item, const Tap &tap)
+{
+    openTrackAppearance(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(tap("trackColoring"));
+    QTRY_VERIFY(item("trackColoring-elevation") && item("trackColoring-elevation")->isVisible());
+    QVERIFY(tap("trackColoring-elevation"));
+    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("elevation"));
+    auto *palette = item("trackGradientPalette");
+    QTRY_VERIFY(palette && palette->isVisible());
+    auto *accessiblePalette = QAccessible::queryAccessibleInterface(palette);
+    QVERIFY(accessiblePalette);
+    QCOMPARE(accessiblePalette->role(), QAccessible::ComboBox);
+    QCOMPARE(accessiblePalette->text(QAccessible::Name), QStringLiteral("Track gradient palette"));
+    QVERIFY(tap("trackGradientPalette"));
+    QTRY_VERIFY(item("trackGradientPalette-test") && item("trackGradientPalette-test")->isVisible());
+    QVERIFY(tap("trackGradientPalette-test"));
+    QTRY_COMPARE(palette->property("currentValue").toString(), QStringLiteral("test"));
+    saveScreenshot(window, QStringLiteral("phone-track-color-by-elevation.png"));
+    auto *save = item("saveTrackAppearance");
+    QTRY_VERIFY(save && save->isVisible());
+    QQuickItem *appearanceScroll = item("trackAppearanceScroll");
+    QVERIFY(appearanceScroll);
+    QQuickItem *appearanceFlick = appearanceScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(appearanceFlick);
+    const QPoint start = appearanceScroll->mapToScene({appearanceScroll->width() * .5, appearanceScroll->height() - 40}).toPoint();
+    const QPoint end = start - QPoint(0, 250);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    auto *appearanceContent = appearanceFlick->property("contentItem").value<QQuickItem *>();
+    QVERIFY(appearanceContent && save);
+    const auto saveCenter = save->mapToItem(appearanceContent, QPointF(save->width() / 2, save->height() / 2));
+    const auto appearanceOrigin = appearanceFlick->property("originY").toReal();
+    const auto appearanceMaximum = qMax(appearanceOrigin, appearanceOrigin
+        + appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
+    appearanceFlick->setProperty("contentY", qBound(appearanceOrigin,
+        saveCenter.y() - appearanceFlick->height() / 2, appearanceMaximum));
+    QTRY_VERIFY(save->isVisible() && appearanceFlick->contains(save->mapToItem(
+        appearanceFlick, QPointF(save->width() / 2, save->height() / 2))));
+    appearanceFlick->setProperty("contentY", appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(save)));
+    QVERIFY(tap("saveTrackAppearance"));
+}
+
+template<typename Find>
+static void closePaletteLayers(QQuickWindow *window, const Find &item)
+{
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QVERIFY(item("trackOverviewPage") && QMetaObject::invokeMethod(item("trackOverviewPage"), "closeRequested"));
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+    if (item("tracksPage") && item("tracksPage")->isVisible()) {
+        QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
+        waitForLayers(window);
+        if (QTest::currentTestFailed())
+            return;
+    }
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+}
+
+void MapViewTest::colorsTracksByElevationWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    writeElevationPalettes(directory);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(directory.filePath("tracks"));
     const int row = tracks.rowForFile("elevation.gpx");
     QVERIFY(row >= 0);
@@ -831,48 +906,9 @@ void MapViewTest::colorsTracksByElevationWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
-    openTrackAppearance(window, touch);
+    saveElevationPalette(window, touch, item, tap);
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(tap("trackColoring"));
-    QTRY_VERIFY(item("trackColoring-elevation") && item("trackColoring-elevation")->isVisible());
-    QVERIFY(tap("trackColoring-elevation"));
-    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("elevation"));
-    auto *palette = item("trackGradientPalette");
-    QTRY_VERIFY(palette && palette->isVisible());
-    auto *accessiblePalette = QAccessible::queryAccessibleInterface(palette);
-    QVERIFY(accessiblePalette);
-    QCOMPARE(accessiblePalette->role(), QAccessible::ComboBox);
-    QCOMPARE(accessiblePalette->text(QAccessible::Name), QStringLiteral("Track gradient palette"));
-    QVERIFY(tap("trackGradientPalette"));
-    QTRY_VERIFY(item("trackGradientPalette-test") && item("trackGradientPalette-test")->isVisible());
-    QVERIFY(tap("trackGradientPalette-test"));
-    QTRY_COMPARE(palette->property("currentValue").toString(), QStringLiteral("test"));
-    saveScreenshot(window, QStringLiteral("phone-track-color-by-elevation.png"));
-    auto *save = item("saveTrackAppearance");
-    QTRY_VERIFY(save && save->isVisible());
-    auto *appearanceScroll = item("trackAppearanceScroll");
-    QVERIFY(appearanceScroll);
-    auto *appearanceFlick = appearanceScroll->property("contentItem").value<QQuickItem *>();
-    QVERIFY(appearanceFlick);
-    const QPoint start = appearanceScroll->mapToScene({appearanceScroll->width() * .5, appearanceScroll->height() - 40}).toPoint();
-    const QPoint end = start - QPoint(0, 250);
-    QTest::touchEvent(window, touch).press(0, start, window);
-    QTest::touchEvent(window, touch).move(0, end, window);
-    QTest::touchEvent(window, touch).release(0, end, window);
-    auto *appearanceContent = appearanceFlick->property("contentItem").value<QQuickItem *>();
-    QVERIFY(appearanceContent && save);
-    const auto saveCenter = save->mapToItem(appearanceContent, QPointF(save->width() / 2, save->height() / 2));
-    const auto appearanceOrigin = appearanceFlick->property("originY").toReal();
-    const auto appearanceMaximum = qMax(appearanceOrigin, appearanceOrigin
-        + appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
-    appearanceFlick->setProperty("contentY", qBound(appearanceOrigin,
-        saveCenter.y() - appearanceFlick->height() / 2, appearanceMaximum));
-    QTRY_VERIFY(save->isVisible() && appearanceFlick->contains(save->mapToItem(
-        appearanceFlick, QPointF(save->width() / 2, save->height() / 2))));
-    appearanceFlick->setProperty("contentY", appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(save)));
-    QVERIFY(tap("saveTrackAppearance"));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("elevation"));
     const auto visibleSegments = tracks.visibleSegments();
     QVERIFY(!visibleSegments.isEmpty());
@@ -883,112 +919,11 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     Tracks reopened(directory.filePath("tracks"));
     const auto persisted = reopened.appearance(reopened.rowForFile("elevation.gpx"));
     QCOMPARE(persisted.value("gradientPalette").toString(), QStringLiteral("test"));
-    auto *stack = window->property("pageStack").value<QObject *>();
-    QVERIFY(stack);
-    auto *layers = stack->property("layers").value<QObject *>();
-    QVERIFY(layers);
-    QVERIFY(item("trackOverviewPage") && QMetaObject::invokeMethod(item("trackOverviewPage"), "closeRequested"));
-    waitForLayers(window);
+    closePaletteLayers(window, item);
     if (QTest::currentTestFailed())
         return;
-    if (item("tracksPage") && item("tracksPage")->isVisible()) {
-        QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
-        waitForLayers(window);
-        if (QTest::currentTestFailed())
-            return;
-    }
-    QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QVERIFY(map->isVisible());
     saveScreenshot(window, QStringLiteral("track-palette-after-initial.png"));
     QTRY_VERIFY(showsTrack(mapImage(window), 0xff0000ff));
     saveScreenshot(window, QStringLiteral("track-palette-after.png"));
-}
-
-void MapViewTest::batchTrackSettingsSignal()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
-        "<trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56.01\" lon=\"24.01\"/>"
-        "</trkseg></trk></gpx>";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("one.gpx"), gpx));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("two.gpx"), gpx));
-    Tracks tracks(directory.path());
-    const int one = tracks.rowForFile("one.gpx");
-    const int two = tracks.rowForFile("two.gpx");
-    QVERIFY(one >= 0);
-    QVERIFY(two >= 0);
-    QSignalSpy changed(&tracks, &Tracks::backupSettingsChanged);
-    QVERIFY(changed.isValid());
-    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"width", "bold"}}));
-    QCOMPARE(changed.size(), 1);
-    QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
-    QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
-    Tracks reopened(directory.path());
-    QCOMPARE(reopened.appearance(reopened.rowForFile("one.gpx")).value("width").toString(), QStringLiteral("bold"));
-    QCOMPARE(reopened.appearance(reopened.rowForFile("two.gpx")).value("width").toString(), QStringLiteral("bold"));
-    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"width", "bold"}}));
-    QCOMPARE(changed.size(), 1);
-    const QVariantMap distanceSplit{{QStringLiteral("type"), QStringLiteral("distance")},
-                                    {QStringLiteral("interval"), 500.0}};
-    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"split", distanceSplit}}));
-    QCOMPARE(changed.size(), 2);
-    QCOMPARE(tracks.splitOptions(one), distanceSplit);
-    QCOMPARE(tracks.splitOptions(two), distanceSplit);
-    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"split", distanceSplit}}));
-    QCOMPARE(changed.size(), 2);
-    QVERIFY(!tracks.setBatchAppearance({"one.gpx", "missing.gpx"}, {{"width", "thin"}}));
-    QCOMPARE(changed.size(), 2);
-    QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
-    QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
-
-    QSignalSpy visibility(&tracks, &Tracks::visibilityChanged);
-    QVERIFY(visibility.isValid());
-    const QVariantMap rejectedSplit{{QStringLiteral("type"), QStringLiteral("time")},
-                                    {QStringLiteral("interval"), 30}};
-    const auto oneAppearance = tracks.appearance(one);
-    const auto twoAppearance = tracks.appearance(two);
-    QVERIFY(!tracks.setBatchAppearance({"one.gpx", "two.gpx"},
-                                       {{"width", "thin"}, {"split", rejectedSplit}, {"showArrows", "true"}}));
-    QCOMPARE(changed.size(), 2);
-    QCOMPARE(visibility.size(), 0);
-    QCOMPARE(tracks.appearance(one), oneAppearance);
-    QCOMPARE(tracks.appearance(two), twoAppearance);
-    QCOMPARE(tracks.splitOptions(one), distanceSplit);
-    QCOMPARE(tracks.splitOptions(two), distanceSplit);
-}
-
-void MapViewTest::trackAppearanceSignalContracts()
-{
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
-        "<trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56.01\" lon=\"24.01\"/>"
-        "</trkseg></trk></gpx>";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("visible.gpx"), gpx));
-    QStringList signalOrder;
-    Tracks tracks(directory.path());
-    const int row = tracks.rowForFile("visible.gpx");
-    QVERIFY(row >= 0);
-    QVERIFY(tracks.setAppearance(row, QStringLiteral("#123456"), QStringLiteral("12")));
-
-    connect(&tracks, &Tracks::visibilityChanged, &tracks, [&] {
-        signalOrder.append(QStringLiteral("visibility"));
-    });
-    connect(&tracks, &Tracks::backupSettingsChanged, &tracks, [&] {
-        signalOrder.append(QStringLiteral("settings"));
-    });
-
-    QVERIFY(tracks.setAppearance(row, QStringLiteral("#123456"), QStringLiteral("12")));
-    QCOMPARE(signalOrder, QStringList{QStringLiteral("visibility")});
-
-    signalOrder.clear();
-    QVERIFY(tracks.setBatchAppearance({"visible.gpx"}, {{"width", "12"}}));
-    QVERIFY(signalOrder.isEmpty());
-
-    const QVariantMap split{{"type", "distance"}, {"interval", 500.0}};
-    QVERIFY(tracks.setBatchAppearance({"visible.gpx", "visible.gpx"}, {{"width", "bold"}, {"split", split}}));
-    QCOMPARE(signalOrder, (QStringList{QStringLiteral("visibility"), QStringLiteral("settings")}));
-    QCOMPARE(tracks.appearance(row).value("width").toString(), QStringLiteral("bold"));
-    QCOMPARE(tracks.splitOptions(row), split);
 }

@@ -1645,6 +1645,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackAnalysisTests.cpp
         tests/mapview/tracks/TrackChartTests.cpp
         tests/mapview/tracks/TrackChartTouchTests.cpp
+        tests/mapview/tracks/appearance/TrackAppearanceSignalTests.cpp
         tests/mapview/tracks/appearance/TrackKeyboardTests.cpp
         tests/mapview/tracks/appearance/TrackRouteInfoTests.cpp
         tests/mapview/tracks/appearance/TrackSlopeTests.cpp
