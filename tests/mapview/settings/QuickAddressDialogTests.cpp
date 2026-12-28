@@ -278,14 +278,8 @@ struct QuickWaypointFixture {
     QQmlComponent component{&engine};
     std::unique_ptr<QObject> object;
 
-    void open()
+    void defineWaypointHarness()
     {
-        QVERIFY(directory.isValid());
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
-        file.close();
-        tracks = std::make_unique<Tracks>(directory.path());
-        QCOMPARE(tracks->rowCount(), 1);
         engine.rootContext()->setContextProperty(QStringLiteral("testTracks"), tracks.get());
         component.setData(R"(
         import QtQuick
@@ -338,6 +332,17 @@ struct QuickWaypointFixture {
             function respond(id, value) { fakeSearch.quickActionAddressReady(id, value) }
         }
     )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/QuickWaypointOwnerTest.qml")));
+    }
+
+    void open()
+    {
+        QVERIFY(directory.isValid());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
+        file.close();
+        tracks = std::make_unique<Tracks>(directory.path());
+        QCOMPARE(tracks->rowCount(), 1);
+        defineWaypointHarness();
         object.reset(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(object.get());
