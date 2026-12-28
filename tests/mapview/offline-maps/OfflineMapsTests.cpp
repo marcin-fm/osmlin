@@ -792,30 +792,39 @@ void OfflineMapsTest::activatesNewDownloadOnPhone()
     saveScreenshot(window, QStringLiteral("phone-managed-maps.png"));
 }
 
-void OfflineMapsTest::updatesOpenMapOnPhone()
+static void writeMapUpdate(const QString &path, const QString &zipPath,
+                           const QString &indexPath, qint64 timestamp)
 {
     using namespace MapDownloadFixtures;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     QFile source(QStringLiteral(OSMLIN_TEST_MAP));
     QVERIFY(source.open(QIODevice::ReadOnly));
     const auto oldMap = source.readAll();
     // This fixture ends with versionConfirm; override its date immediately before that field.
     const auto versionConfirm = QByteArray::fromHex("800202");
     QVERIFY(oldMap.endsWith(versionConfirm));
-    constexpr qint64 timestamp = 1767225600000;
     const auto update = oldMap.chopped(versionConfirm.size()) + obfDateField(timestamp) + versionConfirm;
-    const auto path = directory.filePath(QStringLiteral("Test_region.obf"));
-    const auto file = QUrl::fromLocalFile(path);
     const auto zip = archiveBytes("Test_region_2.obf", update, false);
-    const auto zipPath = directory.filePath(QStringLiteral("Test_region_2.obf.zip"));
-    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeFile(path, oldMap));
     QVERIFY(writeFile(zipPath, zip));
     QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
         "<osmand_regions><region type=\"map\" name=\"Test_region_2.obf.zip\" timestamp=\""
         + QByteArray::number(timestamp) + "\" containerSize=\"" + QByteArray::number(zip.size())
         + "\" contentSize=\"" + QByteArray::number(update.size()) + "\"/></osmand_regions>", true)));
+}
+
+void OfflineMapsTest::updatesOpenMapOnPhone()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    constexpr qint64 timestamp = 1767225600000;
+    const auto path = directory.filePath(QStringLiteral("Test_region.obf"));
+    const auto file = QUrl::fromLocalFile(path);
+    const auto zipPath = directory.filePath(QStringLiteral("Test_region_2.obf.zip"));
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    writeMapUpdate(path, zipPath, indexPath, timestamp);
+    if (QTest::currentTestFailed())
+        return;
 
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
     QQmlApplicationEngine engine;
