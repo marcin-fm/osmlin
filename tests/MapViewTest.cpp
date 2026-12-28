@@ -301,37 +301,10 @@ static int stallRoutingWorker(const QString &directory)
         pause();
 }
 
-int main(int argc, char **argv)
+static auto guiTestSuites()
 {
-    if (argc == 2 && QByteArray(argv[1]) == "--native-router"
-        && qEnvironmentVariableIntValue("OSMLIN_TEST_SHUTDOWN_PARENT") == getppid()
-        && !qEnvironmentVariableIsEmpty("OSMLIN_TEST_SHUTDOWN_DIR"))
-        return stallRoutingWorker(qEnvironmentVariable("OSMLIN_TEST_SHUTDOWN_DIR"));
-    if (argc == 2 && QByteArray(argv[1]) == "--native-router")
-        return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
-    qunsetenv("OSMLIN_TEST_SHUTDOWN_DIR");
-    qunsetenv("OSMLIN_TEST_SHUTDOWN_PARENT");
-    QByteArray shutdownProbe;
-    if (argc == 6 && QByteArray(argv[1]) == "--suite" && QByteArray(argv[2]) == "track-target-gui"
-        && QByteArray(argv[3]) == "boundsShutdownThroughCoreRelease" && QByteArray(argv[4]) == "--shutdown-probe") {
-        shutdownProbe = argv[5];
-        if (shutdownProbe.isEmpty() || !qputenv("OSMLIN_TEST_SHUTDOWN_DIR", shutdownProbe)
-            || !qputenv("OSMLIN_TEST_SHUTDOWN_PARENT", QByteArray::number(getpid())))
-            return 26;
-        argc = 4;
-        argv[argc] = nullptr;
-    }
-    if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker")
-        return runPersistentTrackWorker(argc, argv);
-    if (argc == 4 && QByteArray(argv[1]) == "--track-limit-worker")
-        return runTrackLimitWorker(argc, argv);
-    if (argc == 3 && QByteArray(argv[1]) == "--inspect-track-visibility")
-        return inspectTrackVisibility(argc, argv);
-    if (argc == 3 && QByteArray(argv[1]) == "--verify-profile-settings")
-        return verifyProfileSettings(argc, argv);
-
     using Factory = std::unique_ptr<QObject> (*)();
-    const QHash<QByteArray, Factory> suites = {
+    return QHash<QByteArray, Factory>{
         {"profiles-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ProfilesTest>(); } },
         {"preferences-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PreferencesTest>(); }},
         {"smart-track-folders-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackFolderTest>(); } },
@@ -397,41 +370,10 @@ int main(int argc, char **argv)
              return std::make_unique<TrackBackupExportTest>();
          }},
     };
-    if (argc == 2 && QByteArray(argv[1]) == "--list-suites") {
-        QStringList names;
-        names.reserve(suites.size());
-        for (auto it = suites.cbegin(); it != suites.cend(); ++it)
-            names.append(QString::fromLatin1(it.key()));
-        names.sort();
-        for (const auto &name : names)
-            puts(name.toUtf8().constData());
-        return EXIT_SUCCESS;
-    }
-    QByteArray suite = "map-view";
-    if (argc > 1 && QByteArray(argv[1]) == "--suite") {
-        if (argc < 3 || !suites.contains(argv[2])) {
-            qCritical("Missing or unknown GUI test suite");
-            return EXIT_FAILURE;
-        }
-        suite = argv[2];
-        for (int i = 1; i + 2 <= argc; ++i)
-            argv[i] = argv[i + 2];
-        argc -= 2;
-    }
-    const bool listingTags = argc == 2 && QByteArray(argv[1]) == "-datatags";
-    MapView::configureGraphics();
-    QGuiApplication app(argc, argv);
-    const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
-    if (!breezePreview.isEmpty() && !PhonePalette::applyBreezePreview(breezePreview))
-        return EXIT_FAILURE;
-    QTemporaryDir settingsDirectory;
-    if (!settingsDirectory.isValid())
-        return EXIT_FAILURE;
-    app.setOrganizationName(QStringLiteral("osmlin-tests"));
-    app.setOrganizationDomain(QStringLiteral("osmlin-tests.invalid"));
-    const auto settingsPath = qEnvironmentVariable("OSMLIN_TEST_SETTINGS_DIR", settingsDirectory.path());
-    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsPath);
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsPath);
+}
+
+static void registerGuiTestTypes()
+{
     qmlRegisterType<MapView>("Osmlin", 1, 0, "MapView");
     qmlRegisterType<TouchpadScroll>("Osmlin", 1, 0, "TouchpadScroll");
     qmlRegisterType<SolarWidgets>("Osmlin", 1, 0, "SolarWidgets");
@@ -482,6 +424,74 @@ int main(int argc, char **argv)
     qmlRegisterType<TrackList>("Osmlin", 1, 0, "TrackList");
     qmlRegisterUncreatableType<TravelGuide>("Osmlin", 1, 0, "TravelGuide", "Provided by the application");
     qmlRegisterUncreatableType<WeatherForecast>("Osmlin", 1, 0, "WeatherForecast", "Provided by the application");
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router"
+        && qEnvironmentVariableIntValue("OSMLIN_TEST_SHUTDOWN_PARENT") == getppid()
+        && !qEnvironmentVariableIsEmpty("OSMLIN_TEST_SHUTDOWN_DIR"))
+        return stallRoutingWorker(qEnvironmentVariable("OSMLIN_TEST_SHUTDOWN_DIR"));
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router")
+        return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
+    qunsetenv("OSMLIN_TEST_SHUTDOWN_DIR");
+    qunsetenv("OSMLIN_TEST_SHUTDOWN_PARENT");
+    QByteArray shutdownProbe;
+    if (argc == 6 && QByteArray(argv[1]) == "--suite" && QByteArray(argv[2]) == "track-target-gui"
+        && QByteArray(argv[3]) == "boundsShutdownThroughCoreRelease" && QByteArray(argv[4]) == "--shutdown-probe") {
+        shutdownProbe = argv[5];
+        if (shutdownProbe.isEmpty() || !qputenv("OSMLIN_TEST_SHUTDOWN_DIR", shutdownProbe)
+            || !qputenv("OSMLIN_TEST_SHUTDOWN_PARENT", QByteArray::number(getpid())))
+            return 26;
+        argc = 4;
+        argv[argc] = nullptr;
+    }
+    if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker")
+        return runPersistentTrackWorker(argc, argv);
+    if (argc == 4 && QByteArray(argv[1]) == "--track-limit-worker")
+        return runTrackLimitWorker(argc, argv);
+    if (argc == 3 && QByteArray(argv[1]) == "--inspect-track-visibility")
+        return inspectTrackVisibility(argc, argv);
+    if (argc == 3 && QByteArray(argv[1]) == "--verify-profile-settings")
+        return verifyProfileSettings(argc, argv);
+
+    const auto suites = guiTestSuites();
+    if (argc == 2 && QByteArray(argv[1]) == "--list-suites") {
+        QStringList names;
+        names.reserve(suites.size());
+        for (auto it = suites.cbegin(); it != suites.cend(); ++it)
+            names.append(QString::fromLatin1(it.key()));
+        names.sort();
+        for (const auto &name : names)
+            puts(name.toUtf8().constData());
+        return EXIT_SUCCESS;
+    }
+    QByteArray suite = "map-view";
+    if (argc > 1 && QByteArray(argv[1]) == "--suite") {
+        if (argc < 3 || !suites.contains(argv[2])) {
+            qCritical("Missing or unknown GUI test suite");
+            return EXIT_FAILURE;
+        }
+        suite = argv[2];
+        for (int i = 1; i + 2 <= argc; ++i)
+            argv[i] = argv[i + 2];
+        argc -= 2;
+    }
+    const bool listingTags = argc == 2 && QByteArray(argv[1]) == "-datatags";
+    MapView::configureGraphics();
+    QGuiApplication app(argc, argv);
+    const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
+    if (!breezePreview.isEmpty() && !PhonePalette::applyBreezePreview(breezePreview))
+        return EXIT_FAILURE;
+    QTemporaryDir settingsDirectory;
+    if (!settingsDirectory.isValid())
+        return EXIT_FAILURE;
+    app.setOrganizationName(QStringLiteral("osmlin-tests"));
+    app.setOrganizationDomain(QStringLiteral("osmlin-tests.invalid"));
+    const auto settingsPath = qEnvironmentVariable("OSMLIN_TEST_SETTINGS_DIR", settingsDirectory.path());
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsPath);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsPath);
+    registerGuiTestTypes();
     // The launcher enumerates every GUI suite. Keep data providers independent of native map setup.
     if (listingTags) {
         auto test = suites.value(suite)();
