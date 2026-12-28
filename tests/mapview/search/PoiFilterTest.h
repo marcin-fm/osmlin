@@ -40,5 +40,6 @@ private slots:
     void preservesNamedPlaceIdentity();
     void mergesPlaceMetadataWithoutReranking();
     void checksPoiCatalogVisibility();
+    void matchesRouteTilesAcrossDateline();
     void searchesEnglishFallbackPoiTypeSuggestions();
 };

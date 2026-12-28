@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "PoiFilterTest.h"
 #include "SearchTestSupport.h"
 #include "history/SearchHistoryTest.h"
 #include "places/Favorites.h"
@@ -347,7 +348,7 @@ static void findBiergartenLocation(MapSearch &search, const std::shared_ptr<OsmA
     location = search.data(search.index(placeRow()), locationRole).toPointF();
 }
 
-void MapViewTest::findsPoisAlongRoute()
+void PoiFilterTest::matchesRouteTilesAcrossDateline()
 {
     const RoutePoiCorridor dateline({{179.997, 0}, {-179.997, 0}}, 100);
     QVERIFY(dateline.containsTile(0, 32768, 16));
@@ -356,7 +357,10 @@ void MapViewTest::findsPoisAlongRoute()
     QVERIFY(dateline.containsTile(131071, 65536, 17));
     QVERIFY(!dateline.containsTile(32768, 32768, 16));
     QVERIFY(!dateline.containsTile(-1, 32768, 16));
+}
 
+void MapViewTest::findsPoisAlongRoute()
+{
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto file = searchMap(QStringLiteral("poi_biergarten"), directory);
