@@ -224,6 +224,13 @@ void PluginTest::identifiesPluginPackageActions()
         QTRY_VERIFY(findNamed(verb.toLower() + QStringLiteral("PluginPackage"), verb + QStringLiteral(" package")));
 }
 
+static QByteArray renderingPackage()
+{
+    return MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+                                              {"rendering/valley.render.xml", valleyStyle},
+                                              {"resources/ridge.render.xml", ridgeStyle}});
+}
+
 void PluginTest::opensPluginPackageWithTouch()
 {
     const QTemporaryDir directory;
@@ -231,13 +238,8 @@ void PluginTest::opensPluginPackageWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     BundledPlugins plugins(settings);
     PluginPackages packages(directory.filePath(QStringLiteral("packages")));
-    QFile input(directory.filePath(QStringLiteral("example.osf")));
-    const auto archive = MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
-                                                            {"rendering/valley.render.xml", valleyStyle},
-                                                            {"resources/ridge.render.xml", ridgeStyle}});
-    QVERIFY(input.open(QIODevice::WriteOnly));
-    QCOMPARE(input.write(archive), archive.size());
-    input.close();
+    const auto packagePath = directory.filePath(QStringLiteral("example.osf"));
+    QVERIFY(writeBytes(packagePath, renderingPackage()));
 
     PluginMapWindow fixture;
     fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
@@ -278,7 +280,7 @@ void PluginTest::opensPluginPackageWithTouch()
     pickerWindow->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(pickerWindow));
     QVERIFY(tapControl(touch, entry()));
-    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(input.fileName()));
+    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(packagePath));
     auto *open = visibleItemWithText(pickerWindow, QStringLiteral("Open"));
     QTRY_VERIFY(open && open->isEnabled());
     QVERIFY(tapControl(touch, open));
@@ -292,9 +294,7 @@ void PluginTest::opensPluginPackageWithTouch()
 static void prepareStylePackages(const QTemporaryDir &directory, PluginPackages &packages, const QString &local)
 {
     const auto path = directory.filePath(QStringLiteral("example.osf"));
-    QVERIFY(writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
-                                                                 {"rendering/valley.render.xml", valleyStyle},
-                                                                 {"resources/ridge.render.xml", ridgeStyle}})));
+    QVERIFY(writeBytes(path, renderingPackage()));
     const auto invalid = directory.filePath(QStringLiteral("broken.osf"));
     QVERIFY(writeBytes(invalid, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest}})));
     QVERIFY(writeBytes(local, valleyStyle));
@@ -462,14 +462,9 @@ void PluginTest::togglesPluginStylesWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     BundledPlugins plugins(settings);
     PluginPackages packages(directory.filePath(QStringLiteral("packages")));
-    QFile input(directory.filePath(QStringLiteral("example.osf")));
-    const auto archive = MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
-                                                            {"rendering/valley.render.xml", valleyStyle},
-                                                            {"resources/ridge.render.xml", ridgeStyle}});
-    QVERIFY(input.open(QIODevice::WriteOnly));
-    QCOMPARE(input.write(archive), archive.size());
-    input.close();
-    QVERIFY2(packages.importPackage(QUrl::fromLocalFile(input.fileName())), qPrintable(packages.error()));
+    const auto packagePath = directory.filePath(QStringLiteral("example.osf"));
+    QVERIFY(writeBytes(packagePath, renderingPackage()));
+    QVERIFY2(packages.importPackage(QUrl::fromLocalFile(packagePath)), qPrintable(packages.error()));
 
     PluginMapWindow fixture;
     fixture.open(plugins, packages, settings, directory.filePath(QStringLiteral("styles")));
