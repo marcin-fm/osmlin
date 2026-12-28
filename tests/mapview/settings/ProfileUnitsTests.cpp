@@ -90,7 +90,8 @@ void PreferencesTest::formatsProfileUnits()
     QCOMPARE(reloaded.speedUnit(), UnitFormatter::MilesPerHour);
 }
 
-static void chooseDesktopDistance(QQuickWindow *window, QQuickItem *combo, ApplicationProfiles &profiles)
+static void chooseDesktopDistance(QQuickWindow *window, QQuickItem *combo,
+                                  ApplicationProfiles &profiles, QSettings &settings)
 {
     revealControl(combo);
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-scrolled.png"));
@@ -103,6 +104,13 @@ static void chooseDesktopDistance(QQuickWindow *window, QQuickItem *combo, Appli
     QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 5);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    {
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles restored(reopened);
+        QCOMPARE(restored.distanceUnit(), UnitFormatter::NauticalFeet);
+    }
     QTRY_COMPARE(combo->property("currentText").toString(), QStringLiteral("Nautical miles and feet"));
     auto *popup = combo->property("popup").value<QObject *>();
     QVERIFY(popup);
@@ -187,7 +195,7 @@ void PreferencesTest::changesUnitsOnDesktop()
     auto *combo = item("profileDistanceUnit");
     QVERIFY(combo);
     QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
-    chooseDesktopDistance(window, combo, profiles);
+    chooseDesktopDistance(window, combo, profiles, settings);
     if (QTest::currentTestFailed())
         return;
     auto *angle = item("profileAngleUnit");
@@ -196,6 +204,13 @@ void PreferencesTest::changesUnitsOnDesktop()
     chooseDesktopAngle(window, angle, profiles);
     if (QTest::currentTestFailed())
         return;
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    {
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles restored(reopened);
+        QCOMPARE(restored.angleUnit(), UnitFormatter::Mils);
+    }
     const QPointF wheelPos = scroll->mapToScene(QPointF(scroll->width() * 0.7, scroll->height() * 0.7));
     for (int step = 0; step < 30 && !scroll->property("atYEnd").toBool(); ++step) {
         QWheelEvent wheel(wheelPos, window->mapToGlobal(wheelPos.toPoint()), QPoint(), QPoint(0, -120),
