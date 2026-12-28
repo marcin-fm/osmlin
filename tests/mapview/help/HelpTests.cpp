@@ -70,6 +70,33 @@ private:
 };
 }
 
+// Sample two regions of the fixed fixture view: a colored diagonal and
+// its neighboring background. The loading grid and stale day frame
+// must not satisfy the night signature.
+static bool matchesDirectionsMap(const QImage &frame, bool night)
+{
+    if (frame.size() != QSize(390, 720))
+        return false;
+    int colored = 0, background = 0;
+    for (int y = 260; y < 280; ++y) {
+        for (int x = 100; x < 120; ++x) {
+            const auto p = frame.pixel(x, y);
+            if (qRed(p) > qGreen(p) + 30 && qRed(p) > qBlue(p) + 30
+                && (night ? qRed(p) < 190 : qRed(p) > 190))
+                ++colored;
+        }
+    }
+    for (int y = 275; y < 305; ++y) {
+        for (int x = 180; x < 210; ++x) {
+            const auto p = frame.pixel(x, y);
+            if (night ? (qRed(p) < 75 && qGreen(p) < 85 && qBlue(p) < 95)
+                      : (qRed(p) > 180 && qGreen(p) > 180 && qBlue(p) > 180))
+                ++background;
+        }
+    }
+    return colored >= 40 && background >= 300;
+}
+
 void HelpTest::opensDirectionsOverRenderedMap()
 {
     QTemporaryDir directory;
@@ -86,44 +113,19 @@ void HelpTest::opensDirectionsOverRenderedMap()
     MapSession session(*map, settings, &profiles);
     map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
     QTRY_VERIFY(map->mapAvailable());
-    // Sample two regions of the fixed fixture view: a colored diagonal and
-    // its neighboring background. The loading grid and stale day frame
-    // must not satisfy the night signature.
-    const auto matchesFixture = [](const QImage &frame, bool night) {
-        if (frame.size() != QSize(390, 720))
-            return false;
-        int colored = 0, background = 0;
-        for (int y = 260; y < 280; ++y) {
-            for (int x = 100; x < 120; ++x) {
-                const auto p = frame.pixel(x, y);
-                if (qRed(p) > qGreen(p) + 30 && qRed(p) > qBlue(p) + 30
-                    && (night ? qRed(p) < 190 : qRed(p) > 190))
-                    ++colored;
-            }
-        }
-        for (int y = 275; y < 305; ++y) {
-            for (int x = 180; x < 210; ++x) {
-                const auto p = frame.pixel(x, y);
-                if (night ? (qRed(p) < 75 && qGreen(p) < 85 && qBlue(p) < 95)
-                          : (qRed(p) > 180 && qGreen(p) > 180 && qBlue(p) > 180))
-                    ++background;
-            }
-        }
-        return colored >= 40 && background >= 300;
-    };
     auto *touch = QTest::createTouchDevice();
     for (const auto palette : {MapView::Day, MapView::Night}) {
         const bool night = palette == MapView::Night;
         map->setPalette(palette);
         QTRY_COMPARE(map->nightColors(), night);
-        for (int attempt = 0; attempt < 120 && !matchesFixture(window->grabWindow(), night); ++attempt)
+        for (int attempt = 0; attempt < 120 && !matchesDirectionsMap(window->grabWindow(), night); ++attempt)
             QTest::qWait(250);
         saveScreenshot(window, palette == MapView::Day ? QStringLiteral("directions-map-day-settled.png")
                                                        : QStringLiteral("directions-map-night-settled.png"));
         const auto frame = window->grabWindow();
-        QVERIFY(matchesFixture(frame, night));
+        QVERIFY(matchesDirectionsMap(frame, night));
         if (!night)
-            QVERIFY(!matchesFixture(frame, true));
+            QVERIFY(!matchesDirectionsMap(frame, true));
         auto *route = sceneItem(window->contentItem(), QStringLiteral("compactAction-routeAction"));
         QTRY_VERIFY(route && route->isVisible() && route->isEnabled());
         saveScreenshot(window, palette == MapView::Day ? QStringLiteral("directions-map-day.png")
@@ -136,7 +138,7 @@ void HelpTest::opensDirectionsOverRenderedMap()
         map->routePlanner()->clear();
         QTRY_VERIFY(!panel->isVisible());
         QTRY_VERIFY(route->isVisible() && route->isEnabled());
-        QTRY_VERIFY_WITH_TIMEOUT(matchesFixture(window->grabWindow(), night), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(matchesDirectionsMap(window->grabWindow(), night), 30000);
     }
 }
 
