@@ -69,72 +69,38 @@ private:
 
 }
 
-void ProfileArchiveTest::rejectsShortArchiveEntries()
+namespace {
+// A read error after the advertised bytes is not a clean EOF.
+class FailedEofInput final : public ArchiveInput
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto path = directory.filePath(QStringLiteral("backup.osf"));
-    const auto original = QByteArrayLiteral("old backup");
-    const auto attempt = [&](QIODevice &input) {
-        QSaveFile output(path);
-        if (!output.open(QIODevice::WriteOnly))
-            return false;
-        auto writer = OsfArchive::openZipWriter(output);
-        return writer && OsfArchive::writeEntry(writer.get(), QStringLiteral("entry"), input)
-            && archive_write_close(writer.get()) == ARCHIVE_OK && output.commit();
-    };
-    const auto verifyPreserved = [&] {
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll(), original);
-    };
+public:
+    using ArchiveInput::ArchiveInput;
+    bool failed = false;
+protected:
+    qint64 readData(char *data, qint64 maxSize) override
     {
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QCOMPARE(file.write(original), qint64(original.size()));
+        const auto count = ArchiveInput::readData(data, maxSize);
+        if (count != 0 || maxSize == 0)
+            return count;
+        failed = true;
+        return -1;
     }
-    ArchiveInput shortInput("abc", 6);
-    QVERIFY(!attempt(shortInput));
-    verifyPreserved();
-    // A read error after the advertised bytes is not a clean EOF.
-    class FailedEofInput final : public ArchiveInput
-    {
-    public:
-        using ArchiveInput::ArchiveInput;
-        bool failed = false;
-    protected:
-        qint64 readData(char *data, qint64 maxSize) override
-        {
-            const auto count = ArchiveInput::readData(data, maxSize);
-            if (count != 0 || maxSize == 0)
-                return count;
-            failed = true;
-            return -1;
-        }
-    };
-    FailedEofInput failedEof("abcdef", 6);
-    QVERIFY(!attempt(failedEof));
-    QVERIFY(failedEof.failed);
-    QCOMPARE(failedEof.pos(), qint64(6));
-    verifyPreserved();
-    ArchiveInput excessInput("abcdef", 3);
-    QVERIFY(!attempt(excessInput));
-    verifyPreserved();
-    ArchiveInput sequentialInput("abc", 3, true);
-    QVERIFY(!attempt(sequentialInput));
-    verifyPreserved();
-    ArchiveInput unknownInput("abc", -1);
-    QVERIFY(!attempt(unknownInput));
-    verifyPreserved();
-    QBuffer positioned;
-    positioned.setData(QByteArrayLiteral("abcdef"));
-    QVERIFY(positioned.open(QIODevice::ReadOnly));
-    QVERIFY(positioned.seek(2));
-    QVERIFY(!attempt(positioned));
-    QCOMPARE(positioned.pos(), 2);
-    verifyPreserved();
+};
+
+bool commitArchiveEntry(const QString &path, QIODevice &input)
+{
+    QSaveFile output(path);
+    if (!output.open(QIODevice::WriteOnly))
+        return false;
+    auto writer = OsfArchive::openZipWriter(output);
+    return writer && OsfArchive::writeEntry(writer.get(), QStringLiteral("entry"), input)
+        && archive_write_close(writer.get()) == ARCHIVE_OK && output.commit();
+}
+
+void checkValidEntries(const QString &path)
+{
     ArchiveInput normalInput("abcdef", 6);
-    QVERIFY(attempt(normalInput));
+    QVERIFY(commitArchiveEntry(path, normalInput));
     auto reader = OsfArchive::openZip(path);
     QVERIFY(reader);
     archive_entry *header = nullptr;
@@ -146,7 +112,7 @@ void ProfileArchiveTest::rejectsShortArchiveEntries()
     QCOMPARE(actual, QByteArrayLiteral("abcdef"));
     QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_EOF);
     ArchiveInput emptyInput({}, 0);
-    QVERIFY(attempt(emptyInput));
+    QVERIFY(commitArchiveEntry(path, emptyInput));
     reader = OsfArchive::openZip(path);
     QVERIFY(reader);
     QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_OK);
@@ -155,6 +121,62 @@ void ProfileArchiveTest::rejectsShortArchiveEntries()
     QVERIFY(OsfArchive::extract(reader.get(), extracted, 1024));
     QVERIFY(actual.isEmpty());
     QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_EOF);
+}
+}
+
+void ProfileArchiveTest::rejectsShortArchiveEntries()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("backup.osf"));
+    const auto original = QByteArrayLiteral("old backup");
+    const auto verifyPreserved = [&] {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    };
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(original), qint64(original.size()));
+    }
+    ArchiveInput shortInput("abc", 6);
+    QVERIFY(!commitArchiveEntry(path, shortInput));
+    verifyPreserved();
+    if (QTest::currentTestFailed())
+        return;
+    FailedEofInput failedEof("abcdef", 6);
+    QVERIFY(!commitArchiveEntry(path, failedEof));
+    QVERIFY(failedEof.failed);
+    QCOMPARE(failedEof.pos(), qint64(6));
+    verifyPreserved();
+    if (QTest::currentTestFailed())
+        return;
+    ArchiveInput excessInput("abcdef", 3);
+    QVERIFY(!commitArchiveEntry(path, excessInput));
+    verifyPreserved();
+    if (QTest::currentTestFailed())
+        return;
+    ArchiveInput sequentialInput("abc", 3, true);
+    QVERIFY(!commitArchiveEntry(path, sequentialInput));
+    verifyPreserved();
+    if (QTest::currentTestFailed())
+        return;
+    ArchiveInput unknownInput("abc", -1);
+    QVERIFY(!commitArchiveEntry(path, unknownInput));
+    verifyPreserved();
+    if (QTest::currentTestFailed())
+        return;
+    QBuffer positioned;
+    positioned.setData(QByteArrayLiteral("abcdef"));
+    QVERIFY(positioned.open(QIODevice::ReadOnly));
+    QVERIFY(positioned.seek(2));
+    QVERIFY(!commitArchiveEntry(path, positioned));
+    QCOMPARE(positioned.pos(), 2);
+    verifyPreserved();
+    if (QTest::currentTestFailed())
+        return;
+    checkValidEntries(path);
 }
 
 void ProfileArchiveTest::rejectsArchiveFileSizeChanges()
