@@ -24,6 +24,11 @@
 #include <optional>
 #include <thread>
 
+static QJsonArray importedRoad()
+{
+    return QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"imported","appModeKey":"car"}]})").object().value("items").toArray();
+}
+
 void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
 {
     const QTemporaryDir directory;
@@ -31,7 +36,7 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     RoutePlanner planner;
     planner.setSettings(settings);
     planner.setMaps({QUrl::fromLocalFile(directory.filePath("fixture.obf"))});
-    const auto input = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"imported","appModeKey":"car"}]})").object().value("items").toArray();
+    const auto input = importedRoad();
     QPromise<std::optional<RouteProvider::Road>> promise;
     promise.start();
     planner.m_avoidedRoads.m_roadLookupPending = true;
@@ -59,7 +64,15 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     RoutePlanner reopened;
     reopened.setSettings(settings);
     QCOMPARE(reopened.avoidedRoadsForBackup().size(), 2);
+}
 
+void AvoidedRoadRestoreTest::changesProfileDuringLookupCompletion()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto input = importedRoad();
+    QStringList skipped;
+    QString error;
     QSettings secondSettings(directory.filePath("second.ini"), QSettings::IniFormat);
     secondSettings.setValue("unrelated", "sentinel");
     RoutePlanner changingProfile;
@@ -87,7 +100,12 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     QCOMPARE(secondSettings.value("unrelated").toString(), QStringLiteral("sentinel"));
     QVERIFY2(changingProfile.restoreAvoidedRoads(input, skipped, error), qPrintable(error));
     QCOMPARE(changingProfile.avoidedRoadsForBackup().size(), 1);
+}
 
+void AvoidedRoadRestoreTest::changesMapsDuringLookupCompletion()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QSettings mapSettings(directory.filePath("map.ini"), QSettings::IniFormat);
     RoutePlanner changingMap;
     changingMap.setSettings(mapSettings);

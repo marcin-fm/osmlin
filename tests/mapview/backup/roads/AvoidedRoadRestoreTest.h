@@ -8,4 +8,6 @@ class AvoidedRoadRestoreTest : public QObject
 
 private slots:
     void rejectsUnsafeAvoidedRoadPlans();
+    void changesProfileDuringLookupCompletion();
+    void changesMapsDuringLookupCompletion();
 };
