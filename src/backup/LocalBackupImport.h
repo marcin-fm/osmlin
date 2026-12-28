@@ -37,6 +37,9 @@ public:
                         bool navigationHistory, const std::function<bool(const QString &)> &validFileName);
 
 private:
+    struct RestorePlan;
+    struct HistoryRestore;
+    bool restore(RestorePlan &plan);
     bool finish(const QString &error, const QString &message = {});
 
     Dependencies m_dependencies;

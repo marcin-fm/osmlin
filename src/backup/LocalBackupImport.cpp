@@ -28,8 +28,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
-#include <QScopedValueRollback>
-#include <QSaveFile>
+#include <optional>
 #include <QSet>
 #include <QTemporaryDir>
 #include <algorithm>
@@ -104,64 +103,48 @@ bool stageEntries(const QString &path, const QTemporaryDir &staging, QList<Backu
         return !entry.stagedPath.isEmpty();
     });
 }
+
+struct Categories {
+    bool includeFavorites, includeTracks, includeSmartFolders, includeProfiles, includeSearchHistory;
+    bool includeStyles, includeMaps, includeAvoidedRoads, includeNavigationHistory;
+};
 }
 
-LocalBackupImport::LocalBackupImport(Dependencies dependencies, Completion completion)
-    : m_dependencies(dependencies), m_completion(std::move(completion))
-{
-}
-
-bool LocalBackupImport::finish(const QString &error, const QString &message)
-{
-    return m_completion({error, message});
-}
-
-bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites, bool includeTracks,
-                                       bool includeSmartFolders, bool includeProfiles, bool includeSearchHistory, bool includeStyles,
-                                       bool includeMaps, bool includeAvoidedRoads, bool includeNavigationHistory,
-                                       const std::function<bool(const QString &)> &validFileName)
-{
-    if (!includeFavorites && !includeTracks && !includeSmartFolders && !includeProfiles && !includeSearchHistory && !includeStyles && !includeMaps && !includeAvoidedRoads && !includeNavigationHistory)
-        return finish(QCoreApplication::translate("PlaceBackup", "Select at least one category."));
-    if (!source.isLocalFile() || !validFileName(source.fileName()))
-        return finish(QCoreApplication::translate("PlaceBackup", "Choose a local .osf or .osf.zip backup file."));
-    if (!m_dependencies.metadataFile.isEmpty() && QFileInfo::exists(m_dependencies.metadataFile + QStringLiteral(".restore")))
-        return finish(QCoreApplication::translate("PlaceBackup", "An interrupted resource restore requires recovery."));
-    const auto path = source.toLocalFile();
-    const auto manifest = readManifest(path);
-    const auto version = manifest.value(QStringLiteral("version")).toInt(-1);
-    const auto items = manifest.value(QStringLiteral("items")).toArray();
-    if (items.isEmpty() || items.size() >= maxEntries
-        || (manifest.contains(QStringLiteral("version")) && (version < 1 || version > manifestVersion)))
-        return finish(QCoreApplication::translate("PlaceBackup", "This is not a supported OsmAnd backup."));
-
+// Own the staged payload until completion, including failure callbacks. Selection
+// and decoding validate the whole restore before any destination is modified.
+struct LocalBackupImport::RestorePlan {
     QList<ProfileArchive::Profile> profiles;
-    if (includeProfiles) {
-        if (!m_dependencies.profiles)
-            return finish(QCoreApplication::translate("PlaceBackup", "App profiles are not available."));
-        for (const auto &item : items) {
-            const auto entry = item.toObject();
-            const auto owner = entry.value(QStringLiteral("pluginId"));
-            if (entry.value(QStringLiteral("type")).toString() == QLatin1String("PROFILE")
-                && !owner.isUndefined() && !owner.isString())
-                return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's app profiles."));
-        }
-        const bool hasProfiles = std::any_of(items.begin(), items.end(), [](const auto &item) {
-            const auto entry = item.toObject();
-            return entry.value("type").toString() == QLatin1String("PROFILE")
-                && entry.value("pluginId").toString().isEmpty();
-        });
-        if (hasProfiles) {
-            const auto decoded = ProfileArchive::read(path);
-            if (!decoded)
-                return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's app profiles."));
-            profiles = *decoded;
-        }
+    QList<BackupEntry> entries;
+    QSet<QString> unsupported;
+    QList<std::shared_ptr<const Gpx>> favorites;
+    QList<BackupEntry> tracks;
+    QList<BackupEntry> styles;
+    QList<BackupEntry> maps;
+    SmartTrackFolders::Folders smart;
+    QJsonArray history;
+    QJsonArray navigationHistory;
+    QJsonArray roads;
+    QJsonObject preservedGlobal;
+
+    bool hasPersonalData() const
+    {
+        return !favorites.isEmpty() || !tracks.isEmpty() || !smart.isEmpty() || !profiles.isEmpty()
+            || !history.isEmpty() || !navigationHistory.isEmpty();
     }
 
-    QList<BackupEntry> entries;
+    bool hasResources() const { return !maps.isEmpty() || !styles.isEmpty(); }
+
+    std::optional<QString> select(const QJsonArray &items, Categories categories, bool preserveMetadata);
+    std::optional<QString> decode(const Dependencies &dependencies);
+    std::optional<QString> validateResources(const Dependencies &dependencies, const QTemporaryDir &styleValidation) const;
+};
+
+std::optional<QString> LocalBackupImport::RestorePlan::select(const QJsonArray &items, Categories categories,
+                                                             bool preserveMetadata)
+{
+    const auto [includeFavorites, includeTracks, includeSmartFolders, includeProfiles, includeSearchHistory,
+                includeStyles, includeMaps, includeAvoidedRoads, includeNavigationHistory] = categories;
     QSet<QString> names;
-    QSet<QString> unsupported;
     bool foundHistory = false;
     bool foundNavigationHistory = false;
     bool foundRoads = false;
@@ -206,13 +189,13 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
                           || name.mid(10).contains(u'/') || !name.endsWith(QStringLiteral(".render.xml"), Qt::CaseInsensitive)))
             || (map && !name.endsWith(QStringLiteral(".obf"), Qt::CaseInsensitive))
             || names.contains(name))
-            return finish(QCoreApplication::translate("PlaceBackup", "The backup contains an invalid or repeated entry."));
+            return QCoreApplication::translate("PlaceBackup", "The backup contains an invalid or repeated entry.");
         if (history && std::exchange(foundHistory, true))
-            return finish(QCoreApplication::translate("PlaceBackup", "The backup contains repeated search history."));
+            return QCoreApplication::translate("PlaceBackup", "The backup contains repeated search history.");
         if (navigationHistory && std::exchange(foundNavigationHistory, true))
-            return finish(QCoreApplication::translate("PlaceBackup", "The backup contains repeated navigation history."));
+            return QCoreApplication::translate("PlaceBackup", "The backup contains repeated navigation history.");
         if (roads && std::exchange(foundRoads, true))
-            return finish(QCoreApplication::translate("PlaceBackup", "The backup contains repeated avoided roads."));
+            return QCoreApplication::translate("PlaceBackup", "The backup contains repeated avoided roads.");
         names.insert(name);
         if (track) {
             static const QSet<QString> supportedFields{QStringLiteral("type"), QStringLiteral("file"),
@@ -220,7 +203,7 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
                 QStringLiteral("modifiedTime"), QStringLiteral("lastModifiedTime"),
                 QStringLiteral("size"), QStringLiteral("pluginId")};
             for (auto field = data.begin(); field != data.end(); ++field) {
-                if (m_dependencies.metadataFile.isEmpty() && !supportedFields.contains(field.key()))
+                if (!preserveMetadata && !supportedFields.contains(field.key()))
                     unsupported.insert(QCoreApplication::translate("PlaceBackup", "track field: %1").arg(field.key()));
             }
             if ((!data.value(QStringLiteral("color")).toString().isEmpty()
@@ -234,37 +217,29 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
                         data.value(QStringLiteral("width")).toString(), data});
     }
     if (entries.isEmpty() && profiles.isEmpty())
-        return finish(QCoreApplication::translate("PlaceBackup", "This backup has no supported items in the selected categories."));
-    const QTemporaryDir staging;
-    if (!entries.isEmpty() && (!staging.isValid() || !stageEntries(path, staging, entries)))
-        return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's files."));
+        return QCoreApplication::translate("PlaceBackup", "This backup has no supported items in the selected categories.");
+    return std::nullopt;
+}
 
-    QList<std::shared_ptr<const Gpx>> favorites;
-    QList<BackupEntry> tracks;
-    QList<BackupEntry> styles;
-    QList<BackupEntry> maps;
-    SmartTrackFolders::Folders smart;
-    QJsonArray history;
-    QJsonArray navigationHistory;
-    QJsonArray roads;
-    QJsonObject preservedGlobal;
+std::optional<QString> LocalBackupImport::RestorePlan::decode(const Dependencies &dependencies)
+{
     for (const auto &entry : std::as_const(entries)) {
         if (entry.kind == BackupEntry::GlobalSettings) {
             if (entry.stagedPath.isEmpty())
                 continue;
             QFile settings(entry.stagedPath);
             if (!settings.open(QIODevice::ReadOnly))
-                return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's settings."));
+                return QCoreApplication::translate("PlaceBackup", "Could not read the backup's settings.");
             const auto json = QJsonDocument::fromJson(settings.readAll());
             if (!json.isObject())
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid settings."));
+                return QCoreApplication::translate("PlaceBackup", "The backup contains invalid settings.");
             const auto settingsObject = json.object();
             preservedGlobal = settingsObject;
             preservedGlobal.remove(smartFolderPreference);
-            if (!m_dependencies.metadataFile.isEmpty() && !preservedGlobal.isEmpty())
+            if (!dependencies.metadataFile.isEmpty() && !preservedGlobal.isEmpty())
                 unsupported.insert(QCoreApplication::translate("PlaceBackup", "preserved global settings (not applied)"));
             for (auto field = settingsObject.begin(); field != settingsObject.end(); ++field) {
-                if (m_dependencies.metadataFile.isEmpty() && field.key() != smartFolderPreference)
+                if (dependencies.metadataFile.isEmpty() && field.key() != smartFolderPreference)
                     unsupported.insert(QCoreApplication::translate("PlaceBackup", "global setting: %1").arg(field.key()));
             }
             const auto preference = settingsObject.value(smartFolderPreference);
@@ -276,119 +251,81 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
             const auto folders = QJsonDocument::fromJson(preference.toString().toUtf8());
             const auto decoded = SmartTrackFolders::decodeBackup(folders.array());
             if (!folders.isArray() || !decoded)
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid smart folder settings."));
+                return QCoreApplication::translate("PlaceBackup", "The backup contains invalid smart folder settings.");
             smart = *decoded;
         } else if (entry.kind == BackupEntry::AvoidRoads) {
             QFile file(entry.stagedPath);
-            if (!m_dependencies.routePlanner || !file.open(QIODevice::ReadOnly))
-                return finish(QCoreApplication::translate("PlaceBackup", "Avoided roads are not available."));
+            if (!dependencies.routePlanner || !file.open(QIODevice::ReadOnly))
+                return QCoreApplication::translate("PlaceBackup", "Avoided roads are not available.");
             const auto document = QJsonDocument::fromJson(file.readAll());
             if (!document.isObject() || (document.object().contains("items") && !document.object().value("items").isArray()))
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid avoided roads."));
+                return QCoreApplication::translate("PlaceBackup", "The backup contains invalid avoided roads.");
             roads = document.object().value("items").toArray();
-        } else if (entry.kind == BackupEntry::NavigationHistory) {
+        } else if (entry.kind == BackupEntry::NavigationHistory || entry.kind == BackupEntry::SearchHistory) {
+            const bool navigation = entry.kind == BackupEntry::NavigationHistory;
+            auto *const &provider = navigation ? dependencies.navigationHistory : dependencies.searchHistory;
+            auto &records = navigation ? navigationHistory : history;
             QFile file(entry.stagedPath);
-            if (!m_dependencies.navigationHistory || !m_dependencies.navigationHistory->available() || !file.open(QIODevice::ReadOnly))
-                return finish(QCoreApplication::translate("PlaceBackup", "Navigation history is not available."));
+            if (!provider || !provider->available() || !file.open(QIODevice::ReadOnly))
+                return navigation ? QCoreApplication::translate("PlaceBackup", "Navigation history is not available.")
+                                  : QCoreApplication::translate("PlaceBackup", "Search history is not available.");
             const auto document = QJsonDocument::fromJson(file.readAll());
-            if (!document.isObject() || (document.object().contains("items") && !document.object().value("items").isArray()))
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid navigation history."));
-            navigationHistory = document.object().value("items").toArray();
-            if (!m_dependencies.navigationHistory->importBackup(navigationHistory, true))
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid navigation history."));
-        } else if (entry.kind == BackupEntry::SearchHistory) {
-            QFile file(entry.stagedPath);
-            if (!m_dependencies.searchHistory || !m_dependencies.searchHistory->available() || !file.open(QIODevice::ReadOnly))
-                return finish(QCoreApplication::translate("PlaceBackup", "Search history is not available."));
-            const auto document = QJsonDocument::fromJson(file.readAll());
-            if (!document.isObject() || (document.object().contains("items") && !document.object().value("items").isArray()))
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid search history."));
-            history = document.object().value("items").toArray();
-            if (!m_dependencies.searchHistory->importBackup(history, true))
-                return finish(QCoreApplication::translate("PlaceBackup", "The backup contains invalid search history."));
+            if (document.isObject() && (!document.object().contains("items") || document.object().value("items").isArray())) {
+                records = document.object().value("items").toArray();
+                if (provider->importBackup(records, true))
+                    continue;
+            }
+            return navigation ? QCoreApplication::translate("PlaceBackup", "The backup contains invalid navigation history.")
+                              : QCoreApplication::translate("PlaceBackup", "The backup contains invalid search history.");
         } else if (entry.kind == BackupEntry::Favorite) {
             auto document = Gpx::loadFrom(entry.stagedPath);
             if (!document || (document->points.isEmpty() && document->pointsGroups.isEmpty()))
-                return finish(QCoreApplication::translate("PlaceBackup", "Invalid favorites GPX: %1").arg(entry.path));
+                return QCoreApplication::translate("PlaceBackup", "Invalid favorites GPX: %1").arg(entry.path);
             favorites.append(std::move(document));
         } else if (entry.kind == BackupEntry::Style) {
             styles.append(entry);
         } else if (entry.kind == BackupEntry::Map) {
             if (!MapCatalog::validMapFile(entry.stagedPath))
-                return finish(QCoreApplication::translate("PlaceBackup", "Invalid offline map: %1").arg(entry.path));
+                return QCoreApplication::translate("PlaceBackup", "Invalid offline map: %1").arg(entry.path);
             maps.append(entry);
         } else {
             if (!Tracks::canImportGpx(entry.stagedPath))
-                return finish(QCoreApplication::translate("PlaceBackup", "Invalid track GPX: %1").arg(entry.path));
+                return QCoreApplication::translate("PlaceBackup", "Invalid track GPX: %1").arg(entry.path);
             tracks.append(entry);
         }
     }
-    if (favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty() && profiles.isEmpty() && history.isEmpty() && navigationHistory.isEmpty() && styles.isEmpty() && maps.isEmpty() && roads.isEmpty() && (m_dependencies.metadataFile.isEmpty() || preservedGlobal.isEmpty())) {
-        // An explicitly selected, valid empty history or avoided-roads item is a successful no-op.
-        // Do not touch any store or silently accept another empty category.
-        if (entries.size() == 1 && (entries.first().kind == BackupEntry::SearchHistory
-                                   || entries.first().kind == BackupEntry::NavigationHistory
-                                   || entries.first().kind == BackupEntry::AvoidRoads)) {
-            auto skipped = unsupported.values();
-            skipped.sort();
-            return finish({}, skipped.isEmpty() ? QCoreApplication::translate("PlaceBackup", "Backup imported.") : QCoreApplication::translate("PlaceBackup", "Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));
-        }
-        return finish(QCoreApplication::translate("PlaceBackup", "This backup has no supported items in the selected categories."));
-    }
-    if (!roads.isEmpty()) {
-        if (!favorites.isEmpty() || !tracks.isEmpty() || !smart.isEmpty() || !profiles.isEmpty() || !history.isEmpty() || !navigationHistory.isEmpty() || !styles.isEmpty() || !maps.isEmpty() || !preservedGlobal.isEmpty())
-            return finish(QCoreApplication::translate("PlaceBackup", "Restore avoided roads separately from other categories to protect existing data."));
-        QString error;
-        QStringList skipped;
-        if (!m_dependencies.routePlanner->restoreAvoidedRoads(roads, skipped, error))
-            return finish(error);
-        for (const auto &item : std::as_const(unsupported))
-            skipped.append(item);
-        skipped.removeDuplicates();
-        skipped.sort();
-        return finish({}, skipped.isEmpty() ? QCoreApplication::translate("PlaceBackup", "Backup imported.") : QCoreApplication::translate("PlaceBackup", "Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));
-    }
+    return std::nullopt;
+}
 
-    QJsonObject metadata;
-    if (!BackupMetadata::read(m_dependencies.metadataFile, metadata, true, maxManifestBytes))
-        return finish(QCoreApplication::translate("PlaceBackup", "Could not read preserved backup metadata."));
-    const auto originalMetadata = metadata;
-    const bool metadataExisted = QFileInfo::exists(m_dependencies.metadataFile);
-    bool metadataWritten = false;
-    auto globalMetadata = metadata.value(QStringLiteral("global")).toObject();
-    for (auto it = preservedGlobal.begin(); it != preservedGlobal.end(); ++it)
-        globalMetadata.insert(it.key(), it.value());
-    metadata.insert(QStringLiteral("global"), globalMetadata);
-    auto trackMetadata = metadata.value(QStringLiteral("tracks")).toObject();
-
+std::optional<QString> LocalBackupImport::RestorePlan::validateResources(
+    const Dependencies &dependencies, const QTemporaryDir &styleValidation) const
+{
     QSet<QString> mapNames;
-    if (!maps.isEmpty() && QFileInfo(m_dependencies.mapDirectory).isSymLink())
-        return finish(QCoreApplication::translate("PlaceBackup", "The offline map directory must not be a symbolic link."));
+    if (!maps.isEmpty() && QFileInfo(dependencies.mapDirectory).isSymLink())
+        return QCoreApplication::translate("PlaceBackup", "The offline map directory must not be a symbolic link.");
     if (!maps.isEmpty()) {
-        for (const auto &name : QDir(m_dependencies.mapDirectory).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
+        for (const auto &name : QDir(dependencies.mapDirectory).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
             mapNames.insert(name.toCaseFolded());
     }
     for (const auto &entry : std::as_const(maps)) {
         const auto name = QFileInfo(entry.path).fileName();
         const auto key = name.toCaseFolded();
-        if (m_dependencies.mapDirectory.isEmpty())
-            return finish(QCoreApplication::translate("PlaceBackup", "Offline maps are not available."));
-        if (mapNames.contains(key) || QFileInfo::exists(QDir(m_dependencies.mapDirectory).filePath(name))
-            || QFileInfo(QDir(m_dependencies.mapDirectory).filePath(name)).isSymLink())
-            return finish(QCoreApplication::translate("PlaceBackup", "Offline map already exists: %1").arg(name));
+        if (dependencies.mapDirectory.isEmpty())
+            return QCoreApplication::translate("PlaceBackup", "Offline maps are not available.");
+        if (mapNames.contains(key) || QFileInfo::exists(QDir(dependencies.mapDirectory).filePath(name))
+            || QFileInfo(QDir(dependencies.mapDirectory).filePath(name)).isSymLink())
+            return QCoreApplication::translate("PlaceBackup", "Offline map already exists: %1").arg(name);
         mapNames.insert(key);
     }
 
     // Validate all styles against a private copy first; never replace an existing style.
-    QTemporaryDir styleValidation;
-    QStringList installedStyles;
     if (!styles.isEmpty()) {
-        if (m_dependencies.styleDirectory.isEmpty() || QFileInfo(m_dependencies.styleDirectory).isSymLink() || !styleValidation.isValid())
-            return finish(QCoreApplication::translate("PlaceBackup", "Map styles are not available."));
-        const QDir existing(m_dependencies.styleDirectory);
+        if (dependencies.styleDirectory.isEmpty() || QFileInfo(dependencies.styleDirectory).isSymLink() || !styleValidation.isValid())
+            return QCoreApplication::translate("PlaceBackup", "Map styles are not available.");
+        const QDir existing(dependencies.styleDirectory);
         for (const auto &name : existing.entryList({QStringLiteral("*.render.xml")}, QDir::Files | QDir::NoSymLinks)) {
             if (!QFile::copy(existing.filePath(name), styleValidation.filePath(name)))
-                return finish(QCoreApplication::translate("PlaceBackup", "Could not prepare map styles."));
+                return QCoreApplication::translate("PlaceBackup", "Could not prepare map styles.");
         }
         MapStyles validator;
         validator.load(styleValidation.path());
@@ -400,7 +337,7 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
                 const auto name = QFileInfo(it->path).fileName();
                 const auto id = name.left(name.size() - QStringLiteral(".render.xml").size()).toLower();
                 if (validator.contains(id) || QFileInfo::exists(existing.filePath(name)))
-                    return finish(QCoreApplication::translate("PlaceBackup", "Map style already exists: %1").arg(name));
+                    return QCoreApplication::translate("PlaceBackup", "Map style already exists: %1").arg(name);
                 if (!validator.importFile(QUrl::fromLocalFile(it->stagedPath), error).isEmpty()) {
                     it = pending.erase(it);
                     progress = true;
@@ -409,30 +346,46 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
                 }
             }
             if (!progress)
-                return finish(error);
+                return error;
         }
     }
     // Resource-only transactions can be recovered before the resource catalog is loaded.
     // Mixed restores also mutate other stores, so do not claim crash atomicity for them.
-    const bool resourceOnly = favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty()
-        && profiles.isEmpty() && history.isEmpty() && navigationHistory.isEmpty() && preservedGlobal.isEmpty();
-    if ((!maps.isEmpty() || !styles.isEmpty()) && !resourceOnly)
-        return finish(QCoreApplication::translate("PlaceBackup", "Restore map resources separately from other categories to protect existing data."));
-    auto *smartFolders = m_dependencies.tracks.smartFolders();
-    const auto originalFolders = smartFolders->m_folders;
-    QPointer<SearchHistory> historyProvider = m_dependencies.searchHistory;
-    QPointer<SearchHistory> navigationProvider = m_dependencies.navigationHistory;
-    QList<SearchHistory::Entry> originalHistory;
-    QList<SearchHistory::Entry> originalNavigationHistory;
-    QByteArray writtenHistory;
-    QByteArray writtenNavigationHistory;
-    bool restoredSmartFolders = false;
-    bool restoredHistory = false;
-    bool restoredNavigationHistory = false;
-    const int firstTrack = m_dependencies.tracks.rowCount();
-    QStringList createdFolders;
-    const auto rollbackHistory = [](const QPointer<SearchHistory> &provider,
-                                    const QByteArray &written, const QList<SearchHistory::Entry> &original) {
+    if (hasResources() && (hasPersonalData() || !preservedGlobal.isEmpty()))
+        return QCoreApplication::translate("PlaceBackup", "Restore map resources separately from other categories to protect existing data.");
+    return std::nullopt;
+}
+
+// Capture provider identity before any store emits signals. A later replacement
+// must neither receive the pending write nor have its state rolled back.
+struct LocalBackupImport::HistoryRestore {
+    explicit HistoryRestore(SearchHistory *source) : provider(source) {}
+
+    QPointer<SearchHistory> provider;
+    QList<SearchHistory::Entry> original;
+    QByteArray written;
+    bool restored = false;
+
+    std::optional<QString> apply(SearchHistory *current, const QJsonArray &records, bool navigation)
+    {
+        if (records.isEmpty())
+            return std::nullopt;
+        QList<SearchHistory::Entry> planned;
+        if (!provider || current != provider || !provider->planBackup(records, planned))
+            return navigation ? QCoreApplication::translate("PlaceBackup", "Navigation history is not available.")
+                              : QCoreApplication::translate("PlaceBackup", "Search history is not available.");
+        original = provider->m_entries;
+        written = SearchHistory::serialize(planned);
+        if (!provider->save(std::move(planned)))
+            return provider ? provider->error() : QString();
+        restored = true;
+        return std::nullopt;
+    }
+
+    bool rollback() const
+    {
+        if (!restored)
+            return true;
         // Do not compensate over a newer model or file. This is a best-effort
         // check, not an atomic compare-and-swap against independent writers.
         if (!provider || SearchHistory::serialize(provider->m_entries) != written)
@@ -446,7 +399,126 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
             return false;
         file.close();
         return provider->save(original);
-    };
+    }
+};
+
+LocalBackupImport::LocalBackupImport(Dependencies dependencies, Completion completion)
+    : m_dependencies(dependencies), m_completion(std::move(completion))
+{
+}
+
+bool LocalBackupImport::finish(const QString &error, const QString &message)
+{
+    return m_completion({error, message});
+}
+
+bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites, bool includeTracks,
+                                       bool includeSmartFolders, bool includeProfiles, bool includeSearchHistory, bool includeStyles,
+                                       bool includeMaps, bool includeAvoidedRoads, bool includeNavigationHistory,
+                                       const std::function<bool(const QString &)> &validFileName)
+{
+    if (!includeFavorites && !includeTracks && !includeSmartFolders && !includeProfiles && !includeSearchHistory && !includeStyles && !includeMaps && !includeAvoidedRoads && !includeNavigationHistory)
+        return finish(QCoreApplication::translate("PlaceBackup", "Select at least one category."));
+    if (!source.isLocalFile() || !validFileName(source.fileName()))
+        return finish(QCoreApplication::translate("PlaceBackup", "Choose a local .osf or .osf.zip backup file."));
+    if (!m_dependencies.metadataFile.isEmpty() && QFileInfo::exists(m_dependencies.metadataFile + QStringLiteral(".restore")))
+        return finish(QCoreApplication::translate("PlaceBackup", "An interrupted resource restore requires recovery."));
+    const auto path = source.toLocalFile();
+    const auto manifest = readManifest(path);
+    const auto version = manifest.value(QStringLiteral("version")).toInt(-1);
+    const auto items = manifest.value(QStringLiteral("items")).toArray();
+    if (items.isEmpty() || items.size() >= maxEntries
+        || (manifest.contains(QStringLiteral("version")) && (version < 1 || version > manifestVersion)))
+        return finish(QCoreApplication::translate("PlaceBackup", "This is not a supported OsmAnd backup."));
+
+    RestorePlan plan;
+    if (includeProfiles) {
+        if (!m_dependencies.profiles)
+            return finish(QCoreApplication::translate("PlaceBackup", "App profiles are not available."));
+        for (const auto &item : items) {
+            const auto entry = item.toObject();
+            const auto owner = entry.value(QStringLiteral("pluginId"));
+            if (entry.value(QStringLiteral("type")).toString() == QLatin1String("PROFILE")
+                && !owner.isUndefined() && !owner.isString())
+                return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's app profiles."));
+        }
+        const bool hasProfiles = std::any_of(items.begin(), items.end(), [](const auto &item) {
+            const auto entry = item.toObject();
+            return entry.value("type").toString() == QLatin1String("PROFILE")
+                && entry.value("pluginId").toString().isEmpty();
+        });
+        if (hasProfiles) {
+            const auto decoded = ProfileArchive::read(path);
+            if (!decoded)
+                return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's app profiles."));
+            plan.profiles = *decoded;
+        }
+    }
+
+    const Categories categories{includeFavorites, includeTracks, includeSmartFolders, includeProfiles,
+                                includeSearchHistory, includeStyles, includeMaps, includeAvoidedRoads,
+                                includeNavigationHistory};
+    if (const auto error = plan.select(items, categories, !m_dependencies.metadataFile.isEmpty()))
+        return finish(*error);
+    const QTemporaryDir staging;
+    if (!plan.entries.isEmpty() && (!staging.isValid() || !stageEntries(path, staging, plan.entries)))
+        return finish(QCoreApplication::translate("PlaceBackup", "Could not read the backup's files."));
+    if (const auto error = plan.decode(m_dependencies))
+        return finish(*error);
+    return restore(plan);
+}
+
+bool LocalBackupImport::restore(RestorePlan &plan)
+{
+    if (!plan.hasPersonalData() && !plan.hasResources() && plan.roads.isEmpty()
+        && (m_dependencies.metadataFile.isEmpty() || plan.preservedGlobal.isEmpty())) {
+        // An explicitly selected, valid empty history or avoided-roads item is a successful no-op.
+        // Do not touch any store or silently accept another empty category.
+        if (plan.entries.size() == 1 && (plan.entries.first().kind == BackupEntry::SearchHistory
+                                   || plan.entries.first().kind == BackupEntry::NavigationHistory
+                                   || plan.entries.first().kind == BackupEntry::AvoidRoads)) {
+            auto skipped = plan.unsupported.values();
+            skipped.sort();
+            return finish({}, skipped.isEmpty() ? QCoreApplication::translate("PlaceBackup", "Backup imported.") : QCoreApplication::translate("PlaceBackup", "Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));
+        }
+        return finish(QCoreApplication::translate("PlaceBackup", "This backup has no supported items in the selected categories."));
+    }
+    if (!plan.roads.isEmpty()) {
+        if (plan.hasPersonalData() || plan.hasResources() || !plan.preservedGlobal.isEmpty())
+            return finish(QCoreApplication::translate("PlaceBackup", "Restore avoided roads separately from other categories to protect existing data."));
+        QString error;
+        QStringList skipped;
+        if (!m_dependencies.routePlanner->restoreAvoidedRoads(plan.roads, skipped, error))
+            return finish(error);
+        for (const auto &item : std::as_const(plan.unsupported))
+            skipped.append(item);
+        skipped.removeDuplicates();
+        skipped.sort();
+        return finish({}, skipped.isEmpty() ? QCoreApplication::translate("PlaceBackup", "Backup imported.") : QCoreApplication::translate("PlaceBackup", "Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));
+    }
+
+    QJsonObject metadata;
+    if (!BackupMetadata::read(m_dependencies.metadataFile, metadata, true, maxManifestBytes))
+        return finish(QCoreApplication::translate("PlaceBackup", "Could not read preserved backup metadata."));
+    const auto originalMetadata = metadata;
+    const bool metadataExisted = QFileInfo::exists(m_dependencies.metadataFile);
+    bool metadataWritten = false;
+    auto globalMetadata = metadata.value(QStringLiteral("global")).toObject();
+    for (auto it = plan.preservedGlobal.begin(); it != plan.preservedGlobal.end(); ++it)
+        globalMetadata.insert(it.key(), it.value());
+    metadata.insert(QStringLiteral("global"), globalMetadata);
+    auto trackMetadata = metadata.value(QStringLiteral("tracks")).toObject();
+
+    const QTemporaryDir styleValidation;
+    if (const auto error = plan.validateResources(m_dependencies, styleValidation))
+        return finish(*error);
+    auto *smartFolders = m_dependencies.tracks.smartFolders();
+    const auto originalFolders = smartFolders->m_folders;
+    HistoryRestore search(m_dependencies.searchHistory);
+    HistoryRestore navigation(m_dependencies.navigationHistory);
+    bool restoredSmartFolders = false;
+    const int firstTrack = m_dependencies.tracks.rowCount();
+    QStringList createdFolders;
     const auto rollback = [&] {
         bool removed = true;
         if (metadataWritten)
@@ -462,26 +534,24 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
             removed = m_dependencies.tracks.removeEmptyFolder(*folder) && removed;
         if (restoredSmartFolders)
             removed = smartFolders->commit(originalFolders) && removed;
-        if (restoredHistory)
-            removed = rollbackHistory(historyProvider, writtenHistory, originalHistory) && removed;
-        if (restoredNavigationHistory)
-            removed = rollbackHistory(navigationProvider, writtenNavigationHistory, originalNavigationHistory) && removed;
+        removed = search.rollback() && removed;
+        removed = navigation.rollback() && removed;
         return removed;
     };
-    if (!styles.isEmpty() || !maps.isEmpty()) {
+    if (plan.hasResources()) {
         const auto journal = m_dependencies.metadataFile.isEmpty() ? QString() : m_dependencies.metadataFile + QStringLiteral(".restore");
         ResourceRestore resourceRestore(journal, m_dependencies.mapDirectory, m_dependencies.styleDirectory);
         QList<ResourceRestore::Entry> styleEntries;
         QList<ResourceRestore::Entry> mapEntries;
-        for (const auto &entry : std::as_const(styles))
+        for (const auto &entry : std::as_const(plan.styles))
             styleEntries.append({entry.stagedPath, entry.path});
-        for (const auto &entry : std::as_const(maps))
+        for (const auto &entry : std::as_const(plan.maps))
             mapEntries.append({entry.stagedPath, entry.path});
         const auto error = resourceRestore.restore(styleEntries, mapEntries, rollback);
         if (!error.isEmpty())
             return finish(error);
     }
-    for (const auto &entry : std::as_const(tracks)) {
+    for (const auto &entry : std::as_const(plan.tracks)) {
         const auto relative = entry.path.startsWith(tracksPrefix) ? entry.path.mid(tracksPrefix.size()) : QString();
         const auto separator = relative.lastIndexOf(u'/');
         const auto folder = separator < 0 ? QString() : relative.left(separator);
@@ -500,60 +570,36 @@ bool LocalBackupImport::importSelected(const QUrl &source, bool includeFavorites
                              QJsonObject{{QStringLiteral("sha256"), BackupMetadata::fileDigest(entry.stagedPath)},
                                          {QStringLiteral("item"), entry.metadata}});
     }
-    if (!m_dependencies.metadataFile.isEmpty() && (!preservedGlobal.isEmpty() || !tracks.isEmpty())) {
+    if (!m_dependencies.metadataFile.isEmpty() && (!plan.preservedGlobal.isEmpty() || !plan.tracks.isEmpty())) {
         metadata.insert(QStringLiteral("tracks"), trackMetadata);
         if (!BackupMetadata::write(m_dependencies.metadataFile, metadata, maxManifestBytes))
             return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Could not save preserved backup metadata.")
                                      : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
         metadataWritten = true;
     }
-    if (!smart.isEmpty()) {
-        if (!smartFolders->importBackup(smart)) {
+    if (!plan.smart.isEmpty()) {
+        if (!smartFolders->importBackup(plan.smart)) {
             const auto error = smartFolders->error();
             return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
         }
         restoredSmartFolders = true;
     }
-    if (!history.isEmpty()) {
-        QList<SearchHistory::Entry> planned;
-        if (!historyProvider || m_dependencies.searchHistory != historyProvider
-            || !historyProvider->planBackup(history, planned))
-            return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Search history is not available.")
-                                     : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-        originalHistory = historyProvider->m_entries;
-        writtenHistory = SearchHistory::serialize(planned);
-        if (!historyProvider->save(std::move(planned))) {
-            const auto error = historyProvider ? historyProvider->error() : QString();
-            return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-        }
-        restoredHistory = true;
-    }
-    if (!navigationHistory.isEmpty()) {
-        QList<SearchHistory::Entry> planned;
-        if (!navigationProvider || m_dependencies.navigationHistory != navigationProvider
-            || !navigationProvider->planBackup(navigationHistory, planned))
-            return finish(rollback() ? QCoreApplication::translate("PlaceBackup", "Navigation history is not available.")
-                                     : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-        originalNavigationHistory = navigationProvider->m_entries;
-        writtenNavigationHistory = SearchHistory::serialize(planned);
-        if (!navigationProvider->save(std::move(planned))) {
-            const auto error = navigationProvider ? navigationProvider->error() : QString();
-            return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
-        }
-        restoredNavigationHistory = true;
-    }
-    if (!favorites.isEmpty() && !m_dependencies.favorites.importBackup(favorites)) {
+    if (const auto error = search.apply(m_dependencies.searchHistory, plan.history, false))
+        return finish(rollback() ? *error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
+    if (const auto error = navigation.apply(m_dependencies.navigationHistory, plan.navigationHistory, true))
+        return finish(rollback() ? *error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
+    if (!plan.favorites.isEmpty() && !m_dependencies.favorites.importBackup(plan.favorites)) {
         const auto error = m_dependencies.favorites.error();
         return finish(rollback() ? error : QCoreApplication::translate("PlaceBackup", "Import stopped. Some changes could not be rolled back."));
     }
-    if (!profiles.isEmpty())
-        m_dependencies.profiles->addProfiles(profiles);
-    if (!unsupported.isEmpty()) {
-        auto ignored = QStringList(unsupported.cbegin(), unsupported.cend());
+    if (!plan.profiles.isEmpty())
+        m_dependencies.profiles->addProfiles(plan.profiles);
+    if (!plan.unsupported.isEmpty()) {
+        auto ignored = QStringList(plan.unsupported.cbegin(), plan.unsupported.cend());
         ignored.sort();
         const auto warning = QCoreApplication::translate("PlaceBackup", "Backup imported. Unsupported items or fields were not restored: %1.")
                                  .arg(ignored.join(QStringLiteral(", ")));
-        return finish({}, styles.isEmpty() && maps.isEmpty() ? warning : warning + u' ' + QCoreApplication::translate("PlaceBackup", "Restart to load restored map resources."));
+        return finish({}, !plan.hasResources() ? warning : warning + u' ' + QCoreApplication::translate("PlaceBackup", "Restart to load restored map resources."));
     }
-    return finish({}, styles.isEmpty() && maps.isEmpty() ? QCoreApplication::translate("PlaceBackup", "Backup imported.") : QCoreApplication::translate("PlaceBackup", "Backup imported. Restart to load restored map resources."));
+    return finish({}, !plan.hasResources() ? QCoreApplication::translate("PlaceBackup", "Backup imported.") : QCoreApplication::translate("PlaceBackup", "Backup imported. Restart to load restored map resources."));
 }
