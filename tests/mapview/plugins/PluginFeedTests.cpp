@@ -121,28 +121,11 @@ void PluginTest::downloadsPluginFeedFont()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void PluginTest::downloadsPluginFeedVoice()
+static void serveVoiceFeed(QTcpServer &server, const QByteArray &payload)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QVERIFY(writePluginCatalog(directory));
-    PluginFeedFixture fixture(directory);
-    QFile clip(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
-    QVERIFY(clip.open(QIODevice::ReadOnly));
-    const auto audio = clip.readAll();
-    QVERIFY(!audio.isEmpty());
-    const auto voicePackage = [](const QByteArray &audio) {
-        return MapDownloadFixtures::archiveBytes({{"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
-                                                               "function turn(){return 'turn.ogg';}"},
-                                                  {"turn.ogg", audio}});
-    };
-    const auto good = voicePackage(audio);
-    QByteArray payload = good;
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
             if (!socket->canReadLine())
                 return;
             const auto request = socket->readLine();
@@ -155,6 +138,30 @@ void PluginTest::downloadsPluginFeedVoice()
             socket->disconnectFromHost();
         });
     });
+}
+
+static QByteArray voicePackage(const QByteArray &audio)
+{
+    return MapDownloadFixtures::archiveBytes({{"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                                                           "function turn(){return 'turn.ogg';}"},
+                                              {"turn.ogg", audio}});
+}
+
+void PluginTest::downloadsPluginFeedVoice()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writePluginCatalog(directory));
+    PluginFeedFixture fixture(directory);
+    QFile clip(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
+    QVERIFY(clip.open(QIODevice::ReadOnly));
+    const auto audio = clip.readAll();
+    QVERIFY(!audio.isEmpty());
+    const auto good = voicePackage(audio);
+    QByteArray payload = good;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    serveVoiceFeed(server, payload);
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.voice","name":{"":"Voices"},"regionsJson":[)"
         R"({"path":"region","name":{"":"Region"},"type":"voice","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
