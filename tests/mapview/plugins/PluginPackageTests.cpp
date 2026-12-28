@@ -138,26 +138,40 @@ void PluginTest::preservesForwardPluginResourceOwners()
     QVERIFY(!beta.value(QStringLiteral("hasDownloads")).toBool());
 }
 
-void PluginTest::activatesAndroidPluginStyles()
+static void writeStylePackage(const QString &file)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto storage = directory.filePath(QStringLiteral("packages"));
-    const auto styles = directory.filePath(QStringLiteral("styles"));
     const auto archive = MapDownloadFixtures::archiveBytes({
         {"bundle.osf/items.json", renderManifest},
         {"bundle.osf/rendering/valley.render.xml", valleyStyle},
         {"bundle.osf/resources/ridge.render.xml", ridgeStyle},
         {"bundle.osf/rendering/unowned.render.xml", valleyStyle}
     });
+    QVERIFY(writeBytes(file, archive));
+}
+
+static void writePersonalStyles(const QUrl &duplicate, const QUrl &dependent, const QUrl &independent)
+{
+    QVERIFY(writeBytes(duplicate.toLocalFile(), valleyStyle));
+    QVERIFY(writeBytes(dependent.toLocalFile(), ridgeStyle));
+    QVERIFY(writeBytes(independent.toLocalFile(), valleyStyle));
+}
+
+void PluginTest::activatesAndroidPluginStyles()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    const auto styles = directory.filePath(QStringLiteral("styles"));
     const auto file = directory.filePath(QStringLiteral("valley.osf"));
     const auto duplicate = QUrl::fromLocalFile(directory.filePath(QStringLiteral("valley.render.xml")));
     const auto dependent = QUrl::fromLocalFile(directory.filePath(QStringLiteral("manual.render.xml")));
     const auto independent = QUrl::fromLocalFile(directory.filePath(QStringLiteral("local.render.xml")));
-    QVERIFY(writeBytes(file, archive));
-    QVERIFY(writeBytes(duplicate.toLocalFile(), valleyStyle));
-    QVERIFY(writeBytes(dependent.toLocalFile(), ridgeStyle));
-    QVERIFY(writeBytes(independent.toLocalFile(), valleyStyle));
+    writeStylePackage(file);
+    if (QTest::currentTestFailed())
+        return;
+    writePersonalStyles(duplicate, dependent, independent);
+    if (QTest::currentTestFailed())
+        return;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     const auto id = QStringLiteral("example.styles");
     const auto valley = QStringLiteral("valley");
