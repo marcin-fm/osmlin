@@ -144,12 +144,47 @@ static int limitTrackWrites(const char *argument, struct rlimit &limits, int set
     return setrlimit(RLIMIT_FSIZE, &limits) == 0 ? 0 : setFailure;
 }
 
+static QByteArray inspectVisibilityOnDisk(const QString &root)
+{
+    QProcess inspect;
+    inspect.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
+    return inspect.waitForFinished(10000) ? inspect.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT");
+}
+
+static void recoverTrackVisibility(Tracks *&tracks, const QString &root, const QByteArray &action)
+{
+    if (action == "delete") {
+        delete tracks;
+        tracks = nullptr;
+        QSettings recovered(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
+        recovered.sync();
+        const auto line = QByteArray("DELETE sync=") + QByteArray::number(recovered.status()) + '\n';
+        fwrite(line.constData(), 1, line.size(), stdout);
+        fflush(stdout);
+        return;
+    }
+    const QString river = QString(100, QLatin1Char('r')) + ".gpx";
+    if (action == "relocate") {
+        const auto renamed = tracks->renameTrack(tracks->rowForFile(river), "Creek");
+        const bool toggled = tracks->toggleAllShown();
+        const auto line = QByteArray("ACTION renamed=") + renamed.toUtf8()
+            + " toggled=" + QByteArray::number(toggled) + '\n';
+        fwrite(line.constData(), 1, line.size(), stdout);
+    } else if (action == "remove") {
+        const bool removed = tracks->removeTrack(tracks->rowForFile(river));
+        const auto line = QByteArray("ACTION removed=") + QByteArray::number(removed) + '\n';
+        fwrite(line.constData(), 1, line.size(), stdout);
+    }
+    const auto line = QByteArray("RECOVERY ") + inspectVisibilityOnDisk(root) + '\n';
+    fwrite(line.constData(), 1, line.size(), stdout);
+    fflush(stdout);
+}
+
 static int runPersistentTrackWorker(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     const QString root = QString::fromLocal8Bit(argv[2]);
     const QByteArray action(argv[4]);
-    const QString river = QString(100, QLatin1Char('r')) + ".gpx";
     auto tracks = new Tracks(root);
     int errors = 0;
     struct rlimit limits;
@@ -161,12 +196,10 @@ static int runPersistentTrackWorker(int argc, char **argv)
             return;
         ++errors;
         QSettings cached(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
-        QProcess inspect;
-        inspect.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
-        const bool finished = inspect.waitForFinished(10000);
+        const auto disk = inspectVisibilityOnDisk(root);
         const auto result = QByteArray("OBSERVER error=") + tracks->error().toUtf8()
             + " cachedBackup=" + cached.value("quickActionBackup").toStringList().join(",").toUtf8()
-            + " disk=" + (finished ? inspect.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT"))
+            + " disk=" + disk
             + '\n';
         fwrite(result.constData(), 1, result.size(), stdout);
         fflush(stdout);
@@ -175,33 +208,7 @@ static int runPersistentTrackWorker(int argc, char **argv)
         limits.rlim_cur = limits.rlim_max;
         if (setrlimit(RLIMIT_FSIZE, &limits) != 0)
             return;
-        if (action == "delete") {
-            delete tracks;
-            tracks = nullptr;
-            QSettings recovered(QDir(root).filePath("selection.ini"), QSettings::IniFormat);
-            recovered.sync();
-            const auto line = QByteArray("DELETE sync=") + QByteArray::number(recovered.status()) + '\n';
-            fwrite(line.constData(), 1, line.size(), stdout);
-            fflush(stdout);
-            return;
-        }
-        if (action == "relocate") {
-            const auto renamed = tracks->renameTrack(tracks->rowForFile(river), "Creek");
-            const bool toggled = tracks->toggleAllShown();
-            const auto line = QByteArray("ACTION renamed=") + renamed.toUtf8()
-                + " toggled=" + QByteArray::number(toggled) + '\n';
-            fwrite(line.constData(), 1, line.size(), stdout);
-        } else if (action == "remove") {
-            const bool removed = tracks->removeTrack(tracks->rowForFile(river));
-            const auto line = QByteArray("ACTION removed=") + QByteArray::number(removed) + '\n';
-            fwrite(line.constData(), 1, line.size(), stdout);
-        }
-        QProcess after;
-        after.start(QCoreApplication::applicationFilePath(), {"--inspect-track-visibility", root});
-        const bool finishedAfter = after.waitForFinished(10000);
-        const auto line = QByteArray("RECOVERY ") + (finishedAfter ? after.readAllStandardOutput().trimmed() : QByteArray("TIMEOUT")) + '\n';
-        fwrite(line.constData(), 1, line.size(), stdout);
-        fflush(stdout);
+        recoverTrackVisibility(tracks, root, action);
     });
     const bool ok = tracks->toggleAllShown();
     if (action == "repeat") {
