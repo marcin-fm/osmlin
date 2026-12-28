@@ -20,6 +20,11 @@ private slots:
     void clearsBothImageryProvidersWhenMapCloses();
     void clearsOnlyDetachedPanoramaxFeatures();
     void loadsPanoramaxViewport();
+    void keepsPanoramaxCalendarDay();
+    void filtersPanoramaxSequenceTimestamps();
+    void filtersPanoramaxSequenceOffsets();
+    void usesPanoramaxWinterOffset();
+    void filtersInvalidPanoramaxDates();
     void opensPanoramaxPictureWithTouch();
     void showsPanoramaxCaptureDate_data();
     void showsPanoramaxCaptureDate();

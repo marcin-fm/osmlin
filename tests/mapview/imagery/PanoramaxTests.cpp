@@ -449,6 +449,30 @@ void StreetImageryTest::formatsPanoramaxViewerUrl()
     QVERIFY(StreetImageryLayer::viewerUrl({}).isEmpty());
 }
 
+namespace {
+class PacificTimeZone
+{
+public:
+    PacificTimeZone()
+    {
+        qputenv("TZ", "America/Los_Angeles");
+        tzset();
+    }
+
+    ~PacificTimeZone()
+    {
+        if (previous.isNull())
+            qunsetenv("TZ");
+        else
+            qputenv("TZ", previous);
+        tzset();
+    }
+
+private:
+    const QByteArray previous = qgetenv("TZ");
+};
+}
+
 void StreetImageryTest::loadsPanoramaxViewport()
 {
     StreetImageryTileServer server(sampleTile());
@@ -690,16 +714,7 @@ void StreetImageryTest::loadsPanoramaxViewport()
 
     // The image was captured at 05:48 UTC, still July 17 in Los Angeles.
     // Sequence dates have no time zone and remain July 18 calendar dates.
-    const auto previousTimezone = qgetenv("TZ");
-    const auto restoreTimezone = qScopeGuard([&] {
-        if (previousTimezone.isNull())
-            qunsetenv("TZ");
-        else
-            qputenv("TZ", previousTimezone);
-        tzset();
-    });
-    qputenv("TZ", "America/Los_Angeles");
-    tzset();
+    const PacificTimeZone timezone;
     const auto unfilteredSequenceCount = layer.features().sequences.size();
     QVERIFY(unfilteredSequenceCount > 0);
     QVERIFY(layer.setFilters(QDate(2024, 7, 17), QDate(2024, 7, 17), false));
@@ -714,7 +729,14 @@ void StreetImageryTest::loadsPanoramaxViewport()
     QVERIFY(mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
     mapillary.from = mapillary.through = QDate(2024, 7, 18);
     QVERIFY(!mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
+}
 
+void StreetImageryTest::keepsPanoramaxCalendarDay()
+{
+    const PacificTimeZone timezone;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QGeoRectangle bounds({-0.0005, 0.0005}, {-0.001, 0.001});
     StreetImageryTileServer dateServer(sampleTile(nullptr));
     QVERIFY(dateServer.listen(QHostAddress::LocalHost));
     QSettings dateSettings(directory.filePath(QStringLiteral("date-only.ini")), QSettings::IniFormat);
@@ -737,6 +759,26 @@ void StreetImageryTest::loadsPanoramaxViewport()
     qputenv("TZ", "America/Los_Angeles");
     tzset();
 
+    QVERIFY(dateLayer.setFilters({}, {}, false));
+    const auto datedDetails = dateLayer.pictureDetails(QStringLiteral("sample-image"));
+    QVERIFY(datedDetails.value(QStringLiteral("hasCaptureDate")).toBool());
+    QVERIFY(datedDetails.value(QStringLiteral("capturedAt")).toDateTime().isValid());
+    dateServer.setTile(sampleTile(nullptr, "2024-07-18", nullptr, nullptr, true));
+    dateLayer.clearCache();
+    QVERIFY(dateLayer.features().pictures.isEmpty());
+    QTRY_COMPARE(dateLayer.features().pictures.size(), 1);
+    const auto details = dateLayer.pictureDetails(QStringLiteral("sample-image"));
+    QVERIFY(details.contains(QStringLiteral("hasCaptureDate")));
+    QVERIFY(!details.value(QStringLiteral("hasCaptureDate")).toBool());
+    QVERIFY(!details.value(QStringLiteral("capturedAt")).toDateTime().isValid());
+}
+
+void StreetImageryTest::filtersPanoramaxSequenceTimestamps()
+{
+    const PacificTimeZone timezone;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QGeoRectangle bounds({-0.0005, 0.0005}, {-0.001, 0.001});
     for (const auto &fixture : QList<QPair<QByteArray, int>>{
              {"2024-07-18 05:00:00Z", 17}, {"invalid", 0}}) {
         StreetImageryTileServer sequenceServer(sampleTile(nullptr, "2024-07-19", fixture.first.constData()));
@@ -756,7 +798,14 @@ void StreetImageryTest::loadsPanoramaxViewport()
         QVERIFY(sequenceLayer.setFilters({}, {}, false));
         QCOMPARE(sequenceLayer.features().sequences.size(), 2);
     }
+}
 
+void StreetImageryTest::filtersPanoramaxSequenceOffsets()
+{
+    const PacificTimeZone timezone;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QGeoRectangle bounds({-0.0005, 0.0005}, {-0.001, 0.001});
     for (const auto &fixture : QList<QPair<QByteArray, int>>{
              {"2024-07-18+02:00", 18}, {"2024-07-18-0530", 18},
              {"2024-07-18 05:00:00Z", 17}, {"invalid", 0}}) {
@@ -780,9 +829,14 @@ void StreetImageryTest::loadsPanoramaxViewport()
             }
         }
     }
-    qputenv("TZ", "America/Los_Angeles");
-    tzset();
+}
 
+void StreetImageryTest::usesPanoramaxWinterOffset()
+{
+    const PacificTimeZone timezone;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QGeoRectangle bounds({-0.0005, 0.0005}, {-0.001, 0.001});
     // The local date uses the daylight-saving offset at the capture instant,
     // not the current offset.
     StreetImageryTileServer winterServer(sampleTile("2024-01-18 07:30:00+00"));
@@ -798,7 +852,14 @@ void StreetImageryTest::loadsPanoramaxViewport()
     QCOMPARE(winter.features().pictures.size(), 1);
     QVERIFY(winter.setFilters(QDate(2024, 1, 18), QDate(2024, 1, 18), false));
     QVERIFY(winter.features().pictures.isEmpty());
+}
 
+void StreetImageryTest::filtersInvalidPanoramaxDates()
+{
+    const PacificTimeZone timezone;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QGeoRectangle bounds({-0.0005, 0.0005}, {-0.001, 0.001});
     StreetImageryTileServer invalidServer(sampleTile("not-a-date"));
     QVERIFY(invalidServer.listen(QHostAddress::LocalHost));
     QSettings invalidSettings(directory.filePath(QStringLiteral("invalid.ini")), QSettings::IniFormat);
@@ -814,17 +875,4 @@ void StreetImageryTest::loadsPanoramaxViewport()
     QVERIFY(invalid.features().pictures.isEmpty());
     QVERIFY(invalid.setFilters({}, {}, false));
     QCOMPARE(invalid.features().pictures.size(), 1);
-
-    QVERIFY(dateLayer.setFilters({}, {}, false));
-    const auto datedDetails = dateLayer.pictureDetails(QStringLiteral("sample-image"));
-    QVERIFY(datedDetails.value(QStringLiteral("hasCaptureDate")).toBool());
-    QVERIFY(datedDetails.value(QStringLiteral("capturedAt")).toDateTime().isValid());
-    dateServer.setTile(sampleTile(nullptr, "2024-07-18", nullptr, nullptr, true));
-    dateLayer.clearCache();
-    QVERIFY(dateLayer.features().pictures.isEmpty());
-    QTRY_COMPARE(dateLayer.features().pictures.size(), 1);
-    const auto details = dateLayer.pictureDetails(QStringLiteral("sample-image"));
-    QVERIFY(details.contains(QStringLiteral("hasCaptureDate")));
-    QVERIFY(!details.value(QStringLiteral("hasCaptureDate")).toBool());
-    QVERIFY(!details.value(QStringLiteral("capturedAt")).toDateTime().isValid());
 }
