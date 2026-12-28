@@ -90,6 +90,22 @@ public:
         return plain && plain->isVisible() ? plain : item("wikiArticleSectionBody");
     }
 
+    bool tapAfterRelayout(const char *name) const
+    {
+        // Article model changes create delegates and relayout the scroll view on the next frame.
+        if (window->grabWindow().isNull())
+            return false;
+        auto *target = item(name);
+        if (!target || !target->isVisible() || !target->isEnabled())
+            return false;
+        const auto point = sceneCenter(target);
+        if (!window->contentItem()->contains(point))
+            return false;
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
+    }
+
     void followFirstLink() const
     {
         revealControl(item("wikiArticleLink0"));
@@ -319,12 +335,10 @@ void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    QTRY_VERIFY(item("wikiArticlePage"));
-    auto *page = item("wikiArticlePage");
-    auto *loading = item("wikiArticleLoading");
+    const ArticleViewport article(window);
+    QTRY_VERIFY(article.item("wikiArticlePage"));
+    auto *page = article.item("wikiArticlePage");
+    auto *loading = article.item("wikiArticleLoading");
     QVERIFY(loading && loading->isVisible());
     auto *loadingAccessible = QAccessible::queryAccessibleInterface(loading);
     QVERIFY(loadingAccessible);
@@ -342,45 +356,30 @@ void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
     QVERIFY(QMetaObject::invokeMethod(page, "showArticle", Q_ARG(QString, QStringLiteral("en")),
                                       Q_ARG(QVariant, translations)));
     QTRY_VERIFY(!loading->isVisible());
-    QTRY_VERIFY(item("wikiArticleSectionHeading1") && item("wikiArticleSectionHeading1")->isVisible());
-    auto *headingAccessible = QAccessible::queryAccessibleInterface(item("wikiArticleSectionHeading1"));
+    QTRY_VERIFY(article.item("wikiArticleSectionHeading1") && article.item("wikiArticleSectionHeading1")->isVisible());
+    auto *headingAccessible = QAccessible::queryAccessibleInterface(article.item("wikiArticleSectionHeading1"));
     QVERIFY(headingAccessible);
     QCOMPARE(headingAccessible->role(), QAccessible::Heading);
     QCOMPARE(headingAccessible->text(QAccessible::Name), QStringLiteral("History"));
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        // Article model changes create delegates and relayout the scroll view on the next frame.
-        if (window->grabWindow().isNull())
-            return false;
-        auto *target = item(name);
-        if (!target || !target->isVisible() || !target->isEnabled())
-            return false;
-        const auto point = sceneCenter(target);
-        if (!window->contentItem()->contains(point))
-            return false;
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-        return true;
-    };
-    QTRY_VERIFY(item("wikiArticleContents") && item("wikiArticleContents")->isVisible());
+    QTRY_VERIFY(article.item("wikiArticleContents") && article.item("wikiArticleContents")->isVisible());
     auto *outline = page->findChild<QObject *>(QStringLiteral("wikiArticleOutline"));
     QVERIFY(outline);
-    QVERIFY(tap("wikiArticleContents"));
+    QVERIFY(article.tapAfterRelayout("wikiArticleContents"));
     QTRY_VERIFY(outline->property("opened").toBool());
-    QTRY_VERIFY(item("wikiArticleHeading0") && item("wikiArticleHeading0")->isVisible());
-    QVERIFY(tap("wikiArticleHeading0"));
+    QTRY_VERIFY(article.item("wikiArticleHeading0") && article.item("wikiArticleHeading0")->isVisible());
+    QVERIFY(article.tapAfterRelayout("wikiArticleHeading0"));
     QTRY_VERIFY(!outline->property("visible").toBool());
-    QVERIFY(tap("wikiArticleLink1"));
+    QVERIFY(article.tapAfterRelayout("wikiArticleLink1"));
     auto *external = page->findChild<QObject *>(QStringLiteral("wikiExternalLink"));
     QTRY_VERIFY(external && external->property("opened").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!external->property("visible").toBool());
-    QVERIFY(tap("wikiArticleLink0"));
-    QTRY_VERIFY(item("wikiArticleUnavailable") && item("wikiArticleUnavailable")->isVisible());
+    QVERIFY(article.tapAfterRelayout("wikiArticleLink0"));
+    QTRY_VERIFY(article.item("wikiArticleUnavailable") && article.item("wikiArticleUnavailable")->isVisible());
     auto *back = page->findChild<QObject *>(QStringLiteral("closeWikiArticle"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     QCOMPARE(page->property("title").toString(), QStringLiteral("Monte Carlo"));
-    QTRY_VERIFY(item("wikiArticleContents") && item("wikiArticleContents")->isVisible());
+    QTRY_VERIFY(article.item("wikiArticleContents") && article.item("wikiArticleContents")->isVisible());
 }
 
 void MapViewTest::showsWikipediaLayerWithTouch()
