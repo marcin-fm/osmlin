@@ -231,21 +231,24 @@ void MediaNotesTest::managesMediaNotes()
 
 }
 
-void MediaNotesTest::migratesMediaLibrary()
+namespace {
+struct MediaMigration
 {
     QTemporaryDir root;
-    QVERIFY(root.isValid());
-    const auto data = root.filePath(QStringLiteral("data"));
-    const auto destination = root.filePath(QStringLiteral("destination"));
-    QVERIFY(QDir().mkpath(data + QStringLiteral("/avnotes")));
-    QVERIFY(QDir().mkpath(destination));
-    const auto settingsPath = root.filePath(QStringLiteral("settings.ini"));
-    const auto favoritePath = data + QStringLiteral("/favorites.gpx");
+    const QString data = root.filePath(QStringLiteral("data"));
+    const QString destination = root.filePath(QStringLiteral("destination"));
+    const QString settingsPath = root.filePath(QStringLiteral("settings.ini"));
+    const QString favoritePath = data + QStringLiteral("/favorites.gpx");
     const QString id = QStringLiteral("River Photo_2024-02-29_09-10-11_wAAAAAAA--_2.JPG");
-    QVERIFY(writeFixture(data + QStringLiteral("/avnotes/") + id, "photo"));
-    const QUrl href(QStringLiteral("osmand://media/") + id);
+    const QUrl href{QStringLiteral("osmand://media/") + id};
     QString moved;
+
+    void schedule()
     {
+        QVERIFY(root.isValid());
+        QVERIFY(QDir().mkpath(data + QStringLiteral("/avnotes")));
+        QVERIFY(QDir().mkpath(destination));
+        QVERIFY(writeFixture(data + QStringLiteral("/avnotes/") + id, "photo"));
         QSettings settings(settingsPath, QSettings::IniFormat);
         StorageLocation storage(settings, data);
         ApplicationProfiles profiles(settings);
@@ -257,6 +260,8 @@ void MediaNotesTest::migratesMediaLibrary()
         QVERIFY(storage.schedule(QUrl::fromLocalFile(destination), true));
         QCOMPARE(storage.mediaPath(), data + QStringLiteral("/avnotes"));
     }
+
+    void migrate()
     {
         QSettings settings(settingsPath, QSettings::IniFormat);
         StorageLocation storage(settings, data);
@@ -265,6 +270,19 @@ void MediaNotesTest::migratesMediaLibrary()
         moved = storage.mediaPath();
         QVERIFY(QFileInfo::exists(data + QStringLiteral("/avnotes/") + id));
     }
+};
+}
+
+void MediaNotesTest::migratesMediaLibrary()
+{
+    MediaMigration migration;
+    migration.schedule();
+    if (QTest::currentTestFailed())
+        return;
+    migration.migrate();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &[root, data, destination, settingsPath, favoritePath, id, href, moved] = migration;
     {
         QSettings settings(settingsPath, QSettings::IniFormat);
         StorageLocation storage(settings, data);
