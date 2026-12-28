@@ -10,6 +10,31 @@
 
 using namespace MapViewTestSupport;
 
+static void tapRoutingOption(QQuickWindow *window, QPointingDevice *touch, QQuickItem *control)
+{
+    QVERIFY(control && control->isVisible() && control->isEnabled());
+    revealControl(control);
+    const auto point = sceneCenter(control);
+    QVERIFY(QRect(QPoint(), window->size()).contains(point));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+}
+
+static void selectProvider(QQuickWindow *window, QPointingDevice *touch, QQuickItem *provider,
+                           QObject *popup, bool gpx)
+{
+    tapRoutingOption(window, touch, provider);
+    if (QTest::currentTestFailed()) return;
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QTest::keyClick(window, gpx ? Qt::Key_End : Qt::Key_Home);
+    if (!gpx) {
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Down);
+    }
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+}
+
 void MapViewTest::editsOnlineRoutingControlsWithFocus()
 {
     QTemporaryDir directory;
@@ -38,16 +63,8 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](QQuickItem *control) {
-        QVERIFY(control && control->isVisible() && control->isEnabled());
-        revealControl(control);
-        const auto point = sceneCenter(control);
-        QVERIFY(QRect(QPoint(), window->size()).contains(point));
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tap(item("routeOptions"));
+    tapRoutingOption(window, touch, item("routeOptions"));
     if (QTest::currentTestFailed()) return;
     continueToRouteOptions(window, touch);
     if (QTest::currentTestFailed()) return;
@@ -64,19 +81,7 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     QVERIFY(!url->isVisible());
     auto *popup = provider->property("popup").value<QObject *>();
     QVERIFY(popup);
-    const auto selectProvider = [&](bool gpx) {
-        tap(provider);
-        if (QTest::currentTestFailed()) return;
-        QTRY_VERIFY(popup->property("visible").toBool());
-        QTest::keyClick(window, gpx ? Qt::Key_End : Qt::Key_Home);
-        if (!gpx) {
-            QTest::keyClick(window, Qt::Key_Down);
-            QTest::keyClick(window, Qt::Key_Down);
-        }
-        QTest::keyClick(window, Qt::Key_Return);
-        QTRY_VERIFY(!popup->property("visible").toBool());
-    };
-    selectProvider(false);
+    selectProvider(window, touch, provider, popup, false);
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(planner->routingProvider(), QStringLiteral("graphhopper"));
     QTRY_VERIFY(url->isVisible() && vehicle->isVisible() && key->isVisible());
@@ -87,7 +92,7 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     // Newly visible rows still have their implicit size until ColumnLayout runs.
     QTRY_COMPARE(url->width(), provider->width());
     QTRY_VERIFY(url->y() > provider->y());
-    tap(url);
+    tapRoutingOption(window, touch, url);
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(url->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
@@ -97,7 +102,7 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     QCOMPARE(url->property("text").toString(), QString::fromLatin1(edited));
     QCOMPARE(planner->onlineRoutingUrl(), defaultUrl);
     QVERIFY(!settings.contains(QStringLiteral("routing/online/graphhopper/Url/car")));
-    tap(vehicle);
+    tapRoutingOption(window, touch, vehicle);
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(!url->hasActiveFocus());
     QTRY_COMPARE(planner->onlineRoutingUrl(), QString::fromLatin1(edited));
@@ -106,7 +111,7 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     // Close the vehicle popup before opening the provider popup.
     QTest::keyClick(window, Qt::Key_Escape);
 
-    selectProvider(true);
+    selectProvider(window, touch, provider, popup, true);
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(planner->routingProvider(), QStringLiteral("gpx"));
     QTRY_VERIFY(url->isVisible() && approximate->isVisible() && timestamps->isVisible() && fallback->isVisible());
@@ -118,12 +123,12 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     QVERIFY(!planner->onlineGpxApproximate());
     QTRY_COMPARE(approximate->width(), provider->width());
     QTRY_VERIFY(approximate->y() > url->y());
-    tap(approximate);
+    tapRoutingOption(window, touch, approximate);
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(planner->onlineGpxApproximate());
     QTRY_VERIFY(approximationProfile->isVisible());
 
-    selectProvider(false);
+    selectProvider(window, touch, provider, popup, false);
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(planner->routingProvider(), QStringLiteral("graphhopper"));
     QCOMPARE(planner->onlineRoutingUrl(), QString::fromLatin1(edited));
