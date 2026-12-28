@@ -629,6 +629,36 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
     QCOMPARE(tracks.overview(0).value(QStringLiteral("avgSensorSpeed")).toDouble(), 4.0);
 }
 
+namespace {
+void seedSavedSensor(QSettings &settings, const QString &key, const QString &address, const QString &name)
+{
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), address}, {QStringLiteral("name"), name}});
+}
+
+void verifySensorError(QQuickWindow *window, const QString &name, const QString &message)
+{
+    auto *error = sceneItem(window->contentItem(), name);
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessible = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessible->text(QAccessible::Name), message);
+}
+
+template<typename Tap>
+void forgetDisconnectedSensor(QQuickWindow *window, CyclingSensor &sensor, const Tap &tap,
+                              const QString &device, const QSettings &settings, const QString &key)
+{
+    verifySensorError(window, device.toLower() + QStringLiteral("SensorError"), sensor.error());
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(tap(QStringLiteral("forget") + device + QStringLiteral("Sensor")));
+    QTRY_VERIFY(sensor.savedAddress().isEmpty());
+    QTRY_VERIFY(sensor.error().isEmpty());
+    QVERIFY(!settings.contains(key));
+}
+}
+
 void MapViewTest::configuresHeartRateSensorWithTouch()
 {
     const QTemporaryDir directory;
@@ -640,16 +670,11 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     const auto runningKey = QStringLiteral("plugins/osmand.antplus/runningSensor");
     const auto powerKey = QStringLiteral("plugins/osmand.antplus/powerSensor");
     const auto temperatureKey = QStringLiteral("plugins/osmand.antplus/temperatureSensor");
-    settings.setValue(deviceKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AB")},
-                                            {QStringLiteral("name"), QStringLiteral("Chest strap")}});
-    settings.setValue(cyclingKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AC")},
-                                             {QStringLiteral("name"), QStringLiteral("Wheel sensor")}});
-    settings.setValue(runningKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AD")},
-                                              {QStringLiteral("name"), QStringLiteral("Foot pod")}});
-    settings.setValue(powerKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AF")},
-                                            {QStringLiteral("name"), QStringLiteral("Power meter")}});
-    settings.setValue(temperatureKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AE")},
-                                                  {QStringLiteral("name"), QStringLiteral("Thermometer")}});
+    seedSavedSensor(settings, deviceKey, QStringLiteral("01:23:45:67:89:AB"), QStringLiteral("Chest strap"));
+    seedSavedSensor(settings, cyclingKey, QStringLiteral("01:23:45:67:89:AC"), QStringLiteral("Wheel sensor"));
+    seedSavedSensor(settings, runningKey, QStringLiteral("01:23:45:67:89:AD"), QStringLiteral("Foot pod"));
+    seedSavedSensor(settings, powerKey, QStringLiteral("01:23:45:67:89:AF"), QStringLiteral("Power meter"));
+    seedSavedSensor(settings, temperatureKey, QStringLiteral("01:23:45:67:89:AE"), QStringLiteral("Thermometer"));
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings);
     HeartRateSensor sensor(settings, profiles);
@@ -782,15 +807,7 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QVERIFY(reveal(QStringLiteral("listenForAntHeartRate")));
     QVERIFY(tap(QStringLiteral("listenForAntHeartRate")));
     QTRY_COMPARE(antSensor.error(), QStringLiteral("No ANT+ adapter in the test fixture."));
-    const auto verifyError = [window](const QString &name, const QString &message) {
-        auto *error = sceneItem(window->contentItem(), name);
-        QTRY_VERIFY(error && error->isVisible());
-        auto *accessible = QAccessible::queryAccessibleInterface(error);
-        QVERIFY(accessible);
-        QCOMPARE(accessible->role(), QAccessible::AlertMessage);
-        QCOMPARE(accessible->text(QAccessible::Name), message);
-    };
-    verifyError(QStringLiteral("antHeartRateError"), antSensor.error());
+    verifySensorError(window, QStringLiteral("antHeartRateError"), antSensor.error());
     if (QTest::currentTestFailed()) return;
     QVERIFY(!antSensor.running());
     QVERIFY(!antSensor.recordingHeartRate());
@@ -803,21 +820,15 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(runningStatus->property("text").toString().contains(QStringLiteral("180 steps/min")));
     saveScreenshot(window, QStringLiteral("phone-running-sensor.png"));
     runningSensor.fail(QStringLiteral("Running sensor disconnected"));
-    verifyError(QStringLiteral("runningSensorError"), runningSensor.error());
-    if (QTest::currentTestFailed()) return;
-    QVERIFY(tap(QStringLiteral("forgetRunningSensor")));
-    QTRY_VERIFY(runningSensor.savedAddress().isEmpty());
-    QTRY_VERIFY(runningSensor.error().isEmpty());
-    QVERIFY(!settings.contains(runningKey));
+    forgetDisconnectedSensor(window, runningSensor, tap, QStringLiteral("Running"), settings, runningKey);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(settings.contains(cyclingKey));
     QVERIFY(reveal(QStringLiteral("forgetCyclingSensor")));
     cyclingSensor.fail(QStringLiteral("Cycling sensor disconnected"));
-    verifyError(QStringLiteral("cyclingSensorError"), cyclingSensor.error());
-    if (QTest::currentTestFailed()) return;
-    QVERIFY(tap(QStringLiteral("forgetCyclingSensor")));
-    QTRY_VERIFY(cyclingSensor.savedAddress().isEmpty());
-    QTRY_VERIFY(cyclingSensor.error().isEmpty());
-    QVERIFY(!settings.contains(cyclingKey));
+    forgetDisconnectedSensor(window, cyclingSensor, tap, QStringLiteral("Cycling"), settings, cyclingKey);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-cycling-sensor.png"));
     QVERIFY(reveal(QStringLiteral("forgetPowerSensor")));
     powerSensor.setState(CyclingSensor::Connected);
@@ -827,11 +838,9 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_COMPARE(powerStatus->property("text").toString(), QStringLiteral("250 W"));
     saveScreenshot(window, QStringLiteral("phone-power-sensor.png"));
     powerSensor.fail(QStringLiteral("Power sensor disconnected"));
-    verifyError(QStringLiteral("powerSensorError"), powerSensor.error());
-    if (QTest::currentTestFailed()) return;
-    QVERIFY(tap(QStringLiteral("forgetPowerSensor")));
-    QTRY_VERIFY(powerSensor.savedAddress().isEmpty());
-    QVERIFY(!settings.contains(powerKey));
+    forgetDisconnectedSensor(window, powerSensor, tap, QStringLiteral("Power"), settings, powerKey);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(reveal(QStringLiteral("forgetTemperatureSensor")));
     temperatureSensor.setState(CyclingSensor::Connected);
     temperatureSensor.updateMeasurement(QByteArray::fromHex("006f0100ff"));
