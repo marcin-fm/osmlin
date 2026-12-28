@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "PreferencesTest.h"
 #include "ProfilesTestSupport.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
@@ -18,7 +18,7 @@ using namespace MapViewTestSupport;
 
 static void verifyDirectUnitSheetReopen();
 
-void MapViewTest::formatsProfileUnits()
+void PreferencesTest::formatsProfileUnits()
 {
     const QLocale previous;
     struct RestoreLocale {
@@ -90,7 +90,7 @@ void MapViewTest::formatsProfileUnits()
     QCOMPARE(reloaded.speedUnit(), UnitFormatter::MilesPerHour);
 }
 
-void MapViewTest::changesUnitsOnDesktop()
+void PreferencesTest::changesUnitsOnDesktop()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -199,7 +199,7 @@ void MapViewTest::changesUnitsOnDesktop()
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-bottom.png"));
 }
 
-void MapViewTest::changesCompactUnitsWithKeyboard_data()
+void PreferencesTest::changesCompactUnitsWithKeyboard_data()
 {
     QTest::addColumn<bool>("rtl");
     QTest::addColumn<bool>("angle");
@@ -213,7 +213,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard_data()
     QTest::newRow("altitude-rtl") << true << false << false << true;
 }
 
-void MapViewTest::changesCompactUnitsWithKeyboard()
+void PreferencesTest::changesCompactUnitsWithKeyboard()
 {
     QFETCH(bool, rtl);
     QFETCH(bool, angle);
@@ -461,7 +461,7 @@ static void verifyDirectUnitSheetReopen()
     QTRY_VERIFY(hasHeading(QStringLiteral("Speed")));
 }
 
-void MapViewTest::changesUnitsWithTouch()
+void PreferencesTest::changesUnitsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

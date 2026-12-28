@@ -1525,6 +1525,7 @@ if(BUILD_TESTING)
         tests/mapview/plugins/PluginFilterTokens.h
         tests/mapview/astronomy/AstronomyTests.cpp
         tests/mapview/settings/ScreenControlTests.cpp
+        tests/mapview/settings/PreferencesTest.h
         tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/profiles/ProfilesTests.cpp
         tests/mapview/settings/profiles/ProfilesTest.h
@@ -1688,6 +1689,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(profiles-gui settings)
+    add_map_gui_suite(preferences-gui settings)
     add_map_gui_suite(smart-track-folders-gui tracks)
     add_map_gui_suite(public-transport-gui transport)
     add_map_gui_suite(help-gui help)

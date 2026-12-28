@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "PreferencesTest.h"
 #include "ProfilesTestSupport.h"
 #include "map/MapView.h"
 #include "mapview/CheckedTouch.h"
@@ -24,7 +24,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::roundTripsCoordinateFormats()
+void PreferencesTest::roundTripsCoordinateFormats()
 {
     const QPointF bern(7.43863, 46.95108);
     QCOMPARE(CoordinateFormats::format(QStringLiteral("builtin:ddd"), bern), QStringLiteral("46.95108° N, 7.43863° E"));
@@ -99,7 +99,7 @@ bool revealAndTap(QQuickWindow *window, QPointingDevice *touch, QQuickItem *cont
 }
 }
 
-void MapViewTest::changesCoordinateFormatsWithTouch()
+void PreferencesTest::changesCoordinateFormatsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -258,7 +258,7 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_VERIFY(!item("copyShortPlaceCoordinates")->isVisible());
 }
 
-void MapViewTest::searchesProjectedCoordinateSystems()
+void PreferencesTest::searchesProjectedCoordinateSystems()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -308,7 +308,7 @@ void MapViewTest::searchesProjectedCoordinateSystems()
     QVERIFY(!search.coordinateLocation(QStringLiteral("EPSG:3857 text; 0")).isValid());
 }
 
-void MapViewTest::opensProjectedCoordinatesWithTouch()
+void PreferencesTest::opensProjectedCoordinatesWithTouch()
 {
     QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/place-coordinates.svg")));
     QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-chevron.svg")));

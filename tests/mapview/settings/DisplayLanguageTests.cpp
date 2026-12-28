@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "PreferencesTest.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "settings/ApplicationProfiles.h"
@@ -12,7 +12,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::selectsDisplayLanguageWithTouch()
+void PreferencesTest::selectsDisplayLanguageWithTouch()
 {
     QSettings settings;
     const auto localeKey = QStringLiteral("localization/preferredLocale");

@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "PreferencesTest.h"
 #include "ProfilesTestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
@@ -19,14 +19,14 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::opensSettingsLanding_data()
+void PreferencesTest::opensSettingsLanding_data()
 {
     QTest::addColumn<bool>("compact");
     QTest::newRow("phone") << true;
     QTest::newRow("desktop") << false;
 }
 
-void MapViewTest::opensSettingsLanding()
+void PreferencesTest::opensSettingsLanding()
 {
     QFETCH(bool, compact);
     QTemporaryDir directory;

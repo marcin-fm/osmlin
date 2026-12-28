@@ -1,0 +1,24 @@
+#pragma once
+
+#include <QObject>
+
+class PreferencesTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void cleanup();
+    void selectsDisplayLanguageWithTouch();
+    void changesCompactUnitsWithKeyboard_data();
+    void changesCompactUnitsWithKeyboard();
+    void formatsProfileUnits();
+    void changesUnitsWithTouch();
+    void adjustsScreenControlWithTouch();
+    void changesUnitsOnDesktop();
+    void opensSettingsLanding_data();
+    void opensSettingsLanding();
+    void roundTripsCoordinateFormats();
+    void searchesProjectedCoordinateSystems();
+    void changesCoordinateFormatsWithTouch();
+    void opensProjectedCoordinatesWithTouch();
+};

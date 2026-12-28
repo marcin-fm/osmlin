@@ -4,6 +4,7 @@
 #include "mapview/transport/PublicTransportTest.h"
 #include "mapview/tracks/SmartTrackFolderTest.h"
 #include "mapview/settings/profiles/ProfilesTest.h"
+#include "mapview/settings/PreferencesTest.h"
 #include "mapview/media/MediaNotesTest.h"
 #include "mapview/offline-maps/OfflineMapsTest.h"
 #include "mapview/location/LocationTest.h"
@@ -107,6 +108,7 @@ static void trimTestHeap()
 
 void MapViewTest::cleanup() { trimTestHeap(); }
 void ProfilesTest::cleanup() { trimTestHeap(); }
+void PreferencesTest::cleanup() { trimTestHeap(); }
 void SmartTrackFolderTest::cleanup() { trimTestHeap(); }
 void PublicTransportTest::cleanup() { trimTestHeap(); }
 
@@ -254,6 +256,7 @@ int main(int argc, char **argv)
     using Factory = std::unique_ptr<QObject> (*)();
     const QHash<QByteArray, Factory> suites = {
         {"profiles-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ProfilesTest>(); } },
+        {"preferences-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PreferencesTest>(); }},
         {"smart-track-folders-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackFolderTest>(); } },
         {"public-transport-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<PublicTransportTest>(); } },
         {"map-view", []() -> std::unique_ptr<QObject> { return std::make_unique<MapViewTest>(); }},

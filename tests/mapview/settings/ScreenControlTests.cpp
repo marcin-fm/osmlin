@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "PreferencesTest.h"
 #include "ProfilesTestSupport.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
@@ -13,7 +13,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::adjustsScreenControlWithTouch()
+void PreferencesTest::adjustsScreenControlWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
