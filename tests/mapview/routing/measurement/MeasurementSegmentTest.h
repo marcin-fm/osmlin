@@ -12,4 +12,5 @@ private slots:
     void movesLastPointBeforeGap();
     void tracksSavedRevisionAcrossUndoBranch();
     void reversesTrailingSingletonAcrossTwoGaps();
+    void restoresUnknownModeWhenUndoingReversal();
 };

@@ -186,7 +186,12 @@ void MapViewTest::preservesMeasurementProfilesWhenReversing()
         QVERIFY(!reversedAppend.setRoutingProfile(firstProfile, MeasureRoute::OutgoingLeg));
         QVERIFY(reversedAppend.setRoutingProfile(otherProfile, MeasureRoute::OutgoingLeg));
     }
+}
 
+void MeasurementSegmentTest::restoresUnknownModeWhenUndoingReversal()
+{
+    const QPointF a(24, 57);
+    const QPointF middle(24.5, 57);
     // Unknown imported route modes fall back after reversal, while undo
     // restores the imported editing mode.
     OsmAnd::GpxDocument unknownDocument;
