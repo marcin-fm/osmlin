@@ -223,18 +223,6 @@ void MapDownloadsTest::packagedRegionFallbackAndUpdates()
     }
     QVERIFY(QFile::remove(writable));
     QVERIFY(QFile::copy(fixture, packaged));
-    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("missing-explicit.ocbf").toUtf8());
-    MapDownloads explicitMissing(directory.filePath("maps"), {}, {}, {}, packaged);
-    QVERIFY(!explicitMissing.regionBoundariesAvailable());
-    QCOMPARE(explicitMissing.regionBoundariesPath(), directory.filePath("missing-explicit.ocbf"));
-
-    // A present but invalid explicit path also suppresses the packaged fallback.
-    const auto invalidExplicit = directory.filePath("invalid-explicit.ocbf");
-    QVERIFY(MapDownloadFixtures::writeFile(invalidExplicit, "invalid explicit"));
-    qputenv("OSMLIN_REGIONS_FILE", invalidExplicit.toUtf8());
-    MapDownloads explicitInvalid(directory.filePath("maps"), {}, {}, {}, packaged);
-    QVERIFY(!explicitInvalid.regionBoundariesAvailable());
-    QCOMPARE(explicitInvalid.regionBoundariesPath(), invalidExplicit);
 
     // An unreadable writable file must not mask a valid packaged fallback.
     qunsetenv("OSMLIN_REGIONS_FILE");
@@ -276,6 +264,31 @@ void MapDownloadsTest::packagedRegionFallbackAndUpdates()
     QCOMPARE(recovered.size(), 1);
     QCOMPARE(recovered.first().state, MapDownloads::DownloadedRegion::Installed);
     QVERIFY(!recovered.first().boundaries.isEmpty());
+}
+
+void MapDownloadsTest::explicitRegionPathsSuppressPackagedFallback()
+{
+    const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    if (fixture.isEmpty())
+        QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
+    const auto restore = preserveRegionsFile();
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto packaged = directory.filePath("packaged.ocbf");
+    QVERIFY(QFile::copy(fixture, packaged));
+    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("missing-explicit.ocbf").toUtf8());
+    MapDownloads explicitMissing(directory.filePath("maps"), {}, {}, {}, packaged);
+    QVERIFY(!explicitMissing.regionBoundariesAvailable());
+    QCOMPARE(explicitMissing.regionBoundariesPath(), directory.filePath("missing-explicit.ocbf"));
+
+    // A present but invalid explicit path also suppresses the packaged fallback.
+    const auto invalidExplicit = directory.filePath("invalid-explicit.ocbf");
+    QVERIFY(MapDownloadFixtures::writeFile(invalidExplicit, "invalid explicit"));
+    qputenv("OSMLIN_REGIONS_FILE", invalidExplicit.toUtf8());
+    MapDownloads explicitInvalid(directory.filePath("maps"), {}, {}, {}, packaged);
+    QVERIFY(!explicitInvalid.regionBoundariesAvailable());
+    QCOMPARE(explicitInvalid.regionBoundariesPath(), invalidExplicit);
 }
 
 void MapDownloadsTest::downloadsRegionBoundariesAndRetries()

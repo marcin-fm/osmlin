@@ -32,6 +32,7 @@ private slots:
     void initTestCase();
     void reportsMissingRegionBoundaries();
     void packagedRegionFallbackAndUpdates();
+    void explicitRegionPathsSuppressPackagedFallback();
     void downloadsRegionBoundariesAndRetries();
     void cancelsRegionBoundaryDownloadWithoutInstalling();
     void publishesInstalledRegionBeforeDownloadBecomesInactive();
