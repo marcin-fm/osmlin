@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "MeasurementSegmentTest.h"
 #include "routing/measurement/MeasureRoute.h"
 
 #include <QDateTime>
@@ -250,7 +251,13 @@ void MapViewTest::inheritsMeasurementProfilesOnAddBefore()
     QVERIFY(before.redo());
     QCOMPARE(before.points().size(), 4);
     QVERIFY(before.hasRoutedLegs());
+}
 
+void MeasurementSegmentTest::clearsIncomingProfileBeforeStraightPoint()
+{
+    const QPointF a(24, 57);
+    const QPointF b(25, 57);
+    const QPointF middle(24.5, 57);
     MeasureRoute straightFollowing;
     QVERIFY(straightFollowing.append(a));
     QVERIFY(straightFollowing.append(middle));
@@ -263,7 +270,13 @@ void MapViewTest::inheritsMeasurementProfilesOnAddBefore()
     QVERIFY(!straightFollowing.hasRoutedLegs());
     QVERIFY(straightFollowing.undo());
     QVERIFY(straightFollowing.hasRoutedLegs());
+}
 
+void MeasurementSegmentTest::insertsBeforeStraightEndpoints()
+{
+    const QPointF a(24, 57);
+    const QPointF b(25, 57);
+    const QPointF middle(24.5, 57);
     // At either endpoint an existing straight following point still wins over
     // the active new-points mode; Android only falls back when no point exists.
     for (const int selected : {0, 2}) {
@@ -279,7 +292,12 @@ void MapViewTest::inheritsMeasurementProfilesOnAddBefore()
         QVERIFY(endpoint.redo());
         QVERIFY(!endpoint.hasRoutedLegs());
     }
+}
 
+void MeasurementSegmentTest::inheritsFirstOutgoingProfile()
+{
+    const QPointF a(24, 57);
+    const QPointF middle(24.5, 57);
     MeasureRoute firstRouted;
     QVERIFY(firstRouted.append(a));
     QVERIFY(firstRouted.append(middle));
