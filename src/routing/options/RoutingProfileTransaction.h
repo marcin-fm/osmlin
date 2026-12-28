@@ -1,12 +1,12 @@
 #pragma once
 
-#include <QSettings>
 #include <QString>
 #include <QVariant>
 #include <optional>
 
 // Owns selection decisions, the selected application ID, router and publication revisions.
 // The planner remains responsible for recovery, signals and route calculation.
+class QSettings;
 class ApplicationProfiles;
 class MapViewTest;
 class TrackTargetTest;
@@ -36,11 +36,7 @@ public:
     QString matching(const ApplicationProfiles *profiles, const QString &router,
                      const QString &requestedId) const;
 
-    void persistSelection(QSettings *settings) const
-    {
-        if (settings)
-            settings->setValue(preferenceKey(), m_selection);
-    }
+    void persistSelection(QSettings *settings) const;
 
     quint64 beginRequest() { return ++m_requestRevision; }
     bool requestCurrent(quint64 revision) const { return revision == m_requestRevision; }
@@ -49,53 +45,13 @@ public:
     bool selectionNeedsNotification() const { return m_notifiedSelection != m_selectionRevision; }
     void selectionPublished() { m_notifiedSelection = m_selectionRevision; }
 
-    quint64 clearSelection(QSettings *settings, bool removePreference)
-    {
-        ++m_requestRevision;
-        const auto revision = ++m_selectionRevision;
-        m_selection.clear();
-        if (settings && removePreference)
-            settings->remove(preferenceKey());
-        return revision;
-    }
+    quint64 clearSelection(QSettings *settings, bool removePreference);
 
-    Selection select(const QString &id, bool selecting, quint64 request, QSettings *settings)
-    {
-        const bool changed = id != m_selection;
-        const auto selection = changed ? ++m_selectionRevision : m_selectionRevision;
-        Selection result{selection, request, m_selection, preference(settings)};
-        m_selection = id;
-        if (settings && (changed || selecting)) {
-            if (id.isEmpty())
-                settings->remove(preferenceKey());
-            else
-                settings->setValue(preferenceKey(), id);
-        }
-        return result;
-    }
+    Selection select(const QString &id, bool selecting, quint64 request, QSettings *settings);
 
     Settlement settleProvisional(const Selection &selection, const QString &router,
                                  const std::optional<QVariant> &written,
-                                 bool publicationChanged, QSettings *settings)
-    {
-        if (selection.revision != m_selectionRevision)
-            return Settlement::Superseded;
-        if (!requestCurrent(selection.request) && m_router == router)
-            return Settlement::Superseded;
-        const bool stillWritten = written == preference(settings);
-        if (!publicationChanged && stillWritten && requestCurrent(selection.request))
-            return Settlement::Continue;
-        ++m_requestRevision;
-        ++m_selectionRevision;
-        m_selection = selection.previousId;
-        if (settings && stillWritten) {
-            if (selection.previousPreference)
-                settings->setValue(preferenceKey(), *selection.previousPreference);
-            else
-                settings->remove(preferenceKey());
-        }
-        return Settlement::Withdrawn;
-    }
+                                 bool publicationChanged, QSettings *settings);
 
     quint64 commitRouter(const QString &router)
     {
@@ -104,17 +60,11 @@ public:
         return revision;
     }
 
-    static std::optional<QVariant> preference(const QSettings *settings)
-    {
-        if (settings && settings->contains(preferenceKey()))
-            return settings->value(preferenceKey());
-        return std::nullopt;
-    }
+    static std::optional<QVariant> preference(const QSettings *settings);
 
 private:
     friend class MapViewTest;
     friend class TrackTargetTest;
-    static QString preferenceKey() { return QStringLiteral("routing/selectedApplicationProfile"); }
     quint64 m_requestRevision = 0;
     quint64 m_routerRevision = 0;
     quint64 m_selectionRevision = 0;
