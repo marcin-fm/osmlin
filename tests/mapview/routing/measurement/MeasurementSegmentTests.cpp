@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "MeasurementSegmentTest.h"
 #include "routing/measurement/MeasureRoute.h"
 #include "tracks/Tracks.h"
 
@@ -78,33 +79,6 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(insertedReloaded.load(*insertedSaved));
     QCOMPARE(insertedReloaded.paths(), route.paths());
     QVERIFY(route.undo());
-    QVERIFY(route.removePoint(2));
-    QCOMPARE(route.paths().first().toList(), original.sliced(0, 2));
-    QCOMPARE(route.paths().last().toList(), original.sliced(3));
-    QVERIFY(route.undo());
-    QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
-    QVERIFY(route.redo());
-    QCOMPARE(route.paths().first().toList(), original.sliced(0, 2));
-    const auto removedGapSaved = route.toGpx();
-    MeasureRoute removedGapReloaded;
-    QVERIFY(removedGapSaved && removedGapReloaded.load(*removedGapSaved));
-    QCOMPARE(removedGapReloaded.paths(), route.paths());
-    QVERIFY(route.undo());
-
-    // Removing the first point after a split moves the split to the next point.
-    QVERIFY(route.removePoint(3));
-    QCOMPARE(route.paths().size(), 2);
-    QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
-    QCOMPARE(route.paths().last().toList(), original.sliced(4));
-    QVERIFY(route.undo());
-    QCOMPARE(route.paths().last().toList(), original.sliced(3));
-    QVERIFY(route.redo());
-    const auto removedStartSaved = route.toGpx();
-    MeasureRoute removedStartReloaded;
-    QVERIFY(removedStartSaved && removedStartReloaded.load(*removedStartSaved));
-    QCOMPARE(removedStartReloaded.paths(), route.paths());
-
-    QVERIFY(route.undo());
     QVERIFY(route.reorderPoint(2, 3));
     QCOMPARE(route.paths().first().toList(), (QVariantList{original.at(0), original.at(1), original.at(3), original.at(2)}));
     QCOMPARE(route.paths().last().toList(), original.sliced(4));
@@ -122,30 +96,6 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.undo());
     QVERIFY(route.redo());
     QCOMPARE(route.paths(), boundaryReload.paths());
-    QVERIFY(route.undo());
-    QVERIFY(route.reorderPoint(2, 5));
-    QCOMPARE(route.points().last(), original.at(2));
-    auto distantSaved = route.toGpx();
-    QVERIFY(distantSaved);
-    MeasureRoute distantReloaded;
-    QVERIFY(distantReloaded.load(*distantSaved));
-    QCOMPARE(distantReloaded.paths(), route.paths());
-    QVERIFY(route.undo());
-    QVERIFY(route.redo());
-    QCOMPARE(route.paths(), distantReloaded.paths());
-    QVERIFY(route.undo());
-    QVERIFY(route.reorderPoint(5, 1));
-    QCOMPARE(route.points().at(1), original.at(5));
-    QCOMPARE(route.paths().first().toList(),
-             (QVariantList{original.at(0), original.at(5), original.at(1), original.at(2)}));
-    auto distantBackwardSaved = route.toGpx();
-    QVERIFY(distantBackwardSaved);
-    MeasureRoute distantBackwardReloaded;
-    QVERIFY(distantBackwardReloaded.load(*distantBackwardSaved));
-    QCOMPARE(distantBackwardReloaded.paths(), route.paths());
-    QVERIFY(route.undo());
-    QVERIFY(route.redo());
-    QCOMPARE(route.paths(), distantBackwardReloaded.paths());
     QVERIFY(route.undo());
     QVERIFY(route.reorderPoint(4, 5));
     QVERIFY(route.undo());
@@ -193,6 +143,89 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(route.points(), original.first(5));
     QCOMPARE(route.paths().size(), 2);
     QVERIFY(route.undo());
+}
+
+void MeasurementSegmentTest::removesEitherSideOfGap()
+{
+    MeasureRoute route;
+    QVERIFY(appendEquallySpacedPoints(route, 6));
+    const auto original = route.points();
+    QVERIFY(route.editPoint(2, MeasureRoute::SplitAfter));
+    QVERIFY(route.removePoint(2));
+    QCOMPARE(route.paths().first().toList(), original.sliced(0, 2));
+    QCOMPARE(route.paths().last().toList(), original.sliced(3));
+    QVERIFY(route.undo());
+    QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
+    QVERIFY(route.redo());
+    QCOMPARE(route.paths().first().toList(), original.sliced(0, 2));
+    const auto removedGapSaved = route.toGpx();
+    MeasureRoute removedGapReloaded;
+    QVERIFY(removedGapSaved && removedGapReloaded.load(*removedGapSaved));
+    QCOMPARE(removedGapReloaded.paths(), route.paths());
+    QVERIFY(route.undo());
+
+    // Removing the first point after a split moves the split to the next point.
+    QVERIFY(route.removePoint(3));
+    QCOMPARE(route.paths().size(), 2);
+    QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
+    QCOMPARE(route.paths().last().toList(), original.sliced(4));
+    QVERIFY(route.undo());
+    QCOMPARE(route.paths().last().toList(), original.sliced(3));
+    QVERIFY(route.redo());
+    const auto removedStartSaved = route.toGpx();
+    MeasureRoute removedStartReloaded;
+    QVERIFY(removedStartSaved && removedStartReloaded.load(*removedStartSaved));
+    QCOMPARE(removedStartReloaded.paths(), route.paths());
+
+    QVERIFY(route.undo());
+}
+
+void MeasurementSegmentTest::movesGapOwnerToEnd()
+{
+    MeasureRoute route;
+    QVERIFY(appendEquallySpacedPoints(route, 6));
+    const auto original = route.points();
+    QVERIFY(route.editPoint(2, MeasureRoute::SplitAfter));
+    QVERIFY(route.reorderPoint(2, 5));
+    QCOMPARE(route.points().last(), original.at(2));
+    auto distantSaved = route.toGpx();
+    QVERIFY(distantSaved);
+    MeasureRoute distantReloaded;
+    QVERIFY(distantReloaded.load(*distantSaved));
+    QCOMPARE(distantReloaded.paths(), route.paths());
+    QVERIFY(route.undo());
+    QVERIFY(route.redo());
+    QCOMPARE(route.paths(), distantReloaded.paths());
+    QVERIFY(route.undo());
+}
+
+void MeasurementSegmentTest::movesLastPointBeforeGap()
+{
+    MeasureRoute route;
+    QVERIFY(appendEquallySpacedPoints(route, 6));
+    const auto original = route.points();
+    QVERIFY(route.editPoint(2, MeasureRoute::SplitAfter));
+    QVERIFY(route.reorderPoint(5, 1));
+    QCOMPARE(route.points().at(1), original.at(5));
+    QCOMPARE(route.paths().first().toList(),
+             (QVariantList{original.at(0), original.at(5), original.at(1), original.at(2)}));
+    auto distantBackwardSaved = route.toGpx();
+    QVERIFY(distantBackwardSaved);
+    MeasureRoute distantBackwardReloaded;
+    QVERIFY(distantBackwardReloaded.load(*distantBackwardSaved));
+    QCOMPARE(distantBackwardReloaded.paths(), route.paths());
+    QVERIFY(route.undo());
+    QVERIFY(route.redo());
+    QCOMPARE(route.paths(), distantBackwardReloaded.paths());
+    QVERIFY(route.undo());
+}
+
+void MeasurementSegmentTest::reversesTrailingSingletonAcrossTwoGaps()
+{
+    MeasureRoute route;
+    QVERIFY(appendEquallySpacedPoints(route, 6));
+    const auto original = route.points();
+    QVERIFY(route.editPoint(2, MeasureRoute::SplitAfter));
     QVERIFY(route.editPoint(5, MeasureRoute::NewSegment));
     QVERIFY(route.startingSegment());
     QVERIFY(route.append({24.1, 57}));

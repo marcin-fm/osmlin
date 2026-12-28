@@ -23,6 +23,7 @@
 #include "mapview/weather/WeatherTest.h"
 #include "mapview/tracks/filter/TrackFilterCriteriaTest.h"
 #include "mapview/routing/TrackTargetTest.h"
+#include "mapview/routing/measurement/MeasurementSegmentTest.h"
 #include "mapview/routing/presentation/RouteOverviewTest.h"
 #include "mapview/routing/speech/SpokenManeuverTest.h"
 #include "mapview/routing/OnlineEngineTest.h"
@@ -363,6 +364,7 @@ int main(int argc, char **argv)
         {"map-marker-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MapMarkerTest>(); }},
         {"weather-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<WeatherTest>(); }},
         {"track-filter-criteria", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterCriteriaTest>(); }},
+        {"measurement-segment-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<MeasurementSegmentTest>(); }},
         {"track-target-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackTargetTest>(); }},
         {"track-chart-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackChartTest>(); }},
         {"track-route-info-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRouteInfoTest>(); }},

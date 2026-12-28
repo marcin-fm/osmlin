@@ -1490,6 +1490,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasureRouteTests.cpp
         tests/mapview/routing/measurement/MeasurementUntimedEditingTests.cpp
         tests/mapview/routing/measurement/MeasurementSaveTests.cpp
+        tests/mapview/routing/measurement/MeasurementSegmentTest.h
         tests/mapview/routing/measurement/MeasurementSegmentTests.cpp
         tests/mapview/routing/measurement/MeasurementCancellationTests.cpp
         tests/mapview/routing/measurement/MeasurementEditTouchTests.cpp
@@ -1730,6 +1731,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(editing-gui editing)
     add_map_gui_suite(weather-gui weather)
     add_map_gui_suite(track-filter-criteria tracks)
+    add_map_gui_suite(measurement-segment-gui routing)
     add_map_gui_suite(track-target-gui routing)
     add_map_gui_suite(track-chart-gui tracks)
     add_map_gui_suite(track-route-info-gui tracks)
