@@ -57,6 +57,63 @@ static void downloadedReplacementNotifiesIdentityChange()
     QCOMPARE(tracks.rowForIdentity(currentIdentities.last()), row);
 }
 
+static void refreshOtherTrackAppearance(Tracks &tracks, const QString &trackDirectory,
+                                        const QString &otherPath, int otherRow)
+{
+    const auto selectionPath = QDir(trackDirectory).filePath(QStringLiteral("selection.ini"));
+    {
+        QSettings visibilityWrite(selectionPath, QSettings::IniFormat);
+        const auto hiddenFiles = visibilityWrite.value(QStringLiteral("hidden")).toStringList();
+        const auto savedAppearances = visibilityWrite.value(QStringLiteral("appearance")).toMap();
+        QVERIFY(hiddenFiles.contains(QStringLiteral("download.gpx")));
+        QVERIFY(hiddenFiles.contains(QStringLiteral("other.gpx")));
+        QVERIFY(savedAppearances.contains(QStringLiteral("download.gpx")));
+        QCOMPARE(savedAppearances.value(QStringLiteral("download.gpx")).toMap()
+                     .value(QStringLiteral("coloring")).toString(),
+                 QStringLiteral("elevation"));
+    }
+    const QVariantMap savedSplit{{"type", "distance"}, {"interval", 1000}};
+    const QVariantMap savedFilter{{"smoothing", 10}};
+    {
+        QSettings saved(selectionPath, QSettings::IniFormat);
+        saved.setValue("joinedSegments", QStringList{"download.gpx", "gone.gpx"});
+        saved.setValue("splits", QVariantMap{{"download.gpx", savedSplit}, {"gone.gpx", savedSplit}});
+        saved.setValue("gpsFilters", QVariantMap{{"download.gpx", savedFilter}});
+    }
+    QVERIFY(tracks.setGradientAppearance(otherRow, {}, {}, QStringLiteral("speed")));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(otherPath));
+    QCOMPARE(tracks.appearance(otherRow).value("coloring").toString(), QStringLiteral("speed"));
+    QVERIFY(!tracks.appearance(otherRow).contains("gradientPalette"));
+    {
+        QSettings appearanceWrite(selectionPath, QSettings::IniFormat);
+        QCOMPARE(appearanceWrite.value("joinedSegments").toStringList(), QStringList{"download.gpx"});
+        QCOMPARE(appearanceWrite.value("splits").toMap(), (QVariantMap{{"download.gpx", savedSplit}}));
+        QCOMPARE(appearanceWrite.value("gpsFilters").toMap(), (QVariantMap{{"download.gpx", savedFilter}}));
+        const auto hiddenFiles = appearanceWrite.value(QStringLiteral("hidden")).toStringList();
+        const auto savedAppearances = appearanceWrite.value(QStringLiteral("appearance")).toMap();
+        QVERIFY(hiddenFiles.contains(QStringLiteral("download.gpx")));
+        QVERIFY(savedAppearances.contains(QStringLiteral("download.gpx")));
+        QCOMPARE(savedAppearances.value(QStringLiteral("download.gpx")).toMap()
+                     .value(QStringLiteral("coloring")).toString(),
+                 QStringLiteral("elevation"));
+        QVERIFY(hiddenFiles.contains(QStringLiteral("other.gpx")));
+        QCOMPARE(savedAppearances.value(QStringLiteral("other.gpx")).toMap()
+                     .value(QStringLiteral("coloring")).toString(),
+                 QStringLiteral("speed"));
+    }
+}
+
+static void checkReopenedTrackStyles(const QString &trackDirectory)
+{
+    Tracks reopened(trackDirectory);
+    const auto overlay = reopened.appearance(reopened.rowForFile("other.gpx"));
+    QCOMPARE(overlay.value("coloring").toString(), QStringLiteral("speed"));
+    QCOMPARE(overlay.value("gradientPalette").toString(), QStringLiteral("river"));
+    QVERIFY(!reopened.shownFiles().contains(QStringLiteral("download.gpx")));
+    QCOMPARE(reopened.appearance(reopened.rowForFile(QStringLiteral("download.gpx"))).value(QStringLiteral("coloring")).toString(),
+             QStringLiteral("elevation"));
+}
+
 void MapViewTest::refreshesDownloadedTrack()
 {
     downloadedReplacementNotifiesIdentityChange();
@@ -110,60 +167,16 @@ void MapViewTest::refreshesDownloadedTrack()
     QVERIFY(!tracks.appearance(otherRow).contains("gradientPalette"));
     QVERIFY(tracks.isShown(otherRow));
     QVERIFY(tracks.setShown(otherRow, false));
-    const auto selectionPath = QDir(trackDirectory).filePath(QStringLiteral("selection.ini"));
-    {
-        QSettings visibilityWrite(selectionPath, QSettings::IniFormat);
-        const auto hiddenFiles = visibilityWrite.value(QStringLiteral("hidden")).toStringList();
-        const auto savedAppearances = visibilityWrite.value(QStringLiteral("appearance")).toMap();
-        QVERIFY(hiddenFiles.contains(QStringLiteral("download.gpx")));
-        QVERIFY(hiddenFiles.contains(QStringLiteral("other.gpx")));
-        QVERIFY(savedAppearances.contains(QStringLiteral("download.gpx")));
-        QCOMPARE(savedAppearances.value(QStringLiteral("download.gpx")).toMap()
-                     .value(QStringLiteral("coloring")).toString(),
-                 QStringLiteral("elevation"));
-    }
-    const QVariantMap savedSplit{{"type", "distance"}, {"interval", 1000}};
-    const QVariantMap savedFilter{{"smoothing", 10}};
-    {
-        QSettings saved(selectionPath, QSettings::IniFormat);
-        saved.setValue("joinedSegments", QStringList{"download.gpx", "gone.gpx"});
-        saved.setValue("splits", QVariantMap{{"download.gpx", savedSplit}, {"gone.gpx", savedSplit}});
-        saved.setValue("gpsFilters", QVariantMap{{"download.gpx", savedFilter}});
-    }
-    QVERIFY(tracks.setGradientAppearance(otherRow, {}, {}, QStringLiteral("speed")));
-    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(otherPath));
-    QCOMPARE(tracks.appearance(otherRow).value("coloring").toString(), QStringLiteral("speed"));
-    QVERIFY(!tracks.appearance(otherRow).contains("gradientPalette"));
-    {
-        QSettings appearanceWrite(selectionPath, QSettings::IniFormat);
-        QCOMPARE(appearanceWrite.value("joinedSegments").toStringList(), QStringList{"download.gpx"});
-        QCOMPARE(appearanceWrite.value("splits").toMap(), (QVariantMap{{"download.gpx", savedSplit}}));
-        QCOMPARE(appearanceWrite.value("gpsFilters").toMap(), (QVariantMap{{"download.gpx", savedFilter}}));
-        const auto hiddenFiles = appearanceWrite.value(QStringLiteral("hidden")).toStringList();
-        const auto savedAppearances = appearanceWrite.value(QStringLiteral("appearance")).toMap();
-        QVERIFY(hiddenFiles.contains(QStringLiteral("download.gpx")));
-        QVERIFY(savedAppearances.contains(QStringLiteral("download.gpx")));
-        QCOMPARE(savedAppearances.value(QStringLiteral("download.gpx")).toMap()
-                     .value(QStringLiteral("coloring")).toString(),
-                 QStringLiteral("elevation"));
-        QVERIFY(hiddenFiles.contains(QStringLiteral("other.gpx")));
-        QCOMPARE(savedAppearances.value(QStringLiteral("other.gpx")).toMap()
-                     .value(QStringLiteral("coloring")).toString(),
-                 QStringLiteral("speed"));
-    }
+    refreshOtherTrackAppearance(tracks, trackDirectory, otherPath, otherRow);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QFile::rename(backup, path));
     tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
     row = tracks.rowForFile(QStringLiteral("download.gpx"));
     QVERIFY(row >= 0);
     QVERIFY(!tracks.shownFiles().contains(QStringLiteral("download.gpx")));
     QCOMPARE(tracks.appearance(row).value(QStringLiteral("coloring")).toString(), QStringLiteral("elevation"));
-    Tracks reopened(trackDirectory);
-    const auto overlay = reopened.appearance(reopened.rowForFile("other.gpx"));
-    QCOMPARE(overlay.value("coloring").toString(), QStringLiteral("speed"));
-    QCOMPARE(overlay.value("gradientPalette").toString(), QStringLiteral("river"));
-    QVERIFY(!reopened.shownFiles().contains(QStringLiteral("download.gpx")));
-    QCOMPARE(reopened.appearance(reopened.rowForFile(QStringLiteral("download.gpx"))).value(QStringLiteral("coloring")).toString(),
-             QStringLiteral("elevation"));
+    checkReopenedTrackStyles(trackDirectory);
 }
 
 void MapViewTest::persistsTrackVisibilitySelection()
