@@ -164,6 +164,41 @@ void CloudReconciliationTest::cloudChoiceDoesNotReplaceFavoritesAfterAuthorityCh
     QVERIFY(downloadedCloudChoice);
 }
 
+namespace {
+struct ImportStores
+{
+    const QTemporaryDir &directory;
+    Favorites favorites{directory.filePath("favorites.gpx")};
+    Tracks tracks{directory.filePath("tracks")};
+    SearchHistory history{directory.filePath("history.json")};
+    std::unique_ptr<PlaceBackup> local = std::make_unique<PlaceBackup>(favorites, tracks);
+    Favorites otherFavorites{directory.filePath("other.gpx")};
+    Tracks otherTracks{directory.filePath("other-tracks")};
+    PlaceBackup other{otherFavorites, otherTracks};
+    QFile localFile{directory.filePath("favorites.gpx")};
+    QFile otherFile{directory.filePath("other.gpx")};
+    QByteArray localBefore{};
+    QByteArray otherBefore{};
+
+    void prepare(bool isHistory)
+    {
+        if (isHistory) {
+            local->setSearchHistory(&history);
+            QVERIFY(history.record("Local", "", QPointF(24.11, 56.94)));
+        } else {
+            QVERIFY(favorites.add("Local", "personal", {24.11, 56.94}));
+            QVERIFY(otherFavorites.add("Other", "personal", {24.13, 56.96}));
+            QVERIFY(localFile.open(QIODevice::ReadOnly));
+            localBefore = localFile.readAll();
+            localFile.close();
+            QVERIFY(otherFile.open(QIODevice::ReadOnly));
+            otherBefore = otherFile.readAll();
+            otherFile.close();
+        }
+    }
+};
+}
+
 void CloudReconciliationTest::cloudChoiceImportLifetime()
 {
     const auto scenario = qEnvironmentVariable("OSMLIN_CONFLICT_IMPORT_LIFETIME");
@@ -188,33 +223,11 @@ void CloudReconciliationTest::cloudChoiceImportLifetime()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    SearchHistory history(directory.filePath("history.json"));
-    auto local = std::make_unique<PlaceBackup>(favorites, tracks);
-    Favorites otherFavorites(directory.filePath("other.gpx"));
-    Tracks otherTracks(directory.filePath("other-tracks"));
-    PlaceBackup other(otherFavorites, otherTracks);
     const bool isHistory = scenario.startsWith("history");
-    if (isHistory) {
-        local->setSearchHistory(&history);
-        QVERIFY(history.record("Local", "", QPointF(24.11, 56.94)));
-    } else {
-        QVERIFY(favorites.add("Local", "personal", {24.11, 56.94}));
-        QVERIFY(otherFavorites.add("Other", "personal", {24.13, 56.96}));
-    }
-    QFile localFile(directory.filePath("favorites.gpx"));
-    QFile otherFile(directory.filePath("other.gpx"));
-    QByteArray localBefore;
-    QByteArray otherBefore;
-    if (!isHistory) {
-        QVERIFY(localFile.open(QIODevice::ReadOnly));
-        localBefore = localFile.readAll();
-        localFile.close();
-        QVERIFY(otherFile.open(QIODevice::ReadOnly));
-        otherBefore = otherFile.readAll();
-        otherFile.close();
-    }
+    ImportStores stores{directory};
+    stores.prepare(isHistory);
+    if (QTest::currentTestFailed())
+        return;
     const QByteArray inventory = isHistory
         ? R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":1235}]})"
         : R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
@@ -227,7 +240,7 @@ void CloudReconciliationTest::cloudChoiceImportLifetime()
         {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", inventory},
         {"200 OK", CloudGpx::encodeGzip(remote)}};
     auto cloud = std::make_unique<CloudBackup>(settings, server.endpoint());
-    cloud->setLocalBackup(*local);
+    cloud->setLocalBackup(*stores.local);
     cloud->begin("reentry@example.org", true);
     QTRY_VERIFY(cloud->state() == CloudBackup::SignedIn && !cloud->busy());
     cloud->setSyncCategoryEnabled(isHistory ? "SEARCH_HISTORY" : "FAVOURITES", true);
@@ -241,32 +254,32 @@ void CloudReconciliationTest::cloudChoiceImportLifetime()
     const auto interrupt = [&] {
         interrupted = true;
         if (scenario.endsWith("provider"))
-            local.reset();
+            stores.local.reset();
         else if (scenario.endsWith("cloud"))
             cloud.reset();
         else if (scenario.endsWith("signout"))
             cloud->signOut();
         else
-            cloud->setLocalBackup(other);
+            cloud->setLocalBackup(stores.other);
         changesAtInterruption = changes.size();
     };
     if (isHistory)
-        connect(&history, &QAbstractItemModel::modelReset, &history, interrupt);
+        connect(&stores.history, &QAbstractItemModel::modelReset, &stores.history, interrupt);
     else
-        connect(local.get(), &PlaceBackup::cloudFavoritesStaged, &favorites, interrupt);
+        connect(stores.local.get(), &PlaceBackup::cloudFavoritesStaged, &stores.favorites, interrupt);
     cloud->resolveConflictWithCloud();
     QTRY_VERIFY(interrupted);
     if (!isHistory) {
-        QCOMPARE(favorites.rowCount(), 1);
-        QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local"));
-        QCOMPARE(favorites.favoriteDetails(0).value("group").toString(), QStringLiteral("personal"));
-        QCOMPARE(otherFavorites.rowCount(), 1);
-        QCOMPARE(otherFavorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Other"));
-        QCOMPARE(otherFavorites.favoriteDetails(0).value("group").toString(), QStringLiteral("personal"));
-        QVERIFY(localFile.open(QIODevice::ReadOnly));
-        QCOMPARE(localFile.readAll(), localBefore);
-        QVERIFY(otherFile.open(QIODevice::ReadOnly));
-        QCOMPARE(otherFile.readAll(), otherBefore);
+        QCOMPARE(stores.favorites.rowCount(), 1);
+        QCOMPARE(stores.favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local"));
+        QCOMPARE(stores.favorites.favoriteDetails(0).value("group").toString(), QStringLiteral("personal"));
+        QCOMPARE(stores.otherFavorites.rowCount(), 1);
+        QCOMPARE(stores.otherFavorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Other"));
+        QCOMPARE(stores.otherFavorites.favoriteDetails(0).value("group").toString(), QStringLiteral("personal"));
+        QVERIFY(stores.localFile.open(QIODevice::ReadOnly));
+        QCOMPARE(stores.localFile.readAll(), stores.localBefore);
+        QVERIFY(stores.otherFile.open(QIODevice::ReadOnly));
+        QCOMPARE(stores.otherFile.readAll(), stores.otherBefore);
     }
     if (cloud) {
         if (scenario.endsWith("signout")) {
