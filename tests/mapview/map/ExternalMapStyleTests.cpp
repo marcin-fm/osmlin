@@ -108,6 +108,37 @@ void MapViewTest::managesExternalMapStyles()
     QVERIFY(!restored.removeMapStyle(QStringLiteral("default")));
 }
 
+static void importRoseStyle(QQuickWindow *window, QPointingDevice *touch, MapView *map,
+                            const QTemporaryDir &directory, const QString &source)
+{
+    const auto tap = MapComboTouch::makeTap(window, touch);
+    auto *picker = window->findChild<QObject *>(QStringLiteral("mapStylePicker"));
+    QVERIFY(picker);
+    constexpr int dontUseNativeDialog = 0x00000008;
+    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
+    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
+    QVERIFY(tap(QStringLiteral("importMapStyle")));
+    QTRY_VERIFY(picker->property("visible").toBool());
+    const auto findEntry = [&]() -> QQuickItem * {
+        return visibleItemWithTextInVisibleWindows(QStringLiteral("rose-map.render.xml"));
+    };
+    QTRY_VERIFY(findEntry());
+    auto *entry = findEntry();
+    auto *importWindow = entry->window();
+    importWindow->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(importWindow));
+    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
+    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(source));
+    auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
+    QVERIFY(open);
+    QTRY_VERIFY(open->isEnabled());
+    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
+    QTRY_VERIFY2(map->isExternalMapStyle(QStringLiteral("rose-map")), qPrintable(map->mapStyleError()));
+    QTRY_VERIFY(!picker->property("visible").toBool());
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(layersReady(window));
+}
+
 void MapViewTest::appliesExternalMapStyleWithTouch()
 {
     const QTemporaryDir directory;
@@ -136,31 +167,9 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
     QTRY_VERIFY(appearanceDialog && appearanceDialog->property("opened").toBool());
-    auto *picker = window->findChild<QObject *>(QStringLiteral("mapStylePicker"));
-    QVERIFY(picker);
-    constexpr int dontUseNativeDialog = 0x00000008;
-    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
-    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
-    QVERIFY(tap(QStringLiteral("importMapStyle")));
-    QTRY_VERIFY(picker->property("visible").toBool());
-    const auto findEntry = [&]() -> QQuickItem * {
-        return visibleItemWithTextInVisibleWindows(QStringLiteral("rose-map.render.xml"));
-    };
-    QTRY_VERIFY(findEntry());
-    auto *entry = findEntry();
-    auto *importWindow = entry->window();
-    importWindow->requestActivate();
-    QVERIFY(QTest::qWaitForWindowActive(importWindow));
-    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
-    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(source));
-    auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
-    QVERIFY(open);
-    QTRY_VERIFY(open->isEnabled());
-    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
-    QTRY_VERIFY2(map->isExternalMapStyle(QStringLiteral("rose-map")), qPrintable(map->mapStyleError()));
-    QTRY_VERIFY(!picker->property("visible").toBool());
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    QVERIFY(layersReady(window));
+    importRoseStyle(window, touch, map, directory, source);
+    if (QTest::currentTestFailed())
+        return;
     auto *choice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
     QVERIFY(choice);
     QTRY_COMPARE(choice->property("currentText").toString(), QStringLiteral("Rose map"));
