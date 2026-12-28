@@ -482,6 +482,24 @@ static void seedLegacySensorFix(const QString &db, const QDateTime &epoch)
     }
 }
 
+static void verifyRecordedSensorExtensions(const QString &fileName)
+{
+    QFile gpx(fileName);
+    QVERIFY(gpx.open(QIODevice::ReadOnly));
+    const auto xml = gpx.readAll();
+    QCOMPARE(xml.count("<gpxtpx:TrackPointExtension>"), 2);
+    QVERIFY(xml.contains("<gpxtpx:hr>72</gpxtpx:hr>"));
+    QVERIFY(xml.contains("<gpxtpx:hr>92</gpxtpx:hr>"));
+    QVERIFY(xml.contains("<gpxtpx:cad>80</gpxtpx:cad>"));
+    QVERIFY(xml.contains("<gpxtpx:cad>90</gpxtpx:cad>"));
+    QVERIFY(xml.contains("<osmand:speed_sensor>4</osmand:speed_sensor>"));
+    QVERIFY(xml.contains("<osmand:speed_sensor>0</osmand:speed_sensor>"));
+    QVERIFY(xml.contains("<osmand:bike_distance_sensor>114.7</osmand:bike_distance_sensor>"));
+    QVERIFY(xml.contains("<osmand:bike_distance_sensor>0</osmand:bike_distance_sensor>"));
+    QCOMPARE(xml.count("<osmand:bike_distance_sensor>"), 2);
+    QCOMPARE(xml.count("<osmand:speed_sensor>"), 2);
+}
+
 void MapViewTest::recoversHeartRateInRecordedGpx()
 {
     QTemporaryDir directory;
@@ -534,20 +552,9 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
     QCOMPARE(recorder.pointCount(), 4);
     QVERIFY2(recorder.finish(), qPrintable(recorder.error()));
     QCOMPARE(tracks.rowCount(), 1);
-    QFile gpx(QDir(path).filePath(tracks.fileName(0)));
-    QVERIFY(gpx.open(QIODevice::ReadOnly));
-    const auto xml = gpx.readAll();
-    QCOMPARE(xml.count("<gpxtpx:TrackPointExtension>"), 2);
-    QVERIFY(xml.contains("<gpxtpx:hr>72</gpxtpx:hr>"));
-    QVERIFY(xml.contains("<gpxtpx:hr>92</gpxtpx:hr>"));
-    QVERIFY(xml.contains("<gpxtpx:cad>80</gpxtpx:cad>"));
-    QVERIFY(xml.contains("<gpxtpx:cad>90</gpxtpx:cad>"));
-    QVERIFY(xml.contains("<osmand:speed_sensor>4</osmand:speed_sensor>"));
-    QVERIFY(xml.contains("<osmand:speed_sensor>0</osmand:speed_sensor>"));
-    QVERIFY(xml.contains("<osmand:bike_distance_sensor>114.7</osmand:bike_distance_sensor>"));
-    QVERIFY(xml.contains("<osmand:bike_distance_sensor>0</osmand:bike_distance_sensor>"));
-    QCOMPARE(xml.count("<osmand:bike_distance_sensor>"), 2);
-    QCOMPARE(xml.count("<osmand:speed_sensor>"), 2);
+    verifyRecordedSensorExtensions(QDir(path).filePath(tracks.fileName(0)));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(tracks.overview(0).value(QStringLiteral("avgHeartRate")).toDouble(), 82.0);
     QCOMPARE(tracks.overview(0).value(QStringLiteral("maxHeartRate")).toDouble(), 92.0);
     QCOMPARE(tracks.overview(0).value(QStringLiteral("avgCadence")).toDouble(), 85.0);
