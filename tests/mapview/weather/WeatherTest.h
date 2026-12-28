@@ -11,6 +11,7 @@ private slots:
     void managesOfflineWeatherForecast();
     void preservesWeatherTileRequestCachePolicy();
     void checksOnlineTileCacheProbes();
+    void checksAsyncTileCacheProbes();
     void guardsWeatherDownloads();
     void separatesWeatherPackageSources();
     void importsCatalogWeatherAfterRestart();

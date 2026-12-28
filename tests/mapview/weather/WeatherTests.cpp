@@ -587,6 +587,7 @@ struct ImportedWeather
     QSettings settings{directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat};
     WeatherForecast weather{settings};
     WeatherForecast::Layer layer;
+    OsmAnd::WeatherTileResourcesManager::TileRequest request;
 
     void open()
     {
@@ -597,10 +598,6 @@ struct ImportedWeather
         layer = weather.layer();
         QVERIFY(layer.resources);
         QVERIFY(!layer.resources->networkAccessAllowed);
-    }
-
-    void configureContour(OsmAnd::WeatherTileResourcesManager::TileRequest &request) const
-    {
         request.weatherType = OsmAnd::WeatherType::Contour;
         request.dateTimeFirst = layer.time;
         request.zoom = layer.resources->getGeoTileZoom();
@@ -613,7 +610,8 @@ struct ImportedWeather
 void WeatherTest::preservesWeatherTileRequestCachePolicy()
 {
     using Manager = OsmAnd::WeatherTileResourcesManager;
-    Manager::TileRequest request;
+    ImportedWeather imported;
+    auto &request = imported.request;
     request.localData = true;
     request.cacheOnly = true;
     Manager::TileRequest copied;
@@ -630,12 +628,10 @@ void WeatherTest::preservesWeatherTileRequestCachePolicy()
     QVERIFY(!providerDefaults.localData);
     QVERIFY(!providerDefaults.cacheOnly);
 
-    ImportedWeather imported;
     imported.open();
     if (QTest::currentTestFailed())
         return;
     const auto &layer = imported.layer;
-    imported.configureContour(request);
     for (const bool cacheOnly : {true, false}) {
         request.cacheOnly = cacheOnly;
         const auto cloned = request.clone();
@@ -665,8 +661,7 @@ void WeatherTest::checksOnlineTileCacheProbes()
     if (QTest::currentTestFailed())
         return;
     const auto &layer = imported.layer;
-    Manager::TileRequest request;
-    imported.configureContour(request);
+    auto &request = imported.request;
     // Exercise the cache policy independently of the imported manager's
     // networkAccessAllowed guard. The non-cache request is a positive control.
     const auto client = std::make_shared<CountingWeatherClient>();
@@ -689,7 +684,18 @@ void WeatherTest::checksOnlineTileCacheProbes()
         QVERIFY(!data);
         QCOMPARE(client->calls.load(), cacheOnly ? 0 : 1);
     }
+}
 
+void WeatherTest::checksAsyncTileCacheProbes()
+{
+    using Manager = OsmAnd::WeatherTileResourcesManager;
+    ImportedWeather imported;
+    imported.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &layer = imported.layer;
+    auto &request = imported.request;
+    request.localData = false;
     struct AsyncFixture {
         QTemporaryDir directory;
         std::shared_ptr<CountingWeatherClient> client = std::make_shared<CountingWeatherClient>();
