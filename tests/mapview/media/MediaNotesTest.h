@@ -11,6 +11,7 @@ private slots:
     void readsRecordingDates();
     void sortsRecordingsByMetadata();
     void managesMediaNoteLifecycle();
+    void countsFavoritesWithDuplicateMediaLinks();
     void reportsMissingMediaWithSelection();
     void formatsMediaDurations();
     void restoresMediaGridColumns();

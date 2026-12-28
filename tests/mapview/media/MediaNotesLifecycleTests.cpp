@@ -13,6 +13,21 @@
 
 using namespace MediaTestSupport;
 
+void MediaNotesTest::countsFavoritesWithDuplicateMediaLinks()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto duplicatePath = directory.filePath(QStringLiteral("duplicate-links.gpx"));
+    QVERIFY(writeFixture(duplicatePath, R"(<gpx version="1.1" creator="osmlin" xmlns="http://www.topografix.com/GPX/1/1">
+        <wpt lat="2" lon="1"><name>One</name><link href="osmand://media/A.jpg"/><link href="osmand://media/A.jpg"/></wpt>
+        <wpt lat="4" lon="3"><name>Two</name><link href="osmand://media/A.jpg"/></wpt></gpx>)"));
+    Favorites duplicateFavorites(duplicatePath);
+    QCOMPARE(duplicateFavorites.favoritesWithMedia(QUrl(QStringLiteral("osmand://media/A.jpg"))).size(), 2);
+    const auto duplicateSummary = duplicateFavorites.mediaAttachmentSummaries().value(QStringLiteral("osmand://media/A.jpg")).toMap();
+    QCOMPARE(duplicateSummary.value(QStringLiteral("count")).toInt(), 2);
+    QCOMPARE(duplicateSummary.value(QStringLiteral("name")).toString(), QStringLiteral("Two"));
+}
+
 void MediaNotesTest::managesMediaNoteLifecycle()
 {
     QTemporaryDir directory;
@@ -94,15 +109,6 @@ void MediaNotesTest::managesMediaNoteLifecycle()
     const auto summary = favorites.mediaAttachmentSummaries().value(notes.attachmentKey(renamed)).toMap();
     QCOMPARE(summary.value(QStringLiteral("count")).toInt(), 2);
     QCOMPARE(summary.value(QStringLiteral("name")).toString(), bothAttachments.last().toMap().value(QStringLiteral("name")).toString());
-    const auto duplicatePath = directory.filePath(QStringLiteral("duplicate-links.gpx"));
-    QVERIFY(writeFixture(duplicatePath, R"(<gpx version="1.1" creator="osmlin" xmlns="http://www.topografix.com/GPX/1/1">
-        <wpt lat="2" lon="1"><name>One</name><link href="osmand://media/A.jpg"/><link href="osmand://media/A.jpg"/></wpt>
-        <wpt lat="4" lon="3"><name>Two</name><link href="osmand://media/A.jpg"/></wpt></gpx>)"));
-    Favorites duplicateFavorites(duplicatePath);
-    QCOMPARE(duplicateFavorites.favoritesWithMedia(QUrl(QStringLiteral("osmand://media/A.jpg"))).size(), 2);
-    const auto duplicateSummary = duplicateFavorites.mediaAttachmentSummaries().value(QStringLiteral("osmand://media/A.jpg")).toMap();
-    QCOMPARE(duplicateSummary.value(QStringLiteral("count")).toInt(), 2);
-    QCOMPARE(duplicateSummary.value(QStringLiteral("name")).toString(), QStringLiteral("Two"));
     QCOMPARE(notes.renameNote(renamed, QStringLiteral("Other")), linkedRename);
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(QFileInfo::exists(linkedPath));
