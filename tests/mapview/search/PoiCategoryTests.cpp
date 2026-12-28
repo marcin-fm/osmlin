@@ -175,6 +175,42 @@ void MapViewTest::showsPoiNamesWithTouch()
     QTRY_VERIFY(!item("poiAlternateNames")->property("checked").toBool());
 }
 
+static bool hasBeerGarden(MapSearch *search)
+{
+    const auto titleRole = search->roleNames().key("placeTitle");
+    for (int row = 0; row < search->rowCount(); ++row) {
+        if (search->data(search->index(row), titleRole).toString().contains(QStringLiteral("Biergarten")))
+            return true;
+    }
+    return false;
+}
+
+static void findOpeningHours(MapSearch *search, int &hoursRow, QString &schedule)
+{
+    for (int row = 0; row < search->rowCount(); ++row) {
+        schedule = search->osmPoi(row).value(QStringLiteral("openingHours")).toString();
+        if (!schedule.isEmpty()) {
+            hoursRow = row;
+            break;
+        }
+    }
+    QVERIFY2(hoursRow >= 0, "The Biergarten results should include a POI with opening hours");
+    QCOMPARE(search->historyPoiMetadata(hoursRow).value(QStringLiteral("openingHours")).toString(), schedule);
+}
+
+static void openScheduledResult(QQuickWindow *window, QPointingDevice *touch, int hoursRow)
+{
+    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(results);
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, hoursRow), Q_ARG(int, 2)));
+    QQuickItem *result = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, result),
+                                          Q_ARG(int, hoursRow)) && result && result->isVisible());
+    const auto position = sceneCenter(result);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+}
+
 void MapViewTest::searchesPoiCategoriesWithTouch()
 {
     const QTemporaryDir directory;
@@ -204,35 +240,21 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QTRY_COMPARE(search->category(), QStringLiteral("sustenance"));
     QTRY_VERIFY(!search->busy());
     QVERIFY(search->rowCount() > 0);
-    const auto titleRole = search->roleNames().key("placeTitle");
-    const auto hasBeerGarden = [&] {
-        for (int row = 0; row < search->rowCount(); ++row) {
-            if (search->data(search->index(row), titleRole).toString().contains(QStringLiteral("Biergarten")))
-                return true;
-        }
-        return false;
-    };
-    QVERIFY(hasBeerGarden());
+    QVERIFY(hasBeerGarden(search));
     search->setCategory(QStringLiteral("shop"));
     QTRY_VERIFY(!search->busy());
-    QVERIFY(!hasBeerGarden());
+    QVERIFY(!hasBeerGarden(search));
     search->setCategory(QStringLiteral("sustenance"));
     search->setQuery(QStringLiteral("Biergarten"));
     QTRY_VERIFY(!search->busy());
-    QVERIFY(hasBeerGarden());
+    QVERIFY(hasBeerGarden(search));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
     saveScreenshot(window, QStringLiteral("phone-search-category-results.png"));
     int hoursRow = -1;
     QString schedule;
-    for (int row = 0; row < search->rowCount(); ++row) {
-        schedule = search->osmPoi(row).value(QStringLiteral("openingHours")).toString();
-        if (!schedule.isEmpty()) {
-            hoursRow = row;
-            break;
-        }
-    }
-    QVERIFY2(hoursRow >= 0, "The Biergarten results should include a POI with opening hours");
-    QCOMPARE(search->historyPoiMetadata(hoursRow).value(QStringLiteral("openingHours")).toString(), schedule);
+    findOpeningHours(search, hoursRow, schedule);
+    if (QTest::currentTestFailed())
+        return;
     const QTemporaryDir historyDir;
     QVERIFY(historyDir.isValid());
     SearchHistory hoursHistory(historyDir.filePath(QStringLiteral("history.json")));
@@ -242,15 +264,9 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QCOMPARE(reloadedHours.backupEntries().first().toObject().value(QStringLiteral("openingHours")).toString(), schedule);
     QVERIFY(reloadedHours.recordPoi(QStringLiteral("Hours POI"), {}, QPointF(13.0, 51.0), {}));
     QCOMPARE(reloadedHours.backupEntries().first().toObject().value(QStringLiteral("openingHours")).toString(), schedule);
-    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
-    QVERIFY(results);
-    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, hoursRow), Q_ARG(int, 2)));
-    QQuickItem *result = nullptr;
-    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, result),
-                                          Q_ARG(int, hoursRow)) && result && result->isVisible());
-    const auto position = sceneCenter(result);
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    openScheduledResult(window, touch, hoursRow);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
     QTRY_VERIFY(item(QStringLiteral("placePanel")) && item(QStringLiteral("placePanel"))->isVisible());
     const auto hours = [&] { return item(QStringLiteral("poiOpeningHours")); };
