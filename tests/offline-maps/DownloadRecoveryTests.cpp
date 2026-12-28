@@ -82,6 +82,13 @@ MapDownloads::PluginCatalog voiceCatalog(const QString &owner, quint16 port)
 }
 }
 
+void MapDownloadsTest::rejectsAmbiguousManualDownload_data()
+{
+    QTest::addColumn<bool>("sharedOwner");
+    QTest::newRow("distinct-owners") << false;
+    QTest::newRow("same-owner") << true;
+}
+
 void MapDownloadsTest::rejectsAmbiguousManualDownload()
 {
     using namespace MapDownloadFixtures;
@@ -108,7 +115,13 @@ void MapDownloadsTest::rejectsAmbiguousManualDownload()
     auto other = entry;
     other.title = QStringLiteral("Second");
     other.regionId = QStringLiteral("plugin:second/region");
-    downloads.setPluginCatalog(QStringLiteral("second"), {{}, {other}});
+    QFETCH(bool, sharedOwner);
+    if (sharedOwner) {
+        other.regionId = entry.regionId;
+        downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry, other}});
+    } else {
+        downloads.setPluginCatalog(QStringLiteral("second"), {{}, {other}});
+    }
     QVERIFY(downloads.itemDetails(id).isEmpty());
     downloads.download(id);
     QVERIFY(downloads.error().contains(QStringLiteral("multiple catalog items")));
@@ -119,19 +132,17 @@ void MapDownloadsTest::rejectsAmbiguousManualDownload()
     QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), recovery);
     QVERIFY(downloads.activity().isEmpty());
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/") + id)));
-    downloads.setPluginCatalog(QStringLiteral("first"), {});
-    QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), other.title);
-    downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry}});
-    QVERIFY(downloads.itemDetails(id).isEmpty());
-    downloads.setPluginCatalog(QStringLiteral("second"), {});
-    QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
-    // Two entries from the same owner are just as ambiguous as two owners.
-    auto sameOwner = other;
-    sameOwner.regionId = entry.regionId;
-    downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry, sameOwner}});
-    QVERIFY(downloads.itemDetails(id).isEmpty());
-    downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry}});
-    QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
+    if (sharedOwner) {
+        downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry}});
+        QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
+    } else {
+        downloads.setPluginCatalog(QStringLiteral("first"), {});
+        QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), other.title);
+        downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry}});
+        QVERIFY(downloads.itemDetails(id).isEmpty());
+        downloads.setPluginCatalog(QStringLiteral("second"), {});
+        QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
+    }
     downloads.download(id);
     QVERIFY(!downloads.error().isEmpty());
     QVERIFY(downloads.activity().isEmpty());

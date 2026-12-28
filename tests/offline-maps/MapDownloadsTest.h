@@ -155,6 +155,7 @@ private slots:
     void preservesBackedUpVoiceOwner_data();
     void preservesBackedUpVoiceOwner();
     void catalogSnapshotPriorityAndRevisions();
+    void rejectsAmbiguousManualDownload_data();
     void rejectsAmbiguousManualDownload();
     void installsLiveUpdateAndTracksBaseMap();
     void liveInventoryDiscoversPatchesAndTracksTimestamps();
