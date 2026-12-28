@@ -27,7 +27,7 @@
 
 using namespace MapViewTestSupport;
 
-void OfflineMapsTest::storageWorkflowRestartAndCloseTransitions()
+void OfflineMapsTest::rejectsStorageRestartWhileBusy()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -58,7 +58,14 @@ void OfflineMapsTest::storageWorkflowRestartAndCloseTransitions()
     QVERIFY(standaloneWorkflow->property("restartForStorage").toBool());
     QCOMPARE(workflowRestartSpy.size(), 1);
     delete standaloneWorkflow;
+}
 
+void OfflineMapsTest::storageWorkflowRestartAndCloseTransitions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("storage.ini")), QSettings::IniFormat);
+    StorageLocation storage(settings, directory.filePath(QStringLiteral("data")));
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {
         {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},

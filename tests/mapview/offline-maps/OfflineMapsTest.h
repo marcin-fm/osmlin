@@ -82,6 +82,7 @@ private slots:
     void firstRunLowSpaceRecovery();
     void storageSettingsRestartWithTouch();
     void storageWorkflowRestartAndCloseTransitions();
+    void rejectsStorageRestartWhileBusy();
     void migratedStorageReopensLibraries();
     void confirmsActiveDownloadCancellationOnPhone();
     void opensInstalledMapOnPhone();
