@@ -10,6 +10,8 @@ private slots:
     void replacesNearestCityCollectionDuringClear();
     void staleTrackAppearanceDoesNotChangeNextTrack();
     void trackIdentityFollowsMovesAndRejectsReplacements();
+    void reportsRemovedFolderWhenSelectionSaveFails();
+    void retainsFolderFailureAcrossErrorCallbacks();
     void removesEditedTrackDuringErrorClear();
     void removesVisitedTrackDuringErrorClear();
     void shiftsEditedTrackDuringErrorClear();

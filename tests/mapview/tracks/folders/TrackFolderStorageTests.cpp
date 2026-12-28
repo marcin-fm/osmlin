@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/tracks/library/TrackLibraryChangeTest.h"
 #include "backup/PlaceBackup.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "fixtures/WaypointGroup.h"
@@ -21,7 +22,6 @@ using MapViewTestSupport::waypointGroupGpx;
 
 namespace {
 void preservesReentrantTrackFolderSortAfterSaveFailure();
-void preservesTrackFolderRemovalSaveResult();
 
 struct RelocationNotifications {
     QStringList events;
@@ -373,9 +373,26 @@ void MapViewTest::managesPhysicalTrackFolders()
     Tracks reopened(root.path());
     QCOMPARE(reopened.rowCount(), 1);
     QVERIFY(!reopened.shownFiles().contains(QStringLiteral("Archive/Bridge.gpx")));
+}
 
+void TrackLibraryChangeTest::reportsRemovedFolderWhenSelectionSaveFails()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath(QStringLiteral("tracks")));
+    const auto source = directory.filePath(QStringLiteral("River.gpx"));
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    Tracks tracks(root.path());
+    const auto settings = root.filePath(QStringLiteral("selection.ini"));
     QVERIFY(tracks.createFolder({}, QStringLiteral("Blocked")));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Blocked")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    const auto sibling = QStringLiteral("River.gpx");
+    QVERIFY(tracks.shownFiles().contains(sibling));
+    QVERIFY(tracks.setShown(tracks.rowForFile(sibling), false));
+    QVERIFY(tracks.shownFiles().contains(QStringLiteral("Blocked/River.gpx")));
+    QVERIFY(QFileInfo(settings).isFile());
     QVERIFY(QFile::rename(settings, settings + QStringLiteral(".saved")));
     QVERIFY(QDir().mkdir(settings));
     {
@@ -391,13 +408,14 @@ void MapViewTest::managesPhysicalTrackFolders()
         QVERIFY(!root.exists(QStringLiteral("Blocked")));
         QCOMPARE(tracks.rowForFile(QStringLiteral("Blocked/River.gpx")), -1);
     }
+    QVERIFY(root.exists(sibling));
+    QVERIFY(tracks.rowForFile(sibling) >= 0);
+    QVERIFY(!tracks.shownFiles().contains(sibling));
     QVERIFY(QDir().rmdir(settings));
     QVERIFY(QFile::rename(settings + QStringLiteral(".saved"), settings));
-    preservesTrackFolderRemovalSaveResult();
 }
 
-namespace {
-void preservesTrackFolderRemovalSaveResult()
+void TrackLibraryChangeTest::retainsFolderFailureAcrossErrorCallbacks()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -439,7 +457,6 @@ void preservesTrackFolderRemovalSaveResult()
     QVERIFY(succeeded->removeFolder("Succeeded"));
     QVERIFY(succeeded.isNull());
     QVERIFY(!root.exists("Succeeded"));
-}
 }
 
 void MapViewTest::summarizesTrackFolders()
