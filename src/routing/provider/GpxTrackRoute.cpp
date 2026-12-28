@@ -278,6 +278,73 @@ bool readSavedInstructions(Route &part, const Gpx::TrkSegment &segment, const QL
     }
     return true;
 }
+
+enum class PartKind { Recalculated, SavedSegment, PlainSegment };
+
+struct TrackJoinPolicy
+{
+    const TrackApproach &approach;
+    const QList<QUrl> &maps;
+    const QString &profile;
+    const Options &options;
+    const double speed = profileSpeed(profile);
+    const bool wholeTrack = approach.fromBeginning && approach.previousDistanceToFinish < 0;
+    const bool routeConnections = approach.routeConnections && usesOfflineRouter(profile);
+
+    std::optional<QPointF> startPoint() const
+    {
+        if (!approach.position.isValid())
+            return std::nullopt;
+        const auto location = approach.position.coordinate();
+        return QPointF(location.longitude(), location.latitude());
+    }
+
+    qsizetype startIndex(const QList<QPointF> &points, bool waypoints = false) const
+    {
+        return wholeTrack ? qsizetype(0)
+            : TrackStartPointFinder::find(points, approach.position, approach.previousDistanceToFinish, waypoints);
+    }
+
+    qsizetype prefixLength(const QList<QPointF> &points, PartKind kind) const
+    {
+        auto skip = startIndex(points);
+        // Give the offline router room to join an attached OsmAnd route.
+        if (kind != PartKind::PlainSegment && routeConnections && skip > 0) {
+            const auto nearest = geoCoordinate(points.at(skip));
+            for (auto next = skip + 1; next < points.size(); ++next) {
+                if (nearest.distanceTo(geoCoordinate(points.at(next))) >= 300) {
+                    skip = next;
+                    break;
+                }
+            }
+        }
+        if (skip == points.size() - 1 && startPoint() == points.last())
+            --skip;
+        return skip;
+    }
+
+    void join(Route &result, const Route &part, PartKind kind) const
+    {
+        const auto endpoint = part.points.constFirst();
+        const auto previous = result.points.isEmpty() ? startPoint() : std::optional(result.points.constLast());
+        const auto gap = previous ? geoCoordinate(*previous).distanceTo(geoCoordinate(endpoint)) : 0;
+        if (routeConnections && gap > 60) {
+            const auto connector = calculateRoadRoute(maps, *previous, endpoint, profile, {}, options);
+            if (connector.error.isEmpty())
+                appendTrackPart(result, connector, speed);
+            else
+                result.warning = QCoreApplication::translate("RouteProvider",
+                    "Could not calculate one or more offline track connections; straight lines are used.");
+        }
+        // A whole saved route without connections is followed as-is.
+        const bool saved = kind != PartKind::PlainSegment;
+        const bool insertStart = gap > (saved ? 15 : 60) && !(saved && wholeTrack && !routeConnections);
+        const bool isolated = kind != PartKind::Recalculated && gap > 0 && part.points.size() == 1;
+        if (result.points.isEmpty() && (insertStart || isolated))
+            result.points.append(*previous);
+        appendTrackPart(result, part, speed);
+    }
+};
 }
 
 RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection, const QList<QUrl> &maps,
@@ -298,50 +365,12 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     if (!extracted.valid)
         return noPath();
 
-    const auto location = approach.position.coordinate();
-    const auto start = approach.position.isValid()
-        ? std::optional(QPointF(location.longitude(), location.latitude())) : std::nullopt;
-    const bool wholeTrack = approach.fromBeginning && approach.previousDistanceToFinish < 0;
-    const bool routeConnections = approach.routeConnections && usesOfflineRouter(profile);
-    const auto startIndex = [&](const QList<QPointF> &points, bool waypoints = false) {
-        return wholeTrack ? qsizetype(0)
-            : TrackStartPointFinder::find(points, approach.position, approach.previousDistanceToFinish, waypoints);
-    };
-    const auto lookAheadForRouteConnection = [](const QList<QPointF> &points, qsizetype skip) {
-        const auto nearest = geoCoordinate(points.at(skip));
-        for (auto next = skip + 1; next < points.size(); ++next) {
-            if (nearest.distanceTo(geoCoordinate(points.at(next))) >= 300) {
-                return next;
-            }
-        }
-        return skip;
-    };
-
+    const TrackJoinPolicy policy{approach, maps, profile, options};
+    const auto start = policy.startPoint();
     const auto &document = *selection.document;
     auto segments = std::move(extracted.segments);
     auto routePoints = std::move(extracted.routePoints);
-    const auto speed = profileSpeed(profile);
-    enum class PartKind { Recalculated, SavedSegment, PlainSegment };
-    const auto join = [&](Route &result, const Route &part, PartKind kind) {
-        const auto endpoint = part.points.constFirst();
-        const auto previous = result.points.isEmpty() ? start : std::optional(result.points.constLast());
-        const auto gap = previous ? geoCoordinate(*previous).distanceTo(geoCoordinate(endpoint)) : 0;
-        if (routeConnections && gap > 60) {
-            const auto connector = calculateRoadRoute(maps, *previous, endpoint, profile, {}, options);
-            if (connector.error.isEmpty())
-                appendTrackPart(result, connector, speed);
-            else
-                result.warning = QCoreApplication::translate("RouteProvider",
-                    "Could not calculate one or more offline track connections; straight lines are used.");
-        }
-        // A whole saved route without connections is followed as-is.
-        const bool saved = kind != PartKind::PlainSegment;
-        const bool insertStart = gap > (saved ? 15 : 60) && !(saved && wholeTrack && !routeConnections);
-        const bool isolated = kind != PartKind::Recalculated && gap > 0 && part.points.size() == 1;
-        if (result.points.isEmpty() && (insertStart || isolated))
-            result.points.append(*previous);
-        appendTrackPart(result, part, speed);
-    };
+    const auto speed = policy.speed;
     if (extracted.reverseSaved) {
         const auto origin = routePoints.takeFirst();
         const auto destination = routePoints.takeLast();
@@ -355,16 +384,11 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
             return recalculated;
         if (recalculated.points.size() < 2)
             return noPath();
-        auto skip = startIndex(recalculated.points);
-        if (routeConnections && skip > 0) {
-            skip = lookAheadForRouteConnection(recalculated.points, skip);
-        }
-        if (skip == recalculated.points.size() - 1 && start == recalculated.points.last())
-            --skip;
+        const auto skip = policy.prefixLength(recalculated.points, PartKind::Recalculated);
         if (skip > 0)
             trimTrackPrefix(recalculated, skip);
         Route joined;
-        join(joined, recalculated, PartKind::Recalculated);
+        policy.join(joined, recalculated, PartKind::Recalculated);
         for (qsizetype i = 1; i < joined.points.size(); ++i)
             joined.distance += geoCoordinate(joined.points.at(i - 1)).distanceTo(geoCoordinate(joined.points.at(i)));
         for (const auto seconds : joined.edgeTimes)
@@ -373,7 +397,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     }
     if (extracted.routeMode) {
         // Android's findClosestIntermediate honors passWholeRoute on recalculation too.
-        auto first = approach.fromBeginning ? qsizetype(0) : startIndex(routePoints, true);
+        auto first = approach.fromBeginning ? qsizetype(0) : policy.startIndex(routePoints, true);
         if (first == routePoints.size() - 1) {
             if (start && *start != routePoints.constLast())
                 return selection.connectRoutePointsStraight
@@ -430,13 +454,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
 
     if (trackPoints.size() < 2)
         return noPath();
-    auto skip = startIndex(trackPoints);
-    // GpxRouteHelper gives the offline router room to join an attached OsmAnd route.
-    if (hasSavedRoute && routeConnections && skip > 0) {
-        skip = lookAheadForRouteConnection(trackPoints, skip);
-    }
-    if (skip == trackPoints.size() - 1 && start == trackPoints.last())
-        --skip;
+    const auto kind = hasSavedRoute ? PartKind::SavedSegment : PartKind::PlainSegment;
+    auto skip = policy.prefixLength(trackPoints, kind);
     for (auto &part : parts) {
         if (options.progress && options.progress->cancelled)
             return {};
@@ -448,7 +467,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
             trimTrackPrefix(part, skip);
             skip = 0;
         }
-        join(route, part, hasSavedRoute ? PartKind::SavedSegment : PartKind::PlainSegment);
+        policy.join(route, part, kind);
     }
     if (route.points.size() < 2)
         return noPath();
