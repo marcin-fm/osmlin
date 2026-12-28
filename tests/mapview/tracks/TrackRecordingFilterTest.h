@@ -13,6 +13,9 @@ private slots:
     void persistsNormalizedFixIntervals();
     void rollsBackRejectedNormalizedFix();
     void filtersRecordingFixes();
+    void discardsSamplesWhenMonitoringDisabled();
+    void discardsSamplesWhenEndpointChanges();
+    void discardsSamplesWhenProfileChanges();
     void manualRecordingBoundaryCanBeRetried();
     void filtersRecordingSpeedAtConfiguredThreshold();
     void persistsRecordingFiltersAndMetrics();

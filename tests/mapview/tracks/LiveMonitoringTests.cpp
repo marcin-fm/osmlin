@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "TrackRecordingFilterTest.h"
 #include "settings/ApplicationProfiles.h"
 #include "tracks/recording/LiveMonitoring.h"
 #include <QAccessible>
@@ -375,68 +376,89 @@ void MapViewTest::retriesLiveMonitoringSamples()
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("45000"));
 }
 
-void MapViewTest::discardsLiveMonitoringSamplesOnTransition()
+namespace {
+enum Transition { StopRecording, DisableMonitoring, ChangeEndpoint, ChangeProfile };
+
+void verifyDiscardedSamples(Transition transition)
 {
     // A transition must discard queued coordinates and abort the outstanding request,
     // rather than sending old samples to a new endpoint or profile.
-    enum Transition { StopRecording, DisableMonitoring, ChangeEndpoint, ChangeProfile };
-    for (const auto transition : {StopRecording, DisableMonitoring, ChangeEndpoint, ChangeProfile}) {
-        QTemporaryDir isolated;
-        QVERIFY(isolated.isValid());
-        QSettings isolatedSettings(isolated.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        ApplicationProfiles isolatedProfiles(isolatedSettings);
-        qint64 elapsed = 0;
-        LiveMonitoring live(isolatedSettings, isolatedProfiles, {}, [&elapsed] { return elapsed; });
-        MonitoringServer oldServer;
-        MonitoringServer newServer;
-        QVERIFY(oldServer.listen(QHostAddress::LocalHost));
-        QVERIFY(newServer.listen(QHostAddress::LocalHost));
-        const auto original = isolatedProfiles.active();
-        const auto other = original == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car");
-        if (transition == ChangeProfile) {
-            QVERIFY(isolatedProfiles.setAvailable(other, true));
-            isolatedProfiles.setActive(other);
-            QVERIFY(live.setOptions(true, newServer.urlTemplate(), 5, 900));
-            isolatedProfiles.setActive(original);
-        }
-        oldServer.holdResponse = true;
-        QVERIFY(live.setOptions(true, oldServer.urlTemplate(), 5, 900));
-        live.setRecording(true);
-        live.reportFix(locationAt(100), 0, {});
-        QTRY_COMPARE(oldServer.requests.size(), 1);
-        QVERIFY(oldServer.heldSocket);
-        elapsed = 6000;
-        live.reportFix(locationAt(106, 24.16), 0, {});
-
-        switch (transition) {
-        case StopRecording:
-            live.setRecording(false);
-            live.setRecording(true);
-            break;
-        case DisableMonitoring:
-            QVERIFY(live.setOptions(false, oldServer.urlTemplate(), 5, 900));
-            QVERIFY(live.setOptions(true, oldServer.urlTemplate(), 5, 900));
-            break;
-        case ChangeEndpoint:
-            QVERIFY(live.setOptions(true, newServer.urlTemplate(), 5, 900));
-            break;
-        case ChangeProfile:
-            isolatedProfiles.setActive(other);
-            break;
-        }
-        QTRY_VERIFY(!oldServer.heldSocket || oldServer.heldSocket->state() == QAbstractSocket::UnconnectedState);
-        oldServer.holdResponse = false;
-        live.reportFix(locationAt(112, 24.17), 0, {});
-        const bool sameEndpoint = transition == StopRecording || transition == DisableMonitoring;
-        auto &destination = sameEndpoint ? oldServer : newServer;
-        QTRY_COMPARE(destination.requests.size(), sameEndpoint ? 2 : 1);
-        QCOMPARE(QUrlQuery(destination.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("24.17"));
-        // Give any incorrectly retained queued request an opportunity to follow
-        // the successful fresh response before checking both destinations.
-        QTest::qWait(200);
-        QCOMPARE(oldServer.requests.size(), sameEndpoint ? 2 : 1);
-        QCOMPARE(newServer.requests.size(), sameEndpoint ? 0 : 1);
+    QTemporaryDir isolated;
+    QVERIFY(isolated.isValid());
+    QSettings isolatedSettings(isolated.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles isolatedProfiles(isolatedSettings);
+    qint64 elapsed = 0;
+    LiveMonitoring live(isolatedSettings, isolatedProfiles, {}, [&elapsed] { return elapsed; });
+    MonitoringServer oldServer;
+    MonitoringServer newServer;
+    QVERIFY(oldServer.listen(QHostAddress::LocalHost));
+    QVERIFY(newServer.listen(QHostAddress::LocalHost));
+    const auto original = isolatedProfiles.active();
+    const auto other = original == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car");
+    if (transition == ChangeProfile) {
+        QVERIFY(isolatedProfiles.setAvailable(other, true));
+        isolatedProfiles.setActive(other);
+        QVERIFY(live.setOptions(true, newServer.urlTemplate(), 5, 900));
+        isolatedProfiles.setActive(original);
     }
+    oldServer.holdResponse = true;
+    QVERIFY(live.setOptions(true, oldServer.urlTemplate(), 5, 900));
+    live.setRecording(true);
+    live.reportFix(locationAt(100), 0, {});
+    QTRY_COMPARE(oldServer.requests.size(), 1);
+    QVERIFY(oldServer.heldSocket);
+    elapsed = 6000;
+    live.reportFix(locationAt(106, 24.16), 0, {});
+
+    switch (transition) {
+    case StopRecording:
+        live.setRecording(false);
+        live.setRecording(true);
+        break;
+    case DisableMonitoring:
+        QVERIFY(live.setOptions(false, oldServer.urlTemplate(), 5, 900));
+        QVERIFY(live.setOptions(true, oldServer.urlTemplate(), 5, 900));
+        break;
+    case ChangeEndpoint:
+        QVERIFY(live.setOptions(true, newServer.urlTemplate(), 5, 900));
+        break;
+    case ChangeProfile:
+        isolatedProfiles.setActive(other);
+        break;
+    }
+    QTRY_VERIFY(!oldServer.heldSocket || oldServer.heldSocket->state() == QAbstractSocket::UnconnectedState);
+    oldServer.holdResponse = false;
+    live.reportFix(locationAt(112, 24.17), 0, {});
+    const bool sameEndpoint = transition == StopRecording || transition == DisableMonitoring;
+    auto &destination = sameEndpoint ? oldServer : newServer;
+    QTRY_COMPARE(destination.requests.size(), sameEndpoint ? 2 : 1);
+    QCOMPARE(QUrlQuery(destination.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("24.17"));
+    // Give any incorrectly retained queued request an opportunity to follow
+    // the successful fresh response before checking both destinations.
+    QTest::qWait(200);
+    QCOMPARE(oldServer.requests.size(), sameEndpoint ? 2 : 1);
+    QCOMPARE(newServer.requests.size(), sameEndpoint ? 0 : 1);
+}
+}
+
+void MapViewTest::discardsLiveMonitoringSamplesOnTransition()
+{
+    verifyDiscardedSamples(StopRecording);
+}
+
+void TrackRecordingFilterTest::discardsSamplesWhenMonitoringDisabled()
+{
+    verifyDiscardedSamples(DisableMonitoring);
+}
+
+void TrackRecordingFilterTest::discardsSamplesWhenEndpointChanges()
+{
+    verifyDiscardedSamples(ChangeEndpoint);
+}
+
+void TrackRecordingFilterTest::discardsSamplesWhenProfileChanges()
+{
+    verifyDiscardedSamples(ChangeProfile);
 }
 
 void MapViewTest::configuresLiveMonitoringWithTouch()
