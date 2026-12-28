@@ -1037,7 +1037,7 @@ void RoutePlanner::calculate(Reset mode)
     const auto publication = ++m_resultPublication;
     const QPointer<RoutePlanner> alive(this);
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
-    if (m_calculationLifecycle.guidance.quickAction() && m_presentation.setNavigation({})) {
+    if (m_calculationLifecycle.quickActionGuidance() && m_presentation.setNavigation({})) {
         emit navigationChanged();
         if (!current())
             return;
@@ -1059,7 +1059,7 @@ void RoutePlanner::startCalculation(const QPointF &start, bool replacementReques
     const auto factory = [this, start] {
         return RouteCalculationRequest::start(
             {m_maps, m_planning.targets, m_profileTransaction, m_routingOptions, m_avoidedRoads, m_settings,
-             m_trackFollowing, m_progressSession, m_calculationLifecycle.reroute, m_calculationLifecycle.guidance}, start);
+             m_trackFollowing, m_progressSession, m_calculationLifecycle.reroute, m_calculationLifecycle.resumingGuidance()}, start);
     };
     m_calculationLifecycle.schedule(factory, replacementRequest);
 }

@@ -144,6 +144,6 @@ void RoutePlanner::recalculateAfterArrival()
         if (!current())
             return;
     }
-    m_calculationLifecycle.guidance.afterArrival();
+    m_calculationLifecycle.guidanceAfterArrival();
     calculate();
 }

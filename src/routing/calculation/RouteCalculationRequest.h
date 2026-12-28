@@ -12,7 +12,6 @@ class RouteTargets;
 class RoutingOptionStore;
 class RoutingProfileTransaction;
 class TrackFollowingState;
-namespace NavigationRecovery { class GuidanceCalculation; }
 
 // Reads live state only when the scheduler admits the calculation.
 class RouteCalculationRequest
@@ -28,7 +27,7 @@ public:
         const TrackFollowingState &track;
         const RouteProgressSession &progress;
         RerouteLifecycle &reroute;
-        const NavigationRecovery::GuidanceCalculation &guidance;
+        bool resumingGuidance;
     };
 
     static RouteProvider::Options optionsForProfile(const RoutingOptionStore &options,

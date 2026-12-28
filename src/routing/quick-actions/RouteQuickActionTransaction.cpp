@@ -61,7 +61,7 @@ bool RouteQuickActionTransaction::applyPoint(const QPointF &point, int action)
         p.saveNavigation();
         if (!current())
             return true;
-        p.m_calculationLifecycle.guidance.retarget(p.m_calculationLifecycle.live().paused());
+        p.m_calculationLifecycle.retargetGuidance(p.m_calculationLifecycle.live().paused());
         if (current())
             p.calculate();
         return true;
@@ -158,7 +158,7 @@ bool RouteQuickActionTransaction::removeNext()
                                                p.m_calculationLifecycle.live().paused(), p.m_progressSession,
                                                p.followingTrack() ? &p.m_trackFollowing.approachState() : nullptr)) {
         p.saveNavigation();
-        p.m_calculationLifecycle.guidance.retarget(p.m_calculationLifecycle.live().paused());
+        p.m_calculationLifecycle.retargetGuidance(p.m_calculationLifecycle.live().paused());
     }
     p.calculate();
     return true;

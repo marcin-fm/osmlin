@@ -11,6 +11,8 @@ class RerouteLifecycleTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void guidanceCompletionIsOneShot();
+    void rolledBackQuickActionReactivates();
     void onlyStartsEligibleMeasuredFixes();
     void waitsForBusyScheduler();
     void obsoleteTargetsResetRetry();
@@ -22,6 +24,36 @@ private slots:
     void distinguishesFailureAndInstallation();
     void retainsWhenStopsChangeBeforeDecision();
 };
+
+void RerouteLifecycleTest::guidanceCompletionIsOneShot()
+{
+    CalculationLifecycle lifecycle;
+    QVERIFY(!lifecycle.takeGuidanceCompletion(true));
+    lifecycle.restoreGuidance(true);
+    const auto completion = lifecycle.takeGuidanceCompletion(false);
+    QVERIFY(completion);
+    QVERIFY(!completion->ready);
+    QVERIFY(completion->paused);
+    QVERIFY(!completion->quickAction);
+    QVERIFY(!lifecycle.takeGuidanceCompletion(true));
+}
+
+void RerouteLifecycleTest::rolledBackQuickActionReactivates()
+{
+    CalculationLifecycle lifecycle;
+    lifecycle.retargetGuidance(true);
+    lifecycle.rollbackGuidanceArrival();
+    QVERIFY(!lifecycle.resumingGuidance());
+    QVERIFY(lifecycle.quickActionGuidance());
+    QVERIFY(!lifecycle.takeGuidanceCompletion(true));
+    lifecycle.guidanceAfterArrival();
+    const auto completion = lifecycle.takeGuidanceCompletion(true);
+    QVERIFY(completion);
+    QVERIFY(completion->ready);
+    QVERIFY(completion->quickAction);
+    QVERIFY(!completion->paused);
+    QVERIFY(!lifecycle.takeGuidanceCompletion(true));
+}
 
 void RerouteLifecycleTest::rerouteAdmittedDuringReplacementDispatch()
 {

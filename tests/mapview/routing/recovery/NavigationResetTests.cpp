@@ -171,7 +171,7 @@ void TrackTargetTest::stopDuringGuidanceRetarget()
             return;
         QCOMPARE(planner.guiding(), !paused);
         QCOMPARE(planner.guidancePaused(), paused);
-        QVERIFY(planner.m_calculationLifecycle.guidance.resuming());
+        QVERIFY(planner.m_calculationLifecycle.resumingGuidance());
         planner.stopGuidance();
     });
     QVERIFY(planner.quickActionPoint({4, 3}, 1));
@@ -179,7 +179,7 @@ void TrackTargetTest::stopDuringGuidanceRetarget()
     QCOMPARE(planner.state(), RoutePlanner::Idle);
     QCOMPARE(planner.m_calculationLifecycle.scheduler.generation(), generation);
     QVERIFY(!planner.m_calculationLifecycle.scheduler.busy());
-    QVERIFY(!planner.m_calculationLifecycle.guidance.resuming());
+    QVERIFY(!planner.m_calculationLifecycle.resumingGuidance());
     QVERIFY(!planner.guiding());
     QVERIFY(!planner.guidancePaused());
     QVERIFY(!settings.contains(key));

@@ -414,7 +414,7 @@ void TrackTargetTest::quickActionInitializationSupersedesPublication()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     planner.m_state = RoutePlanner::Calculating;
-    planner.m_calculationLifecycle.guidance.retarget(true);
+    planner.m_calculationLifecycle.retargetGuidance(true);
     planner.m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
     planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
     int guidanceRoutes = 0;
@@ -443,7 +443,7 @@ void TrackTargetTest::quickActionInitializationDeletionStopsPublication()
         QPromise<RouteProvider::Route> pending;
         pending.start();
         planner->m_state = RoutePlanner::Calculating;
-        planner->m_calculationLifecycle.guidance.retarget(true);
+        planner->m_calculationLifecycle.retargetGuidance(true);
         planner->m_progressSession.latestFix() = QGeoPositionInfo(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
         planner->m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
         connect(planner, &RoutePlanner::stopSpeaking, this, [&] {
@@ -507,7 +507,7 @@ void TrackTargetTest::ordinaryResultPreservesReplacementIntent()
                     return;
                 replaced = true;
                 planner.clear();
-                planner.m_calculationLifecycle.guidance.retarget(true);
+                planner.m_calculationLifecycle.retargetGuidance(true);
             };
             connect(&planner, &RoutePlanner::stateChanged, this, [&] {
                 if (boundary == 0 && (planner.state() == RoutePlanner::Ready || planner.state() == RoutePlanner::Failed))
@@ -529,9 +529,9 @@ void TrackTargetTest::ordinaryResultPreservesReplacementIntent()
             pending.finish();
             QTRY_VERIFY_WITH_TIMEOUT(replaced, 15000);
             QCOMPARE(planner.state(), RoutePlanner::Idle);
-            QVERIFY(planner.m_calculationLifecycle.guidance.resuming());
-            QVERIFY(planner.m_calculationLifecycle.guidance.quickAction());
-            QVERIFY(planner.m_calculationLifecycle.guidance.paused());
+            QVERIFY(planner.m_calculationLifecycle.resumingGuidance());
+            QVERIFY(planner.m_calculationLifecycle.quickActionGuidance());
+            QVERIFY(planner.m_calculationLifecycle.guidanceIntentPaused());
             disconnect(&planner, nullptr, this, nullptr);
         }
     }

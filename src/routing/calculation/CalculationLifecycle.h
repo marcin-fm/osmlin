@@ -44,6 +44,27 @@ public:
         return {reroute.active() ? Outcome::Reroute : Outcome::Install, std::nullopt};
     }
 
+    void restoreGuidance(bool paused) { guidance.restore(paused); }
+    void retargetGuidance(bool paused) { guidance.retarget(paused); }
+    void rollbackGuidanceArrival() { guidance.rollbackArrival(); }
+    void guidanceAfterArrival() { guidance.afterArrival(); }
+    bool resumingGuidance() const { return guidance.resuming(); }
+    bool quickActionGuidance() const { return guidance.quickAction(); }
+    bool guidanceIntentPaused() const { return guidance.paused(); }
+
+    struct GuidanceCompletion {
+        bool ready;
+        bool paused;
+        bool quickAction;
+    };
+    std::optional<GuidanceCompletion> takeGuidanceCompletion(bool ready)
+    {
+        if (!guidance.resuming())
+            return std::nullopt;
+        const auto intent = std::exchange(guidance, GuidanceCalculation{});
+        return GuidanceCompletion{ready, intent.paused(), intent.quickAction()};
+    }
+
     const LiveGuidance &live() const { return m_live; }
 
     LiveGuidance::Start startGuidance(bool routeReady, bool publicTransport) const
@@ -96,7 +117,9 @@ public:
     bool restoreArrival(ArrivalRecalculation::Snapshot snapshot, const QString &error,
                         RouteResult &result, RouteTargets &targets, TrackFollowingState &track)
     {
-        return arrival.restore(std::move(snapshot), error, result, targets, track, guidance);
+        const bool changed = arrival.restore(std::move(snapshot), error, result, targets, track);
+        guidance.rollbackArrival();
+        return changed;
     }
 
     struct ResetEffects {
@@ -130,8 +153,35 @@ public:
     RouteCalculationScheduler scheduler;
     ArrivalRecalculation arrival;
     RerouteLifecycle reroute;
-    NavigationRecovery::GuidanceCalculation guidance;
 
 private:
+    // A quick action can supersede an outstanding arrival calculation. Rollback
+    // cancels the resume request without consuming the quick-action fix policy.
+    class GuidanceCalculation {
+    public:
+        void restore(bool paused) { begin(Resume, paused); }
+        void afterArrival() { begin(Resume, false); }
+        void retarget(bool paused) { begin(QuickAction, paused); }
+        void rollbackArrival() { m_purpose = quickAction() ? RolledBackQuickAction : Planning; }
+        void pause()
+        {
+            if (quickAction())
+                m_paused = true;
+        }
+        bool resuming() const { return m_purpose != Planning && m_purpose != RolledBackQuickAction; }
+        bool quickAction() const { return m_purpose == QuickAction || m_purpose == RolledBackQuickAction; }
+        bool paused() const { return m_paused; }
+
+    private:
+        enum Purpose { Planning, Resume, QuickAction, RolledBackQuickAction };
+        void begin(Purpose purpose, bool paused)
+        {
+            m_purpose = quickAction() ? QuickAction : purpose;
+            m_paused = paused;
+        }
+        Purpose m_purpose = Planning;
+        bool m_paused = false;
+    };
+    GuidanceCalculation guidance;
     LiveGuidance m_live;
 };

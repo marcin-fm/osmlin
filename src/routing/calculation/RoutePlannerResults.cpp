@@ -48,15 +48,15 @@ void RoutePlanner::acceptCalculationResult(const RouteProvider::Route &result)
         emit nextTargetChanged();
         if (!current())
             return;
-        if (!m_calculationLifecycle.guidance.resuming())
+        if (!m_calculationLifecycle.resumingGuidance())
             return;
         if (m_recovery.restoring() && !recoveryCurrent(m_recovery.attempt()))
             return;
-        const auto guidance = std::exchange(m_calculationLifecycle.guidance, NavigationRecovery::GuidanceCalculation{});
+        const auto guidance = m_calculationLifecycle.takeGuidanceCompletion(m_state == Ready);
         const auto fix = m_progressSession.latestFix();
-        const bool quickAction = guidance.quickAction();
-        if (m_state == Ready) {
-            initializeGuidance(guidance.paused(), !quickAction);
+        const bool quickAction = guidance->quickAction;
+        if (guidance->ready) {
+            initializeGuidance(guidance->paused, !quickAction);
             if (!current())
                 return;
             if (quickAction)

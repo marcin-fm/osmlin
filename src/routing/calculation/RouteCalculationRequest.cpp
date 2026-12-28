@@ -28,7 +28,7 @@ QFuture<RouteProvider::Route> RouteCalculationRequest::start(const Sources &s, c
     s.reroute.captureRequest(s.progress.passed());
     if (s.track.active()) {
         const auto request = s.track.calculationRequest(
-            s.progress.latestFix(), s.reroute.active(), s.guidance.resuming());
+            s.progress.latestFix(), s.reroute.active(), s.resumingGuidance);
         if (s.targets.destinationSet())
             return QtConcurrent::run(RouteProvider::followTrackWithTargets, request.selection, s.maps,
                                      s.profile.router(), request.approach, std::move(options), s.targets.end(),

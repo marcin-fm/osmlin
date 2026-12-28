@@ -21,7 +21,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
         return;
     if (!fix.isValid())
         return;
-    if (m_calculationLifecycle.guidance.quickAction()) {
+    if (m_calculationLifecycle.quickActionGuidance()) {
         if (!estimated && (m_simulatedNavigation || isRoutingFixAccurate(fix)))
             m_progressSession.acceptFix(fix);
         return;

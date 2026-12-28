@@ -131,7 +131,7 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
         if (!current())
             return;
     }
-    m_calculationLifecycle.guidance.restore(saved.value(QStringLiteral("paused")).toBool());
+    m_calculationLifecycle.restoreGuidance(saved.value(QStringLiteral("paused")).toBool());
     calculate();
 }
 

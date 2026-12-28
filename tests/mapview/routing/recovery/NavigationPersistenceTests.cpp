@@ -158,10 +158,10 @@ void MapViewTest::resumesActiveNavigation()
     restored.startGuidance();
     restored.updatePosition(arrival);
     QVERIFY(restored.arrivalPending());
-    restored.m_calculationLifecycle.guidance.restore(true);
-    restored.m_calculationLifecycle.guidance.rollbackArrival();
-    QVERIFY(restored.m_calculationLifecycle.guidance.paused());
-    QVERIFY(!restored.m_calculationLifecycle.guidance.resuming());
+    restored.m_calculationLifecycle.restoreGuidance(true);
+    restored.m_calculationLifecycle.rollbackGuidanceArrival();
+    QVERIFY(restored.m_calculationLifecycle.guidanceIntentPaused());
+    QVERIFY(!restored.m_calculationLifecycle.resumingGuidance());
     restored.recalculateAfterArrival();
     QTRY_VERIFY(restored.guiding());
     QVERIFY(!restored.guidancePaused());

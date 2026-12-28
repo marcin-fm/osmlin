@@ -4,7 +4,6 @@
 #include "routing/calculation/RouteResult.h"
 #include "routing/progress/RouteProgressSession.h"
 #include "routing/provider/TrackFollowingState.h"
-#include "routing/recovery/NavigationRecovery.h"
 #include "routing/stop-edit/RouteTargets.h"
 
 #include <QGeoPositionInfo>
@@ -72,13 +71,11 @@ public:
     }
 
     bool restore(Snapshot snapshot, const QString &error, RouteResult &result,
-                 RouteTargets &targets, TrackFollowingState &track,
-                 NavigationRecovery::GuidanceCalculation &guidance)
+                 RouteTargets &targets, TrackFollowingState &track)
     {
         result.rollbackArrival(std::move(snapshot.route), std::move(snapshot.alternatives));
         const bool changed = targets.restoreDeparture(snapshot.start, std::move(snapshot.stops));
         track.approachState().replaceStart(snapshot.trackStart);
-        guidance.rollbackArrival();
         m_error = error;
         return changed;
     }
