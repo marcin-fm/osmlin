@@ -465,6 +465,43 @@ static void checkWorkerErrors()
     QCOMPARE(remote.error, local.error);
 }
 
+template<typename Track>
+static void appendRoadIds(QStringList &roads, const Track &track)
+{
+    for (const auto &segment : track->segments)
+        for (const auto &extension : segment->extensions)
+            if (extension->name == QLatin1String("route"))
+                for (const auto &entry : extension->subextensions)
+                    roads.append(entry->attributes.value(QStringLiteral("id")));
+}
+
+static void checkOptionRoute(const QUrl &fixture, const QPointF &start, const QPointF &end,
+                             const QString &optionId, const RouteProvider::Options &options,
+                             const RouteProvider::Route &route, const QStringList &included,
+                             const QStringList &excluded)
+{
+    checkOfflineWorker(fixture, start, end, options, route);
+    if (optionId == QLatin1String("short_way")) {
+        checkWorkerErrors();
+        QVERIFY(route.points.size() > 2);
+        const QList<QPointF> stops{route.points.at(route.points.size() / 2)};
+        const auto stopped = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"), stops, options);
+        QVERIFY2(stopped.error.isEmpty(), qPrintable(stopped.error));
+        QVERIFY(!stopped.stopIndices.isEmpty());
+        QVERIFY(stopped.gpx && stopped.gpx->points.size() == 2);
+        checkOfflineWorker(fixture, start, end, options, stopped, stops);
+    }
+    if (QTest::currentTestFailed())
+        return;
+    QStringList roads;
+    for (const auto &track : route.gpx->tracks)
+        appendRoadIds(roads, track);
+    for (const auto &road : included)
+        QVERIFY2(roads.contains(road), qPrintable(road));
+    for (const auto &road : excluded)
+        QVERIFY2(!roads.contains(road), qPrintable(road));
+}
+
 void MapViewTest::appliesRoutingOptions()
 {
     QFETCH(QString, mapName);
@@ -482,35 +519,9 @@ void MapViewTest::appliesRoutingOptions()
     const auto route = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"), {}, options);
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
     QVERIFY(route.gpx);
-    checkOfflineWorker(fixture, start, end, options, route);
-    if (optionId == QLatin1String("short_way")) {
-        checkWorkerErrors();
-        QVERIFY(route.points.size() > 2);
-        const QList<QPointF> stops{route.points.at(route.points.size() / 2)};
-        const auto stopped = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"), stops, options);
-        QVERIFY2(stopped.error.isEmpty(), qPrintable(stopped.error));
-        QVERIFY(!stopped.stopIndices.isEmpty());
-        QVERIFY(stopped.gpx && stopped.gpx->points.size() == 2);
-        checkOfflineWorker(fixture, start, end, options, stopped, stops);
-    }
+    checkOptionRoute(fixture, start, end, optionId, options, route, included, excluded);
     if (QTest::currentTestFailed())
         return;
-    QStringList roads;
-    for (const auto &track : route.gpx->tracks) {
-        for (const auto &segment : track->segments) {
-            for (const auto &extension : segment->extensions) {
-                if (extension->name != QLatin1String("route"))
-                    continue;
-                for (const auto &entry : extension->subextensions)
-                    roads.append(entry->attributes.value(QStringLiteral("id")));
-            }
-        }
-    }
-    for (const auto &road : included)
-        QVERIFY2(roads.contains(road), qPrintable(road));
-    for (const auto &road : excluded)
-        QVERIFY2(!roads.contains(road), qPrintable(road));
-
     // Case 84 checks correctness with avoidance enabled; this extract already avoids those roads by default.
     if (optionId != QLatin1String("short_way"))
         return;
@@ -647,11 +658,7 @@ void MapViewTest::appliesVehicleWidth()
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
     QVERIFY(route.gpx && !route.gpx->tracks.isEmpty());
     QStringList roads;
-    for (const auto &segment : route.gpx->tracks.constFirst()->segments)
-        for (const auto &extension : segment->extensions)
-            if (extension->name == QLatin1String("route"))
-                for (const auto &entry : extension->subextensions)
-                    roads.append(entry->attributes.value(QStringLiteral("id")));
+    appendRoadIds(roads, route.gpx->tracks.constFirst());
     QVERIFY2(roads.contains(included), qPrintable(roads.join(QLatin1Char(' '))));
     QVERIFY(!roads.contains(excluded));
 }
