@@ -617,6 +617,24 @@ void PublicTransportTest::routesPublicTransportOffline()
     QVERIFY(withStop.points.isEmpty());
 }
 
+namespace {
+bool itineraryFitsCamera(MapView *map, const QList<QPointF> &geometry)
+{
+    // Project this local itinerary into logical Web Mercator pixels at the
+    // reported zoom. This checks camera fit, not occlusion by UI overlays.
+    const auto project = [](QPointF point) {
+        return QPointF(point.x() / 360.0,
+                       std::asinh(std::tan(qDegreesToRadians(point.y()))) / (2 * M_PI));
+    };
+    const auto center = project(map->center());
+    const double worldPixels = 256.0 * std::exp2(map->zoom());
+    const double radius = std::min(map->width(), map->height()) / 2;
+    return std::all_of(geometry.cbegin(), geometry.cend(), [&](QPointF point) {
+        return QLineF(center, project(point)).length() * worldPixels < radius;
+    });
+}
+}
+
 void PublicTransportTest::showsTransitItineraryWithTouch()
 {
     const QTemporaryDir directory;
@@ -746,12 +764,6 @@ void PublicTransportTest::showsTransitItineraryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-public-transport-map.png"));
     QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(78, 78, 255)));
 
-    // Project this local itinerary into logical Web Mercator pixels at the
-    // reported zoom. This checks camera fit, not occlusion by UI overlays.
-    const auto project = [](QPointF point) {
-        return QPointF(point.x() / 360.0,
-                       std::asinh(std::tan(qDegreesToRadians(point.y()))) / (2 * M_PI));
-    };
     QList<QPointF> geometry;
     for (const auto &leg : planner->m_result.m_route.transit.first().legs) {
         geometry.append(leg.stopLocations);
@@ -759,26 +771,18 @@ void PublicTransportTest::showsTransitItineraryWithTouch()
             geometry.append(path);
     }
     QVERIFY(!geometry.isEmpty());
-    const auto fitsAtReportedZoom = [&] {
-        const auto center = project(map->center());
-        const double worldPixels = 256.0 * std::exp2(map->zoom());
-        const double radius = std::min(map->width(), map->height()) / 2;
-        return std::all_of(geometry.cbegin(), geometry.cend(), [&](QPointF point) {
-            return QLineF(center, project(point)).length() * worldPixels < radius;
-        });
-    };
 
     // Keep the focused ride, but make a stale camera close enough that it cannot
     // fit the itinerary even though its center passes the loose check below.
     map->showLinkedPlace({35.316, 45.744}, 18);
     QTRY_VERIFY(map->zoom() >= 17.9);
     QTRY_VERIFY(QLineF(map->center(), QPointF(35.316, 45.744)).length() < 0.00005);
-    QVERIFY(!fitsAtReportedZoom());
+    QVERIFY(!itineraryFitsCamera(map, geometry));
     QVERIFY(map->transitLineVisible());
     map->showTransitRoute();
     QTRY_VERIFY(!map->transitLineVisible());
     QTRY_VERIFY(QLineF(map->center(), QPointF(35.316, 45.744)).length() < 0.008);
-    QTRY_VERIFY(fitsAtReportedZoom());
+    QTRY_VERIFY(itineraryFitsCamera(map, geometry));
     QVERIFY(tap(QStringLiteral("routeDirections")));
     QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
     QCOMPARE(planner->transitIndex(), 0);
@@ -831,9 +835,9 @@ void PublicTransportTest::showsTransitItineraryWithTouch()
     geometry.append(detour);
     map->showLinkedPlace({35.316, 45.744}, 18);
     QTRY_VERIFY(map->zoom() >= 17.9);
-    QVERIFY(!fitsAtReportedZoom());
+    QVERIFY(!itineraryFitsCamera(map, geometry));
     map->showTransitRoute();
-    QTRY_VERIFY(fitsAtReportedZoom());
+    QTRY_VERIFY(itineraryFitsCamera(map, geometry));
     map->showTransitLeg(1);
     QVERIFY(map->transitLineVisible());
     QCOMPARE(visibility.count(), 1);
