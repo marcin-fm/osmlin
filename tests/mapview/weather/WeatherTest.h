@@ -13,6 +13,7 @@ private slots:
     void checksOnlineTileCacheProbes();
     void checksAsyncTileCacheProbes();
     void guardsWeatherDownloads();
+    void usesCachedTilesWithProviderOffline();
     void separatesWeatherPackageSources();
     void importsCatalogWeatherAfterRestart();
     void replacesOpenCatalogWeatherSafely();

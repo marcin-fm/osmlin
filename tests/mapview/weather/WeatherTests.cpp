@@ -648,23 +648,36 @@ void WeatherTest::guardsWeatherDownloads()
     QCOMPARE(calls, 2);
     QCOMPARE(loopbackClient->connections, 1);
     QVERIFY(sentinel.waitForNewConnection(2000));
+}
 
+void WeatherTest::usesCachedTilesWithProviderOffline()
+{
+    ImportedWeather imported;
+    imported.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &layer = imported.layer;
+    QTemporaryDir downloadDirectory;
+    QVERIFY(downloadDirectory.isValid());
+    QTcpServer sentinel;
+    QVERIFY(sentinel.listen(QHostAddress::LocalHost));
+    auto loopbackClient = std::make_shared<LoopbackWeatherClient>(sentinel.serverPort());
     QVERIFY(QDir().mkpath(downloadDirectory.filePath(QStringLiteral("provider"))));
     OsmAnd::WeatherTileResourceProvider provider(layer.resources->getBandSettings(),
                                                 downloadDirectory.filePath(QStringLiteral("provider")),
                                                 QString{}, 256, 1.0f, loopbackClient);
     OsmAnd::WeatherTileResourceProvider::DownloadGeoTileRequest direct;
-    direct.dateTime = download.dateTime;
-    direct.topLeft = download.topLeft;
-    direct.bottomRight = download.bottomRight;
+    direct.dateTime = layer.time;
+    direct.topLeft = {0, 0};
+    direct.bottomRight = {0, 0};
     direct.forceDownload = true;
     direct.localData = false;
     provider.networkAccessAllowed = false;
     provider.downloadGeoTiles(direct, [](bool, uint64_t, uint64_t, const auto &) {});
-    QCOMPARE(loopbackClient->connections, 1);
+    QCOMPARE(loopbackClient->connections, 0);
     provider.networkAccessAllowed = true;
     provider.downloadGeoTiles(direct, [](bool, uint64_t, uint64_t, const auto &) {});
-    QCOMPARE(loopbackClient->connections, 2);
+    QCOMPARE(loopbackClient->connections, 1);
 
     QVERIFY(provider.importTileData(QStringLiteral(OSMLIN_WEATHER_FIXTURE)));
     direct.topLeft = {66.0, 33.0};
@@ -675,7 +688,7 @@ void WeatherTest::guardsWeatherDownloads()
         cached = success;
     });
     QVERIFY(cached);
-    QCOMPARE(loopbackClient->connections, 2);
+    QCOMPARE(loopbackClient->connections, 1);
 }
 
 void WeatherTest::playsOfflineWeatherForecast()
