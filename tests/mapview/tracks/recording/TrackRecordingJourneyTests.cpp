@@ -617,6 +617,8 @@ template<typename Find, typename Tap>
 static void enterWaypointDetails(QQuickWindow *window, const Find &item, const Tap &tap)
 {
     tap("trackWaypointName");
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("trackWaypointName")->hasActiveFocus());
     for (const char key : QByteArray("water"))
         QTest::keyClick(window, key);
@@ -624,6 +626,8 @@ static void enterWaypointDetails(QQuickWindow *window, const Find &item, const T
     QVERIFY(item("trackWaypointIcon"));
     revealControl(item("trackWaypointIcon"));
     tap("trackWaypointIcon");
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("trackWaypointIcon")->hasActiveFocus());
     for (const char key : QByteArray("special_star")) {
         if (key == '_')
@@ -667,6 +671,8 @@ void MapViewTest::addsRecordingWaypointWithTouch()
     openPlaceActions(window, touch);
     window->grabWindow();
     tap("saveWaypointAtPlace");
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("saveWaypointToCurrentRecording") && item("saveWaypointToCurrentRecording")->isVisible());
     QVERIFY(item("saveWaypointToCurrentRecording")->property("checked").toBool());
     enterWaypointDetails(window, item, tap);
@@ -674,6 +680,8 @@ void MapViewTest::addsRecordingWaypointWithTouch()
         return;
     saveScreenshot(window, QStringLiteral("phone-recording-waypoint.png"));
     tap("saveTrackWaypoint");
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(recorder.waypoints().size(), 1);
     QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("water"));
     QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("icon")).toString(),
