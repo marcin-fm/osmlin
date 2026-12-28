@@ -21,7 +21,7 @@
 #include "sensors/AntHeartRateSensor.h"
 #include "marine/AisReceiver.h"
 #include "sensors/CyclingSensor.h"
-#include "sensors/MotionSensorSelection.h"
+#include "tracks/recording/RecordingSensors.h"
 #include "tracks/recording/LiveMonitoring.h"
 #include "sensors/Obd2Adapter.h"
 #include "map/MapSession.h"
@@ -460,21 +460,10 @@ int main(int argc, char **argv)
         CyclingSensor temperatureSensor(settings, CyclingSensor::Temperature);
         Obd2Adapter obd2Adapter(settings);
         TrackRecorder recorder(tracks, location, dataDir.filePath(QStringLiteral("recording.sqlite")),
-                               &settings, &profiles, [&] {
-            if (const auto bluetooth = heartRateSensor.recordingHeartRate())
-                return bluetooth;
-            return heartRateSensor.saveWithTrack() ? antHeartRateSensor.recordingHeartRate() : std::nullopt;
-        },
+                               &settings, &profiles,
+                               [&] { return RecordingSensors::heartRate(heartRateSensor, antHeartRateSensor); },
                                [&] {
-            const auto source = MotionSensorSelection::select(profiles.routingProfile(),
-                cyclingSensor.state() == CyclingSensor::Connected, runningSensor.state() == CyclingSensor::Connected);
-            if (source == MotionSensorSelection::None)
-                return TrackRecorder::CyclingSample{};
-            const auto &sensor = source == MotionSensorSelection::Running ? runningSensor : cyclingSensor;
-            return TrackRecorder::CyclingSample{
-                heartRateSensor.saveSpeedWithTrack() ? std::optional<double>{sensor.speed()} : std::nullopt,
-                heartRateSensor.saveCadenceWithTrack() ? std::optional<double>{sensor.cadence()} : std::nullopt,
-                heartRateSensor.saveSpeedWithTrack() && sensor.hasDistance() ? std::optional<double>{sensor.distance()} : std::nullopt};
+            return RecordingSensors::motion(profiles.routingProfile(), heartRateSensor, cyclingSensor, runningSensor);
         });
         LiveMonitoring liveMonitoring(settings, profiles);
         DeviceBattery battery;

@@ -11,6 +11,7 @@
 #include "sensors/Obd2Adapter.h"
 #include "sensors/CyclingSensor.h"
 #include "sensors/MotionSensorSelection.h"
+#include "tracks/recording/RecordingSensors.h"
 #include "sensors/BleTemperatureMeasurement.h"
 #include "location/MapLocation.h"
 #include "tracks/recording/TrackRecorder.h"
@@ -576,13 +577,17 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
         CyclingSensor running(settings, CyclingSensor::Running);
         running.setState(CyclingSensor::Connected);
         running.updateMeasurement(QByteArray::fromHex("020004507b040000"));
-        TrackRecorder recorder(tracks, location, db, nullptr, nullptr, [&] { return rate; },
-                               [&] {
-            if (running.state() != CyclingSensor::Connected)
-                return TrackRecorder::CyclingSample{};
-            return TrackRecorder::CyclingSample{running.speed(), running.cadence(),
-                running.hasDistance() ? std::optional<double>{running.distance()} : std::nullopt};
-        });
+        ApplicationProfiles profiles(settings);
+        HeartRateSensor preferences(settings, profiles);
+        CyclingSensor cycling(settings);
+        const auto motion = [&] {
+            return RecordingSensors::motion(profiles.routingProfile(), preferences, cycling, running);
+        };
+        preferences.setSaveSpeedWithTrack(false);
+        const auto cadenceOnly = motion();
+        QVERIFY(!cadenceOnly.speed && !cadenceOnly.distance && cadenceOnly.cadence);
+        preferences.setSaveSpeedWithTrack(true);
+        TrackRecorder recorder(tracks, location, db, nullptr, nullptr, [&] { return rate; }, motion);
         QCOMPARE(recorder.pointCount(), 1);
         QCOMPARE(recorder.state(), TrackRecorder::Paused);
         QVERIFY(recorder.setOptions(0, 0, 50, 0));

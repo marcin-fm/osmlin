@@ -529,6 +529,7 @@ set(osmlin_shared_sources
     src/tracks/recording/TrackRecorder.h
     src/tracks/recording/RecordingMetrics.cpp
     src/tracks/recording/RecordingMetrics.h
+    src/tracks/recording/RecordingSensors.h
     src/tracks/recording/LiveMonitoring.cpp
     src/tracks/recording/LiveMonitoring.h
     src/widgets/DeviceBattery.cpp
