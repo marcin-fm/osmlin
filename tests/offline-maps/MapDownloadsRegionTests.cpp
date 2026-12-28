@@ -291,6 +291,22 @@ void MapDownloadsTest::explicitRegionPathsSuppressPackagedFallback()
     QCOMPARE(explicitInvalid.regionBoundariesPath(), invalidExplicit);
 }
 
+static void serveRegionReplies(QTcpServer &server, const QByteArray &response, const bool &fail)
+{
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            socket->readAll();
+            if (fail)
+                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            else
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(response.size())
+                              + "\r\nConnection: close\r\n\r\n" + response);
+            socket->disconnectFromHost();
+        });
+    });
+}
+
 void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
 {
     const auto fixturePath = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
@@ -305,22 +321,11 @@ void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
     const auto restore = preserveRegionsFile();
     const auto path = directory.filePath(QStringLiteral("regions.ocbf"));
     qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
     QByteArray response = "invalid";
     bool fail = true;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            socket->readAll();
-            if (fail)
-                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            else
-                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(response.size())
-                              + "\r\nConnection: close\r\n\r\n" + response);
-            socket->disconnectFromHost();
-        });
-    });
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    serveRegionReplies(server, response, fail);
     {
         MapDownloads downloads(directory.path());
         downloads.setRegionDownloadUrl(QUrl(QStringLiteral("http://127.0.0.1:%1/regions").arg(server.serverPort())));
@@ -358,19 +363,27 @@ void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
         QVERIFY(installed.open(QIODevice::ReadOnly));
         QCOMPARE(installed.readAll(), validData);
     }
-    {
-        const auto blocker = directory.filePath(QStringLiteral("not-a-directory"));
-        QFile file(blocker);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.close();
-        qputenv("OSMLIN_REGIONS_FILE", (blocker + QStringLiteral("/regions.ocbf")).toUtf8());
-        MapDownloads downloads(directory.path());
-        downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixturePath));
-        downloads.downloadRegionBoundaries();
-        QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
-        QVERIFY(downloads.regionDownloadError().contains(QStringLiteral("stage")));
-        QVERIFY(QFileInfo(blocker).isFile());
-    }
+}
+
+void MapDownloadsTest::rejectsBlockedRegionStagingDirectory()
+{
+    const auto fixturePath = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    if (fixturePath.isEmpty())
+        QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto restore = preserveRegionsFile();
+    const auto blocker = directory.filePath(QStringLiteral("not-a-directory"));
+    QFile file(blocker);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    qputenv("OSMLIN_REGIONS_FILE", (blocker + QStringLiteral("/regions.ocbf")).toUtf8());
+    MapDownloads downloads(directory.path());
+    downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixturePath));
+    downloads.downloadRegionBoundaries();
+    QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
+    QVERIFY(downloads.regionDownloadError().contains(QStringLiteral("stage")));
+    QVERIFY(QFileInfo(blocker).isFile());
 }
 
 void MapDownloadsTest::cancelsRegionBoundaryDownloadWithoutInstalling()

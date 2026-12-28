@@ -34,6 +34,7 @@ private slots:
     void packagedRegionFallbackAndUpdates();
     void explicitRegionPathsSuppressPackagedFallback();
     void downloadsRegionBoundariesAndRetries();
+    void rejectsBlockedRegionStagingDirectory();
     void cancelsRegionBoundaryDownloadWithoutInstalling();
     void publishesInstalledRegionBeforeDownloadBecomesInactive();
     void startsAndCancelsReplacementFromInactiveNotification();
