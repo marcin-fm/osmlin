@@ -6,6 +6,50 @@
 #include <QScopeGuard>
 #include <QtTest>
 
+void RouteOverviewTest::formatsStopAndDestinationTimes()
+{
+    const auto previousLocale = QLocale();
+    QLocale::setDefault(QLocale::c());
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    const NavigationPresentation::Preferences preferences{
+        [] { return UnitFormatter::KilometersPerHour; },
+        [] { return UnitFormatter::KilometersMeters; },
+        [] { return 0.; }, [] { return false; }, [] { return false; }};
+    RouteProvider::Route route;
+    route.stopIndices = {1};
+    RouteProgress::Update progress;
+    progress.spokenStep = 0;
+    const auto display = [&] {
+        return NavigationPresentation::build(route, progress, {}, true, false, false, preferences);
+    };
+    progress.secondsToStop = 0.49;
+    progress.remainingSeconds = 0;
+    auto values = display();
+    QVERIFY(!values.contains("intermediateArrival"));
+    QVERIFY(!values.contains("intermediateTimeLeft"));
+    QVERIFY(!values.contains("arrival"));
+    QVERIFY(!values.contains("timeLeft"));
+
+    progress.secondsToStop = 0.5;
+    progress.remainingSeconds = 3599.49;
+    values = display();
+    QCOMPARE(values.value("intermediateTimeLeft").toString(), QStringLiteral("1 min"));
+    QCOMPARE(values.value("timeLeft").toString(), QStringLiteral("59 min"));
+    QVERIFY(!values.value("intermediateArrival").toString().isEmpty());
+    QVERIFY(!values.value("arrival").toString().isEmpty());
+
+    progress.secondsToStop = 3599.5;
+    progress.remainingSeconds = 7321;
+    values = display();
+    QCOMPARE(values.value("intermediateTimeLeft").toString(), QStringLiteral("1 h 0 min"));
+    QCOMPARE(values.value("timeLeft").toString(), QStringLiteral("2 h 2 min"));
+    progress.passedStops = 1;
+    values = display();
+    QVERIFY(!values.contains("intermediateArrival"));
+    QVERIFY(!values.contains("intermediateTimeLeft"));
+    QCOMPARE(values.value("timeLeft").toString(), QStringLiteral("2 h 2 min"));
+}
+
 void RouteOverviewTest::presentsGuidanceText()
 {
     const auto previousLocale = QLocale();
