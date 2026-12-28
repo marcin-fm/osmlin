@@ -22,10 +22,8 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::sortsSavedTracks()
+static void writeDatedTracks(const QTemporaryDir &directory)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     const auto writeTrack = [&](const QString &name, double longitude, double length,
                                 const QString &created, const QString &end, int modifiedDay) {
         QFile file(directory.filePath(name + QStringLiteral(".gpx")));
@@ -45,19 +43,30 @@ void MapViewTest::sortsSavedTracks()
     QVERIFY(writeTrack("Alpha", 25, .01, "2024-01-02T00:00:00Z", "00:01:00", 2));
     QVERIFY(writeTrack("Beta", 26, .03, {}, "00:00:10", 1));
     QVERIFY(writeTrack("Gamma", 26.75, .015, "2024-01-02T00:00:00Z", "00:00:20", 2));
+}
+
+static QStringList visibleTrackNames(TrackList &view)
+{
+    QStringList result;
+    const auto role = view.roleNames().key("name");
+    for (int i = 0; i < view.rowCount(); ++i)
+        result.append(view.data(view.index(i, 0), role).toString());
+    return result;
+}
+
+void MapViewTest::sortsSavedTracks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    writeDatedTracks(directory);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(directory.path());
     TrackList view;
     view.setTracks(&tracks);
     QAbstractItemModelTester tester(&view, QAbstractItemModelTester::FailureReportingMode::QtTest);
-    const auto names = [&] {
-        QStringList result;
-        const auto role = view.roleNames().key("name");
-        for (int i = 0; i < view.rowCount(); ++i)
-            result.append(view.data(view.index(i, 0), role).toString());
-        return result;
-    };
     QCOMPARE(tracks.sortMode(), Tracks::LastModified);
-    QCOMPARE(names(), (QStringList{"Zulu", "Alpha", "Gamma", "Beta"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Zulu", "Alpha", "Gamma", "Beta"}));
     const QList<QPair<Tracks::SortMode, QStringList>> sorts{
         {Tracks::NameAscending, {"Alpha", "Beta", "Gamma", "Zulu"}},
         {Tracks::NameDescending, {"Zulu", "Gamma", "Beta", "Alpha"}},
@@ -70,25 +79,25 @@ void MapViewTest::sortsSavedTracks()
     };
     for (const auto &[mode, expected] : sorts) {
         QVERIFY(tracks.setSortMode(mode));
-        QCOMPARE(names(), expected);
+        QCOMPARE(visibleTrackNames(view), expected);
     }
     view.setReference({56, 24});
     QVERIFY(tracks.setSortMode(Tracks::Nearest));
-    QCOMPARE(names(), (QStringList{"Zulu", "Alpha", "Beta", "Gamma"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Zulu", "Alpha", "Beta", "Gamma"}));
     view.setReference({56, 26});
-    QCOMPARE(names(), (QStringList{"Beta", "Gamma", "Alpha", "Zulu"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Beta", "Gamma", "Alpha", "Zulu"}));
     view.setReference({});
     QVERIFY(tracks.setSortMode(Tracks::NearestToMapCenter));
-    QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma", "Zulu"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Alpha", "Beta", "Gamma", "Zulu"}));
 
     QVERIFY(tracks.setSortMode(Tracks::NameAscending));
-    QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma", "Zulu"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Alpha", "Beta", "Gamma", "Zulu"}));
     const int row = tracks.rowForFile(QStringLiteral("Zulu.gpx"));
     QCOMPARE(tracks.renameTrack(row, QStringLiteral("Aardvark")), QStringLiteral("Aardvark"));
-    QCOMPARE(names(), (QStringList{"Aardvark", "Alpha", "Beta", "Gamma"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Aardvark", "Alpha", "Beta", "Gamma"}));
     QCOMPARE(tracks.rowForFile(QStringLiteral("Aardvark.gpx")), row);
     QVERIFY(tracks.removeTrack(row));
-    QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Alpha", "Beta", "Gamma"}));
     Tracks reopened(directory.path());
     QCOMPARE(reopened.sortMode(), Tracks::NameAscending);
 
@@ -97,7 +106,7 @@ void MapViewTest::sortsSavedTracks()
     QVERIFY(!tracks.setSortMode(Tracks::NameDescending));
     QVERIFY(!tracks.error().isEmpty());
     QCOMPARE(tracks.sortMode(), Tracks::NameAscending);
-    QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma"}));
+    QCOMPARE(visibleTrackNames(view), (QStringList{"Alpha", "Beta", "Gamma"}));
 }
 
 void MapViewTest::rejectsInvalidSavedTrackSortModes()
