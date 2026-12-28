@@ -132,11 +132,9 @@ void MapDownloadsTest::managesRasterCatalog()
     QVERIFY(!QFileInfo::exists(directory.filePath(entry.fileName)));
 }
 
-void MapDownloadsTest::managesStarCatalog()
+static void writeStarArchive(const QTemporaryDir &directory, const QString &archive, QByteArray &bytes)
 {
     using namespace MapDownloadFixtures;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     const auto source = directory.filePath(QStringLiteral("source.sqlite"));
     {
         const auto starConnectionName = QStringLiteral("star-fixture");
@@ -153,9 +151,20 @@ void MapDownloadsTest::managesStarCatalog()
     }
     QFile file(source);
     QVERIFY(file.open(QIODevice::ReadOnly));
-    const auto bytes = file.readAll();
-    const auto archive = directory.filePath(QStringLiteral("stars.stardb.gz"));
+    bytes = file.readAll();
     QVERIFY(writeFile(archive, archiveBytes("stars.stardb", bytes, true)));
+}
+
+void MapDownloadsTest::managesStarCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("stars.stardb.gz"));
+    QByteArray bytes;
+    writeStarArchive(directory, archive, bytes);
+    if (QTest::currentTestFailed())
+        return;
     const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
         "<osmand_regions><region type=\"starmap\" name=\"stars.stardb.gz\" timestamp=\"1700000000000\"/>"
         "<region type=\"starmap\" name=\"../unsafe.stardb.gz\"/></osmand_regions>", true));
