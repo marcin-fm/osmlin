@@ -263,6 +263,30 @@ void MapViewTest::restoresCloudGpxAppearance_data()
         << QByteArray(CloudGpx::appearanceLimit + 1, ' ') << false << QVariantMap() << true;
 }
 
+static void serveCloudTrack(CloudServer &server, bool deletedTrack, bool deletedInfo,
+                            const QByteArray &infoStatus, const QByteArray &info)
+{
+    auto inventory = QByteArray(R"({"allFiles":[
+        {"type":"GPX","name":"Trips/Lake.gpx","filesize":100,"updatetimems":1785339600004},
+        {"type":"GPX","name":"Trips/Lake.gpx","filesize":100,"updatetimems":1785339600000},
+        {"type":"GPX","name":"Trips/Lake.gpx.info","filesize":100,"updatetimems":1785339600003},
+        {"type":"GPX","name":"Trips/Lake.gpx.info","filesize":100,"updatetimems":1785339600005})");
+    if (deletedTrack)
+        inventory += R"(,{"type":"GPX","name":"Trips/Lake.gpx","filesize":-1,"updatetimems":1785339600006})";
+    if (deletedInfo)
+        inventory += R"(,{"type":"GPX","name":"Trips/Lake.gpx.info","filesize":-1,"updatetimems":1785339600006})";
+    inventory += "]}";
+
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
+        {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(waypointGroupGpx)}
+    };
+    if (!infoStatus.isEmpty())
+        server.results.append({infoStatus, CloudGpx::encodeGzip(info)});
+}
+
 void MapViewTest::restoresCloudGpxAppearance()
 {
     QFETCH(int, trackRow);
@@ -280,27 +304,10 @@ void MapViewTest::restoresCloudGpxAppearance()
     const auto trackPath = directory.filePath(QStringLiteral("tracks"));
     Tracks tracks(trackPath);
     PlaceBackup local(favorites, tracks);
-    auto inventory = QByteArray(R"({"allFiles":[
-        {"type":"GPX","name":"Trips/Lake.gpx","filesize":100,"updatetimems":1785339600004},
-        {"type":"GPX","name":"Trips/Lake.gpx","filesize":100,"updatetimems":1785339600000},
-        {"type":"GPX","name":"Trips/Lake.gpx.info","filesize":100,"updatetimems":1785339600003},
-        {"type":"GPX","name":"Trips/Lake.gpx.info","filesize":100,"updatetimems":1785339600005})");
-    if (deletedTrack)
-        inventory += R"(,{"type":"GPX","name":"Trips/Lake.gpx","filesize":-1,"updatetimems":1785339600006})";
-    if (deletedInfo)
-        inventory += R"(,{"type":"GPX","name":"Trips/Lake.gpx.info","filesize":-1,"updatetimems":1785339600006})";
-    inventory += "]}";
-
     CloudServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    server.results = {
-        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
-        {"200 OK", inventory},
-        {"200 OK", CloudGpx::encodeGzip(waypointGroupGpx)}
-    };
-    if (!infoStatus.isEmpty())
-        server.results.append({infoStatus, CloudGpx::encodeGzip(info)});
-
+    serveCloudTrack(server, deletedTrack, deletedInfo, infoStatus, info);
+    if (QTest::currentTestFailed())
+        return;
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin(QStringLiteral("test@example.org"), true);
