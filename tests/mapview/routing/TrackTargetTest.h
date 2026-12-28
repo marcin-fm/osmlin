@@ -41,6 +41,10 @@ private slots:
     void transitVoiceCatalogReentry();
     void recalculatesFirstNodeDeviationWhenEnabled();
     void positionReentrySupersedesPublication();
+    void clearSuppressesIntermediateArrival();
+    void nestedFixSupersedesIntermediateArrival();
+    void replacementSuppressesIntermediateArrival();
+    void deletionDuringPositionSpeech();
     void clearReentryBoundaries_data();
     void clearReentryBoundaries();
     void stopOwnsFailedRetryDuringArrivalDismissal();
