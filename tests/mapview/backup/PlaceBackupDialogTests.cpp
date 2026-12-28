@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QQmlApplicationEngine>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -111,36 +112,48 @@ void MapViewTest::importsExternalBackupWithTouch()
 namespace {
 void chooseBackupFile(QObject *picker, const QString &target)
 {
-    QTRY_VERIFY(visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf")));
-    auto *entry = visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf"));
-    auto *importWindow = entry->window();
+    QQuickItem *entry = nullptr;
+    QTRY_VERIFY((entry = visibleItemWithTextInVisibleWindows(QStringLiteral("walk.osf"))));
+    QPointer<QQuickWindow> importWindow = entry->window();
+    QVERIFY(importWindow);
     importWindow->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(importWindow));
+    QVERIFY(importWindow);
+    entry = visibleItemWithText(importWindow, QStringLiteral("walk.osf"));
+    QVERIFY(entry && entry->window() == importWindow);
     QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
     QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(target));
-    auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
+    QVERIFY(importWindow);
+    QPointer<QQuickItem> open = visibleItemWithText(importWindow, QStringLiteral("Open"));
     QVERIFY(open);
-    QTRY_VERIFY(open->isEnabled());
+    QTRY_VERIFY(importWindow && open && open->window() == importWindow && open->isEnabled());
     QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
 }
 
 void saveBackupFile()
 {
-    QTRY_VERIFY(fileNameTextField(PickerWindows::Visible));
-    auto *field = fileNameTextField(PickerWindows::Visible);
-    auto *exportWindow = field->window();
+    QPointer<QQuickItem> field;
+    QTRY_VERIFY((field = fileNameTextField(PickerWindows::Visible)));
+    QPointer<QQuickWindow> exportWindow = field->window();
+    QVERIFY(exportWindow);
     exportWindow->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(exportWindow));
+    QVERIFY(exportWindow);
+    field = fileNameTextField(PickerWindows::Visible);
+    QVERIFY(field && field->window() == exportWindow);
     field->forceActiveFocus();
-    QTRY_VERIFY(field->hasActiveFocus());
+    QTRY_VERIFY(exportWindow && field && field->window() == exportWindow && field->hasActiveFocus());
     QTest::keyClick(exportWindow, Qt::Key_A, Qt::ControlModifier);
     for (const auto key : {Qt::Key_W, Qt::Key_A, Qt::Key_L, Qt::Key_K,
-                           Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F})
+                           Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F}) {
+        QVERIFY(exportWindow && field && field->window() == exportWindow);
         QTest::keyClick(exportWindow, key);
+    }
+    QVERIFY(exportWindow && field && field->window() == exportWindow);
     QCOMPARE(field->property("text").toString(), QStringLiteral("walk.osf"));
-    auto *save = visibleItemWithText(exportWindow, QStringLiteral("Save"));
+    QPointer<QQuickItem> save = visibleItemWithText(exportWindow, QStringLiteral("Save"));
     QVERIFY(save);
-    QTRY_VERIFY(save->isEnabled());
+    QTRY_VERIFY(exportWindow && save && save->window() == exportWindow && save->isEnabled());
     QTest::mouseClick(exportWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(save));
 }
 
