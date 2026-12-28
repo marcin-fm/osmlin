@@ -17,8 +17,11 @@
 #include <QStandardPaths>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMetaEnum>
+#include <QMetaProperty>
 #include <QPointer>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
@@ -703,6 +706,41 @@ void MapViewTest::rendersOfflineContourLines()
 void MapViewTest::terrainModeReentrantRestoration()
 {
     MapView map;
+    const auto *meta = map.metaObject();
+    const auto *owner = &MapTerrainView::staticMetaObject;
+    for (const char *name : {"contourZoom", "terrainMode", "terrainPalettes", "terrainPalette",
+                             "requestedTerrainPalette", "terrainFiles", "terrainOpacity",
+                             "terrainMinimumZoom", "terrainMaximumZoom", "topographyEnabled"}) {
+        const int index = meta->indexOfProperty(name);
+        QVERIFY(index >= 0);
+        QCOMPARE(meta->property(index).enclosingMetaObject(), owner);
+        QVERIFY(meta->property(index).hasNotifySignal());
+    }
+    for (const char *signature : {"contourZoomChanged()", "terrainChanged()", "terrainModeChanged()",
+                                  "terrainPaletteChanged()", "terrainPalettesChanged()",
+                                  "terrainZoomRangeChanged()", "topographyEnabledChanged()",
+                                  "refreshTerrainPalettes()", "terrainPaletteText(bool)",
+                                  "saveTerrainPaletteText(QString,bool)", "setTerrainZoomRange(int,int)",
+                                  "setTerrainFiles(QList<QUrl>)"}) {
+        const int index = meta->indexOfMethod(signature);
+        QVERIFY2(index >= 0, signature);
+        QCOMPARE(meta->method(index).enclosingMetaObject(), owner);
+    }
+    const int enumIndex = meta->indexOfEnumerator("TerrainMode");
+    QVERIFY(enumIndex >= 0);
+    const auto modes = meta->enumerator(enumIndex);
+    QCOMPARE(modes.enclosingMetaObject(), owner);
+    QCOMPARE(modes.keyToValue("NoTerrain"), 0);
+    QCOMPARE(modes.keyToValue("Hillshade"), 1);
+    QCOMPARE(modes.keyToValue("Slope"), 2);
+    QCOMPARE(modes.keyToValue("Altitude"), 3);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData("import QtQml\nimport Osmlin 1.0\n"
+                      "QtObject { property int slope: MapView.Slope }", QUrl());
+    QScopedPointer<QObject> qmlObject(component.create());
+    QVERIFY2(qmlObject, qPrintable(component.errorString()));
+    QCOMPARE(qmlObject->property("slope").toInt(), 2);
     map.setTerrainPalette(QStringLiteral("missing"));
     QStringList events;
     connect(&map, &MapView::terrainModeChanged, &map, [&] {

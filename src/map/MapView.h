@@ -9,7 +9,7 @@
 #include "ruler/MapTapRuler.h"
 #include "raster/RasterLayers.h"
 #include "render-support/FrameRateMonitor.h"
-#include "elevation/TerrainConfiguration.h"
+#include "elevation/MapTerrainView.h"
 #include "routing/RouteLayers.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
@@ -61,7 +61,7 @@ Q_MOC_INCLUDE("articles/WikipediaLookup.h")
 Q_MOC_INCLUDE("editing/OsmNotes.h")
 Q_MOC_INCLUDE("tracks/recording/TrackRecorder.h")
 
-class MapView : public QQuickFramebufferObject
+class MapView : public MapTerrainView
 {
     Q_OBJECT
     QML_ELEMENT
@@ -141,16 +141,6 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(double rulerDistance READ rulerDistance NOTIFY rulerChanged FINAL)
     Q_PROPERTY(bool rulerNight READ rulerNight NOTIFY rulerChanged FINAL)
     Q_PROPERTY(QStringList renderOptions READ renderOptions WRITE setRenderOptions NOTIFY renderOptionsChanged FINAL)
-    Q_PROPERTY(int contourZoom READ contourZoom WRITE setContourZoom NOTIFY contourZoomChanged FINAL)
-    Q_PROPERTY(TerrainMode terrainMode READ terrainMode WRITE setTerrainMode NOTIFY terrainChanged FINAL)
-    Q_PROPERTY(QVariantList terrainPalettes READ terrainPalettes NOTIFY terrainPalettesChanged FINAL)
-    Q_PROPERTY(QString terrainPalette READ terrainPalette WRITE setTerrainPalette NOTIFY terrainPaletteChanged FINAL)
-    Q_PROPERTY(QString requestedTerrainPalette READ requestedTerrainPalette NOTIFY terrainPaletteChanged FINAL)
-    Q_PROPERTY(QList<QUrl> terrainFiles READ terrainFiles NOTIFY terrainChanged FINAL)
-    Q_PROPERTY(int terrainOpacity READ terrainOpacity WRITE setTerrainOpacity NOTIFY terrainChanged FINAL)
-    Q_PROPERTY(int terrainMinimumZoom READ terrainMinimumZoom WRITE setTerrainMinimumZoom NOTIFY terrainZoomRangeChanged FINAL)
-    Q_PROPERTY(int terrainMaximumZoom READ terrainMaximumZoom WRITE setTerrainMaximumZoom NOTIFY terrainZoomRangeChanged FINAL)
-    Q_PROPERTY(bool topographyEnabled READ topographyEnabled WRITE setTopographyEnabled NOTIFY topographyEnabledChanged FINAL)
     Q_PROPERTY(bool hasDepthMaps READ hasDepthMaps NOTIFY openedMapsChanged FINAL)
     Q_PROPERTY(QStringList poiCategories READ poiCategories WRITE setPoiCategories NOTIFY poiCategoriesChanged FINAL)
     Q_PROPERTY(QStringList poiFilters READ poiFilters WRITE setPoiFilters NOTIFY poiFiltersChanged FINAL)
@@ -184,8 +174,6 @@ public:
     Q_ENUM(RasterRole)
     enum Palette { Day, Night, AppTheme, Automatic, LightSensor };
     Q_ENUM(Palette)
-    enum TerrainMode { NoTerrain, Hillshade, Slope, Altitude };
-    Q_ENUM(TerrainMode)
     enum Orientation { NorthUp, MovementDirection, CompassDirection, ManualRotation };
     Q_ENUM(Orientation)
     enum SimulationMode {
@@ -357,33 +345,8 @@ public:
     QVariantMap renderAttributeOverrides() const { return m_renderAttributes; }
     void restoreRenderAttributes(const QVariantMap &attributes);
     Q_INVOKABLE bool setRenderAttribute(const QString &id, const QString &value);
-    int contourZoom() const { return m_terrain.contourZoom(); }
-    void setContourZoom(int zoom);
-    TerrainMode terrainMode() const { return TerrainMode(m_terrain.mode()); }
-    void setTerrainMode(TerrainMode mode);
-    QVariantList terrainPalettes() const;
-    Q_INVOKABLE void refreshTerrainPalettes();
-    Q_INVOKABLE QString terrainPaletteText(bool secondary = false) const;
-    Q_INVOKABLE bool saveTerrainPaletteText(const QString &text, bool secondary = false);
-    QString terrainPalette() const { return m_terrain.palette(); }
-    QString requestedTerrainPalette() const { return m_terrain.requestedPalette(); }
-    void setTerrainPalette(const QString &key);
-    QList<QUrl> terrainFiles() const { return m_terrain.files(); }
-    int terrainOpacity() const { return m_terrain.opacity(); }
-    int terrainMinimumZoom() const { return m_terrain.minimumZoom(); }
-    int terrainMaximumZoom() const { return m_terrain.maximumZoom(); }
-    static constexpr int TerrainMinimumZoom = 4;
-    static constexpr int TerrainMaximumZoom = 19;
-    static constexpr int TerrainDefaultMaximumZoom = 17;
-    bool topographyEnabled() const { return m_terrain.topographyEnabled(); }
-    void setTopographyEnabled(bool enabled);
-    void setTerrainOpacity(int opacity);
-    void setTerrainMinimumZoom(int zoom);
-    void setTerrainMaximumZoom(int zoom);
-    Q_INVOKABLE void setTerrainZoomRange(int minimum, int maximum);
     static void configureTerrainProjections();
     static void configureGraphics();
-    Q_INVOKABLE bool setTerrainFiles(const QList<QUrl> &files);
     QStringList poiCategories() const;
     void setPoiCategories(const QStringList &categories);
     Q_INVOKABLE void setPoiCategory(const QString &category, bool enabled);
@@ -533,13 +496,6 @@ signals:
     void renderAttributeGroupsChanged();
     void renderAttributesChanged();
     void renderAttributesApplied();
-    void contourZoomChanged();
-    void terrainChanged();
-    void terrainModeChanged();
-    void terrainPaletteChanged();
-    void terrainPalettesChanged();
-    void terrainZoomRangeChanged();
-    void topographyEnabledChanged();
     void poiCategoriesChanged();
     void poiFiltersChanged();
     void showPoiLabelsChanged();
@@ -703,7 +659,6 @@ private:
     AmbientLightPolicy m_ambientLight;
     QStringList m_renderOptions;
     QVariantMap m_renderAttributes;
-    MapViewPrivate::TerrainConfiguration m_terrain;
     PoiOverlayConfiguration m_poiOverlay;
     bool m_showTransport = true;
     bool m_night = false;

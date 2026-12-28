@@ -75,7 +75,7 @@ set(osmlin_shared_sources
     src/map/transit/MapViewTransit.cpp
     src/map/transit/TransitStopLookup.cpp src/map/transit/TransitStopLookup.h
     src/map/wikipedia/MapViewWikipedia.cpp
-    src/map/elevation/MapViewTerrain.cpp src/map/elevation/TerrainConfiguration.h
+    src/map/elevation/MapViewTerrain.cpp src/map/elevation/MapTerrainView.h src/map/elevation/TerrainConfiguration.h
     src/map/orientation/MapViewOrientation.cpp
     src/map/orientation/AutomaticBearingPolicy.cpp src/map/orientation/AutomaticBearingPolicy.h
     src/map/render-support/MapRenderPrimitives.cpp

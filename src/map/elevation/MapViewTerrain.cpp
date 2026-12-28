@@ -1,25 +1,26 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "map/MapView.h"
+#include "map/elevation/MapTerrainView.h"
 #include "map/elevation/ElevationGeoTiff.h"
 #include "map/TerrainPaletteFiles.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
 
 namespace {
-QStringList terrainPalettePrefixes(MapView::TerrainMode mode)
+QStringList terrainPalettePrefixes(MapTerrainView::TerrainMode mode)
 {
     switch (mode) {
-    case MapView::Hillshade:
+    case MapTerrainView::Hillshade:
         return {QStringLiteral("hillshade_main_"), QStringLiteral("hillshade_color_")};
-    case MapView::Slope:
+    case MapTerrainView::Slope:
         return {QStringLiteral("slope_")};
-    case MapView::Altitude:
+    case MapTerrainView::Altitude:
         return {QStringLiteral("height_")};
-    case MapView::NoTerrain:
+    case MapTerrainView::NoTerrain:
         return {};
     }
     return {};
@@ -34,7 +35,7 @@ QDir terrainPaletteDirectory()
 
 }
 
-void MapView::setContourZoom(int zoom)
+void MapTerrainView::setContourZoom(int zoom)
 {
     if (!m_terrain.setContourZoom(zoom))
         return;
@@ -42,7 +43,7 @@ void MapView::setContourZoom(int zoom)
     update();
 }
 
-void MapView::setTopographyEnabled(bool enabled)
+void MapTerrainView::setTopographyEnabled(bool enabled)
 {
     if (!m_terrain.setTopographyEnabled(enabled))
         return;
@@ -50,7 +51,7 @@ void MapView::setTopographyEnabled(bool enabled)
     emit topographyEnabledChanged();
 }
 
-void MapView::setTerrainMode(TerrainMode mode)
+void MapTerrainView::setTerrainMode(TerrainMode mode)
 {
     bool hadPalette = false;
     if (!m_terrain.setMode(mode, hadPalette))
@@ -63,19 +64,19 @@ void MapView::setTerrainMode(TerrainMode mode)
     update();
 }
 
-QVariantList MapView::terrainPalettes() const
+QVariantList MapTerrainView::terrainPalettes() const
 {
     const auto prefixes = terrainPalettePrefixes(terrainMode());
     if (prefixes.isEmpty())
         return {};
     QVariantList palettes{QVariantMap{
         {QStringLiteral("key"), QString()},
-        {QStringLiteral("name"), tr("Default")}}};
+        {QStringLiteral("name"), QCoreApplication::translate("MapView", "Default")}}};
     palettes.append(TerrainPaletteFiles::catalog(terrainPaletteDirectory(), prefixes, terrainMode() == Altitude));
     return palettes;
 }
 
-void MapView::refreshTerrainPalettes()
+void MapTerrainView::refreshTerrainPalettes()
 {
     setTerrainPalette(m_terrain.requestedPalette());
     // Files can change in place without their paths or selected key changing.
@@ -84,12 +85,12 @@ void MapView::refreshTerrainPalettes()
     update();
 }
 
-QString MapView::terrainPaletteText(bool secondary) const
+QString MapTerrainView::terrainPaletteText(bool secondary) const
 {
     return TerrainPaletteFiles::read(m_terrain.paletteFiles(), secondary);
 }
 
-bool MapView::saveTerrainPaletteText(const QString &text, bool secondary)
+bool MapTerrainView::saveTerrainPaletteText(const QString &text, bool secondary)
 {
     if (!TerrainPaletteFiles::write(m_terrain.paletteFiles(), secondary, text))
         return false;
@@ -97,7 +98,7 @@ bool MapView::saveTerrainPaletteText(const QString &text, bool secondary)
     return true;
 }
 
-void MapView::setTerrainPalette(const QString &key)
+void MapTerrainView::setTerrainPalette(const QString &key)
 {
     const auto prefixes = terrainPalettePrefixes(terrainMode());
     const auto files = TerrainPaletteFiles::files(terrainPaletteDirectory(), prefixes, key, terrainMode() == Altitude);
@@ -107,7 +108,7 @@ void MapView::setTerrainPalette(const QString &key)
     update();
 }
 
-void MapView::setTerrainOpacity(int opacity)
+void MapTerrainView::setTerrainOpacity(int opacity)
 {
     if (!m_terrain.setOpacity(opacity))
         return;
@@ -115,17 +116,17 @@ void MapView::setTerrainOpacity(int opacity)
     update();
 }
 
-void MapView::setTerrainMinimumZoom(int zoom)
+void MapTerrainView::setTerrainMinimumZoom(int zoom)
 {
     setTerrainZoomRange(zoom, terrainMaximumZoom());
 }
 
-void MapView::setTerrainMaximumZoom(int zoom)
+void MapTerrainView::setTerrainMaximumZoom(int zoom)
 {
     setTerrainZoomRange(terrainMinimumZoom(), zoom);
 }
 
-void MapView::setTerrainZoomRange(int minimum, int maximum)
+void MapTerrainView::setTerrainZoomRange(int minimum, int maximum)
 {
     if (!m_terrain.setZoomRange(minimum, maximum))
         return;
@@ -133,7 +134,7 @@ void MapView::setTerrainZoomRange(int minimum, int maximum)
     update();
 }
 
-bool MapView::setTerrainFiles(const QList<QUrl> &files)
+bool MapTerrainView::setTerrainFiles(const QList<QUrl> &files)
 {
     QList<QUrl> validated;
     for (const auto &url : files) {

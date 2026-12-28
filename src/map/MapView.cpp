@@ -95,7 +95,7 @@ using MapRenderAttributes::transportStopsOption;
 
 }
 
-MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this))
+MapView::MapView(QQuickItem *parent) : MapTerrainView(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this))
 {
     m_wikipediaLookup = new WikipediaLookup(this);
     m_transitStopLookup = new TransitStopLookup(this);
