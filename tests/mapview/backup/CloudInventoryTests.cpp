@@ -557,6 +557,59 @@ void MapViewTest::showsCloudStorageTotalsWithTouch()
     QVERIFY(!history->isVisible());
     QCOMPARE(server.requests.size(), 4);
 }
+namespace {
+template<typename Item, typename Tap>
+void verifyCloudAccount(QQuickWindow *window, CloudBackup &backup, CloudServer &server,
+                        const Item &item, const Tap &tap)
+{
+    QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
+    backup.begin(QStringLiteral("dev@@example.org"), true);
+    auto *error = item("cloudBackupError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessible = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessible->text(QAccessible::Name), backup.error());
+    QVERIFY(!backup.error().isEmpty());
+    QVERIFY(server.requests.isEmpty());
+    QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("dev@example.org")));
+    QVERIFY(tap("cloudSignIn"));
+    QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
+    QTRY_VERIFY(backup.error().isEmpty());
+    QTRY_VERIFY(!error->isVisible());
+    QVERIFY(item("cloudVerify") && !item("cloudVerify")->isEnabled());
+    QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("  ")));
+    QVERIFY(!item("cloudVerify")->isEnabled());
+    QVERIFY(item("cloudResendCode") && !item("cloudResendCode")->isVisible());
+    const auto requestCount = server.requests.size();
+    QVERIFY(tap("cloudCodeMissing"));
+    QTRY_VERIFY(item("cloudCodeHelp") && item("cloudCodeHelp")->isVisible());
+    QVERIFY(item("cloudResendCode")->isVisible());
+    QCOMPARE(server.requests.size(), requestCount);
+    QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
+    QTRY_VERIFY(item("cloudVerify")->isEnabled());
+    QVERIFY(tap("cloudVerify"));
+    QTRY_VERIFY(!backup.busy() && !backup.error().isEmpty());
+    QCOMPARE(backup.state(), CloudBackup::CodeRequired);
+    QVERIFY(item("cloudVerify")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
+    QVERIFY(tap("cloudVerify"));
+}
+
+void dragInventory(QQuickWindow *window, QPointingDevice *touch, QQuickItem *view,
+                   const QPoint &from, const QPoint &to)
+{
+    QTest::touchEvent(window, touch).press(0, from, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).move(0, (from + to) / 2, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).move(0, to, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).release(0, to, window);
+    QTRY_VERIFY(!view->property("moving").toBool());
+}
+}
+
 void MapViewTest::opensCloudInventoryWithTouch()
 {
     const qint64 now = 1785339599990LL;
@@ -631,38 +684,9 @@ void MapViewTest::opensCloudInventoryWithTouch()
         return control && control->isVisible() && control->isEnabled()
             && deliverTap(window, touch, sceneCenter(control), TapInputMode::CompositorWhenConfigured);
     };
-    QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
-    backup.begin(QStringLiteral("dev@@example.org"), true);
-    auto *error = item("cloudBackupError");
-    QTRY_VERIFY(error && error->isVisible());
-    auto *accessible = QAccessible::queryAccessibleInterface(error);
-    QVERIFY(accessible);
-    QCOMPARE(accessible->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessible->text(QAccessible::Name), backup.error());
-    QVERIFY(!backup.error().isEmpty());
-    QVERIFY(server.requests.isEmpty());
-    QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("dev@example.org")));
-    QVERIFY(tap("cloudSignIn"));
-    QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
-    QTRY_VERIFY(backup.error().isEmpty());
-    QTRY_VERIFY(!error->isVisible());
-    QVERIFY(item("cloudVerify") && !item("cloudVerify")->isEnabled());
-    QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("  ")));
-    QVERIFY(!item("cloudVerify")->isEnabled());
-    QVERIFY(item("cloudResendCode") && !item("cloudResendCode")->isVisible());
-    const auto requestCount = server.requests.size();
-    QVERIFY(tap("cloudCodeMissing"));
-    QTRY_VERIFY(item("cloudCodeHelp") && item("cloudCodeHelp")->isVisible());
-    QVERIFY(item("cloudResendCode")->isVisible());
-    QCOMPARE(server.requests.size(), requestCount);
-    QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
-    QTRY_VERIFY(item("cloudVerify")->isEnabled());
-    QVERIFY(tap("cloudVerify"));
-    QTRY_VERIFY(!backup.busy() && !backup.error().isEmpty());
-    QCOMPARE(backup.state(), CloudBackup::CodeRequired);
-    QVERIFY(item("cloudVerify")->isEnabled());
-    saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
-    QVERIFY(tap("cloudVerify"));
+    verifyCloudAccount(window, backup, server, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
     QTRY_VERIFY(item("cloudFileSourceModified") && item("cloudFileSourceModified")->isVisible());
     const auto sourceModified = QDateTime::fromMSecsSinceEpoch(1785339500000LL);
@@ -745,14 +769,9 @@ void MapViewTest::opensCloudInventoryWithTouch()
         const QPoint bottom(8, window->height() * 3 / 4);
         const QPoint top(8, window->height() / 4);
         for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture) {
-            QTest::touchEvent(window, touch).press(0, bottom, window);
-            QTest::qWait(50);
-            QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
-            QTest::qWait(50);
-            QTest::touchEvent(window, touch).move(0, top, window);
-            QTest::qWait(50);
-            QTest::touchEvent(window, touch).release(0, top, window);
-            QTRY_VERIFY(!scroll->property("moving").toBool());
+            dragInventory(window, touch, scroll, bottom, top);
+            if (QTest::currentTestFailed())
+                return;
         }
         QVERIFY(scroll->property("atYEnd").toBool());
         saveScreenshot(window, QStringLiteral("phone-cloud-trash-months.png"));
@@ -790,22 +809,18 @@ void MapViewTest::opensCloudInventoryWithTouch()
         QVERIFY(inventoryView);
         const QPoint start(8, window->height() * 3 / 4);
         const QPoint end(8, window->height() / 4);
-        const auto drag = [&](const QPoint &from, const QPoint &to) {
-            QTest::touchEvent(window, touch).press(0, from, window);
-            QTest::qWait(50);
-            QTest::touchEvent(window, touch).move(0, (from + to) / 2, window);
-            QTest::qWait(50);
-            QTest::touchEvent(window, touch).move(0, to, window);
-            QTest::qWait(50);
-            QTest::touchEvent(window, touch).release(0, to, window);
-            QTRY_VERIFY(!inventoryView->property("moving").toBool());
-        };
-        for (int gesture = 0; gesture < 8 && !inventoryView->property("atYEnd").toBool(); ++gesture)
-            drag(start, end);
+        for (int gesture = 0; gesture < 8 && !inventoryView->property("atYEnd").toBool(); ++gesture) {
+            dragInventory(window, touch, inventoryView, start, end);
+            if (QTest::currentTestFailed())
+                return;
+        }
         QVERIFY(inventoryView->property("atYEnd").toBool());
         saveScreenshot(window, QStringLiteral("phone-cloud-inventory-scrolled.png"));
-        for (int gesture = 0; gesture < 8 && !inventoryView->property("atYBeginning").toBool(); ++gesture)
-            drag(end, start);
+        for (int gesture = 0; gesture < 8 && !inventoryView->property("atYBeginning").toBool(); ++gesture) {
+            dragInventory(window, touch, inventoryView, end, start);
+            if (QTest::currentTestFailed())
+                return;
+        }
         QVERIFY(inventoryView->property("atYBeginning").toBool());
     }
     QVERIFY(tap("restoreCloudGpx"));
