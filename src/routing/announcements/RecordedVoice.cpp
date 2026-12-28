@@ -82,20 +82,25 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
                                            {QStringLiteral("args"), QVariantList{direction, metres, QVariantMap{}}}}}, metricSystem);
 }
 
-bool RecordedVoice::commands(const QString &provider, const QVariantList &items, const QString &metricSystem,
-                             std::function<void()> fallback)
+namespace {
+struct VoicePackage {
+    QString scriptName;
+    QByteArray script;
+    QHash<QString, QByteArray> clips;
+
+    bool load(const QString &directory, const QString &provider);
+    QString evaluate(const QVariantList &items, const QString &metricSystem) const;
+};
+
+bool VoicePackage::load(const QString &directory, const QString &provider)
 {
-    if (m_queue.size() >= 8 || !providers().contains(provider) || metricSystem.isEmpty() || items.isEmpty() || items.size() > 16)
-        return false;
-    const auto scriptName = provider.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
+    scriptName = provider.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
     auto *reader = archive_read_new();
     archive_read_support_format_zip(reader);
-    if (archive_read_open_filename(reader, QFile::encodeName(QDir(m_directory).filePath(provider)).constData(), 65536) != ARCHIVE_OK) {
+    if (archive_read_open_filename(reader, QFile::encodeName(QDir(directory).filePath(provider)).constData(), 65536) != ARCHIVE_OK) {
         archive_read_free(reader);
         return false;
     }
-    QByteArray script;
-    QHash<QString, QByteArray> clips;
     QSet<QString> seen;
     archive_entry *header = nullptr;
     qint64 total = 0;
@@ -145,7 +150,11 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
         qWarning() << "recorded voice package rejected" << status << script.size() << clips.size();
         return false;
     }
+    return true;
+}
 
+QString VoicePackage::evaluate(const QVariantList &items, const QString &metricSystem) const
+{
     QJSEngine engine;
     // The local provider is untrusted: expose no QObject, URL loader or host
     // callback, and interrupt even initialization and string conversion.
@@ -223,8 +232,24 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
     watchdog.join();
     if (engine.isInterrupted() || !result.isString() || output.trimmed().isEmpty() || output.size() > 4096) {
         qWarning() << "recorded voice script rejected; interrupted:" << engine.isInterrupted();
-        return false;
+        return {};
     }
+    return output;
+}
+}
+
+bool RecordedVoice::commands(const QString &provider, const QVariantList &items, const QString &metricSystem,
+                             std::function<void()> fallback)
+{
+    if (m_queue.size() >= 8 || !providers().contains(provider) || metricSystem.isEmpty() || items.isEmpty() || items.size() > 16)
+        return false;
+    VoicePackage package;
+    if (!package.load(m_directory, provider))
+        return false;
+    const auto output = package.evaluate(items, metricSystem);
+    if (output.isEmpty())
+        return false;
+    const auto &clips = package.clips;
     const auto tokens = output.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
     if (tokens.isEmpty() || tokens.size() > 64)
         return false;
