@@ -399,15 +399,9 @@ void ProfileArchiveGuiTest::restoresRetainedUnitsWithoutOverridingLocalChoices()
              int(UnitFormatter::SignedDegrees));
 }
 
-void ProfileArchiveGuiTest::rejectsInvalidProfileArchives()
+static void checkProfileFileResolution(const QString &path)
 {
     using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    const auto path = directory.filePath(QStringLiteral("broken.osf"));
-    const auto url = QUrl::fromLocalFile(path);
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    const auto original = profiles.profiles();
     const QByteArray namedManifest = R"({"version":3,"items":[
         {"type":"PROFILE","name":"profile_car","appMode":{"stringKey":"car"},
          "prefs":{"default_speed_system":"METERS_PER_SECOND"}}]})";
@@ -432,6 +426,16 @@ void ProfileArchiveGuiTest::rejectsInvalidProfileArchives()
     const auto explicitFile = ProfileArchive::read(path);
     QVERIFY(explicitFile);
     QCOMPARE(explicitFile->first().preferences.value("default_speed_system").toString(), QStringLiteral("MILES_PER_HOUR"));
+}
+
+static void rejectMalformedProfileFiles(const QString &path, const QUrl &url,
+                                        ApplicationProfiles &profiles, QSettings &settings)
+{
+    using namespace MapDownloadFixtures;
+    const auto original = profiles.profiles();
+    checkProfileFileResolution(path);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(writeFile(path, archiveBytes({{"items.json", manifest}})));
     QVERIFY(!profiles.importProfiles(url).isEmpty());
     QVERIFY(writeFile(path, archiveBytes({{"items.json", manifest}, {"profile_car.json", "[]"}})));
@@ -451,7 +455,19 @@ void ProfileArchiveGuiTest::rejectsInvalidProfileArchives()
     QCOMPARE(profiles.profiles(), original);
     QVERIFY(!settings.contains(QStringLiteral("profiles/custom")));
     QVERIFY(!settings.contains(QStringLiteral("units/car_1/distance")));
+}
 
+void ProfileArchiveGuiTest::rejectsInvalidProfileArchives()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("broken.osf"));
+    const auto url = QUrl::fromLocalFile(path);
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    rejectMalformedProfileFiles(path, url, profiles, settings);
+    if (QTest::currentTestFailed())
+        return;
     // A later invalid item must not import an earlier valid profile.
     const auto existingId = profiles.createProfile(QStringLiteral("bicycle"), QStringLiteral("Existing"));
     QVERIFY(!existingId.isEmpty());
