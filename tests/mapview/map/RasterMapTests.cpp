@@ -570,93 +570,71 @@ void RasterTest::preservesRasterSelectionTransitions()
     QCOMPARE(map.mapSource(), MapView::OfflineVector);
 }
 
-void RasterTest::showsLocalRasterWithTouch()
+static void chooseSurveyTiles(QQuickWindow *window, MapView *map, const QTemporaryDir &directory,
+                              const QUrl &file)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    constexpr QRgb color = qRgb(153, 208, 112);
-    const auto png = RasterTestSupport::pngTile(color);
-    QVERIFY(!png.isEmpty());
-    const auto path = directory.filePath(QStringLiteral("Survey tiles.sqlitedb"));
-    QVERIFY(writeDatabase(path, png, 373, 2061, 12, true));
-    const auto file = QUrl::fromLocalFile(path);
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    {
-        QQmlApplicationEngine engine;
-        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        auto *window = rasterWindow(engine);
-        QVERIFY(window && QTest::qWaitForWindowActive(window));
-        auto *map = window->findChild<MapView *>();
-        QVERIFY(map);
-        MapSession session(*map, settings);
-        auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-        QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
-        QVERIFY(layersReady(window));
-        auto *touch = QTest::createTouchDevice();
-        const auto item = [window](const char *name) {
-            return sceneItem(window->contentItem(), QString::fromLatin1(name));
-        };
-        QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
-        QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
-        QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
-        QVERIFY(dialog);
-        // Supply the same URL passed by the platform file picker, independent of desktop portals.
-        QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, QUrl::fromLocalFile(
-            directory.filePath(QStringLiteral("missing.sqlitedb"))))));
-        QTRY_VERIFY(item("rasterSourceError") && item("rasterSourceError")->isVisible());
-        QCOMPARE(map->mapSource(), MapView::OfflineVector);
-        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::OverlayRaster))));
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
-        QTRY_VERIFY(item("rasterSourceError") && !item("rasterSourceError")->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QTRY_COMPARE(map->localRasterSource(MapView::OverlayRaster), file);
-        QVERIFY(map->rasterOverlay());
-        QCOMPARE(map->mapSource(), MapView::OfflineVector);
-        QVERIFY(map->localRasterSource(MapView::BaseRaster).isEmpty());
-        map->setRasterOverlay(false);
-        QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::BaseRaster))));
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
-        QTRY_COMPARE(map->localBaseTitle(), QStringLiteral("Offline tiles"));
-        auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
-        QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        QVERIFY(layersReady(window));
-        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
-        QCOMPARE(map->openedMaps().size(), 0);
-        QCOMPARE(map->zoom(), 12);
-        saveScreenshot(window, QStringLiteral("phone-local-raster.png"));
-        QVERIFY(map->setLocalRasterSource(MapView::UnderlayRaster, file));
-        QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, file));
-        QVERIFY(!map->setLocalRasterSource(MapView::BaseRaster, QUrl(QStringLiteral("https://example.org/tiles"))));
-        QCOMPARE(map->localRasterSource(MapView::BaseRaster), file);
-    }
-    {
-        QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-        auto *window = rasterWindow(engine);
-        QVERIFY(window && QTest::qWaitForWindowExposed(window));
-        auto *map = window->findChild<MapView *>();
-        QVERIFY(map);
-        MapSession session(*map, settings);
-        session.restore();
-        QCOMPARE(map->mapSource(), MapView::LocalRaster);
-        QCOMPARE(map->localRasterSource(MapView::BaseRaster), file);
-        QCOMPARE(map->localRasterSource(MapView::OverlayRaster), file);
-        QCOMPARE(map->localRasterSource(MapView::UnderlayRaster), file);
-        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
-        map->setRasterUnderlay(true);
-map->setMapSource(MapView::OfflineVector);
-QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
-        map->setMapSource(MapView::LocalRaster);
-    }
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
+    QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
+    QVERIFY(dialog);
+    // Supply the same URL passed by the platform file picker, independent of desktop portals.
+    QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, QUrl::fromLocalFile(
+        directory.filePath(QStringLiteral("missing.sqlitedb"))))));
+    QTRY_VERIFY(item("rasterSourceError") && item("rasterSourceError")->isVisible());
+    QCOMPARE(map->mapSource(), MapView::OfflineVector);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::OverlayRaster))));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
+    QTRY_VERIFY(item("rasterSourceError") && !item("rasterSourceError")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_COMPARE(map->localRasterSource(MapView::OverlayRaster), file);
+    QVERIFY(map->rasterOverlay());
+    QCOMPARE(map->mapSource(), MapView::OfflineVector);
+    QVERIFY(map->localRasterSource(MapView::BaseRaster).isEmpty());
+    map->setRasterOverlay(false);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::BaseRaster))));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
+    QTRY_COMPARE(map->localBaseTitle(), QStringLiteral("Offline tiles"));
+}
+
+static void restoreSurveyLayers(QSettings &settings, const QUrl &file, QRgb color)
+{
+    QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    auto *window = rasterWindow(engine);
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings);
+    session.restore();
+    QCOMPARE(map->mapSource(), MapView::LocalRaster);
+    QCOMPARE(map->localRasterSource(MapView::BaseRaster), file);
+    QCOMPARE(map->localRasterSource(MapView::OverlayRaster), file);
+    QCOMPARE(map->localRasterSource(MapView::UnderlayRaster), file);
+    QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+    map->setRasterUnderlay(true);
+    map->setMapSource(MapView::OfflineVector);
+    QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+    map->setMapSource(MapView::LocalRaster);
+}
+
+static void reconnectSurveyTiles(QSettings &settings, const QTemporaryDir &directory,
+                                 const QString &path, const QUrl &file, const QByteArray &png)
+{
     QVERIFY(QFile::remove(path));
     MapView missing;
     MapSession missingSession(missing, settings);
@@ -677,6 +655,47 @@ QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
     QCOMPARE(reconnected.localRasterSource(MapView::BaseRaster), file);
     QCOMPARE(reconnected.localRasterSource(MapView::UnderlayRaster), file);
     QCOMPARE(reconnected.mapSource(), MapView::LocalRaster);
+}
+
+void RasterTest::showsLocalRasterWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    constexpr QRgb color = qRgb(153, 208, 112);
+    const auto png = RasterTestSupport::pngTile(color);
+    QVERIFY(!png.isEmpty());
+    const auto path = directory.filePath(QStringLiteral("Survey tiles.sqlitedb"));
+    QVERIFY(writeDatabase(path, png, 373, 2061, 12, true));
+    const auto file = QUrl::fromLocalFile(path);
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        auto *window = rasterWindow(engine);
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings);
+        chooseSurveyTiles(window, map, directory, file);
+        if (QTest::currentTestFailed())
+            return;
+        auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+        QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+        QVERIFY(layersReady(window));
+        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+        QCOMPARE(map->openedMaps().size(), 0);
+        QCOMPARE(map->zoom(), 12);
+        saveScreenshot(window, QStringLiteral("phone-local-raster.png"));
+        QVERIFY(map->setLocalRasterSource(MapView::UnderlayRaster, file));
+        QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, file));
+        QVERIFY(!map->setLocalRasterSource(MapView::BaseRaster, QUrl(QStringLiteral("https://example.org/tiles"))));
+        QCOMPARE(map->localRasterSource(MapView::BaseRaster), file);
+    }
+    restoreSurveyLayers(settings, file, color);
+    if (QTest::currentTestFailed())
+        return;
+    reconnectSurveyTiles(settings, directory, path, file, png);
 }
 
 void RasterTest::managesOnlineRasterCatalog()
