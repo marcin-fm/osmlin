@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "SpokenManeuverTest.h"
 #include "mapview/routing/progress/StopProgressTestAccess.h"
 #include "routing/announcements/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
@@ -872,27 +873,60 @@ struct MapViewTest::SpeechExamples {
     }
 };
 
+void SpokenManeuverTest::repeatWindow()
+{
+    MapViewTest::SpeechExamples::repeatWindow();
+}
+
+void SpokenManeuverTest::followingStreet()
+{
+    MapViewTest::SpeechExamples::followingStreet();
+}
+
+void SpokenManeuverTest::emptyInstruction()
+{
+    MapViewTest::SpeechExamples::emptyInstruction();
+}
+
+void SpokenManeuverTest::repeatTurnAround()
+{
+    MapViewTest::SpeechExamples::repeatTurnAround();
+}
+
+void SpokenManeuverTest::repeatWhileOffRoute()
+{
+    MapViewTest::SpeechExamples::repeatWhileOffRoute();
+}
+
+// VoiceRouter.updateStatus announces a close straight intermediate after
+// the current turn; a sufficiently distant intermediate must wait.
+void SpokenManeuverTest::intermediateAt50m()
+{
+    MapViewTest::SpeechExamples::intermediateDistance(50.0);
+}
+
+void SpokenManeuverTest::intermediateAt200m()
+{
+    MapViewTest::SpeechExamples::intermediateDistance(200.0);
+}
+
+void SpokenManeuverTest::intermediateAt230m()
+{
+    MapViewTest::SpeechExamples::intermediateDistance(230.0);
+}
+
+void SpokenManeuverTest::intermediateAt435m()
+{
+    MapViewTest::SpeechExamples::intermediateDistance(435.0);
+}
+
+void SpokenManeuverTest::associatedStop()
+{
+    MapViewTest::SpeechExamples::associatedStop();
+}
+
 void MapViewTest::speaksNamedRouteTurns()
 {
-    SpeechExamples::repeatWindow();
-    if (QTest::currentTestFailed()) return;
-    SpeechExamples::followingStreet();
-    if (QTest::currentTestFailed()) return;
-    SpeechExamples::emptyInstruction();
-    if (QTest::currentTestFailed()) return;
-    SpeechExamples::repeatTurnAround();
-    if (QTest::currentTestFailed()) return;
-    SpeechExamples::repeatWhileOffRoute();
-    if (QTest::currentTestFailed()) return;
-    // VoiceRouter.updateStatus announces a close straight intermediate after
-    // the current turn; a sufficiently distant intermediate must wait.
-    for (const double followingMetres : {50.0, 200.0, 230.0, 435.0}) {
-        SpeechExamples::intermediateDistance(followingMetres);
-        if (QTest::currentTestFailed()) return;
-    }
-    SpeechExamples::associatedStop();
-    if (QTest::currentTestFailed()) return;
-
     RoutePlanner planner;
     SpeechExamples::walkingTiming(planner);
     if (QTest::currentTestFailed()) return;

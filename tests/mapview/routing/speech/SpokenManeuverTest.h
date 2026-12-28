@@ -1,0 +1,19 @@
+#pragma once
+
+#include <QObject>
+
+class SpokenManeuverTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void repeatWindow();
+    void followingStreet();
+    void emptyInstruction();
+    void repeatTurnAround();
+    void repeatWhileOffRoute();
+    void intermediateAt50m();
+    void intermediateAt200m();
+    void intermediateAt230m();
+    void intermediateAt435m();
+    void associatedStop();
+};

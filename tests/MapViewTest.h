@@ -2,6 +2,7 @@
 #include <QObject>
 class MapViewTest : public QObject {
     Q_OBJECT
+    friend class SpokenManeuverTest;
     struct SpeechExamples;
 private slots:
     void cleanup();

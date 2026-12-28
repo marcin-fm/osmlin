@@ -1407,6 +1407,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/speech/SpeedWarningTests.cpp
         tests/mapview/routing/speech/AnnouncementTimingTests.cpp
         tests/mapview/routing/speech/SpokenManeuverTests.cpp
+        tests/mapview/routing/speech/SpokenManeuverTest.h
         tests/mapview/routing/TurnLaneTests.cpp
         tests/mapview/routing/RoadSpeedTests.cpp
         tests/mapview/routing/recovery/ArrivalRollbackTests.cpp
@@ -1703,6 +1704,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(public-transport-gui transport)
     add_map_gui_suite(help-gui help)
     add_map_gui_suite(smart-track-browsing-gui tracks)
+    add_map_gui_suite(spoken-maneuver routing)
     add_map_gui_suite(route-overview routing)
     add_map_gui_suite(route-planner-publication routing)
     add_map_gui_suite(route-poi-search-lifetime-gui routing)
