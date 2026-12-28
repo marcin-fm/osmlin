@@ -248,37 +248,50 @@ void TrackLibraryChangeTest::exportPicker_data()
         QTest::newRow(name) << QString::fromLatin1(name);
 }
 
-void TrackLibraryChangeTest::exportPicker()
+namespace {
+struct ExportPicker
 {
-    using namespace MapViewTestSupport;
-    QFETCH(QString, action);
-    Library library;
-    auto &tracks = library.tracks;
-    QVERIFY(tracks.importGpx(library.source("Source.gpx")));
-    QVERIFY(tracks.importGpx(library.source("Keep.gpx")));
-    Favorites favorites(library.directory.filePath("favorites.gpx"));
-    PlaceBackup backup(favorites, tracks);
+    explicit ExportPicker(Library &input) : library(input) {}
+
+    Library &library;
+    Tracks &tracks = library.tracks;
+    Favorites favorites{library.directory.filePath("favorites.gpx")};
+    PlaceBackup backup{favorites, tracks};
     QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
-                                          {"placeBackup", QVariant::fromValue(&backup)},
-                                          {"tracks", QVariant::fromValue(&tracks)}});
-    QVERIFY(window);
-    auto *open = window->findChild<QObject *>("tracksAction");
-    QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
-    waitForLayers(window);
-    auto *picker = window->findChild<QObject *>("exportTrackPicker");
-    auto *message = sceneItem(window->contentItem(), "tracksError");
-    QVERIFY(picker && message);
-    auto *page = sceneItem(window->contentItem(), "tracksPage");
-    QVERIFY(page);
-    const auto source = tracks.rowForFile("Source.gpx");
-    const auto identity = tracks.entryIdentity(source);
-    QVERIFY(!identity.isEmpty());
-    auto *archive = window->findChild<QObject *>("exportSelectedTracksPicker");
-    QVERIFY(archive);
-    const auto empty = PlaceBackup::tr("Select tracks to export.");
-    const auto badFile = PlaceBackup::tr("Choose a local .osf backup file.");
-    const auto archiveFailure = [&](bool noFiles) {
+    QQuickWindow *window = nullptr;
+    QObject *picker = nullptr;
+    QQuickItem *message = nullptr;
+    QQuickItem *page = nullptr;
+    QObject *archive = nullptr;
+    int source = -1;
+    QString identity;
+    const QString empty = PlaceBackup::tr("Select tracks to export.");
+    const QString badFile = PlaceBackup::tr("Choose a local .osf backup file.");
+
+    void open()
+    {
+        using namespace MapViewTestSupport;
+        window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                        {"placeBackup", QVariant::fromValue(&backup)},
+                                        {"tracks", QVariant::fromValue(&tracks)}});
+        QVERIFY(window);
+        auto *open = window->findChild<QObject *>("tracksAction");
+        QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
+        waitForLayers(window);
+        picker = window->findChild<QObject *>("exportTrackPicker");
+        message = sceneItem(window->contentItem(), "tracksError");
+        QVERIFY(picker && message);
+        page = sceneItem(window->contentItem(), "tracksPage");
+        QVERIFY(page);
+        source = tracks.rowForFile("Source.gpx");
+        identity = tracks.entryIdentity(source);
+        QVERIFY(!identity.isEmpty());
+        archive = window->findChild<QObject *>("exportSelectedTracksPicker");
+        QVERIFY(archive);
+    }
+
+    void archiveFailure(bool noFiles)
+    {
         const QStringList files = noFiles ? QStringList{} : QStringList{"Keep.gpx"};
         QVERIFY(archive->setProperty("sourceFiles", files));
         QVERIFY(archive->setProperty("selectedFile", QUrl::fromLocalFile(library.directory.filePath("wrong.gpx"))));
@@ -288,133 +301,182 @@ void TrackLibraryChangeTest::exportPicker()
         QCOMPARE(backup.error(), noFiles ? empty : badFile);
         QCOMPARE(page->property("selectionError").toString(), backup.error());
         QCOMPARE(message->property("text").toString(), backup.error());
-    };
-    const auto selectSource = [&] {
+    }
+
+    void selectSource()
+    {
         QVERIFY(QMetaObject::invokeMethod(picker, "selectSource", Q_ARG(QString, QStringLiteral("Source.gpx"))));
         const auto request = picker->property("request").value<QJSValue>();
         QVERIFY(request.isObject());
         QCOMPARE(request.property("identity").toString(), identity);
-    };
-    const auto accept = [&](const QString &path) {
+    }
+
+    void accept(const QString &path)
+    {
         const auto url = QUrl::fromLocalFile(path);
         QVERIFY(picker->setProperty("selectedFile", url));
         QCOMPARE(picker->property("selectedFile").toUrl(), url);
         QVERIFY(QMetaObject::invokeMethod(picker, "accepted"));
-    };
-    const auto copy = library.directory.filePath("copy.gpx");
-    const auto collision = QDir(library.root).filePath("Keep.gpx");
+    }
+};
+}
+
+void TrackLibraryChangeTest::exportPicker()
+{
+    QFETCH(QString, action);
+    Library library;
+    QVERIFY(library.tracks.importGpx(library.source("Source.gpx")));
+    QVERIFY(library.tracks.importGpx(library.source("Keep.gpx")));
+    ExportPicker fixture{library};
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto copy = fixture.library.directory.filePath("copy.gpx");
+    const auto collision = QDir(fixture.library.root).filePath("Keep.gpx");
     const auto refused = Tracks::tr("Choose a different file for the exported track.");
     const auto invalid = Tracks::tr("Choose a valid track interval.");
     if (action.startsWith("newer-") || action.startsWith("cancel") || action == "same-text") {
         // Simulate overlapping completions without assuming a modal picker allows it.
-        archiveFailure(true);
-        selectSource();
-        if (action != "cancel")
-            archiveFailure(action == "same-text");
-        const auto expected = action == "cancel" || action == "same-text" ? empty : badFile;
+        fixture.archiveFailure(true);
+        if (QTest::currentTestFailed())
+            return;
+        fixture.selectSource();
+        if (QTest::currentTestFailed())
+            return;
+        if (action != "cancel") {
+            fixture.archiveFailure(action == "same-text");
+            if (QTest::currentTestFailed())
+                return;
+        }
+        const auto expected = action == "cancel" || action == "same-text" ? fixture.empty : fixture.badFile;
         if (action.startsWith("cancel")) {
-            QVERIFY(!tracks.setSplitOptions(source, "invalid", -1));
-            QSignalSpy changes(&tracks, &Tracks::errorChanged);
-            QVERIFY(QMetaObject::invokeMethod(picker, "rejected"));
+            QVERIFY(!fixture.tracks.setSplitOptions(fixture.source, "invalid", -1));
+            QSignalSpy changes(&fixture.tracks, &Tracks::errorChanged);
+            QVERIFY(QMetaObject::invokeMethod(fixture.picker, "rejected"));
             // A late acceptance without another source selection must be inert.
-            accept(copy);
+            fixture.accept(copy);
+            if (QTest::currentTestFailed())
+                return;
             QCOMPARE(changes.size(), 0);
-            QCOMPARE(tracks.error(), invalid);
+            QCOMPARE(fixture.tracks.error(), invalid);
             QVERIFY(!QFileInfo::exists(copy));
         } else if (action == "newer-removed") {
-            QVERIFY(tracks.removeTrack(source));
-            QCOMPARE(tracks.rowForIdentity(identity), -1);
-            accept(copy);
+            QVERIFY(fixture.tracks.removeTrack(fixture.source));
+            QCOMPARE(fixture.tracks.rowForIdentity(fixture.identity), -1);
+            fixture.accept(copy);
+            if (QTest::currentTestFailed())
+                return;
             QVERIFY(!QFileInfo::exists(copy));
-            QCOMPARE(tracks.error(), Tracks::tr("The saved GPX track is no longer available."));
+            QCOMPARE(fixture.tracks.error(), Tracks::tr("The saved GPX track is no longer available."));
         } else if (action == "newer-success") {
-            accept(copy);
+            fixture.accept(copy);
+            if (QTest::currentTestFailed())
+                return;
             QFile saved(copy);
             QVERIFY(saved.open(QIODevice::ReadOnly));
-            QCOMPARE(saved.readAll(), waypointGroupGpx);
-            QVERIFY(tracks.error().isEmpty());
+            QCOMPARE(saved.readAll(), MapViewTestSupport::waypointGroupGpx);
+            QVERIFY(fixture.tracks.error().isEmpty());
         } else {
-            accept(collision);
-            QCOMPARE(tracks.error(), refused);
+            fixture.accept(collision);
+            if (QTest::currentTestFailed())
+                return;
+            QCOMPARE(fixture.tracks.error(), refused);
         }
-        QCOMPARE(page->property("selectionError").toString(), expected);
-        QTRY_VERIFY(message->isVisible());
-        QCOMPARE(message->property("text").toString(), expected);
+        QCOMPARE(fixture.page->property("selectionError").toString(), expected);
+        QTRY_VERIFY(fixture.message->isVisible());
+        QCOMPARE(fixture.message->property("text").toString(), expected);
         // Once the selection workflow clears its message, expose the live model result.
-        auto *select = window->findChild<QObject *>("selectTracksAction");
+        auto *select = fixture.window->findChild<QObject *>("selectTracksAction");
         QVERIFY(select && QMetaObject::invokeMethod(select, "trigger"));
-        QTRY_VERIFY(page->property("selecting").toBool());
-        QVERIFY(page->property("selectionError").toString().isEmpty());
-        QCOMPARE(message->property("text").toString(), tracks.error());
-        QCOMPARE(message->isVisible(), !tracks.error().isEmpty());
+        QTRY_VERIFY(fixture.page->property("selecting").toBool());
+        QVERIFY(fixture.page->property("selectionError").toString().isEmpty());
+        QCOMPARE(fixture.message->property("text").toString(), fixture.tracks.error());
+        QCOMPARE(fixture.message->isVisible(), !fixture.tracks.error().isEmpty());
         return;
     }
-    selectSource();
+    fixture.selectSource();
+    if (QTest::currentTestFailed())
+        return;
     if (action == "later-operation" || action == "nested-error") {
         QObject context;
         QString firstError;
-        connect(&tracks, &Tracks::errorChanged, &context, [&] {
+        connect(&fixture.tracks, &Tracks::errorChanged, &context, [&] {
             if (!firstError.isEmpty())
                 return;
-            firstError = tracks.error();
+            firstError = fixture.tracks.error();
             if (action == "nested-error")
-                QVERIFY(!tracks.setSplitOptions(source, "invalid", -1));
+                QVERIFY(!fixture.tracks.setSplitOptions(fixture.source, "invalid", -1));
         });
-        accept(collision);
+        fixture.accept(collision);
+        if (QTest::currentTestFailed())
+            return;
         QCOMPARE(firstError, refused);
-        QVERIFY(page->property("selectionError").toString().isEmpty());
+        QVERIFY(fixture.page->property("selectionError").toString().isEmpty());
         if (action == "later-operation") {
-            QCOMPARE(message->property("text").toString(), refused);
-            QVERIFY(tracks.importGpx(library.source("Another.gpx")));
-            QVERIFY(tracks.error().isEmpty());
-            QTRY_VERIFY(!message->isVisible());
-            QVERIFY(!tracks.setSplitOptions(source, "invalid", -1));
+            QCOMPARE(fixture.message->property("text").toString(), refused);
+            QVERIFY(fixture.tracks.importGpx(fixture.library.source("Another.gpx")));
+            QVERIFY(fixture.tracks.error().isEmpty());
+            QTRY_VERIFY(!fixture.message->isVisible());
+            QVERIFY(!fixture.tracks.setSplitOptions(fixture.source, "invalid", -1));
         }
-        QCOMPARE(tracks.error(), invalid);
-        QTRY_VERIFY(message->isVisible());
-        QCOMPARE(message->property("text").toString(), invalid);
+        QCOMPARE(fixture.tracks.error(), invalid);
+        QTRY_VERIFY(fixture.message->isVisible());
+        QCOMPARE(fixture.message->property("text").toString(), invalid);
         return;
     }
     if (action == "renamed") {
-        QCOMPARE(tracks.renameTrack(source, "Moved"), QStringLiteral("Moved"));
-        QCOMPARE(tracks.fileName(tracks.rowForIdentity(identity)), QStringLiteral("Moved.gpx"));
+        QCOMPARE(fixture.tracks.renameTrack(fixture.source, "Moved"), QStringLiteral("Moved"));
+        QCOMPARE(fixture.tracks.fileName(fixture.tracks.rowForIdentity(fixture.identity)), QStringLiteral("Moved.gpx"));
     } else if (action == "replaced" || action == "removed") {
         if (action == "replaced") {
-            const auto path = QDir(library.root).filePath("Source.gpx");
+            const auto path = QDir(fixture.library.root).filePath("Source.gpx");
             QVERIFY(MapDownloadFixtures::writeFile(path, R"(<gpx version="1.1"><wpt lat="3" lon="4"/></gpx>)"));
-            tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
-            QVERIFY(tracks.rowForFile("Source.gpx") >= 0);
+            fixture.tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+            QVERIFY(fixture.tracks.rowForFile("Source.gpx") >= 0);
         } else {
-            QVERIFY(tracks.removeTrack(source));
+            QVERIFY(fixture.tracks.removeTrack(fixture.source));
         }
-        QCOMPARE(tracks.rowForIdentity(identity), -1);
-        accept(copy);
+        QCOMPARE(fixture.tracks.rowForIdentity(fixture.identity), -1);
+        fixture.accept(copy);
+        if (QTest::currentTestFailed())
+            return;
         QVERIFY(!QFileInfo::exists(copy));
-        QTRY_VERIFY(message->isVisible());
-        QCOMPARE(message->property("text").toString(), Tracks::tr("The saved GPX track is no longer available."));
+        QTRY_VERIFY(fixture.message->isVisible());
+        QCOMPARE(fixture.message->property("text").toString(), Tracks::tr("The saved GPX track is no longer available."));
         return;
     } else {
-        const auto missing = library.directory.filePath("missing.gpx");
-        const auto alias = library.directory.filePath("alias.gpx");
+        const auto missing = fixture.library.directory.filePath("missing.gpx");
+        const auto alias = fixture.library.directory.filePath("alias.gpx");
         QVERIFY(QFile::link(missing, alias));
         for (const auto &path : {collision, alias}) {
-            if (action == "selection-error")
-                archiveFailure(true);
-            selectSource();
-            accept(path);
-            QTRY_VERIFY(message->isVisible());
-            QCOMPARE(message->property("text").toString(), refused);
+            if (action == "selection-error") {
+                fixture.archiveFailure(true);
+                if (QTest::currentTestFailed())
+                    return;
+            }
+            fixture.selectSource();
+            if (QTest::currentTestFailed())
+                return;
+            fixture.accept(path);
+            if (QTest::currentTestFailed())
+                return;
+            QTRY_VERIFY(fixture.message->isVisible());
+            QCOMPARE(fixture.message->property("text").toString(), refused);
         }
         QVERIFY(!QFileInfo::exists(missing));
-        selectSource();
+        fixture.selectSource();
+        if (QTest::currentTestFailed())
+            return;
     }
-    accept(copy);
+    fixture.accept(copy);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QFileInfo::exists(copy));
     QFile saved(copy);
     QVERIFY(saved.open(QIODevice::ReadOnly));
-    QCOMPARE(saved.readAll(), waypointGroupGpx);
-    QVERIFY(page->property("selectionError").toString().isEmpty());
-    QTRY_VERIFY(!message->isVisible());
+    QCOMPARE(saved.readAll(), MapViewTestSupport::waypointGroupGpx);
+    QVERIFY(fixture.page->property("selectionError").toString().isEmpty());
+    QTRY_VERIFY(!fixture.message->isVisible());
 }
 
 using namespace MapViewTestSupport;
