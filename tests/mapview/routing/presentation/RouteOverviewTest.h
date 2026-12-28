@@ -9,6 +9,7 @@ class RouteOverviewTest : public QObject
 private slots:
     void formatsStopAndDestinationTimes();
     void presentsGuidanceText();
+    void resetsGuidanceAndNavigationState();
     void presentsRouteStepEdgeTimes();
     void presentsRouteSummary();
 };

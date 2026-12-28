@@ -81,7 +81,10 @@ void RouteOverviewTest::presentsGuidanceText()
     progress.nextTurn = 100;
     QCOMPARE(NavigationPresentation::guidanceText(progress, false, false, UnitFormatter::MilesFeet),
              QStringLiteral("Turn left in 328 ft · 0.78 mi remaining"));
+}
 
+void RouteOverviewTest::resetsGuidanceAndNavigationState()
+{
     NavigationPresentation::State state;
     QVERIFY(state.advanceEdge(4));
     QVERIFY(!state.advanceEdge(2));
