@@ -71,6 +71,189 @@
 #include <QWindow>
 #include <QUrl>
 
+namespace {
+bool prepareStorage(StorageLocation &storage, bool liveUpdateOnly)
+{
+    if (!storage.pending() && storage.available())
+        return true;
+    if (liveUpdateOnly) {
+        qCritical("The selected storage is unavailable or has a pending migration.");
+        return false;
+    }
+    QQmlApplicationEngine recovery;
+    recovery.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
+    recovery.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/StorageMigrationWindow.qml")));
+    if (recovery.rootObjects().isEmpty())
+        return false;
+    auto *window = qobject_cast<QWindow *>(recovery.rootObjects().first());
+    if (!window)
+        return false;
+    QEventLoop wait;
+    QObject::connect(window, &QWindow::visibleChanged, &wait, [&wait](bool visible) {
+        if (!visible)
+            wait.quit();
+    });
+    if (window->isVisible())
+        wait.exec();
+    return window->property("continueStartup").toBool() && storage.available();
+}
+
+int checkLiveUpdates(QGuiApplication &app, StorageLocation &storage, QSettings &settings, const QUrl &liveFixture)
+{
+    int result = EXIT_FAILURE;
+    {
+        const auto directory = QDir(storage.dataPath()).filePath(QStringLiteral("maps"));
+        const auto endpoint = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://download.osmand.net/download"))
+                                                   : liveFixture.resolved(QUrl(QStringLiteral("/download")));
+        const auto index = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://osmand.net/check_live"))
+                                                : liveFixture.resolved(QUrl(QStringLiteral("/check_live")));
+        MapDownloads downloads(directory, {}, endpoint, index);
+        if (!liveFixture.isEmpty())
+            downloads.setWifiConnectionProvider([] { return false; });
+        downloads.setSettings(settings);
+        QObject::connect(&downloads, &MapDownloads::dueLiveUpdatesFinished, &app, [&] {
+            result = settings.status() == QSettings::NoError && !downloads.dueLiveUpdatesFailed()
+                ? EXIT_SUCCESS : EXIT_FAILURE;
+            app.quit();
+        });
+        downloads.runDueLiveUpdatesOnce();
+        app.exec();
+    }
+    return result;
+}
+
+void connectPointCues(RoutePlanner *planner, QQmlApplicationEngine &engine)
+{
+    // Android stops the command player on mute or provider changes,
+    // but its separate SoundPool continues already-started cues.
+    auto *pointCue = new PointCuePlayer([](QObject *parent) -> QObject * {
+        auto *player = new QMediaPlayer(parent);
+        player->setAudioOutput(new QAudioOutput(player));
+        QObject::connect(player, &QMediaPlayer::mediaStatusChanged, player,
+                         [player](QMediaPlayer::MediaStatus status) {
+            if (status == QMediaPlayer::EndOfMedia || status == QMediaPlayer::InvalidMedia)
+                player->deleteLater();
+        });
+        QObject::connect(player, &QMediaPlayer::errorOccurred, player,
+                         [player](QMediaPlayer::Error, const QString &) { player->deleteLater(); });
+        player->setSource(QUrl(QStringLiteral("qrc:/direction-sounds/waypoint-ding.ogg")));
+        player->play();
+        return player;
+    }, &engine);
+    QObject::connect(planner, &RoutePlanner::playPointCue, &engine, [planner, pointCue] {
+        pointCue->play(planner->voiceMuted(), planner->voiceProvider() != QStringLiteral("disabled"));
+    });
+}
+
+void restoreJourney(MapView *map, RoutePlanner *planner, Tracks &tracks, MapLocation &location)
+{
+    const auto restoreNavigation = [map, planner, &tracks, &location] {
+        if (!map->mapsLoading())
+            planner->restoreNavigation(&tracks, location.fix());
+    };
+    QObject::connect(map, &MapView::mapsLoadingChanged, map, restoreNavigation);
+    QObject::connect(map, &MapView::openedMapsChanged, map, restoreNavigation);
+    QObject::connect(&location, &MapLocation::fixChanged, map, restoreNavigation);
+    restoreNavigation();
+    // A restored journey needs a location even when no widget
+    // or other workflow has requested position updates yet.
+    if (planner->resumePending())
+        location.startUpdates();
+}
+
+void activateWindow(QObject *window, const QByteArray &token)
+{
+    if (auto *w = qobject_cast<QWindow *>(window)) {
+        w->show();
+        w->raise();
+        // Qt Wayland's requestActivate consumes the standard
+        // launcher token from the environment synchronously.
+        const auto previousToken = qgetenv("XDG_ACTIVATION_TOKEN");
+        if (!token.isEmpty())
+            qputenv("XDG_ACTIVATION_TOKEN", token);
+        w->requestActivate();
+        if (!token.isEmpty()) {
+            if (previousToken.isEmpty())
+                qunsetenv("XDG_ACTIVATION_TOKEN");
+            else
+                qputenv("XDG_ACTIVATION_TOKEN", previousToken);
+        }
+    }
+}
+
+void dispatchLaunch(const DesktopLaunch &launch, QObject *window, MapView *map, Tracks &tracks,
+                    TravelGuide &travelGuide, MapDownloads &downloads, bool warm)
+{
+    const auto &inputs = launch.inputs;
+    const auto &requested = launch.actions;
+    QStringList importErrors;
+    for (const auto &file : inputs.trackFiles) {
+        if (!tracks.importGpx(file))
+            importErrors.append(QObject::tr("%1: %2").arg(file.fileName(), tracks.error()));
+    }
+    for (const auto &book : inputs.travelBooks) {
+        if (!travelGuide.addBook(book))
+            importErrors.append(QObject::tr("%1: %2").arg(book.fileName(), travelGuide.error()));
+    }
+    if (warm && !inputs.maps.isEmpty()) {
+        QList<QUrl> urls;
+        for (const auto &entry : inputs.maps)
+            urls.append(entry.toUrl());
+        for (const auto &entry : downloads.installedMaps())
+            if (!urls.contains(entry))
+                urls.append(entry);
+        map->openMaps(urls);
+    }
+    const bool hasMapLink = inputs.link || !inputs.navigationUrl.isEmpty();
+    if (!inputs.travelBooks.isEmpty() && !travelGuide.books().isEmpty()
+        && !hasMapLink && requested.isEmpty() && inputs.trackFiles.isEmpty())
+        QMetaObject::invokeMethod(window, "openTravelGuide");
+    if (!requested.isEmpty()) {
+        QMetaObject::invokeMethod(window, "launchShortcut",
+                                  Q_ARG(QVariant, requested.first()));
+    }
+    if (!inputs.trackFiles.isEmpty() && !hasMapLink && requested.isEmpty())
+        QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, QVariant(1)));
+    if (!importErrors.isEmpty())
+        QMetaObject::invokeMethod(window, "reportImportErrors",
+                                  Q_ARG(QVariant, QVariant(importErrors.join(u'\n'))));
+    if (inputs.link) {
+        const QVariantMap target = inputs.link->toTarget();
+        QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
+    } else if (!inputs.navigationUrl.isEmpty()) {
+        const QVariantMap target{{QStringLiteral("navigationUrl"), inputs.navigationUrl}};
+        QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
+    }
+    if (!inputs.backupFile.isEmpty())
+        QMetaObject::invokeMethod(window, "openExternalBackup",
+                                  Q_ARG(QVariant, QVariant(inputs.backupFile)),
+                                  Q_ARG(QVariant, QVariant(inputs.backupFile.fileName())));
+}
+
+void connectDownloadedCatalogs(MapDownloads &downloads, TravelGuide &travelGuide, Astronomy &astronomy,
+                               const QDir &dataDir)
+{
+    const auto addDownloadedTravelBook = [&travelGuide](const QUrl &file) {
+        if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
+            travelGuide.addBook(file);
+    };
+    QObject::connect(&downloads, &MapDownloads::mapInstalled, &travelGuide, addDownloadedTravelBook);
+    QObject::connect(&downloads, &MapDownloads::mapInstalled, &astronomy, [&astronomy](const QUrl &file) {
+        if (file.fileName().endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive))
+            astronomy.loadCatalog(file);
+    });
+    QObject::connect(&downloads, &MapDownloads::mapRemoved, &astronomy, &Astronomy::removeCatalog);
+    QObject::connect(&downloads, &MapDownloads::mapRemoved, &travelGuide, [&travelGuide](const QUrl &file) {
+        if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
+            travelGuide.removeBook(file);
+    });
+    const QDir offlineMaps(dataDir.filePath(QStringLiteral("maps")));
+    for (const auto &name : offlineMaps.entryList({QStringLiteral("*.travel.obf")}, QDir::Files | QDir::Readable))
+        addDownloadedTravelBook(QUrl::fromLocalFile(offlineMaps.absoluteFilePath(name)));
+}
+
+} // namespace
+
 int main(int argc, char **argv)
 {
     // The launcher grants this single-use token to this process, even when it
@@ -138,57 +321,16 @@ int main(int argc, char **argv)
     if (activationResult == DesktopActivation::StartResult::Failed)
         return EXIT_FAILURE;
     StorageLocation storage(settings, QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
-    if (storage.pending() || !storage.available()) {
-        if (liveUpdateOnly) {
-            qCritical("The selected storage is unavailable or has a pending migration.");
-            return EXIT_FAILURE;
-        }
-        QQmlApplicationEngine recovery;
-        recovery.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
-        recovery.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/StorageMigrationWindow.qml")));
-        if (recovery.rootObjects().isEmpty())
-            return EXIT_FAILURE;
-        auto *window = qobject_cast<QWindow *>(recovery.rootObjects().first());
-        if (!window)
-            return EXIT_FAILURE;
-        QEventLoop wait;
-        QObject::connect(window, &QWindow::visibleChanged, &wait, [&wait](bool visible) {
-            if (!visible)
-                wait.quit();
-        });
-        if (window->isVisible())
-            wait.exec();
-        if (!window->property("continueStartup").toBool() || !storage.available())
-            return EXIT_FAILURE;
-    }
+    if (!prepareStorage(storage, liveUpdateOnly))
+        return EXIT_FAILURE;
 
     const MapCoreSession core(
         QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE), storage.dataPath());
     if (!core.isInitialized())
         return EXIT_FAILURE;
 
-    if (liveUpdateOnly) {
-        int result = EXIT_FAILURE;
-        {
-            const auto directory = QDir(storage.dataPath()).filePath(QStringLiteral("maps"));
-            const auto endpoint = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://download.osmand.net/download"))
-                                                       : liveFixture.resolved(QUrl(QStringLiteral("/download")));
-            const auto index = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://osmand.net/check_live"))
-                                                    : liveFixture.resolved(QUrl(QStringLiteral("/check_live")));
-            MapDownloads downloads(directory, {}, endpoint, index);
-            if (!liveFixture.isEmpty())
-                downloads.setWifiConnectionProvider([] { return false; });
-            downloads.setSettings(settings);
-            QObject::connect(&downloads, &MapDownloads::dueLiveUpdatesFinished, &app, [&] {
-                result = settings.status() == QSettings::NoError && !downloads.dueLiveUpdatesFailed()
-                    ? EXIT_SUCCESS : EXIT_FAILURE;
-                app.quit();
-            });
-            downloads.runDueLiveUpdatesOnce();
-            app.exec();
-        }
-        return result;
-    }
+    if (liveUpdateOnly)
+        return checkLiveUpdates(app, storage, settings, liveFixture);
 
     int result = EXIT_FAILURE;
     bool restartForStorage = false;
@@ -289,23 +431,7 @@ int main(int argc, char **argv)
             osmNotes.setProfile(profiles.active());
         });
         TravelGuide travelGuide(settings);
-        const auto addDownloadedTravelBook = [&travelGuide](const QUrl &file) {
-            if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
-                travelGuide.addBook(file);
-        };
-        QObject::connect(&downloads, &MapDownloads::mapInstalled, &travelGuide, addDownloadedTravelBook);
-        QObject::connect(&downloads, &MapDownloads::mapInstalled, &astronomy, [&astronomy](const QUrl &file) {
-            if (file.fileName().endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive))
-                astronomy.loadCatalog(file);
-        });
-        QObject::connect(&downloads, &MapDownloads::mapRemoved, &astronomy, &Astronomy::removeCatalog);
-        QObject::connect(&downloads, &MapDownloads::mapRemoved, &travelGuide, [&travelGuide](const QUrl &file) {
-            if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
-                travelGuide.removeBook(file);
-        });
-        const QDir offlineMaps(dataDir.filePath(QStringLiteral("maps")));
-        for (const auto &name : offlineMaps.entryList({QStringLiteral("*.travel.obf")}, QDir::Files | QDir::Readable))
-            addDownloadedTravelBook(QUrl::fromLocalFile(offlineMaps.absoluteFilePath(name)));
+        connectDownloadedCatalogs(downloads, travelGuide, astronomy, dataDir);
         HelpContent helpContent(dataDir.filePath(QStringLiteral("help-cache")));
         WeatherForecast weather(settings, dataDir.filePath(QStringLiteral("weather")), {}, nullptr, &profiles);
         downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
@@ -443,108 +569,15 @@ int main(int argc, char **argv)
                     liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
                 });
                 navigationSpeechOwner->connectSignals(&engine);
-                // This channel is independent of speech, as in Android's SoundPool.
-                auto *pointCue = new PointCuePlayer([](QObject *parent) -> QObject * {
-                    auto *player = new QMediaPlayer(parent);
-                    player->setAudioOutput(new QAudioOutput(player));
-                    QObject::connect(player, &QMediaPlayer::mediaStatusChanged, player,
-                                     [player](QMediaPlayer::MediaStatus status) {
-                        if (status == QMediaPlayer::EndOfMedia || status == QMediaPlayer::InvalidMedia)
-                            player->deleteLater();
-                    });
-                    QObject::connect(player, &QMediaPlayer::errorOccurred, player,
-                                     [player](QMediaPlayer::Error, const QString &) { player->deleteLater(); });
-                    player->setSource(QUrl(QStringLiteral("qrc:/direction-sounds/waypoint-ding.ogg")));
-                    player->play();
-                    return player;
-                }, &engine);
-                QObject::connect(planner, &RoutePlanner::playPointCue, &engine, [planner, pointCue] {
-                    pointCue->play(planner->voiceMuted(), planner->voiceProvider() != QStringLiteral("disabled"));
-                });
-                // Android stops the command player on mute or provider changes,
-                // but its separate SoundPool continues already-started cues.
+                connectPointCues(planner, engine);
                 MapSession session(*map, settings, &profiles, &onlineRasterSources);
                 if (inputs.maps.isEmpty())
                     session.restore(installed);
-                if (inputs.navigationUrl.isEmpty()) {
-                    const auto restoreNavigation = [map, planner, &tracks, &location] {
-                        if (!map->mapsLoading())
-                            planner->restoreNavigation(&tracks, location.fix());
-                    };
-                    QObject::connect(map, &MapView::mapsLoadingChanged, map, restoreNavigation);
-                    QObject::connect(map, &MapView::openedMapsChanged, map, restoreNavigation);
-                    QObject::connect(&location, &MapLocation::fixChanged, map, restoreNavigation);
-                    restoreNavigation();
-                    // A restored journey needs a location even when no widget
-                    // or other workflow has requested position updates yet.
-                    if (planner->resumePending())
-                        location.startUpdates();
-                }
+                if (inputs.navigationUrl.isEmpty())
+                    restoreJourney(map, planner, tracks, location);
                 auto *window = engine.rootObjects().constFirst();
-                const auto dispatch = [&](bool warm, const QByteArray &token = {}) {
-                    QStringList importErrors;
-                    for (const auto &file : inputs.trackFiles) {
-                        if (!tracks.importGpx(file))
-                            importErrors.append(QObject::tr("%1: %2").arg(file.fileName(), tracks.error()));
-                    }
-                    for (const auto &book : inputs.travelBooks) {
-                        if (!travelGuide.addBook(book))
-                            importErrors.append(QObject::tr("%1: %2").arg(book.fileName(), travelGuide.error()));
-                    }
-                    if (warm && !inputs.maps.isEmpty()) {
-                        QList<QUrl> urls;
-                        for (const auto &entry : inputs.maps)
-                            urls.append(entry.toUrl());
-                        for (const auto &entry : downloads.installedMaps())
-                            if (!urls.contains(entry))
-                                urls.append(entry);
-                        map->openMaps(urls);
-                    }
-                    const bool hasMapLink = inputs.link || !inputs.navigationUrl.isEmpty();
-                    if (!inputs.travelBooks.isEmpty() && !travelGuide.books().isEmpty()
-                        && !hasMapLink && requested.isEmpty() && inputs.trackFiles.isEmpty())
-                        QMetaObject::invokeMethod(window, "openTravelGuide");
-                    if (!requested.isEmpty()) {
-                        QMetaObject::invokeMethod(window, "launchShortcut",
-                                                  Q_ARG(QVariant, requested.first()));
-                    }
-                    if (!inputs.trackFiles.isEmpty() && !hasMapLink && requested.isEmpty())
-                        QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, QVariant(1)));
-                    if (!importErrors.isEmpty())
-                        QMetaObject::invokeMethod(window, "reportImportErrors",
-                                                  Q_ARG(QVariant, QVariant(importErrors.join(u'\n'))));
-                    if (inputs.link) {
-                        const QVariantMap target = inputs.link->toTarget();
-                        QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
-                    } else if (!inputs.navigationUrl.isEmpty()) {
-                        const QVariantMap target{{QStringLiteral("navigationUrl"), inputs.navigationUrl}};
-                        QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
-                    }
-                    if (!inputs.backupFile.isEmpty())
-                        QMetaObject::invokeMethod(window, "openExternalBackup",
-                                                  Q_ARG(QVariant, QVariant(inputs.backupFile)),
-                                                  Q_ARG(QVariant, QVariant(inputs.backupFile.fileName())));
-                    if (warm) {
-                        if (auto *w = qobject_cast<QWindow *>(window)) {
-                            w->show();
-                            w->raise();
-                            // Qt Wayland's requestActivate consumes the standard
-                            // launcher token from the environment synchronously.
-                            const auto previousToken = qgetenv("XDG_ACTIVATION_TOKEN");
-                            if (!token.isEmpty())
-                                qputenv("XDG_ACTIVATION_TOKEN", token);
-                            w->requestActivate();
-                            if (!token.isEmpty()) {
-                                if (previousToken.isEmpty())
-                                    qunsetenv("XDG_ACTIVATION_TOKEN");
-                                else
-                                    qputenv("XDG_ACTIVATION_TOKEN", previousToken);
-                            }
-                        }
-                    }
-                };
-                dispatch(false);
-                // Disconnect the server and destroy accepted clients before dispatch leaves scope.
+                dispatchLaunch(*launch, window, map, tracks, travelGuide, downloads, false);
+                // Destroy accepted clients before the referenced services leave scope.
                 QObject activationContext;
                 activation.setReady(&activationContext, [&](const QStringList &args, const QStringList &actions,
                                                  const QByteArray &token) {
@@ -552,7 +585,8 @@ int main(int argc, char **argv)
                         || !inputs.parse(args))
                         return false;
                     requested = actions;
-                    dispatch(true, token);
+                    dispatchLaunch(*launch, window, map, tracks, travelGuide, downloads, true);
+                    activateWindow(window, token);
                     return true;
                 });
                 settings.setValue(runStartKey, QDateTime::currentDateTimeUtc());
