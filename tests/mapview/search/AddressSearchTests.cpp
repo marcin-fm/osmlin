@@ -31,49 +31,98 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
+namespace {
+QString firstTitle(const MapSearch &model)
+{
+    return model.data(model.index(0), model.roleNames().key("placeTitle")).toString();
+}
+
+void checkCityExpansion(const QUrl &file)
+{
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(file.toLocalFile()));
+    MapSearch distant;
+    distant.setCenter(QPointF(-70.46783, 41.5));
+    distant.setCollection(collection);
+    distant.browseAddresses(MapSearch::City);
+    distant.setQuery(QStringLiteral("Westbrook"));
+    QTRY_VERIFY(!distant.busy());
+    QCOMPARE(distant.rowCount(), 0);
+    QVERIFY(distant.canSearchMore());
+    distant.searchMore();
+    QTRY_VERIFY(!distant.busy());
+    QVERIFY(distant.rowCount() > 0);
+    QCOMPARE(firstTitle(distant), QStringLiteral("Westbrook"));
+    // The last expansion must still include the fixture from a high
+    // latitude: a 32-bit tile-space diameter overflows well before it.
+    distant.setCenter(QPointF(-70.46783, 80));
+    distant.setQuery(QStringLiteral("Westbroo"));
+    distant.setQuery(QStringLiteral("Westbrook"));
+    QTRY_VERIFY(!distant.busy());
+    QCOMPARE(distant.searchRadius(), 10000);
+    for (const int radius : {20000, 60000, 120000, 360000, 720000, 2160000}) {
+        QVERIFY(distant.canSearchMore());
+        distant.searchMore();
+        QTRY_VERIFY(!distant.busy());
+        QCOMPARE(distant.searchRadius(), radius);
+    }
+    QVERIFY(!distant.canSearchMore());
+    QVERIFY(distant.rowCount() > 0);
+    QCOMPARE(firstTitle(distant), QStringLiteral("Westbrook"));
+}
+
+void enterAddress(QQuickWindow *window, QPointingDevice *touch, const QString &text)
+{
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, query));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")) == query
+                && query && query->hasActiveFocus());
+    for (const auto character : text)
+        QTest::keyClick(window, character.toLatin1());
+}
+
+void checkCityResultNavigation(QQuickWindow *window)
+{
+    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(results);
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(query);
+    query->forceActiveFocus();
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(results->property("currentIndex").toInt(), 0);
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>());
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(query->hasActiveFocus());
+    const int lastIndex = results->property("count").toInt() - 1;
+    QVERIFY(lastIndex >= 0);
+    QVERIFY(results->setProperty("currentIndex", lastIndex));
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, lastIndex), Q_ARG(int, 2)));
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>());
+    results->property("currentItem").value<QQuickItem *>()->forceActiveFocus();
+    auto *searchMore = sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"));
+    QVERIFY(searchMore && searchMore->isVisible());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(searchMore->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, 0), Q_ARG(int, 2)));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+}
+}
+
 void MapViewTest::browsesOfflineAddressesWithTouch()
 {
-    const auto firstTitle = [](const MapSearch &model) {
-        return model.data(model.index(0), model.roleNames().key("placeTitle")).toString();
-    };
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(profileSettings);
     const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
     QVERIFY(file.isLocalFile());
-    {
-        auto collection = std::make_shared<OsmAnd::ObfsCollection>();
-        collection->addFile(QFileInfo(file.toLocalFile()));
-        MapSearch distant;
-        distant.setCenter(QPointF(-70.46783, 41.5));
-        distant.setCollection(collection);
-        distant.browseAddresses(MapSearch::City);
-        distant.setQuery(QStringLiteral("Westbrook"));
-        QTRY_VERIFY(!distant.busy());
-        QCOMPARE(distant.rowCount(), 0);
-        QVERIFY(distant.canSearchMore());
-        distant.searchMore();
-        QTRY_VERIFY(!distant.busy());
-        QVERIFY(distant.rowCount() > 0);
-        QCOMPARE(firstTitle(distant), QStringLiteral("Westbrook"));
-        // The last expansion must still include the fixture from a high
-        // latitude: a 32-bit tile-space diameter overflows well before it.
-        distant.setCenter(QPointF(-70.46783, 80));
-        distant.setQuery(QStringLiteral("Westbroo"));
-        distant.setQuery(QStringLiteral("Westbrook"));
-        QTRY_VERIFY(!distant.busy());
-        QCOMPARE(distant.searchRadius(), 10000);
-        for (const int radius : {20000, 60000, 120000, 360000, 720000, 2160000}) {
-            QVERIFY(distant.canSearchMore());
-            distant.searchMore();
-            QTRY_VERIFY(!distant.busy());
-            QCOMPARE(distant.searchRadius(), radius);
-        }
-        QVERIFY(!distant.canSearchMore());
-        QVERIFY(distant.rowCount() > 0);
-        QCOMPARE(firstTitle(distant), QStringLiteral("Westbrook"));
-    }
+    checkCityExpansion(file);
+    if (QTest::currentTestFailed())
+        return;
     SearchMapWindow fixture;
     fixture.open(file, QPointF(-70.46783, 43.75258), &profiles);
     if (QTest::currentTestFailed())
@@ -123,11 +172,9 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_COMPARE(search->addressMode(), MapSearch::Postcode);
     QVERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
-    auto *postcodeQuery = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, postcodeQuery));
-    QTRY_VERIFY(postcodeQuery->hasActiveFocus());
-    for (const auto character : QStringLiteral("WESTBROOK"))
-        QTest::keyClick(window, character.toLatin1());
+    enterAddress(window, touch, QStringLiteral("WESTBROOK"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))
@@ -144,32 +191,9 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     search->setQuery(QStringLiteral("Westbrook"));
     QTRY_VERIFY(!search->busy());
     QCOMPARE(firstTitle(*search), QStringLiteral("Westbrook"));
-    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
-    QVERIFY(results);
-    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    QVERIFY(query);
-    query->forceActiveFocus();
-    QTRY_VERIFY(query->hasActiveFocus());
-    QTest::keyClick(window, Qt::Key_Down);
-    QTRY_COMPARE(results->property("currentIndex").toInt(), 0);
-    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>());
-    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
-    QTest::keyClick(window, Qt::Key_Up);
-    QTRY_VERIFY(query->hasActiveFocus());
-    const int lastIndex = results->property("count").toInt() - 1;
-    QVERIFY(lastIndex >= 0);
-    QVERIFY(results->setProperty("currentIndex", lastIndex));
-    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, lastIndex), Q_ARG(int, 2)));
-    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>());
-    results->property("currentItem").value<QQuickItem *>()->forceActiveFocus();
-    auto *searchMore = sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"));
-    QVERIFY(searchMore && searchMore->isVisible());
-    QTest::keyClick(window, Qt::Key_Down);
-    QTRY_VERIFY(searchMore->hasActiveFocus());
-    QTest::keyClick(window, Qt::Key_Up);
-    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
-    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, 0), Q_ARG(int, 2)));
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+    checkCityResultNavigation(window);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap(QStringLiteral("searchResult")));
     QTRY_COMPARE(search->addressScope(), QStringLiteral("Westbrook"));
     QCOMPARE(search->lastCityName(), QStringLiteral("Westbrook"));
@@ -228,12 +252,9 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     if (QTest::currentTestFailed())
         return;
     auto *touch = QTest::createTouchDevice();
-    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, query));
-    QTRY_VERIFY((query = sceneItem(window->contentItem(), QStringLiteral("placeQuery")))
-                && query->hasActiveFocus());
-    for (const auto character : QStringLiteral("100 BRIDGE STREET WESTBROOK"))
-        QTest::keyClick(window, character.toLatin1());
+    enterAddress(window, touch, QStringLiteral("100 BRIDGE STREET WESTBROOK"));
+    if (QTest::currentTestFailed())
+        return;
     auto *search = map->search();
     QCOMPARE(search->query().toLower(), QStringLiteral("100 bridge street westbrook"));
     QTRY_VERIFY(!search->busy());
