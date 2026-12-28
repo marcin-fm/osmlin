@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "SearchLinkTest.h"
 #include "SearchMapWindow.h"
 #include "SearchTestSupport.h"
 #include "desktop/GeoLink.h"
@@ -100,7 +101,13 @@ void MapViewTest::searchesPlusCodeLocalitiesInObf()
     const auto withoutMaps = CoordinateFormats::recoverShortPlusCode(QStringLiteral("9GWW+V2"), movedCenter);
     QVERIFY(withoutMaps);
     checkLocation(*withoutMaps);
+}
 
+void SearchLinkTest::discardsClosedOuterSearchOrigin()
+{
+    const QPointF origin(37.62940, 55.75138);
+    const QPointF locationOrigin(77.18, 28.57);
+    const QPointF movedCenter(-9.39, 38.80);
     // Destroying an inactive outer page must not change the inner origin or
     // restore the destroyed page when the inner page later closes.
     MapSearch controlled;

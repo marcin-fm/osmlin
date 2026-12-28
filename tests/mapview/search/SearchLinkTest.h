@@ -11,5 +11,6 @@ private slots:
     void parsesSharedCoordinate_data();
     void parsesSharedCoordinate();
     void drainsExternalEntriesInOrder();
+    void discardsClosedOuterSearchOrigin();
     void keepsBicycleLinkOverridesTemporary();
 };
