@@ -544,7 +544,9 @@ int main(int argc, char **argv)
                     }
                 };
                 dispatch(false);
-                activation.setReady(&engine, [&](const QStringList &args, const QStringList &actions,
+                // Disconnect the server and destroy accepted clients before dispatch leaves scope.
+                QObject activationContext;
+                activation.setReady(&activationContext, [&](const QStringList &args, const QStringList &actions,
                                                  const QByteArray &token) {
                     if (!LaunchInputs::acceptsShortcut(actions)
                         || !inputs.parse(args))

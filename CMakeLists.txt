@@ -998,6 +998,13 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-launch-file-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME launch-file COMMAND osmlin-launch-file-test)
 
+    add_executable(osmlin-activation-lifetime-test tests/desktop/ActivationLifetimeTest.cpp
+        src/desktop/DesktopActivation.cpp)
+    target_include_directories(osmlin-activation-lifetime-test PRIVATE src)
+    target_link_libraries(osmlin-activation-lifetime-test PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+    add_test(NAME activation-lifetime COMMAND osmlin-activation-lifetime-test)
+    set_tests_properties(activation-lifetime PROPERTIES LABELS "unit;feature:desktop;qt-test")
+
     add_executable(osmlin-help-test ${help_test_sources} ${help_sources})
     target_include_directories(osmlin-help-test PRIVATE src)
     target_link_libraries(osmlin-help-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
