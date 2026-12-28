@@ -32,6 +32,7 @@
 #include <functional>
 #include <limits>
 class MapDownloads;
+class MapOpenRequests;
 class MapSearch;
 class AisReceiver;
 class LocationSimulation;
@@ -190,7 +191,7 @@ public:
 
     QString mapName() const;
     bool mapAvailable() const;
-    bool mapsLoading() const { return m_generation != m_reportedGeneration; }
+    bool mapsLoading() const;
     WikipediaLookup *wikipediaLookup() const { return m_wikipediaLookup; }
     MapSource mapSource() const;
     void setMapSource(MapSource source);
@@ -563,7 +564,7 @@ private:
     };
 
     void requestMaps(const QList<QUrl> &urls, float restoredZoom, bool discardPrevious = false);
-    QList<QUrl> requestedMaps() const;
+    void startMapLoad();
     void reportMap(const QString &name, const QString &error, const QList<QUrl> &openedMaps,
                    const std::shared_ptr<const OsmAnd::IObfsCollection> &collection);
     void reportViewport(const QPointF &center, float zoom, float azimuth, const QGeoRectangle &bounds,
@@ -591,16 +592,13 @@ private:
     void setTransitLine(const RouteProvider::TransitLeg &leg, bool isLeg);
     void fitTransitLegs(const QList<RouteProvider::TransitLeg> &legs);
 
-    QStringList m_files;
+    std::unique_ptr<MapOpenRequests> m_openRequests;
     QList<QUrl> m_openedMaps;
     QList<Input> m_inputs;
     RenderObserver m_renderObserver;
     QList<QList<QPointF>> m_measurementPaths;
     QList<QPointF> m_measurementPoints;
     int m_measurementSelection = -1;
-    uint m_generation = 0;
-    uint m_reportedGeneration = 0;
-    bool m_discardPrevious = false;
     QString m_mapName;
     bool m_mapAvailable = false;
     std::unique_ptr<RasterSourceSelection> m_rasterSelection;
@@ -615,8 +613,6 @@ private:
     double m_cameraDistance = 0;
     double m_targetDistance = 0;
     double m_metersPerPixel = 0;
-    QPointF m_restoreCenter;
-    float m_restoreZoom = 0;
     std::unique_ptr<MapSearch> m_search;
     RoutePlanner m_routePlanner;
     std::unique_ptr<NavigationCamera> m_navigationCamera;

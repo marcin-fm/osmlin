@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 #include "MapPickController.h"
 #include "map/MapView.h"
+#include "map/open/MapOpenRequests.h"
 #include "PinLayerOwner.h"
 #include "MapRenderPrimitives.h"
 #include "marine/AisRenderer.h"
@@ -22,7 +23,7 @@ template<typename Selection>
 void MapPickController::queueSelection(uint generation, Selection select)
 {
     QMetaObject::invokeMethod(qApp, [view = m_view, generation, select] {
-        if (auto *item = view->data(); item && item->m_generation == generation)
+        if (auto *item = view->data(); item && item->m_openRequests->generation() == generation)
             select(item);
     }, Qt::QueuedConnection);
 }

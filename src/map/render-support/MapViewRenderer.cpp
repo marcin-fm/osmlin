@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "map/open/MapOpenRequests.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "map/LocationRadius.h"
 #include "MapViewRendererFactory.h"
@@ -230,14 +231,9 @@ public:
         }
         m_trackRenderer.synchronize(view->m_tracksRevision, view->m_trackWaypointsRevision,
                                     view->m_tracks, view->m_recorder);
-        if (m_generation != view->m_generation) {
-            m_generation = view->m_generation;
+        if (view->m_openRequests->synchronize(m_openRequest)) {
             m_lastCameraDistances.reset();
-            m_files = view->m_files;
-            m_restoreCenter = view->m_restoreCenter;
-            m_restoreZoom = view->m_restoreZoom;
             m_initialAzimuth = view->m_requestedAzimuth;
-            m_discardPrevious = view->m_discardPrevious;
             m_openPending = true;
             m_reportedAvailability.reset();
         }
@@ -297,8 +293,8 @@ public:
         if (m_reportedAvailability != available) {
             m_reportedAvailability = available;
             const auto request = m_request;
-            QMetaObject::invokeMethod(qApp, [request, available, generation = m_generation] {
-                if (request->view && request->view->m_generation == generation)
+            QMetaObject::invokeMethod(qApp, [request, available, generation = m_openRequest.generation] {
+                if (request->view && request->view->m_openRequests->generation() == generation)
                     request->view->reportMapAvailability(available);
             }, Qt::QueuedConnection);
         }
@@ -360,8 +356,9 @@ private:
         if (!display)
             return;
         const auto request = m_request;
-        QMetaObject::invokeMethod(qApp, [request, display = *display, revision = m_ruler.revision(), generation = m_generation] {
-            if (request->view && request->view->m_generation == generation
+        QMetaObject::invokeMethod(qApp, [request, display = *display, revision = m_ruler.revision(),
+                                         generation = m_openRequest.generation] {
+            if (request->view && request->view->m_openRequests->generation() == generation
                 && request->view->rulerRevision() == revision)
                 request->view->reportRuler(revision, display);
         }, Qt::QueuedConnection);
@@ -389,8 +386,8 @@ private:
         m_lastCameraDistances = distances;
 
         QMetaObject::invokeMethod(qApp, [request = m_request, camera, target,
-                                        generation = m_generation, revision = m_cameraDistanceRevision] {
-            if (const auto view = request->view; view && view->m_generation == generation
+                                        generation = m_openRequest.generation, revision = m_cameraDistanceRevision] {
+            if (const auto view = request->view; view && view->m_openRequests->generation() == generation
                 && view->m_cameraDistanceRevision == revision)
                 view->reportCameraDistances(camera, target);
         }, Qt::QueuedConnection);
@@ -423,8 +420,8 @@ private:
         QMetaObject::invokeMethod(qApp, [request, center = publication->center,
                                       zoom = publication->zoom, azimuth = publication->azimuth,
                                       bounds = publication->bounds, metersPerPixel = publication->metersPerPixel,
-                                      generation = m_generation] {
-            if (request->view && request->view->m_generation == generation)
+                                      generation = m_openRequest.generation] {
+            if (request->view && request->view->m_openRequests->generation() == generation)
                 request->view->reportViewport(center, zoom, azimuth, bounds, metersPerPixel);
         }, Qt::QueuedConnection);
     }
@@ -433,25 +430,26 @@ private:
                 const std::shared_ptr<const OsmAnd::IObfsCollection> &collection = {})
     {
         const auto request = m_request;
-        QMetaObject::invokeMethod(qApp, [request, name, error, openedMaps, collection, generation = m_generation] {
-            if (request->view && request->view->m_generation == generation)
+        QMetaObject::invokeMethod(qApp, [request, name, error, openedMaps, collection,
+                                         generation = m_openRequest.generation] {
+            if (request->view && request->view->m_openRequests->generation() == generation)
                 request->view->reportMap(name, error, openedMaps, collection);
         }, Qt::QueuedConnection);
     }
 
     void openMaps(const QSize &size)
     {
-        if (m_files.isEmpty()) {
+        if (m_openRequest.files.isEmpty()) {
             clearMaps();
-            if (m_renderer && m_restoreZoom > 0)
+            if (m_renderer && m_openRequest.zoom > 0)
                 restoreCamera();
             return;
         }
 
-        auto scan = MapOpenScan::scan(m_files);
+        auto scan = MapOpenScan::scan(m_openRequest.files);
         if (!scan.fit) {
             const auto error = MapView::tr("No readable .obf map with map data was found.");
-            if (m_discardPrevious || !m_mapObjects)
+            if (m_openRequest.discardPrevious || !m_mapObjects)
                 clearMaps(error);
             else
                 report(m_mapName, error);
@@ -474,7 +472,7 @@ private:
         const double fitZoom = ViewportBounds::mapOpenZoom(
             scan.fit->area.left(), scan.fit->area.top(), scan.fit->area.right(), scan.fit->area.bottom(),
             size, tileSize, scan.fit->minZoom, scan.fit->detailZoom, scan.fit->maxZoom);
-        if (m_restoreZoom <= 0) {
+        if (m_openRequest.zoom <= 0) {
             m_renderer->resetMapTarget();
             m_renderer->setZoom(fitZoom);
             m_renderer->setTarget(scan.fit->area.center());
@@ -568,8 +566,8 @@ private:
     void restoreCamera()
     {
         m_renderer->resetMapTarget();
-        m_renderer->setZoom(m_restoreZoom);
-        m_renderer->setTarget(OsmAnd::Utilities::convertLatLonTo31({m_restoreCenter.y(), m_restoreCenter.x()}));
+        m_renderer->setZoom(m_openRequest.zoom);
+        m_renderer->setTarget(OsmAnd::Utilities::convertLatLonTo31({m_openRequest.center.y(), m_openRequest.center.x()}));
     }
 
     bool initializeMap(const QSize &size)
@@ -591,7 +589,7 @@ private:
         m_renderer->setViewport({0, 0, size.height(), size.width()});
         m_renderer->setAzimuth(m_initialAzimuth);
         m_renderer->setElevationAngle(m_initialElevation);
-        if (m_restoreZoom > 0) {
+        if (m_openRequest.zoom > 0) {
             restoreCamera();
         } else {
             m_renderer->setZoom(2);
@@ -717,10 +715,10 @@ private:
             if (m_anchor && m_pinchActivation.rotating) {
                 const auto request = m_request;
                 const auto azimuth = m_renderer->getAzimuth();
-                QMetaObject::invokeMethod(qApp, [request, azimuth, generation = m_generation,
+                QMetaObject::invokeMethod(qApp, [request, azimuth, generation = m_openRequest.generation,
                                                revision = m_orientationRevision] {
                     auto *view = request->view.data();
-                    if (!view || view->m_generation != generation || view->m_orientationRevision != revision)
+                    if (!view || view->m_openRequests->generation() != generation || view->m_orientationRevision != revision)
                         return;
                     view->m_requestedAzimuth = azimuth;
                     if (view->m_orientation == MapView::ManualRotation) {
@@ -770,11 +768,11 @@ private:
             const auto kind = input.type == MapView::Input::PickRoutePoint ? MapPickController::PointKind::Route
                 : input.type == MapView::Input::PickMeasurementPoint ? MapPickController::PointKind::Measurement
                 : MapPickController::PointKind::Map;
-            m_pick.pickPoint(*m_renderer, point, m_scale, m_generation, kind);
+            m_pick.pickPoint(*m_renderer, point, m_scale, m_openRequest.generation, kind);
             break;
         }
         case MapView::Input::PickPoi:
-            m_pick.pickSymbol(*m_renderer, point, m_scale, m_generation, m_aisRenderer, m_pinLayers,
+            m_pick.pickSymbol(*m_renderer, point, m_scale, m_openRequest.generation, m_aisRenderer, m_pinLayers,
                               m_trackRenderer, m_panoramax, m_mapillary, m_poiOverlayRenderer);
             break;
         case MapView::Input::MeasureTap:
@@ -862,15 +860,11 @@ private:
     TrackRenderer m_trackRenderer;
     QList<MapView::Input> m_inputs;
     QSizeF m_logicalSize;
-    QStringList m_files;
+    MapOpenRequests::Snapshot m_openRequest;
     QString m_mapName;
-    uint m_generation = 0;
     bool m_openPending = false;
-    bool m_discardPrevious = false;
     qreal m_scale = 1;
     QPointF m_center;
-    QPointF m_restoreCenter;
-    float m_restoreZoom = 0;
     float m_gestureZoom = 0;
     float m_gestureAzimuth = 0;
     float m_initialAzimuth = 0;

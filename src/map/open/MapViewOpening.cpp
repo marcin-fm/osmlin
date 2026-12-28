@@ -1,10 +1,7 @@
 #include "map/MapView.h"
+#include "map/open/MapOpenRequests.h"
 #include "articles/WikipediaLookup.h"
 #include "map/transit/TransitStopLookup.h"
-
-#include <QFileInfo>
-
-#include <utility>
 
 void MapView::openMaps(const QList<QUrl> &urls)
 {
@@ -12,66 +9,44 @@ void MapView::openMaps(const QList<QUrl> &urls)
         requestMaps(urls, 0);
 }
 
-QList<QUrl> MapView::requestedMaps() const
+bool MapView::mapsLoading() const
 {
-    if (m_reportedGeneration == m_generation)
-        return m_openedMaps;
-    QList<QUrl> maps;
-    for (const auto &path : m_files)
-        maps.append(QUrl::fromLocalFile(path));
-    return maps;
+    return m_openRequests->loading();
 }
 
 void MapView::activateInstalledMap(const QUrl &file)
 {
-    auto maps = requestedMaps();
-    if (!maps.contains(file))
-        maps.append(file);
-    if (m_reportedGeneration != m_generation)
-        requestMaps(maps, m_restoreZoom, m_discardPrevious);
-    else
-        restoreMaps(maps, m_center, m_zoom);
+    if (m_openRequests->prepareInstalledChange(file, MapOpenRequests::Change::Activate,
+                                               m_openedMaps, m_center, m_zoom))
+        startMapLoad();
 }
 
 void MapView::deactivateInstalledMap(const QUrl &file)
 {
-    auto maps = requestedMaps();
-    if (maps.removeAll(file) == 0 && !m_openedMaps.contains(file))
-        return;
-
-    if (m_reportedGeneration != m_generation) {
-        requestMaps(maps, m_restoreZoom, true);
-    } else {
-        m_restoreCenter = m_center;
-        requestMaps(maps, m_zoom, true);
-    }
+    if (m_openRequests->prepareInstalledChange(file, MapOpenRequests::Change::Deactivate,
+                                               m_openedMaps, m_center, m_zoom))
+        startMapLoad();
 }
 
 void MapView::restoreMaps(const QList<QUrl> &urls, const QPointF &center, float zoom)
 {
-    m_restoreCenter = center;
-    requestMaps(urls, zoom);
+    if (m_openRequests->prepareRestore(urls, center, zoom))
+        startMapLoad();
 }
 
 void MapView::requestMaps(const QList<QUrl> &urls, float restoredZoom, bool discardPrevious)
 {
-    QStringList files;
-    for (const auto &url : urls) {
-        if (url.isLocalFile())
-            files.append(QFileInfo(url.toLocalFile()).absoluteFilePath());
-    }
-    if (files.isEmpty() && !urls.isEmpty())
-        return;
-    files.removeDuplicates();
-    m_files = std::move(files);
-    m_restoreZoom = restoredZoom;
-    m_discardPrevious = discardPrevious;
+    if (m_openRequests->prepare(urls, restoredZoom, discardPrevious))
+        startMapLoad();
+}
+
+void MapView::startMapLoad()
+{
     clearRuler();
-    const bool alreadyLoading = mapsLoading();
-    ++m_generation;
-    m_wikipediaLookup->invalidate(m_generation);
-    m_transitStopLookup->invalidate(m_generation);
-    if (!alreadyLoading)
+    const bool startedLoading = m_openRequests->start();
+    m_wikipediaLookup->invalidate(m_openRequests->generation());
+    m_transitStopLookup->invalidate(m_openRequests->generation());
+    if (startedLoading)
         emit mapsLoadingChanged();
     update();
 }

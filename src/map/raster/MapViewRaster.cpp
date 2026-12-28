@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "map/open/MapOpenRequests.h"
 #include "map/LocalRasterSource.h"
 #include "map/raster/RasterSourceSelection.h"
 
@@ -126,12 +127,12 @@ void MapView::setRasterUnderlay(bool enabled)
     auto layers = m_rasterLayers;
     layers.underlay = enabled;
     setRasterLayers(layers);
-    if (enabled && !m_mapAvailable && !mapsLoading() && m_restoreZoom <= 0) {
+    if (enabled && !m_mapAvailable && m_openRequests->canRestoreRaster()) {
         if (const auto &underlay = m_rasterSelection->localProviders()[UnderlayRaster]) {
             if (underlay->initialZoom() > 0)
-                restoreMaps(requestedMaps(), underlay->center(), underlay->initialZoom());
+                restoreMaps(openedMaps(), underlay->center(), underlay->initialZoom());
             else
-                restoreMaps(requestedMaps(), m_center, m_zoom > 0 ? m_zoom : std::max(1, int(underlay->getMinZoom())));
+                restoreMaps(openedMaps(), m_center, m_zoom > 0 ? m_zoom : std::max(1, int(underlay->getMinZoom())));
         }
     }
 }

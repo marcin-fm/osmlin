@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "RasterSourceSelection.h"
+#include "map/open/MapOpenRequests.h"
 
 #include "map/LocalRasterSource.h"
 #include "map/OnlineRasterSources.h"
@@ -28,12 +29,12 @@ void RasterSourceSelection::setMapSource(MapView::MapSource source)
     if (source == m_mapSource)
         return;
     m_mapSource = source;
-    if (source == MapView::LocalRaster && !m_view.m_mapAvailable && !m_view.mapsLoading() && m_view.m_restoreZoom <= 0) {
+    if (source == MapView::LocalRaster && !m_view.m_mapAvailable && m_view.m_openRequests->canRestoreRaster()) {
         const auto &raster = m_localRasterSources[MapView::BaseRaster];
         if (raster->initialZoom() > 0)
-            m_view.restoreMaps(m_view.requestedMaps(), raster->center(), raster->initialZoom());
+            m_view.restoreMaps(m_view.openedMaps(), raster->center(), raster->initialZoom());
         else
-            m_view.restoreMaps(m_view.requestedMaps(), m_view.m_center, m_view.m_zoom > 0 ? m_view.m_zoom : std::max(1, int(raster->getMinZoom())));
+            m_view.restoreMaps(m_view.openedMaps(), m_view.m_center, m_view.m_zoom > 0 ? m_view.m_zoom : std::max(1, int(raster->getMinZoom())));
     }
     m_view.update();
     emit m_view.mapSourceChanged();

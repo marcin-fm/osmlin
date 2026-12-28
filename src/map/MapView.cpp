@@ -2,6 +2,7 @@
 
 #include "LocationRadius.h"
 #include "MapView.h"
+#include "map/open/MapOpenRequests.h"
 #include "search/MapSearch.h"
 #include "articles/WikipediaLookup.h"
 #include "map/orientation/AutomaticBearingPolicy.h"
@@ -96,7 +97,9 @@ using MapRenderAttributes::transportStopsOption;
 
 }
 
-MapView::MapView(QQuickItem *parent) : MapTerrainView(parent), m_rasterSelection(std::make_unique<RasterSourceSelection>(*this)), m_search(std::make_unique<MapSearch>())
+MapView::MapView(QQuickItem *parent)
+    : MapTerrainView(parent), m_openRequests(std::make_unique<MapOpenRequests>()),
+      m_rasterSelection(std::make_unique<RasterSourceSelection>(*this)), m_search(std::make_unique<MapSearch>())
 {
     m_wikipediaLookup = new WikipediaLookup(this);
     m_transitStopLookup = new TransitStopLookup(this);
@@ -807,13 +810,12 @@ QString MapView::routeThroughMarkers(const QList<int> &rows, bool fromLocation, 
 void MapView::reportMap(const QString &name, const QString &error, const QList<QUrl> &openedMaps,
                         const std::shared_ptr<const OsmAnd::IObfsCollection> &collection)
 {
-    const bool wasLoading = mapsLoading();
-    m_reportedGeneration = m_generation;
+    const bool wasLoading = m_openRequests->acknowledge();
     if (collection || name.isEmpty()) {
         clearTransitLine();
         m_collection = collection;
-        m_transitStopLookup->setMapSnapshot(m_generation, collection);
-        m_wikipediaLookup->setMapSnapshot(m_generation, collection);
+        m_transitStopLookup->setMapSnapshot(m_openRequests->generation(), collection);
+        m_wikipediaLookup->setMapSnapshot(m_openRequests->generation(), collection);
         m_search->setCollection(collection);
         if (m_tracks)
             m_tracks->setMapCollection(collection);
