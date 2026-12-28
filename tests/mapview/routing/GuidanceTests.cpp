@@ -722,17 +722,33 @@ void MapViewTest::recalculatesWrongDirectionIndependently()
     QCOMPARE(planner.m_deviationAnnouncements.m_repeatAfter, 60000);
 }
 
+static void finishFailedReroute(QPromise<RouteProvider::Route> &pending)
+{
+    RouteProvider::Route canceledResult;
+    canceledResult.error = QStringLiteral("canceled result");
+    pending.addResult(canceledResult);
+    pending.finish();
+}
+
+static void beginOfflineGuidanceRoute(RoutePlanner &planner, const QUrl &fixture,
+                                      const QPointF &start, const QPointF &end)
+{
+    planner.setMaps({fixture});
+    planner.begin();
+    planner.choosePoint(start);
+    planner.choosePoint(end);
+    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
+}
+
 void MapViewTest::recalculatesAnOfflineRoute()
 {
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     const QPointF start(24.159547, 56.92607);
     const QPointF end(24.169659, 56.923128);
     RoutePlanner planner;
-    planner.setMaps({fixture});
-    planner.begin();
-    planner.choosePoint(start);
-    planner.choosePoint(end);
-    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
+    beginOfflineGuidanceRoute(planner, fixture, start, end);
+    if (QTest::currentTestFailed())
+        return;
     const auto original = planner.points();
     planner.startGuidance();
 
@@ -780,10 +796,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     canceled.m_calculationLifecycle.scheduler.m_worker.setFuture(pending.future());
     canceled.clear();
     QCOMPARE(canceled.m_calculationLifecycle.scheduler.m_completion, RouteCalculationScheduler::Completion::Discard);
-    RouteProvider::Route canceledResult;
-    canceledResult.error = QStringLiteral("canceled result");
-    pending.addResult(canceledResult);
-    pending.finish();
+    finishFailedReroute(pending);
     QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculationLifecycle.scheduler.m_busy, 15000);
     QVERIFY(canceledFailures.isEmpty());
     QVERIFY(canceled.points().isEmpty());
