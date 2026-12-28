@@ -606,13 +606,8 @@ void OnlineEngineTest::removeSharedEngineAcrossProfiles()
     QCOMPARE(shared.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/retained"));
 }
 
-void MapViewTest::onlineRoutingEngines()
+static void configureOnlineProviders(RoutePlanner &planner)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
-    RoutePlanner planner;
-    planner.setSettings(settings);
     QCOMPARE(planner.routingProvider(), QStringLiteral("offline"));
     planner.setRoutingProvider(QStringLiteral("graphhopper"));
     planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1234/route"));
@@ -624,6 +619,41 @@ void MapViewTest::onlineRoutingEngines()
     planner.setRoutingProvider(QStringLiteral("graphhopper"));
     QCOMPARE(planner.onlineRoutingVehicle(), QStringLiteral("mtb"));
     QCOMPARE(planner.onlineRoutingApiKey(), QStringLiteral("fixture-key"));
+}
+
+static void configureGraphHopperInstances(RoutePlanner &restored, QString &firstInstance,
+                                          QString &secondInstance)
+{
+    restored.addOnlineRoutingInstance();
+    firstInstance = restored.onlineRoutingInstance();
+    restored.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1111/first"));
+    restored.setOnlineRoutingVehicle(QStringLiteral("foot"));
+    restored.setOnlineRoutingInstanceName(QStringLiteral("Walking"));
+    restored.addOnlineRoutingInstance();
+    secondInstance = restored.onlineRoutingInstance();
+    QVERIFY(firstInstance != secondInstance);
+    restored.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:2222/second"));
+    restored.setOnlineRoutingVehicle(QStringLiteral("bike"));
+    restored.setOnlineRoutingInstance(firstInstance);
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/first"));
+    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("foot"));
+    restored.setOnlineRoutingInstance(secondInstance);
+    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("bike"));
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/second"));
+    restored.setOnlineRoutingInstance({});
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route"));
+}
+
+void MapViewTest::onlineRoutingEngines()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    configureOnlineProviders(planner);
+    if (QTest::currentTestFailed())
+        return;
     settings.sync();
     QSettings reopened(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
     RoutePlanner restored;
@@ -637,24 +667,10 @@ void MapViewTest::onlineRoutingEngines()
     QCOMPARE(restored.routingProvider(), QStringLiteral("offline"));
     restored.setProfile(QStringLiteral("car"));
     restored.setRoutingProvider(QStringLiteral("graphhopper"));
-    restored.addOnlineRoutingInstance();
-    const auto firstInstance = restored.onlineRoutingInstance();
-    restored.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1111/first"));
-    restored.setOnlineRoutingVehicle(QStringLiteral("foot"));
-    restored.setOnlineRoutingInstanceName(QStringLiteral("Walking"));
-    restored.addOnlineRoutingInstance();
-    const auto secondInstance = restored.onlineRoutingInstance();
-    QVERIFY(firstInstance != secondInstance);
-    restored.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:2222/second"));
-    restored.setOnlineRoutingVehicle(QStringLiteral("bike"));
-    restored.setOnlineRoutingInstance(firstInstance);
-    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/first"));
-    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("foot"));
-    restored.setOnlineRoutingInstance(secondInstance);
-    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("bike"));
-    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/second"));
-    restored.setOnlineRoutingInstance({});
-    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route"));
+    QString firstInstance, secondInstance;
+    configureGraphHopperInstances(restored, firstInstance, secondInstance);
+    if (QTest::currentTestFailed())
+        return;
     restored.setRoutingProvider(QStringLiteral("gpx"));
     restored.setOnlineGpxApproximate(true);
     restored.setOnlineGpxApproximationProfile(QStringLiteral("bicycle"));
