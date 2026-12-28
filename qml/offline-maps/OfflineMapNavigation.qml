@@ -10,6 +10,7 @@ Item {
     required property real windowWidth
     property bool firstRun: false
     required property MapDownloads downloads
+    required property var mapView
     required property MapLocation location
     required property bool storageAvailable
     required property bool fileRestoreAvailable
@@ -35,6 +36,20 @@ Item {
     signal closeRequested()
     signal mapRequested(url file)
     signal weatherRequested(url file)
+    signal notificationRequested(string message)
+
+    MapDownloadConsentDialogs {
+        downloads: controller.downloads
+    }
+    DuplicateMapDialog {
+        downloads: controller.downloads
+    }
+    InstalledDownloadReactions {
+        downloads: controller.downloads
+        mapView: controller.mapView
+        onFontInstalled: controller.notificationRequested(qsTranslate("Main", "Restart osmlin to use the installed font."))
+        onFontRemoved: controller.notificationRequested(qsTranslate("Main", "Restart osmlin to apply the font change."))
+    }
 
     Settings {
         id: firstRunSettings

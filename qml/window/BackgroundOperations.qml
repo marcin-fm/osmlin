@@ -1,4 +1,5 @@
 import QtQuick
+import org.kde.kirigami as Kirigami
 import Osmlin
 
 QtObject {
@@ -11,6 +12,8 @@ QtObject {
     property var notifications
     property bool windowVisible: false
     property bool windowActive: false
+    property var dialogParent
+    property real windowWidth
     property bool notificationUnavailable: true
     property bool quitAfterCancellation: false
     property bool quitConfirmed: false
@@ -20,7 +23,7 @@ QtObject {
 
     signal showRequested()
     signal closeRequested()
-    signal closeDialogRequested()
+    signal hideRequested()
     signal messageRequested(string message)
     signal openRequested(string operation)
 
@@ -34,8 +37,18 @@ QtObject {
             return true
         const accepted = !quitAfterCancellation && !busy
         if (!accepted && !quitAfterCancellation)
-            closeDialogRequested()
+            closeDialog.open()
         return accepted
+    }
+
+    property BackgroundCloseDialog closeDialog: BackgroundCloseDialog {
+        parent: owner.dialogParent
+        maximumDialogWidth: owner.windowWidth - 2 * Kirigami.Units.largeSpacing
+        notificationUnavailable: owner.notificationUnavailable
+        backgroundNotificationsAvailable: owner.notifications !== null
+        canCancelDownloads: !owner.downloads || !owner.downloads.activity.length || owner.downloads.canCancel
+        onHideRequested: owner.hideRequested()
+        onStopRequested: owner.stopAndClose()
     }
 
     function stopAndClose() {

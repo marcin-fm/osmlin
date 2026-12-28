@@ -81,9 +81,11 @@ Kirigami.ApplicationWindow {
         notifications: root.backgroundNotifications
         windowVisible: root.visible
         windowActive: root.active
+        dialogParent: root.contentItem
+        windowWidth: root.width
         onShowRequested: root.show()
+        onHideRequested: root.hide()
         onCloseRequested: root.close()
-        onCloseDialogRequested: backgroundCloseDialog.open()
         onMessageRequested: message => root.showPassiveNotification(message)
         onOpenRequested: operation => {
             root.show()
@@ -94,21 +96,6 @@ Kirigami.ApplicationWindow {
             else if (operation === "recording")
                 recordingWorkflow.open()
         }
-    }
-    MapDownloadConsentDialogs {
-        downloads: root.downloads
-    }
-    DuplicateMapDialog {
-        downloads: root.downloads
-    }
-    BackgroundCloseDialog {
-        id: backgroundCloseDialog
-        maximumDialogWidth: root.width - 2 * Kirigami.Units.largeSpacing
-        notificationUnavailable: backgroundOperations.notificationUnavailable
-        backgroundNotificationsAvailable: root.backgroundNotifications !== null
-        canCancelDownloads: !root.downloads || !root.downloads.activity.length || root.downloads.canCancel
-        onHideRequested: root.hide()
-        onStopRequested: backgroundOperations.stopAndClose()
     }
     property HeartRateSensor heartRateSensor
     property AntHeartRateSensor antHeartRateSensor
@@ -510,13 +497,6 @@ Kirigami.ApplicationWindow {
     visible: true
     title: "osmlin"
 
-    InstalledDownloadReactions {
-        downloads: root.downloads
-        mapView: map
-        onFontInstalled: root.showPassiveNotification(qsTr("Restart osmlin to use the installed font."))
-        onFontRemoved: root.showPassiveNotification(qsTr("Restart osmlin to apply the font change."))
-    }
-
     MapFilePicker {
         id: mapFilePicker
         mapView: map
@@ -532,6 +512,7 @@ Kirigami.ApplicationWindow {
         windowWidth: root.width
         layers: root.pageStack.layers
         downloads: root.downloads
+        mapView: map
         location: root.location
         storageAvailable: root.storageLocation !== null
         fileRestoreAvailable: root.placeBackup !== null
@@ -544,6 +525,7 @@ Kirigami.ApplicationWindow {
         onStorageRequested: storageLocationWorkflow.action.trigger()
         onFileRestoreRequested: backupNavigation.openFileRestore()
         onCloudRestoreRequested: backupNavigation.openCloudRestore()
+        onNotificationRequested: message => root.showPassiveNotification(message)
         onMapRequested: file => map.openMaps([file].concat(root.downloads.installedMaps()))
         onWeatherRequested: file => weatherWorkflow.openOfflineForecast(file)
     }
