@@ -76,6 +76,7 @@ private slots:
     void firstRunContinueKeepsDownload();
     void firstRunDownloadCancelAndStorage();
     void firstRunResumesMapSelection();
+    void firstRunRestoresPendingNearby();
     void firstRunNearbyProcessRestart();
     void firstRunManualNavigationCancelsNearby();
     void firstRunManualAfterNearbyFallback();

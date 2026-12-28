@@ -519,8 +519,22 @@ void OfflineMapsTest::firstRunResumesMapSelection()
         QVERIFY(advisory->isVisible());
         QVERIFY(!browse->isVisible());
     }
-    // A real boundaries fixture lets pending nearby selection resume.
-    if (!qEnvironmentVariableIsEmpty("OSMLIN_TEST_REGIONS")) {
+    resetFirstRunSettings();
+}
+
+void OfflineMapsTest::firstRunRestoresPendingNearby()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto regionsPath = directory.filePath("regions.ocbf");
+    QVERIFY(!regionsPath.isEmpty());
+    const auto guard = scopedRegionsFile(regionsPath.toUtf8());
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    QCOMPARE(downloads.regionBoundariesPath(), regionsPath);
+    QVERIFY(!downloads.regionBoundariesAvailable());
+    QVERIFY(!qEnvironmentVariableIsEmpty("OSMLIN_TEST_REGIONS"));
+    {
         QSettings settings;
         settings.setValue(QStringLiteral("firstRun/completed"), false);
         settings.setValue(QStringLiteral("firstRun/stage"), QStringLiteral("maps"));
