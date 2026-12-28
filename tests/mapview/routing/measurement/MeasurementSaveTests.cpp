@@ -23,22 +23,45 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+struct MeasurementWindow
+{
+    explicit MeasurementWindow(const QString &path) : tracks(path) {}
+
+    void open()
+    {
+        window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                         {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+        QVERIFY(window);
+        map = window->findChild<MapView *>();
+        measurement = window->findChild<MeasureRoute *>();
+        QVERIFY(map && measurement);
+        map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 17);
+        QTRY_VERIFY(map->mapAvailable());
+        action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    }
+
+    Tracks tracks;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+    MeasureRoute *measurement = nullptr;
+    QObject *action = nullptr;
+};
+}
+
 void MapViewTest::rendersMeasurementGeometryUpdates()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    Tracks tracks(directory.path());
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    auto *measurement = window->findChild<MeasureRoute *>();
-    QVERIFY(map && measurement);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 17);
-    QTRY_VERIFY(map->mapAvailable());
-    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    MeasurementWindow scene(directory.path());
+    scene.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = scene.window;
+    auto *map = scene.map;
+    auto *measurement = scene.measurement;
     QQuickItem *panel = nullptr;
     QTRY_VERIFY((panel = sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel")))
                 && panel->isVisible());
@@ -109,18 +132,15 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    Tracks tracks(directory.path());
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    auto *measurement = window->findChild<MeasureRoute *>();
-    QVERIFY(map && measurement);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 17);
-    QTRY_VERIFY(map->mapAvailable());
-    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    MeasurementWindow scene(directory.path());
+    scene.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = scene.window;
+    auto *map = scene.map;
+    auto *measurement = scene.measurement;
+    auto &tracks = scene.tracks;
+    auto *action = scene.action;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -188,19 +208,15 @@ void MapViewTest::savesMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    Tracks tracks(directory.path());
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                          {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    auto *measurement = window->findChild<MeasureRoute *>();
-    QVERIFY(map && measurement);
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    map->restoreMaps({fixture}, {24.159547, 56.92607}, 17);
-    QTRY_VERIFY(map->mapAvailable());
-    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    MeasurementWindow scene(directory.path());
+    scene.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = scene.window;
+    auto *map = scene.map;
+    auto *measurement = scene.measurement;
+    auto &tracks = scene.tracks;
+    auto *action = scene.action;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
