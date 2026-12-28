@@ -19,6 +19,34 @@ void captureLocationDiagnostic(QtMsgType, const QMessageLogContext &context, con
     if (locationDiagnosticMessages && QByteArrayView(context.category) == "osmlin.location.diagnostic")
         locationDiagnosticMessages->append(message);
 }
+
+class DiagnosticCapture
+{
+public:
+    DiagnosticCapture()
+    {
+        locationDiagnosticMessages = &messages;
+        previousHandler = qInstallMessageHandler(captureLocationDiagnostic);
+    }
+
+    ~DiagnosticCapture()
+    {
+        qInstallMessageHandler(previousHandler);
+        locationDiagnosticMessages = previousMessages;
+        if (previousValue.isNull())
+            qunsetenv("OSMLIN_LOCATION_DIAGNOSTIC");
+        else
+            qputenv("OSMLIN_LOCATION_DIAGNOSTIC", previousValue);
+    }
+
+    QStringList messages;
+
+private:
+    Q_DISABLE_COPY(DiagnosticCapture)
+    QStringList *previousMessages = locationDiagnosticMessages;
+    QByteArray previousValue = qgetenv("OSMLIN_LOCATION_DIAGNOSTIC");
+    QtMessageHandler previousHandler;
+};
 }
 
 class MapLocationDeviceContractTest : public QObject
@@ -36,19 +64,8 @@ private slots:
 
 void MapLocationDeviceContractTest::locationDiagnosticIsOptInAndCoordinateFree()
 {
-    QStringList messages;
-    locationDiagnosticMessages = &messages;
-    const auto previousHandler = qInstallMessageHandler(captureLocationDiagnostic);
-    const auto previousValue = qgetenv("OSMLIN_LOCATION_DIAGNOSTIC");
-    const auto restore = qScopeGuard([&] {
-        qInstallMessageHandler(previousHandler);
-        locationDiagnosticMessages = nullptr;
-        if (previousValue.isNull())
-            qunsetenv("OSMLIN_LOCATION_DIAGNOSTIC");
-        else
-            qputenv("OSMLIN_LOCATION_DIAGNOSTIC", previousValue);
-    });
-
+    DiagnosticCapture capture;
+    const auto &messages = capture.messages;
     const auto now = QDateTime::currentDateTimeUtc();
     const QGeoPositionInfo stale(QGeoCoordinate(11.234567, 22.345678), now.addSecs(-7200));
     QGeoPositionInfo recent(QGeoCoordinate(33.456789, 44.567891), now.addSecs(-15));
