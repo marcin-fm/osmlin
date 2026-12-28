@@ -414,14 +414,13 @@ void PluginPackages::restoreEnabledStyles(MapView &map, QSettings &settings, Onl
     finish(failures.join(u'\n'));
 }
 
-bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool enabled, QString &error, bool validateOnly)
-{
-    if (!m_map) {
-        error = tr("The map is not ready.");
-        return false;
-    }
-    if (plugin.enabled == enabled)
-        return true;
+struct PluginPackages::StagedResources {
+    PluginPackages &owner;
+    const Package &package;
+    const Plugin &plugin;
+    QString &error;
+    bool validateOnly;
+
     QMap<QString, QByteArray> styles;
     QMap<QString, QByteArray> routing;
     QList<OnlineRasterSources::Source> rasterSources;
@@ -431,202 +430,236 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     MapDownloads::PluginCatalog downloads;
     QVariantList tileSources;
     std::vector<std::unique_ptr<QTemporaryFile>> tileStages;
-    if (enabled) {
-        if (!plugin.downloadRegions.isEmpty()) {
-            auto imported = readDownloadRegions(plugin.id, plugin.name, plugin.downloadRegions);
-            const auto &regions = plugin.downloadRegions;
-            const bool hasFeeds = std::any_of(regions.cbegin(), regions.cend(), [](const QJsonValue &region) {
-                const auto object = region.toObject();
-                return !object.value(QStringLiteral("dynamic-items")).isArray()
-                    && !PluginFeedMapping::downloadUrl(object.value(QStringLiteral("items-url")).toObject()).isEmpty();
+
+    bool prepare();
+    bool readActions(QMap<QString, QByteArray> &assets);
+    bool stageRasters(QMap<QString, QByteArray> &assets);
+};
+
+bool PluginPackages::StagedResources::readActions(QMap<QString, QByteArray> &assets)
+{
+    for (const auto &button : plugin.actionButtons) {
+        auto items = button.items;
+        if (!button.path.isEmpty()) {
+            const auto entries = QJsonDocument::fromJson(assets.take(button.path)).object().value(QStringLiteral("items"));
+            if (!entries.isArray()) {
+                error = tr("Could not read the quick actions in this plugin.");
+                return false;
+            }
+            items = entries.toArray();
+        }
+        for (qsizetype index = 0; index < items.size(); ++index) {
+            const auto item = items.at(index).toObject();
+            const auto type = quickActionType(item);
+            const auto params = item.value(QStringLiteral("params"));
+            if (type.isEmpty())
+                continue;
+            if (type == QStringLiteral("orientation") && !params.isUndefined()
+                && !params.isNull() && params.toString() != QStringLiteral("{}"))
+                continue;
+            const auto parameters = params.isObject() ? params.toObject()
+                : QJsonDocument::fromJson(params.toString().toUtf8()).object();
+            const auto dialog = parameters.value(QStringLiteral("dialog"));
+            const auto manual = parameters.value(QStringLiteral("select_location_manually"));
+            const auto selectedGpx = parameters.value(QStringLiteral("use_selected_gpx_file"));
+            const auto speedup = parameters.value(QStringLiteral("simulation_speedup"));
+            const auto cutoff = parameters.value(QStringLiteral("simulation_cutoff"));
+            quickActions.append(QVariantMap{
+                {QStringLiteral("key"), QStringLiteral("plugin:%1/%2/%3").arg(plugin.id, button.id).arg(index)},
+                {QStringLiteral("type"), type},
+                {QStringLiteral("name"), item.value(QStringLiteral("name")).toString()},
+                {QStringLiteral("confirmStop"), dialog.toBool() || dialog.toString() == QStringLiteral("true")},
+                {QStringLiteral("manualLocation"), manual.isUndefined() || manual.toBool()
+                    || manual.toString() == QStringLiteral("true")},
+                {QStringLiteral("simulation"), QVariantMap{
+                    {QStringLiteral("selected"), selectedGpx.toBool() || selectedGpx.toString() == QStringLiteral("true")},
+                    {QStringLiteral("file"), parameters.value(QStringLiteral("gpx_file_path")).toString()},
+                    {QStringLiteral("speedup"), speedup.isUndefined() ? 1.0 : speedup.toVariant().toDouble()},
+                    {QStringLiteral("cutoff"), cutoff.toVariant().toInt()}}},
             });
-            if (!m_downloads || !imported || (imported->entries.isEmpty() && !hasFeeds)) {
-                error = tr("This plugin contains unsupported offline map downloads.");
+        }
+    }
+    return true;
+}
+
+bool PluginPackages::StagedResources::stageRasters(QMap<QString, QByteArray> &assets)
+{
+    if (!plugin.rasterPaths.isEmpty() || !plugin.rasterItems.isEmpty()) {
+        auto items = plugin.rasterItems;
+        for (const auto &path : plugin.rasterPaths) {
+            const auto entries = QJsonDocument::fromJson(assets.take(path)).object().value(QStringLiteral("items")).toArray();
+            for (const auto &entry : entries)
+                items.append(entry);
+        }
+        if (owner.m_rasterSources)
+            rasterSources = OnlineRasterSources::readPluginSources(plugin.id, items);
+        for (const auto &path : plugin.tileDatabasePaths) {
+            const auto filename = QFileInfo(path).fileName();
+            const auto basename = filename.left(filename.size() - QStringLiteral(".sqlitedb").size());
+            const bool associated = std::any_of(items.cbegin(), items.cend(), [&basename](const QJsonValue &value) {
+                const auto item = value.toObject();
+                return androidBoolean(item.value(QStringLiteral("sql")))
+                    && item.value(QStringLiteral("name")).toString() == basename;
+            });
+            if (!associated)
+                continue;
+            auto reader = OsfArchive::openZip(owner.m_directory.filePath(package.key));
+            if (!reader) {
+                error = tr("Could not read the plugin tile database.");
                 return false;
             }
-            downloads = std::move(*imported);
-        }
-        if (plugin.hasProfiles) {
-            auto imported = ProfileArchive::read(m_directory.filePath(package.key), plugin.id);
-            if (!m_profiles || !imported || imported->isEmpty()) {
-                error = tr("Could not read the app profiles in this plugin.");
+            auto stage = std::make_unique<QTemporaryFile>(owner.m_directory.filePath(QStringLiteral(".raster-XXXXXX.sqlitedb")));
+            if (!stage->open()) {
+                error = tr("Could not stage the plugin tile database.");
                 return false;
             }
-            profiles = std::move(*imported);
-        }
-        QMap<QString, QByteArray> assets;
-        auto paths = plugin.renderingPaths + plugin.routingPaths;
-        for (const auto &button : plugin.actionButtons)
-            if (!button.path.isEmpty())
-                paths.append(button.path);
-        if (!readAssets(m_directory.filePath(package.key), paths, assets)) {
-            error = tr("Could not read all resources in this plugin.");
-            return false;
-        }
-        // Optional lists are independent: a missing list must not hide valid
-        // styles, filters or sources elsewhere in the package.
-        for (const auto &path : plugin.rasterPaths + plugin.poiPaths) {
-            QMap<QString, QByteArray> optionalAsset;
             bool found = false;
-            if (readAssets(m_directory.filePath(package.key), {path}, optionalAsset, &found)) {
-                if (validateOnly) {
-                    QJsonParseError parseError;
-                    const auto document = QJsonDocument::fromJson(optionalAsset.value(path), &parseError);
-                    if (parseError.error != QJsonParseError::NoError || !document.isObject()
-                        || !document.object().value(QStringLiteral("items")).isArray()) {
-                        error = tr("This plugin contains an invalid resource list.");
-                        return false;
-                    }
-                }
-                assets.insert(path, optionalAsset.value(path));
-            } else if (validateOnly && found) {
-                error = tr("Could not read a resource list in this plugin.");
-                return false;
-            }
-        }
-        for (const auto &button : plugin.actionButtons) {
-            auto items = button.items;
-            if (!button.path.isEmpty()) {
-                const auto entries = QJsonDocument::fromJson(assets.take(button.path)).object().value(QStringLiteral("items"));
-                if (!entries.isArray()) {
-                    error = tr("Could not read the quick actions in this plugin.");
-                    return false;
-                }
-                items = entries.toArray();
-            }
-            for (qsizetype index = 0; index < items.size(); ++index) {
-                const auto item = items.at(index).toObject();
-                const auto type = quickActionType(item);
-                const auto params = item.value(QStringLiteral("params"));
-                if (type.isEmpty())
+            archive_entry *header = nullptr;
+            while (archive_read_next_header(reader.get(), &header) == ARCHIVE_OK) {
+                if (OsfArchive::zipEntryPath(header) != path)
                     continue;
-                if (type == QStringLiteral("orientation") && !params.isUndefined()
-                    && !params.isNull() && params.toString() != QStringLiteral("{}"))
-                    continue;
-                const auto parameters = params.isObject() ? params.toObject()
-                    : QJsonDocument::fromJson(params.toString().toUtf8()).object();
-                const auto dialog = parameters.value(QStringLiteral("dialog"));
-                const auto manual = parameters.value(QStringLiteral("select_location_manually"));
-                const auto selectedGpx = parameters.value(QStringLiteral("use_selected_gpx_file"));
-                const auto speedup = parameters.value(QStringLiteral("simulation_speedup"));
-                const auto cutoff = parameters.value(QStringLiteral("simulation_cutoff"));
-                quickActions.append(QVariantMap{
-                    {QStringLiteral("key"), QStringLiteral("plugin:%1/%2/%3").arg(plugin.id, button.id).arg(index)},
-                    {QStringLiteral("type"), type},
-                    {QStringLiteral("name"), item.value(QStringLiteral("name")).toString()},
-                    {QStringLiteral("confirmStop"), dialog.toBool() || dialog.toString() == QStringLiteral("true")},
-                    {QStringLiteral("manualLocation"), manual.isUndefined() || manual.toBool()
-                        || manual.toString() == QStringLiteral("true")},
-                    {QStringLiteral("simulation"), QVariantMap{
-                        {QStringLiteral("selected"), selectedGpx.toBool() || selectedGpx.toString() == QStringLiteral("true")},
-                        {QStringLiteral("file"), parameters.value(QStringLiteral("gpx_file_path")).toString()},
-                        {QStringLiteral("speedup"), speedup.isUndefined() ? 1.0 : speedup.toVariant().toDouble()},
-                        {QStringLiteral("cutoff"), cutoff.toVariant().toInt()}}},
-                });
+                found = OsfArchive::regularFile(header)
+                    && OsfArchive::extract(reader.get(), *stage, maxPackageBytes);
+                break;
             }
-        }
-        for (const auto &path : plugin.renderingPaths) {
-            const auto fileName = path.section(u'/', -1);
-            if (styles.contains(fileName)) {
-                error = tr("This plugin contains duplicate map style names.");
+            if (!found || !stage->flush() || !LocalRasterSource::open(stage->fileName())) {
+                error = tr("Could not read the plugin tile database.");
                 return false;
             }
-            styles.insert(fileName, assets.take(path));
-        }
-        for (const auto &path : plugin.routingPaths) {
-            const auto fileName = path.section(u'/', -1);
-            if (routing.contains(fileName)) {
-                error = tr("This plugin contains duplicate routing file names.");
-                return false;
+            if (validateOnly) {
+                tileSources.append(QVariantMap{});
+                continue;
             }
-            routing.insert(fileName, assets.take(path));
+            QUrl identity;
+            identity.setScheme(QStringLiteral("plugin-raster"));
+            identity.setPath(plugin.id + u'/' + basename);
+            tileSources.append(QVariantMap{{QStringLiteral("title"), basename},
+                {QStringLiteral("url"), identity}, {QStringLiteral("path"), stage->fileName()}});
+            tileStages.push_back(std::move(stage));
         }
-        if (!RouteProvider::validatePluginRouters(routing)) {
-            error = tr("This plugin contains an invalid routing configuration.");
+    }
+    return true;
+}
+
+bool PluginPackages::StagedResources::prepare()
+{
+    if (!plugin.downloadRegions.isEmpty()) {
+        auto imported = readDownloadRegions(plugin.id, plugin.name, plugin.downloadRegions);
+        const auto &regions = plugin.downloadRegions;
+        const bool hasFeeds = std::any_of(regions.cbegin(), regions.cend(), [](const QJsonValue &region) {
+            const auto object = region.toObject();
+            return !object.value(QStringLiteral("dynamic-items")).isArray()
+                && !PluginFeedMapping::downloadUrl(object.value(QStringLiteral("items-url")).toObject()).isEmpty();
+        });
+        if (!owner.m_downloads || !imported || (imported->entries.isEmpty() && !hasFeeds)) {
+            error = tr("This plugin contains unsupported offline map downloads.");
             return false;
         }
-        if (!plugin.poiPaths.isEmpty() || !plugin.poiItems.isEmpty()) {
-            auto items = plugin.poiItems;
-            for (const auto &path : plugin.poiPaths) {
-                const auto entries = QJsonDocument::fromJson(assets.value(path)).object().value(QStringLiteral("items")).toArray();
-                for (const auto &entry : entries)
-                    items.append(entry);
-            }
-            auto imported = MapSearch::readPluginFilters(plugin.id, items);
-            if (imported)
-                filters = std::move(*imported);
+        downloads = std::move(*imported);
+    }
+    if (plugin.hasProfiles) {
+        auto imported = ProfileArchive::read(owner.m_directory.filePath(package.key), plugin.id);
+        if (!owner.m_profiles || !imported || imported->isEmpty()) {
+            error = tr("Could not read the app profiles in this plugin.");
+            return false;
         }
-        if (!plugin.rasterPaths.isEmpty() || !plugin.rasterItems.isEmpty()) {
-            auto items = plugin.rasterItems;
-            for (const auto &path : plugin.rasterPaths) {
-                const auto entries = QJsonDocument::fromJson(assets.take(path)).object().value(QStringLiteral("items")).toArray();
-                for (const auto &entry : entries)
-                    items.append(entry);
+        profiles = std::move(*imported);
+    }
+    QMap<QString, QByteArray> assets;
+    auto paths = plugin.renderingPaths + plugin.routingPaths;
+    for (const auto &button : plugin.actionButtons)
+        if (!button.path.isEmpty())
+            paths.append(button.path);
+    if (!readAssets(owner.m_directory.filePath(package.key), paths, assets)) {
+        error = tr("Could not read all resources in this plugin.");
+        return false;
+    }
+    // Optional lists are independent: a missing list must not hide valid
+    // styles, filters or sources elsewhere in the package.
+    for (const auto &path : plugin.rasterPaths + plugin.poiPaths) {
+        QMap<QString, QByteArray> optionalAsset;
+        bool found = false;
+        if (readAssets(owner.m_directory.filePath(package.key), {path}, optionalAsset, &found)) {
+            if (validateOnly) {
+                QJsonParseError parseError;
+                const auto document = QJsonDocument::fromJson(optionalAsset.value(path), &parseError);
+                if (parseError.error != QJsonParseError::NoError || !document.isObject()
+                    || !document.object().value(QStringLiteral("items")).isArray()) {
+                    error = tr("This plugin contains an invalid resource list.");
+                    return false;
+                }
             }
-            if (m_rasterSources)
-                rasterSources = OnlineRasterSources::readPluginSources(plugin.id, items);
-            for (const auto &path : plugin.tileDatabasePaths) {
-                const auto filename = QFileInfo(path).fileName();
-                const auto basename = filename.left(filename.size() - QStringLiteral(".sqlitedb").size());
-                const bool associated = std::any_of(items.cbegin(), items.cend(), [&basename](const QJsonValue &value) {
-                    const auto item = value.toObject();
-                    return androidBoolean(item.value(QStringLiteral("sql")))
-                        && item.value(QStringLiteral("name")).toString() == basename;
-                });
-                if (!associated)
-                    continue;
-                auto reader = OsfArchive::openZip(m_directory.filePath(package.key));
-                if (!reader) {
-                    error = tr("Could not read the plugin tile database.");
-                    return false;
-                }
-                auto stage = std::make_unique<QTemporaryFile>(m_directory.filePath(QStringLiteral(".raster-XXXXXX.sqlitedb")));
-                if (!stage->open()) {
-                    error = tr("Could not stage the plugin tile database.");
-                    return false;
-                }
-                bool found = false;
-                archive_entry *header = nullptr;
-                while (archive_read_next_header(reader.get(), &header) == ARCHIVE_OK) {
-                    if (OsfArchive::zipEntryPath(header) != path)
-                        continue;
-                    found = OsfArchive::regularFile(header)
-                        && OsfArchive::extract(reader.get(), *stage, maxPackageBytes);
-                    break;
-                }
-                if (!found || !stage->flush() || !LocalRasterSource::open(stage->fileName())) {
-                    error = tr("Could not read the plugin tile database.");
-                    return false;
-                }
-                if (validateOnly) {
-                    tileSources.append(QVariantMap{});
-                    continue;
-                }
-                QUrl identity;
-                identity.setScheme(QStringLiteral("plugin-raster"));
-                identity.setPath(plugin.id + u'/' + basename);
-                tileSources.append(QVariantMap{{QStringLiteral("title"), basename},
-                    {QStringLiteral("url"), identity}, {QStringLiteral("path"), stage->fileName()}});
-                tileStages.push_back(std::move(stage));
-            }
-        }
-        if (styles.isEmpty() && routing.isEmpty() && profiles.isEmpty() && quickActions.isEmpty()
-            && downloads.entries.isEmpty() && filters.isEmpty() && rasterSources.isEmpty() && tileSources.isEmpty()
-            && plugin.downloadRegions.isEmpty()) {
-            error = tr("This plugin contains no supported resources.");
+            assets.insert(path, optionalAsset.value(path));
+        } else if (validateOnly && found) {
+            error = tr("Could not read a resource list in this plugin.");
             return false;
         }
     }
+    if (!readActions(assets))
+        return false;
+    for (const auto &path : plugin.renderingPaths) {
+        const auto fileName = path.section(u'/', -1);
+        if (styles.contains(fileName)) {
+            error = tr("This plugin contains duplicate map style names.");
+            return false;
+        }
+        styles.insert(fileName, assets.take(path));
+    }
+    for (const auto &path : plugin.routingPaths) {
+        const auto fileName = path.section(u'/', -1);
+        if (routing.contains(fileName)) {
+            error = tr("This plugin contains duplicate routing file names.");
+            return false;
+        }
+        routing.insert(fileName, assets.take(path));
+    }
+    if (!RouteProvider::validatePluginRouters(routing)) {
+        error = tr("This plugin contains an invalid routing configuration.");
+        return false;
+    }
+    if (!plugin.poiPaths.isEmpty() || !plugin.poiItems.isEmpty()) {
+        auto items = plugin.poiItems;
+        for (const auto &path : plugin.poiPaths) {
+            const auto entries = QJsonDocument::fromJson(assets.value(path)).object().value(QStringLiteral("items")).toArray();
+            for (const auto &entry : entries)
+                items.append(entry);
+        }
+        auto imported = MapSearch::readPluginFilters(plugin.id, items);
+        if (imported)
+            filters = std::move(*imported);
+    }
+    if (!stageRasters(assets))
+        return false;
+    if (styles.isEmpty() && routing.isEmpty() && profiles.isEmpty() && quickActions.isEmpty()
+        && downloads.entries.isEmpty() && filters.isEmpty() && rasterSources.isEmpty() && tileSources.isEmpty()
+        && plugin.downloadRegions.isEmpty()) {
+        error = tr("This plugin contains no supported resources.");
+        return false;
+    }
+    return true;
+}
+
+bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool enabled, QString &error, bool validateOnly)
+{
+    if (!m_map) {
+        error = tr("The map is not ready.");
+        return false;
+    }
+    if (plugin.enabled == enabled)
+        return true;
+    StagedResources staged{*this, package, plugin, error, validateOnly};
+    if (enabled && !staged.prepare())
+        return false;
     if (validateOnly)
-        return plugin.renderingPaths.isEmpty() || m_map->validatePluginMapStyles(plugin.id, styles, error);
-    if (!plugin.renderingPaths.isEmpty() && !m_map->setPluginMapStyles(plugin.id, styles, error))
+        return plugin.renderingPaths.isEmpty() || m_map->validatePluginMapStyles(plugin.id, staged.styles, error);
+    if (!plugin.renderingPaths.isEmpty() && !m_map->setPluginMapStyles(plugin.id, staged.styles, error))
         return false;
     if (!plugin.tileDatabasePaths.isEmpty()) {
-        m_map->setPluginRasterSources(plugin.id, tileSources);
+        m_map->setPluginRasterSources(plugin.id, staged.tileSources);
         for (const auto &path : plugin.activeTileFiles)
             QFile::remove(path);
         plugin.activeTileFiles.clear();
-        for (auto &stage : tileStages) {
+        for (auto &stage : staged.tileStages) {
             plugin.activeTileFiles.append(stage->fileName());
             stage->setAutoRemove(false);
         }
@@ -640,17 +673,17 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
                     m_map->setOnlineRasterSource(role, nullptr, {});
             }
         }
-        m_rasterSources->setPluginSources(plugin.id, std::move(rasterSources));
+        m_rasterSources->setPluginSources(plugin.id, std::move(staged.rasterSources));
     }
     if (!plugin.routingPaths.isEmpty())
-        RouteProvider::setPluginRouters(plugin.id, routing);
+        RouteProvider::setPluginRouters(plugin.id, staged.routing);
     if (!plugin.poiPaths.isEmpty() || !plugin.poiItems.isEmpty())
-        m_map->search()->setPluginFilters(plugin.id, std::move(filters));
+        m_map->search()->setPluginFilters(plugin.id, std::move(staged.filters));
     if (m_profiles && plugin.hasProfiles)
-        m_profiles->setPluginProfiles(plugin.id, profiles);
+        m_profiles->setPluginProfiles(plugin.id, staged.profiles);
     if (m_downloads && !plugin.downloadRegions.isEmpty())
-        m_downloads->setPluginCatalog(plugin.id, std::move(downloads));
-    plugin.quickActions = std::move(quickActions);
+        m_downloads->setPluginCatalog(plugin.id, std::move(staged.downloads));
+    plugin.quickActions = std::move(staged.quickActions);
     plugin.enabled = enabled;
     if (enabled)
         m_downloadFeeds.start(plugin.id, plugin.name, plugin.downloadRegions);

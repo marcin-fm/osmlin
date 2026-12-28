@@ -95,6 +95,7 @@ private:
     static bool readAssets(const QString &path, const QStringList &paths, QMap<QString, QByteArray> &assets,
                            bool *found = nullptr);
     bool hasConflictingIds(const Package &package) const;
+    struct StagedResources;
     bool applyStyles(const Package &package, Plugin &plugin, bool enabled, QString &error, bool validateOnly = false);
     void publishDownloadFeedCatalog(const QString &owner, const QJsonArray &regions,
                                     MapDownloads::PluginCatalog catalog);
