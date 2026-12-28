@@ -116,10 +116,10 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationClear()
 void RoutePlannerPublicationTest::routePlannerSelectionPublicationReplacementAndIteration()
 {
     const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
-    RoutePlanner replaced;
-    replaced.setProfile(RouteProvider::aircraftProfile);
     QList<QPointF> published;
     bool replacementStarted = false;
+    RoutePlanner replaced;
+    replaced.setProfile(RouteProvider::aircraftProfile);
     connect(&replaced, &RoutePlanner::navigationTargetSelected, &replaced,
             [&](const QPointF &point, const QString &, bool) {
         published.append(point);
@@ -134,7 +134,10 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationReplacementAnd
     QTRY_COMPARE(replaced.state(), RoutePlanner::Ready);
     QCOMPARE(replaced.points().first(), QPointF(10, 0));
     QCOMPARE(replaced.points().last(), QPointF(11, 0));
+}
 
+void RoutePlannerPublicationTest::movesStopsDuringTargetPublication()
+{
     const auto map = testMap();
     const QPointF mappedStart(24.159547, 56.92607);
     const QPointF mappedEnd(24.169659, 56.923128);
@@ -142,13 +145,14 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationReplacementAnd
     QVERIFY2(baseRoute.error.isEmpty(), qPrintable(baseRoute.error));
     const auto firstStop = baseRoute.points.at(baseRoute.points.size() / 3);
     const auto secondStop = baseRoute.points.at(baseRoute.points.size() * 2 / 3);
+    QStringList moveOrder;
+    QStringList movedStates;
+    bool movedInsidePublication = false;
     RoutePlanner moved;
     moved.setMaps({map});
     moved.setProfile(QStringLiteral("car"));
-    QStringList moveOrder;
     QSignalSpy movedStopsChanged(&moved, &RoutePlanner::stopsChanged);
     QSignalSpy movedSuccesses(&moved, &RoutePlanner::routeCalculationSucceeded);
-    QStringList movedStates;
     connect(&moved, &RoutePlanner::stateChanged, &moved, [&] {
         movedStates.append(moved.state() == RoutePlanner::Calculating
                                ? QStringLiteral("calculating")
@@ -156,7 +160,6 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationReplacementAnd
                                    ? QStringLiteral("ready")
                                    : QStringLiteral("other"));
     });
-    bool movedInsidePublication = false;
     connect(&moved, &RoutePlanner::navigationTargetSelected, &moved,
             [&](const QPointF &point, const QString &, bool) {
             moveOrder.append(point == mappedEnd ? QStringLiteral("end")

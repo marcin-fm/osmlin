@@ -20,6 +20,7 @@ private slots:
     void quickActionDuringGuidance();
     void routePlannerSelectionPublicationClear();
     void routePlannerSelectionPublicationReplacementAndIteration();
+    void movesStopsDuringTargetPublication();
     void routePlannerSelectionPublicationProfileAndSettingsChanges();
     void routePlannerSelectionPublicationInsertClear();
     void routePlannerSelectionPublicationInsertReplacement();
