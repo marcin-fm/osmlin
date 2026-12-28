@@ -177,7 +177,12 @@ void MapViewTest::storesAndroidParkingPosition()
     QVERIFY(restored.removeParking());
     QVERIFY(Favorites(path).parking().isEmpty());
     QCOMPARE(Favorites(path).rowCount(), 1);
+}
 
+void SavedPlaceSelectionTest::importsLegacyParkingReminder()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QFile legacy(directory.filePath(QStringLiteral("legacy.gpx")));
     QVERIFY(legacy.open(QIODevice::WriteOnly));
     const QByteArray legacyGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">

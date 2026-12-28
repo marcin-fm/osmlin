@@ -9,5 +9,6 @@ class SavedPlaceSelectionTest : public QObject
 private slots:
     void ordersEmbeddedAndStandaloneSelection();
     void rejectsFavoriteUnderRegularFile();
+    void importsLegacyParkingReminder();
     void rejectsEditOfRemovedCoincidentFavorite();
 };
