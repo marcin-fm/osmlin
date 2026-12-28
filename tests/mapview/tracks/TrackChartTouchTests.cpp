@@ -199,7 +199,9 @@ struct ChartSession
     }
 
     void open();
+    void checkTrailingTimestamp();
     void checkAxisSelection();
+    void checkGapFill();
     void checkSegmentSelection();
 };
 
@@ -246,7 +248,7 @@ void ChartSession::open()
     savedAnalysis = analysisPage->property("analysis");
 }
 
-void ChartSession::checkAxisSelection()
+void ChartSession::checkTrailingTimestamp()
 {
     QFile trailingFile(directory.filePath(QStringLiteral("trailing.gpx")));
     QVERIFY(trailingFile.open(QIODevice::WriteOnly));
@@ -276,6 +278,13 @@ void ChartSession::checkAxisSelection()
         QLocale().toString(trailingTime.time(), QLocale::LongFormat)));
     QVERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("3 m")));
     saveScreenshot(window, QStringLiteral("track-analysis-trailing-missing.png"));
+}
+
+void ChartSession::checkAxisSelection()
+{
+    checkTrailingTimestamp();
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(analysisPage->setProperty("analysis", savedAnalysis));
     chooseAxis("trackChartAxis-distance");
     if (QTest::currentTestFailed())
@@ -350,7 +359,7 @@ void ChartSession::checkAxisSelection()
     saveScreenshot(window, QStringLiteral("phone-track-analysis.png"));
 }
 
-void ChartSession::checkSegmentSelection()
+void ChartSession::checkGapFill()
 {
     QFile gapFile(directory.filePath(QStringLiteral("filled-gap.gpx")));
     QVERIFY(gapFile.open(QIODevice::WriteOnly));
@@ -394,6 +403,13 @@ void ChartSession::checkSegmentSelection()
     };
     QTRY_VERIFY_WITH_TIMEOUT(filledSectionsWithoutBridge(), 10000);
     saveScreenshot(window, QStringLiteral("track-analysis-filled-gap.png"));
+}
+
+void ChartSession::checkSegmentSelection()
+{
+    checkGapFill();
+    if (QTest::currentTestFailed())
+        return;
     tap(plot->mapToScene(QPointF(plot->width() * 0.15, plot->height() / 2)).toPoint());
     QTRY_VERIFY(item("showTrackChartPoint")->isEnabled());
     QVERIFY(analysisPage->property("selected").toMap().value(QStringLiteral("location")).toPointF().x() < 0.0025);
