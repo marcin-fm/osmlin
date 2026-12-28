@@ -1,3 +1,4 @@
+#include "mapview/routing/TrackTargetTest.h"
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
 #include "routing/RouteAlarm.h"
@@ -64,6 +65,13 @@ void MapViewTest::filtersRouteAlarmsByProfileAndSpokenWarnings()
     QCOMPARE(restored.visibleAlarmTypes(), int(RoutePlaces::Traffic | RoutePlaces::Pedestrians | RoutePlaces::Tunnels));
     profiles.setActive(QStringLiteral("default"));
     QCOMPARE(restored.visibleAlarmTypes(), int(RoutePlaces::Cameras));
+}
+
+void TrackTargetTest::rejectsUnwritableAlarmPreferencesSilently()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     const QString invalidSettingsPath = directory.filePath(QStringLiteral("not-a-directory/settings.ini"));
     QFile blockingFile(directory.filePath(QStringLiteral("not-a-directory")));
     QVERIFY(blockingFile.open(QIODevice::WriteOnly));

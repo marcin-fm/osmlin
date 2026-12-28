@@ -21,6 +21,7 @@ private slots:
     void discardsHeldRerouteAfterClear();
     void sortsLinkedStopsBeforeStartSelection();
     void restoresProfileRecalculationPolicy();
+    void rejectsUnwritableAlarmPreferencesSilently();
     void savedRouteGapThreshold_data();
     void savedRouteGapThreshold();
     void routesExplicitGpxStops();
