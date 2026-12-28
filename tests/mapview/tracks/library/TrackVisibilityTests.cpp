@@ -1,3 +1,4 @@
+#include "TrackLibraryChangeTest.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -18,7 +19,7 @@
 
 using namespace MapViewTestSupport;
 
-static void downloadedReplacementNotifiesIdentityChange()
+void TrackLibraryChangeTest::downloadedReplacementNotifiesIdentityChange()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -116,9 +117,6 @@ static void checkReopenedTrackStyles(const QString &trackDirectory)
 
 void MapViewTest::refreshesDownloadedTrack()
 {
-    downloadedReplacementNotifiesIdentityChange();
-    if (QTest::currentTestFailed())
-        return;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto trackDirectory = directory.filePath(QStringLiteral("tracks"));
