@@ -154,57 +154,70 @@ bool PlaceBackup::replaceCloudFavorites(const QByteArray &data, const QString &g
     return finish({});
 }
 
-PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const QString &key)
+PlaceBackup::CloudItem PlaceBackup::prepareCloudProfile(const QString &key)
 {
     CloudItem item;
-    item.type = type;
-    if (type == u"PROFILE") {
-        if (!m_profiles) {
-            finish(tr("App profiles are not available."));
-            return {};
-        }
-        const auto profile = m_profiles->activeProfileForBackup();
-        const auto metadata = ProfileArchive::manifestItem(profile);
-        if (profile.id != key || metadata.isEmpty()) {
-            finish(tr("The selected profile is no longer available."));
-            return {};
-        }
-        item.name = metadata.value(QStringLiteral("file")).toString();
-        item.data = QJsonDocument(profile.preferences).toJson();
-        item.info = QJsonDocument(metadata).toJson(QJsonDocument::Compact);
-        // manifestItem validates the ID and constructs a single profile_<id>.json
-        // basename; the GPX path validator intentionally accepts only .gpx files.
-        if (item.data.size() > CloudGpx::downloadLimit
-            || item.info.size() > CloudGpx::downloadLimit) {
-            finish(tr("The profile exceeds the supported cloud backup size."));
-            return {};
-        }
-        finish({});
-        return item;
+    item.type = QStringLiteral("PROFILE");
+    if (!m_profiles) {
+        finish(tr("App profiles are not available."));
+        return {};
     }
+    const auto profile = m_profiles->activeProfileForBackup();
+    const auto metadata = ProfileArchive::manifestItem(profile);
+    if (profile.id != key || metadata.isEmpty()) {
+        finish(tr("The selected profile is no longer available."));
+        return {};
+    }
+    item.name = metadata.value(QStringLiteral("file")).toString();
+    item.data = QJsonDocument(profile.preferences).toJson();
+    item.info = QJsonDocument(metadata).toJson(QJsonDocument::Compact);
+    // manifestItem validates the ID and constructs a single profile_<id>.json
+    // basename; the GPX path validator intentionally accepts only .gpx files.
+    if (item.data.size() > CloudGpx::downloadLimit
+        || item.info.size() > CloudGpx::downloadLimit) {
+        finish(tr("The profile exceeds the supported cloud backup size."));
+        return {};
+    }
+    finish({});
+    return item;
+}
+
+PlaceBackup::CloudItem PlaceBackup::prepareCloudHistory(const QString &key, bool navigation)
+{
+    CloudItem item;
+    item.type = navigation ? QStringLiteral("NAVIGATION_HISTORY") : QStringLiteral("SEARCH_HISTORY");
+    auto *history = navigation ? m_navigationHistory : m_searchHistory;
+    if (!history || !history->available()) {
+        finish(navigation ? tr("Navigation history is not available.") : tr("Search history is not available."));
+        return {};
+    }
+    const auto entries = history->backupEntries();
+    if (entries.isEmpty()) {
+        finish(navigation ? tr("Navigation history is empty.") : tr("Search history is empty."));
+        return {};
+    }
+    item.name = key;
+    for (const auto &entry : entries)
+        item.modified = std::max(item.modified, entry.toObject().value(QStringLiteral("lastAccessedTime")).toVariant().toLongLong());
+    item.data = QJsonDocument(QJsonObject{{QStringLiteral("items"), entries}}).toJson();
+    if (item.data.size() > CloudGpx::downloadLimit) {
+        finish(tr("History exceeds the supported cloud backup size."));
+        return {};
+    }
+    finish({});
+    return item;
+}
+
+PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const QString &key)
+{
+    if (type == u"PROFILE")
+        return prepareCloudProfile(key);
     const bool navigation = type == u"NAVIGATION_HISTORY" && key == u"navigation_history.json";
-    if ((type == u"SEARCH_HISTORY" && key == u"search_history.json") || navigation) {
-        auto *history = navigation ? m_navigationHistory : m_searchHistory;
-        if (!history || !history->available()) {
-            finish(navigation ? tr("Navigation history is not available.") : tr("Search history is not available."));
-            return {};
-        }
-        const auto entries = history->backupEntries();
-        if (entries.isEmpty()) {
-            finish(navigation ? tr("Navigation history is empty.") : tr("Search history is empty."));
-            return {};
-        }
-        item.name = key;
-        for (const auto &entry : entries)
-            item.modified = std::max(item.modified, entry.toObject().value(QStringLiteral("lastAccessedTime")).toVariant().toLongLong());
-        item.data = QJsonDocument(QJsonObject{{QStringLiteral("items"), entries}}).toJson();
-        if (item.data.size() > CloudGpx::downloadLimit) {
-            finish(tr("History exceeds the supported cloud backup size."));
-            return {};
-        }
-        finish({});
-        return item;
-    }
+    if ((type == u"SEARCH_HISTORY" && key == u"search_history.json") || navigation)
+        return prepareCloudHistory(key, navigation);
+
+    CloudItem item;
+    item.type = type;
     const QTemporaryDir staging;
     if (!staging.isValid()) {
         finish(tr("Could not prepare the backup."));

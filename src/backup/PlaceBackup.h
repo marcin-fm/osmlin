@@ -85,6 +85,8 @@ signals:
     void routePlannerChanged();
 
 private:
+    CloudItem prepareCloudProfile(const QString &key);
+    CloudItem prepareCloudHistory(const QString &key, bool navigation);
     bool finish(const QString &error, const QString &result = {});
 
     Favorites &m_favorites;
