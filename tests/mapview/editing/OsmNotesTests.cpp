@@ -265,184 +265,258 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     QTRY_COMPARE(draftsPage->property("noteId").toString(), QStringLiteral("-2"));
 }
 
-void OsmEditingTest::publishesOsmBulkDrafts()
+namespace {
+struct BulkNotes
 {
     const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     NotesServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    server.postBody = "<osm version=\"0.6\"><note lat=\"0\" lon=\"0\"><id>51</id>"
-                      "<status>open</status><comments><comment><text>New entrance</text>"
-                      "</comment></comments></note></osm>";
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
-    OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")));
-    OsmBulkUpload bulk(notes, pois);
-    const QPointF location(0, 0);
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("New entrance")));
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Second entrance")));
-    const QVariantMap first{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-2")}};
-    const QVariantMap second{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-3")}};
-    QVERIFY(!bulk.start({first, first}, {}));
-    QVERIFY(!bulk.start({QVariantMap{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), QStringLiteral("-2")}}}, {}));
-    QVERIFY(bulk.start({first, second}, {}));
-    QVERIFY(!bulk.start({first}, {}));
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.posts.size(), 2);
-    QCOMPARE(bulk.results().size(), 2);
-    QVERIFY(bulk.results().at(0).toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(bulk.results().at(0).toMap().value(QStringLiteral("localRemoved")).toBool());
-    QVERIFY(notes.drafts().isEmpty());
+    QSettings settings{directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat};
+    const QPointF location{0, 0};
 
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
+    template<typename Scenario>
+    void run(Scenario scenario)
     {
-        // A second instance must reload before writing and may not silently publish
-        // a draft changed after the first instance selected it.
-        OsmNotes other(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
-        const auto id = QStringLiteral("-2");
-        const auto snapshot = notes.details(id);
-        QVERIFY(other.saveDraft(id, location, QStringLiteral("CREATE"), QStringLiteral("Edited elsewhere")));
-        QVERIFY(!notes.publishIfUnchanged(id, snapshot, false));
-        QCOMPARE(server.posts.size(), 2);
-        QCOMPARE(OsmNotes(directory.filePath(QStringLiteral("notes.json")), settings).details(id)
-                     .value(QStringLiteral("text")).toString(), QStringLiteral("Edited elsewhere"));
-        QVERIFY(notes.saveDraft(id, location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
-        QVERIFY(other.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Independent addition")));
-        QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Another addition")));
-        const OsmNotes fresh(directory.filePath(QStringLiteral("notes.json")), settings);
-        QCOMPARE(fresh.drafts().size(), 3);
+        QVERIFY(directory.isValid());
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        server.postBody = "<osm version=\"0.6\"><note lat=\"0\" lon=\"0\"><id>51</id>"
+                          "<status>open</status><comments><comment><text>New entrance</text>"
+                          "</comment></comments></note></osm>";
+        OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+        OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")));
+        OsmBulkUpload bulk(notes, pois);
+        scenario(notes, bulk);
     }
-    QVERIFY(bulk.start({first}, {}));
-    bulk.cancel();
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.posts.size(), 2);
-    QVERIFY(!notes.drafts().isEmpty());
-    QVERIFY(bulk.results().isEmpty());
+};
+}
 
-    // A timeout is ambiguous: preserve the draft and refuse automatic retry.
-    server.postStatus = "408 Request Timeout";
-    QVERIFY(bulk.start({first}, {}));
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.posts.size(), 3);
-    QCOMPARE(bulk.results().size(), 1);
-    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(notes.details(QStringLiteral("-2")).value(QStringLiteral("publicationUncertain")).toBool());
-    server.postStatus = "200 OK";
-    QVERIFY(bulk.start({first}, {}));
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.posts.size(), 3);
-    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("error")).toString().isEmpty());
+void OsmEditingTest::publishesOsmBulkDrafts()
+{
+    BulkNotes fixture;
+    fixture.run([&](OsmNotes &notes, OsmBulkUpload &bulk) {
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("New entrance")));
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Second entrance")));
+        const QVariantMap first{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-2")}};
+        const QVariantMap second{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-3")}};
+        QVERIFY(!bulk.start({first, first}, {}));
+        QVERIFY(!bulk.start({QVariantMap{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), QStringLiteral("-2")}}}, {}));
+        QVERIFY(bulk.start({first, second}, {}));
+        QVERIFY(!bulk.start({first}, {}));
+        QTRY_VERIFY(!bulk.running());
+        QCOMPARE(fixture.server.posts.size(), 2);
+        QCOMPARE(bulk.results().size(), 2);
+        QVERIFY(bulk.results().at(0).toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(bulk.results().at(0).toMap().value(QStringLiteral("localRemoved")).toBool());
+        QVERIFY(notes.drafts().isEmpty());
 
-    // A queued draft edited during another upload must not publish the new content silently.
-    server.postStatus = "200 OK";
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("First queued")));
-    const auto queued = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Second queued")));
-    const auto changed = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
-    const QVariantMap queuedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), queued}};
-    const QVariantMap changedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), changed}};
-    bool edited = false;
-    const auto connection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
-        if (!edited && bulk.results().size() == 1) {
-            edited = true;
-            QVERIFY(notes.saveDraft(changed, location, QStringLiteral("CREATE"), QStringLiteral("Edited after selection")));
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
+        {
+            // A second instance must reload before writing and may not silently publish
+            // a draft changed after the first instance selected it.
+            OsmNotes other(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings, fixture.server.endpoint());
+            const auto id = QStringLiteral("-2");
+            const auto snapshot = notes.details(id);
+            QVERIFY(other.saveDraft(id, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Edited elsewhere")));
+            QVERIFY(!notes.publishIfUnchanged(id, snapshot, false));
+            QCOMPARE(fixture.server.posts.size(), 2);
+            QCOMPARE(OsmNotes(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings).details(id)
+                         .value(QStringLiteral("text")).toString(), QStringLiteral("Edited elsewhere"));
+            QVERIFY(notes.saveDraft(id, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
+            QVERIFY(other.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Independent addition")));
+            QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Another addition")));
+            const OsmNotes fresh(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings);
+            QCOMPARE(fresh.drafts().size(), 3);
         }
+        QVERIFY(bulk.start({first}, {}));
+        bulk.cancel();
+        QTRY_VERIFY(!bulk.running());
+        QCOMPARE(fixture.server.posts.size(), 2);
+        QVERIFY(!notes.drafts().isEmpty());
+        QVERIFY(bulk.results().isEmpty());
     });
-    QVERIFY(bulk.start({queuedItem, changedItem}, {}));
-    QTRY_VERIFY(!bulk.running());
-    disconnect(connection);
-    QVERIFY(edited);
-    QCOMPARE(server.posts.size(), 4);
-    QCOMPARE(bulk.results().size(), 2);
-    QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("error")).toString().isEmpty());
-    QCOMPARE(notes.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+}
 
-    // Stopping after a completed upload leaves the remaining draft untouched.
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Upload before stopping")));
-    const auto beforeStop = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
-    const QVariantMap beforeStopItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), beforeStop}};
-    bool stopped = false;
-    const auto stopConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
-        if (!stopped && bulk.results().size() == 1) {
-            stopped = true;
-            bulk.cancel();
-        }
+void OsmEditingTest::refusesAmbiguousNoteRetry()
+{
+    BulkNotes fixture;
+    fixture.run([&](OsmNotes &notes, OsmBulkUpload &bulk) {
+        const QVariantMap first{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-2")}};
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
+        QVERIFY(bulk.start({first}, {}));
+        bulk.cancel();
+        QTRY_VERIFY(!bulk.running());
+        QVERIFY(fixture.server.posts.isEmpty());
+        QVERIFY(bulk.results().isEmpty());
+        QVERIFY(!notes.drafts().isEmpty());
+
+        // A timeout is ambiguous: preserve the draft and refuse automatic retry.
+        fixture.server.postStatus = "408 Request Timeout";
+        QVERIFY(bulk.start({first}, {}));
+        QTRY_VERIFY(!bulk.running());
+        QCOMPARE(fixture.server.posts.size(), 1);
+        QCOMPARE(bulk.results().size(), 1);
+        QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(notes.details(QStringLiteral("-2")).value(QStringLiteral("publicationUncertain")).toBool());
+        fixture.server.postStatus = "200 OK";
+        QVERIFY(bulk.start({first}, {}));
+        QTRY_VERIFY(!bulk.running());
+        QCOMPARE(fixture.server.posts.size(), 1);
+        QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("error")).toString().isEmpty());
+
+        const OsmNotes reopened(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings);
+        QVERIFY(reopened.details(QStringLiteral("-2")).value(QStringLiteral("publicationUncertain")).toBool());
     });
-    QVERIFY(bulk.start({beforeStopItem, changedItem}, {}));
-    QTRY_VERIFY(!bulk.running());
-    disconnect(stopConnection);
-    QVERIFY(stopped);
-    QCOMPARE(server.posts.size(), 5);
-    QCOMPARE(bulk.results().size(), 1);
-    QCOMPARE(notes.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+}
 
-    // A definite rejection of one item does not prevent the next item from uploading.
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Rejected note")));
-    const auto rejected = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Successful note")));
-    const auto successful = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
-    const QVariantMap rejectedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), rejected}};
-    const QVariantMap successfulItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), successful}};
-    server.postStatus = "403 Forbidden";
-    const auto failureConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
-        if (bulk.results().size() == 1)
-            server.postStatus = "200 OK";
+void OsmEditingTest::protectsEditedQueuedNote()
+{
+    BulkNotes fixture;
+    fixture.run([&](OsmNotes &notes, OsmBulkUpload &bulk) {
+        // A queued draft edited during another upload must not publish the new content silently.
+        fixture.server.postStatus = "200 OK";
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("First queued")));
+        const auto queued = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Second queued")));
+        const auto changed = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        const QVariantMap queuedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), queued}};
+        const QVariantMap changedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), changed}};
+        bool edited = false;
+        const auto connection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+            if (!edited && bulk.results().size() == 1) {
+                edited = true;
+                QVERIFY(notes.saveDraft(changed, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Edited after selection")));
+            }
+        });
+        QVERIFY(bulk.start({queuedItem, changedItem}, {}));
+        QTRY_VERIFY(!bulk.running());
+        disconnect(connection);
+        QVERIFY(edited);
+        QCOMPARE(fixture.server.posts.size(), 1);
+        QCOMPARE(bulk.results().size(), 2);
+        QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("error")).toString().isEmpty());
+        QCOMPARE(notes.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+
+        const OsmNotes reopened(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings);
+        QCOMPARE(reopened.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+        QVERIFY(reopened.details(queued).isEmpty());
     });
-    QVERIFY(bulk.start({rejectedItem, successfulItem}, {}));
-    QTRY_VERIFY(!bulk.running());
-    disconnect(failureConnection);
-    QCOMPARE(server.posts.size(), 7);
-    QCOMPARE(bulk.results().size(), 2);
-    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(!notes.details(rejected).isEmpty());
-    QVERIFY(!notes.details(rejected).value(QStringLiteral("publicationUncertain")).toBool());
-    QVERIFY(notes.details(successful).isEmpty());
+}
 
-    // Retrying the original mixed selection must not resend its completed item.
-    QVERIFY(bulk.start({rejectedItem, successfulItem}, {}));
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.posts.size(), 8);
-    QCOMPARE(bulk.results().size(), 2);
-    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("localRemoved")).toBool());
-    QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("error")).toString().isEmpty());
-    const auto rejectedRequest = QUrlQuery(QUrl::fromEncoded(server.posts.at(5)))
-                                     .queryItemValue(QStringLiteral("text"));
-    const auto successfulRequest = QUrlQuery(QUrl::fromEncoded(server.posts.at(6)))
-                                       .queryItemValue(QStringLiteral("text"));
-    const auto retryRequest = QUrlQuery(QUrl::fromEncoded(server.posts.at(7)))
-                                  .queryItemValue(QStringLiteral("text"));
-    QCOMPARE(rejectedRequest, QStringLiteral("Rejected note%0A%0A#osmlin"));
-    QCOMPARE(successfulRequest, QStringLiteral("Successful note%0A%0A#osmlin"));
-    QCOMPARE(retryRequest, rejectedRequest);
-    QVERIFY(notes.details(rejected).isEmpty());
-    QVERIFY(notes.details(successful).isEmpty());
+void OsmEditingTest::stopsAfterConfirmedNote()
+{
+    BulkNotes fixture;
+    fixture.run([&](OsmNotes &notes, OsmBulkUpload &bulk) {
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Edited after selection")));
+        const auto changed = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        const QVariantMap changedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), changed}};
+        // Stopping after a completed upload leaves the remaining draft untouched.
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Upload before stopping")));
+        const auto beforeStop = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        const QVariantMap beforeStopItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), beforeStop}};
+        bool stopped = false;
+        const auto stopConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+            if (!stopped && bulk.results().size() == 1) {
+                stopped = true;
+                bulk.cancel();
+            }
+        });
+        QVERIFY(bulk.start({beforeStopItem, changedItem}, {}));
+        QTRY_VERIFY(!bulk.running());
+        disconnect(stopConnection);
+        QVERIFY(stopped);
+        QCOMPARE(fixture.server.posts.size(), 1);
+        QCOMPARE(bulk.results().size(), 1);
+        QCOMPARE(notes.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
 
-    // A second writer can change the selected note before the queue dispatches.
-    // Reject that stale item, but still publish the next unchanged one.
-    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Unchanged note")));
-    const auto unchanged = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
-    const QVariantMap unchangedItem{{QStringLiteral("kind"), QStringLiteral("note")},
-                                    {QStringLiteral("id"), unchanged}};
-    OsmNotes writer(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
-    QVERIFY(bulk.start({changedItem, unchangedItem}, {}));
-    QVERIFY(writer.saveDraft(changed, location, QStringLiteral("CREATE"), QStringLiteral("Newer draft")));
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(bulk.results().size(), 2);
-    const auto staleResult = bulk.results().first().toMap();
-    QCOMPARE(staleResult.value(QStringLiteral("id")).toString(), changed);
-    QVERIFY(!staleResult.value(QStringLiteral("remoteConfirmed")).toBool());
-    QVERIFY(!staleResult.value(QStringLiteral("localRemoved")).toBool());
-    QVERIFY(!staleResult.value(QStringLiteral("error")).toString().isEmpty());
-    QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
-    QCOMPARE(server.posts.size(), 9);
-    QCOMPARE(QUrlQuery(QUrl::fromEncoded(server.posts.last())).queryItemValue(QStringLiteral("text")),
-             QStringLiteral("Unchanged note%0A%0A#osmlin"));
-    const OsmNotes reopened(directory.filePath(QStringLiteral("notes.json")), settings);
-    QCOMPARE(reopened.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Newer draft"));
-    QVERIFY(reopened.details(unchanged).isEmpty());
+        const OsmNotes reopened(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings);
+        QVERIFY(reopened.details(beforeStop).isEmpty());
+        QCOMPARE(reopened.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+    });
+}
+
+void OsmEditingTest::retriesOnlyRejectedNote()
+{
+    BulkNotes fixture;
+    fixture.run([&](OsmNotes &notes, OsmBulkUpload &bulk) {
+        // A definite rejection of one item does not prevent the next item from uploading.
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Rejected note")));
+        const auto rejected = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Successful note")));
+        const auto successful = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        const QVariantMap rejectedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), rejected}};
+        const QVariantMap successfulItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), successful}};
+        fixture.server.postStatus = "403 Forbidden";
+        const auto failureConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+            if (bulk.results().size() == 1)
+                fixture.server.postStatus = "200 OK";
+        });
+        QVERIFY(bulk.start({rejectedItem, successfulItem}, {}));
+        QTRY_VERIFY(!bulk.running());
+        disconnect(failureConnection);
+        QCOMPARE(fixture.server.posts.size(), 2);
+        QCOMPARE(bulk.results().size(), 2);
+        QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(!notes.details(rejected).isEmpty());
+        QVERIFY(!notes.details(rejected).value(QStringLiteral("publicationUncertain")).toBool());
+        QVERIFY(notes.details(successful).isEmpty());
+
+        // Retrying the original mixed selection must not resend its completed item.
+        QVERIFY(bulk.start({rejectedItem, successfulItem}, {}));
+        QTRY_VERIFY(!bulk.running());
+        QCOMPARE(fixture.server.posts.size(), 3);
+        QCOMPARE(bulk.results().size(), 2);
+        QVERIFY(bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(bulk.results().first().toMap().value(QStringLiteral("localRemoved")).toBool());
+        QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("error")).toString().isEmpty());
+        const auto rejectedRequest = QUrlQuery(QUrl::fromEncoded(fixture.server.posts.at(0)))
+                                         .queryItemValue(QStringLiteral("text"));
+        const auto successfulRequest = QUrlQuery(QUrl::fromEncoded(fixture.server.posts.at(1)))
+                                           .queryItemValue(QStringLiteral("text"));
+        const auto retryRequest = QUrlQuery(QUrl::fromEncoded(fixture.server.posts.at(2)))
+                                      .queryItemValue(QStringLiteral("text"));
+        QCOMPARE(rejectedRequest, QStringLiteral("Rejected note%0A%0A#osmlin"));
+        QCOMPARE(successfulRequest, QStringLiteral("Successful note%0A%0A#osmlin"));
+        QCOMPARE(retryRequest, rejectedRequest);
+        QVERIFY(notes.details(rejected).isEmpty());
+        QVERIFY(notes.details(successful).isEmpty());
+
+        const OsmNotes reopened(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings);
+        QVERIFY(reopened.drafts().isEmpty());
+    });
+}
+
+void OsmEditingTest::skipsStaleNoteBeforeDispatch()
+{
+    BulkNotes fixture;
+    fixture.run([&](OsmNotes &notes, OsmBulkUpload &bulk) {
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Edited after selection")));
+        const auto changed = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        const QVariantMap changedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), changed}};
+        // A second writer can change the selected note before the queue dispatches.
+        // Reject that stale item, but still publish the next unchanged one.
+        QVERIFY(notes.saveDraft({}, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Unchanged note")));
+        const auto unchanged = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+        const QVariantMap unchangedItem{{QStringLiteral("kind"), QStringLiteral("note")},
+                                        {QStringLiteral("id"), unchanged}};
+        OsmNotes writer(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings, fixture.server.endpoint());
+        QVERIFY(bulk.start({changedItem, unchangedItem}, {}));
+        QVERIFY(writer.saveDraft(changed, fixture.location, QStringLiteral("CREATE"), QStringLiteral("Newer draft")));
+        QTRY_VERIFY(!bulk.running());
+        QCOMPARE(bulk.results().size(), 2);
+        const auto staleResult = bulk.results().first().toMap();
+        QCOMPARE(staleResult.value(QStringLiteral("id")).toString(), changed);
+        QVERIFY(!staleResult.value(QStringLiteral("remoteConfirmed")).toBool());
+        QVERIFY(!staleResult.value(QStringLiteral("localRemoved")).toBool());
+        QVERIFY(!staleResult.value(QStringLiteral("error")).toString().isEmpty());
+        QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+        QCOMPARE(fixture.server.posts.size(), 1);
+        QCOMPARE(QUrlQuery(QUrl::fromEncoded(fixture.server.posts.last())).queryItemValue(QStringLiteral("text")),
+                 QStringLiteral("Unchanged note%0A%0A#osmlin"));
+        const OsmNotes reopened(fixture.directory.filePath(QStringLiteral("notes.json")), fixture.settings);
+        QCOMPARE(reopened.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Newer draft"));
+        QVERIFY(reopened.details(unchanged).isEmpty());
+    });
 }
 
 void OsmEditingTest::publishesOsmBulkWithTouch()

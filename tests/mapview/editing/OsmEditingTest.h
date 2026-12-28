@@ -19,6 +19,11 @@ private slots:
     void draftsOsmPoiWithTouch();
     void confirmsRealPoiDeletionWithTouch();
     void publishesOsmBulkDrafts();
+    void refusesAmbiguousNoteRetry();
+    void protectsEditedQueuedNote();
+    void stopsAfterConfirmedNote();
+    void retriesOnlyRejectedNote();
+    void skipsStaleNoteBeforeDispatch();
     void publishesOsmBulkPoiDrafts();
     void publishesOsmBulkWithTouch();
     void signsInToOsmAndPublishesEdits();
