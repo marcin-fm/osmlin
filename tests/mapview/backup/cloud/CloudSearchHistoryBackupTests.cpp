@@ -233,6 +233,21 @@ void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
     QVERIFY(local.prepareCloudItem("NAVIGATION_HISTORY", "navigation_history.json").data.contains("Updated"));
 }
 
+static void serveSearchHistory(CloudServer &server, const QByteArray &payload)
+{
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
+        {"200 OK", R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":12}]})"},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":12}]})"},
+        {"200 OK", CloudGpx::encodeGzip(payload)},
+        {"200 OK", QByteArray("bad gzip")},
+        {"200 OK", CloudGpx::encodeGzip(R"({})")},
+        {"200 OK", CloudGpx::encodeGzip(R"({"items":null})")}
+    };
+}
+
 void MapViewTest::cloudSearchHistory()
 {
     if (qEnvironmentVariableIsSet("OSMLIN_RESTORE_PROVIDER_DELETION")) {
@@ -252,17 +267,9 @@ void MapViewTest::cloudSearchHistory()
     const auto item = local.prepareCloudItem(QStringLiteral("SEARCH_HISTORY"), QStringLiteral("search_history.json"));
     QVERIFY(!item.data.isEmpty());
     CloudServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    server.results = {
-        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
-        {"200 OK", R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":12}]})"},
-        {"200 OK", R"({"status":"ok","updatetime":1234})"},
-        {"200 OK", R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":12}]})"},
-        {"200 OK", CloudGpx::encodeGzip(item.data)},
-        {"200 OK", QByteArray("bad gzip")},
-        {"200 OK", CloudGpx::encodeGzip(R"({})")},
-        {"200 OK", CloudGpx::encodeGzip(R"({"items":null})")}
-    };
+    serveSearchHistory(server, item.data);
+    if (QTest::currentTestFailed())
+        return;
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin(QStringLiteral("test@example.org"), true);
