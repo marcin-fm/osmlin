@@ -31,6 +31,22 @@
 
 using namespace MapViewTestSupport;
 
+namespace
+{
+std::shared_ptr<OsmAnd::GpxDocument::TrkSegment> makeSegment(
+    const QList<QPointF> &coordinates, const QDateTime &timestamp = {})
+{
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const auto &coordinate : coordinates) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {coordinate.y(), coordinate.x()};
+        point->timestamp = timestamp;
+        segment->points.append(point);
+    }
+    return segment;
+}
+}
+
 void MapViewTest::snapsMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -79,13 +95,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
                 && sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))->isVisible());
     auto recorded = std::make_shared<OsmAnd::GpxDocument>();
     auto recordedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
-    auto recordedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
-    for (const auto &coordinate : observed) {
-        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-        point->position = {coordinate.y(), coordinate.x()};
-        point->timestamp = QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00Z"), Qt::ISODate);
-        recordedSegment->points.append(point);
-    }
+    const auto recordedTime = QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00Z"), Qt::ISODate);
+    auto recordedSegment = makeSegment(observed, recordedTime);
     recordedTrack->segments.append(recordedSegment);
     recorded->tracks.append(recordedTrack);
 
@@ -172,7 +183,6 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     }
 
     // Missing source time must remain missing rather than acquire an epoch value.
-    const auto recordedTime = recordedSegment->points.first()->timestamp;
     for (const auto &time : {QDateTime(), QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc())}) {
         recordedSegment->points.first()->timestamp = time;
         MeasureRoute untimedStart;
@@ -391,12 +401,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
 
     OsmAnd::GpxDocument untimed;
     auto untimedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
-    auto untimedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
-    for (const auto &coordinate : observed) {
-        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-        point->position = {coordinate.y(), coordinate.x()};
-        untimedSegment->points.append(point);
-    }
+    auto untimedSegment = makeSegment(observed);
     untimedTrack->segments.append(untimedSegment);
     untimed.tracks.append(untimedTrack);
     QVERIFY(measurement->load(untimed));
@@ -430,12 +435,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(measurement->undo());
     QVERIFY(measurement->pointRoutingRestricted());
 
-    auto secondUntimedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
-    for (const auto &coordinate : observed) {
-        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
-        point->position = {coordinate.y(), coordinate.x()};
-        secondUntimedSegment->points.append(point);
-    }
+    auto secondUntimedSegment = makeSegment(observed);
     untimedTrack->segments.append(secondUntimedSegment);
     QVERIFY(measurement->load(untimed));
     const auto originalSegmentPaths = measurement->paths();
