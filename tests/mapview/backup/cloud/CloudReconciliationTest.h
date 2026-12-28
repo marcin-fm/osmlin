@@ -6,6 +6,8 @@ class CloudReconciliationTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void resolvesOptedInFavoriteSyncConflict();
+    void restoresUploadedVersionsAfterRestart();
     void cloudChoicePreparationInterruption_data();
     void cloudChoicePreparationInterruption();
     void cloudChoiceImportLifetime();

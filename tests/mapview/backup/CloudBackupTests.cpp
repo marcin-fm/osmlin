@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "cloud/CloudReconciliationTest.h"
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/backup/CloudServer.h"
 #include "mapview/backup/CloudTouch.h"
@@ -797,166 +798,172 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     verifyFavoriteGroupUpload(server);
     if (QTest::currentTestFailed())
         return;
+}
 
+void CloudReconciliationTest::resolvesOptedInFavoriteSyncConflict()
+{
     // Automatic backup is opt-in and only uploads selected local categories.
+    QTemporaryDir syncDir;
+    QSettings prefs(syncDir.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites syncFavorites(syncDir.filePath("favorites.gpx"));
+    Tracks syncTracks(syncDir.filePath("tracks"));
+    PlaceBackup syncLocal(syncFavorites, syncTracks);
+    QVERIFY(syncFavorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer fixture;
+    QVERIFY(fixture.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
+    fixture.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"500 Unavailable", "{}"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1236}]})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", inventory},
+        {"200 OK", inventory},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
+        {"500 Unavailable", "{}"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
+        {"200 OK", R"({"status":"ok","updatetime":1237})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235},{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":110,"updatetimems":1237}]})"}
+    };
+    CloudBackup sync(prefs, fixture.endpoint());
+    sync.setLocalBackup(syncLocal);
+    sync.begin("sync@example.org", true);
+    QTRY_VERIFY(sync.state() == CloudBackup::SignedIn && !sync.busy());
+    QVERIFY(!sync.autoSync());
+    sync.syncNow();
+    QCOMPARE(fixture.requests.size(), 2);
+    sync.setSyncCategoryEnabled("FAVOURITES", true);
+    sync.setAutoSync(true);
+    sync.syncNow();
+    QTRY_VERIFY(!sync.busy());
+    QVERIFY(!sync.error().isEmpty());
+    QCOMPARE(sync.lastSyncTime(), 0);
+    sync.syncNow();
+    QTRY_VERIFY(!sync.busy());
+    QVERIFY(sync.error().contains("previous upload"));
+    sync.retryPendingUpload();
+    QTRY_VERIFY(!sync.busy());
+    QVERIFY(sync.error().contains("conflict"));
+    QCOMPARE(fixture.requests.size(), 6); // changed remote prevents upload
+    sync.retryPendingUpload();
+    QTRY_VERIFY(!sync.busy());
+    QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
+    QVERIFY(sync.lastSyncTime() > 0);
+    QCOMPARE(fixture.requests.size(), 9);
+    QCOMPARE(fixture.requests.at(7).fields.queryItemValue("autoSync"), QStringLiteral("true"));
+    sync.syncNow();
+    QTRY_VERIFY(!sync.busy());
+    QCOMPARE(fixture.requests.size(), 10); // unchanged: no second upload
+    sync.syncNow();
+    QTRY_VERIFY(!sync.busy());
+    QCOMPARE(fixture.requests.size(), 11);
+    QVERIFY(sync.error().contains("conflict"));
+    QCOMPARE(sync.conflict().value("name").toString(), QStringLiteral("favorites-Trips.gpx"));
+    QCOMPARE(sync.conflict().value("remote").toLongLong(), qint64(1235));
+    sync.resolveConflictWithLocal();
+    QTRY_VERIFY(!sync.busy());
+    QVERIFY(!sync.error().isEmpty());
+    QVERIFY(!sync.conflict().isEmpty());
+    QVERIFY(syncFavorites.rowCount() > 0);
+    sync.resolveConflictWithLocal();
+    QTRY_VERIFY(!sync.busy());
+    QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
+    QVERIFY(sync.conflict().isEmpty());
+    QCOMPARE(sync.files().size(), 2);
+    sync.signOut();
+    QVERIFY(!sync.syncCategoryEnabled("GPX"));
+}
+
+void CloudReconciliationTest::restoresUploadedVersionsAfterRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("River & Hill.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    // Reopen real favorites, tracks and settings after successful uploads.
+    QTemporaryDir syncDir;
+    const auto prefsPath = syncDir.filePath("sync.ini");
+    const auto favoritesPath = syncDir.filePath("favorites.gpx");
+    const auto tracksPath = syncDir.filePath("tracks");
+    QByteArray favoriteExport;
+    QByteArray trackExport;
+    CloudServer fixture;
+    QVERIFY(fixture.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray favoritesInventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
+    const QByteArray bothInventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"River & Hill.gpx","filesize":100,"updatetimems":1235}]})";
+    fixture.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", favoritesInventory}, {"200 OK", R"({"status":"ok","updatetime":1235})"},
+        {"200 OK", bothInventory},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", bothInventory},
+        {"200 OK", bothInventory},
+        {"200 OK", bothInventory}, {"200 OK", R"({"status":"ok","updatetime":1236})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1236},{"type":"GPX","name":"River & Hill.gpx","filesize":100,"updatetimems":1235}]})"}
+    };
     {
-        QTemporaryDir syncDir;
-        QSettings prefs(syncDir.filePath("sync.ini"), QSettings::IniFormat);
-        Favorites syncFavorites(syncDir.filePath("favorites.gpx"));
-        Tracks syncTracks(syncDir.filePath("tracks"));
-        PlaceBackup syncLocal(syncFavorites, syncTracks);
-        QVERIFY(syncFavorites.add("Camp", "Trips", {24.11, 56.94}));
-        CloudServer fixture;
-        QVERIFY(fixture.listen(QHostAddress::LocalHost));
-        const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
-        fixture.results = {
-            {"200 OK", R"({"id":"1","accesstoken":"token"})"},
-            {"200 OK", R"({"allFiles":[]})"},
-            {"200 OK", R"({"allFiles":[]})"},
-            {"500 Unavailable", "{}"},
-            {"200 OK", R"({"allFiles":[]})"},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1236}]})"},
-            {"200 OK", R"({"allFiles":[]})"},
-            {"200 OK", R"({"status":"ok","updatetime":1234})"},
-            {"200 OK", inventory},
-            {"200 OK", inventory},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
-            {"500 Unavailable", "{}"},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
-            {"200 OK", R"({"status":"ok","updatetime":1237})"},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235},{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":110,"updatetimems":1237}]})"}
-        };
+        QSettings prefs(prefsPath, QSettings::IniFormat);
+        Favorites storedFavorites(favoritesPath);
+        Tracks storedTracks(tracksPath);
+        PlaceBackup storedLocal(storedFavorites, storedTracks);
+        QVERIFY(storedFavorites.add("Camp", "Trips", {24.11, 56.94}));
+        QVERIFY(storedTracks.importGpx(QUrl::fromLocalFile(source)));
+        favoriteExport = storedLocal.prepareCloudItem("FAVOURITES", "Trips").data;
+        trackExport = storedLocal.prepareCloudItem("GPX", storedTracks.fileName(0)).data;
         CloudBackup sync(prefs, fixture.endpoint());
-        sync.setLocalBackup(syncLocal);
-        sync.begin("sync@example.org", true);
+        sync.setLocalBackup(storedLocal);
+        sync.begin("restart@example.org", true);
         QTRY_VERIFY(sync.state() == CloudBackup::SignedIn && !sync.busy());
-        QVERIFY(!sync.autoSync());
-        sync.syncNow();
-        QCOMPARE(fixture.requests.size(), 2);
+        sync.setSyncCategoryEnabled("GPX", true);
         sync.setSyncCategoryEnabled("FAVOURITES", true);
         sync.setAutoSync(true);
         sync.syncNow();
         QTRY_VERIFY(!sync.busy());
-        QVERIFY(!sync.error().isEmpty());
-        QCOMPARE(sync.lastSyncTime(), 0);
-        sync.syncNow();
-        QTRY_VERIFY(!sync.busy());
-        QVERIFY(sync.error().contains("previous upload"));
-        sync.retryPendingUpload();
-        QTRY_VERIFY(!sync.busy());
-        QVERIFY(sync.error().contains("conflict"));
-        QCOMPARE(fixture.requests.size(), 6); // changed remote prevents upload
-        sync.retryPendingUpload();
-        QTRY_VERIFY(!sync.busy());
         QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
-        QVERIFY(sync.lastSyncTime() > 0);
-        QCOMPARE(fixture.requests.size(), 9);
-        QCOMPARE(fixture.requests.at(7).fields.queryItemValue("autoSync"), QStringLiteral("true"));
-        sync.syncNow();
-        QTRY_VERIFY(!sync.busy());
-        QCOMPARE(fixture.requests.size(), 10); // unchanged: no second upload
-        sync.syncNow();
-        QTRY_VERIFY(!sync.busy());
-        QCOMPARE(fixture.requests.size(), 11);
-        QVERIFY(sync.error().contains("conflict"));
-        QCOMPARE(sync.conflict().value("name").toString(), QStringLiteral("favorites-Trips.gpx"));
-        QCOMPARE(sync.conflict().value("remote").toLongLong(), qint64(1235));
-        sync.resolveConflictWithLocal();
-        QTRY_VERIFY(!sync.busy());
-        QVERIFY(!sync.error().isEmpty());
-        QVERIFY(!sync.conflict().isEmpty());
-        QVERIFY(syncFavorites.rowCount() > 0);
-        sync.resolveConflictWithLocal();
-        QTRY_VERIFY(!sync.busy());
-        QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
-        QVERIFY(sync.conflict().isEmpty());
-        QCOMPARE(sync.files().size(), 2);
-        sync.signOut();
-        QVERIFY(!sync.syncCategoryEnabled("GPX"));
+        QCOMPARE(fixture.requests.size(), 7);
+        prefs.sync();
+        QCOMPARE(prefs.status(), QSettings::NoError);
     }
-
-    // Reopen real favorites, tracks and settings after successful uploads.
     {
-        QTemporaryDir syncDir;
-        const auto prefsPath = syncDir.filePath("sync.ini");
-        const auto favoritesPath = syncDir.filePath("favorites.gpx");
-        const auto tracksPath = syncDir.filePath("tracks");
-        QByteArray favoriteExport;
-        QByteArray trackExport;
-        CloudServer fixture;
-        QVERIFY(fixture.listen(QHostAddress::LocalHost));
-        const QByteArray empty = R"({"allFiles":[]})";
-        const QByteArray favoritesInventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
-        const QByteArray bothInventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"River & Hill.gpx","filesize":100,"updatetimems":1235}]})";
-        fixture.results = {
-            {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-            {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"},
-            {"200 OK", favoritesInventory}, {"200 OK", R"({"status":"ok","updatetime":1235})"},
-            {"200 OK", bothInventory},
-            {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", bothInventory},
-            {"200 OK", bothInventory},
-            {"200 OK", bothInventory}, {"200 OK", R"({"status":"ok","updatetime":1236})"},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1236},{"type":"GPX","name":"River & Hill.gpx","filesize":100,"updatetimems":1235}]})"}
-        };
-        {
-            QSettings prefs(prefsPath, QSettings::IniFormat);
-            Favorites storedFavorites(favoritesPath);
-            Tracks storedTracks(tracksPath);
-            PlaceBackup storedLocal(storedFavorites, storedTracks);
-            QVERIFY(storedFavorites.add("Camp", "Trips", {24.11, 56.94}));
-            QVERIFY(storedTracks.importGpx(QUrl::fromLocalFile(source)));
-            favoriteExport = storedLocal.prepareCloudItem("FAVOURITES", "Trips").data;
-            trackExport = storedLocal.prepareCloudItem("GPX", storedTracks.fileName(0)).data;
-            CloudBackup sync(prefs, fixture.endpoint());
-            sync.setLocalBackup(storedLocal);
-            sync.begin("restart@example.org", true);
-            QTRY_VERIFY(sync.state() == CloudBackup::SignedIn && !sync.busy());
-            sync.setSyncCategoryEnabled("GPX", true);
-            sync.setSyncCategoryEnabled("FAVOURITES", true);
-            sync.setAutoSync(true);
-            sync.syncNow();
-            QTRY_VERIFY(!sync.busy());
-            QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
-            QCOMPARE(fixture.requests.size(), 7);
-            prefs.sync();
-            QCOMPARE(prefs.status(), QSettings::NoError);
-        }
-        {
-            QSettings prefs(prefsPath, QSettings::IniFormat);
-            Favorites storedFavorites(favoritesPath);
-            Tracks storedTracks(tracksPath);
-            PlaceBackup storedLocal(storedFavorites, storedTracks);
-            CloudBackup sync(prefs, fixture.endpoint());
-            sync.setLocalBackup(storedLocal);
-            sync.begin("restart@example.org", true);
-            QTRY_VERIFY(sync.state() == CloudBackup::SignedIn && !sync.busy());
-            QVERIFY(sync.autoSync());
-            QVERIFY(sync.syncCategoryEnabled("GPX"));
-            QVERIFY(sync.syncCategoryEnabled("FAVOURITES"));
-            QVERIFY(sync.lastSyncTime() > 0);
-            QCOMPARE(storedTracks.rowCount(), 1);
-            QVERIFY(storedFavorites.groups().contains("Trips"));
-            QCOMPARE(storedLocal.prepareCloudItem("FAVOURITES", "Trips").data, favoriteExport);
-            QCOMPARE(storedLocal.prepareCloudItem("GPX", storedTracks.fileName(0)).data, trackExport);
-            sync.syncNow();
-            QTRY_VERIFY(!sync.busy());
-            QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
-            QCOMPARE(fixture.requests.size(), 10); // inventory only; no duplicate uploads
-            QVERIFY(storedFavorites.editGroupAppearance("Trips", "Trips", "#ff123456",
-                                                        "camp", "square", true, false));
-            const auto changed = storedLocal.prepareCloudItem("FAVOURITES", "Trips").data;
-            QVERIFY(changed != favoriteExport);
-            QVERIFY(changed.contains("#ff123456"));
-            QVERIFY(changed.contains("camp"));
-            QVERIFY(changed.contains("square"));
-            sync.syncNow();
-            QTRY_VERIFY(!sync.busy());
-            QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
-            QCOMPARE(fixture.requests.size(), 13);
-            QCOMPARE(uploadedData(fixture.requests.at(11), "favorites-Trips.gpx"), changed);
-            prefs.sync();
-            QCOMPARE(prefs.status(), QSettings::NoError);
-        }
+        QSettings prefs(prefsPath, QSettings::IniFormat);
+        Favorites storedFavorites(favoritesPath);
+        Tracks storedTracks(tracksPath);
+        PlaceBackup storedLocal(storedFavorites, storedTracks);
+        CloudBackup sync(prefs, fixture.endpoint());
+        sync.setLocalBackup(storedLocal);
+        sync.begin("restart@example.org", true);
+        QTRY_VERIFY(sync.state() == CloudBackup::SignedIn && !sync.busy());
+        QVERIFY(sync.autoSync());
+        QVERIFY(sync.syncCategoryEnabled("GPX"));
+        QVERIFY(sync.syncCategoryEnabled("FAVOURITES"));
+        QVERIFY(sync.lastSyncTime() > 0);
+        QCOMPARE(storedTracks.rowCount(), 1);
+        QVERIFY(storedFavorites.groups().contains("Trips"));
+        QCOMPARE(storedLocal.prepareCloudItem("FAVOURITES", "Trips").data, favoriteExport);
+        QCOMPARE(storedLocal.prepareCloudItem("GPX", storedTracks.fileName(0)).data, trackExport);
+        sync.syncNow();
+        QTRY_VERIFY(!sync.busy());
+        QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
+        QCOMPARE(fixture.requests.size(), 10); // inventory only; no duplicate uploads
+        QVERIFY(storedFavorites.editGroupAppearance("Trips", "Trips", "#ff123456",
+                                                    "camp", "square", true, false));
+        const auto changed = storedLocal.prepareCloudItem("FAVOURITES", "Trips").data;
+        QVERIFY(changed != favoriteExport);
+        QVERIFY(changed.contains("#ff123456"));
+        QVERIFY(changed.contains("camp"));
+        QVERIFY(changed.contains("square"));
+        sync.syncNow();
+        QTRY_VERIFY(!sync.busy());
+        QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
+        QCOMPARE(fixture.requests.size(), 13);
+        QCOMPARE(uploadedData(fixture.requests.at(11), "favorites-Trips.gpx"), changed);
+        prefs.sync();
+        QCOMPARE(prefs.status(), QSettings::NoError);
     }
 }
