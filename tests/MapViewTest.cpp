@@ -294,11 +294,24 @@ static int stallRoutingWorker(const QString &directory)
 
 int main(int argc, char **argv)
 {
-    const auto shutdownProbe = qEnvironmentVariable("OSMLIN_TEST_SHUTDOWN_DIR");
-    if (argc == 2 && QByteArray(argv[1]) == "--native-router" && !shutdownProbe.isEmpty())
-        return stallRoutingWorker(shutdownProbe);
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router"
+        && qEnvironmentVariableIntValue("OSMLIN_TEST_SHUTDOWN_PARENT") == getppid()
+        && !qEnvironmentVariableIsEmpty("OSMLIN_TEST_SHUTDOWN_DIR"))
+        return stallRoutingWorker(qEnvironmentVariable("OSMLIN_TEST_SHUTDOWN_DIR"));
     if (argc == 2 && QByteArray(argv[1]) == "--native-router")
         return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
+    qunsetenv("OSMLIN_TEST_SHUTDOWN_DIR");
+    qunsetenv("OSMLIN_TEST_SHUTDOWN_PARENT");
+    QByteArray shutdownProbe;
+    if (argc == 6 && QByteArray(argv[1]) == "--suite" && QByteArray(argv[2]) == "track-target-gui"
+        && QByteArray(argv[3]) == "boundsShutdownThroughCoreRelease" && QByteArray(argv[4]) == "--shutdown-probe") {
+        shutdownProbe = argv[5];
+        if (shutdownProbe.isEmpty() || !qputenv("OSMLIN_TEST_SHUTDOWN_DIR", shutdownProbe)
+            || !qputenv("OSMLIN_TEST_SHUTDOWN_PARENT", QByteArray::number(getpid())))
+            return 26;
+        argc = 4;
+        argv[argc] = nullptr;
+    }
     if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker")
         return runPersistentTrackWorker(argc, argv);
     if (argc == 4 && QByteArray(argv[1]) == "--track-limit-worker")

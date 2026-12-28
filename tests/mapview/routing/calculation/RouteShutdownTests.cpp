@@ -96,12 +96,10 @@ static void runShutdownWatchdog()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert("OSMLIN_TEST_SHUTDOWN_DIR", directory.path());
-    process.setProcessEnvironment(environment);
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.start(QCoreApplication::applicationFilePath(),
-                  {"--suite", "track-target-gui", "boundsShutdownThroughCoreRelease"});
+                  {"--suite", "track-target-gui", "boundsShutdownThroughCoreRelease",
+                   "--shutdown-probe", directory.path()});
     QVERIFY(process.waitForStarted());
     QByteArray trace;
     QElapsedTimer setup;
