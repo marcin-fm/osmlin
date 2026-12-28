@@ -27,21 +27,9 @@ static QRgb interpolateTrackColor(const TrackPaletteStops &stops, double value)
                   int(a.blue() + t * (b.blue() - a.blue())),
                   int(a.alpha() + t * (b.alpha() - a.alpha()))).rgba();
 }
-
-
-QList<Tracks::Segment> TrackRenderAppearance::apply(const QList<Tracks::Segment> &displaySegments,
-                                                     const QVariantMap &appearance,
-                                                     const TrackPaletteFiles::Palette &palette,
-                                                     const TrackSlopeDisplay::TrackSlopes *slopes)
+static std::pair<double, double> gradientRange(const QList<Tracks::Segment> &displaySegments,
+                                               bool speedColoring, bool elevationColoring)
 {
-    QList<Tracks::Segment> segments;
-    const auto color = QColor::fromString(appearance.value(QStringLiteral("color")).toString());
-    const auto width = appearance.value(QStringLiteral("width")).toString();
-    const auto coloring = appearance.value(QStringLiteral("coloring")).toString();
-    const bool speedColoring = coloring == u"speed";
-    const bool elevationColoring = coloring == u"elevation";
-    const bool slopeColoring = coloring == u"slope";
-    const bool relativeSlope = palette.relativeSlope;
     double maximum = 0;
     double minimum = std::numeric_limits<double>::infinity();
     if (speedColoring)
@@ -60,6 +48,23 @@ QList<Tracks::Segment> TrackRenderAppearance::apply(const QList<Tracks::Segment>
         if (std::isfinite(minimum))
             maximum = std::max(highest, minimum + 50.0);
     }
+    return {minimum, maximum};
+}
+
+QList<Tracks::Segment> TrackRenderAppearance::apply(const QList<Tracks::Segment> &displaySegments,
+                                                     const QVariantMap &appearance,
+                                                     const TrackPaletteFiles::Palette &palette,
+                                                     const TrackSlopeDisplay::TrackSlopes *slopes)
+{
+    QList<Tracks::Segment> segments;
+    const auto color = QColor::fromString(appearance.value(QStringLiteral("color")).toString());
+    const auto width = appearance.value(QStringLiteral("width")).toString();
+    const auto coloring = appearance.value(QStringLiteral("coloring")).toString();
+    const bool speedColoring = coloring == u"speed";
+    const bool elevationColoring = coloring == u"elevation";
+    const bool slopeColoring = coloring == u"slope";
+    const bool relativeSlope = palette.relativeSlope;
+    const auto [minimum, maximum] = gradientRange(displaySegments, speedColoring, elevationColoring);
     int segmentIndex = 0;
     for (auto segment : displaySegments) {
         if (slopeColoring && slopes) {
