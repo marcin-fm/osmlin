@@ -449,6 +449,52 @@ void LocationTest::hudStatusAndOverlapTouch()
     QTRY_COMPARE(articleReturn->y(), largeSpacing);
 }
 
+template<class Tap>
+static void openCoordinateFormatAfterLayout(QQuickWindow *window, const Tap &tap)
+{
+    // Toggling a widget can rebuild the repeater before its RowLayout is
+    // polished. Observe the same button and scene bounds across presentations.
+    const auto formatButton = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("widgetFormat-coordinates_map_center"));
+    };
+    const auto formatBounds = [](QQuickItem *button) {
+        return button->mapRectToScene(button->boundingRect());
+    };
+    QTRY_VERIFY(formatButton());
+    QPointer<QQuickItem> button = formatButton();
+    qInfo() << "coordinate format before polish" << button.data() << formatBounds(button);
+    revealControl(button);
+    QVERIFY(button);
+    const auto offset = button->x();
+    const auto delayedX = offset - button->width();
+    button->setX(delayedX);
+    const auto staleCenter = formatBounds(button).center();
+    bool restored = false;
+    QObject context;
+    QVERIFY(QMetaObject::invokeMethod(&context, [button, offset, delayedX, &restored] {
+        if (button && button->x() == delayedX)
+            button->setX(offset);
+        restored = true;
+    }, Qt::QueuedConnection));
+    QTRY_VERIFY(restored);
+    QVERIFY(waitForFramePresentation(window));
+    button = formatButton();
+    QVERIFY(button);
+    revealControl(button);
+    const auto bounds = formatBounds(button);
+    QVERIFY(!bounds.contains(staleCenter));
+    qInfo() << "coordinate format first frame" << button.data() << bounds;
+    QVERIFY(waitForFramePresentation(window));
+    QVERIFY(button && button == formatButton());
+    QCOMPARE(formatBounds(button), bounds);
+    QSignalSpy clicked(button.data(), SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(!bounds.isEmpty());
+    QVERIFY(tap("widgetFormat-coordinates_map_center", bounds));
+    QTRY_COMPARE(clicked.count(), 1);
+    qInfo() << "coordinate format clicked" << button.data() << formatButton();
+}
+
 void LocationTest::showsCoordinateWidgetsWithTouch()
 {
     const QTemporaryDir directory;
@@ -523,45 +569,9 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
     QVERIFY(tap("showWidget-coordinates_current_location"));
     QTRY_VERIFY(item("showWidget-coordinates_current_location")
                 && item("showWidget-coordinates_current_location")->property("checked").toBool());
-    // Toggling a widget can rebuild the repeater before its RowLayout is
-    // polished. Observe the same button and scene bounds across presentations.
-    const auto formatButton = [&] { return item("widgetFormat-coordinates_map_center"); };
-    const auto formatBounds = [](QQuickItem *button) {
-        return button->mapRectToScene(button->boundingRect());
-    };
-    QTRY_VERIFY(formatButton());
-    QPointer<QQuickItem> button = formatButton();
-    qInfo() << "coordinate format before polish" << button.data() << formatBounds(button);
-    revealControl(button);
-    QVERIFY(button);
-    const auto offset = button->x();
-    const auto delayedX = offset - button->width();
-    button->setX(delayedX);
-    const auto staleCenter = formatBounds(button).center();
-    bool restored = false;
-    QObject context;
-    QVERIFY(QMetaObject::invokeMethod(&context, [button, offset, delayedX, &restored] {
-        if (button && button->x() == delayedX)
-            button->setX(offset);
-        restored = true;
-    }, Qt::QueuedConnection));
-    QTRY_VERIFY(restored);
-    QVERIFY(waitForFramePresentation(window));
-    button = formatButton();
-    QVERIFY(button);
-    revealControl(button);
-    const auto bounds = formatBounds(button);
-    QVERIFY(!bounds.contains(staleCenter));
-    qInfo() << "coordinate format first frame" << button.data() << bounds;
-    QVERIFY(waitForFramePresentation(window));
-    QVERIFY(button && button == formatButton());
-    QCOMPARE(formatBounds(button), bounds);
-    QSignalSpy clicked(button.data(), SIGNAL(clicked()));
-    QVERIFY(clicked.isValid());
-    QVERIFY(!bounds.isEmpty());
-    QVERIFY(tap("widgetFormat-coordinates_map_center", bounds));
-    QTRY_COMPARE(clicked.count(), 1);
-    qInfo() << "coordinate format clicked" << button.data() << formatButton();
+    openCoordinateFormatAfterLayout(window, tap);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap("widgetCoordinateFormatChoice"));
     const auto choice = [&] { return item("widgetCoordinateFormatChoice"); };
     QVERIFY(choice());
