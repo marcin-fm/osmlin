@@ -424,6 +424,154 @@ static const char *prepareRoadRouter(const RoutingFiles &files, const QString &p
     return nullptr;
 }
 
+namespace {
+
+// Stops split the native search into legs, but tunnel spans, alarms at
+// shared endpoints and contiguous GPX segments cross those boundaries.
+class RoadAssembly
+{
+public:
+    bool append(RouteProvider::Route &route, const NativeSegments &segments, const QString &profile,
+                RouteProvider::RouteGeometry *geometry, const RouteProvider::WorkerProgress &progress);
+    bool finish(RouteProvider::Route &route, const QList<QPointF> &targets, bool geometryOnly);
+
+private:
+    std::shared_ptr<Gpx::Track> track = std::make_shared<Gpx::Track>();
+    NativeSegments contiguous;
+    std::optional<qsizetype> tunnel;
+    QSet<RouteProvider::AlarmType> pointAlarms;
+    qsizetype lastAlarmPoint = -1;
+};
+
+bool RoadAssembly::append(RouteProvider::Route &route, const NativeSegments &segments, const QString &profile,
+                          RouteProvider::RouteGeometry *geometry, const RouteProvider::WorkerProgress &progress)
+{
+    for (auto segmentIt = segments.cbegin(); segmentIt != segments.cend(); ++segmentIt) {
+        if (progress && progress->cancelled)
+            return false;
+        const auto &segment = *segmentIt;
+        if (geometry)
+            geometry->segments.push_back(segment);
+        if (!contiguous.empty() && !segment->continuesBeyondRouteSegment(contiguous.back())) {
+            if (!geometry)
+                track->segments.append(RouteGpxExporter::exportSegment(contiguous));
+            contiguous.clear();
+        }
+        contiguous.push_back(segment);
+        const auto location = coordinate(segment->getStartPointX(), segment->getStartPointY());
+        const auto startPoint = !route.points.isEmpty() && route.points.constLast() == location
+            ? route.points.size() - 1 : route.points.size();
+        const auto step = segment->turnType ? instruction(*segment->turnType) : QString();
+        if (!step.isEmpty()) {
+            auto exitSegment = segmentIt;
+            if (segment->turnType->isRoundAbout()) {
+                while (std::next(exitSegment) != segments.cend()
+                       && (*exitSegment)->object->roundabout())
+                    ++exitSegment;
+            }
+            route.steps.append({location, step, segment->distance, startPoint,
+                                QString::fromStdString(segment->turnType->toXmlString()),
+                                segment->turnType->isSkipToSpeak(),
+                                laneDirections(segment->turnType->getLanes()),
+                                QString::fromStdString((*exitSegment)->object->getName()),
+                                QString::fromStdString((*exitSegment)->getRef("", false)),
+                                 segment->hasExitInfo() ? QString::fromStdString(segment->object->getExitRef())
+                                                        : QString(),
+                                 segment->turnType->getTurnAngle()});
+        } else if (!route.steps.isEmpty()) {
+            route.steps.last().distance += segment->distance;
+        }
+        route.distance += segment->distance;
+        const int first = segment->getStartPointIndex();
+        const int last = segment->getEndPointIndex();
+        const int direction = last >= first ? 1 : -1;
+        const bool inTunnel = segment->object->tunnel();
+        if (!inTunnel || (tunnel && route.alarms.at(*tunnel).last != startPoint))
+            tunnel.reset();
+        if (inTunnel && !tunnel) {
+            tunnel = route.alarms.size();
+            route.alarms.append({RouteProvider::AlarmType::Tunnel, startPoint, startPoint});
+        }
+        for (int i = first; i != last + direction; i += direction) {
+            if (progress && progress->cancelled)
+                return false;
+            const auto point = coordinate(segment->object->getPoint31XTile(i), segment->object->getPoint31YTile(i));
+            if (route.points.isEmpty() || route.points.constLast() != point)
+                route.points.append(point);
+            const auto pointIndex = route.points.size() - 1;
+            if (segment->object->hasTrafficLightAt(i)
+                && (route.trafficLights.isEmpty() || route.trafficLights.constLast() != pointIndex))
+                route.trafficLights.append(pointIndex);
+            if (pointIndex != lastAlarmPoint) {
+                lastAlarmPoint = pointIndex;
+                pointAlarms.clear();
+            }
+            for (const auto type : segment->object->getPointTypes(i)) {
+                const auto &rule = segment->object->region->quickGetEncodingRule(type);
+                const auto alarm = RouteProvider::pointAlarm(rule.getTag(), rule.getValue());
+                if (!alarm || !segment->object->isDirectionApplicable(direction > 0, i,
+                                  *alarm == RouteProvider::AlarmType::Stop ? first : -1, last))
+                    continue;
+                if (!pointAlarms.contains(*alarm)) {
+                    pointAlarms.insert(*alarm);
+                    route.alarms.append({*alarm, pointIndex, pointIndex});
+                }
+            }
+        }
+        if (tunnel) {
+            auto &alarm = route.alarms[*tunnel];
+            alarm.last = route.points.size() - 1;
+            alarm.length += segment->distance;
+        }
+        route.edgeTimes.resize(route.points.size() - 1);
+        const auto speed = RouteProvider::profileSpeed(profile);
+        if (startPoint > 0 && startPoint < route.points.size()
+            && route.edgeTimes.at(startPoint - 1) == 0) {
+            addSegmentTime(route, startPoint - 1, startPoint, 0, speed);
+        }
+        addSegmentTime(route, startPoint, route.points.size() - 1, segment->segmentTime, speed);
+        if (startPoint + 1 < route.points.size()) {
+            route.roads.append({{segment->object->id, location,
+                                 QString::fromStdString(segment->object->getName())},
+                                startPoint, route.points.size() - 1,
+                                    segment->object->getMaximumSpeed(
+                                        last > first, RouteProfileCatalog::speedLimitProfile(profile)),
+                                QString::fromStdString(segment->getRef("", false))});
+        }
+    }
+    return true;
+}
+
+bool RoadAssembly::finish(RouteProvider::Route &route, const QList<QPointF> &targets, bool geometryOnly)
+{
+    if (tunnel)
+        route.alarms[*tunnel].terminalTunnel = true;
+    if (route.points.size() < 2)
+        return false;
+    for (const auto seconds : route.edgeTimes)
+        route.duration += seconds;
+    for (auto &step : route.steps)
+        step.pointIndex = std::min(step.pointIndex, route.points.size() - 1);
+    if (geometryOnly)
+        return true;
+    track->segments.append(RouteGpxExporter::exportSegment(contiguous));
+    route.gpx = std::make_shared<Gpx>();
+    route.gpx->creator = QStringLiteral("OsmAndRouterV2");
+    route.gpx->tracks.append(track);
+    for (qsizetype i = 0; i < targets.size(); ++i) {
+        const auto target = targets.at(i);
+        auto waypoint = std::make_shared<Gpx::WptPt>();
+        waypoint->position = {target.y(), target.x()};
+        waypoint->name = i + 1 == targets.size() ? QCoreApplication::translate("RouteProvider", "Destination")
+            : QCoreApplication::translate("RouteProvider", "Stop %1").arg(i + 1);
+        waypoint->description = waypoint->name;
+        route.gpx->points.append(waypoint);
+    }
+    return true;
+}
+
+}
+
 RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl> &maps, const QPointF &start,
                                                const QPointF &end, const QString &profile,
                                                const QList<QPointF> &stops,
@@ -472,11 +620,7 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
     }
     auto targets = stops;
     targets.append(end);
-    auto track = std::make_shared<Gpx::Track>();
-    NativeSegments contiguous;
-    std::optional<qsizetype> tunnel;
-    QSet<RouteProvider::AlarmType> pointAlarms;
-    qsizetype lastAlarmPoint = -1;
+    RoadAssembly assembly;
     auto from = point31(start);
     for (qsizetype leg = 0; leg < targets.size(); ++leg) {
         if (progress && progress->cancelled)
@@ -499,128 +643,16 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
                                        : fail("No route found through all stops. Check offline map coverage.");
             }
 
-            for (auto segmentIt = segments.cbegin(); segmentIt != segments.cend(); ++segmentIt) {
-                if (progress && progress->cancelled)
-                    return fail("Route calculation cancelled.");
-                const auto &segment = *segmentIt;
-                if (geometry)
-                    geometry->segments.push_back(segment);
-                if (!contiguous.empty() && !segment->continuesBeyondRouteSegment(contiguous.back())) {
-                    if (!geometry)
-                        track->segments.append(RouteGpxExporter::exportSegment(contiguous));
-                    contiguous.clear();
-                }
-                contiguous.push_back(segment);
-                const auto location = coordinate(segment->getStartPointX(), segment->getStartPointY());
-                const auto startPoint = !route.points.isEmpty() && route.points.constLast() == location
-                    ? route.points.size() - 1 : route.points.size();
-                const auto step = segment->turnType ? instruction(*segment->turnType) : QString();
-                if (!step.isEmpty()) {
-                    auto exitSegment = segmentIt;
-                    if (segment->turnType->isRoundAbout()) {
-                        while (std::next(exitSegment) != segments.cend()
-                               && (*exitSegment)->object->roundabout())
-                            ++exitSegment;
-                    }
-                    route.steps.append({location, step, segment->distance, startPoint,
-                                        QString::fromStdString(segment->turnType->toXmlString()),
-                                        segment->turnType->isSkipToSpeak(),
-                                        laneDirections(segment->turnType->getLanes()),
-                                        QString::fromStdString((*exitSegment)->object->getName()),
-                                        QString::fromStdString((*exitSegment)->getRef("", false)),
-                                         segment->hasExitInfo() ? QString::fromStdString(segment->object->getExitRef())
-                                                                : QString(),
-                                         segment->turnType->getTurnAngle()});
-                } else if (!route.steps.isEmpty()) {
-                    route.steps.last().distance += segment->distance;
-                }
-                route.distance += segment->distance;
-                const int first = segment->getStartPointIndex();
-                const int last = segment->getEndPointIndex();
-                const int direction = last >= first ? 1 : -1;
-                const bool inTunnel = segment->object->tunnel();
-                if (!inTunnel || (tunnel && route.alarms.at(*tunnel).last != startPoint))
-                    tunnel.reset();
-                if (inTunnel && !tunnel) {
-                    tunnel = route.alarms.size();
-                    route.alarms.append({RouteProvider::AlarmType::Tunnel, startPoint, startPoint});
-                }
-                for (int i = first; i != last + direction; i += direction) {
-                    if (progress && progress->cancelled)
-                        return fail("Route calculation cancelled.");
-                    const auto point = coordinate(segment->object->getPoint31XTile(i), segment->object->getPoint31YTile(i));
-                    if (route.points.isEmpty() || route.points.constLast() != point)
-                        route.points.append(point);
-                    const auto pointIndex = route.points.size() - 1;
-                    if (segment->object->hasTrafficLightAt(i)
-                        && (route.trafficLights.isEmpty() || route.trafficLights.constLast() != pointIndex))
-                        route.trafficLights.append(pointIndex);
-                    if (pointIndex != lastAlarmPoint) {
-                        lastAlarmPoint = pointIndex;
-                        pointAlarms.clear();
-                    }
-                    for (const auto type : segment->object->getPointTypes(i)) {
-                        const auto &rule = segment->object->region->quickGetEncodingRule(type);
-                        const auto alarm = RouteProvider::pointAlarm(rule.getTag(), rule.getValue());
-                        if (!alarm || !segment->object->isDirectionApplicable(direction > 0, i,
-                                          *alarm == RouteProvider::AlarmType::Stop ? first : -1, last))
-                            continue;
-                        if (!pointAlarms.contains(*alarm)) {
-                            pointAlarms.insert(*alarm);
-                            route.alarms.append({*alarm, pointIndex, pointIndex});
-                        }
-                    }
-                }
-                if (tunnel) {
-                    auto &alarm = route.alarms[*tunnel];
-                    alarm.last = route.points.size() - 1;
-                    alarm.length += segment->distance;
-                }
-                route.edgeTimes.resize(route.points.size() - 1);
-                const auto speed = RouteProvider::profileSpeed(profile);
-                if (startPoint > 0 && startPoint < route.points.size()
-                    && route.edgeTimes.at(startPoint - 1) == 0) {
-                    addSegmentTime(route, startPoint - 1, startPoint, 0, speed);
-                }
-                addSegmentTime(route, startPoint, route.points.size() - 1, segment->segmentTime, speed);
-                if (startPoint + 1 < route.points.size()) {
-                    route.roads.append({{segment->object->id, location,
-                                         QString::fromStdString(segment->object->getName())},
-                                        startPoint, route.points.size() - 1,
-                                            segment->object->getMaximumSpeed(
-                                                last > first, RouteProfileCatalog::speedLimitProfile(profile)),
-                                        QString::fromStdString(segment->getRef("", false))});
-                }
-            }
+            if (!assembly.append(route, segments, profile, geometry, progress))
+                return fail("Route calculation cancelled.");
         }
         if (leg < stops.size())
             route.stopIndices.append(route.points.size() - 1);
         from = to;
     }
 
-    if (tunnel)
-        route.alarms[*tunnel].terminalTunnel = true;
-    if (route.points.size() < 2)
+    if (!assembly.finish(route, targets, geometry != nullptr))
         return fail("No route found. Check that offline maps cover both endpoints.");
-    for (const auto seconds : route.edgeTimes)
-        route.duration += seconds;
-    for (auto &step : route.steps)
-        step.pointIndex = std::min(step.pointIndex, route.points.size() - 1);
-    if (geometry)
-        return route;
-    track->segments.append(RouteGpxExporter::exportSegment(contiguous));
-    route.gpx = std::make_shared<Gpx>();
-    route.gpx->creator = QStringLiteral("OsmAndRouterV2");
-    route.gpx->tracks.append(track);
-    for (qsizetype i = 0; i < targets.size(); ++i) {
-        const auto target = targets.at(i);
-        auto waypoint = std::make_shared<Gpx::WptPt>();
-        waypoint->position = {target.y(), target.x()};
-        waypoint->name = i + 1 == targets.size() ? QCoreApplication::translate("RouteProvider", "Destination")
-            : QCoreApplication::translate("RouteProvider", "Stop %1").arg(i + 1);
-        waypoint->description = waypoint->name;
-        route.gpx->points.append(waypoint);
-    }
     return route;
 }
 
