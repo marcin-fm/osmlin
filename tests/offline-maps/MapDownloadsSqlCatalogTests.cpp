@@ -20,12 +20,8 @@
 #include <QUrlQuery>
 #include <algorithm>
 
-void MapDownloadsTest::managesRasterCatalog()
+static void createRasterDatabase(const QString &source)
 {
-    using namespace MapDownloadFixtures;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto source = directory.filePath(QStringLiteral("source.db"));
     QImage tile(256, 256, QImage::Format_ARGB32);
     tile.fill(Qt::blue);
     QByteArray image;
@@ -46,16 +42,35 @@ void MapDownloadsTest::managesRasterCatalog()
         query.addBindValue(image);
         QVERIFY(query.exec());
     }
-    QFile file(source);
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    const auto bytes = file.readAll();
-    file.close();
-    const auto feed = directory.filePath(QStringLiteral("index.gz"));
+}
+
+static void writeRasterIndex(const QString &feed)
+{
+    using namespace MapDownloadFixtures;
     QVERIFY(writeFile(feed, archiveBytes("index.xml",
         "<osmand_regions><region type=\"hillshade\" name=\"terrain.sqlitedb\" timestamp=\"1700000000000\"/>"
         "<region type=\"slope\" name=\"slope.sqlitedb\"/><region type=\"sqlite\" name=\"tiles.sqlitedb\"/>"
         "<region type=\"map\" name=\"generic.sqlitedb\"/><region type=\"slope\" name=\"../bad.sqlitedb\"/>"
         "</osmand_regions>", true)));
+}
+
+void MapDownloadsTest::managesRasterCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.db"));
+    createRasterDatabase(source);
+    if (QTest::currentTestFailed())
+        return;
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    file.close();
+    const auto feed = directory.filePath(QStringLiteral("index.gz"));
+    writeRasterIndex(feed);
+    if (QTest::currentTestFailed())
+        return;
     QFile catalog(feed);
     QVERIFY(catalog.open(QIODevice::ReadOnly));
     const auto index = MapCatalog::readIndex(catalog.readAll());
