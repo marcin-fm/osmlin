@@ -701,29 +701,111 @@ void MapMarkerTest::enablesFavoriteMarkersWithTouch()
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     moveAllAndUndo(window, markers, favorites, tap);
 }
-namespace {
-void writeWaypointGroup(const QString &trackPath)
+static void writeWaypointGroup(const QString &trackPath)
 {
     QFile source(trackPath);
     QVERIFY(source.open(QIODevice::WriteOnly));
     QCOMPARE(source.write(waypointGroupGpx), waypointGroupGpx.size());
-    source.close();
 }
+
+static void checkInterruptedMarkerCommit(const QTemporaryDir &directory, const QString &file,
+                                         const QString &bulkPath, qsizetype activeCount)
+{
+    // Simulate process interruption after a source write, both before and
+    // after the marker store's atomic commit.
+    {
+        const auto transaction = QStringLiteral("interrupted-transaction");
+        const qint64 visited = 1700000000000;
+        Tracks tracks(directory.path());
+        const auto point = tracks.waypoints(0).first();
+        const auto secondPoint = tracks.waypoints(0).last();
+        const QJsonObject entry{{QStringLiteral("favorite"), false},
+            {QStringLiteral("favoriteId"), QString()}, {QStringLiteral("group"), QString()},
+            {QStringLiteral("name"), point.name}, {QStringLiteral("longitude"), point.location.x()},
+            {QStringLiteral("latitude"), point.location.y()}, {QStringLiteral("track"), file},
+            {QStringLiteral("waypoint"), point.index}, {QStringLiteral("before"), 0},
+            {QStringLiteral("after"), visited}};
+        auto secondEntry = entry;
+        secondEntry.insert(QStringLiteral("name"), secondPoint.name);
+        secondEntry.insert(QStringLiteral("longitude"), secondPoint.location.x());
+        secondEntry.insert(QStringLiteral("latitude"), secondPoint.location.y());
+        secondEntry.insert(QStringLiteral("waypoint"), secondPoint.index);
+        const auto journalPath = bulkPath + QStringLiteral(".history-journal");
+        const auto writeJournal = [&] {
+            QFile journal(journalPath);
+            if (!journal.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                return false;
+            const auto data = QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
+                {QStringLiteral("transaction"), transaction},
+                {QStringLiteral("entries"), QJsonArray{entry, secondEntry}}}).toJson();
+            return journal.write(data) == data.size();
+        };
+        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited));
+        QVERIFY(writeJournal());
+        MapMarkers recovered(bulkPath, nullptr, &tracks);
+        QVERIFY2(recovered.error().isEmpty(), qPrintable(recovered.error()));
+        QVERIFY(!tracks.waypoints(0).first().passed);
+        QVERIFY(!QFileInfo::exists(journalPath));
+        QCOMPARE(recovered.activeMarkers().size(), activeCount);
+
+        QFile store(bulkPath);
+        QVERIFY(store.open(QIODevice::ReadOnly));
+        auto root = QJsonDocument::fromJson(store.readAll()).object();
+        store.close();
+        root.insert(QStringLiteral("historyTransaction"), transaction);
+        QVERIFY(store.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        const auto data = QJsonDocument(root).toJson();
+        QCOMPARE(store.write(data), data.size());
+        store.close();
+        QVERIFY(writeJournal());
+        MapMarkers committed(bulkPath, nullptr, &tracks);
+        QVERIFY2(committed.error().isEmpty(), qPrintable(committed.error()));
+        QCOMPARE(tracks.waypoints(0).first().visitedAt, visited);
+        QCOMPARE(tracks.waypoints(0).last().visitedAt, visited);
+        QVERIFY(!QFileInfo::exists(journalPath));
+        // A conflicting external edit must not be overwritten on recovery.
+        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited + 1000));
+        QVERIFY(tracks.setWaypointVisitedAt(0, secondPoint.index, 0));
+        QVERIFY(writeJournal());
+        MapMarkers conflict(bulkPath, nullptr, &tracks);
+        QVERIFY(!conflict.error().isEmpty());
+        QVERIFY(QFileInfo::exists(journalPath));
+        QCOMPARE(tracks.waypoints(0).first().visitedAt, visited + 1000);
+        QCOMPARE(tracks.waypoints(0).last().visitedAt, qint64(0));
+        QVERIFY(!conflict.add(QStringLiteral("Blocked"), {24, 56}));
+        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited));
+        MapMarkers retry(bulkPath, nullptr, &tracks);
+        QVERIFY2(retry.error().isEmpty(), qPrintable(retry.error()));
+        QVERIFY(!QFileInfo::exists(journalPath));
+        QCOMPARE(tracks.waypoints(0).last().visitedAt, visited);
+        QFile badJournal(journalPath);
+        QVERIFY(badJournal.open(QIODevice::WriteOnly));
+        QCOMPARE(badJournal.write("{broken"), qint64(7));
+        badJournal.close();
+        MapMarkers invalid(bulkPath, nullptr, &tracks);
+        QVERIFY(!invalid.error().isEmpty());
+        QVERIFY(!invalid.add(QStringLiteral("Blocked"), {24, 56}));
+        QVERIFY(QFileInfo::exists(journalPath));
+        QVERIFY(badJournal.remove());
+    }
+    {
+        Tracks tracks(directory.path());
+        QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).first().index, 0));
+        QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).last().index, 0));
+    }
 }
 
 void MapMarkerTest::recoversWaypointHistoryAcrossMarkerCommit()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const QDir folder(directory.path());
     const auto file = QStringLiteral("Trip.gpx");
-    const auto trackPath = folder.filePath(file);
-    writeWaypointGroup(trackPath);
+    writeWaypointGroup(directory.filePath(file));
     if (QTest::currentTestFailed())
         return;
     // Bulk history and undo include multiple GPX points and standalone
     // markers, preserving the original active order across restart.
-    const auto bulkPath = folder.filePath(QStringLiteral("bulk-markers.json"));
+    const auto bulkPath = directory.filePath(QStringLiteral("bulk-markers.json"));
     QList<MapMarkers::Marker> bulkBefore;
     {
         Tracks tracks(directory.path());
@@ -779,88 +861,7 @@ void MapMarkerTest::recoversWaypointHistoryAcrossMarkerCommit()
         QVERIFY(!tracks.waypoints(0).first().passed);
         QVERIFY(!tracks.waypoints(0).last().passed);
     }
-    // Simulate process interruption after a source write, both before and
-    // after the marker store's atomic commit.
-    {
-        const auto transaction = QStringLiteral("interrupted-transaction");
-        const qint64 visited = 1700000000000;
-        Tracks tracks(directory.path());
-        const auto point = tracks.waypoints(0).first();
-        const auto secondPoint = tracks.waypoints(0).last();
-        const QJsonObject entry{{QStringLiteral("favorite"), false},
-            {QStringLiteral("favoriteId"), QString()}, {QStringLiteral("group"), QString()},
-            {QStringLiteral("name"), point.name}, {QStringLiteral("longitude"), point.location.x()},
-            {QStringLiteral("latitude"), point.location.y()}, {QStringLiteral("track"), file},
-            {QStringLiteral("waypoint"), point.index}, {QStringLiteral("before"), 0},
-            {QStringLiteral("after"), visited}};
-        auto secondEntry = entry;
-        secondEntry.insert(QStringLiteral("name"), secondPoint.name);
-        secondEntry.insert(QStringLiteral("longitude"), secondPoint.location.x());
-        secondEntry.insert(QStringLiteral("latitude"), secondPoint.location.y());
-        secondEntry.insert(QStringLiteral("waypoint"), secondPoint.index);
-        const auto journalPath = bulkPath + QStringLiteral(".history-journal");
-        const auto writeJournal = [&] {
-            QFile journal(journalPath);
-            if (!journal.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                return false;
-            const auto data = QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
-                {QStringLiteral("transaction"), transaction},
-                {QStringLiteral("entries"), QJsonArray{entry, secondEntry}}}).toJson();
-            return journal.write(data) == data.size();
-        };
-        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited));
-        QVERIFY(writeJournal());
-        MapMarkers recovered(bulkPath, nullptr, &tracks);
-        QVERIFY2(recovered.error().isEmpty(), qPrintable(recovered.error()));
-        QVERIFY(!tracks.waypoints(0).first().passed);
-        QVERIFY(!QFileInfo::exists(journalPath));
-        QCOMPARE(recovered.activeMarkers().size(), bulkBefore.size());
-
-        QFile store(bulkPath);
-        QVERIFY(store.open(QIODevice::ReadOnly));
-        auto root = QJsonDocument::fromJson(store.readAll()).object();
-        store.close();
-        root.insert(QStringLiteral("historyTransaction"), transaction);
-        QVERIFY(store.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        const auto data = QJsonDocument(root).toJson();
-        QCOMPARE(store.write(data), data.size());
-        store.close();
-        QVERIFY(writeJournal());
-        MapMarkers committed(bulkPath, nullptr, &tracks);
-        QVERIFY2(committed.error().isEmpty(), qPrintable(committed.error()));
-        QCOMPARE(tracks.waypoints(0).first().visitedAt, visited);
-        QCOMPARE(tracks.waypoints(0).last().visitedAt, visited);
-        QVERIFY(!QFileInfo::exists(journalPath));
-        // A conflicting external edit must not be overwritten on recovery.
-        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited + 1000));
-        QVERIFY(tracks.setWaypointVisitedAt(0, secondPoint.index, 0));
-        QVERIFY(writeJournal());
-        MapMarkers conflict(bulkPath, nullptr, &tracks);
-        QVERIFY(!conflict.error().isEmpty());
-        QVERIFY(QFileInfo::exists(journalPath));
-        QCOMPARE(tracks.waypoints(0).first().visitedAt, visited + 1000);
-        QCOMPARE(tracks.waypoints(0).last().visitedAt, qint64(0));
-        QVERIFY(!conflict.add(QStringLiteral("Blocked"), {24, 56}));
-        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited));
-        MapMarkers retry(bulkPath, nullptr, &tracks);
-        QVERIFY2(retry.error().isEmpty(), qPrintable(retry.error()));
-        QVERIFY(!QFileInfo::exists(journalPath));
-        QCOMPARE(tracks.waypoints(0).last().visitedAt, visited);
-        QFile badJournal(journalPath);
-        QVERIFY(badJournal.open(QIODevice::WriteOnly));
-        QCOMPARE(badJournal.write("{broken"), qint64(7));
-        badJournal.close();
-        MapMarkers invalid(bulkPath, nullptr, &tracks);
-        QVERIFY(!invalid.error().isEmpty());
-        QVERIFY(!invalid.add(QStringLiteral("Blocked"), {24, 56}));
-        QVERIFY(QFileInfo::exists(journalPath));
-        QVERIFY(badJournal.remove());
-    }
-    {
-        Tracks tracks(directory.path());
-        QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).first().index, 0));
-        QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).last().index, 0));
-    }
+    checkInterruptedMarkerCommit(directory, file, bulkPath, bulkBefore.size());
 }
 
 void MapMarkerTest::synchronizesTrackWaypointMarkers()
