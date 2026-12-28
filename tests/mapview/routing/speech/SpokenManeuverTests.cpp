@@ -204,6 +204,14 @@ struct MapViewTest::SpeechExamples {
         QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
     }
 
+    static QStringList commandNames(const QVariantList &commands)
+    {
+        QStringList names;
+        for (const auto &command : commands)
+            names.append(command.toMap().value(QStringLiteral("name")).toString());
+        return names;
+    }
+
     static void intermediateDistance(double followingMetres)
     {
         RoutePlanner targetPlanner;
@@ -250,9 +258,7 @@ struct MapViewTest::SpeechExamples {
         QVariantList commands;
         for (const auto &event : recorded)
             commands.append(event.at(1).toList());
-        QStringList names;
-        for (const auto &command : commands)
-            names.append(command.toMap().value(QStringLiteral("name")).toString());
+        const auto names = commandNames(commands);
         if (near) {
             QCOMPARE(names, (QStringList{QStringLiteral("turn"), QStringLiteral("then"),
                                          QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
@@ -303,22 +309,16 @@ struct MapViewTest::SpeechExamples {
         QCOMPARE(directions.last().turn, QStringLiteral("TL"));
         closeFollowing.guidanceFollowingStep = directions.size() - 1;
         closeFollowing.guidanceFollowingDistance = 1;
-        const auto commandNames = [&associatedCommands] {
-            QStringList names;
-            for (const auto &command : associatedCommands.takeFirst().at(1).toList())
-                names.append(command.toMap().value(QStringLiteral("name")).toString());
-            return names;
-        };
         associatedPlanner.m_announcements.reset();
         associatedPlanner.announce(prepareProgress, atStart);
         QCOMPARE(associatedCommands.size(), 1);
-        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+        QCOMPARE(commandNames(associatedCommands.takeFirst().at(1).toList()), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
         associatedPlanner.announce(closeFollowing, atStart);
         QCOMPARE(associatedCommands.size(), 1);
-        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"), QStringLiteral("bear_left")}));
+        QCOMPARE(commandNames(associatedCommands.takeFirst().at(1).toList()), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"), QStringLiteral("bear_left")}));
         associatedPlanner.announce(closeFollowing, atStart, true);
         QCOMPARE(associatedCommands.size(), 1);
-        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
+        QCOMPARE(commandNames(associatedCommands.takeFirst().at(1).toList()), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
                                              QStringLiteral("bear_left"), QStringLiteral("and_arrive_intermediate")}));
         QVERIFY(associatedSpeech.isEmpty());
 
@@ -345,7 +345,7 @@ struct MapViewTest::SpeechExamples {
         associatedPlanner.m_announcements.reset();
         associatedPlanner.announce(associatedProgress, atStart);
         QCOMPARE(associatedCommands.size(), 1);
-        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+        QCOMPARE(commandNames(associatedCommands.takeFirst().at(1).toList()), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
         associatedPlanner.setVoiceMuted(true);
         associatedPlanner.m_announcements.reset();
         associatedPlanner.announce(associatedProgress, atStart);
@@ -548,10 +548,8 @@ struct MapViewTest::SpeechExamples {
         planner.announce(farProgress, fix);
         QCOMPARE(recorded.size(), 1);
         const auto continueCommands = recorded.takeFirst().at(1).toList();
-        QCOMPARE(continueCommands.size(), 3);
-        QCOMPARE(continueCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
-        QCOMPARE(continueCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
-        QCOMPARE(continueCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+        QCOMPARE(commandNames(continueCommands), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
+                                                     QStringLiteral("take_exit")}));
         planner.setSpeakExitNumbers(false);
         planner.setSpeakStreetNames(true);
         planner.m_announcements.reset();
@@ -714,10 +712,8 @@ struct MapViewTest::SpeechExamples {
         QCOMPARE(recorded.size(), 1);
         QVERIFY(recorded.first().at(0).toString().contains(QStringLiteral("Main Street")));
         const auto periodicCommands = recorded.takeFirst().at(1).toList();
-        QCOMPARE(periodicCommands.size(), 3);
-        QCOMPARE(periodicCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
-        QCOMPARE(periodicCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
-        QCOMPARE(periodicCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+        QCOMPARE(commandNames(periodicCommands), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
+                                                     QStringLiteral("take_exit")}));
         planner.m_result.m_route.steps[0].exitRef = QStringLiteral("24A");
         planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
         planner.announce(progress, fix);
@@ -735,10 +731,8 @@ struct MapViewTest::SpeechExamples {
         planner.announce(straight, fix);
         QCOMPARE(recorded.size(), 1);
         const auto straightCommands = recorded.takeFirst().at(1).toList();
-        QCOMPARE(straightCommands.size(), 3);
-        QCOMPARE(straightCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
-        QCOMPARE(straightCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
-        QCOMPARE(straightCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+        QCOMPARE(commandNames(straightCommands), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
+                                                     QStringLiteral("turn")}));
     }
 
     static void roundaboutApproach(RoutePlanner &planner, QGeoPositionInfo &fix, QSignalSpy &speech,
