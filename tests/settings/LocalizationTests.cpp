@@ -7,6 +7,140 @@
 #include "settings/InterfaceLocale.h"
 #include "search/HistoryPoiCategoryTitle.h"
 
+static bool checkMainMessages()
+{
+    for (const auto *message : {"Configure map", "My Places", "Plan a route", "Directions", "Dashboard",
+                                "Offline maps", "Trip recording", "Weather", "Travel guides",
+                                "Plugins", "Help", "Data storage", "AIS receiver", "Vehicle metrics",
+                                "External sensors", "Navigation information", "Parking position",
+                                "Sky map", "Backup and restore", "Audio/video notes",
+                                "OpenStreetMap notes", "OpenStreetMap edits", "App profiles",
+                                "Map markers", "Display language", "System default", "User profile", "OsmAnd profile",
+                                "Manually rotated", "Movement direction", "Compass direction", "North is up",
+                                "Translations are incomplete. Untranslated text appears in English.",
+                                "Restart osmlin to apply the display language."}) {
+        if (QCoreApplication::translate("Main", message) == QString::fromLatin1(message)) {
+            std::fprintf(stderr, "Missing Main translation: %s\n", message);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkStartupMessages()
+{
+    for (const auto *message : {"Default profile", "Last used",
+                                "Select the profile that will be used on application start.",
+                                "Default profile: %1"}) {
+        const auto translated = QCoreApplication::translate("ProfilesPage", message);
+        if (translated == QString::fromLatin1(message)
+            || (QString::fromLatin1(message).contains(QStringLiteral("%1"))
+                && !translated.contains(QStringLiteral("%1"))))
+            return false;
+    }
+    return true;
+}
+
+static bool checkOrientationMessages()
+{
+    for (const auto *message : {"Rotate map to:",
+                                "Double tap the compass button to switch the map orientation mode."}) {
+        if (QCoreApplication::translate("ProfilesPage", message) == QString::fromLatin1(message)) {
+            std::fprintf(stderr, "Missing ProfilesPage translation: %s\n", message);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkShareMessages()
+{
+    for (const auto *message : {"Share location", "Copy message", "Copy name", "Copy address",
+                                "Copy coordinates", "Copy opening hours", "Copy geo link", "Copy map link"}) {
+        if (QCoreApplication::translate("PlacePanel", message) == QString::fromLatin1(message)) {
+            std::fprintf(stderr, "Missing PlacePanel translation: %s\n", message);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkImageryMessages()
+{
+    for (const auto *message : {"Street-level imagery", "Find contributor", "From date",
+                                "Through date", "Previous month", "Next month",
+                                "Apply filters", "Clear tile cache"}) {
+        if (QCoreApplication::translate("MapillarySettingsDialog", message) == QString::fromLatin1(message)) {
+            std::fprintf(stderr, "Missing MapillarySettingsDialog translation: %s\n", message);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkRoutePanelMessages()
+{
+    for (const auto *message : {"Next maneuver: %1", "Next maneuver: %1, %2",
+                                "Following maneuver: %1", "Following maneuver: %1, %2",
+                                "Resume saved navigation?", "You have arrived."}) {
+        const auto source = QString::fromLatin1(message);
+        const auto translated = QCoreApplication::translate("RoutePanel", message);
+        if (translated == source
+            || (source.contains(QStringLiteral("%1")) && !translated.contains(QStringLiteral("%1")))
+            || (source.contains(QStringLiteral("%2"))
+                && !translated.contains(QStringLiteral("%2")))) {
+            std::fprintf(stderr, "Missing or incomplete RoutePanel translation: %s\n", message);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkMarkerMessages(const QLocale &locale, const QObject *object)
+{
+    const char *sources[] = {"Restore marker %1", "Mark %1 as passed", "Actions for marker %1"};
+    const QStringList expected = locale.language() == QLocale::French
+        ? QStringList{QStringLiteral("Rétablir le marqueur %1"), QStringLiteral("Marquer %1 comme atteint"),
+                      QStringLiteral("Actions pour le marqueur %1")}
+        : locale.language() == QLocale::German
+        ? QStringList{QStringLiteral("Markierung %1 wiederherstellen"), QStringLiteral("%1 als erreicht markieren"),
+                      QStringLiteral("Aktionen für Markierung %1")}
+        : locale.language() == QLocale::Arabic
+        ? QStringList{QStringLiteral("استعادة العلامة %1"), QStringLiteral("تحديد %1 كمُجتازة"),
+                      QStringLiteral("إجراءات العلامة %1")} : QStringList{};
+    if (expected.size() != 3)
+        return false;
+    for (int i = 0; i < 3; ++i) {
+        const auto translated = QCoreApplication::translate("MapMarkersPage", sources[i]);
+        if (translated != expected[i] || translated.count(QStringLiteral("%1")) != 1
+            || translated.arg(QStringLiteral("Same (1)")) == translated.arg(QStringLiteral("Same (2)"))) {
+            std::fprintf(stderr, "Missing or incomplete MapMarkersPage translation: %s\n", sources[i]);
+            return false;
+        }
+    }
+    return object->property("marker").toString() == expected[0].arg(QStringLiteral("Same (1)"));
+}
+
+static bool checkProfileUnitMessages(const QTranslator &translator, const QLocale &locale)
+{
+    for (const auto *message : {"Length", "Altitude", "Speed", "Units of length:",
+             "Units of altitude:", "Speed units:", "Kilometers and meters", "Miles and feet",
+             "Miles and meters", "Miles and yards", "Nautical miles and meters",
+             "Nautical miles and feet", "Kilometers per hour", "Miles per hour",
+             "Meters per second", "Minutes per mile", "Minutes per kilometer", "Knots",
+             "Meters", "Feet", "Cancel", "Apply"}) {
+        if (translator.translate("ProfilesPage", message).isEmpty()) {
+            std::fprintf(stderr, "Missing ProfilesPage translation: %s\n", message);
+            return false;
+        }
+    }
+    const auto mixedUnit = QCoreApplication::translate("ProfilesPage", "Miles and meters");
+    const auto language = locale.language();
+    return (language == QLocale::French && mixedUnit == QStringLiteral("Milles/mètres"))
+        || (language == QLocale::German && mixedUnit == QStringLiteral("Meilen/Meter"))
+        || (language == QLocale::Arabic && mixedUnit == QStringLiteral("ميل ، م"));
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
@@ -61,106 +195,13 @@ int main(int argc, char **argv)
     const auto twoDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 2);
     const bool batchMessages = !oneProcessed.contains(QStringLiteral("map(s)")) && oneProcessed != twoProcessed
         && !oneDeleted.contains(QStringLiteral("map(s)")) && oneDeleted != twoDeleted;
-    const bool mainMessages = [] {
-        for (const auto *message : {"Configure map", "My Places", "Plan a route", "Directions", "Dashboard",
-                                    "Offline maps", "Trip recording", "Weather", "Travel guides",
-                                    "Plugins", "Help", "Data storage", "AIS receiver", "Vehicle metrics",
-                                    "External sensors", "Navigation information", "Parking position",
-                                    "Sky map", "Backup and restore", "Audio/video notes",
-                                    "OpenStreetMap notes", "OpenStreetMap edits", "App profiles",
-                                    "Map markers", "Display language", "System default", "User profile", "OsmAnd profile",
-                                    "Manually rotated", "Movement direction", "Compass direction", "North is up",
-                                    "Translations are incomplete. Untranslated text appears in English.",
-                                    "Restart osmlin to apply the display language."}) {
-            if (QCoreApplication::translate("Main", message) == QString::fromLatin1(message)) {
-                std::fprintf(stderr, "Missing Main translation: %s\n", message);
-                return false;
-            }
-        }
-        return true;
-    }();
-    const bool startupMessages = [] {
-        for (const auto *message : {"Default profile", "Last used",
-                                    "Select the profile that will be used on application start.",
-                                    "Default profile: %1"}) {
-            const auto translated = QCoreApplication::translate("ProfilesPage", message);
-            if (translated == QString::fromLatin1(message)
-                || (QString::fromLatin1(message).contains(QStringLiteral("%1"))
-                    && !translated.contains(QStringLiteral("%1"))))
-                return false;
-        }
-        return true;
-    }();
-    const bool orientationMessages = [] {
-        for (const auto *message : {"Rotate map to:",
-                                    "Double tap the compass button to switch the map orientation mode."}) {
-            if (QCoreApplication::translate("ProfilesPage", message) == QString::fromLatin1(message)) {
-                std::fprintf(stderr, "Missing ProfilesPage translation: %s\n", message);
-                return false;
-            }
-        }
-        return true;
-    }();
-    const bool shareMessages = [] {
-        for (const auto *message : {"Share location", "Copy message", "Copy name", "Copy address",
-                                    "Copy coordinates", "Copy opening hours", "Copy geo link", "Copy map link"}) {
-            if (QCoreApplication::translate("PlacePanel", message) == QString::fromLatin1(message)) {
-                std::fprintf(stderr, "Missing PlacePanel translation: %s\n", message);
-                return false;
-            }
-        }
-        return true;
-    }();
-    const bool imageryMessages = [] {
-        for (const auto *message : {"Street-level imagery", "Find contributor", "From date",
-                                    "Through date", "Previous month", "Next month",
-                                    "Apply filters", "Clear tile cache"}) {
-            if (QCoreApplication::translate("MapillarySettingsDialog", message) == QString::fromLatin1(message)) {
-                std::fprintf(stderr, "Missing MapillarySettingsDialog translation: %s\n", message);
-                return false;
-            }
-        }
-        return true;
-    }();
-    const bool routePanelMessages = [] {
-        for (const auto *message : {"Next maneuver: %1", "Next maneuver: %1, %2",
-                                    "Following maneuver: %1", "Following maneuver: %1, %2",
-                                    "Resume saved navigation?", "You have arrived."}) {
-            const auto source = QString::fromLatin1(message);
-            const auto translated = QCoreApplication::translate("RoutePanel", message);
-            if (translated == source
-                || (source.contains(QStringLiteral("%1")) && !translated.contains(QStringLiteral("%1")))
-                || (source.contains(QStringLiteral("%2"))
-                    && !translated.contains(QStringLiteral("%2")))) {
-                std::fprintf(stderr, "Missing or incomplete RoutePanel translation: %s\n", message);
-                return false;
-            }
-        }
-        return true;
-    }();
-    const bool markerMessages = [&] {
-        const char *sources[] = {"Restore marker %1", "Mark %1 as passed", "Actions for marker %1"};
-        const QStringList expected = locale.language() == QLocale::French
-            ? QStringList{QStringLiteral("Rétablir le marqueur %1"), QStringLiteral("Marquer %1 comme atteint"),
-                          QStringLiteral("Actions pour le marqueur %1")}
-            : locale.language() == QLocale::German
-            ? QStringList{QStringLiteral("Markierung %1 wiederherstellen"), QStringLiteral("%1 als erreicht markieren"),
-                          QStringLiteral("Aktionen für Markierung %1")}
-            : locale.language() == QLocale::Arabic
-            ? QStringList{QStringLiteral("استعادة العلامة %1"), QStringLiteral("تحديد %1 كمُجتازة"),
-                          QStringLiteral("إجراءات العلامة %1")} : QStringList{};
-        if (expected.size() != 3)
-            return false;
-        for (int i = 0; i < 3; ++i) {
-            const auto translated = QCoreApplication::translate("MapMarkersPage", sources[i]);
-            if (translated != expected[i] || translated.count(QStringLiteral("%1")) != 1
-                || translated.arg(QStringLiteral("Same (1)")) == translated.arg(QStringLiteral("Same (2)"))) {
-                std::fprintf(stderr, "Missing or incomplete MapMarkersPage translation: %s\n", sources[i]);
-                return false;
-            }
-        }
-        return object->property("marker").toString() == expected[0].arg(QStringLiteral("Same (1)"));
-    }();
+    const bool mainMessages = checkMainMessages();
+    const bool startupMessages = checkStartupMessages();
+    const bool orientationMessages = checkOrientationMessages();
+    const bool shareMessages = checkShareMessages();
+    const bool imageryMessages = checkImageryMessages();
+    const bool routePanelMessages = checkRoutePanelMessages();
+    const bool markerMessages = checkMarkerMessages(locale, object);
     const auto trackFilters = QCoreApplication::translate(
         "TracksPage", "Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)");
     const auto openNow = QCoreApplication::translate("PluginPoiTokens", "Open now");
@@ -173,24 +214,7 @@ int main(int argc, char **argv)
         ? openNow == QStringLiteral("مفتوح الآن") && openAlways == QStringLiteral("مفتوح 7/24") : false;
     const bool trackFilterTranslated = !trackFilters.startsWith(QStringLiteral("Track files"))
         && trackFilters.endsWith(QStringLiteral("(*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)"));
-    const bool profileUnitMessages = [&translator, locale] {
-        for (const auto *message : {"Length", "Altitude", "Speed", "Units of length:",
-                 "Units of altitude:", "Speed units:", "Kilometers and meters", "Miles and feet",
-                 "Miles and meters", "Miles and yards", "Nautical miles and meters",
-                 "Nautical miles and feet", "Kilometers per hour", "Miles per hour",
-                 "Meters per second", "Minutes per mile", "Minutes per kilometer", "Knots",
-                 "Meters", "Feet", "Cancel", "Apply"}) {
-            if (translator.translate("ProfilesPage", message).isEmpty()) {
-                std::fprintf(stderr, "Missing ProfilesPage translation: %s\n", message);
-                return false;
-            }
-        }
-        const auto mixedUnit = QCoreApplication::translate("ProfilesPage", "Miles and meters");
-        const auto language = locale.language();
-        return (language == QLocale::French && mixedUnit == QStringLiteral("Milles/mètres"))
-            || (language == QLocale::German && mixedUnit == QStringLiteral("Meilen/Meter"))
-            || (language == QLocale::Arabic && mixedUnit == QStringLiteral("ميل ، م"));
-    }();
+    const bool profileUnitMessages = checkProfileUnitMessages(translator, locale);
     const bool ok = categoryFallback && categoryTranslated && categoryRestored && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
         && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
         && markerMessages && orientationMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
