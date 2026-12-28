@@ -1,6 +1,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "ProfilesTest.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/settings/ProfilesTestSupport.h"
 #include "mapview/MainWindow.h"
 #include "desktop/TouchpadScroll.h"
@@ -255,9 +256,7 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     const auto runAction = [&](const QString &id) {
         QTRY_VERIFY(!menu->property("opened").toBool());
         // Guidance and profile changes can move the map controls during polish.
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        QTRY_VERIFY(!frame.isEmpty());
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         const auto button = [&] {
             return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
         };
@@ -490,9 +489,7 @@ void ProfilesTest::showsNavigationQuickActionLabelsAndEnabledState()
                 return controlInViewport(window, button);
             }))
             return false;
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        if (!QTest::qWaitFor([&frame] { return !frame.isEmpty(); }))
+        if (!MapViewTestSupport::waitForFramePresentation(window))
             return false;
         button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
         if (!controlInViewport(window, button))

@@ -5,6 +5,7 @@
 #include "imagery/StreetImageryLayer.h"
 #include "imagery/StreetImageryTileFixtures.h"
 #include "map/MapView.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/imagery/StreetImageryTileServer.h"
@@ -91,9 +92,7 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
 {
     withBothProviders([](QQuickWindow *window, MapView *map, BundledPlugins &plugins,
                          StreetImageryLayer &panoramax, StreetImageryLayer &mapillary, const QGeoCoordinate &) {
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        QTRY_VERIFY(!frame.isEmpty());
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
 
         QSignalSpy selectedPanoramax(map, &MapView::panoramaxPictureSelected);
         const QSignalSpy selectedMapillary(map, &MapView::mapillaryPictureSelected);
@@ -127,9 +126,7 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
         QTRY_VERIFY(!panoramax.enabled());
         QTRY_VERIFY(panoramax.features().pictures.isEmpty());
         QCOMPARE(mapillary.features().pictures.size(), 1);
-        frame.clear();
-        window->update();
-        QTRY_VERIFY(!frame.isEmpty());
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QCOMPARE(sceneCenter(map), pin);
         QTest::touchEvent(window, touch).press(0, pin, window);
         QTest::touchEvent(window, touch).release(0, pin, window);

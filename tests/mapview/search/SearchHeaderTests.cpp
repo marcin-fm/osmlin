@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "search/SearchHistory.h"
 #include "settings/ApplicationProfiles.h"
@@ -368,10 +369,8 @@ void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
     auto *search = page->property("search").value<QObject *>();
     QVERIFY(search);
     QTRY_VERIFY(!search->property("busy").toBool());
-    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-    QVERIFY(frame.isValid());
-    window->requestUpdate();
-    QTRY_VERIFY(!frame.isEmpty());
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(
+        window, MapViewTestSupport::FrameRequest::RequestUpdate));
     QCOMPARE(tabs->property("currentIndex").toInt(), 2);
     QVERIFY(query->property("text").toString().isEmpty());
     QVERIFY(fixture.item("searchHistoryFilter")->isVisible());
@@ -510,9 +509,7 @@ void MapViewTest::clearsCompactSearchQueryWithTouch()
         QTRY_VERIFY(direction == Qt::LeftToRight
                         ? bounds(firstTab).center().x() < bounds(lastTab).center().x()
                         : bounds(firstTab).center().x() > bounds(lastTab).center().x());
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        QTRY_VERIFY(!frame.isEmpty());
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         const QRectF tabBarBounds(0, 0, tabs->width(), tabs->height());
         for (auto *child : {firstTab, lastTab}) {
             const auto rect = bounds(child);

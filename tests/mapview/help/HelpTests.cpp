@@ -1,5 +1,6 @@
 #include "help/HelpContent.h"
 #include "HelpTest.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -355,9 +356,7 @@ void HelpTest::drawerDismissalDoesNotTapMap()
     // combining the dismissal or setup tap with the readiness tap.
     if (dismissal != QStringLiteral("swipe"))
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
-    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-    window->update();
-    QTRY_VERIFY(!frame.isEmpty());
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
     QCOMPARE(map->center(), before);
     QCOMPARE(map->rulerDistance(), rulerBefore);
     QCOMPARE(map->rulerEnd(), endpointBefore);
@@ -373,9 +372,7 @@ void HelpTest::drawerDismissalDoesNotTapMap()
     QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0
                                  && QLineF(map->mapToScene(map->rulerEnd()), readinessPoint).length() < 3,
                              5000);
-    frame.clear();
-    window->update();
-    QTRY_VERIFY(!frame.isEmpty());
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
     const auto beforeSwipe = map->center();
     pacedSwipe();
     QTRY_VERIFY(map->center() != beforeSwipe);

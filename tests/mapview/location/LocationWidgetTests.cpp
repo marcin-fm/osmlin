@@ -2,6 +2,7 @@
 
 #include "LocationTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
@@ -10,6 +11,7 @@
 #include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
@@ -450,7 +452,7 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
         waitForLayers(window);
         return !QTest::currentTestFailed();
     };
-    const auto tap = [&](const char *name) {
+    const auto tap = [&](const char *name, const QRectF &expectedBounds = QRectF()) {
         QPoint point;
         const auto ready = [&] {
             auto *control = item(name);
@@ -458,6 +460,8 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
                 return false;
             revealControl(control);
             if (item(name) != control || control->width() <= 0 || control->height() <= 0)
+                return false;
+            if (!expectedBounds.isEmpty() && control->mapRectToScene(control->boundingRect()) != expectedBounds)
                 return false;
             point = sceneCenter(control);
             for (auto *parent = control; parent; parent = parent->parentItem()) {
@@ -485,7 +489,31 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
     QVERIFY(tap("showWidget-coordinates_current_location"));
     QTRY_VERIFY(item("showWidget-coordinates_current_location")
                 && item("showWidget-coordinates_current_location")->property("checked").toBool());
-    QVERIFY(tap("widgetFormat-coordinates_map_center"));
+    // Toggling a widget can rebuild the repeater before its RowLayout is
+    // polished. Observe the same button and scene bounds across presentations.
+    const auto formatButton = [&] { return item("widgetFormat-coordinates_map_center"); };
+    const auto formatBounds = [](QQuickItem *button) {
+        return button->mapRectToScene(button->boundingRect());
+    };
+    QTRY_VERIFY(formatButton());
+    QPointer<QQuickItem> button = formatButton();
+    qInfo() << "coordinate format before polish" << button.data() << formatBounds(button);
+    revealControl(button);
+    QVERIFY(waitForFramePresentation(window));
+    button = formatButton();
+    QVERIFY(button);
+    revealControl(button);
+    const auto bounds = formatBounds(button);
+    qInfo() << "coordinate format first frame" << button.data() << bounds;
+    QVERIFY(waitForFramePresentation(window));
+    QVERIFY(button && button == formatButton());
+    QCOMPARE(formatBounds(button), bounds);
+    QSignalSpy clicked(button.data(), SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(!bounds.isEmpty());
+    QVERIFY(tap("widgetFormat-coordinates_map_center", bounds));
+    QTRY_COMPARE(clicked.count(), 1);
+    qInfo() << "coordinate format clicked" << button.data() << formatButton();
     QVERIFY(tap("widgetCoordinateFormatChoice"));
     const auto choice = [&] { return item("widgetCoordinateFormatChoice"); };
     QVERIFY(choice());

@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "MapComboTouch.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
@@ -358,9 +359,7 @@ void MapViewTest::switchesMapModeWithTouch()
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         const auto attribute = QStringLiteral("moreDetailed");
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        QTRY_VERIFY(!frame.isEmpty());
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QPointer<QQuickItem> control;
         const auto ready = [&] {
             control = sceneItem(window->contentItem(), attribute);

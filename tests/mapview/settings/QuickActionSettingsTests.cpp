@@ -4,6 +4,7 @@
 #include "ProfilesTestSupport.h"
 #include "location/MapLocation.h"
 #include "routing/RoutePlanner.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
@@ -433,9 +434,7 @@ void MapViewTest::quickActionsWithTouch()
     const auto origin = scroll->property("originY").toReal();
     const auto overflow = qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
     QVERIFY(scroll->setProperty("contentY", qBound(origin, offset, origin + overflow)));
-    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-    window->update();
-    QTRY_VERIFY(!frame.isEmpty());
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
     QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(manual)));
     QVERIFY(window->contentItem()->contains(sceneCenter(manual)));
     QVERIFY(manual->property("checked").toBool());

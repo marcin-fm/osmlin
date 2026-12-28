@@ -1,4 +1,5 @@
 #include "MapActionTest.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/settings/ProfilesTestSupport.h"
@@ -23,18 +24,6 @@ bool touchTargetReady(QQuickWindow *window, QQuickItem *target)
     QPointF center;
     return target && CheckedTouch::centerVisibleThroughClips(target, center)
         && QRectF(QPointF(), QSizeF(window->size())).contains(center);
-}
-
-bool waitForPickerFrame(QQuickWindow *window)
-{
-    // frameSwapped may originate on the render thread. Deliver on the test
-    // thread and discard any queued notifications before the flag expires.
-    bool presented = false;
-    QObject context;
-    QObject::connect(window, &QQuickWindow::frameSwapped, &context,
-                     [&presented] { presented = true; }, Qt::QueuedConnection);
-    window->update();
-    return QTest::qWaitFor([&presented] { return presented; });
 }
 
 struct SimulationPickerUi {
@@ -84,11 +73,11 @@ struct SimulationPickerUi {
             return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
         };
         QTRY_VERIFY(touchTargetReady(window, quickButton()));
-        QVERIFY(waitForPickerFrame(window));
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QPointer<QQuickItem> button = quickButton();
         QVERIFY(touchTargetReady(window, button));
         const auto bounds = button->mapRectToScene(button->boundingRect());
-        QVERIFY(waitForPickerFrame(window));
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QVERIFY(button && button == quickButton());
         QVERIFY(touchTargetReady(window, button));
         QCOMPARE(button->mapRectToScene(button->boundingRect()), bounds);
@@ -145,7 +134,7 @@ struct SimulationPickerUi {
         QPointer<QQuickItem> chooseTrack = sceneItem(page, QStringLiteral("quickActionSimulationChooseTrack"));
         QVERIFY(chooseTrack);
         revealControl(chooseTrack);
-        QVERIFY(waitForPickerFrame(window));
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QVERIFY(page && scroll);
         QTRY_VERIFY(touchTargetReady(window, chooseTrack));
         QSignalSpy clicked(chooseTrack, SIGNAL(clicked()));
