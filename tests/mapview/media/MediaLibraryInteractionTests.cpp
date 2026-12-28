@@ -365,14 +365,8 @@ void MediaNotesTest::zoomsMediaPhotoWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-reopen-reset.png"));
 }
 
-void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
+static void importPhotoErrorExamples(MediaNotes &notes, const QTemporaryDir &directory)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
-    BundledPlugins plugins(settings);
     const auto valid = directory.filePath(QStringLiteral("A.png"));
     QImage image(20, 20, QImage::Format_RGB32);
     image.fill(Qt::red);
@@ -383,6 +377,53 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     QVERIFY(image.save(missing));
     for (const auto &path : {valid, corrupt, missing})
         QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+}
+
+static void copyPhotoDetails(QQuickWindow *window, QPointingDevice *touch)
+{
+    auto *nameDetail = mediaItem(window, "mediaNoteName");
+    QVERIFY(nameDetail && nameDetail->isVisible());
+    QCOMPARE(nameDetail->property("detailValue").toString(), QStringLiteral("A"));
+    const auto copyDetail = [&](QQuickItem *detail, const QString &expected = QString()) {
+        QVERIFY(detail && detail->isVisible());
+        revealControl(detail);
+        if (detail == nameDetail)
+            QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
+        else
+            QGuiApplication::clipboard()->clear();
+        const auto point = sceneCenter(detail);
+        longPress(window, touch, point);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
+                     expected.isNull() ? detail->property("detailValue").toString() : expected);
+        QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+    };
+    copyDetail(nameDetail, QStringLiteral("A"));
+    QVERIFY(!QTest::currentTestFailed());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-name.png"));
+    copyDetail(mediaItem(window, "mediaNoteCreated"));
+    QVERIFY(!QTest::currentTestFailed());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
+    for (const char *name : {"mediaNoteDetails", "mediaNoteSize"}) {
+        copyDetail(mediaItem(window, name));
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    saveScreenshot(window, QStringLiteral("phone-media-copy-format-size.png"));
+    copyDetail(mediaItem(window, "mediaNoteResolution"), QStringLiteral("20 × 20"));
+    QVERIFY(!QTest::currentTestFailed());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-resolution.png"));
+}
+
+void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    importPhotoErrorExamples(notes, directory);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
     openMediaNotesAction(engine, plugins, notes, window);
@@ -413,36 +454,9 @@ void MediaNotesTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_VERIFY(!item("mediaPhotoError")->isVisible());
     QTRY_COMPARE(item("mediaNotePhotoPreview")->property("status").toInt(), 1);
     QTRY_VERIFY(error && !error->isVisible() && error->property("text").toString().isEmpty());
-    auto *nameDetail = item("mediaNoteName");
-    QVERIFY(nameDetail && nameDetail->isVisible());
-    QCOMPARE(nameDetail->property("detailValue").toString(), QStringLiteral("A"));
-    const auto copyDetail = [&](QQuickItem *detail, const QString &expected = QString()) {
-        QVERIFY(detail && detail->isVisible());
-        revealControl(detail);
-        if (detail == nameDetail)
-            QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
-        else
-            QGuiApplication::clipboard()->clear();
-        const auto point = sceneCenter(detail);
-        longPress(window, touch, point);
-        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
-                     expected.isNull() ? detail->property("detailValue").toString() : expected);
-        QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
-    };
-    copyDetail(nameDetail, QStringLiteral("A"));
-    QVERIFY(!QTest::currentTestFailed());
-    saveScreenshot(window, QStringLiteral("phone-media-copy-name.png"));
-    copyDetail(item("mediaNoteCreated"));
-    QVERIFY(!QTest::currentTestFailed());
-    saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
-    for (const char *name : {"mediaNoteDetails", "mediaNoteSize"}) {
-        copyDetail(item(name));
-        QVERIFY(!QTest::currentTestFailed());
-    }
-    saveScreenshot(window, QStringLiteral("phone-media-copy-format-size.png"));
-    copyDetail(item("mediaNoteResolution"), QStringLiteral("20 × 20"));
-    QVERIFY(!QTest::currentTestFailed());
-    saveScreenshot(window, QStringLiteral("phone-media-copy-resolution.png"));
+    copyPhotoDetails(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
     QVERIFY(tapMediaItem(window, touch, "saveMediaNoteCopy"));
     QTRY_VERIFY(error && error->isVisible() && error->property("text").toString().contains(missingMessage));
