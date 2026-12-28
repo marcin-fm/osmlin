@@ -27,7 +27,7 @@
 using namespace MapViewTestSupport;
 using CheckedTouch::tapControl;
 
-void LocationTest::locationRadiusProfile()
+void LocationTest::expiresLocationFix()
 {
     const auto now = QDateTime::fromMSecsSinceEpoch(1000000, Qt::UTC);
     QVERIFY(LocationRadius::Freshness::isFresh(now, now));
@@ -38,7 +38,10 @@ void LocationTest::locationRadiusProfile()
     QCOMPARE(LocationRadius::Freshness::millisecondsUntilStale(now, now), 120001);
     QCOMPARE(LocationRadius::Freshness::millisecondsUntilStale(now.addMSecs(-120000), now), 1);
     QCOMPARE(LocationRadius::Freshness::millisecondsUntilStale(now.addMSecs(-120001), now), 0);
+}
 
+void LocationTest::showsRadiusForMovement()
+{
     for (bool moving : {false, true}) {
         for (int option = 0; option <= 3; ++option) {
             QCOMPARE(LocationRadius::visible(option, moving, false, 10),
@@ -48,6 +51,10 @@ void LocationTest::locationRadiusProfile()
     }
     QVERIFY(!LocationRadius::visible(3, false, false, 0));
     QVERIFY(!LocationRadius::visible(3, false, false, std::numeric_limits<double>::quiet_NaN()));
+}
+
+void LocationTest::resetsCachedDirection()
+{
     QGeoPositionInfo thresholdFix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
     thresholdFix.setAttribute(QGeoPositionInfo::Direction, 90);
     thresholdFix.setAttribute(QGeoPositionInfo::GroundSpeed, 0.1);
@@ -91,7 +98,10 @@ void LocationTest::locationRadiusProfile()
     QVERIFY(markerReset.update(fix, true, false, true));
     fix.removeAttribute(QGeoPositionInfo::Direction);
     QVERIFY(markerReset.update(fix, true, false, true));
+}
 
+void LocationTest::locationRadiusProfile()
+{
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("radius.ini"));

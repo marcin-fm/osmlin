@@ -14,6 +14,9 @@ private slots:
     void nestedSupersedingSimulatedFixWins();
     void locationSuspendDoesNotRestoreStaleFix();
     void followsLocationWithTouch();
+    void expiresLocationFix();
+    void showsRadiusForMovement();
+    void resetsCachedDirection();
     void locationRadiusProfile();
     void filtersSpeedsForAutoZoom();
     void autoZoomsWhileFollowing();
