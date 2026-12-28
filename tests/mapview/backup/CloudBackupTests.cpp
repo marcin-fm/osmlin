@@ -161,19 +161,9 @@ void MapViewTest::decodesCloudGzipMembers()
     QVERIFY(CloudGpx::decodeGzip(members + "junk", limit).isEmpty());
 }
 
-void MapViewTest::restoresCloudGpxVersions()
+static void serveTrackVersions(CloudServer &server)
 {
     using namespace MapDownloadFixtures;
-    QVERIFY(CloudGpx::validPath(QString(251, u'a') + QStringLiteral(".gpx")));
-    QVERIFY(!CloudGpx::validPath(QString(252, u'a') + QStringLiteral(".gpx")));
-    QVERIFY(CloudGpx::validPath(QString(127, QChar(0x00e9)) + QStringLiteral("/ok.gpx")));
-    QVERIFY(!CloudGpx::validPath(QString(128, QChar(0x00e9)) + QStringLiteral("/ok.gpx")));
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    PlaceBackup local(favorites, tracks);
     const QByteArray trackXml(waypointGroupGpx);
     const auto split = trackXml.size() / 2;
     const auto firstTrackMember = CloudGpx::encodeGzip(trackXml.first(split));
@@ -183,7 +173,6 @@ void MapViewTest::restoresCloudGpxVersions()
     const QByteArray points = archiveBytes({{"favorites.gpx", R"(<gpx version="1.1" creator="test">
         <wpt lat="56.94" lon="24.11"><name>Cloud point</name><type>Cloud</type></wpt></gpx>)"}}, true);
     QVERIFY(!track.isEmpty() && !points.isEmpty());
-    CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
         {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
@@ -205,6 +194,36 @@ void MapViewTest::restoresCloudGpxVersions()
         {"200 OK", track},
         {"200 OK", track}
     };
+}
+
+static void verifyTrackVersionRequest(const CloudServer &server)
+{
+    QVERIFY(server.requests.size() >= 3);
+    const auto request = server.requests.at(2);
+    QCOMPARE(request.method, QByteArray("GET"));
+    QCOMPARE(request.path, QStringLiteral("/userdata/download-file"));
+    QCOMPARE(request.fields.queryItemValue("name", QUrl::FullyDecoded), QStringLiteral("Folder A/Sub/Lake.gpx"));
+    QCOMPARE(request.fields.queryItemValue("updatetime"), QStringLiteral("1785339600000"));
+    QCOMPARE(request.fields.queryItemValue("autoSync"), QStringLiteral("false"));
+}
+
+void MapViewTest::restoresCloudGpxVersions()
+{
+    using namespace MapDownloadFixtures;
+    QVERIFY(CloudGpx::validPath(QString(251, u'a') + QStringLiteral(".gpx")));
+    QVERIFY(!CloudGpx::validPath(QString(252, u'a') + QStringLiteral(".gpx")));
+    QVERIFY(CloudGpx::validPath(QString(127, QChar(0x00e9)) + QStringLiteral("/ok.gpx")));
+    QVERIFY(!CloudGpx::validPath(QString(128, QChar(0x00e9)) + QStringLiteral("/ok.gpx")));
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    serveTrackVersions(server);
+    if (QTest::currentTestFailed())
+        return;
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin(QStringLiteral("test@example.org"), true);
@@ -240,12 +259,9 @@ void MapViewTest::restoresCloudGpxVersions()
     QCOMPARE(tracks.fileName(0), QStringLiteral("Folder A/Sub/Lake.gpx"));
     QCOMPARE(QFileInfo(directory.filePath(QStringLiteral("tracks/Folder A/Sub/Lake.gpx"))).lastModified().toMSecsSinceEpoch(),
              1600000000000LL);
-    const auto request = server.requests.at(2);
-    QCOMPARE(request.method, QByteArray("GET"));
-    QCOMPARE(request.path, QStringLiteral("/userdata/download-file"));
-    QCOMPARE(request.fields.queryItemValue("name", QUrl::FullyDecoded), QStringLiteral("Folder A/Sub/Lake.gpx"));
-    QCOMPARE(request.fields.queryItemValue("updatetime"), QStringLiteral("1785339600000"));
-    QCOMPARE(request.fields.queryItemValue("autoSync"), QStringLiteral("false"));
+    verifyTrackVersionRequest(server);
+    if (QTest::currentTestFailed())
+        return;
     cloud.restore(cloud.files().first().toMap());
     QTRY_COMPARE(tracks.rowCount(), 2);
     QVERIFY(tracks.rowForFile(QStringLiteral("Folder A/Sub/Lake (2).gpx")) >= 0);
