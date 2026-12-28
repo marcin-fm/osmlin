@@ -108,6 +108,31 @@ void MapViewTest::editsTrackActivityWithoutChangingOtherGpxData()
 
 
 
+static void checkSavedColoring(const QTemporaryDir &directory, const QString &coloring)
+{
+    Tracks reopened(directory.filePath("tracks"));
+    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
+        const auto appearance = reopened.appearance(reopened.rowForFile(file));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
+        QCOMPARE(appearance.value("coloring").toString(), coloring);
+        if (coloring == QStringLiteral("routeInfo_surface") || coloring == QStringLiteral("elevation"))
+            QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
+        if (coloring != QStringLiteral("elevation"))
+            continue;
+        QVERIFY(appearance.value("showArrows").toBool());
+        QVERIFY(!appearance.value("showStartFinish").toBool());
+        QCOMPARE(appearance.value("lineStyle").toString(), QStringLiteral("solid"));
+        QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
+        QCOMPARE(appearance.value("fixedHeight").toDouble(), 1001.0);
+        QCOMPARE(appearance.value("exaggeration").toDouble(), 1.1);
+        QCOMPARE(appearance.value("linePosition").toString(), QStringLiteral("top"));
+        QCOMPARE(appearance.value("wallColor").toString(), QStringLiteral("none"));
+        const auto splitOptions = reopened.splitOptions(reopened.rowForFile(file));
+        QCOMPARE(splitOptions.value("type").toString(), QStringLiteral("distance"));
+        QCOMPARE(splitOptions.value("interval").toDouble(), 1001.0);
+    }
+}
+
 void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
 {
     using namespace MapDownloadFixtures;
@@ -474,24 +499,9 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
                  QStringLiteral("7"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("7"));
-    Tracks reopened(directory.filePath("tracks"));
-    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
-        const auto appearance = reopened.appearance(reopened.rowForFile(file));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
-        QVERIFY(appearance.value("showArrows").toBool());
-        QVERIFY(!appearance.value("showStartFinish").toBool());
-        QCOMPARE(appearance.value("lineStyle").toString(), QStringLiteral("solid"));
-        QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
-        QCOMPARE(appearance.value("fixedHeight").toDouble(), 1001.0);
-        QCOMPARE(appearance.value("exaggeration").toDouble(), 1.1);
-        QCOMPARE(appearance.value("linePosition").toString(), QStringLiteral("top"));
-        QCOMPARE(appearance.value("wallColor").toString(), QStringLiteral("none"));
-        QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
-        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
-        const auto splitOptions = reopened.splitOptions(reopened.rowForFile(file));
-        QCOMPARE(splitOptions.value("type").toString(), QStringLiteral("distance"));
-        QCOMPARE(splitOptions.value("interval").toDouble(), 1001.0);
-    }
+    checkSavedColoring(directory, QStringLiteral("elevation"));
+    if (QTest::currentTestFailed())
+        return;
     const auto openColoring = [&] {
         selectAll();
         if (QTest::currentTestFailed()) return;
@@ -526,13 +536,9 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     applyColoring();
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
-    Tracks surfaceReopened(directory.filePath("tracks"));
-    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
-        const auto appearance = surfaceReopened.appearance(surfaceReopened.rowForFile(file));
-        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_surface"));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
-        QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
-    }
+    checkSavedColoring(directory, QStringLiteral("routeInfo_surface"));
+    if (QTest::currentTestFailed())
+        return;
     openColoring();
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("batchTrackColoring-routeInfo_smoothness") && item("batchTrackColoring-routeInfo_smoothness")->isVisible());
@@ -559,12 +565,9 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
                  QStringLiteral("routeInfo_tracktype"));
-    Tracks firmReopened(directory.filePath("tracks"));
-    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
-        const auto appearance = firmReopened.appearance(firmReopened.rowForFile(file));
-        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_tracktype"));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
-    }
+    checkSavedColoring(directory, QStringLiteral("routeInfo_tracktype"));
+    if (QTest::currentTestFailed())
+        return;
     openColoring();
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(item("batchTrackColoring-routeInfo_winter_ice_road")
@@ -576,12 +579,9 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
                  QStringLiteral("routeInfo_winter_ice_road"));
-    Tracks winterReopened(directory.filePath("tracks"));
-    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
-        const auto appearance = winterReopened.appearance(winterReopened.rowForFile(file));
-        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_winter_ice_road"));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
-    }
+    checkSavedColoring(directory, QStringLiteral("routeInfo_winter_ice_road"));
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
     QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
     QSignalSpy visibility(&tracks, &Tracks::visibilityChanged);
