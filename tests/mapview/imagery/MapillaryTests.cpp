@@ -561,6 +561,30 @@ void StreetImageryTest::persistsMapillaryProviderAcrossPluginRestart()
     QVERIFY(restoredLayer.showOnMap());
 }
 
+template<typename Item, typename Tap>
+static void rejectOutOfRangeDates(const Item &item, const Tap &tap, const QString &selectedBoundary)
+{
+    auto *grid = item("imageryMonthGrid");
+    QVERIFY(grid);
+    QList<QQuickItem *> pending{grid};
+    QQuickItem *invalidCell = nullptr;
+    while (!pending.isEmpty()) {
+        auto *candidate = pending.takeLast();
+        pending.append(candidate->childItems());
+        if (candidate->property("calendarIndex").isValid() && !candidate->isEnabled()
+            && candidate->isVisible()) {
+            invalidCell = candidate;
+            break;
+        }
+    }
+    QVERIFY2(invalidCell, "No disabled visible out-of-range calendar cell at upper boundary");
+    QVERIFY(tap(invalidCell));
+    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
+    QVERIFY(QMetaObject::invokeMethod(grid, "clicked",
+                                     Q_ARG(QDateTime, QDateTime(QDate(10000, 1, 1), QTime(12, 0), Qt::UTC))));
+    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
+}
+
 static void verifyCalendarBoundaries(QQuickWindow *window, QPointingDevice *touch, QQuickItem *from)
 {
     const auto item = [window](const char *name) {
@@ -603,25 +627,9 @@ static void verifyCalendarBoundaries(QQuickWindow *window, QPointingDevice *touc
     QTRY_VERIFY(item("imagerySelectedDate") && item("imagerySelectedDate")->isVisible());
     const QString selectedBoundary = item("imagerySelectedDate")->property("text").toString();
     saveScreenshot(window, QStringLiteral("phone-mapillary-picker-upper-boundary.png"));
-    auto *grid = item("imageryMonthGrid");
-    QVERIFY(grid);
-    QList<QQuickItem *> pending{grid};
-    QQuickItem *invalidCell = nullptr;
-    while (!pending.isEmpty()) {
-        auto *candidate = pending.takeLast();
-        pending.append(candidate->childItems());
-        if (candidate->property("calendarIndex").isValid() && !candidate->isEnabled()
-            && candidate->isVisible()) {
-            invalidCell = candidate;
-            break;
-        }
-    }
-    QVERIFY2(invalidCell, "No disabled visible out-of-range calendar cell at upper boundary");
-    QVERIFY(tap(invalidCell));
-    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
-    QVERIFY(QMetaObject::invokeMethod(grid, "clicked",
-                                     Q_ARG(QDateTime, QDateTime(QDate(10000, 1, 1), QTime(12, 0), Qt::UTC))));
-    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
+    rejectOutOfRangeDates(item, tap, selectedBoundary);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap(item("imageryPreviousMonth")));
     QTRY_COMPARE(item("imageryMonthGrid")->property("month").toInt(), 10);
     QTRY_VERIFY(item("imageryNextMonth") && item("imageryNextMonth")->isVisible());
