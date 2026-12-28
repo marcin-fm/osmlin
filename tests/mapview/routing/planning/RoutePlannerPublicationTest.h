@@ -24,6 +24,10 @@ private slots:
     void routePlannerSelectionPublicationInsertReplacement();
     void routePlannerSelectionPublicationApplyClear();
     void routePlannerSelectionPublicationTransitProfile();
+    void replaceFallbackProfileDuringPublication();
+    void replaceFallbackSettingsDuringPublication();
+    void repeatFallbackProfileDuringPublication();
+    void cancelFallbackDuringPublication();
     void routePlannerSelectionPublicationDeletion();
     void routePlannerSelectionPublicationStopsActiveGuidance();
     void routePlannerSelectionPublicationPreservesOrdinaryCalculation();

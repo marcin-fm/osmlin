@@ -268,40 +268,56 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationApplyClear()
     QVERIFY(edited.stops().isEmpty());
 }
 
+namespace
+{
+struct TransitFallback
+{
+    const QUrl transitMap = testMap();
+    const QPointF coveredStart{24.159547, 56.92607};
+    const QPointF coveredEnd{24.169659, 56.923128};
+    QPointF transitStop;
+    RouteProvider::Route expectedTransitRoute;
+
+    void prepare()
+    {
+        const auto directCarRoute = RouteProvider::calculate(
+            {transitMap}, coveredStart, coveredEnd, QStringLiteral("car"));
+        QVERIFY2(directCarRoute.error.isEmpty(), qPrintable(directCarRoute.error));
+        QVERIFY(directCarRoute.points.size() > 2);
+        transitStop = directCarRoute.points.at(directCarRoute.points.size() / 2);
+        expectedTransitRoute = RouteProvider::calculate(
+            {transitMap}, coveredStart, coveredEnd, QStringLiteral("car"), {transitStop});
+        QVERIFY2(expectedTransitRoute.error.isEmpty(), qPrintable(expectedTransitRoute.error));
+        QCOMPARE(expectedTransitRoute.stopIndices.size(), 1);
+        QCOMPARE(expectedTransitRoute.points.at(expectedTransitRoute.stopIndices.first()), transitStop);
+    }
+};
+}
+
 void RoutePlannerPublicationTest::routePlannerSelectionPublicationTransitProfile()
 {
-    const QPointF start(0, 0), first(1, 0), destination(3, 0);
-    QTemporaryDir settingsDirectory;
-    QVERIFY(settingsDirectory.isValid());
-    QSettings firstSettings(settingsDirectory.filePath(QStringLiteral("first.ini")), QSettings::IniFormat);
-    QSettings secondSettings(settingsDirectory.filePath(QStringLiteral("second.ini")), QSettings::IniFormat);
-    const QPointF transitStart(24.159547, 56.92607);
-    const QPointF transitEnd(24.169659, 56.923128);
-    const auto transitMap = testMap();
-    const QPointF coveredStart = transitStart;
-    const QPointF coveredEnd = transitEnd;
-    const auto directCarRoute = RouteProvider::calculate(
-        {transitMap}, coveredStart, coveredEnd, QStringLiteral("car"));
-    QVERIFY2(directCarRoute.error.isEmpty(), qPrintable(directCarRoute.error));
-    QVERIFY(directCarRoute.points.size() > 2);
-    const auto transitStop = directCarRoute.points.at(directCarRoute.points.size() / 2);
-    const auto expectedTransitRoute = RouteProvider::calculate(
-        {transitMap}, coveredStart, coveredEnd, QStringLiteral("car"), {transitStop});
-    QVERIFY2(expectedTransitRoute.error.isEmpty(), qPrintable(expectedTransitRoute.error));
-    QCOMPARE(expectedTransitRoute.stopIndices.size(), 1);
-    QCOMPARE(expectedTransitRoute.points.at(expectedTransitRoute.stopIndices.first()), transitStop);
-
+    TransitFallback route;
+    route.prepare();
+    if (QTest::currentTestFailed())
+        return;
     RoutePlanner transit;
-    transit.setMaps({transitMap});
+    transit.setMaps({route.transitMap});
     transit.setProfile(RouteProvider::transitProfile);
-    QVERIFY(transit.beginThrough({transitStart, transitStop, transitEnd}));
+    QVERIFY(transit.beginThrough({route.coveredStart, route.transitStop, route.coveredEnd}));
     QCOMPARE(transit.profile(), QStringLiteral("car"));
     QTRY_COMPARE(transit.state(), RoutePlanner::Ready);
-    QCOMPARE(transit.stops(), (QList<QPointF>{transitStop}));
-    QCOMPARE(transit.points(), expectedTransitRoute.points);
+    QCOMPARE(transit.stops(), (QList<QPointF>{route.transitStop}));
+    QCOMPARE(transit.points(), route.expectedTransitRoute.points);
+}
 
+void RoutePlannerPublicationTest::replaceFallbackProfileDuringPublication()
+{
+    TransitFallback route;
+    route.prepare();
+    if (QTest::currentTestFailed())
+        return;
     RoutePlanner transitProfileReplaced;
-    transitProfileReplaced.setMaps({transitMap});
+    transitProfileReplaced.setMaps({route.transitMap});
     transitProfileReplaced.setProfile(RouteProvider::transitProfile);
     QStringList transitProfileOrder;
     connect(&transitProfileReplaced, &RoutePlanner::profileChanged, &transitProfileReplaced, [&] {
@@ -309,7 +325,7 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationTransitProfile
         if (transitProfileReplaced.profile() == QStringLiteral("car"))
             transitProfileReplaced.setProfile(QStringLiteral("bicycle"));
     });
-    QVERIFY(transitProfileReplaced.beginThrough({coveredStart, transitStop, coveredEnd}));
+    QVERIFY(transitProfileReplaced.beginThrough({route.coveredStart, route.transitStop, route.coveredEnd}));
     QCOMPARE(transitProfileOrder, (QStringList{QStringLiteral("car"), QStringLiteral("bicycle")}));
     QCOMPARE(transitProfileReplaced.profile(), QStringLiteral("bicycle"));
     QCOMPARE(transitProfileReplaced.state(), RoutePlanner::Calculating);
@@ -317,12 +333,23 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationTransitProfile
     QTRY_COMPARE(transitProfileReplaced.state(), RoutePlanner::Ready);
     QCOMPARE(transitProfileReplaced.profile(), QStringLiteral("bicycle"));
     QVERIFY(QGeoCoordinate(transitProfileReplaced.points().first().y(), transitProfileReplaced.points().first().x())
-                .distanceTo(QGeoCoordinate(coveredStart.y(), coveredStart.x())) < 1);
+                .distanceTo(QGeoCoordinate(route.coveredStart.y(), route.coveredStart.x())) < 1);
     QVERIFY(QGeoCoordinate(transitProfileReplaced.points().last().y(), transitProfileReplaced.points().last().x())
-                .distanceTo(QGeoCoordinate(coveredEnd.y(), coveredEnd.x())) < 1);
+                .distanceTo(QGeoCoordinate(route.coveredEnd.y(), route.coveredEnd.x())) < 1);
+}
 
+void RoutePlannerPublicationTest::replaceFallbackSettingsDuringPublication()
+{
+    TransitFallback route;
+    route.prepare();
+    if (QTest::currentTestFailed())
+        return;
+    QTemporaryDir settingsDirectory;
+    QVERIFY(settingsDirectory.isValid());
+    QSettings firstSettings(settingsDirectory.filePath(QStringLiteral("first.ini")), QSettings::IniFormat);
+    QSettings secondSettings(settingsDirectory.filePath(QStringLiteral("second.ini")), QSettings::IniFormat);
     RoutePlanner transitSettingsReplaced;
-    transitSettingsReplaced.setMaps({transitMap});
+    transitSettingsReplaced.setMaps({route.transitMap});
     transitSettingsReplaced.setProfile(RouteProvider::transitProfile);
     transitSettingsReplaced.setSettings(firstSettings);
     int transitSettingsProfileChanges = 0;
@@ -331,32 +358,43 @@ void RoutePlannerPublicationTest::routePlannerSelectionPublicationTransitProfile
         if (transitSettingsProfileChanges == 1)
             transitSettingsReplaced.setSettings(secondSettings);
     });
-    QVERIFY(transitSettingsReplaced.beginThrough({coveredStart, transitStop, coveredEnd}));
+    QVERIFY(transitSettingsReplaced.beginThrough({route.coveredStart, route.transitStop, route.coveredEnd}));
     QCOMPARE(transitSettingsProfileChanges, 1);
     QCOMPARE(transitSettingsReplaced.profile(), QStringLiteral("car"));
     QCOMPARE(transitSettingsReplaced.state(), RoutePlanner::Calculating);
     QVERIFY(transitSettingsReplaced.hasDestination());
     QTRY_COMPARE(transitSettingsReplaced.state(), RoutePlanner::Ready);
     QVERIFY(QGeoCoordinate(transitSettingsReplaced.points().first().y(), transitSettingsReplaced.points().first().x())
-                .distanceTo(QGeoCoordinate(coveredStart.y(), coveredStart.x())) < 1);
+                .distanceTo(QGeoCoordinate(route.coveredStart.y(), route.coveredStart.x())) < 1);
     QVERIFY(QGeoCoordinate(transitSettingsReplaced.points().last().y(), transitSettingsReplaced.points().last().x())
-                .distanceTo(QGeoCoordinate(coveredEnd.y(), coveredEnd.x())) < 1);
+                .distanceTo(QGeoCoordinate(route.coveredEnd.y(), route.coveredEnd.x())) < 1);
+}
 
+void RoutePlannerPublicationTest::repeatFallbackProfileDuringPublication()
+{
+    TransitFallback route;
+    route.prepare();
+    if (QTest::currentTestFailed())
+        return;
     RoutePlanner idleSameProfile;
-    idleSameProfile.setMaps({transitMap});
+    idleSameProfile.setMaps({route.transitMap});
     idleSameProfile.setProfile(RouteProvider::transitProfile);
     connect(&idleSameProfile, &RoutePlanner::profileChanged, &idleSameProfile, [&] {
         idleSameProfile.setProfile(QStringLiteral("car"));
     });
-    QVERIFY(idleSameProfile.beginThrough({coveredStart, transitStop, coveredEnd}));
+    QVERIFY(idleSameProfile.beginThrough({route.coveredStart, route.transitStop, route.coveredEnd}));
     QCOMPARE(idleSameProfile.profile(), QStringLiteral("car"));
     QVERIFY(idleSameProfile.hasDestination());
     QTRY_COMPARE(idleSameProfile.state(), RoutePlanner::Ready);
     QVERIFY(QGeoCoordinate(idleSameProfile.points().first().y(), idleSameProfile.points().first().x())
-                .distanceTo(QGeoCoordinate(coveredStart.y(), coveredStart.x())) < 1);
+                .distanceTo(QGeoCoordinate(route.coveredStart.y(), route.coveredStart.x())) < 1);
     QVERIFY(QGeoCoordinate(idleSameProfile.points().last().y(), idleSameProfile.points().last().x())
-                .distanceTo(QGeoCoordinate(coveredEnd.y(), coveredEnd.x())) < 1);
+                .distanceTo(QGeoCoordinate(route.coveredEnd.y(), route.coveredEnd.x())) < 1);
+}
 
+void RoutePlannerPublicationTest::cancelFallbackDuringPublication()
+{
+    const QPointF start(0, 0), first(1, 0), destination(3, 0);
     RoutePlanner transitCancelled;
     transitCancelled.setProfile(RouteProvider::transitProfile);
     QStringList transitCancelOrder;
