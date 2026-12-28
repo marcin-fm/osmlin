@@ -1,14 +1,25 @@
 #include "routing/announcements/RouteAlarmGuidance.h"
 
 #include <QGeoCoordinate>
+#include <QList>
+#include <QPointF>
+
+// Keep shared snapshots so a replacement or a write detaching either list
+// invalidates the indexes, even when both routes have the same lengths.
+struct RouteAlarmGuidance::AlarmIndex {
+    QList<QPointF> points;
+    QList<RouteProvider::Alarm> alarms;
+    QSet<qsizetype> duplicates;
+};
 
 QSet<qsizetype> RouteAlarmGuidance::duplicateIndexes(const RouteProvider::Route &route) const
 {
-    if (m_index.points.isSharedWith(route.points) && m_index.alarms.isSharedWith(route.alarms))
-        return m_index.duplicates;
-    m_index = {route.points, route.alarms, {}};
+    if (m_index && m_index->points.isSharedWith(route.points) && m_index->alarms.isSharedWith(route.alarms))
+        return m_index->duplicates;
+    auto snapshot = std::make_shared<AlarmIndex>();
+    snapshot->points = route.points;
+    snapshot->alarms = route.alarms;
     // Compare each camera or railway crossing with the last accepted alarm in its group.
-    auto &duplicates = m_index.duplicates;
     std::optional<QGeoCoordinate> previousCamera;
     std::optional<QGeoCoordinate> previousRailway;
     for (qsizetype index = 0; index < route.alarms.size(); ++index) {
@@ -25,11 +36,12 @@ QSet<qsizetype> RouteAlarmGuidance::duplicateIndexes(const RouteProvider::Route 
             continue;
         auto &previous = camera ? previousCamera : previousRailway;
         if (previous && previous->distanceTo(location) < (camera ? 150.0 : 50.0))
-            duplicates.insert(index);
+            snapshot->duplicates.insert(index);
         else
             previous = location;
     }
-    return duplicates;
+    m_index = snapshot;
+    return snapshot->duplicates;
 }
 
 std::optional<RouteProvider::AlarmType> RouteAlarmGuidance::update(
@@ -123,5 +135,5 @@ void RouteAlarmGuidance::reset()
 
 void RouteAlarmGuidance::clearIndex()
 {
-    m_index = {};
+    m_index.reset();
 }

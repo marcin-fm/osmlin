@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QSet>
+#include <memory>
 #include <optional>
 
 // Owns route alarm classification and the state of the approach scan.
@@ -26,7 +27,8 @@ public:
     void clearIndex();
 
 private:
-    mutable RouteProvider::AlarmIndex m_index;
+    struct AlarmIndex;
+    mutable std::shared_ptr<const AlarmIndex> m_index;
     qsizetype m_next = 0;
     QSet<qsizetype> m_seen;
     QHash<RouteProvider::AlarmType, QPair<qsizetype, qint64>> m_recent;
