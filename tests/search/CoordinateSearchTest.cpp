@@ -52,11 +52,8 @@ void CoordinateSearchTest::incompleteLatitude()
     QCOMPARE(search.incompleteLatitude(input), expected);
 }
 
-void CoordinateSearchTest::searchesCoordinates_data()
+static void coordinateNotationRows()
 {
-    QTest::addColumn<QString>("query");
-    QTest::addColumn<QPointF>("expected");
-    QTest::addColumn<bool>("valid");
     QTest::newRow("origin") << QStringLiteral("0, 0") << QPointF(0, 0) << true;
     QTest::newRow("decimal") << QStringLiteral("12.34 -56.78") << QPointF(-56.78, 12.34) << true;
     QTest::newRow("labelled-decimal") << QStringLiteral("Latitude 12.34 Longitude -56.78") << QPointF(-56.78, 12.34) << true;
@@ -72,11 +69,19 @@ void CoordinateSearchTest::searchesCoordinates_data()
     QTest::newRow("decimal-commas") << QStringLiteral("(56,9500 24,1000)") << QPointF(24.1, 56.95) << true;
     QTest::newRow("hemisphere") << QStringLiteral("56° 57' N, 24° 6' E") << QPointF(24.1, 56.95) << true;
     QTest::newRow("geo-uri") << QStringLiteral("geo:56.95,24.1?z=17") << QPointF(24.1, 56.95) << true;
+}
+
+static void invalidCoordinateRows()
+{
     QTest::newRow("longitude-limit") << QStringLiteral("56.95,181") << QPointF() << false;
     QTest::newRow("latitude-limit") << QStringLiteral("-91,24.1") << QPointF() << false;
     QTest::newRow("partial") << QStringLiteral("56.95") << QPointF() << false;
     QTest::newRow("address") << QStringLiteral("A-13") << QPointF() << false;
     QTest::newRow("invalid-plus-code") << QStringLiteral("QFVC9G8F+6XQ") << QPointF() << false;
+}
+
+static void mapMarkerRows()
+{
     QTest::newRow("osm-alias") << QStringLiteral("https://osm.org/#map=16/56.95/24.1") << QPointF(24.1, 56.95) << true;
     QTest::newRow("osm-pasted-marker") << QStringLiteral("Place\nhttps://osm.org/?mlat=56.96&mlon=24.2")
                                       << QPointF(24.2, 56.96) << true;
@@ -102,6 +107,10 @@ void CoordinateSearchTest::searchesCoordinates_data()
         << QStringLiteral("https://osmand.net/map?lat=-90&lon=180") << QPointF(180, -90) << true;
     QTest::newRow("osmand-pin-non-finite")
         << QStringLiteral("https://osmand.net/map?pin=56.95,inf") << QPointF() << false;
+}
+
+static void shortlinkRows()
+{
     QTest::newRow("osm-shortlink") << QStringLiteral("https://osm.org/go/0EEQsyfu?m")
                                   << QPointF(0.07344961166381836, 51.518261432647705) << true;
     QTest::newRow("osm-pasted-shortlink") << QStringLiteral("Place\nhttps://openstreetmap.org/go/TelHTB--?m")
@@ -110,6 +119,10 @@ void CoordinateSearchTest::searchesCoordinates_data()
     const QPointF decodedShortlink(-106.62102732807398, 34.99390108510852);
     QTest::newRow("osm-modern-shortlink") << QStringLiteral("https://osm.org/go/TyFYuF6P~~-?m") << decodedShortlink << true;
     QTest::newRow("osm-legacy-shortlink") << QStringLiteral("https://osm.org/go/TyFYuF6P@@--?m=") << decodedShortlink << true;
+}
+
+static void invalidShortlinkRows()
+{
     QTest::newRow("osm-false-host") << QStringLiteral("https://osm.org.evil.example/go/0EEQsyfu") << QPointF() << false;
     QTest::newRow("osm-user-info") << QStringLiteral("https://example.org@osm.org/go/0EEQsyfu") << QPointF() << false;
     QTest::newRow("osm-empty-shortlink") << QStringLiteral("https://osm.org/go/") << QPointF() << false;
@@ -117,6 +130,18 @@ void CoordinateSearchTest::searchesCoordinates_data()
     QTest::newRow("osm-excess-dashes") << QStringLiteral("https://osm.org/go/abc---") << QPointF() << false;
     QTest::newRow("osm-extra-path") << QStringLiteral("https://osm.org/go/abc/extra") << QPointF() << false;
     QTest::newRow("osm-excess-symbols") << QStringLiteral("https://osm.org/go/abcdefghijk") << QPointF() << false;
+}
+
+void CoordinateSearchTest::searchesCoordinates_data()
+{
+    QTest::addColumn<QString>("query");
+    QTest::addColumn<QPointF>("expected");
+    QTest::addColumn<bool>("valid");
+    coordinateNotationRows();
+    invalidCoordinateRows();
+    mapMarkerRows();
+    shortlinkRows();
+    invalidShortlinkRows();
 }
 
 void CoordinateSearchTest::searchesCoordinates()
