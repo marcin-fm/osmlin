@@ -187,6 +187,37 @@ void OfflineMapsTest::firstRunDownloadsRegionsAndRetries()
     resetFirstRunSettings();
 }
 
+template<typename Tap>
+static void persistNearbyFallback(QQuickWindow *window, TestPositionSource *source, const Tap &tap)
+{
+    auto *button = sceneItem(window->contentItem(), "firstRunLocation");
+    QTRY_VERIFY(button && button->isVisible());
+    tap(button);
+    source->report(QPointF(17.0, -12.0), 1);
+    QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+    QSettings settings;
+    settings.sync();
+    QVERIFY(settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+}
+
+static void launchNearbyWindow(QQmlApplicationEngine &engine, MapDownloads &downloads,
+                               MapLocation &location, const QString &phase, QQuickWindow *&window)
+{
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    if (phase == QStringLiteral("write"))
+        resetFirstRunSettings();
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapDownloads(&downloads);
+}
+
 void OfflineMapsTest::firstRunNearbyProcessRestart()
 {
     const auto phase = qEnvironmentVariable("OSMLIN_TEST_RESTART_PHASE");
@@ -207,19 +238,10 @@ void OfflineMapsTest::firstRunNearbyProcessRestart()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
-                                 {QStringLiteral("firstRun"), true},
-                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
-    if (phase == QStringLiteral("write"))
-        resetFirstRunSettings();
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->setMapDownloads(&downloads);
+    QQuickWindow *window = nullptr;
+    launchNearbyWindow(engine, downloads, location, phase, window);
+    if (QTest::currentTestFailed())
+        return;
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *item) {
         revealControl(item);
@@ -228,14 +250,7 @@ void OfflineMapsTest::firstRunNearbyProcessRestart()
         QTest::touchEvent(window, touch).release(0, point, window);
     };
     if (phase == QStringLiteral("write")) {
-        auto *button = sceneItem(window->contentItem(), "firstRunLocation");
-        QTRY_VERIFY(button && button->isVisible());
-        tap(button);
-        source->report(QPointF(17.0, -12.0), 1);
-        QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
-        QSettings settings;
-        settings.sync();
-        QVERIFY(settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+        persistNearbyFallback(window, source, tap);
         return;
     }
     QSettings settings;
