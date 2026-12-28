@@ -57,6 +57,7 @@ private slots:
     void searchesOfflinePostcodes();
     void selectsMapPoiWithTouch();
     void routesOffline();
+    void resumesLoopRouteWithOrderedTrackTargets();
     void preservesGpxRouteExport();
     void respectsTemporaryRoutingLimitations();
     void selectsOfflineRoutingMethod();
