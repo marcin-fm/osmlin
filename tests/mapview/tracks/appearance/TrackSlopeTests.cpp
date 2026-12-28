@@ -133,13 +133,8 @@ void MapViewTest::selectsSlopeWithTouch_data()
     QTest::newRow("fixed") << false;
     QTest::newRow("relative") << true;
 }
-void MapViewTest::selectsSlopeWithTouch()
+static void writeSlopeFixtures(const QString &trackPath, const QString &palettePath, bool relative)
 {
-    QFETCH(bool, relative);
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto trackPath = directory.filePath("tracks");
-    const auto palettePath = directory.filePath("color-palette");
     QVERIFY(QDir().mkpath(trackPath));
     QVERIFY(QDir().mkpath(palettePath));
     const QDir palettes(palettePath);
@@ -157,6 +152,17 @@ void MapViewTest::selectsSlopeWithTouch()
       <trkpt lat="0" lon="0.004"><ele>44</ele></trkpt>
       </trkseg></trk></gpx>)";
     QVERIFY(MapDownloadFixtures::writeFile(QDir(trackPath).filePath("slope.gpx"), gpx));
+}
+
+void MapViewTest::selectsSlopeWithTouch()
+{
+    QFETCH(bool, relative);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto trackPath = directory.filePath("tracks");
+    writeSlopeFixtures(trackPath, directory.filePath("color-palette"), relative);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(trackPath);
     QCOMPARE(tracks.gradientPalettes("slope").size(), 2);
     const int row = tracks.rowForFile("slope.gpx");
