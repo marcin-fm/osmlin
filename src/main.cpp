@@ -16,6 +16,7 @@
 #include "media/MediaCapture.h"
 #include "media/MediaNotes.h"
 #include "routing/NavigationInfo.h"
+#include "routing/native/NativeRouter.h"
 #include "sensors/HeartRateSensor.h"
 #include "sensors/AntHeartRateSensor.h"
 #include "marine/AisReceiver.h"
@@ -285,6 +286,8 @@ void connectDownloadedCatalogs(MapDownloads &downloads, TravelGuide &travelGuide
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router")
+        return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
     // The launcher grants this single-use token to this process, even when it
     // merely forwards the request to an already-running window.
     const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");

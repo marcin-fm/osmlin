@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "RouteGeometry.h"
+#include "native/NativeRouter.h"
 #include "plugins/PluginRouterRegistry.h"
 #include "online/OnlineRouteProvider.h"
 #include "offline-maps/MapCatalog.h"
@@ -291,6 +292,8 @@ std::optional<RouteProvider::Road> RouteProvider::roadOnRoute(const Route &route
 std::optional<RouteProvider::Road> RouteProvider::nearbyRoad(const QList<QUrl> &maps, const QPointF &point,
                                                            const QString &profile, const WorkerProgress &progress)
 {
+    if (progress)
+        return NativeRouter::road(maps, point, profile, progress);
     const auto lock = acquireRegistry(progress);
     if (!lock)
         return std::nullopt;
@@ -330,6 +333,8 @@ double RouteProvider::RoadSpeed::forBearing(double bearing) const
 RouteProvider::RoadSpeed RouteProvider::nearbyRoadSpeed(const QList<QUrl> &maps, const QPointF &point,
                                                       const QString &profile, const WorkerProgress &progress)
 {
+    if (progress)
+        return NativeRouter::speed(maps, point, profile, progress);
     const auto lock = acquireRegistry(progress);
     if (!lock)
         return {};

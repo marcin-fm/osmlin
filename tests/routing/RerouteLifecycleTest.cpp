@@ -1,5 +1,5 @@
 #include "routing/calculation/CalculationLifecycle.h"
-#include "routing/calculation/NativeProcess.h"
+#include "routing/native/NativeProcess.h"
 #include "routing/calculation/RouteCalculationScheduler.h"
 
 #include <QDateTime>
@@ -15,6 +15,7 @@ class RerouteLifecycleTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void rejectsFailedAndCancelledNativeRequests();
     void reapsStalledProvidersBeforeRelease();
     void guidanceCompletionIsOneShot();
     void rolledBackQuickActionReactivates();
@@ -336,7 +337,8 @@ void RerouteLifecycleTest::reapsStalledProvidersBeforeRelease()
     std::atomic_bool cancelled{false};
     auto start = [&](const QString &name) {
         return std::async(std::launch::async, [&, path = directory.filePath(name)] {
-            return NativeProcess::run({QStringLiteral("--stall"), path}, {}, cancelled);
+            return NativeProcess::run({QStringLiteral("--stall"), path},
+                                      QByteArray(2 * 1024 * 1024, 'x'), cancelled);
         });
     };
     auto first = start(QStringLiteral("first"));
@@ -356,14 +358,47 @@ void RerouteLifecycleTest::reapsStalledProvidersBeforeRelease()
     for (const auto &name : {QStringLiteral("first"), QStringLiteral("second")}) {
         const auto child = pid(name);
         QVERIFY(child > 0);
-        QCOMPARE(::kill(child, 0), -1);
-        QCOMPARE(errno, ESRCH);
+        const auto status = ::kill(child, 0);
+        const auto error = errno;
+        QCOMPARE(status, -1);
+        QCOMPARE(error, ESRCH);
     }
+}
+
+void RerouteLifecycleTest::rejectsFailedAndCancelledNativeRequests()
+{
+    std::atomic_bool cancelled{true};
+    const QByteArray data(1024 * 1024, 'x');
+    const QStringList echo{QStringLiteral("--echo")};
+    QVERIFY(!NativeProcess::run(echo, data, cancelled));
+    cancelled = false;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(!NativeProcess::run(echo, {}, cancelled, directory.filePath(QStringLiteral("absent"))));
+    QVERIFY(!NativeProcess::run({QStringLiteral("--nonreader")}, QByteArray(4 * 1024 * 1024, 'x'), cancelled));
+    const auto reply = NativeProcess::run(echo, data, cancelled);
+    QVERIFY(reply);
+    QCOMPARE(*reply, data);
+    QVERIFY(!NativeProcess::run({QStringLiteral("--fail")}, data, cancelled));
+    QVERIFY(!NativeProcess::run({QStringLiteral("--crash")}, {}, cancelled));
 }
 
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    if (argc == 2 && app.arguments().at(1) == QStringLiteral("--nonreader"))
+        return 0;
+    if (argc == 2 && app.arguments().at(1) == QStringLiteral("--echo")) {
+        QFile input, output;
+        if (!input.open(stdin, QIODevice::ReadOnly) || !output.open(stdout, QIODevice::WriteOnly))
+            return 1;
+        const auto bytes = input.readAll();
+        return output.write(bytes) == bytes.size() && output.flush() ? 0 : 1;
+    }
+    if (argc == 2 && app.arguments().at(1) == QStringLiteral("--fail"))
+        return 2;
+    if (argc == 2 && app.arguments().at(1) == QStringLiteral("--crash"))
+        std::raise(SIGKILL);
     if (argc == 3 && app.arguments().at(1) == QStringLiteral("--stall")) {
         std::signal(SIGTERM, SIG_IGN);
         QFile file(app.arguments().at(2));

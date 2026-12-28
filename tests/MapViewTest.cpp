@@ -62,6 +62,7 @@
 #include "media/MediaNotes.h"
 #include <cstdio>
 #include "routing/NavigationInfo.h"
+#include "routing/native/NativeRouter.h"
 #include "routing/measurement/MeasureRoute.h"
 #include "sensors/HeartRateSensor.h"
 #include "sensors/AntHeartRateSensor.h"
@@ -264,6 +265,8 @@ static int verifyProfileSettings(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router")
+        return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
     if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker")
         return runPersistentTrackWorker(argc, argv);
     if (argc == 4 && QByteArray(argv[1]) == "--track-limit-worker")

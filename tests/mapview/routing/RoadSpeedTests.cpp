@@ -316,6 +316,24 @@ void MapViewTest::selectsLinkedRoadSpeedByBearing()
     discardsResetLinkedSpeedLookup();
 }
 
+static void compareLookupWorker(const QUrl &fixture, const QPointF &position)
+{
+    const auto profile = QStringLiteral("car");
+    const auto progress = std::make_shared<RouteProvider::ApproximationProgress>();
+    const auto local = RouteProvider::nearbyRoad({fixture}, position, profile);
+    const auto remote = RouteProvider::nearbyRoad({fixture}, position, profile, progress);
+    QVERIFY(local && remote);
+    QCOMPARE(remote->name, local->name);
+    QCOMPARE(remote->id, local->id);
+    QCOMPARE(remote->location, local->location);
+    const auto expected = RouteProvider::nearbyRoadSpeed({fixture}, position, profile);
+    const auto actual = RouteProvider::nearbyRoadSpeed({fixture}, position, profile, progress);
+    QCOMPARE(actual.points, expected.points);
+    QCOMPARE(actual.forwardBearing, expected.forwardBearing);
+    QCOMPARE(actual.forward, expected.forward);
+    QCOMPARE(actual.backward, expected.backward);
+}
+
 void MapViewTest::showsLinkedRoadSpeedOnPhone()
 {
     const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
@@ -336,6 +354,9 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
         }
     }
     QVERIFY(!expected.isEmpty());
+    compareLookupWorker(fixture, position);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *source = new TestPositionSource;
     MapLocation location(source);

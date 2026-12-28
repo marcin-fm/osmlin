@@ -310,6 +310,8 @@ set(osmlin_shared_sources
     src/search/SearchHistory.cpp
     src/search/SearchHistory.h
     src/routing/RouteProvider.cpp
+    src/routing/native/NativeProcess.cpp
+    src/routing/native/NativeRouter.cpp
     src/routing/provider/TransitItineraryRouter.cpp
     src/routing/provider/TransitItineraryRouter.h
     src/routing/provider/RouteProfileCatalog.cpp
@@ -1145,7 +1147,7 @@ if(BUILD_TESTING)
     set_tests_properties(search-origin-sessions PROPERTIES LABELS "unit;feature:search;qt-test")
 
     add_executable(osmlin-reroute-lifecycle-test tests/routing/RerouteLifecycleTest.cpp
-        src/routing/calculation/NativeProcess.cpp
+        src/routing/native/NativeProcess.cpp
         src/routing/calculation/RerouteLifecycle.cpp
         src/routing/calculation/RerouteDirectionPolicy.cpp
         src/routing/calculation/RouteCalculationScheduler.cpp

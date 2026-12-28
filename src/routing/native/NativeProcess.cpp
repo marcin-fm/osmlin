@@ -4,22 +4,24 @@
 #include <QProcess>
 
 std::optional<QByteArray> NativeProcess::run(const QStringList &arguments, const QByteArray &request,
-                                            const std::atomic_bool &cancelled)
+                                            const std::atomic_bool &cancelled, const QString &program)
 {
     if (cancelled)
         return {};
     QProcess child;
     child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    child.start(QCoreApplication::applicationFilePath(), arguments);
+    child.start(program.isEmpty() ? QCoreApplication::applicationFilePath() : program, arguments);
     while (child.state() == QProcess::Starting && !cancelled)
         child.waitForStarted(pollMs);
     if (child.state() == QProcess::NotRunning)
         return {};
+    bool sent = false;
     if (!cancelled) {
-        child.write(request);
+        sent = child.write(request) == request.size();
         child.closeWriteChannel();
     }
-    while (child.state() != QProcess::NotRunning && !cancelled)
+    while (child.state() != QProcess::NotRunning && sent && !cancelled
+           && child.error() != QProcess::WriteError)
         child.waitForFinished(pollMs);
     if (child.state() != QProcess::NotRunning) {
         child.terminate();
@@ -29,7 +31,8 @@ std::optional<QByteArray> NativeProcess::run(const QStringList &arguments, const
             child.waitForFinished(-1);
         }
     }
-    if (cancelled || child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0)
+    if (cancelled || !sent || child.bytesToWrite() || child.error() == QProcess::WriteError
+        || child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0)
         return {};
     return child.readAllStandardOutput();
 }
