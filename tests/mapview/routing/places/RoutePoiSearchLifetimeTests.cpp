@@ -57,6 +57,20 @@ void RoutePoiSearchLifetimeTest::handlesRoutePoiSearchLifetime()
     QCOMPARE(changed.size(), 0);
     places.setSearch(currentSearch.get());
     QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+}
+
+void RoutePoiSearchLifetimeTest::retainsDismissalsAcrossRejectedFilters()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    auto currentSearch = std::make_unique<MapSearch>();
+    places.setSearch(currentSearch.get());
+    places.setPoiFilter(QStringLiteral("sustenance"));
+    QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
 
     // Model a completed POI search, then dismiss its published row through the
     // same interface used by the route list. Republish after each rejected
@@ -110,7 +124,15 @@ void RoutePoiSearchLifetimeTest::handlesRoutePoiSearchLifetime()
     QCOMPARE(places.m_dismissed.size(), 1);
     QCOMPARE(places.m_dismissed.first().kind, RoutePlaces::Favorite);
     QCOMPARE(filterChanged.size(), 1);
+}
 
+void RoutePoiSearchLifetimeTest::ignoresSupersededPoiResults()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
     // Hold an in-flight result at the watcher boundary without relying on
     // thread scheduling or the speed of a particular map fixture.
     RoutePlaces controlled(settings, profiles, favorites);

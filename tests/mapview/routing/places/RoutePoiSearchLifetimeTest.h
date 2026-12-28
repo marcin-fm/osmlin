@@ -8,4 +8,6 @@ class RoutePoiSearchLifetimeTest : public QObject
 
 private slots:
     void handlesRoutePoiSearchLifetime();
+    void retainsDismissalsAcrossRejectedFilters();
+    void ignoresSupersededPoiResults();
 };
