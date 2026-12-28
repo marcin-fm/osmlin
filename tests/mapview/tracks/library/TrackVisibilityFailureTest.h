@@ -17,4 +17,5 @@ private slots:
     void markerNotificationsSurviveReentry_data();
     void markerNotificationsSurviveReentry();
     void failedNestedSelectionKeepsError();
+    void removeTrackDuringFailedJoin();
 };

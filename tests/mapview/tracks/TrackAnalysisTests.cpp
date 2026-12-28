@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "library/TrackVisibilityFailureTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
@@ -416,8 +417,10 @@ void MapViewTest::joinsSinglePointTrackSegments()
     QFile original(QDir(path).filePath(QStringLiteral("Kept.gpx")));
     QVERIFY(original.open(QIODevice::ReadOnly));
     QCOMPARE(original.readAll(), gpx);
+}
 
-    {
+void TrackVisibilityFailureTest::removeTrackDuringFailedJoin()
+{
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QFile source(directory.filePath(QStringLiteral("survey.gpx")));
@@ -458,7 +461,8 @@ void MapViewTest::joinsSinglePointTrackSegments()
     QFile restoredSettings(ini);
     QVERIFY(restoredSettings.open(QIODevice::ReadOnly));
     QCOMPARE(restoredSettings.readAll(), savedBytes);
-}
+    Tracks reopened(root);
+    QCOMPARE(reopened.rowCount(), 0);
 }
 
 void MapViewTest::showsImportedTrack()
