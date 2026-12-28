@@ -193,6 +193,30 @@ void MapMarkerTest::savesMarkerTrackWithTouch()
     QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-saved-marker-track.png"));
 }
+static void prepareMarkerItinerary(MapMarkers &markers, const QUrl &fixture,
+                                   QPointF start, QPointF end, QPointF &middle)
+{
+    const auto direct = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"));
+    QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
+    QVERIFY(direct.points.size() >= 3);
+    middle = direct.points.at(direct.points.size() / 2);
+    QVERIFY(markers.add(QStringLiteral("Destination"), end));
+    QVERIFY(markers.add(QStringLiteral("Intermediate"), middle));
+    QVERIFY(markers.add(QStringLiteral("Start"), start));
+    QVERIFY(markers.add(QStringLiteral("Passed marker"), {24.15, 56.96}));
+    QVERIFY(markers.setPassed(0, true));
+}
+
+static void checkMarkerRoutePreconditions(MapView *map, const QUrl &fixture, QPointF start)
+{
+    QVERIFY(!map->routeThroughMarkers({0, 1}, false, false).isEmpty());
+    map->restoreMaps({fixture}, start, 17);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    QVERIFY(!map->routeThroughMarkers({0, 3}, false, false).isEmpty());
+    QVERIFY(!map->routeThroughMarkers({0}, false, true).isEmpty());
+    QVERIFY(!map->routeThroughMarkers({1}, true, false).isEmpty());
+}
+
 void MapMarkerTest::plansMarkerRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -201,16 +225,10 @@ void MapMarkerTest::plansMarkerRouteWithTouch()
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     const QPointF start(24.159547, 56.92607);
     const QPointF end(24.169659, 56.923128);
-    const auto direct = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"));
-    QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
-    QVERIFY(direct.points.size() >= 3);
-    const auto middle = direct.points.at(direct.points.size() / 2);
-    QVERIFY(markers.add(QStringLiteral("Destination"), end));
-    QVERIFY(markers.add(QStringLiteral("Intermediate"), middle));
-    QVERIFY(markers.add(QStringLiteral("Start"), start));
-    QVERIFY(markers.add(QStringLiteral("Passed marker"), {24.15, 56.96}));
-    QVERIFY(markers.setPassed(0, true));
-
+    QPointF middle;
+    prepareMarkerItinerary(markers, fixture, start, end, middle);
+    if (QTest::currentTestFailed())
+        return;
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
@@ -222,12 +240,9 @@ void MapMarkerTest::plansMarkerRouteWithTouch()
     QVERIFY(map);
     auto *planner = map->routePlanner();
     QVERIFY(planner);
-    QVERIFY(!map->routeThroughMarkers({0, 1}, false, false).isEmpty());
-    map->restoreMaps({fixture}, start, 17);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
-    QVERIFY(!map->routeThroughMarkers({0, 3}, false, false).isEmpty());
-    QVERIFY(!map->routeThroughMarkers({0}, false, true).isEmpty());
-    QVERIFY(!map->routeThroughMarkers({1}, true, false).isEmpty());
+    checkMarkerRoutePreconditions(map, fixture, start);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->state(), RoutePlanner::Idle);
 
     const auto item = [window](const char *name) {
