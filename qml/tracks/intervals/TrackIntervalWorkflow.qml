@@ -6,9 +6,11 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "TrackDuration.js" as TrackDuration
 
 QtObject {
     id: workflow
+    readonly property var durationFormats: [qsTr("%1 h %2 min"), qsTr("%1 min %2 s"), qsTr("%1 s")]
     required property Tracks tracks
     required property int trackRow
     required property int distanceUnit
@@ -18,15 +20,6 @@ QtObject {
     property string segmentError: ""
     property var trackIntervals: tracks.intervals(trackRow)
     signal intervalChosen(point location, string title, string description)
-
-    function durationText(seconds: real): string {
-        const total = Math.round(seconds)
-        const hours = Math.floor(total / 3600)
-        const minutes = Math.floor(total % 3600 / 60)
-        return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes)
-            : minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60)
-            : qsTr("%1 s").arg(total)
-    }
 
     function refresh() { trackIntervals = tracks.intervals(trackRow) }
     function split(choice) {
@@ -103,7 +96,7 @@ QtObject {
                     }
                     return values.map(value => ({
                         name: byDistance ? UnitFormatter.distance(value, workflow.distanceUnit)
-                            : workflow.durationText(value),
+                            : TrackDuration.format(workflow.durationFormats, value),
                         value: value
                     }))
                 }
@@ -175,7 +168,7 @@ QtObject {
                 readonly property string details: {
                     const parts = [UnitFormatter.distance(modelData.distance, workflow.distanceUnit)]
                     if (modelData.time > 0)
-                        parts.push(workflow.durationText(modelData.time))
+                        parts.push(TrackDuration.format(workflow.durationFormats, modelData.time))
                     if (modelData.grade !== undefined)
                         parts.push(qsTr("%1%").arg(Number(modelData.grade).toLocaleString(Qt.locale(), 'f', 1)))
                     return parts.join(qsTr(" · "))

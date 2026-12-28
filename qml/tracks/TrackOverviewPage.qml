@@ -5,9 +5,11 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "TrackDuration.js" as TrackDuration
 
 Kirigami.ScrollablePage {
     id: page
+    readonly property var durationFormats: [qsTr("%1 h %2 min"), qsTr("%1 min %2 s"), qsTr("%1 s")]
     objectName: "trackOverviewPage"
 
     required property Tracks tracks
@@ -34,15 +36,6 @@ Kirigami.ScrollablePage {
     signal editRequested(int segment, int route)
     signal waypointChosen(string fileName, var waypoint)
     signal intervalChosen(point location, string title, string description)
-
-    function durationText(seconds: real): string {
-        const total = Math.round(seconds)
-        const hours = Math.floor(total / 3600)
-        const minutes = Math.floor(total % 3600 / 60)
-        return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes)
-            : minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60)
-            : qsTr("%1 s").arg(total)
-    }
 
     function selectPath(segment: int, route: int) {
         if (navigationActive) {
@@ -408,7 +401,7 @@ Kirigami.ScrollablePage {
                     id: duration
                     objectName: "trackDuration"
                     visible: page.overview.duration > 0
-                    text: page.durationText(page.overview.duration || 0)
+                    text: TrackDuration.format(page.durationFormats, page.overview.duration || 0)
                 }
                 QQC.Label { text: qsTr("Track points") }
                 QQC.Label { text: page.overview.points ?? 0 }
