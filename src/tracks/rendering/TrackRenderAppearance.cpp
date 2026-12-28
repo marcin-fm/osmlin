@@ -51,6 +51,40 @@ static std::pair<double, double> gradientRange(const QList<Tracks::Segment> &dis
     return {minimum, maximum};
 }
 
+static void colorSegmentWall(Tracks::Segment &segment)
+{
+    if (segment.wallColor != QStringLiteral("altitude") && segment.wallColor != QStringLiteral("speed")
+        && segment.wallColor != QStringLiteral("slope"))
+        return;
+    QList<double> values;
+    for (qsizetype i = 0; i < segment.points.size(); ++i) {
+        double value = segment.wallColor == QStringLiteral("speed") ? segment.speeds.value(i)
+            : segment.elevations.value(i);
+        if (segment.wallColor == QStringLiteral("slope")) {
+            value = 0;
+            if (i > 0) {
+                const auto a = segment.points.at(i - 1), b = segment.points.at(i);
+                double distance = 0;
+                GeographicLib::Geodesic::WGS84().Inverse(a.y(), a.x(), b.y(), b.x(), distance);
+                if (distance > 0)
+                    value = 100 * (segment.elevations.at(i) - segment.elevations.at(i - 1)) / distance;
+            }
+        }
+        values.append(value);
+    }
+    double low = std::numeric_limits<double>::infinity(), high = -low;
+    for (double value : values)
+        if (std::isfinite(value)) {
+            low = std::min(low, value);
+            high = std::max(high, value);
+        }
+    for (double value : values) {
+        const double ratio = std::isfinite(value) && high > low
+            ? std::clamp((value - low) / (high - low), 0.0, 1.0) : 0.5;
+        segment.wallColors.append(QColor::fromHsvF((1 - ratio) / 3, 0.8, 0.9).rgba());
+    }
+}
+
 QList<Tracks::Segment> TrackRenderAppearance::apply(const QList<Tracks::Segment> &displaySegments,
                                                      const QVariantMap &appearance,
                                                      const TrackPaletteFiles::Palette &palette,
@@ -127,36 +161,7 @@ QList<Tracks::Segment> TrackRenderAppearance::apply(const QList<Tracks::Segment>
                                              int(from.blue() + t * (to.blue() - from.blue()))).rgba());
             }
         }
-        if (segment.wallColor == QStringLiteral("altitude") || segment.wallColor == QStringLiteral("speed")
-            || segment.wallColor == QStringLiteral("slope")) {
-            QList<double> values;
-            for (qsizetype i = 0; i < segment.points.size(); ++i) {
-                double value = segment.wallColor == QStringLiteral("speed") ? segment.speeds.value(i)
-                    : segment.elevations.value(i);
-                if (segment.wallColor == QStringLiteral("slope")) {
-                    value = 0;
-                    if (i > 0) {
-                        const auto a = segment.points.at(i - 1), b = segment.points.at(i);
-                        double distance = 0;
-                        GeographicLib::Geodesic::WGS84().Inverse(a.y(), a.x(), b.y(), b.x(), distance);
-                        if (distance > 0)
-                            value = 100 * (segment.elevations.at(i) - segment.elevations.at(i - 1)) / distance;
-                    }
-                }
-                values.append(value);
-            }
-            double low = std::numeric_limits<double>::infinity(), high = -low;
-            for (double value : values)
-                if (std::isfinite(value)) {
-                    low = std::min(low, value);
-                    high = std::max(high, value);
-                }
-            for (double value : values) {
-                const double ratio = std::isfinite(value) && high > low
-                    ? std::clamp((value - low) / (high - low), 0.0, 1.0) : 0.5;
-                segment.wallColors.append(QColor::fromHsvF((1 - ratio) / 3, 0.8, 0.9).rgba());
-            }
-        }
+        colorSegmentWall(segment);
         segments.append(std::move(segment));
     }
     return segments;

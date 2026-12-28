@@ -12,6 +12,7 @@ private slots:
     void rendersDefaultSlopeColors();
     void preservesColorsWithoutMatchingSlopes();
     void colorsSpeedWallsPerSegment();
+    void colorsSlopeWallsAcrossRepeatedPoints();
 };
 
 void TrackRenderAppearanceTest::rendersDefaultSlopeColors()
@@ -63,6 +64,20 @@ void TrackRenderAppearanceTest::colorsSpeedWallsPerSegment()
     QVERIFY(!rendered.at(0).finish);
     QVERIFY(!rendered.at(1).start);
     QVERIFY(rendered.at(1).finish);
+}
+
+void TrackRenderAppearanceTest::colorsSlopeWallsAcrossRepeatedPoints()
+{
+    Tracks::Segment segment{};
+    segment.points = {{0, 0}, {0, 0}, {1, 0}, {2, 0}};
+    segment.elevations = {0, 10, 20, 10};
+    const auto rendered = TrackRenderAppearance::apply(
+        {segment}, {{"wallColor", "slope"}}, {}, nullptr);
+    QCOMPARE(rendered.size(), 1);
+    QCOMPARE(rendered.first().wallColors,
+             (QList<quint32>{0xffe6e62e, 0xffe6e62e, 0xffe62e2e, 0xff2ee62e}));
+    QCOMPARE(rendered.first().points, segment.points);
+    QVERIFY(segment.wallColors.isEmpty());
 }
 
 QTEST_APPLESS_MAIN(TrackRenderAppearanceTest)
