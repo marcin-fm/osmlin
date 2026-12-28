@@ -90,38 +90,8 @@ void PreferencesTest::formatsProfileUnits()
     QCOMPARE(reloaded.speedUnit(), UnitFormatter::MilesPerHour);
 }
 
-void PreferencesTest::changesUnitsOnDesktop()
+static void chooseDesktopDistance(QQuickWindow *window, QQuickItem *combo, ApplicationProfiles &profiles)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("desktop-units.ini")), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
-                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
-    QVERIFY(window);
-    QVERIFY(triggerProfilesAction(window));
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    QTRY_VERIFY(item("profileDistanceUnit") && item("profileDistanceUnit")->isVisible());
-    auto *mobile = item("profileDistanceUnitMobile");
-    QVERIFY(mobile && !mobile->isVisible());
-    QVERIFY(layersReady(window));
-    auto *page = item("profilesPage");
-    QVERIFY(page);
-    auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
-    QVERIFY(scroll);
-    auto *remember = item("rememberApplicationProfile");
-    auto *startup = item("startupApplicationProfile");
-    QVERIFY(remember && startup);
-    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(remember))));
-    QCOMPARE(startup->isEnabled(), !profiles.rememberLast());
-    saveScreenshot(window, QStringLiteral("desktop-profile-settings-initial.png"));
-    auto *combo = item("profileDistanceUnit");
-    QVERIFY(combo);
-    QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
     revealControl(combo);
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-scrolled.png"));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
@@ -169,10 +139,10 @@ void PreferencesTest::changesUnitsOnDesktop()
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QTRY_COMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
     QTRY_VERIFY(!popup->property("visible").toBool());
+}
 
-    auto *angle = item("profileAngleUnit");
-    QTRY_VERIFY(angle && angle->isVisible());
-    QVERIFY(item("profileAngleUnitMobile") && !item("profileAngleUnitMobile")->isVisible());
+static void chooseDesktopAngle(QQuickWindow *window, QQuickItem *angle, ApplicationProfiles &profiles)
+{
     profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     revealControl(angle);
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(angle));
@@ -183,7 +153,49 @@ void PreferencesTest::changesUnitsOnDesktop()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.angleUnit(), UnitFormatter::Mils);
     QTRY_VERIFY(!anglePopup->property("visible").toBool());
+}
 
+void PreferencesTest::changesUnitsOnDesktop()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("desktop-units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    QVERIFY(triggerProfilesAction(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("profileDistanceUnit") && item("profileDistanceUnit")->isVisible());
+    auto *mobile = item("profileDistanceUnitMobile");
+    QVERIFY(mobile && !mobile->isVisible());
+    QVERIFY(layersReady(window));
+    auto *page = item("profilesPage");
+    QVERIFY(page);
+    auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
+    QVERIFY(scroll);
+    auto *remember = item("rememberApplicationProfile");
+    auto *startup = item("startupApplicationProfile");
+    QVERIFY(remember && startup);
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(remember))));
+    QCOMPARE(startup->isEnabled(), !profiles.rememberLast());
+    saveScreenshot(window, QStringLiteral("desktop-profile-settings-initial.png"));
+    auto *combo = item("profileDistanceUnit");
+    QVERIFY(combo);
+    QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
+    chooseDesktopDistance(window, combo, profiles);
+    if (QTest::currentTestFailed())
+        return;
+    auto *angle = item("profileAngleUnit");
+    QTRY_VERIFY(angle && angle->isVisible());
+    QVERIFY(item("profileAngleUnitMobile") && !item("profileAngleUnitMobile")->isVisible());
+    chooseDesktopAngle(window, angle, profiles);
+    if (QTest::currentTestFailed())
+        return;
     const QPointF wheelPos = scroll->mapToScene(QPointF(scroll->width() * 0.7, scroll->height() * 0.7));
     for (int step = 0; step < 30 && !scroll->property("atYEnd").toBool(); ++step) {
         QWheelEvent wheel(wheelPos, window->mapToGlobal(wheelPos.toPoint()), QPoint(), QPoint(0, -120),
