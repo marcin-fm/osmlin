@@ -1441,6 +1441,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/OnlineEngineTest.h
         tests/mapview/routing/planning/RoutePlannerPublicationTest.h
         tests/mapview/tracks/TrackChartTest.h
+        tests/mapview/tracks/appearance/TrackRouteInfoTest.h
         tests/mapview/routing/planning/TrackFallbackTests.cpp
         tests/mapview/routing/TrackTargetTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
@@ -1730,6 +1731,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(track-filter-criteria tracks)
     add_map_gui_suite(track-target-gui routing)
     add_map_gui_suite(track-chart-gui tracks)
+    add_map_gui_suite(track-route-info-gui tracks)
     add_map_gui_suite(imagery-gui imagery)
     add_map_gui_suite(profiles-gui settings)
     add_map_gui_suite(preferences-gui settings)

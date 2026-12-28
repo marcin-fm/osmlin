@@ -28,6 +28,7 @@
 #include "mapview/routing/planning/RoutePlannerPublicationTest.h"
 #include "mapview/routing/places/RoutePoiSearchLifetimeTest.h"
 #include "mapview/tracks/TrackChartTest.h"
+#include "mapview/tracks/appearance/TrackRouteInfoTest.h"
 #include "mapview/help/HelpTest.h"
 #include "mapview/tracks/browsing/SmartTrackBrowsingTest.h"
 #include "mapview/map/RasterTest.h"
@@ -360,6 +361,7 @@ int main(int argc, char **argv)
         {"track-filter-criteria", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackFilterCriteriaTest>(); }},
         {"track-target-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackTargetTest>(); }},
         {"track-chart-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackChartTest>(); }},
+        {"track-route-info-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<TrackRouteInfoTest>(); }},
         {"imagery-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<StreetImageryTest>(); }},
         {"help-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HelpTest>(); }},
         {"smart-track-browsing-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<SmartTrackBrowsingTest>(); }},

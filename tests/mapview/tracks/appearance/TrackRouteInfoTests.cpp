@@ -3,11 +3,14 @@
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
 #include "MapViewTest.h"
+#include "TrackRouteInfoTest.h"
 #include "TrackRenderingWindow.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapStyles.h"
 #include "tracks/Tracks.h"
 #include "tracks/route-info/RouteInfoClassifier.h"
+
+#include <memory>
 
 #include <QDir>
 #include <QFileInfo>
@@ -151,56 +154,6 @@ void MapViewTest::rendersImportedRouteInfo()
     map->setTracks(&legacy);
     QTRY_VERIFY(showsBoth(legacyFirst->color, legacySecond->color));
     saveScreenshot(window, QStringLiteral("track-route-missing-start.png"));
-    QByteArray duplicate = gpx;
-    duplicate.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
-                      "<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
-    duplicate.replace("startTrkptIdx=\"1\" length=\"2\"", "startTrkptIdx=\"2\" length=\"2\"");
-    QVERIFY(QDir().mkpath(directory.filePath("duplicates")));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("duplicates/duplicate.gpx"), duplicate));
-    Tracks duplicates(directory.filePath("duplicates"));
-    duplicates.setShown(duplicates.rowForFile("duplicate.gpx"), true);
-    map->setTracks(&duplicates);
-    QTRY_VERIFY(showsBoth(first->color, second->color));
-    saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
-    // Build separate segment metadata rather than sharing a route table.
-    const QByteArray joined = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk>
-      <trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="gravel"/></osmand:types></extensions></trkseg>
-      <trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="asphalt"/></osmand:types></extensions></trkseg></trk></gpx>)";
-    QVERIFY(QDir().mkpath(directory.filePath("joined")));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("joined/joined.gpx"), joined));
-    Tracks joinedTracks(directory.filePath("joined"));
-    const int joinedRow = joinedTracks.rowForFile("joined.gpx");
-    QVERIFY(joinedRow >= 0);
-    QVERIFY(joinedTracks.setShown(joinedRow, true));
-    QVERIFY(joinedTracks.setJoinSegments(joinedRow, true));
-    QCOMPARE(joinedTracks.visibleSegments().size(), 1);
-    const auto joinedSegment = joinedTracks.visibleSegments().first();
-    QCOMPARE(joinedSegment.routeInfo.size(), 2);
-    QCOMPARE(joinedSegment.originalFirstIndices, (QList<int>{0, 1, 3}));
-    QCOMPARE(joinedSegment.originalIndices, (QList<int>{0, 2, 3}));
-    QCOMPARE(joinedSegment.routeInfo[0].firstEdge, 0);
-    QCOMPARE(joinedSegment.routeInfo[0].endEdge, 1);
-    QCOMPARE(joinedSegment.routeInfo[1].firstEdge, 2);
-    QCOMPARE(joinedSegment.routeInfo[1].endEdge, 3);
-    // The duplicate edge [1,2] is collapsed: the two visible edges are [0,1]
-    // and [2,3], each covered by a different metadata range.
-    QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", ""}, {"color", "#d00d0d"}}));
-    map->setTracks(&joinedTracks);
-    QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
-    QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", "routeInfo_surface"}}));
-    QTRY_VERIFY(showsBoth(first->color, second->color));
-    saveScreenshot(window, QStringLiteral("track-route-joined.png"));
-    Tracks joinedReopened(directory.filePath("joined"));
-    QCOMPARE(joinedReopened.visibleSegments().first().routeInfo.size(), 2);
-    QByteArray separated = joined;
-    separated.replace("<trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
-                      "<trkseg><trkpt lat=\"0\" lon=\"0.001\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
-    QVERIFY(QDir().mkpath(directory.filePath("joined-gap")));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("joined-gap/gap.gpx"), separated));
-    Tracks joinedGap(directory.filePath("joined-gap"));
-    const int gapRow = joinedGap.rowForFile("gap.gpx");
-    QVERIFY(joinedGap.setJoinSegments(gapRow, true));
-    QVERIFY(joinedGap.visibleSegments().first().routeInfo.isEmpty());
     QByteArray extended = gpx;
     extended.replace("<trkpt lat=\"0\" lon=\"-0.004\"/>",
                      "<trkpt lat=\"0\" lon=\"-0.006\"/><trkpt lat=\"0\" lon=\"-0.004\"/>");
@@ -216,23 +169,6 @@ void MapViewTest::rendersImportedRouteInfo()
     map->setTracks(&extendedTracks);
     QTRY_VERIFY(showsBoth(first->color, second->color));
     saveScreenshot(window, QStringLiteral("track-route-extended-ends.png"));
-    QByteArray gap = gpx;
-    gap.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
-                "<trkpt lat=\"0\" lon=\"-0.001\"/><trkpt lat=\"0\" lon=\"0.001\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
-    gap.replace("startTrkptIdx=\"1\" length=\"2\" types=\"4", "startTrkptIdx=\"2\" length=\"2\" types=\"4");
-    QVERIFY(QDir().mkpath(directory.filePath("gap")));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("gap/gap.gpx"), gap));
-    Tracks gapTracks(directory.filePath("gap"));
-    gapTracks.setShown(gapTracks.rowForFile("gap.gpx"), true);
-    QVERIFY(gapTracks.setBatchAppearance({"gap.gpx"}, {{"color", "#d00d0d"}}));
-    map->setTracks(&gapTracks);
-    const auto showsGapFallback = [&] {
-        const auto image = mapImage(window);
-        return showsTrack(image, 0xffd00d0d) && !showsTrack(image, first->color)
-            && !showsTrack(image, second->color);
-    };
-    QTRY_VERIFY(showsGapFallback());
-    saveScreenshot(window, QStringLiteral("track-route-internal-gap.png"));
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
     map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
@@ -272,6 +208,161 @@ void MapViewTest::rendersImportedRouteInfo()
     QVERIFY(firm && soft && firm->color && soft->color && firm->color != soft->color);
     QTRY_VERIFY(showsBoth(firm->color, soft->color));
     saveScreenshot(window, QStringLiteral("track-route-firmness.png"));
+}
+
+namespace {
+struct RouteEdgeFixture
+{
+    QTemporaryDir directory;
+    const QByteArray gpx = importedRouteInfoGpx();
+    std::unique_ptr<Tracks> storage;
+    QRgb left = 0;
+    QRgb right = 0;
+    TrackRenderingWindow rendering;
+
+    void open();
+};
+
+void RouteEdgeFixture::open()
+{
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir().mkpath(directory.filePath("tracks")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("tracks/route.gpx"), gpx));
+    storage = std::make_unique<Tracks>(directory.filePath("tracks"));
+    auto &tracks = *storage;
+    const int row = tracks.rowForFile("route.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, true));
+    const auto segments = tracks.visibleSegments();
+    QCOMPARE(segments.size(), 1);
+    QCOMPARE(segments.first().routeInfo.size(), 2);
+    QCOMPARE(segments.first().routeInfoAttribute, QStringLiteral("routeInfo_surface"));
+    const auto style = MapStyles::bundled()->getResolvedStyleByName(QStringLiteral("default"));
+    QVERIFY(style);
+    const auto first = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[0].tags, false);
+    const auto second = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[1].tags, false);
+    QVERIFY(first && second);
+    QVERIFY(first->color && second->color && first->color != second->color);
+    left = first->color;
+    right = second->color;
+    rendering.open(tracks, {0, 0});
+    if (QTest::currentTestFailed())
+        return;
+}
+}
+
+void TrackRouteInfoTest::rendersCollapsedRouteEdges()
+{
+    RouteEdgeFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &directory = fixture.directory;
+    const auto &gpx = fixture.gpx;
+    auto &rendering = fixture.rendering;
+    auto *window = rendering.window;
+    auto *map = rendering.map;
+    const auto showsBoth = [window](QRgb left, QRgb right) {
+        const auto image = mapImage(window);
+        return showsTrack(image, left) && showsTrack(image, right);
+    };
+    QByteArray duplicate = gpx;
+    duplicate.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
+                      "<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
+    duplicate.replace("startTrkptIdx=\"1\" length=\"2\"", "startTrkptIdx=\"2\" length=\"2\"");
+    QVERIFY(QDir().mkpath(directory.filePath("duplicates")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("duplicates/duplicate.gpx"), duplicate));
+    Tracks duplicates(directory.filePath("duplicates"));
+    QVERIFY(duplicates.setShown(duplicates.rowForFile("duplicate.gpx"), true));
+    QVERIFY(duplicates.setBatchAppearance({"duplicate.gpx"}, {{"coloring", ""}, {"color", "#d00d0d"}}));
+    map->setTracks(&duplicates);
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
+    QVERIFY(duplicates.setBatchAppearance({"duplicate.gpx"}, {{"coloring", "routeInfo_surface"}}));
+    QTRY_VERIFY(showsBoth(fixture.left, fixture.right));
+    saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
+    // Build separate segment metadata rather than sharing a route table.
+    const QByteArray joined = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk>
+      <trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="gravel"/></osmand:types></extensions></trkseg>
+      <trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="asphalt"/></osmand:types></extensions></trkseg></trk></gpx>)";
+    QVERIFY(QDir().mkpath(directory.filePath("joined")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("joined/joined.gpx"), joined));
+    Tracks joinedTracks(directory.filePath("joined"));
+    const int joinedRow = joinedTracks.rowForFile("joined.gpx");
+    QVERIFY(joinedRow >= 0);
+    QVERIFY(joinedTracks.setShown(joinedRow, true));
+    QVERIFY(joinedTracks.setJoinSegments(joinedRow, true));
+    QCOMPARE(joinedTracks.visibleSegments().size(), 1);
+    const auto joinedSegment = joinedTracks.visibleSegments().first();
+    QCOMPARE(joinedSegment.routeInfo.size(), 2);
+    QCOMPARE(joinedSegment.originalFirstIndices, (QList<int>{0, 1, 3}));
+    QCOMPARE(joinedSegment.originalIndices, (QList<int>{0, 2, 3}));
+    QCOMPARE(joinedSegment.routeInfo[0].firstEdge, 0);
+    QCOMPARE(joinedSegment.routeInfo[0].endEdge, 1);
+    QCOMPARE(joinedSegment.routeInfo[1].firstEdge, 2);
+    QCOMPARE(joinedSegment.routeInfo[1].endEdge, 3);
+    // The duplicate edge [1,2] is collapsed: the two visible edges are [0,1]
+    // and [2,3], each covered by a different metadata range.
+    QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", ""}, {"color", "#d00d0d"}}));
+    map->setTracks(&joinedTracks);
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
+    QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", "routeInfo_surface"}}));
+    QTRY_VERIFY(showsBoth(fixture.left, fixture.right));
+    saveScreenshot(window, QStringLiteral("track-route-joined.png"));
+    Tracks joinedReopened(directory.filePath("joined"));
+    QCOMPARE(joinedReopened.visibleSegments().first().routeInfo.size(), 2);
+    QByteArray separated = joined;
+    separated.replace("<trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
+                      "<trkseg><trkpt lat=\"0\" lon=\"0.001\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
+    QVERIFY(QDir().mkpath(directory.filePath("joined-gap")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("joined-gap/gap.gpx"), separated));
+    Tracks joinedGap(directory.filePath("joined-gap"));
+    const int gapRow = joinedGap.rowForFile("gap.gpx");
+    QVERIFY(joinedGap.setJoinSegments(gapRow, true));
+    QVERIFY(joinedGap.visibleSegments().first().routeInfo.isEmpty());
+}
+
+void TrackRouteInfoTest::fallsBackForMissingRouteRange()
+{
+    RouteEdgeFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &directory = fixture.directory;
+    const auto &gpx = fixture.gpx;
+    auto &rendering = fixture.rendering;
+    auto *window = rendering.window;
+    auto *map = rendering.map;
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 15);
+    QByteArray gap = gpx;
+    gap.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
+                "<trkpt lat=\"0\" lon=\"-0.001\"/><trkpt lat=\"0\" lon=\"0.001\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
+    gap.replace("startTrkptIdx=\"1\" length=\"2\" types=\"4", "startTrkptIdx=\"2\" length=\"2\" types=\"4");
+    QVERIFY(QDir().mkpath(directory.filePath("gap")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("gap/gap.gpx"), gap));
+    Tracks gapTracks(directory.filePath("gap"));
+    QVERIFY(gapTracks.setShown(gapTracks.rowForFile("gap.gpx"), true));
+    QVERIFY(gapTracks.setBatchAppearance({"gap.gpx"}, {{"color", "#d00d0d"}}));
+    map->setTracks(&gapTracks);
+    const auto showsGapFallback = [&] {
+        const auto image = mapImage(window);
+        return showsTrack(image, 0xffd00d0d) && !showsTrack(image, fixture.left)
+            && !showsTrack(image, fixture.right);
+    };
+    QTRY_VERIFY(showsGapFallback());
+    saveScreenshot(window, QStringLiteral("track-route-internal-gap.png"));
+}
+
+void TrackRouteInfoTest::distinguishesWinterAndIceEdges()
+{
+    RouteEdgeFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto &tracks = *fixture.storage;
+    const auto segments = tracks.visibleSegments();
+    const auto style = MapStyles::bundled()->getResolvedStyleByName(QStringLiteral("default"));
+    QVERIFY(style);
+    auto *window = fixture.rendering.window;
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_winter_ice_road"}}));
     const auto winter = RouteInfoClassifier::classify(style, style, "routeInfo_winter_ice_road",
                                                        segments.first().routeInfo[0].tags, false);
@@ -296,6 +387,7 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(hasDistinctWinterEdges());
     saveScreenshot(window, QStringLiteral("track-route-winter-ice.png"));
 }
+
 
 void MapViewTest::importedRouteInfoMetadata_data()
 {
