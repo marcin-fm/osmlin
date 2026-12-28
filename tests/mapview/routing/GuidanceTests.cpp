@@ -340,13 +340,8 @@ void MapViewTest::advisesTurnAroundAfterSustainedWrongDirection()
     QCOMPARE(speech.takeFirst().first().toString(), turnAround);
 }
 
-void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
+static void checkTunnelEstimateLimits(RoutePlanner &planner)
 {
-    RoutePlanner planner;
-    planner.m_result.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.002}, {0, 0.004}};
-    planner.m_result.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 1, 2}};
-    planner.m_result.m_route.roads = {{{}, 1, 2, 10}};
-    planner.m_state = RoutePlanner::Ready;
     planner.startGuidance();
 
     QGeoPositionInfo fix({0.0011, 0, 25}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC));
@@ -365,15 +360,30 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     QVERIFY(planner.progressForFix(estimate));
     QCOMPARE(planner.estimateTunnelPosition(2000), estimate);
 
+    planner.clear();
+    QVERIFY(!planner.progressForFix(estimate));
+}
+
+void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
+{
+    RouteProvider::Route tunnel;
+    tunnel.points = {{0, 0}, {0, 0.001}, {0, 0.002}, {0, 0.004}};
+    tunnel.alarms = {{RouteProvider::AlarmType::Tunnel, 1, 2}};
+    tunnel.roads = {{{}, 1, 2, 10}};
+    RoutePlanner planner;
+    planner.m_result.m_route = tunnel;
+    planner.m_state = RoutePlanner::Ready;
+    checkTunnelEstimateLimits(planner);
+    if (QTest::currentTestFailed())
+        return;
+
     MapView map;
     auto *source = new TestPositionSource;
     MapLocation location(source);
     map.setLocation(&location);
     auto *navigation = map.routePlanner();
-    navigation->m_result.m_route = planner.m_result.m_route;
+    navigation->m_result.m_route = tunnel;
     navigation->m_state = RoutePlanner::Ready;
-    planner.clear();
-    QVERIFY(!planner.progressForFix(estimate));
     QSignalSpy recordedFixes(&location, &MapLocation::deviceFixProcessed);
     QSignalSpy navigableFixes(&location, &MapLocation::positionForNavigation);
     navigation->startGuidance();
