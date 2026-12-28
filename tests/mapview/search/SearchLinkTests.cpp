@@ -116,6 +116,23 @@ void MapViewTest::opensGeoLinksOnPhone()
     QVERIFY(!place->isVisible());
 }
 
+static void verifyBicycleOverrides(RoutePlanner &planner, const QSettings &settings)
+{
+    const auto bike = NavigationLink::parse(QUrl(QStringLiteral(
+        "https://osmand.net/map?end=56.923128,24.169659&profile=bicycle"
+        "&params=driving_style_balance:false,driving_style_safety,width=1.5")));
+    QVERIFY(bike);
+    planner.beginLinkedRoute(*bike, {});
+    const auto bikeOptions = planner.optionsForProfile(planner.profile());
+    QCOMPARE(bikeOptions.switches.value(QStringLiteral("driving_style_balance"), true), false);
+    QVERIFY(bikeOptions.switches.value(QStringLiteral("driving_style_safety")));
+    QCOMPARE(bikeOptions.dimensions.value(QStringLiteral("width")), 1.5);
+    planner.setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
+    QVERIFY(planner.optionsForProfile(planner.profile()).switches.isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_balance")));
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_safety")));
+}
+
 void MapViewTest::waitsForLinkedRouteStart()
 {
     const QTemporaryDir directory;
@@ -164,20 +181,17 @@ void MapViewTest::waitsForLinkedRouteStart()
     QCOMPARE(planner.optionsForProfile(planner.profile()).switches.value(QStringLiteral("height_obstacles"), true), false);
     planner.choosePoint({24.159547, 56.92607});
     QVERIFY(planner.state() != RoutePlanner::PickStart);
+    verifyBicycleOverrides(planner, settings);
+}
 
-    const auto bike = NavigationLink::parse(QUrl(QStringLiteral(
-        "https://osmand.net/map?end=56.923128,24.169659&profile=bicycle"
-        "&params=driving_style_balance:false,driving_style_safety,width=1.5")));
-    QVERIFY(bike);
-    planner.beginLinkedRoute(*bike, {});
-    const auto bikeOptions = planner.optionsForProfile(planner.profile());
-    QCOMPARE(bikeOptions.switches.value(QStringLiteral("driving_style_balance"), true), false);
-    QVERIFY(bikeOptions.switches.value(QStringLiteral("driving_style_safety")));
-    QCOMPARE(bikeOptions.dimensions.value(QStringLiteral("width")), 1.5);
-    planner.setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
-    QVERIFY(planner.optionsForProfile(planner.profile()).switches.isEmpty());
-    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_balance")));
-    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_safety")));
+void SearchLinkTest::keepsBicycleLinkOverridesTemporary()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    verifyBicycleOverrides(planner, settings);
 }
 
 void MapViewTest::linkedRoutePublishesReentrantOptionChangesInOrder()
