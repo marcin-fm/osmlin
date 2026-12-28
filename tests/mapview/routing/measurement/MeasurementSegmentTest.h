@@ -10,5 +10,6 @@ private slots:
     void removesEitherSideOfGap();
     void movesGapOwnerToEnd();
     void movesLastPointBeforeGap();
+    void tracksSavedRevisionAcrossUndoBranch();
     void reversesTrailingSingletonAcrossTwoGaps();
 };

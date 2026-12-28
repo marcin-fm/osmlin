@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "MeasurementSegmentTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -31,7 +32,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::editsMeasuredRoute()
+void MeasurementSegmentTest::tracksSavedRevisionAcrossUndoBranch()
 {
     MeasureRoute branched;
     QVERIFY(branched.append({20, 50}));
@@ -64,7 +65,10 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(branched.modified());
     QVERIFY(branched.redo());
     QVERIFY(!branched.modified());
+}
 
+void MapViewTest::editsMeasuredRoute()
+{
     MeasureRoute route;
     const QPointF a(24, 57);
     const QPointF b(25, 57);
