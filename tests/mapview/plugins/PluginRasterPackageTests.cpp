@@ -580,6 +580,49 @@ void PluginTest::convertsPluginRasterExpiryValues()
     QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Disabled"))->_tileSource->expirationTimeMillis, -1L);
 }
 
+namespace {
+bool writeValleyPackage(const QString &path, const QByteArray &raster)
+{
+    const auto manifest = QByteArrayLiteral(
+        R"({"version":3,"items":[)"
+        R"({"type":"PLUGIN","pluginId":"example.layers","name":{"":"Valley layers"}},)"
+        R"({"type":"FILE","pluginId":"example.layers","subtype":"rendering_style","file":"rendering/valley.render.xml"},)"
+        R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"map_sources.json"},)"
+        R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"missing-sources.json"},)"
+        R"({"type":"MAP_SOURCES","pluginId":"example.layers","items":[)"
+        R"({"name":"Contours","url":"https://example.net/{0}/{1}/{2}.png","minZoom":2,"maxZoom":16}]}]})");
+    return writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"map_sources.json", raster}, {"rendering/valley.render.xml", valleyStyle}}));
+}
+
+QByteArray valleySources(quint16 port)
+{
+    return QByteArray(
+        R"({"items":[{"name":"Unsupported database","sql":true},)"
+        R"({"name":"Online database","sql":true,"url":"http://127.0.0.1:PORT/{0}/{1}/{2}.png","minZoom":2,"maxZoom":17,"inversiveZoom":true},)"
+        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256,"timesupported":"TRUE","ellipsoid":"TrUe","inverted_y":"TRUE","expire":"3600001"},)"
+        R"({"name":"Invalid","url":"file:///bad"}]})").replace("PORT", QByteArray::number(port));
+}
+
+QMap<QString, QByteArray> snapshotTiles(const QString &cachePath)
+{
+    QMap<QString, QByteArray> result;
+    QDirIterator it(cachePath, QStringList{QStringLiteral("*.tile")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const auto path = it.next();
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return QMap<QString, QByteArray>{};
+        const auto bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError || bytes.isEmpty())
+            return QMap<QString, QByteArray>{};
+        result.insert(QDir(cachePath).relativeFilePath(path), bytes);
+    }
+    return result;
+}
+}
+
 void PluginTest::activatesAndroidPluginRasterSources()
 {
     const QTemporaryDir directory;
@@ -597,21 +640,7 @@ void PluginTest::activatesAndroidPluginRasterSources()
     const auto package = directory.filePath(QStringLiteral("raster.osf"));
     QVERIFY(writeBytes(sourcesFile, QByteArrayLiteral(
         R"(<tile_sources><tile_source name="Valley" url_template="https://example.org/{z}/{x}/{y}.png"/></tile_sources>)")));
-    const auto manifest = QByteArrayLiteral(
-        R"({"version":3,"items":[)"
-        R"({"type":"PLUGIN","pluginId":"example.layers","name":{"":"Valley layers"}},)"
-        R"({"type":"FILE","pluginId":"example.layers","subtype":"rendering_style","file":"rendering/valley.render.xml"},)"
-        R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"map_sources.json"},)"
-        R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"missing-sources.json"},)"
-        R"({"type":"MAP_SOURCES","pluginId":"example.layers","items":[)"
-        R"({"name":"Contours","url":"https://example.net/{0}/{1}/{2}.png","minZoom":2,"maxZoom":16}]}]})");
-    const auto raster = QByteArray(
-        R"({"items":[{"name":"Unsupported database","sql":true},)"
-        R"({"name":"Online database","sql":true,"url":"http://127.0.0.1:PORT/{0}/{1}/{2}.png","minZoom":2,"maxZoom":17,"inversiveZoom":true},)"
-        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256,"timesupported":"TRUE","ellipsoid":"TrUe","inverted_y":"TRUE","expire":"3600001"},)"
-        R"({"name":"Invalid","url":"file:///bad"}]})").replace("PORT", QByteArray::number(server.serverPort()));
-    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"map_sources.json", raster}, {"rendering/valley.render.xml", valleyStyle}})));
+    QVERIFY(writeValleyPackage(package, valleySources(server.serverPort())));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     const auto plugin = QStringLiteral("example.layers");
     const auto valley = QStringLiteral("Valley");
@@ -687,27 +716,11 @@ void PluginTest::activatesAndroidPluginRasterSources()
     const auto cachePath = sources.provider(pluginDatabase)->localCachePath;
     QVERIFY(QDir(cachePath).absolutePath() != QDir(cache).absolutePath());
     QCOMPARE(QFileInfo(cachePath).absolutePath(), QDir(cache).absolutePath());
-    const auto snapshotTiles = [&cachePath] {
-        QMap<QString, QByteArray> result;
-        QDirIterator it(cachePath, QStringList{QStringLiteral("*.tile")},
-                        QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const auto path = it.next();
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly))
-                return QMap<QString, QByteArray>{};
-            const auto bytes = file.readAll();
-            if (file.error() != QFileDevice::NoError || bytes.isEmpty())
-                return QMap<QString, QByteArray>{};
-            result.insert(QDir(cachePath).relativeFilePath(path), bytes);
-        }
-        return result;
-    };
-    QTRY_VERIFY(!snapshotTiles().isEmpty());
-    auto beforeDisable = snapshotTiles();
+    QTRY_VERIFY(!snapshotTiles(cachePath).isEmpty());
+    auto beforeDisable = snapshotTiles(cachePath);
     QTest::qWait(200);
     QTRY_VERIFY(([&] {
-        const auto current = snapshotTiles();
+        const auto current = snapshotTiles(cachePath);
         const bool stable = !current.isEmpty() && current == beforeDisable;
         beforeDisable = current;
         return stable;
@@ -728,7 +741,7 @@ void PluginTest::activatesAndroidPluginRasterSources()
     QCOMPARE(sources.rowCount(), 1);
     QVERIFY(!sources.provider(pluginValley));
     QVERIFY(!sources.provider(pluginDatabase));
-    const auto afterDisable = snapshotTiles();
+    const auto afterDisable = snapshotTiles(cachePath);
     for (auto it = beforeDisable.cbegin(); it != beforeDisable.cend(); ++it) {
         QVERIFY2(afterDisable.contains(it.key()), qPrintable(it.key()));
         QCOMPARE(afterDisable.value(it.key()), it.value());
@@ -743,19 +756,15 @@ void PluginTest::activatesAndroidPluginRasterSources()
     QVERIFY(writeBytes(invalidUpdate, QByteArrayLiteral("invalid package")));
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalidUpdate)));
     const auto invalidList = directory.filePath(QStringLiteral("invalid-list.osf"));
-    QVERIFY(writeBytes(invalidList, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"map_sources.json", QByteArrayLiteral("{invalid")},
-        {"rendering/valley.render.xml", valleyStyle}})));
+    QVERIFY(writeValleyPackage(invalidList, QByteArrayLiteral("{invalid")));
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalidList)));
     const auto oversizedList = directory.filePath(QStringLiteral("oversized-list.osf"));
-    QVERIFY(writeBytes(oversizedList, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
-        {"map_sources.json", QByteArray(8 * 1024 * 1024 + 1, ' ')},
-        {"rendering/valley.render.xml", valleyStyle}})));
+    QVERIFY(writeValleyPackage(oversizedList, QByteArray(8 * 1024 * 1024 + 1, ' ')));
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(oversizedList)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
     QVERIFY(sources.provider(pluginDatabase));
     QCOMPARE(sources.provider(pluginDatabase)->localCachePath, cachePath);
-    const auto afterReenable = snapshotTiles();
+    const auto afterReenable = snapshotTiles(cachePath);
     for (auto it = beforeDisable.cbegin(); it != beforeDisable.cend(); ++it) {
         QVERIFY2(afterReenable.contains(it.key()), qPrintable(it.key()));
         QCOMPARE(afterReenable.value(it.key()), it.value());
