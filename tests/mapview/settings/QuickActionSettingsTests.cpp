@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "MapActionTest.h"
 #include "ProfilesTestSupport.h"
 #include "location/MapLocation.h"
 #include "routing/RoutePlanner.h"
@@ -120,6 +121,14 @@ void MapViewTest::persistsQuickActions()
     reloaded.setActive(QStringLiteral("default"));
     QVERIFY(reloaded.removeQuickAction(QStringLiteral("tilt")));
     QVERIFY(!reloaded.removeQuickAction(QStringLiteral("tilt")));
+}
+
+void MapActionTest::relocatesQuickActionTracksAcrossProfiles()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles reloaded(settings);
     for (const auto &id : {QStringLiteral("navDirectionsFrom"), QStringLiteral("navReplaceDestination"),
                            QStringLiteral("navAddDestination"), QStringLiteral("navAddFirstIntermediate")})
         QVERIFY(reloaded.addQuickAction(id));
@@ -167,6 +176,18 @@ void MapViewTest::persistsQuickActions()
     QCOMPARE(optionsReloaded.savedQuickActionOptions("add.favorite").value("category").toString(), QStringLiteral("Trips"));
     configuredReloaded.setActive(QStringLiteral("bicycle"));
     QVERIFY(configuredReloaded.mapQuickActionChoices(QStringLiteral("mapsource.change")).isEmpty());
+    ApplicationProfiles bicycle(settings);
+    bicycle.setActive(QStringLiteral("bicycle"));
+    QCOMPARE(bicycle.mapQuickActionChoices("tracks.showhide"), (QStringList{"folder/new.gpx", "other.gpx"}));
+    QVERIFY(bicycle.savedQuickActionOptions("gpx.add").isEmpty());
+}
+
+void MapActionTest::persistsNavigationQuickActionOptions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles placesReloaded(settings);
     const QStringList androidNavigation{QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
         QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
         QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
@@ -203,6 +224,16 @@ void MapViewTest::persistsQuickActions()
     androidReloaded.setActive(QStringLiteral("bicycle"));
     for (const auto &id : androidNavigation)
         QVERIFY(!androidReloaded.quickActions().contains(id));
+}
+
+void MapActionTest::persistsLayerQuickActionChoices()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles androidReloaded(settings);
+    QVERIFY(androidReloaded.addQuickAction("orientation"));
+    QVERIFY(androidReloaded.addQuickAction("tracks.showhide"));
     const QStringList mapActions{"daynight.switch", "map.scroll.up", "map.scroll.down",
                                  "map.scroll.left", "map.scroll.right", "mapoverlay.change", "mapunderlay.change"};
     androidReloaded.setActive(QStringLiteral("default"));
@@ -231,6 +262,15 @@ void MapViewTest::persistsQuickActions()
     layerReloaded.setActive("bicycle");
     QVERIFY(layerReloaded.mapQuickActionChoices("mapoverlay.change").isEmpty());
     QVERIFY(!layerReloaded.mapQuickActionShowsDialog("mapoverlay.change"));
+}
+
+void MapActionTest::migratesLegacyQuickActionList()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles layerReloaded(settings);
+    layerReloaded.setActive("bicycle");
     settings.setValue("quickActions/bicycle/list",
                       QStringList{"change.map.orientation", "unsupported.action", "map.zoom.in",
                                   "orientation", "map.zoom.out"});

@@ -22,6 +22,10 @@ class MapActionTest : public QObject
     Q_OBJECT
 
 private slots:
+    void relocatesQuickActionTracksAcrossProfiles();
+    void persistsNavigationQuickActionOptions();
+    void persistsLayerQuickActionChoices();
+    void migratesLegacyQuickActionList();
     void mapLayerQuickActionsWithTouch();
     void mapStyleQuickActionsWithTouch();
     void quickActionOptionsWithTouch();
