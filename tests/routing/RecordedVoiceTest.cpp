@@ -14,6 +14,8 @@ private slots:
     void playsLocalAudioQueue();
     void reportsInvalidPlayback();
     void commandSequences();
+    void exitArguments();
+    void distanceUnits();
     void legacyExitSequence();
     void realEnglishSequences();
     void queuesStableBatchesAndCancels();
@@ -359,24 +361,6 @@ void RecordedVoiceTest::commandSequences()
     QCOMPARE(started.at(afterPoi).at(0).toString(), QStringLiteral("a.ogg"));
     QCOMPARE(started.at(afterPoi + 1).at(0).toString(), QStringLiteral("b.ogg"));
     QCOMPARE(started.at(afterPoi + 2).at(0).toString(), QStringLiteral("a.ogg"));
-    // A package implementing Android's take_exit receives all five arguments,
-    // including the -1 sentinel for an immediate maneuver.
-    QVERIFY(writeFile(path, archiveBytes({
-        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
-                      "function take_exit(t,d,s,n,street){"
-                      "if(t!=='left'||s!=='12'||n!==12||street.marker!=='road') return 'missing.ogg';"
-                      "return d===100?'a.ogg':d===-1?'b.ogg':'missing.ogg';}"},
-        {"a.ogg", audio}, {"b.ogg", audio}})));
-    const QVariantMap street{{QStringLiteral("marker"), QStringLiteral("road")}};
-    const auto beforeExit = started.size();
-    QVERIFY(call({cmd("take_exit", {"left", 100, "12", 12, street})}));
-    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 9, 10000);
-    QVERIFY(call({cmd("take_exit", {"left", -1, "12", 12, street})}));
-    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 10, 10000);
-    QCOMPARE(started.at(beforeExit).at(0).toString(), QStringLiteral("a.ogg"));
-    QCOMPARE(started.at(beforeExit + 1).at(0).toString(), QStringLiteral("b.ogg"));
-    QVERIFY(!call({cmd("take_exit", {"left", 100, "13", 13, street})}));
-    QCOMPARE(started.size(), beforeExit + 2);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function go_ahead(d,s){return d===50?'a.ogg':'missing.ogg';} "
@@ -391,7 +375,7 @@ void RecordedVoiceTest::commandSequences()
     voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
                                   UnitFormatter::KilometersMeters, intermediate, descriptive, speak);
     QVERIFY(spoken.isEmpty());
-    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 11, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 9, 10000);
     QCOMPARE(started.size(), beforeIntermediate + 2);
     QCOMPARE(started.at(beforeIntermediate).at(0).toString(), QStringLiteral("a.ogg"));
     QCOMPARE(started.at(beforeIntermediate + 1).at(0).toString(), QStringLiteral("b.ogg"));
@@ -413,7 +397,7 @@ void RecordedVoiceTest::commandSequences()
     const QVariantList arrivals{cmd("reached_intermediate", {QString()}),
                                 cmd("reached_destination", {QString()})};
     QVERIFY(call(arrivals));
-    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 12, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 10, 10000);
     QCOMPARE(started.size(), beforeArrivals + 2);
     QCOMPARE(started.at(beforeArrivals).at(0).toString(), QStringLiteral("a.ogg"));
     QCOMPARE(started.at(beforeArrivals + 1).at(0).toString(), QStringLiteral("b.ogg"));
@@ -469,6 +453,72 @@ void RecordedVoiceTest::commandSequences()
                       "function turn(){return 'a'.repeat(4096);}"},
         {"a.ogg", audio}})));
     QVERIFY(!call({cmd("turn")}));
+}
+
+void RecordedVoiceTest::exitArguments()
+{
+    using namespace MapDownloadFixtures;
+    QFile input(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto audio = input.readAll();
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("en_0.voice.zip"));
+    RecordedVoice voice(directory.path());
+    const auto cmd = [](const QString &name, const QVariantList &args = {}) -> QVariant {
+        return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
+    };
+    const auto call = [&](const QVariantList &items) {
+        return voice.dispatchCommands(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                      UnitFormatter::KilometersMeters, items);
+    };
+    QSignalSpy started(&voice, &RecordedVoice::clipStarted);
+    QSignalSpy done(&voice, &RecordedVoice::queueFinished);
+    // A package implementing Android's take_exit receives all five arguments,
+    // including the -1 sentinel for an immediate maneuver.
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function take_exit(t,d,s,n,street){"
+                      "if(t!=='left'||s!=='12'||n!==12||street.marker!=='road') return 'missing.ogg';"
+                      "return d===100?'a.ogg':d===-1?'b.ogg':'missing.ogg';}"},
+        {"a.ogg", audio}, {"b.ogg", audio}})));
+    const QVariantMap street{{QStringLiteral("marker"), QStringLiteral("road")}};
+    const auto beforeExit = started.size();
+    QVERIFY(call({cmd("take_exit", {"left", 100, "12", 12, street})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 10000);
+    QVERIFY(call({cmd("take_exit", {"left", -1, "12", 12, street})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 2, 10000);
+    QCOMPARE(started.at(beforeExit).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(beforeExit + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QVERIFY(!call({cmd("take_exit", {"left", 100, "13", 13, street})}));
+    QCOMPARE(started.size(), beforeExit + 2);
+}
+
+void RecordedVoiceTest::distanceUnits()
+{
+    using namespace MapDownloadFixtures;
+    QFile input(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto audio = input.readAll();
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("en_0.voice.zip"));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "var unit; function setMode(m){} function setMetricConst(m){unit=m;} "
+                      "function go_ahead(){return unit+'.ogg';}"},
+        {"km-m.ogg", audio}, {"mi-f.ogg", audio}})));
+    RecordedVoice voice(directory.path());
+    QSignalSpy started(&voice, &RecordedVoice::clipStarted);
+    QSignalSpy done(&voice, &RecordedVoice::queueFinished);
+    const QVariantList commands{QVariantMap{{QStringLiteral("name"), QStringLiteral("go_ahead")}}};
+    const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+    QVERIFY(voice.dispatchCommands(provider, false, false, UnitFormatter::KilometersMeters, commands));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 10000);
+    QVERIFY(voice.dispatchCommands(provider, false, false, UnitFormatter::MilesFeet, commands));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 2, 10000);
+    QCOMPARE(started.size(), 2);
+    QCOMPARE(started.at(0).at(0).toString(), QStringLiteral("km-m.ogg"));
+    QCOMPARE(started.at(1).at(0).toString(), QStringLiteral("mi-f.ogg"));
 }
 
 void RecordedVoiceTest::legacyExitSequence()
