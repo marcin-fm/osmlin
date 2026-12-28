@@ -1,3 +1,5 @@
+#include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/GpxDocument.h>
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "routing/RouteProvider.h"
@@ -37,6 +39,43 @@ void MapViewTest::rejectsInvalidMeasurementProviderRequests()
     QVERIFY(!cancelledResult.approximationUnmatched);
 }
 
+static void checkMeasurementExport(const QList<QPointF> &points, const RouteProvider::Route &expected,
+                                   const RouteProvider::Route &worker)
+{
+    QVERIFY2(worker.error.isEmpty(), qPrintable(worker.error));
+    QVERIFY(worker.geometry);
+    QCOMPARE(worker.points, expected.points);
+    QCOMPARE(worker.distance, expected.distance);
+    QCOMPARE(worker.approximationIndices, expected.approximationIndices);
+    const auto exportTrack = [&](const RouteProvider::Route &leg) {
+        return RouteProvider::exportMeasurement({points.first(), points.last()}, {QStringLiteral("car"), QString()},
+                                                {leg}, QDateTime::fromMSecsSinceEpoch(1700000000000, Qt::UTC));
+    };
+    const auto local = exportTrack(expected);
+    const auto remote = exportTrack(worker);
+    QVERIFY(local && remote);
+    QCOMPARE(remote->tracks.size(), 1);
+    QCOMPARE(local->tracks.size(), 1);
+    const auto &a = remote->tracks.first()->segments.first();
+    const auto &b = local->tracks.first()->segments.first();
+    QVERIFY(!b->routeSegments.isEmpty());
+    QCOMPARE(a->points.size(), b->points.size());
+    for (qsizetype i = 0; i < a->points.size(); ++i) {
+        QCOMPARE(a->points.at(i)->position.latitude, b->points.at(i)->position.latitude);
+        QCOMPARE(a->points.at(i)->position.longitude, b->points.at(i)->position.longitude);
+        QCOMPARE(a->points.at(i)->timestamp, b->points.at(i)->timestamp);
+        QCOMPARE(a->points.at(i)->speed, b->points.at(i)->speed);
+    }
+    QCOMPARE(a->extensions.size(), b->extensions.size());
+    for (qsizetype i = 0; i < a->extensions.size(); ++i) {
+        const auto &x = a->extensions.at(i)->subextensions;
+        const auto &y = b->extensions.at(i)->subextensions;
+        QCOMPARE(x.size(), y.size());
+        for (qsizetype j = 0; j < x.size(); ++j)
+            QCOMPARE(x.at(j)->attributes, y.at(j)->attributes);
+    }
+}
+
 void MapViewTest::approximatesMeasurementProviderGeometry()
 {
     const QPointF start(24.159547, 56.92607);
@@ -50,6 +89,13 @@ void MapViewTest::approximatesMeasurementProviderGeometry()
     QVERIFY(matched.points.size() > 2);
     QCOMPARE(matched.approximationIndices.size(), observed.size());
     QCOMPARE(matched.approximationIndices.first(), 0);
+    const auto progress = std::make_shared<RouteProvider::ApproximationProgress>();
+    const auto worker = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 100, {}, progress);
+    checkMeasurementExport(observed, matched, worker);
+    const auto leg = RouteProvider::snapMeasurementLeg({fixture}, start, finish, QStringLiteral("car"), {});
+    QVERIFY2(leg.error.isEmpty(), qPrintable(leg.error));
+    checkMeasurementExport(observed, leg, RouteProvider::snapMeasurementLeg(
+        {fixture}, start, finish, QStringLiteral("car"), {}, progress));
     QList<QPointF> dense;
     for (int i = 0; i <= 1000; ++i)
         dense.append(start + (finish - start) * (i / 1000.0));

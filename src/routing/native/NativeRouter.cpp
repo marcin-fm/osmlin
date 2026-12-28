@@ -10,10 +10,12 @@
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QFile>
+#include <algorithm>
+#include <cmath>
 #include <unistd.h>
 
 namespace {
-enum class Operation : quint8 { Road, Speed, Calculate };
+enum class Operation : quint8 { Road, Speed, Calculate, Measure };
 
 void writeHeader(QDataStream &out, Operation operation, const QList<QUrl> &maps, const QString &profile)
 {
@@ -37,6 +39,39 @@ QByteArray request(Operation operation, const QList<QUrl> &maps, const QString &
         .value_or(QByteArray());
 }
 
+bool measureRequest(QDataStream &in, QDataStream &out, const QList<QUrl> &maps, const QString &profile)
+{
+    QList<QPointF> points;
+    bool approximate = false;
+    double distance = 0;
+    float offset = 0, scale = 1;
+    in >> points >> approximate >> distance >> offset >> scale;
+    const auto options = NativeRouteData::readOptions(in);
+    if (in.status() || !in.atEnd() || points.size() < 2)
+        return false;
+    auto progress = std::make_shared<RouteProvider::ApproximationProgress>();
+    progress->segmentOffset = offset;
+    progress->segmentScale = scale;
+    auto *pipe = static_cast<QFile *>(out.device());
+    progress->publish = [pipe, last = -1](float value) mutable {
+        if (!std::isfinite(value))
+            return;
+        const int percent = qRound(std::clamp(value, 0.f, 1.f) * 100);
+        if (last != percent) {
+            pipe->putChar(char(percent));
+            pipe->flush();
+            last = percent;
+        }
+    };
+    const auto result = approximate
+        ? RouteProvider::approximateTrack(maps, points, profile, distance, options, progress)
+        : RouteProvider::snapMeasurementLeg(maps, points.first(), points.last(), profile, options, progress);
+    out << quint8(255);
+    NativeRouteData::writeRoute(out, result);
+    NativeRouteData::writeGeometry(out, result);
+    return out.status() == QDataStream::Ok;
+}
+
 bool dispatch(QDataStream &in, QDataStream &out)
 {
     Operation operation;
@@ -53,6 +88,8 @@ bool dispatch(QDataStream &in, QDataStream &out)
         const auto owner = profile.section(u'/', 0, 0).sliced(QStringLiteral("plugin:").size());
         RouteProvider::setPluginRouters(owner, {{file, xml}});
     }
+    if (operation == Operation::Measure)
+        return measureRequest(in, out, maps, profile);
     QPointF point;
     in >> point;
     if (operation == Operation::Calculate) {
@@ -87,6 +124,37 @@ bool dispatch(QDataStream &in, QDataStream &out)
     }
     return out.status() == QDataStream::Ok;
 }
+}
+
+RouteProvider::Route NativeRouter::measure(
+    const QList<QUrl> &maps, const QList<QPointF> &points, const QString &profile,
+    std::optional<double> distance, const RouteProvider::Options &options,
+    const RouteProvider::WorkerProgress &progress)
+{
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    writeHeader(out, Operation::Measure, maps, profile);
+    out << points << bool(distance) << distance.value_or(0) << progress->segmentOffset.load()
+        << progress->segmentScale.load();
+    NativeRouteData::writeOptions(out, options);
+    if (!out.status()) {
+        const auto reply = NativeProcess::run({QStringLiteral("--native-router")}, bytes,
+                                               progress->cancelled, {}, &progress->fraction);
+        if (reply) {
+            QDataStream in(*reply);
+            auto result = NativeRouteData::readRoute(in);
+            NativeRouteData::readGeometry(in, result);
+            if (!in.status() && in.atEnd())
+                return result;
+        }
+    }
+    RouteProvider::Route failed;
+    if (!progress->cancelled)
+        failed.error = QObject::tr("Route calculation failed.");
+    else
+        failed.error = distance ? QCoreApplication::translate("RouteProvider", "Track approximation cancelled.")
+                                : QCoreApplication::translate("RouteProvider", "Route calculation cancelled.");
+    return failed;
 }
 
 RouteProvider::Route NativeRouter::calculate(

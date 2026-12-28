@@ -4,11 +4,28 @@
 #include <QProcess>
 
 std::optional<QByteArray> NativeProcess::run(const QStringList &arguments, const QByteArray &request,
-                                            const std::atomic_bool &cancelled, const QString &program)
+                                            const std::atomic_bool &cancelled, const QString &program,
+                                            std::atomic<float> *fraction)
 {
     if (cancelled)
         return {};
+    bool complete = !fraction;
     QProcess child;
+    if (fraction) {
+        QObject::connect(&child, &QProcess::readyReadStandardOutput, &child, [&] {
+            char byte = 0;
+            while (!complete && child.getChar(&byte)) {
+                if (quint8(byte) == 255)
+                    complete = true;
+                else if (quint8(byte) <= 100)
+                    fraction->store(byte / 100.f);
+                else {
+                    child.kill();
+                    return;
+                }
+            }
+        });
+    }
     child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
     child.start(program.isEmpty() ? QCoreApplication::applicationFilePath() : program, arguments);
     while (child.state() == QProcess::Starting && !cancelled)
@@ -31,7 +48,7 @@ std::optional<QByteArray> NativeProcess::run(const QStringList &arguments, const
             child.waitForFinished(-1);
         }
     }
-    if (cancelled || !sent || child.bytesToWrite() || child.error() == QProcess::WriteError
+    if (!complete || cancelled || !sent || child.bytesToWrite() || child.error() == QProcess::WriteError
         || child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0)
         return {};
     return child.readAllStandardOutput();

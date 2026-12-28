@@ -15,6 +15,7 @@ constexpr int terminateMs = 100;
 constexpr int shutdownBudgetMs = 2000;
 
 std::optional<QByteArray> run(const QStringList &arguments, const QByteArray &request,
-                              const std::atomic_bool &cancelled, const QString &program = {});
+                              const std::atomic_bool &cancelled, const QString &program = {},
+                              std::atomic<float> *fraction = nullptr);
 
 }

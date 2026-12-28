@@ -13,6 +13,7 @@
 #include <QVariantList>
 
 #include <memory>
+#include <functional>
 #include <atomic>
 #include <optional>
 #include <ctime>
@@ -199,6 +200,7 @@ struct ApproximationProgress {
     std::atomic<float> fraction{0};
     std::atomic<float> segmentOffset{0};
     std::atomic<float> segmentScale{1};
+    std::function<void(float)> publish;
 };
 Route snapMeasurementLeg(const QList<QUrl> &maps, const QPointF &start, const QPointF &end,
                          const QString &profile, const Options &options,

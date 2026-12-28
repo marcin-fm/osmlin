@@ -313,6 +313,7 @@ set(osmlin_shared_sources
     src/routing/native/NativeProcess.cpp
     src/routing/native/NativeRouter.cpp
     src/routing/native/NativeRouteData.cpp
+    src/routing/native/MeasurementGeometry.cpp
     src/routing/provider/TransitItineraryRouter.cpp
     src/routing/provider/TransitItineraryRouter.h
     src/routing/provider/RouteProfileCatalog.cpp

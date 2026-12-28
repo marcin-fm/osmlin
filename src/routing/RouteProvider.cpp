@@ -58,7 +58,7 @@ public:
     {
         RouteCalculationProgress::updateStatus(from, directQueue, to, reverseQueue);
         if (total <= 0)
-            state->fraction.store(std::clamp(getLinearProgress() / 100.0f, 0.0f, 1.0f));
+            report(std::clamp(getLinearProgress() / 100.0f, 0.0f, 1.0f));
     }
 
     void updateTotalApproximateDistance(float distance) override
@@ -71,11 +71,18 @@ public:
     {
         RouteCalculationProgress::updateApproximatedDistance(distance);
         if (total > 0)
-            state->fraction.store(state->segmentOffset.load()
+            report(state->segmentOffset.load()
                                   + state->segmentScale.load() * std::clamp(distance / total, 0.0f, 1.0f));
     }
 
 private:
+    void report(float value)
+    {
+        state->fraction.store(value);
+        if (state->publish)
+            state->publish(value);
+    }
+
     std::shared_ptr<RouteProvider::ApproximationProgress> state;
     float total = 0;
 };
@@ -735,6 +742,9 @@ RouteProvider::Route RouteProvider::snapMeasurementLeg(const QList<QUrl> &maps, 
                                                        const Options &options,
                                                        const std::shared_ptr<ApproximationProgress> &progress)
 {
+    const auto &control = progress ? progress : options.progress;
+    if (control && !control->publish)
+        return NativeRouter::measure(maps, {start, end}, profile, std::nullopt, options, control);
     const auto geometry = std::make_shared<RouteGeometry>();
     auto route = calculateRoadRoute(maps, start, end, profile, {}, options, geometry.get(), progress);
     if (route.error.isEmpty())
@@ -757,6 +767,8 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
         return fail("At least two track points are required.");
     if (!std::isfinite(distance) || distance < 0 || distance > 1000)
         return fail("Invalid approximation distance.");
+    if (progress && !progress->publish)
+        return NativeRouter::measure(maps, points, profile, distance, options, progress);
     const auto lock = acquireRegistry(progress);
     if (!lock || (progress && progress->cancelled.load()))
         return fail("Track approximation cancelled.");
