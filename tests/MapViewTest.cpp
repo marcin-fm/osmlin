@@ -14,6 +14,7 @@
 #include "mapview/marine/AisIntegrationTest.h"
 #include "mapview/sensors/Obd2ReadingTest.h"
 #include "mapview/sensors/ThermometerTest.h"
+#include "mapview/backup/manifest/FavoriteRestoreTest.h"
 #include "mapview/backup/history/HistoryImportTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
 #include "mapview/backup/roads/AvoidedRoadRestoreTest.h"
@@ -335,6 +336,7 @@ static auto guiTestSuites()
         {"obd2-reading-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<Obd2ReadingTest>(); }},
         {"thermometer-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ThermometerTest>(); }},
         {"navigation-address-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<NavigationAddressTest>(); }},
+        {"favorite-restore-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<FavoriteRestoreTest>(); }},
         {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},
         {"avoided-road-restore-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<AvoidedRoadRestoreTest>();

@@ -720,48 +720,6 @@ void MapViewTest::roundTripsAndroidPlaceBackup()
     QFile blocked(blockedPath);
     QVERIFY(blocked.open(QIODevice::ReadOnly));
     QCOMPARE(blocked.readAll(), QByteArray("keep"));
-
-    // Android detects groups from waypoint types even without points_groups.
-    // Identity is name + category, not coordinates; duplicate names within an
-    // incoming group are ignored, while a conflicting group gets a fresh name.
-    const auto conflicts = directory.filePath(QStringLiteral("conflicts.osf"));
-    const auto conflictGpx = QByteArrayLiteral(R"(<gpx version="1.1" xmlns:osmand="https://osmand.net">
-        <wpt lat="1" lon="2"><name>Same</name><type>Walks</type></wpt>
-        <wpt lat="3" lon="4"><name>Same</name><type>Walks</type></wpt>
-        <wpt lat="5" lon="6"><name>Other</name><type>Walks (1)</type></wpt>
-        <wpt lat="7" lon="8"><name>Default</name></wpt>
-        <wpt lat="9" lon="10"><name>home</name><type>personal</type><extensions>
-          <osmand:point_type>home</osmand:point_type></extensions></wpt>
-        </gpx>)");
-    QVERIFY(writeFile(conflicts, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"}]})"},
-        {"favorites.gpx", conflictGpx}
-    })));
-    Favorites identity(directory.filePath(QStringLiteral("identity/favorites.gpx")));
-    Tracks identityTracks(directory.filePath(QStringLiteral("identity/tracks")));
-    PlaceBackup identityBackup(identity, identityTracks);
-    QVERIFY(identity.add("Local", "Walks", {2, 1}));
-    QVERIFY(identity.add("Local default", {}, {2, 1}));
-    QVERIFY(identity.add("Old personal", "personal", {2, 1}));
-    QVERIFY2(identityBackup.importArchive(QUrl::fromLocalFile(conflicts)), qPrintable(identityBackup.error()));
-    QCOMPARE(identity.rowCount(), 6);
-    QVERIFY(identity.groups().contains("Walks (1)"));
-    QVERIFY(identity.groups().contains("Walks (2)"));
-    QVERIFY(identity.groups().contains(" (1)"));
-    Favorites reopenedIdentity(directory.filePath(QStringLiteral("identity/favorites.gpx")));
-    QCOMPARE(reopenedIdentity.rowCount(), 6);
-    QCOMPARE(reopenedIdentity.groups(), identity.groups());
-    int sameCount = 0;
-    for (int row = 0; row < reopenedIdentity.rowCount(); ++row) {
-        const auto details = reopenedIdentity.favoriteDetails(row);
-        QVERIFY(details.value("name").toString() != "Old personal");
-        if (details.value("name").toString() == "Same") {
-            ++sameCount;
-            QCOMPARE(details.value("group").toString(), QStringLiteral("Walks (2)"));
-            QCOMPARE(details.value("location").toPointF(), QPointF(2, 1));
-        }
-    }
-    QCOMPARE(sameCount, 1);
 }
 
 void MapViewTest::roundTripsProfilesInPlaceBackup()
