@@ -197,6 +197,23 @@ void TrackRecordingFilterTest::filtersRecordingSpeedAtConfiguredThreshold()
     }
 }
 
+static void verifyRecordedBreak(const QString &database, const QDateTime &recordingEpoch)
+{
+    {
+        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("recording-break-inspection"));
+        inspection.setDatabaseName(database);
+        QVERIFY(inspection.open());
+        QSqlQuery query(inspection);
+        QVERIFY(query.exec(QStringLiteral("SELECT after_fix, marker_time FROM explicit_breaks")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toLongLong(), recordingEpoch.addSecs(12).toMSecsSinceEpoch());
+        QVERIFY(query.value(1).toLongLong() > 0);
+        QVERIFY(!query.next());
+        inspection.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("recording-break-inspection"));
+}
+
 void TrackRecordingFilterTest::persistsRecordingFiltersAndMetrics()
 {
     const QTemporaryDir directory;
@@ -248,20 +265,9 @@ void TrackRecordingFilterTest::persistsRecordingFiltersAndMetrics()
         QVERIFY(recorder.activity().isEmpty());
     }
 
-    {
-        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("recording-break-inspection"));
-        inspection.setDatabaseName(database);
-        QVERIFY(inspection.open());
-        QSqlQuery query(inspection);
-        QVERIFY(query.exec(QStringLiteral("SELECT after_fix, marker_time FROM explicit_breaks")));
-        QVERIFY(query.next());
-        QCOMPARE(query.value(0).toLongLong(), recordingEpoch.addSecs(12).toMSecsSinceEpoch());
-        QVERIFY(query.value(1).toLongLong() > 0);
-        QVERIFY(!query.next());
-        inspection.close();
-    }
-    QSqlDatabase::removeDatabase(QStringLiteral("recording-break-inspection"));
-
+    verifyRecordedBreak(database, recordingEpoch);
+    if (QTest::currentTestFailed())
+        return;
     profiles.setActive(QStringLiteral("bicycle"));
     auto *source = new TestPositionSource;
     source->epoch = recordingEpoch;
