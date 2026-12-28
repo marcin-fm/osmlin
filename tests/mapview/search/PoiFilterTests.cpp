@@ -547,7 +547,7 @@ void PoiFilterTest::reconcilesLatePluginRecents()
     QCOMPARE(latePlugin.searchRadius(), 10000);
 }
 
-void PoiFilterTest::matchesCustomPoiConditions()
+void PoiFilterTest::prefersSelectedAdditionalToRawTag()
 {
     // Selected additionals take precedence over conflicting raw tags.
     {
@@ -568,7 +568,10 @@ void PoiFilterTest::matchesCustomPoiConditions()
         QVERIFY(!conflict.matches(conflictingPlace, conflictTime));
 
     }
+}
 
+void PoiFilterTest::interpretsLocalizedNamesAndContacts()
+{
     OsmAnd::Amenity place(nullptr);
     place.nativeName = QStringLiteral("Local name");
     place.localizedNames.insert(QStringLiteral("name:de"), QStringLiteral("Deutscher Name"));
@@ -633,9 +636,14 @@ void PoiFilterTest::matchesCustomPoiConditions()
     place.decodedValuesOverride.insert(QStringLiteral("brand"), QStringLiteral("Matching brand"));
     QCOMPARE(PoiInterpretation::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Matching"), true),
              QStringLiteral("Matching brand"));
+    QVERIFY(!details.contains(QStringLiteral("openingHours")));
+}
+
+void PoiFilterTest::matchesCustomPoiConditions()
+{
+    OsmAnd::Amenity place(nullptr);
     const QDateTime midday(QDate(2026, 11, 30), QTime(12, 0), QTimeZone::UTC);
     const auto hours = QStringLiteral("opening_hours");
-    QVERIFY(!details.contains(QStringLiteral("openingHours")));
     const auto weekdayHours = QStringLiteral("Mo-Fr 10:00-14:00");
     QCOMPARE(PoiConditions::openingStatus(weekdayHours, midday), std::optional<bool>(true));
     QCOMPARE(PoiConditions::openingStatus(weekdayHours, midday.addSecs(3 * 3600)), std::optional<bool>(false));

@@ -33,6 +33,8 @@ private slots:
     void observesFilterRemovalNotifications();
     void refreshesSelectedPoiFilterAtSynchronization();
     void matchesCustomPoiConditions();
+    void prefersSelectedAdditionalToRawTag();
+    void interpretsLocalizedNamesAndContacts();
     void editsCustomPoiFiltersWithTouch();
     void resolvesLocalizedPoiPhrases();
     void preservesNamedPlaceIdentity();
