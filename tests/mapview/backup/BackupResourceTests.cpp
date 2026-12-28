@@ -22,6 +22,49 @@
 
 using namespace MapDownloadFixtures;
 
+static void writeDependentStyles(const QString &dependencies)
+{
+    QVERIFY(writeFile(dependencies, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/child.render.xml"},{"type":"FILE","subtype":"rendering_style","file":"rendering/parent.render.xml"}]})"},
+        {"rendering/child.render.xml", "<renderingStyle name=\"child\" depends=\"parent\"/>"},
+        {"rendering/parent.render.xml", "<renderingStyle name=\"parent\" depends=\"default\"/>"}
+    })));
+}
+
+static void verifyNestedStyleConflictAfterJournalRemoval()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = QUrl::fromLocalFile(directory.filePath("style.osf"));
+    QVERIFY(writeFile(archive.toLocalFile(), archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"}]})"},
+        {"rendering/custom.render.xml", "<renderingStyle name=\"custom\" depends=\"default\"/>"}
+    })));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    bool nested = false;
+    bool journalGone = false;
+    bool nestedResult = true;
+    PlaceBackup backup(favorites, tracks);
+    backup.setStyleDirectory(directory.filePath("styles"));
+    const auto journal = directory.filePath("metadata.json.restore");
+    backup.setMetadataFile(directory.filePath("metadata.json"));
+    QObject::connect(&backup, &PlaceBackup::resultChanged, &backup, [&] {
+        if (nested)
+            return;
+        nested = true;
+        journalGone = !QFileInfo::exists(journal);
+        nestedResult = backup.importSelected(archive, false, false, false, false, false, true);
+    });
+    QSignalSpy changes(&backup, &PlaceBackup::resultChanged);
+    QVERIFY(backup.importSelected(archive, false, false, false, false, false, true));
+    QVERIFY(nested);
+    QVERIFY(journalGone);
+    QVERIFY(!nestedResult);
+    QCOMPARE(changes.count(), 2);
+    QCOMPARE(backup.error(), PlaceBackup::tr("Map style already exists: %1").arg(QStringLiteral("custom.render.xml")));
+}
+
 void MapViewTest::roundTripsBackupStyles()
 {
     const QTemporaryDir directory;
@@ -59,46 +102,13 @@ void MapViewTest::roundTripsBackupStyles()
     QVERIFY(!target.importSelected(archive, false, false, false, false, false, true));
     QCOMPARE(imported.size(), style.size());
     const auto dependencies = directory.filePath("dependencies.osf");
-    QVERIFY(writeFile(dependencies, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/child.render.xml"},{"type":"FILE","subtype":"rendering_style","file":"rendering/parent.render.xml"}]})"},
-        {"rendering/child.render.xml", "<renderingStyle name=\"child\" depends=\"parent\"/>"},
-        {"rendering/parent.render.xml", "<renderingStyle name=\"parent\" depends=\"default\"/>"}
-    })));
+    writeDependentStyles(dependencies);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY2(target.importSelected(QUrl::fromLocalFile(dependencies), false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/parent.render.xml"));
     QVERIFY(QFileInfo::exists(targetDir + "/child.render.xml"));
-    {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto archive = QUrl::fromLocalFile(directory.filePath("style.osf"));
-    QVERIFY(writeFile(archive.toLocalFile(), archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"}]})"},
-        {"rendering/custom.render.xml", "<renderingStyle name=\"custom\" depends=\"default\"/>"}
-    })));
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup backup(favorites, tracks);
-    backup.setStyleDirectory(directory.filePath("styles"));
-    const auto journal = directory.filePath("metadata.json.restore");
-    backup.setMetadataFile(directory.filePath("metadata.json"));
-    bool nested = false;
-    bool journalGone = false;
-    bool nestedResult = true;
-    QObject::connect(&backup, &PlaceBackup::resultChanged, &backup, [&] {
-        if (nested)
-            return;
-        nested = true;
-        journalGone = !QFileInfo::exists(journal);
-        nestedResult = backup.importSelected(archive, false, false, false, false, false, true);
-    });
-    QSignalSpy changes(&backup, &PlaceBackup::resultChanged);
-    QVERIFY(backup.importSelected(archive, false, false, false, false, false, true));
-    QVERIFY(nested);
-    QVERIFY(journalGone);
-    QVERIFY(!nestedResult);
-    QCOMPARE(changes.count(), 2);
-    QCOMPARE(backup.error(), PlaceBackup::tr("Map style already exists: %1").arg(QStringLiteral("custom.render.xml")));
-    }
+    verifyNestedStyleConflictAfterJournalRemoval();
 }
 
 void MapViewTest::preservesExistingStyleWhenImportingFavoritesOnly()
