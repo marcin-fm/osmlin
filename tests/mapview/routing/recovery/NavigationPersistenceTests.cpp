@@ -90,22 +90,19 @@ void MapViewTest::serializesSavedNavigation()
     QVERIFY(!settings.contains(activeRouteKey));
 }
 
-void MapViewTest::resumesActiveNavigation()
+static void saveActiveFlight(QSettings &settings, const QGeoPositionInfo &fix)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
-    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
-    {
-        RoutePlanner planner;
-        planner.setSettings(settings);
-        planner.setProfile(RouteProvider::aircraftProfile);
-        planner.beginTo({0.02, 0.01}, fix);
-        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-        planner.startGuidance();
-        QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
-    }
-    RoutePlanner restored;
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(RouteProvider::aircraftProfile);
+    planner.beginTo({0.02, 0.01}, fix);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+}
+
+static void resumeFlightWithFix(RoutePlanner &restored, QSettings &settings, const QGeoPositionInfo &fix)
+{
     restored.setSettings(settings);
     restored.restoreNavigation(nullptr, {});
     QVERIFY(!restored.guiding());
@@ -117,14 +114,11 @@ void MapViewTest::resumesActiveNavigation()
     QCOMPARE(restored.nextTarget(), QGeoCoordinate(0.01, 0.02));
     restored.stopGuidance();
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
-    RoutePlanner stopped;
-    stopped.setSettings(settings);
-    stopped.restoreNavigation(nullptr, fix);
-    QVERIFY(!stopped.guiding());
+}
 
+static void confirmFlightArrival(RoutePlanner &restored, const QGeoPositionInfo &arrival)
+{
     // A normal route keeps its destination available for the arrival actions.
-    restored.startGuidance();
-    const QGeoPositionInfo arrival(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc());
     restored.updatePosition(arrival);
     QVERIFY(!restored.guiding());
     QVERIFY(restored.arrivalPending());
@@ -136,6 +130,31 @@ void MapViewTest::resumesActiveNavigation()
     restored.startGuidance();
     restored.updatePosition(arrival);
     QVERIFY(restored.arrivalPending());
+}
+
+void MapViewTest::resumesActiveNavigation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    saveActiveFlight(settings, fix);
+    if (QTest::currentTestFailed())
+        return;
+    RoutePlanner restored;
+    resumeFlightWithFix(restored, settings, fix);
+    if (QTest::currentTestFailed())
+        return;
+    RoutePlanner stopped;
+    stopped.setSettings(settings);
+    stopped.restoreNavigation(nullptr, fix);
+    QVERIFY(!stopped.guiding());
+
+    restored.startGuidance();
+    const QGeoPositionInfo arrival(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc());
+    confirmFlightArrival(restored, arrival);
+    if (QTest::currentTestFailed())
+        return;
     // A failed continuation must leave the arrived route and its actions available.
     restored.m_profileTransaction.m_router = QStringLiteral("car");
     restored.m_maps.clear();
