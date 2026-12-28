@@ -57,6 +57,58 @@ qint64 GpxTrackLoader::creationTime(const Gpx &document)
     return lastPointTime(document.points);
 }
 
+namespace {
+struct WaypointMetadata {
+    QVariantList rows;
+    QList<QGeoCoordinate> coordinates;
+    QVariantMap groups;
+};
+
+WaypointMetadata importWaypoints(const Gpx &document, QSet<QString> &hiddenGroups,
+                                 QList<Tracks::Waypoint> &points)
+{
+    WaypointMetadata metadata;
+    for (auto group = document.pointsGroups.cbegin(); group != document.pointsGroups.cend(); ++group) {
+        if (!group.value())
+            continue;
+        if (group.value()->hidden)
+            hiddenGroups.insert(group.key());
+        const auto &style = *group.value();
+        metadata.groups.insert(group.key(), QVariantMap{
+            {QStringLiteral("color"), style.color == OsmAnd::ColorARGB()
+                 ? QString() : QColor::fromRgba(style.color.argb).name(QColor::HexArgb)},
+            {QStringLiteral("icon"), style.iconName},
+            {QStringLiteral("background"), style.backgroundType}});
+    }
+    for (int index = 0; index < document.points.size(); ++index) {
+        const auto &point = document.points.at(index);
+        const auto &position = point->position;
+        const QGeoCoordinate coordinate(position.latitude, position.longitude);
+        if (coordinate.isValid()) {
+            const QPointF location(position.longitude, position.latitude);
+            const auto values = point->getValues();
+            const auto created = QDateTime::fromString(values.value(creationDate).toString(), Qt::ISODate);
+            const auto visited = QDateTime::fromString(values.value(visitedDate).toString(), Qt::ISODate);
+            points.append({index, point->name, point->type, location, visited.isValid(),
+                           created.isValid() ? created.toMSecsSinceEpoch() : 0,
+                           visited.isValid() ? visited.toMSecsSinceEpoch() : 0});
+            metadata.coordinates.append(coordinate);
+            metadata.rows.append(QVariantMap{
+                {QStringLiteral("index"), index},
+                {QStringLiteral("name"), point->name},
+                {QStringLiteral("category"), point->type},
+                {QStringLiteral("description"), point->description},
+                {QStringLiteral("color"), values.value(QStringLiteral("color")).toString()},
+                {QStringLiteral("icon"), values.value(QStringLiteral("icon")).toString()},
+                {QStringLiteral("background"), values.value(QStringLiteral("background")).toString()},
+                {QStringLiteral("address"), values.value(QStringLiteral("address")).toString()},
+                {QStringLiteral("location"), location}});
+        }
+    }
+    return metadata;
+}
+}
+
 Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
                           const QVariantMap *split, QVariantMap *intervals, bool joinSegments)
 {
@@ -215,47 +267,8 @@ Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
         }
         ++routeIndex;
     }
-    QVariantList waypoints;
-    QList<QGeoCoordinate> waypointCoordinates;
-    QVariantMap groupAppearance;
-    for (auto group = document->pointsGroups.cbegin(); group != document->pointsGroups.cend(); ++group) {
-        if (!group.value())
-            continue;
-        if (group.value()->hidden)
-            result.hiddenWaypointGroups.insert(group.key());
-        const auto &style = *group.value();
-        groupAppearance.insert(group.key(), QVariantMap{
-            {QStringLiteral("color"), style.color == OsmAnd::ColorARGB()
-                 ? QString() : QColor::fromRgba(style.color.argb).name(QColor::HexArgb)},
-            {QStringLiteral("icon"), style.iconName},
-            {QStringLiteral("background"), style.backgroundType}});
-    }
-    for (int index = 0; index < document->points.size(); ++index) {
-        const auto &point = document->points.at(index);
-        const auto &position = point->position;
-        const QGeoCoordinate coordinate(position.latitude, position.longitude);
-        if (coordinate.isValid()) {
-            const QPointF location(position.longitude, position.latitude);
-            const auto values = point->getValues();
-            const auto created = QDateTime::fromString(values.value(creationDate).toString(), Qt::ISODate);
-            const auto visited = QDateTime::fromString(values.value(visitedDate).toString(), Qt::ISODate);
-            result.waypoints.append({index, point->name, point->type, location, visited.isValid(),
-                                     created.isValid() ? created.toMSecsSinceEpoch() : 0,
-                                     visited.isValid() ? visited.toMSecsSinceEpoch() : 0});
-            waypointCoordinates.append(coordinate);
-            waypoints.append(QVariantMap{
-                {QStringLiteral("index"), index},
-                {QStringLiteral("name"), point->name},
-                {QStringLiteral("category"), point->type},
-                {QStringLiteral("description"), point->description},
-                {QStringLiteral("color"), values.value(QStringLiteral("color")).toString()},
-                {QStringLiteral("icon"), values.value(QStringLiteral("icon")).toString()},
-                {QStringLiteral("background"), values.value(QStringLiteral("background")).toString()},
-                {QStringLiteral("address"), values.value(QStringLiteral("address")).toString()},
-                {QStringLiteral("location"), location}});
-        }
-    }
-    result.bounds = QGeoRectangle(analysis.coordinates.isEmpty() ? waypointCoordinates : analysis.coordinates);
+    const auto waypoints = importWaypoints(*document, result.hiddenWaypointGroups, result.waypoints);
+    result.bounds = QGeoRectangle(analysis.coordinates.isEmpty() ? waypoints.coordinates : analysis.coordinates);
     if (!result.segments.isEmpty()) {
         result.start = result.segments.first().points.first();
     } else if (!analysis.coordinates.isEmpty()) {
@@ -268,7 +281,7 @@ Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
     analysis.finishElevationSection();
     result.overview = analysis.summary(result.canJoinSegments && !result.joinSegments);
     result.overview.insert(QVariantMap{
-        {QStringLiteral("waypointGroupAppearance"), groupAppearance},
+        {QStringLiteral("waypointGroupAppearance"), waypoints.groups},
         {QStringLiteral("description"), document->metadata ? document->metadata->description : QString()},
         {QStringLiteral("activity"), TrackActivity::label(result.activity)},
         {QStringLiteral("hasGpsTrack"), rawNonemptySegments > 0},
@@ -277,7 +290,7 @@ Tracks::Track GpxTrackLoader::load(const QString &file, QVariantMap *chart,
                  ? QColor::fromRgba(color).name(QColor::HexRgb).toUpper()
                  : QColor::fromRgba(color).name(QColor::HexArgb).toUpper()) : QString()},
         {QStringLiteral("filterWidth"), width},
-        {QStringLiteral("waypoints"), waypoints},
+        {QStringLiteral("waypoints"), waypoints.rows},
         {QStringLiteral("segmentChoices"), segmentChoices},
         {QStringLiteral("canJoinSegments"), result.canJoinSegments},
         {QStringLiteral("joinSegments"), result.joinSegments},
