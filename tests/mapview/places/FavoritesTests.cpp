@@ -193,6 +193,28 @@ void MapViewTest::managesParkingWithTouch_data()
     QTest::newRow("calendar-export") << true;
 }
 
+template<typename Find>
+static void openParkingEditor(QQuickWindow *window, MapView *map, QPointingDevice *touch,
+                              const Find &item)
+{
+    const auto position = sceneCenter(map) + QPoint(40, 35);
+    QVERIFY(QRect(QPoint(), window->size()).contains(position));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+    QTest::touchEvent(window, touch).release(0, position, window);
+    auto *opener = item("openPlaceActions");
+    QVERIFY(opener && opener->isVisible());
+    auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    QVERIFY(actionsSheet);
+    tapPlaceAction(window, touch, "parkingPlace");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(!actionsSheet->property("opened").toBool());
+    QTRY_VERIFY(item("limitedParking") && item("limitedParking")->isVisible());
+}
+
 void MapViewTest::managesParkingWithTouch()
 {
     QFETCH(bool, exportReminder);
@@ -224,22 +246,9 @@ void MapViewTest::managesParkingWithTouch()
         QTest::touchEvent(window, touch).release(0, center, window);
         return true;
     };
-    const auto position = sceneCenter(map) + QPoint(40, 35);
-    QVERIFY(QRect(QPoint(), window->size()).contains(position));
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
-    QTest::touchEvent(window, touch).release(0, position, window);
-    auto *opener = item("openPlaceActions");
-    QVERIFY(opener && opener->isVisible());
-    auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
-    QVERIFY(actionsSheet);
-    tapPlaceAction(window, touch, "parkingPlace");
+    openParkingEditor(window, map, touch, item);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(!actionsSheet->property("opened").toBool());
-    QTRY_VERIFY(item("limitedParking") && item("limitedParking")->isVisible());
     QVERIFY(tap("limitedParking"));
     QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
     auto *picker = window->findChild<QObject *>(QStringLiteral("parkingReminderExport"));
