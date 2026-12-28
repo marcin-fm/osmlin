@@ -60,6 +60,65 @@ void MapViewTest::preservesMissingTimesWhenEditingMeasuredTrack()
         QVERIFY(!point->timestamp.isValid());
 }
 
+template<class Tap>
+static void openMeasurementPanel(QQuickWindow *window, QObject *action, QPointingDevice *warningTouch, const Tap &tap)
+{
+    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
+    QTRY_VERIFY(menu && menu->isVisible());
+    QVERIFY(tap(warningTouch, menu));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    const auto entry = [drawer, action] {
+        return drawerActionItem(drawer->property("contentItem").value<QQuickItem *>(), action);
+    };
+    QTRY_VERIFY(entry());
+    revealControl(entry());
+    QTRY_VERIFY(entry() && QRect(QPoint(), window->size()).contains(sceneCenter(entry())));
+    QVERIFY(tap(warningTouch, entry()));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QTRY_VERIFY(window->property("measuring").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))
+                && sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))->isVisible());
+}
+
+static void verifyUntimedExport(MeasureRoute *measurement, const QVariantList &originalSegmentPaths,
+                                const std::shared_ptr<OsmAnd::GpxDocument::Track> &untimedTrack,
+                                const std::shared_ptr<OsmAnd::GpxDocument::TrkSegment> &untimedSegment)
+{
+    auto sourceProfile = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    sourceProfile->name = QStringLiteral("profile");
+    sourceProfile->value = QStringLiteral("source-profile");
+    untimedSegment->points.first()->addExtension(sourceProfile);
+    const auto plainGpx = measurement->toGpx();
+    QVERIFY(plainGpx);
+    QTemporaryDir plainDirectory;
+    QVERIFY(plainDirectory.isValid());
+    const auto plainPath = plainDirectory.filePath(QStringLiteral("plain-plain.gpx"));
+    QVERIFY(plainGpx->saveTo(plainPath, QStringLiteral("OsmAndRouterV2")));
+    QCOMPARE(untimedSegment->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             QStringLiteral("source-profile"));
+    const auto plainReloaded = OsmAnd::GpxDocument::loadFrom(plainPath);
+    QVERIFY(plainReloaded);
+    QCOMPARE(plainReloaded->tracks.first()->segments.size(), 2);
+    MeasureRoute plainReopened;
+    QVERIFY(plainReopened.load(*plainReloaded));
+    QCOMPARE(plainReopened.paths(), originalSegmentPaths);
+    const auto plainReexport = plainReopened.toGpx();
+    QVERIFY(plainReexport);
+    QCOMPARE(plainReexport->tracks.first()->segments.size(), 2);
+    for (qsizetype s = 0; s < 2; ++s) {
+        const auto original = untimedTrack->segments.at(s);
+        const auto result = plainReexport->tracks.first()->segments.at(s);
+        QCOMPARE(result->points.size(), original->points.size());
+        for (qsizetype i = 0; i < original->points.size(); ++i) {
+            QCOMPARE(result->points.at(i)->position.latitude, original->points.at(i)->position.latitude);
+            QCOMPARE(result->points.at(i)->position.longitude, original->points.at(i)->position.longitude);
+        }
+    }
+}
+
 void MapViewTest::routesUntimedMeasuredSegmentsWithTouch()
 {
     const QTemporaryDir directory;
@@ -86,24 +145,9 @@ void MapViewTest::routesUntimedMeasuredSegmentsWithTouch()
         return target && target->isEnabled() && CheckedTouch::tapControl(window, touch, target);
     };
     auto *warningTouch = QTest::createTouchDevice();
-    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
-    QTRY_VERIFY(menu && menu->isVisible());
-    QVERIFY(tap(warningTouch, menu));
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer);
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    const auto entry = [drawer, action] {
-        return drawerActionItem(drawer->property("contentItem").value<QQuickItem *>(), action);
-    };
-    QTRY_VERIFY(entry());
-    revealControl(entry());
-    QTRY_VERIFY(entry() && QRect(QPoint(), window->size()).contains(sceneCenter(entry())));
-    QVERIFY(tap(warningTouch, entry()));
-    QTRY_VERIFY(!drawer->property("opened").toBool());
-    QTRY_VERIFY(!drawer->property("visible").toBool());
-    QTRY_VERIFY(window->property("measuring").toBool());
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))
-                && sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))->isVisible());
+    openMeasurementPanel(window, action, warningTouch, tap);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -159,36 +203,9 @@ void MapViewTest::routesUntimedMeasuredSegmentsWithTouch()
     QVERIFY(measurement->load(untimed));
     const auto originalSegmentPaths = measurement->paths();
     QCOMPARE(originalSegmentPaths.size(), 2);
-    auto sourceProfile = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-    sourceProfile->name = QStringLiteral("profile");
-    sourceProfile->value = QStringLiteral("source-profile");
-    untimedSegment->points.first()->addExtension(sourceProfile);
-    const auto plainGpx = measurement->toGpx();
-    QVERIFY(plainGpx);
-    QTemporaryDir plainDirectory;
-    QVERIFY(plainDirectory.isValid());
-    const auto plainPath = plainDirectory.filePath(QStringLiteral("plain-plain.gpx"));
-    QVERIFY(plainGpx->saveTo(plainPath, QStringLiteral("OsmAndRouterV2")));
-    QCOMPARE(untimedSegment->points.first()->getValues().value(QStringLiteral("profile")).toString(),
-             QStringLiteral("source-profile"));
-    const auto plainReloaded = OsmAnd::GpxDocument::loadFrom(plainPath);
-    QVERIFY(plainReloaded);
-    QCOMPARE(plainReloaded->tracks.first()->segments.size(), 2);
-    MeasureRoute plainReopened;
-    QVERIFY(plainReopened.load(*plainReloaded));
-    QCOMPARE(plainReopened.paths(), originalSegmentPaths);
-    const auto plainReexport = plainReopened.toGpx();
-    QVERIFY(plainReexport);
-    QCOMPARE(plainReexport->tracks.first()->segments.size(), 2);
-    for (qsizetype s = 0; s < 2; ++s) {
-        const auto original = untimedTrack->segments.at(s);
-        const auto result = plainReexport->tracks.first()->segments.at(s);
-        QCOMPARE(result->points.size(), original->points.size());
-        for (qsizetype i = 0; i < original->points.size(); ++i) {
-            QCOMPARE(result->points.at(i)->position.latitude, original->points.at(i)->position.latitude);
-            QCOMPARE(result->points.at(i)->position.longitude, original->points.at(i)->position.longitude);
-        }
-    }
+    verifyUntimedExport(measurement, originalSegmentPaths, untimedTrack, untimedSegment);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 30000);
     QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
