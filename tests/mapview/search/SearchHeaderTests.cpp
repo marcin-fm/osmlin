@@ -68,6 +68,33 @@ public:
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     }
 
+    QQuickItem *actionButton(QObject *action) const
+    {
+        return findAction(window->contentItem(), action);
+    }
+
+    static QQuickItem *findAction(QQuickItem *parent, QObject *action)
+    {
+        if (parent->isVisible() && parent->property("action").value<QObject *>() == action
+            && parent->width() > 0 && parent->height() > 0)
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *match = findAction(child, action))
+                return match;
+        return nullptr;
+    }
+
+    void openSearch(QObject *searchAction, QObject *layers)
+    {
+        auto *button = item("compactAction-searchAction");
+        if (!button || !button->isVisible())
+            button = actionButton(searchAction);
+        QVERIFY(tap(button));
+        QTRY_COMPARE(layers->property("depth").toInt(), 2);
+        QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
+        waitForLayers(window);
+    }
+
     SearchHistory history;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -95,34 +122,13 @@ void MapViewTest::preservesAddressQueryOnTouchReopen()
         return;
     auto *window = fixture.window;
 
-    const auto findAction = [](QQuickItem *root, QObject *action) {
-        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *parent) -> QQuickItem * {
-            if (parent->isVisible() && parent->property("action").value<QObject *>() == action
-                && parent->width() > 0 && parent->height() > 0)
-                return parent;
-            for (auto *child : parent->childItems())
-                if (auto *match = find(child))
-                    return match;
-            return nullptr;
-        };
-        return find(root);
-    };
     auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
     QVERIFY(searchAction);
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
-    const auto openSearch = [&] {
-        auto *button = fixture.item("compactAction-searchAction");
-        if (!button || !button->isVisible())
-            button = findAction(window->contentItem(), searchAction);
-        QVERIFY(fixture.tap(button));
-        QTRY_COMPARE(layers->property("depth").toInt(), 2);
-        QTRY_VERIFY(fixture.item("placeQuery") && fixture.item("placeQuery")->isVisible());
-        waitForLayers(window);
-    };
-    openSearch();
+    fixture.openSearch(searchAction, layers);
     if (QTest::currentTestFailed())
         return;
     auto *tabs = fixture.item("searchTabs");
@@ -139,11 +145,11 @@ void MapViewTest::preservesAddressQueryOnTouchReopen()
     auto *closeAction = window->findChild<QObject *>(QStringLiteral("closeSearchAction"));
     QVERIFY(closeAction);
     QQuickItem *closeButton = nullptr;
-    QTRY_VERIFY((closeButton = findAction(window->contentItem(), closeAction)));
+    QTRY_VERIFY((closeButton = fixture.actionButton(closeAction)));
     QVERIFY(fixture.tap(closeButton));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     waitForLayers(window);
-    openSearch();
+    fixture.openSearch(searchAction, layers);
     if (QTest::currentTestFailed())
         return;
     query = fixture.item("placeQuery");
