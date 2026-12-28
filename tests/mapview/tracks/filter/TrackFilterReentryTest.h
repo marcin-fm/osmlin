@@ -6,6 +6,9 @@ class TrackFilterReentryTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void replacesSlopeSourceDuringCalculation();
+    void reloadsSlopeSourceBeforeDelivery();
+    void destroysLibraryDuringSlopeCalculation();
     void filtersRouteOnlyDisplay();
     void rejectsReplacementAfterParsing();
     void filtersBelowLinkedStorageRoot();

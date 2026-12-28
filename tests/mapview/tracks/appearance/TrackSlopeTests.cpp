@@ -2,6 +2,7 @@
 #include "tracks/rendering/TrackDisplayCoordinator.h"
 #include "tracks/rendering/TrackSlopeDisplay.h"
 #include "MapViewTest.h"
+#include "mapview/tracks/filter/TrackFilterReentryTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
 #include "mapview/CheckedTouch.h"
@@ -267,17 +268,12 @@ void MapViewTest::selectsSlopeWithTouch()
     QCOMPARE(batchReopened.appearance(batchReopened.rowForFile("slope.gpx")).value("gradientPalette").toString(),
              QStringLiteral("custom"));
 }
-void MapViewTest::slopeBatchAndFilter()
+namespace {
+struct SlopeFiles
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto trackPath = directory.filePath("tracks");
-    const auto palettePath = directory.filePath("color-palette");
-    QVERIFY(QDir().mkpath(trackPath));
-    QVERIFY(QDir().mkpath(palettePath));
-    const QDir trackFiles(trackPath);
-    QVERIFY(MapDownloadFixtures::writeFile(QDir(palettePath).filePath("route_relative_slope_custom.txt"),
-                                          "-1,0,255,0\n0,0,0,0\n1,255,0,0\n"));
+    QTemporaryDir directory;
+    const QString trackPath = directory.filePath("tracks");
+    const QDir trackFiles{trackPath};
     const QByteArray gpx = R"(<gpx version="1.1"><trk><trkseg>
       <trkpt lat="0" lon="0"><ele>0</ele></trkpt>
       <trkpt lat="0" lon="0.001"><ele>10</ele></trkpt>
@@ -291,9 +287,35 @@ void MapViewTest::slopeBatchAndFilter()
       <trkpt lat="0.01" lon="0.003"><ele>10</ele></trkpt>
       <trkpt lat="0.01" lon="0.004"><ele>0</ele></trkpt>
       </trkseg></trk></gpx>)";
-    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), gpx));
-    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("two.gpx"), gpx));
-    Tracks tracks(trackPath);
+    const QByteArray replacement = R"(<gpx version="1.1"><trk><trkseg>
+      <trkpt lat="0" lon="0"><ele>100</ele></trkpt>
+      <trkpt lat="0" lon="0.001"><ele>80</ele></trkpt>
+      <trkpt lat="0" lon="0.002"><ele>60</ele></trkpt>
+      <trkpt lat="0" lon="0.003"><ele>40</ele></trkpt>
+      <trkpt lat="0" lon="0.004"><ele>20</ele></trkpt>
+      </trkseg></trk></gpx>)";
+
+    void write(bool descending = false) const
+    {
+        QVERIFY(directory.isValid());
+        const auto palettePath = directory.filePath("color-palette");
+        QVERIFY(QDir().mkpath(trackPath));
+        QVERIFY(QDir().mkpath(palettePath));
+        QVERIFY(MapDownloadFixtures::writeFile(QDir(palettePath).filePath("route_relative_slope_custom.txt"),
+                                              "-1,0,255,0\n0,0,0,0\n1,255,0,0\n"));
+        QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), descending ? replacement : gpx));
+        QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("two.gpx"), gpx));
+    }
+};
+}
+
+void MapViewTest::slopeBatchAndFilter()
+{
+    SlopeFiles files;
+    files.write();
+    if (QTest::currentTestFailed())
+        return;
+    Tracks tracks(files.trackPath);
     QVERIFY(tracks.setShown(tracks.rowForFile("one.gpx"), true));
     QVERIFY(tracks.setShown(tracks.rowForFile("two.gpx"), true));
     auto started = std::make_shared<QSemaphore>();
@@ -339,10 +361,21 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}}));
     for (const auto &segment : tracks.visibleSegments())
         QVERIFY(!segment.colors.isEmpty());
-    Tracks reopened(trackPath);
+    Tracks reopened(files.trackPath);
     QCOMPARE(reopened.appearance(reopened.rowForFile("one.gpx")).value("coloring").toString(), QStringLiteral("speed"));
     QVERIFY(tracks.setGpsFilterSettings("one.gpx", {}));
+}
 
+void TrackFilterReentryTest::replacesSlopeSourceDuringCalculation()
+{
+    SlopeFiles files;
+    files.write();
+    if (QTest::currentTestFailed())
+        return;
+    Tracks tracks(files.trackPath);
+    QVERIFY(tracks.setShown(tracks.rowForFile("one.gpx"), true));
+    QVERIFY(tracks.setShown(tracks.rowForFile("two.gpx"), true));
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}, {"gradientPalette", "custom"}}));
     // Replace the source while the old calculation is in flight. Its result
     // must not be published under the same filename.
     auto replaceStarted = std::make_shared<QSemaphore>();
@@ -356,15 +389,8 @@ void MapViewTest::slopeBatchAndFilter()
     };
     QVERIFY(tracks.setBatchAppearance({"one.gpx"}, {{"coloring", "slope"}}));
     QVERIFY(replaceStarted->tryAcquire(1, 5000));
-    const QByteArray replacement = R"(<gpx version="1.1"><trk><trkseg>
-      <trkpt lat="0" lon="0"><ele>100</ele></trkpt>
-      <trkpt lat="0" lon="0.001"><ele>80</ele></trkpt>
-      <trkpt lat="0" lon="0.002"><ele>60</ele></trkpt>
-      <trkpt lat="0" lon="0.003"><ele>40</ele></trkpt>
-      <trkpt lat="0" lon="0.004"><ele>20</ele></trkpt>
-      </trkseg></trk></gpx>)";
-    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), replacement));
-    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
+    QVERIFY(MapDownloadFixtures::writeFile(files.trackFiles.filePath("one.gpx"), files.replacement));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(files.trackFiles.filePath("one.gpx")));
     replaceRelease->release();
     QTRY_VERIFY(replaceLaunches->load() >= 2 && !tracks.m_display->slopeForTesting().running());
     QVERIFY(!tracks.m_display->slopeForTesting().results().value("one.gpx").segments.isEmpty());
@@ -372,10 +398,25 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(!tracks.visibleSegments().isEmpty());
     const auto replacementColors = tracks.visibleSegments().first().colors;
     QCOMPARE(replacementColors.size(), qsizetype(5));
+}
 
+void TrackFilterReentryTest::reloadsSlopeSourceBeforeDelivery()
+{
+    SlopeFiles files;
+    files.write(true);
+    if (QTest::currentTestFailed())
+        return;
+    Tracks tracks(files.trackPath);
+    QVERIFY(tracks.setShown(tracks.rowForFile("one.gpx"), true));
+    QVERIFY(tracks.setShown(tracks.rowForFile("two.gpx"), true));
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}, {"gradientPalette", "custom"}}));
+    QVERIFY(tracks.setBatchAppearance({"one.gpx"}, {{"coloring", "slope"}, {"gradientPalette", "custom"}}));
+    QTRY_VERIFY(!tracks.m_display->slopeForTesting().running() && !tracks.visibleSegments().isEmpty()
+                && tracks.visibleSegments().first().colors.size() == 5);
+    const auto replacementColors = tracks.visibleSegments().first().colors;
     // Finish a calculation without delivering its queued result, then reload
     // identical bytes. Only the new calculation may publish the slope series.
-    const auto download = QUrl::fromLocalFile(trackFiles.filePath("one.gpx"));
+    const auto download = QUrl::fromLocalFile(files.trackFiles.filePath("one.gpx"));
     tracks.refreshSlopeDisplay();
     QVERIFY(tracks.m_display->slopeForTesting().running());
     const auto finished = tracks.m_display->slopeForTesting().future();
@@ -410,8 +451,8 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(!tracks.visibleSegments().isEmpty());
     QCOMPARE(tracks.visibleSegments().first().colors, replacementColors);
     QVERIFY(tracks.removeTrackFile("one.gpx"));
-    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), gpx));
-    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
+    QVERIFY(MapDownloadFixtures::writeFile(files.trackFiles.filePath("one.gpx"), files.gpx));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(files.trackFiles.filePath("one.gpx")));
     const int recreated = tracks.rowForFile("one.gpx");
     QVERIFY(recreated >= 0);
     QVERIFY(tracks.setShown(recreated, true));
@@ -419,10 +460,19 @@ void MapViewTest::slopeBatchAndFilter()
     QTRY_VERIFY(!tracks.m_display->slopeForTesting().running()
                 && !tracks.m_display->slopeForTesting().results().value("one.gpx").segments.isEmpty());
     QVERIFY(tracks.m_display->slopeForTesting().results().value("one.gpx").segments.first()[1] > 0);
+}
 
+void TrackFilterReentryTest::destroysLibraryDuringSlopeCalculation()
+{
+    SlopeFiles files;
+    files.write();
+    if (QTest::currentTestFailed())
+        return;
     auto teardownStarted = std::make_shared<QSemaphore>();
     auto teardownRelease = std::make_shared<QSemaphore>();
-    auto temporary = std::make_unique<Tracks>(trackPath);
+    auto temporary = std::make_unique<Tracks>(files.trackPath);
+    QVERIFY(temporary->setShown(temporary->rowForFile("one.gpx"), true));
+    QVERIFY(temporary->setShown(temporary->rowForFile("two.gpx"), true));
     QVERIFY(temporary->setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}}));
     QTRY_VERIFY(!temporary->m_display->slopeForTesting().running());
     temporary->m_display->slopeForTesting().testHook = [teardownStarted, teardownRelease] {
