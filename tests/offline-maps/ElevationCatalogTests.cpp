@@ -65,26 +65,36 @@ void MapDownloadsTest::initTestCase()
     OSRSetPROJSearchPaths(searchPaths);
 }
 
-void MapDownloadsTest::managesElevationCatalog()
+static void prepareElevationCatalog(const QTemporaryDir &directory, const QString &indexPath,
+                                    const QString &archivePath, QByteArray &bytes)
 {
     using namespace MapDownloadFixtures;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
     GDALAllRegister();
     const auto source = directory.filePath(QStringLiteral("source.bin"));
     QString fixtureError;
     QVERIFY2(createElevationGeoTiff(source, 3857, fixtureError), qPrintable(fixtureError));
     QFile input(source);
     QVERIFY(input.open(QIODevice::ReadOnly));
-    const auto bytes = input.readAll();
+    bytes = input.readAll();
     input.close();
-    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("server")));
-    const auto archivePath = directory.filePath(QStringLiteral("server/North_Test.tif"));
     const auto xml = QByteArray("<osmand_regions><height type=\"geotiff\" name=\"North_Test.tif\" contentSize=\"")
         + QByteArray::number(bytes.size()) + "\" timestamp=\"1800000000000\" description=\"Elevation\"/></osmand_regions>";
     QVERIFY(writeFile(indexPath, archiveBytes("index.xml", xml, true)));
     QVERIFY(writeFile(archivePath, bytes));
+}
+
+void MapDownloadsTest::managesElevationCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(QStringLiteral("server/North_Test.tif"));
+    QByteArray bytes;
+    prepareElevationCatalog(directory, indexPath, archivePath, bytes);
+    if (QTest::currentTestFailed())
+        return;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
     downloads.setSettings(settings);
@@ -121,6 +131,7 @@ void MapDownloadsTest::managesElevationCatalog()
     QVERIFY(existing.open(QIODevice::ReadOnly));
     QCOMPARE(existing.readAll(), bytes);
     existing.close();
+    QString fixtureError;
     QVERIFY2(createElevationGeoTiff(archivePath, 4326, fixtureError), qPrintable(fixtureError));
     QVERIFY(!MapCatalog::validElevationFile(archivePath));
     QVERIFY(existing.open(QIODevice::ReadOnly));
