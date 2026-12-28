@@ -55,6 +55,34 @@ public:
     TestCompass *backend = nullptr;
 };
 
+template<typename Item>
+void enableWidget(QQuickWindow *window, QPointingDevice *touch, const Item &item, const char *name)
+{
+    QPointer<QQuickItem> target;
+    QRectF bounds;
+    const auto ready = [&] {
+        target = item(name);
+        if (!target)
+            return false;
+        revealControl(target);
+        if (!waitForFramePresentation(window) || !target || target != item(name))
+            return false;
+        bounds = target->mapRectToScene(target->boundingRect());
+        QPointF center;
+        return waitForFramePresentation(window) && target && target == item(name)
+            && target->mapRectToScene(target->boundingRect()) == bounds
+            && CheckedTouch::centerVisibleThroughClips(target, center);
+    };
+    QVERIFY(QTest::qWaitFor(ready));
+    QVERIFY(!target->property("checked").toBool());
+    QSignalSpy toggled(target.data(), SIGNAL(toggled()));
+    QVERIFY(toggled.isValid());
+    qInfo() << "widget touch" << name << target.data() << bounds;
+    QVERIFY(CheckedTouch::tapControl(window, touch, target));
+    QTRY_COMPARE(toggled.count(), 1);
+    QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
+}
+
 template<typename Item, typename Tap>
 void placeBearingOnLeft(QQuickWindow *window, const Item &item, const Tap &tap)
 {
@@ -198,10 +226,6 @@ void LocationTest::showsLiveLocationWidgets()
     const auto tap = [window, touch, &item](const char *name) {
         return CheckedTouch::tapControl(window, touch, item(name));
     };
-    const auto checked = [&item](const char *name) {
-        const auto *choice = item(name);
-        return choice && choice->property("checked").toBool();
-    };
     const auto layersReady = [window] {
         waitForLayers(window);
         return !QTest::currentTestFailed();
@@ -211,17 +235,12 @@ void LocationTest::showsLiveLocationWidgets()
     QVERIFY(tap("configureMapWidgets"));
     QTRY_VERIFY(item("showWidget-altitude"));
     QVERIFY(layersReady());
-    auto *altitudeChoice = item("showWidget-altitude");
-    QVERIFY(altitudeChoice);
-    QVERIFY(!altitudeChoice->property("checked").toBool());
-    QVERIFY(tap("showWidget-altitude"));
-    QTRY_VERIFY(checked("showWidget-altitude"));
-    QVERIFY(tap("showWidget-trueBearing"));
-    QTRY_VERIFY(checked("showWidget-trueBearing"));
-    QVERIFY(tap("showWidget-magnetic_bearing"));
-    QTRY_VERIFY(checked("showWidget-magnetic_bearing"));
-    QVERIFY(tap("showWidget-relative_bearing"));
-    QTRY_VERIFY(checked("showWidget-relative_bearing"));
+    for (const auto *name : {"showWidget-altitude", "showWidget-trueBearing",
+                             "showWidget-magnetic_bearing", "showWidget-relative_bearing"}) {
+        enableWidget(window, touch, item, name);
+        if (QTest::currentTestFailed())
+            return;
+    }
     QVERIFY(map->relativeBearingEnabled());
     QVERIFY(factory.backend);
     QCOMPARE(factory.backend->starts, 1);
