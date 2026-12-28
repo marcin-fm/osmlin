@@ -224,45 +224,6 @@ QQC.Pane {
         }
     }
 
-    component CoordinateCopyRow: QQC.Button {
-        id: copyRow
-        required property string value
-        property string prefix
-
-        Layout.fillWidth: true
-        Layout.leftMargin: 56
-        Layout.rightMargin: Kirigami.Units.smallSpacing
-        Layout.minimumHeight: 40
-        padding: 8
-        text: value || "—"
-        enabled: value.length > 0
-        Accessible.name: prefix ? qsTr("Copy %1: %2").arg(prefix).arg(text) : qsTr("Copy %1").arg(text)
-        onClicked: panel.copyRequested(value)
-
-        background: Rectangle {
-            radius: 4
-            color: copyRow.down || copyRow.visualFocus ? copyRow.palette.midlight : copyRow.palette.button
-            border.color: copyRow.palette.mid
-        }
-
-        contentItem: RowLayout {
-            spacing: 4
-
-            QQC.Label {
-                visible: text.length > 0
-                Layout.maximumWidth: copyRow.availableWidth * 0.48
-                text: copyRow.prefix ? copyRow.prefix + ":" : ""
-                elide: Text.ElideRight
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                text: copyRow.text
-                color: copyRow.enabled ? copyRow.palette.link : copyRow.palette.disabled.buttonText
-                elide: Text.ElideRight
-            }
-        }
-    }
-
     contentItem: ColumnLayout {
         spacing: 0
 
