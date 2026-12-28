@@ -666,6 +666,26 @@ void OsmEditingTest::publishesOsmBulkPoiDrafts()
 #endif
 }
 
+#ifdef OSMLIN_OSM_OAUTH
+static void saveCafeForPublication(OsmPoiEdits &edits)
+{
+    QVERIFY(edits.save({{"location", QPointF(24.159547, 56.92607)}},
+                       {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("River Café")}}));
+}
+
+static void verifyPoiRetryRequests(const PoiServer &server)
+{
+    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.at(0).line, "PUT /api/0.6/changeset/create HTTP/1.1");
+    QCOMPARE(server.requests.at(1).line, "POST /api/0.6/changeset/789/upload HTTP/1.1");
+    QCOMPARE(server.requests.at(2).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
+    QCOMPARE(server.requests.at(3).line, "PUT /api/0.6/changeset/create HTTP/1.1");
+    QCOMPARE(server.requests.at(4).line, "POST /api/0.6/changeset/789/upload HTTP/1.1");
+    QCOMPARE(server.requests.at(5).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
+}
+
+#endif
+
 void OsmEditingTest::publishesOsmPoiWithTouch()
 {
 #ifndef OSMLIN_OSM_OAUTH
@@ -677,10 +697,13 @@ void OsmEditingTest::publishesOsmPoiWithTouch()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     auto account = server.makeAccount();
     server.signIn(account);
+    if (QTest::currentTestFailed())
+        return;
     OsmPoiEdits edits(directory.filePath(QStringLiteral("poi.sqlite")), &account,
                       server.url(QStringLiteral("/api/0.6/")));
-    QVERIFY(edits.save({{"location", QPointF(24.159547, 56.92607)}},
-                       {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("River Café")}}));
+    saveCafeForPublication(edits);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
                                            {"osmPoiEdits", QVariant::fromValue(&edits)}});
@@ -727,13 +750,9 @@ void OsmEditingTest::publishesOsmPoiWithTouch()
     tap("confirmPublishOsmPoi");
     QTRY_VERIFY(edits.drafts().isEmpty());
     QTRY_VERIFY(edits.publishingId().isEmpty());
-    QCOMPARE(server.requests.size(), 6);
-    QCOMPARE(server.requests.at(0).line, "PUT /api/0.6/changeset/create HTTP/1.1");
-    QCOMPARE(server.requests.at(1).line, "POST /api/0.6/changeset/789/upload HTTP/1.1");
-    QCOMPARE(server.requests.at(2).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
-    QCOMPARE(server.requests.at(3).line, "PUT /api/0.6/changeset/create HTTP/1.1");
-    QCOMPARE(server.requests.at(4).line, "POST /api/0.6/changeset/789/upload HTTP/1.1");
-    QCOMPARE(server.requests.at(5).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
+    verifyPoiRetryRequests(server);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("osmPoiPublicationStatus")->height() >= 20);
     QCOMPARE(item("osmPoiPublicationStatus")->property("text").toString(), QStringLiteral("Published to OpenStreetMap."));
     auto *status = QAccessible::queryAccessibleInterface(item("osmPoiPublicationStatus"));
