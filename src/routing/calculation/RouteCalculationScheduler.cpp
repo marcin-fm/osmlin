@@ -19,10 +19,17 @@ RouteCalculationScheduler::~RouteCalculationScheduler()
     waitForFinished();
 }
 
-void RouteCalculationScheduler::start(const Factory &factory)
+void RouteCalculationScheduler::schedule(Request request, const Factory &factory)
 {
+    // Never detach a running calculation: shutdown must join it before ReleaseCore.
+    if (m_busy) {
+        if (request == Request::Replan)
+            m_completion = Completion::Replace;
+        return;
+    }
     ++m_generation;
-    if (m_completion == Completion::Discard)
+    // A reroute admitted during replacement dispatch must preserve the queued replan.
+    if (request == Request::Replan || m_completion == Completion::Discard)
         m_completion = Completion::Publish;
     m_busy = true;
     m_worker.setFuture(factory());

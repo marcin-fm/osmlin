@@ -51,8 +51,9 @@ void CalculationLifecycle::scheduleRequest(const RouteCalculationSources &source
 {
     // The scheduler invokes this factory synchronously or drops it. A busy
     // planner retries admission with fresh sources when the worker finishes.
-    schedule([&] {
+    using Request = RouteCalculationScheduler::Request;
+    scheduler.schedule(rerouteStart ? Request::Reroute : Request::Replan, [&] {
         const QPointF start = rerouteStart ? *rerouteStart : sources.targets.start();
         return startRequest(sources, start, reroute, guidance.resuming());
-    }, !rerouteStart);
+    });
 }

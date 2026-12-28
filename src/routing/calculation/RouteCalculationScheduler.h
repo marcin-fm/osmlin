@@ -16,6 +16,8 @@ public:
     explicit RouteCalculationScheduler(QObject *parent = nullptr);
     ~RouteCalculationScheduler() override;
 
+    enum class Request { Replan, Reroute };
+    void schedule(Request request, const Factory &factory);
     void discardCurrent()
     {
         if (m_completion != Completion::Replace)
@@ -31,11 +33,7 @@ signals:
     void resultReady(const RouteProvider::Route &route);
 
 private:
-    friend class CalculationLifecycle;
     friend class MapViewTest;
-    void replaceWhenFinished() { m_completion = Completion::Replace; }
-    void publish() { m_completion = Completion::Publish; }
-    void start(const Factory &factory);
     QFutureWatcher<RouteProvider::Route> m_worker;
     bool m_busy = false;
     enum class Completion { Publish, Discard, Replace };

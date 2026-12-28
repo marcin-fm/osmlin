@@ -69,15 +69,19 @@ void RerouteLifecycleTest::rerouteAdmittedDuringReplacementDispatch()
         if (replacements == 1) {
             QVERIFY(!scheduler.busy());
             QVERIFY(lifecycle.reroute.begin(false, true, true, false, false, false, scheduler));
-            lifecycle.schedule([&] { captured = input; return reroute.future(); }, false);
+            lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Reroute,
+                [&] { captured = input; return reroute.future(); });
         } else {
-            lifecycle.schedule([&] { captured = input; return replacement.future(); }, true);
+            lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+                [&] { captured = input; return replacement.future(); });
         }
     });
     connect(&scheduler, &RouteCalculationScheduler::resultReady, &scheduler,
             [&](const RouteProvider::Route &) { ++results; });
-    lifecycle.schedule([&] { return first.future(); }, true);
-    lifecycle.schedule([&] { ++unexpectedFactories; return replacement.future(); }, true);
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { return first.future(); });
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { ++unexpectedFactories; return replacement.future(); });
     QCOMPARE(unexpectedFactories, 0);
     input = 2;
     RouteProvider::Route stale;
@@ -111,8 +115,10 @@ void RerouteLifecycleTest::destructionDuringReplacementDispatch()
         lifecycle.reset();
         destroyed = true;
     });
-    lifecycle->schedule([&] { return first.future(); }, true);
-    lifecycle->schedule([&] { return first.future(); }, true);
+    lifecycle->scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { return first.future(); });
+    lifecycle->scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { return first.future(); });
     first.addResult({});
     first.finish();
     QTRY_VERIFY(destroyed);
@@ -128,13 +134,16 @@ void RerouteLifecycleTest::clearingDuringReplacementDispatchDiscardsReroute()
     int replacements = 0, results = 0;
     connect(&scheduler, &RouteCalculationScheduler::replacementRequested, &scheduler, [&] {
         ++replacements;
-        lifecycle.schedule([&] { return reroute.future(); }, false);
+        lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Reroute,
+            [&] { return reroute.future(); });
         lifecycle.reset(false, true, true);
     });
     connect(&scheduler, &RouteCalculationScheduler::resultReady, &scheduler,
             [&](const RouteProvider::Route &) { ++results; });
-    lifecycle.schedule([&] { return first.future(); }, true);
-    lifecycle.schedule([&] { return reroute.future(); }, true);
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { return first.future(); });
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { return reroute.future(); });
     first.addResult({});
     first.finish();
     QTRY_COMPARE(replacements, 1);
@@ -165,10 +174,19 @@ void RerouteLifecycleTest::waitsForBusyScheduler()
     RerouteLifecycle reroute;
     QPromise<RouteProvider::Route> pending;
     pending.start();
-    lifecycle.schedule([&] { return pending.future(); }, false);
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Reroute,
+        [&] { return pending.future(); });
     QVERIFY(!reroute.begin(false, true, true, false, false, false, scheduler));
+    bool replaced = false;
+    scheduler.schedule(RouteCalculationScheduler::Request::Reroute,
+        [&] {
+        replaced = true;
+        return pending.future();
+    });
     pending.addResult({});
     pending.finish();
+    QVERIFY(!replaced);
+    QCOMPARE(scheduler.generation(), quint64(1));
     QTRY_VERIFY(!scheduler.busy());
     QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
 }
@@ -204,7 +222,8 @@ void RerouteLifecycleTest::completedRequestIsGuardedAcrossReentry()
     QVERIFY(!reroute.mayReport(completed, 4, scheduler.generation()));
     QPromise<RouteProvider::Route> replacement;
     replacement.start();
-    lifecycle.schedule([&] { return replacement.future(); }, false);
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Reroute,
+        [&] { return replacement.future(); });
     QVERIFY(!reroute.mayReport(completed, 3, scheduler.generation()));
     replacement.addResult({});
     replacement.finish();
@@ -292,8 +311,10 @@ void RerouteLifecycleTest::cancellationPreservesQueuedReplacement()
     QSignalSpy replacements(&scheduler, &RouteCalculationScheduler::replacementRequested);
     QSignalSpy results(&scheduler, &RouteCalculationScheduler::resultReady);
     QVERIFY(reroute.begin(false, true, true, false, false, false, scheduler));
-    lifecycle.schedule([&] { return first.future(); }, false);
-    lifecycle.schedule([&] { return second.future(); }, true);
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Reroute,
+        [&] { return first.future(); });
+    lifecycle.scheduler.schedule(RouteCalculationScheduler::Request::Replan,
+        [&] { return second.future(); });
     reroute.cancel(scheduler);
     QVERIFY(!reroute.active());
     first.addResult({});
