@@ -8,6 +8,10 @@ class SpokenManeuverTest : public QObject
 private slots:
     void redLightCameraPreference();
     void sharedEngineVoicePreferences();
+    void reentrantVoicePreferences();
+    void voiceCatalogTracksSelectionAndEngineOrder();
+    void voiceCatalogFollowsProfile();
+    void voiceCatalogNotificationAllowsReplacementAndDeletion();
     void strictSpeedTolerance();
     void recordedGpsStatus();
     void followsSavedTurnWithStraight();

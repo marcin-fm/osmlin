@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "speech/SpokenManeuverTest.h"
 #include "routing/announcements/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
 
@@ -9,12 +10,6 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
-
-namespace {
-void voiceCatalogTracksSelectionAndEngineOrder();
-void voiceCatalogFollowsProfile();
-void voiceCatalogNotificationAllowsReplacementAndDeletion(QObject *context);
-}
 
 void MapViewTest::spokenStreetNames()
 {
@@ -173,7 +168,12 @@ void MapViewTest::persistsVoiceProviderPreferences()
     recordedRestored.setSettings(voiceSettings);
     recordedRestored.setProfile(QStringLiteral("bicycle"));
     QCOMPARE(recordedRestored.voiceProvider(), QStringLiteral("recorded:en_0.voice.zip"));
+}
 
+void SpokenManeuverTest::reentrantVoicePreferences()
+{
+    QTemporaryDir voiceDir;
+    QVERIFY(voiceDir.isValid());
     RoutePlanner reentrant;
     QSettings reentrantSettings(voiceDir.filePath(QStringLiteral("reentrant.ini")), QSettings::IniFormat);
     reentrant.setSettings(reentrantSettings);
@@ -209,13 +209,9 @@ void MapViewTest::persistsVoiceProviderPreferences()
     QCOMPARE(profileEvents, QStringList({QStringLiteral("stop:custom"), QStringLiteral("stop:nested"),
                                         QStringLiteral("provider:nested"), QStringLiteral("catalog:nested"),
                                         QStringLiteral("provider:nested"), QStringLiteral("catalog:nested")}));
-    voiceCatalogTracksSelectionAndEngineOrder();
-    voiceCatalogFollowsProfile();
-    voiceCatalogNotificationAllowsReplacementAndDeletion(this);
 }
 
-namespace {
-void voiceCatalogTracksSelectionAndEngineOrder()
+void SpokenManeuverTest::voiceCatalogTracksSelectionAndEngineOrder()
 {
     RoutePlanner planner;
     const auto entry = [](const QString &value, const QString &label) {
@@ -246,7 +242,7 @@ void voiceCatalogTracksSelectionAndEngineOrder()
     QCOMPARE(changes.count(), 5);
 }
 
-void voiceCatalogFollowsProfile()
+void SpokenManeuverTest::voiceCatalogFollowsProfile()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -278,7 +274,7 @@ void voiceCatalogFollowsProfile()
              QStringLiteral("car-voice (unavailable)"));
 }
 
-void voiceCatalogNotificationAllowsReplacementAndDeletion(QObject *context)
+void SpokenManeuverTest::voiceCatalogNotificationAllowsReplacementAndDeletion()
 {
     RoutePlanner planner;
     QStringList seen;
@@ -296,7 +292,7 @@ void voiceCatalogNotificationAllowsReplacementAndDeletion(QObject *context)
 
     QPointer<RoutePlanner> doomed = new RoutePlanner;
     int calls = 0;
-    QObject::connect(doomed, &RoutePlanner::voiceProvidersChanged, context, [&] {
+    QObject::connect(doomed, &RoutePlanner::voiceProvidersChanged, this, [&] {
         ++calls;
         if (calls == 1)
             doomed->setAvailableVoiceEngines({QStringLiteral("replacement")});
@@ -306,5 +302,4 @@ void voiceCatalogNotificationAllowsReplacementAndDeletion(QObject *context)
     doomed->setAvailableVoiceEngines({QStringLiteral("first")});
     QCOMPARE(calls, 2);
     QVERIFY(doomed.isNull());
-}
 }
