@@ -495,6 +495,26 @@ void TrackLibraryChangeTest::exportPicker()
 
 using namespace MapViewTestSupport;
 
+static void obstructSelectionFile(const QTemporaryDir &directory)
+{
+    const auto ini = directory.filePath("selection.ini");
+    QVERIFY(!QFile::exists(ini) || QFile::remove(ini));
+    QVERIFY(QDir().mkdir(ini));
+}
+
+void TrackLibraryChangeTest::checkWalkFit(MapView *map, int before)
+{
+    int fits = 0;
+    for (int i = before; i < map->m_inputs.size(); ++i) {
+        if (map->m_inputs.at(i).type == MapView::Input::FitBounds) {
+            ++fits;
+            QCOMPARE(map->m_inputs.at(i).bounds,
+                     QGeoRectangle(QGeoCoordinate(56.927, 24.157), QGeoCoordinate(56.925, 24.162)));
+        }
+    }
+    QCOMPARE(fits, 1);
+}
+
 void TrackLibraryChangeTest::showOnMapFitsWhenVisibilitySaveFails()
 {
     QTemporaryDir directory;
@@ -522,9 +542,9 @@ void TrackLibraryChangeTest::showOnMapFitsWhenVisibilitySaveFails()
     auto *overview = item("trackOverviewPage");
     QSignalSpy warnings(overview, SIGNAL(notificationRequested(QString)));
     QVERIFY(warnings.isValid());
-    const auto ini = directory.filePath("selection.ini");
-    QVERIFY(!QFile::exists(ini) || QFile::remove(ini));
-    QVERIFY(QDir().mkdir(ini));
+    obstructSelectionFile(directory);
+    if (QTest::currentTestFailed())
+        return;
     location.beginSimulation();
     QVERIFY(location.following());
     auto *timer = map->findChild<QTimer *>("autoFollowTimer");
@@ -545,15 +565,9 @@ void TrackLibraryChangeTest::showOnMapFitsWhenVisibilitySaveFails()
     QCOMPARE(warnings.size(), 1);
     const auto error = Tracks::tr("Could not save track settings.");
     QCOMPARE(warnings.first().first().toString(), error);
-    int fits = 0;
-    for (int i = before; i < map->m_inputs.size(); ++i) {
-        if (map->m_inputs.at(i).type == MapView::Input::FitBounds) {
-            ++fits;
-            QCOMPARE(map->m_inputs.at(i).bounds,
-                     QGeoRectangle(QGeoCoordinate(56.927, 24.157), QGeoCoordinate(56.925, 24.162)));
-        }
-    }
-    QCOMPARE(fits, 1);
+    checkWalkFit(map, before);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(!item("trackOverviewPage") || !item("trackOverviewPage")->isVisible());
     const auto visibleText = [&](const auto &self, QQuickItem *parent) -> bool {
         if (parent->isVisible() && parent->property("text").toString() == error)
@@ -580,9 +594,9 @@ void TrackLibraryChangeTest::directionsDoesNotFitWhenVisibilitySaveFails()
     view.setLocation(&location);
     const auto selection = view.followSavedTrack(0, 0, -1);
     QVERIFY(view.routePlanner()->isCurrentTrackSelection(selection));
-    const auto ini = directory.filePath("selection.ini");
-    QVERIFY(!QFile::exists(ini) || QFile::remove(ini));
-    QVERIFY(QDir().mkdir(ini));
+    obstructSelectionFile(directory);
+    if (QTest::currentTestFailed())
+        return;
     location.beginSimulation();
     QVERIFY(location.following());
     const int before = view.m_inputs.size();
@@ -658,9 +672,9 @@ void TrackLibraryChangeTest::trackDirections()
         return;
     }
     if (action == "reveal-failed") {
-        const auto ini = directory.filePath("selection.ini");
-        QVERIFY(!QFile::exists(ini) || QFile::remove(ini));
-        QVERIFY(QDir().mkdir(ini));
+        obstructSelectionFile(directory);
+        if (QTest::currentTestFailed())
+            return;
     }
     QObject context;
     bool removed = false;

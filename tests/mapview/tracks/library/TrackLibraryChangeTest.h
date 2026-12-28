@@ -2,9 +2,12 @@
 
 #include <QObject>
 
+class MapView;
+
 class TrackLibraryChangeTest : public QObject
 {
     Q_OBJECT
+    static void checkWalkFit(MapView *map, int before);
 private slots:
     void downloadedReplacementNotifiesIdentityChange();
     void importsPastDanglingLinkWithSourceTime();
