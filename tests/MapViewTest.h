@@ -463,6 +463,7 @@ private slots:
     void preservesMeasurementEpochAndMissingTimestamps();
     void snapsMeasuredRouteWithTouch();
     void preservesMissingTimesWhenEditingMeasuredTrack();
+    void routesUntimedMeasuredSegmentsWithTouch();
     void exportsMeasuredApproximationTimeAcrossGaps();
     void savesMeasuredRouteWithTouch();
     void rendersMeasurementGeometryUpdates();
