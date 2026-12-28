@@ -1,3 +1,4 @@
+#include "Obd2ReadingTest.h"
 #include "MapViewTest.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -90,11 +91,23 @@ void MapViewTest::decodesObd2Readings()
     QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "410D"));
     QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "410C7F"));
     QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "NO DATA"));
+}
+
+void Obd2ReadingTest::convertsVehicleMetrics()
+{
+    using Reading = Obd2Session::Reading;
     QCOMPARE(Obd2Session::decodeMetric(Reading::CoolantTemperature, "410500"), -40.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::OilTemperature, "415C82"), 90.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelPressure, "410A32"), 150.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelLevel, "412FFF"), 100.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::BatteryVoltage, "41423039"), 12.345);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::FuelRate, "415E0064"), 5.0);
+    QVERIFY(!Obd2Session::decodeMetric(Reading::CoolantTemperature, "410C0000"));
+}
+
+void Obd2ReadingTest::validatesAdapterVoltageResponse()
+{
+    using Reading = Obd2Session::Reading;
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "AT RV\r12.6V\r>"), 12.6);
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "AT\tRV\r12.6V\r>"), 12.6);
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "atrv\r 12.6 v\r>"), 12.6);
@@ -121,8 +134,6 @@ void MapViewTest::decodesObd2Readings()
         QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\r" + error + "\r>"));
         QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, error + "\r12.6V\r>"));
     }
-    QCOMPARE(Obd2Session::decodeMetric(Reading::FuelRate, "415E0064"), 5.0);
-    QVERIFY(!Obd2Session::decodeMetric(Reading::CoolantTemperature, "410C0000"));
 }
 
 void MapViewTest::pollsObd2AdapterVoltage()
