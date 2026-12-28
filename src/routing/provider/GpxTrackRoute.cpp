@@ -347,6 +347,24 @@ struct TrackJoinPolicy
 };
 }
 
+static void updateTrackTotals(Route &route)
+{
+    QList<double> distances{0};
+    distances.reserve(route.points.size());
+    for (qsizetype i = 1; i < route.points.size(); ++i)
+        distances.append(distances.constLast()
+            + geoCoordinate(route.points.at(i - 1)).distanceTo(geoCoordinate(route.points.at(i))));
+    route.distance = distances.constLast();
+    route.duration = 0;
+    for (const auto seconds : route.edgeTimes)
+        route.duration += seconds;
+    for (qsizetype i = 0; i < route.steps.size(); ++i) {
+        auto &step = route.steps[i];
+        const double end = i + 1 < route.steps.size() ? distances.at(route.steps[i + 1].pointIndex) : route.distance;
+        step.distance = end - distances.at(step.pointIndex);
+    }
+}
+
 RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection, const QList<QUrl> &maps,
                                                 const QString &profile, const TrackApproach &approach,
                                                 const Options &options)
@@ -472,21 +490,9 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     if (route.points.size() < 2)
         return noPath();
 
-    QList<double> distances{0};
-    distances.reserve(route.points.size());
-    for (qsizetype i = 1; i < route.points.size(); ++i)
-        distances.append(distances.constLast()
-            + geoCoordinate(route.points[i - 1]).distanceTo(geoCoordinate(route.points[i])));
-    route.distance = distances.constLast();
-    for (const auto seconds : route.edgeTimes)
-        route.duration += seconds;
     std::stable_sort(route.steps.begin(), route.steps.end(),
                      [](const Step &left, const Step &right) { return left.pointIndex < right.pointIndex; });
-    for (qsizetype i = 0; i < route.steps.size(); ++i) {
-        auto &step = route.steps[i];
-        const double end = i + 1 < route.steps.size() ? distances.at(route.steps[i + 1].pointIndex) : route.distance;
-        step.distance = end - distances.at(step.pointIndex);
-    }
+    updateTrackTotals(route);
     return route;
 }
 
@@ -611,19 +617,7 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
         route.stopIndices.append(nearest);
         previous = nearest;
     }
-    QList<double> distances{0};
-    for (qsizetype i = 1; i < route.points.size(); ++i)
-        distances.append(distances.constLast()
-            + geoCoordinate(route.points.at(i - 1)).distanceTo(geoCoordinate(route.points.at(i))));
-    route.distance = distances.constLast();
-    for (qsizetype i = 0; i < route.steps.size(); ++i) {
-        auto &step = route.steps[i];
-        const double end = i + 1 < route.steps.size() ? distances.at(route.steps[i + 1].pointIndex) : route.distance;
-        step.distance = end - distances.at(step.pointIndex);
-    }
-    route.duration = 0;
-    for (const auto seconds : route.edgeTimes)
-        route.duration += seconds;
+    updateTrackTotals(route);
     route.gpx.reset();
     return route;
 }
