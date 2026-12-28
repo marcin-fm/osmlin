@@ -32,6 +32,7 @@ private slots:
     void transitProfileStopDuringTrackSelection();
     void transitVoiceCatalogReentry_data();
     void transitVoiceCatalogReentry();
+    void recalculatesFirstNodeDeviationWhenEnabled();
     void positionReentrySupersedesPublication();
     void clearReentryBoundaries_data();
     void clearReentryBoundaries();

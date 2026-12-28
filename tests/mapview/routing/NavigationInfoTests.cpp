@@ -1,20 +1,29 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "location/MapLocation.h"
+#include "map/MapView.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
-#include "fixtures/MapDownloadFixtures.h"
-#include "map/MapView.h"
+#include "mapview/routing/TimedGpxFixture.h"
+#include "mapview/routing/TrackTargetTest.h"
 #include "offline-maps/MapCatalog.h"
-#include "routing/RouteProvider.h"
+#include "plugins/BundledPlugins.h"
+#include "routing/NavigationInfo.h"
+#include "routing/RoutePlanner.h"
 #include "routing/RouteProgress.h"
+#include "routing/RouteProvider.h"
 #include "routing/announcements/RecordedVoice.h"
 #include "settings/ApplicationProfiles.h"
 #include "tracks/TrackStartPointFinder.h"
-#include "mapview/routing/TimedGpxFixture.h"
 
-#include <QByteArray>
 #include <QAccessible>
+#include <QByteArray>
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVirtualObject>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -26,6 +35,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -33,32 +43,9 @@
 
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/Utilities.h>
+
 #include <algorithm>
 #include <cmath>
-#include <limits>
-
-
-#include "MapViewTest.h"
-#include "mapview/TestSupport.h"
-#include "settings/ApplicationProfiles.h"
-#include "plugins/BundledPlugins.h"
-#include "location/MapLocation.h"
-#include "map/MapView.h"
-#include "routing/NavigationInfo.h"
-#include "routing/RoutePlanner.h"
-
-#include <QDBusArgument>
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusVirtualObject>
-#include <QAccessible>
-#include <QQmlApplicationEngine>
-#include <QQuickWindow>
-#include <QScopeGuard>
-#include <QSettings>
-#include <QTemporaryDir>
-#include <QtTest>
-
 #include <limits>
 
 using namespace MapViewTestSupport;
@@ -667,7 +654,8 @@ void MapViewTest::loadsNavigationDisplayAfterResumeSignal()
     QVERIFY(arrivalChanged.count() >= 3);
 }
 
-void MapViewTest::tracksRouteProgress()
+namespace {
+RouteProvider::Route intermediateTurnRoute()
 {
     RouteProvider::Route route{
         {{0, 0}, {0.003, 0}, {0.003, 0.003}},
@@ -675,36 +663,46 @@ void MapViewTest::tracksRouteProgress()
          {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
     route.stopIndices = {1};
     route.edgeTimes = {60, 300};
-    auto fix = [](double lon, double lat, double bearing) {
-        QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
-        result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
-        result.setAttribute(QGeoPositionInfo::Direction, bearing);
-        return result;
-    };
+    return route;
+}
 
+QGeoPositionInfo progressFix(double lon, double lat, double bearing)
+{
+    QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
+    result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    result.setAttribute(QGeoPositionInfo::Direction, bearing);
+    return result;
+}
+}
+
+void TrackTargetTest::recalculatesFirstNodeDeviationWhenEnabled()
+{
+    const auto route = intermediateTurnRoute();
     // The first-node deviation obeys the same recalculation preference as
     // deviations after the route has advanced.
-    {
-        RoutePlanner planner;
-        planner.m_result.m_route = route;
-        planner.m_planning.targets.m_destinationSet = true;
-        planner.m_planning.targets.m_end = route.points.last();
-        planner.m_state = RoutePlanner::Ready;
-        planner.setRouteRecalculationDistance(20);
-        planner.setWrongDirectionRecalculation(false);
-        planner.setOffRouteRecalculation(false);
-        planner.startGuidance();
-        const auto firstFix = fix(0.00027, 0, 90);
-        planner.updatePosition(firstFix);
-        QCOMPARE(planner.m_progressSession.latest().currentNode, qsizetype(0));
-        QVERIFY(planner.m_progressSession.latest().offRoute);
-        QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
+    RoutePlanner planner;
+    planner.m_result.m_route = route;
+    planner.m_planning.targets.m_destinationSet = true;
+    planner.m_planning.targets.m_end = route.points.last();
+    planner.m_state = RoutePlanner::Ready;
+    planner.setRouteRecalculationDistance(20);
+    planner.setWrongDirectionRecalculation(false);
+    planner.setOffRouteRecalculation(false);
+    planner.startGuidance();
+    const auto firstFix = progressFix(0.00027, 0, 90);
+    planner.updatePosition(firstFix);
+    QCOMPARE(planner.m_progressSession.latest().currentNode, qsizetype(0));
+    QVERIFY(planner.m_progressSession.latest().offRoute);
+    QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
 
-        planner.setOffRouteRecalculation(true);
-        planner.updatePosition(firstFix);
-        QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
-    }
+    planner.setOffRouteRecalculation(true);
+    planner.updatePosition(firstFix);
+    QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
+}
 
+void MapViewTest::tracksRouteProgress()
+{
+    const auto route = intermediateTurnRoute();
     // Exercise the planner transitions, not just the geometry counter.
     QTemporaryDir navigationDirectory;
     QVERIFY(navigationDirectory.isValid());
@@ -795,16 +793,16 @@ void MapViewTest::tracksRouteProgress()
         projected.setWrongDirectionRecalculation(false);
         QSignalSpy intermediate(&projected, &RoutePlanner::intermediateArrived);
         projected.startGuidance();
-        projected.updatePosition(fix(0.003, 0.001, 0), true);
+        projected.updatePosition(progressFix(0.003, 0.001, 0), true);
         QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
         QVERIFY(intermediate.isEmpty());
-        const auto away = fix(0.003, 0.02, 0);
+        const auto away = progressFix(0.003, 0.02, 0);
         projected.updatePosition(away);
         QCOMPARE(projected.m_progressSession.latestFix(), away);
         QVERIFY(projected.m_progressSession.latest().offRoute);
         QCOMPARE(projected.stops(), QList<QPointF>({{0.003, 0}}));
         QVERIFY(intermediate.isEmpty());
-        projected.updatePosition(fix(0.003, 0.001, 0));
+        projected.updatePosition(progressFix(0.003, 0.001, 0));
         QVERIFY(projected.stops().isEmpty());
         QCOMPARE(intermediate.count(), 1);
     }
@@ -819,7 +817,7 @@ void MapViewTest::tracksRouteProgress()
         rerouted.setOffRouteRecalculation(false);
         rerouted.setWrongDirectionRecalculation(false);
         rerouted.startGuidance();
-        rerouted.updatePosition(fix(0.003, 0, 90));
+        rerouted.updatePosition(progressFix(0.003, 0, 90));
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
         QVERIFY(rerouted.m_calculationLifecycle.reroute.begin(false, true, true, false, false, false, rerouted.m_calculationLifecycle.scheduler));
         rerouted.m_calculationLifecycle.reroute.captureRequest(rerouted.m_progressSession.passed());
@@ -828,7 +826,7 @@ void MapViewTest::tracksRouteProgress()
         replacement.stopIndices = {1, 2};
         rerouted.finishReroute(replacement);
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.006, 0}, {0.009, 0}}));
-        rerouted.updatePosition(fix(0.006, 0, 90));
+        rerouted.updatePosition(progressFix(0.006, 0, 90));
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
         rerouted.pauseGuidance();
         QCOMPARE(rerouted.stops(), QList<QPointF>({{0.009, 0}}));
@@ -840,7 +838,7 @@ void MapViewTest::tracksRouteProgress()
         replacement.points = {{0.006, 0}, {0.009, 0}, {0.012, 0}};
         replacement.stopIndices = {1};
         rerouted.finishReroute(replacement);
-        rerouted.updatePosition(fix(0.009, 0, 90));
+        rerouted.updatePosition(progressFix(0.009, 0, 90));
         QVERIFY(rerouted.stops().isEmpty());
     }
     RoutePlanner planner;
@@ -860,7 +858,7 @@ void MapViewTest::tracksRouteProgress()
     connect(&planner, &RoutePlanner::stopsChanged, &planner, [&] { arrivalEvents << QStringLiteral("stops"); });
     connect(&planner, &RoutePlanner::intermediateArrived, &planner, [&] { arrivalEvents << QStringLiteral("intermediate"); });
     connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &) { arrivalEvents << QStringLiteral("speech"); });
-    planner.updatePosition(fix(0.003, 0.001, 0));
+    planner.updatePosition(progressFix(0.003, 0.001, 0));
     QCOMPARE(arrivalEvents, QStringList({QStringLiteral("target"), QStringLiteral("target"),
                                         QStringLiteral("stops"), QStringLiteral("intermediate"),
                                         QStringLiteral("speech"), QStringLiteral("target")}));
@@ -880,20 +878,20 @@ void MapViewTest::tracksRouteProgress()
         RoutePlanner reopened;
         reopened.setSettings(navigationSettings);
         QVERIFY(reopened.resumePending());
-        reopened.restoreNavigation(nullptr, fix(0.003, 0.001, 0));
+        reopened.restoreNavigation(nullptr, progressFix(0.003, 0.001, 0));
         QTRY_VERIFY(reopened.guiding());
         QVERIFY(reopened.stops().isEmpty());
         QCOMPARE(reopened.nextTarget(), QGeoCoordinate(0.003, 0.003));
     }
-    planner.updatePosition(fix(0.003, 0.0011, 0));
+    planner.updatePosition(progressFix(0.003, 0.0011, 0));
     QCOMPARE(intermediate.count(), 1);
     QCOMPARE(speech.count(), 1);
-    planner.updatePosition(fix(0.003, 0.003, 0));
+    planner.updatePosition(progressFix(0.003, 0.003, 0));
     QCOMPARE(speech.count(), 2);
     QCOMPARE(speech.last().first().toString(), QStringLiteral("You have arrived."));
     QVERIFY(!navigationSettings.contains(QStringLiteral("navigation/activeRoute")));
     QCOMPARE(stopped.count(), 2); // Start and destination; no stop after arrival speech.
-    planner.updatePosition(fix(0.003, 0.00295, 0));
+    planner.updatePosition(progressFix(0.003, 0.00295, 0));
     QCOMPARE(speech.count(), 2);
     planner.finishArrival();
     QCOMPARE(speech.count(), 2);
@@ -906,8 +904,8 @@ void MapViewTest::tracksRouteProgress()
     muted.setVoiceMuted(true);
     QSignalSpy mutedSpeech(&muted, &RoutePlanner::speak);
     muted.startGuidance();
-    muted.updatePosition(fix(0.003, 0.001, 0));
-    muted.updatePosition(fix(0.003, 0.00295, 0));
+    muted.updatePosition(progressFix(0.003, 0.001, 0));
+    muted.updatePosition(progressFix(0.003, 0.00295, 0));
     QCOMPARE(mutedSpeech.count(), 0);
     QVERIFY(!muted.guiding());
 
@@ -919,8 +917,8 @@ void MapViewTest::tracksRouteProgress()
     disabled.setVoiceProvider(QStringLiteral("disabled"));
     QSignalSpy disabledSpeech(&disabled, &RoutePlanner::speak);
     disabled.startGuidance();
-    disabled.updatePosition(fix(0.003, 0.001, 0));
-    disabled.updatePosition(fix(0.003, 0.00295, 0));
+    disabled.updatePosition(progressFix(0.003, 0.001, 0));
+    disabled.updatePosition(progressFix(0.003, 0.00295, 0));
     QCOMPARE(disabledSpeech.count(), 0);
     QVERIFY(disabled.arrivalPending());
 
@@ -934,7 +932,7 @@ void MapViewTest::tracksRouteProgress()
         reentrant.setWrongDirectionRecalculation(false);
         reentrant.setVoiceMuted(true);
         reentrant.startGuidance();
-        reentrant.updatePosition(fix(0.001, 0, 90));
+        reentrant.updatePosition(progressFix(0.001, 0, 90));
         QVERIFY(!reentrant.navigation().isEmpty());
         QStringList events;
         connect(&reentrant, &RoutePlanner::navigationChanged, &reentrant, [&] {
@@ -948,7 +946,7 @@ void MapViewTest::tracksRouteProgress()
             else
                 reentrant.stopGuidance();
         });
-        reentrant.updatePosition(fix(0.0015, 0, 90));
+        reentrant.updatePosition(progressFix(0.0015, 0, 90));
         QCOMPARE(events, QStringList({QStringLiteral("progress"), QStringLiteral("empty"),
                                       QStringLiteral("guidance")}));
         QVERIFY(!reentrant.guiding());
@@ -967,7 +965,7 @@ void MapViewTest::tracksRouteProgress()
         reentrant.setWrongDirectionRecalculation(false);
         reentrant.setVoiceMuted(true);
         reentrant.startGuidance();
-        reentrant.updatePosition(fix(0.001, 0, 90));
+        reentrant.updatePosition(progressFix(0.001, 0, 90));
         QStringList events;
         bool nested = false;
         double outerRemaining = 0;
@@ -987,7 +985,7 @@ void MapViewTest::tracksRouteProgress()
                 nestedNavigation = reentrant.navigation();
             }
         });
-        reentrant.updatePosition(fix(0.0015, 0, 90));
+        reentrant.updatePosition(progressFix(0.0015, 0, 90));
         QCOMPARE(events, QStringList({QStringLiteral("progress"), QStringLiteral("progress"),
                                       QStringLiteral("navigation")}));
         QCOMPARE(reentrant.navigation().value(QStringLiteral("instruction")).toString(),
