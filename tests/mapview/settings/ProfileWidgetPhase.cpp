@@ -6,6 +6,61 @@
 
 namespace MapViewTestSupport {
 
+namespace {
+template<typename Item>
+void verifyLayoutPicker(QQuickWindow *window, QPointingDevice *touch, QQuickItem *widgetScroll,
+                        qreal origin, const Item &item)
+{
+    const auto originalSize = window->size();
+    QQuickItem *layoutChoice = item("widgetLayoutChoice");
+    QVERIFY(layoutChoice);
+    auto *layoutPopup = layoutChoice->property("popup").value<QObject *>();
+    QVERIFY(layoutPopup);
+    const auto rightTabVisible = [&item](bool visible) {
+        auto *tab = item("widgetPanelTab-right");
+        return tab && tab->isVisible() == visible;
+    };
+    QVERIFY(rightTabVisible(true));
+    const auto originalScroll = widgetScroll->property("contentY");
+    QVERIFY(widgetScroll->setProperty("contentY", origin));
+    QTRY_COMPARE(layoutChoice->property("currentValue").toString(), QStringLiteral("portrait"));
+    window->resize(1200, 720);
+    QTRY_VERIFY(rightTabVisible(false));
+    const auto pickerReady = [window, widgetScroll, layoutChoice, layoutPopup] {
+        QPointF center;
+        return !layoutPopup->property("visible").toBool()
+            && CheckedTouch::centerVisibleThroughClips(layoutChoice, center)
+            && widgetScroll->contains(widgetScroll->mapFromScene(center))
+            && window->contentItem()->contains(center);
+    };
+    const auto panelRowOrderIs = [&item](const char *first, const char *second) {
+        auto *firstRow = item(first);
+        auto *secondRow = item(second);
+        return firstRow && secondRow && firstRow->isVisible() && secondRow->isVisible()
+            && sceneCenter(firstRow).y() < sceneCenter(secondRow).y();
+    };
+    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-battery", "panelMoveUp-plain_time"));
+    QTRY_VERIFY(pickerReady());
+    QVERIFY(CheckedTouch::tapControl(window, touch, layoutChoice));
+    QTRY_VERIFY(layoutPopup->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Enter);
+    QTRY_COMPARE(layoutChoice->property("currentValue").toString(), QStringLiteral("landscape"));
+    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-plain_time", "panelMoveUp-battery"));
+    QTRY_VERIFY(pickerReady());
+    QVERIFY(CheckedTouch::tapControl(window, touch, layoutChoice));
+    QTRY_VERIFY(layoutPopup->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Enter);
+    QTRY_COMPARE(layoutChoice->property("currentValue").toString(), QStringLiteral("portrait"));
+    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-battery", "panelMoveUp-plain_time"));
+    window->resize(originalSize);
+    QTRY_VERIFY(rightTabVisible(true));
+    QVERIFY(widgetScroll->setProperty("contentY", originalScroll));
+    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-battery", "panelMoveUp-plain_time"));
+}
+}
+
 void editAndResetProfileWidgets(QQuickWindow *window, QPointingDevice *touch,
                                 ApplicationProfiles &profiles, QSettings &settings)
 {
@@ -62,53 +117,9 @@ void editAndResetProfileWidgets(QQuickWindow *window, QPointingDevice *touch,
     saveScreenshot(window, QStringLiteral("phone-widget-panel-order.png"));
     const auto landscape = panelIds(profiles, QStringLiteral("landscape"));
     QVERIFY(widgetPrecedes(landscape, QStringLiteral("plain_time"), QStringLiteral("battery")));
-    const auto originalSize = window->size();
-    auto *layoutChoice = item("widgetLayoutChoice");
-    QVERIFY(layoutChoice);
-    auto *layoutPopup = layoutChoice->property("popup").value<QObject *>();
-    QVERIFY(layoutPopup);
-    const auto rightTabVisible = [&item](bool visible) {
-        auto *tab = item("widgetPanelTab-right");
-        return tab && tab->isVisible() == visible;
-    };
-    QVERIFY(rightTabVisible(true));
-    const auto originalScroll = widgetScroll->property("contentY");
-    QVERIFY(widgetScroll->setProperty("contentY", origin));
-    QTRY_COMPARE(layoutChoice->property("currentValue").toString(), QStringLiteral("portrait"));
-    window->resize(1200, 720);
-    QTRY_VERIFY(rightTabVisible(false));
-    const auto pickerReady = [window, widgetScroll, layoutChoice, layoutPopup] {
-        QPointF center;
-        return !layoutPopup->property("visible").toBool()
-            && CheckedTouch::centerVisibleThroughClips(layoutChoice, center)
-            && widgetScroll->contains(widgetScroll->mapFromScene(center))
-            && window->contentItem()->contains(center);
-    };
-    const auto panelRowOrderIs = [&item](const char *first, const char *second) {
-        auto *firstRow = item(first);
-        auto *secondRow = item(second);
-        return firstRow && secondRow && firstRow->isVisible() && secondRow->isVisible()
-            && sceneCenter(firstRow).y() < sceneCenter(secondRow).y();
-    };
-    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-battery", "panelMoveUp-plain_time"));
-    QTRY_VERIFY(pickerReady());
-    QVERIFY(CheckedTouch::tapControl(window, touch, layoutChoice));
-    QTRY_VERIFY(layoutPopup->property("visible").toBool());
-    QTest::keyClick(window, Qt::Key_Down);
-    QTest::keyClick(window, Qt::Key_Enter);
-    QTRY_COMPARE(layoutChoice->property("currentValue").toString(), QStringLiteral("landscape"));
-    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-plain_time", "panelMoveUp-battery"));
-    QTRY_VERIFY(pickerReady());
-    QVERIFY(CheckedTouch::tapControl(window, touch, layoutChoice));
-    QTRY_VERIFY(layoutPopup->property("visible").toBool());
-    QTest::keyClick(window, Qt::Key_Up);
-    QTest::keyClick(window, Qt::Key_Enter);
-    QTRY_COMPARE(layoutChoice->property("currentValue").toString(), QStringLiteral("portrait"));
-    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-battery", "panelMoveUp-plain_time"));
-    window->resize(originalSize);
-    QTRY_VERIFY(rightTabVisible(true));
-    QVERIFY(widgetScroll->setProperty("contentY", originalScroll));
-    QTRY_VERIFY(panelRowOrderIs("panelMoveUp-battery", "panelMoveUp-plain_time"));
+    verifyLayoutPicker(window, touch, widgetScroll, origin, item);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("bad")));
     QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("missing"), -1, QStringLiteral("portrait")));
     settings.sync();
