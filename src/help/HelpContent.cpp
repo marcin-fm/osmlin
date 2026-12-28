@@ -9,6 +9,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSysInfo>
@@ -180,20 +181,28 @@ void HelpContent::loadArticle(const QUrl &url)
     fetch(keyUrl, keyUrl.toString(), false);
 }
 
+void HelpContent::Refresh::cancel()
+{
+    ++generation;
+    if (reply) {
+        auto *old = reply;
+        reply = nullptr;
+        old->abort();
+    }
+}
+
 void HelpContent::cancel()
 {
-    if (m_indexReply) { auto *reply = m_indexReply; m_indexReply = nullptr; reply->abort(); }
-    if (m_articleReply) { auto *reply = m_articleReply; m_articleReply = nullptr; reply->abort(); }
+    m_index.cancel();
+    m_article.cancel();
 }
 
 void HelpContent::fetch(const QUrl &url, const QString &key, bool index)
 {
-    auto &slot = index ? m_indexReply : m_articleReply;
-    if (slot) {
-        auto *old = slot;
-        slot = nullptr;
-        old->abort();
-    }
+    auto &refresh = index ? m_index : m_article;
+    refresh.cancel();
+    const auto generation = refresh.generation;
+    const QPointer<HelpContent> owner(this);
     const QString path = cachePath(key);
     const QByteArray cached = readCache(path);
     if (index && validIndex(cached))
@@ -203,11 +212,15 @@ void HelpContent::fetch(const QUrl &url, const QString &key, bool index)
         if (!content.isEmpty())
             emit articleReady(url, content, true, {});
     }
+    // A cached result can synchronously close the reader or start another load.
+    if (!owner || refresh.generation != generation)
+        return;
+
     QNetworkRequest request(url);
     request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     auto *reply = m_network->get(request);
-    slot = reply;
+    refresh.reply = reply;
     connect(reply, &QNetworkReply::redirected, this, [reply, index, url](const QUrl &target) {
         const QUrl resolved = reply->url().resolved(target);
         const bool sameTestOrigin = index && url.scheme() == QStringLiteral("http")
@@ -222,12 +235,13 @@ void HelpContent::fetch(const QUrl &url, const QString &key, bool index)
         if (reply->bytesAvailable() > maxBytes)
             reply->abort();
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, index, url, path, cached] {
-        auto &current = index ? m_indexReply : m_articleReply;
-        if (current != reply) {
-            reply->deleteLater();
+    // Finish outside the reply's signal stack: a reader may destroy the
+    // service (and its network manager) while handling the final notification.
+    connect(reply, &QNetworkReply::finished, this, [this, reply, index, url, path] {
+        reply->deleteLater();
+        auto &current = index ? m_index.reply : m_article.reply;
+        if (current != reply)
             return;
-        }
         current = nullptr;
         const QByteArray bytes = reply->readAll();
         const bool trusted = linkKind({}, reply->url().toString()) == QStringLiteral("article")
@@ -253,6 +267,5 @@ void HelpContent::fetch(const QUrl &url, const QString &key, bool index)
             else
                 emit articleReady(url, {}, false, error);
         }
-        reply->deleteLater();
-    });
+    }, Qt::QueuedConnection);
 }

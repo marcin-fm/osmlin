@@ -32,8 +32,13 @@ private:
     QString cachePath(const QString &key) const;
     void fetch(const QUrl &url, const QString &key, bool index);
     QNetworkAccessManager *m_network;
-    QNetworkReply *m_indexReply = nullptr;
-    QNetworkReply *m_articleReply = nullptr;
+    struct Refresh {
+        quint64 generation = 0;
+        QNetworkReply *reply = nullptr;
+        void cancel();
+    };
+    Refresh m_index;
+    Refresh m_article;
     QString m_cacheDirectory;
     QUrl m_indexUrl;
 };

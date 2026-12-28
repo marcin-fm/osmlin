@@ -5,10 +5,24 @@
 #include <QFile>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QNetworkReply>
+#include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
+
+namespace {
+const QByteArray indexBytes = R"({"articles":[{"level":2,"label":"Map","url":"/docs/user/map"}]})";
+const QByteArray articleKey = "https://osmand.net/docs/user/map/";
+
+bool seedCache(const QTemporaryDir &directory, const QByteArray &key, const QByteArray &bytes)
+{
+    const auto name = QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex();
+    QFile file(directory.filePath(QString::fromLatin1(name)));
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+}
+}
 
 class HelpContentTest : public QObject
 {
@@ -19,6 +33,11 @@ private slots:
     void cachedArticle();
     void cachedArticleSurvivesRejectedProxyRefresh();
     void sectionsAndMedia();
+    void cancelFromCachedArticleStopsRefresh();
+    void nestedIndexLoadOwnsRefresh();
+    void destroyingReaderDuringCachedDelivery();
+    void destroyingReaderDuringFinalDelivery();
+    void cancellationSuppressesCompletedReply();
 };
 
 void HelpContentTest::safeReader()
@@ -168,6 +187,107 @@ void HelpContentTest::indexCacheAndFailure()
     QCOMPARE(restored.first().at(0).toString(), downloaded);
     QVERIFY(restored.first().at(1).toBool());
     reopened.cancel();
+}
+
+void HelpContentTest::cancelFromCachedArticleStopsRefresh()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(seedCache(directory, articleKey, "<article><p>Saved</p></article>"));
+    HelpContent content(directory.path());
+    auto *network = content.findChild<QNetworkAccessManager *>();
+    QVERIFY(network);
+    QSignalSpy article(&content, &HelpContent::articleReady);
+    connect(&content, &HelpContent::articleReady, &content, &HelpContent::cancel);
+    content.loadArticle(QUrl(QString::fromLatin1(articleKey)));
+    QCOMPARE(article.size(), 1);
+    QVERIFY(article.first().at(2).toBool());
+    QVERIFY(article.first().at(1).toString().contains(QStringLiteral("Saved")));
+    QVERIFY(network->findChildren<QNetworkReply *>().isEmpty());
+}
+
+void HelpContentTest::nestedIndexLoadOwnsRefresh()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(seedCache(directory, "index", indexBytes));
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QUrl url(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
+    HelpContent content(directory.path(), nullptr, url);
+    QSignalSpy index(&content, &HelpContent::indexReady);
+    QPointer<QNetworkReply> nested;
+    connect(&content, &HelpContent::indexReady, this, [&] {
+        if (index.size() == 1) {
+            content.loadIndex();
+            nested = content.findChild<QNetworkReply *>();
+        }
+    });
+    content.loadIndex();
+    QCOMPARE(index.size(), 2);
+    QVERIFY(index.at(0).at(1).toBool());
+    QVERIFY(index.at(1).at(1).toBool());
+    QVERIFY(nested);
+    QCOMPARE(content.findChildren<QNetworkReply *>().size(), 1);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QVERIFY(socket);
+    QTRY_VERIFY(socket->bytesAvailable());
+    socket->write("HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->disconnectFromHost();
+    QTRY_COMPARE(index.size(), 3);
+    QVERIFY(!index.last().at(1).toBool());
+    QVERIFY(!index.last().at(2).toString().isEmpty());
+    QTRY_VERIFY(!nested);
+    QCOMPARE(index.size(), 3);
+}
+
+void HelpContentTest::destroyingReaderDuringCachedDelivery()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(seedCache(directory, "index", indexBytes));
+    QPointer<HelpContent> reader = new HelpContent(directory.path(), this);
+    QSignalSpy index(reader, &HelpContent::indexReady);
+    connect(reader, &HelpContent::indexReady, this, [&] { delete reader.data(); });
+    reader->loadIndex();
+    QVERIFY(!reader);
+    QCOMPARE(index.size(), 1);
+    QVERIFY(index.first().at(1).toBool());
+}
+
+void HelpContentTest::destroyingReaderDuringFinalDelivery()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QUrl url(QStringLiteral("data:text/plain,untrusted"));
+    QPointer<HelpContent> reader = new HelpContent(directory.path(), this, url);
+    QSignalSpy index(reader, &HelpContent::indexReady);
+    connect(reader, &HelpContent::indexReady, this, [&] { delete reader.data(); });
+    reader->loadIndex();
+    QTRY_VERIFY(!reader);
+    QCOMPARE(index.size(), 1);
+    QVERIFY(!index.first().at(1).toBool());
+    QVERIFY(!index.first().at(2).toString().isEmpty());
+}
+
+void HelpContentTest::cancellationSuppressesCompletedReply()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    HelpContent content(directory.path(), nullptr, QUrl(QStringLiteral("data:text/plain,untrusted")));
+    QSignalSpy index(&content, &HelpContent::indexReady);
+    content.loadIndex();
+    QPointer<QNetworkReply> reply = content.findChild<QNetworkReply *>();
+    QVERIFY(reply);
+    bool cancelled = false;
+    connect(reply, &QNetworkReply::finished, &content, [&] {
+        cancelled = true;
+        content.cancel();
+    });
+    QTRY_VERIFY(!reply);
+    QVERIFY(cancelled);
+    QVERIFY(index.isEmpty());
 }
 
 QTEST_MAIN(HelpContentTest)
