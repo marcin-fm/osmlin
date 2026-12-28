@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
+#include "history/HistoryImportTest.h"
 #include "MapViewTest.h"
 #include "PlaceBackupFixtures.h"
 #include "fixtures/WaypointGroup.h"
@@ -103,16 +104,11 @@ void MapViewTest::preservesBackupMetadata()
     }
 }
 
-void MapViewTest::roundTripsBackupSearchHistory()
+void HistoryImportTest::rejectsForeignThreadChanges()
 {
-    using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
     SearchHistory history(directory.filePath("history.json"));
-    PlaceBackup backup(favorites, tracks);
-    backup.setSearchHistory(&history);
     QVERIFY(history.record("Bridge", "Riga", {24.15, 56.93}));
     const auto crossThreadItems = history.backupEntries();
     bool foreignThread = false;
@@ -139,6 +135,36 @@ void MapViewTest::roundTripsBackupSearchHistory()
     QVERIFY(rejectedImport);
     QVERIFY(history.enabled());
     QCOMPARE(history.backupEntries(), crossThreadItems);
+}
+
+static void verifyMixedHistoryImports(const QTemporaryDir &directory, PlaceBackup &restored,
+                                      Favorites &restoredFavorites, SearchHistory &restoredHistory)
+{
+    using namespace MapDownloadFixtures;
+    const auto emptyMixed = directory.filePath("empty-mixed.osf");
+    const QByteArray mixedManifest = R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
+    QVERIFY(writeFile(emptyMixed, archiveBytes({{"items.json", mixedManifest}, {"search_history.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyMixed), true, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredHistory.count(), 1);
+    const auto invalidMixed = directory.filePath("invalid-mixed.osf");
+    QVERIFY(writeFile(invalidMixed, archiveBytes({{"items.json", mixedManifest}, {"search_history.json", R"({"items":null})"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(invalidMixed), true, false, false, false, true));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredHistory.count(), 1);
+}
+
+void MapViewTest::roundTripsBackupSearchHistory()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory history(directory.filePath("history.json"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setSearchHistory(&history);
+    QVERIFY(history.record("Bridge", "Riga", {24.15, 56.93}));
     const auto archive = QUrl::fromLocalFile(directory.filePath("history.osf"));
     QVERIFY2(backup.exportSelected(archive, false, false, false, false, true), qPrintable(backup.error()));
     const auto items = OsfArchive::readManifest(archive.toLocalFile()).value("items").toArray();
@@ -206,17 +232,9 @@ void MapViewTest::roundTripsBackupSearchHistory()
     QCOMPARE(restoredHistory.count(), 1);
     QVERIFY(!restored.importSelected(QUrl::fromLocalFile(bad), false, true, false, false, false));
     QCOMPARE(restoredHistory.count(), 1);
-    const auto emptyMixed = directory.filePath("empty-mixed.osf");
-    const QByteArray mixedManifest = R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
-    QVERIFY(writeFile(emptyMixed, archiveBytes({{"items.json", mixedManifest}, {"search_history.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
-    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyMixed), true, false, false, false, true), qPrintable(restored.error()));
-    QCOMPARE(restoredFavorites.rowCount(), 1);
-    QCOMPARE(restoredHistory.count(), 1);
-    const auto invalidMixed = directory.filePath("invalid-mixed.osf");
-    QVERIFY(writeFile(invalidMixed, archiveBytes({{"items.json", mixedManifest}, {"search_history.json", R"({"items":null})"}, {"favorites.gpx", androidFavoriteGpx}})));
-    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(invalidMixed), true, false, false, false, true));
-    QCOMPARE(restoredFavorites.rowCount(), 1);
-    QCOMPARE(restoredHistory.count(), 1);
+    verifyMixedHistoryImports(directory, restored, restoredFavorites, restoredHistory);
+    if (QTest::currentTestFailed())
+        return;
     const auto duplicate = directory.filePath("duplicate.osf");
     QVERIFY(writeFile(duplicate, archiveBytes({{"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"one.json"},{"type":"SEARCH_HISTORY","file":"two.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})"}, {"one.json", "{}"}, {"two.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
     QVERIFY(!restored.importSelected(QUrl::fromLocalFile(duplicate), true, false, false, false, true));
@@ -270,7 +288,24 @@ void MapViewTest::roundTripsBackupSearchHistory()
     })));
     QVERIFY2(restored.importSelected(QUrl::fromLocalFile(named), false, false, false, false, true), qPrintable(restored.error()));
     QCOMPARE(restoredHistory.backupEntries(), afterNamed);
+}
 
+void HistoryImportTest::preservesAdjacentPoiIds()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory history(directory.filePath("history.json"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setSearchHistory(&history);
+    QVERIFY(history.record("Bridge", "Riga", {24.15, 56.93}));
+    const auto archive = QUrl::fromLocalFile(directory.filePath("history.osf"));
+    SearchHistory restoredHistory(directory.filePath("restored/history.json"));
+    Favorites restoredFavorites(directory.filePath("restored/favorites.gpx"));
+    Tracks restoredTracks(directory.filePath("restored/tracks"));
+    PlaceBackup restored(restoredFavorites, restoredTracks);
+    restored.setSearchHistory(&restoredHistory);
     // These distinct integers become equal if routed through a double.
     constexpr qint64 firstId = 9007199254740992LL;
     constexpr qint64 secondId = 9007199254740993LL;
@@ -279,7 +314,6 @@ void MapViewTest::roundTripsBackupSearchHistory()
     QVERIFY(history.recordPoi(QStringLiteral("Second cafe"), {}, {24.16, 56.93},
                               {{QStringLiteral("osmId"), QString::number(secondId)}}));
     QVERIFY2(backup.exportSelected(archive, false, false, false, false, true), qPrintable(backup.error()));
-    restoredFile.close();
     QVERIFY2(restored.importSelected(archive, false, false, false, false, true), qPrintable(restored.error()));
     SearchHistory reopened(directory.filePath("restored/history.json"));
     QMap<QString, qint64> ids;

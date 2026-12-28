@@ -7,6 +7,8 @@ class HistoryImportTest : public QObject
     Q_OBJECT
 
 private slots:
+    void rejectsForeignThreadChanges();
+    void preservesAdjacentPoiIds();
     void rejectsMalformedNavigation();
     void rollsBackSearchOnNavigationFailure();
     void preservesIndependentWriter();
