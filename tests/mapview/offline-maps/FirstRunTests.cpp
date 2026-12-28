@@ -244,7 +244,10 @@ void OfflineMapsTest::firstRunRestoreNavigation()
     QVERIFY(window->property("firstRun").toBool());
 }
 
-void OfflineMapsTest::firstRunRestoreObligationSurvivesExternalBackupEntry()
+namespace {
+enum class BackupEntry { External, Manual };
+
+void verifyFirstRunRestoreObligation(BackupEntry entry)
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
@@ -271,19 +274,26 @@ void OfflineMapsTest::firstRunRestoreObligationSurvivesExternalBackupEntry()
     QVERIFY(dialog && welcome);
     QSignalSpy completed(dialog, SIGNAL(firstRunRestoreClosed()));
     QVERIFY(completed.isValid());
-    const auto externalFile = QUrl::fromLocalFile(directory.filePath("incoming.osf"));
-    const QString externalName = QStringLiteral("incoming.osf");
-    QVERIFY(QMetaObject::invokeMethod(window, "openExternalBackup",
-                                      Q_ARG(QVariant, QVariant(externalFile)),
-                                      Q_ARG(QVariant, QVariant(externalName))));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    QVERIFY(dialog->property("firstRunRestorePending").toBool());
-    QCOMPARE(dialog->property("externalFile").toUrl(), externalFile);
-    QCOMPARE(dialog->property("externalName").toString(), externalName);
-    QVERIFY(dialog->property("importingExternal").toBool());
-    auto *description = sceneItem(window->contentItem(), QStringLiteral("backupFileDescription"));
-    QVERIFY(description);
-    QVERIFY(description->property("text").toString().contains(externalName));
+    if (entry == BackupEntry::External) {
+        const auto externalFile = QUrl::fromLocalFile(directory.filePath("incoming.osf"));
+        const QString externalName = QStringLiteral("incoming.osf");
+        QVERIFY(QMetaObject::invokeMethod(window, "openExternalBackup",
+                                          Q_ARG(QVariant, QVariant(externalFile)),
+                                          Q_ARG(QVariant, QVariant(externalName))));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(dialog->property("firstRunRestorePending").toBool());
+        QCOMPARE(dialog->property("externalFile").toUrl(), externalFile);
+        QCOMPARE(dialog->property("externalName").toString(), externalName);
+        QVERIFY(dialog->property("importingExternal").toBool());
+        auto *description = sceneItem(window->contentItem(), QStringLiteral("backupFileDescription"));
+        QVERIFY(description);
+        QVERIFY(description->property("text").toString().contains(externalName));
+    } else {
+        auto *action = window->findChild<QObject *>(QStringLiteral("placeBackupAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(dialog->property("firstRunRestorePending").toBool());
+    }
     auto *close = sceneItem(window->contentItem(), QStringLiteral("placeBackupDialogClose"));
     QVERIFY(close && close->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, close));
@@ -291,52 +301,23 @@ void OfflineMapsTest::firstRunRestoreObligationSurvivesExternalBackupEntry()
     QTRY_VERIFY(!window->property("firstRunRestoring").toBool());
     QVERIFY(window->property("firstRun").toBool());
     QTRY_VERIFY(welcome->property("visible").toBool());
-    QCOMPARE(dialog->property("externalFile").toUrl(), QUrl());
-    QVERIFY(dialog->property("externalName").toString().isEmpty());
+    if (entry == BackupEntry::External) {
+        QCOMPARE(dialog->property("externalFile").toUrl(), QUrl());
+        QVERIFY(dialog->property("externalName").toString().isEmpty());
+    }
     QCoreApplication::processEvents();
     QCOMPARE(completed.size(), 1);
+}
+}
+
+void OfflineMapsTest::firstRunRestoreObligationSurvivesExternalBackupEntry()
+{
+    verifyFirstRunRestoreObligation(BackupEntry::External);
 }
 
 void OfflineMapsTest::firstRunRestoreObligationSurvivesManualEntry()
 {
-    resetFirstRunSettings();
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup backup(favorites, tracks);
-    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
-    StorageLocation storage(settings, directory.path());
-    MapLocation location(new TestPositionSource);
-    FirstRunWindow fixture({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
-                            {QStringLiteral("location"), QVariant::fromValue(&location)},
-                            {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
-                            {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)}});
-    auto *window = fixture.window;
-    QVERIFY(window);
-    auto *touch = QTest::createTouchDevice();
-    auto *file = sceneItem(window->contentItem(), QStringLiteral("firstRunRestoreFile"));
-    QVERIFY(file && CheckedTouch::tapControl(window, touch, file));
-    QTRY_VERIFY(window->property("firstRunRestoring").toBool());
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
-    auto *welcome = window->findChild<QObject *>(QStringLiteral("firstRunDialog"));
-    QVERIFY(dialog && welcome);
-    QSignalSpy completed(dialog, SIGNAL(firstRunRestoreClosed()));
-    QVERIFY(completed.isValid());
-    auto *action = window->findChild<QObject *>(QStringLiteral("placeBackupAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    QVERIFY(dialog->property("firstRunRestorePending").toBool());
-    auto *close = sceneItem(window->contentItem(), QStringLiteral("placeBackupDialogClose"));
-    QVERIFY(close && close->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, close));
-    QTRY_COMPARE(completed.size(), 1);
-    QTRY_VERIFY(!window->property("firstRunRestoring").toBool());
-    QVERIFY(window->property("firstRun").toBool());
-    QTRY_VERIFY(welcome->property("visible").toBool());
-    QCoreApplication::processEvents();
-    QCOMPARE(completed.size(), 1);
+    verifyFirstRunRestoreObligation(BackupEntry::Manual);
 }
 
 void OfflineMapsTest::firstRunContinueKeepsDownload()
