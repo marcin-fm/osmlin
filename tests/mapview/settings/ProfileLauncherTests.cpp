@@ -299,28 +299,33 @@ public:
         auto *drawerIcon = sceneItem(drawerContent, QStringLiteral("drawerProfileIcon"));
         auto *drawerIconBacking = sceneItem(drawerContent, QStringLiteral("drawerProfileIconBacking"));
         auto *drawerSubtitle = sceneItem(drawerContent, QStringLiteral("drawerHeaderProfileSubtitle"));
-        QVERIFY(drawerName && drawerIcon && drawerIconBacking && drawerSubtitle);
-        QTRY_VERIFY(drawerIconBacking->isVisible());
-        QCOMPARE(drawerIcon->width(), 24.0);
-        QVERIFY(drawerIconBacking->width() > drawerIcon->width());
-        QCOMPARE(drawerIconBacking->property("radius").toReal(), drawerIconBacking->width() / 2);
-        QCOMPARE(sceneCenter(drawerIconBacking), sceneCenter(drawerIcon));
-        QCOMPARE(drawerIconBacking->mapToScene(drawerIconBacking->boundingRect().center()),
-                 drawerIcon->mapToScene(drawerIcon->boundingRect().center()));
-        QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
-        QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: On foot"));
-        QVERIFY(drawerSubtitle->isVisible());
-        QVERIFY(sceneCenter(drawerName).y() < sceneCenter(drawerSubtitle).y());
-        QCOMPARE(drawerIcon->property("source").toString(), profileIcon());
-        QVERIFY(drawerIcon->property("isMask").toBool());
-        QCOMPARE(profileColor(), walkingColor);
-        QCOMPARE(drawerIcon->property("color").value<QColor>(), profileColor());
         auto *headerTint = sceneItem(drawerContent, QStringLiteral("drawerHeaderTint"));
-        QVERIFY(headerTint && headerTint->isVisible());
-        QCOMPARE(headerTint->opacity(), 0.15);
-        QCOMPARE(headerTint->property("color").value<QColor>(), walkingColor);
-        QVERIFY(sceneCenter(drawerName).y() < sceneCenter(configureProfile).y());
-        saveScreenshot(window, QStringLiteral("phone-drawer-profile-shortcut.png"));
+        QVERIFY(drawerName && drawerIcon && drawerIconBacking && drawerSubtitle);
+        const auto checkWalkingHeader = [&] {
+            QTRY_VERIFY(drawerIconBacking->isVisible());
+            QCOMPARE(drawerIcon->width(), 24.0);
+            QVERIFY(drawerIconBacking->width() > drawerIcon->width());
+            QCOMPARE(drawerIconBacking->property("radius").toReal(), drawerIconBacking->width() / 2);
+            QCOMPARE(sceneCenter(drawerIconBacking), sceneCenter(drawerIcon));
+            QCOMPARE(drawerIconBacking->mapToScene(drawerIconBacking->boundingRect().center()),
+                     drawerIcon->mapToScene(drawerIcon->boundingRect().center()));
+            QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
+            QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: On foot"));
+            QVERIFY(drawerSubtitle->isVisible());
+            QVERIFY(sceneCenter(drawerName).y() < sceneCenter(drawerSubtitle).y());
+            QCOMPARE(drawerIcon->property("source").toString(), profileIcon());
+            QVERIFY(drawerIcon->property("isMask").toBool());
+            QCOMPARE(profileColor(), walkingColor);
+            QCOMPARE(drawerIcon->property("color").value<QColor>(), profileColor());
+            QVERIFY(headerTint && headerTint->isVisible());
+            QCOMPARE(headerTint->opacity(), 0.15);
+            QCOMPARE(headerTint->property("color").value<QColor>(), walkingColor);
+            QVERIFY(sceneCenter(drawerName).y() < sceneCenter(configureProfile).y());
+            saveScreenshot(window, QStringLiteral("phone-drawer-profile-shortcut.png"));
+        };
+        checkWalkingHeader();
+        if (QTest::currentTestFailed())
+            return;
         auto *drawerTouch = QTest::createTouchDevice();
         auto *switchProfile = sceneItem(drawerContent, QStringLiteral("drawerProfileSwitch"));
         QVERIFY(switchProfile && switchProfile->isVisible());
@@ -366,41 +371,46 @@ public:
                 && diagFlick->property("contentHeight").toReal() > diagFlick->height()
                 && !diagFlick->property("moving").toBool();
         };
-        QTRY_VERIFY(profileListReady());
-        const auto beforeCenter = map->center();
-        const auto beforeY = diagFlick->property("contentY").toReal();
-        const auto swipeProfiles = [&] {
-            const QPoint start(130, 580), end(130, 200);
-            auto sequence = QTest::touchEvent(window, drawerTouch);
-            sequence.press(0, start, window).commit();
-            for (int step = 1; step <= 12; ++step) {
-                QTest::qWait(20);
-                sequence.move(0, start + (end - start) * step / 12, window).commit();
-            }
-            sequence.release(0, end, window).commit();
-        };
-        swipeProfiles();
-        QTRY_VERIFY(diagFlick->property("contentY").toReal() > beforeY);
-        QTRY_VERIFY(!diagFlick->property("moving").toBool());
-        QCOMPARE(map->center(), beforeCenter);
-        for (int swipe = 0; swipe < 8; ++swipe) {
-            const auto pos = diagFlick->mapFromScene(sceneCenter(diagManage));
-            if (diagFlick->contains(pos))
-                break;
+        const auto openManagementByScrolling = [&] {
+            QTRY_VERIFY(profileListReady());
+            const auto beforeCenter = map->center();
+            const auto beforeY = diagFlick->property("contentY").toReal();
+            const auto swipeProfiles = [&] {
+                const QPoint start(130, 580), end(130, 200);
+                auto sequence = QTest::touchEvent(window, drawerTouch);
+                sequence.press(0, start, window).commit();
+                for (int step = 1; step <= 12; ++step) {
+                    QTest::qWait(20);
+                    sequence.move(0, start + (end - start) * step / 12, window).commit();
+                }
+                sequence.release(0, end, window).commit();
+            };
             swipeProfiles();
+            QTRY_VERIFY(diagFlick->property("contentY").toReal() > beforeY);
             QTRY_VERIFY(!diagFlick->property("moving").toBool());
-        }
-        QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(diagManage))));
-        saveScreenshot(window, QStringLiteral("phone-drawer-profile-list-bottom.png"));
-        const auto scrolledManagePoint = sceneCenter(diagManage);
-        QVERIFY(QRect(QPoint(), window->size()).contains(scrolledManagePoint));
-        QTest::touchEvent(window, drawerTouch).press(0, scrolledManagePoint, window);
-        QTest::touchEvent(window, drawerTouch).release(0, scrolledManagePoint, window);
-        QTRY_VERIFY(!drawer->property("opened").toBool());
-        auto *firstManagePage = sceneItem(window->contentItem(), QStringLiteral("profilesPage"));
-        QTRY_VERIFY(firstManagePage && firstManagePage->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(firstManagePage, "closeRequested"));
-        QVERIFY(profileLayersReady(window));
+            QCOMPARE(map->center(), beforeCenter);
+            for (int swipe = 0; swipe < 8; ++swipe) {
+                const auto pos = diagFlick->mapFromScene(sceneCenter(diagManage));
+                if (diagFlick->contains(pos))
+                    break;
+                swipeProfiles();
+                QTRY_VERIFY(!diagFlick->property("moving").toBool());
+            }
+            QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(diagManage))));
+            saveScreenshot(window, QStringLiteral("phone-drawer-profile-list-bottom.png"));
+            const auto scrolledManagePoint = sceneCenter(diagManage);
+            QVERIFY(QRect(QPoint(), window->size()).contains(scrolledManagePoint));
+            QTest::touchEvent(window, drawerTouch).press(0, scrolledManagePoint, window);
+            QTest::touchEvent(window, drawerTouch).release(0, scrolledManagePoint, window);
+            QTRY_VERIFY(!drawer->property("opened").toBool());
+            auto *firstManagePage = sceneItem(window->contentItem(), QStringLiteral("profilesPage"));
+            QTRY_VERIFY(firstManagePage && firstManagePage->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(firstManagePage, "closeRequested"));
+            QVERIFY(profileLayersReady(window));
+        };
+        openManagementByScrolling();
+        if (QTest::currentTestFailed())
+            return;
         QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
         QTRY_VERIFY(drawer->property("opened").toBool());
         QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
@@ -579,7 +589,7 @@ public:
             return;
     }
 
-    void startupChoice()
+    void startupChoice(QPointingDevice *touch)
     {
         auto *drawerTouch = QTest::createTouchDevice();
         auto *stack = window->property("pageStack").value<QObject *>();
@@ -605,7 +615,6 @@ public:
         QTRY_VERIFY(item("profileStartupMobile") && item("profileStartupMobile")->isVisible());
         QVERIFY(profileLayersReady(window));
         QVERIFY(!window->grabWindow().isNull());
-        auto *touch = QTest::createTouchDevice();
         QVERIFY(CheckedTouch::tapControl(window, touch, item("profileStartupMobile")));
         auto *startupSheet = window->findChild<QObject *>(QStringLiteral("profileStartupSheet"));
         QVERIFY(startupSheet);
@@ -656,7 +665,11 @@ public:
         profiles.setRememberLast(true);
 
         saveScreenshot(window, QStringLiteral("phone-profiles.png"));
+    }
 
+    void editWidgets(QPointingDevice *touch)
+    {
+        QVERIFY(profileLayersReady(window));
         editAndResetProfileWidgets(window, touch, profiles, settings);
     }
 
@@ -755,7 +768,11 @@ void ProfilesTest::restoresLauncherProfileChoice()
     fixture.prepare();
     if (QTest::currentTestFailed())
         return;
-    fixture.startupChoice();
+    auto *touch = QTest::createTouchDevice();
+    fixture.startupChoice(touch);
+    if (QTest::currentTestFailed())
+        return;
+    fixture.editWidgets(touch);
     if (QTest::currentTestFailed())
         return;
     fixture.availability();
