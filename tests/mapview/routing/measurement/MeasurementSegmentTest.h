@@ -13,4 +13,6 @@ private slots:
     void tracksSavedRevisionAcrossUndoBranch();
     void reversesTrailingSingletonAcrossTwoGaps();
     void restoresUnknownModeWhenUndoingReversal();
+    void exportsTimeAfterZeroSpeedEdge_data();
+    void exportsTimeAfterZeroSpeedEdge();
 };

@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "MeasurementSegmentTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
@@ -78,34 +79,53 @@ void MapViewTest::exportsMeasuredApproximationTimeAcrossGaps()
             expected = expected.addMSecs(static_cast<qint64>(distance / edgeSpeeds.at(i) * 1000));
         }
     }
+}
 
+void MeasurementSegmentTest::exportsTimeAfterZeroSpeedEdge_data()
+{
+    QTest::addColumn<QDateTime>("start");
+    QTest::addColumn<bool>("overflows");
+    QTest::newRow("shared-endpoint") << QDateTime::fromMSecsSinceEpoch(1700000000000, QTimeZone::UTC) << false;
+    QTest::newRow("overflow") << QDateTime::fromMSecsSinceEpoch(std::numeric_limits<qint64>::max() - 1,
+                                                             QTimeZone::UTC) << true;
+}
+
+void MeasurementSegmentTest::exportsTimeAfterZeroSpeedEdge()
+{
+    QFETCH(QDateTime, start);
+    QFETCH(bool, overflows);
+    QVERIFY(start.isValid());
+    auto geometry = std::make_shared<RouteProvider::RouteGeometry>();
     // A zero-speed first road consumes no time; the shared point uses the
     // following road's speed.
     geometry->segments = {
         RoutePlannerFrontEnd::generateStraightLineSegment(0, {{50, 20}, {50, 20.001}}),
         RoutePlannerFrontEnd::generateStraightLineSegment(5, {{50, 20.001}, {50, 20.002}})
     };
-    const auto zeroGpx = RouteProvider::exportMeasurement({{20, 50}, {20.002, 50}}, {{}, {}}, {leg}, start);
-    const auto zeroPoints = zeroGpx->tracks.first()->segments.first()->points;
-    QCOMPARE(zeroPoints.size(), 3);
-    QCOMPARE(zeroPoints.at(0)->timestamp, start);
-    QCOMPARE(zeroPoints.at(1)->timestamp, start);
-    QCOMPARE(zeroPoints.at(0)->speed, 0.0);
-    QCOMPARE(zeroPoints.at(1)->speed, 5.0);
-    const auto distance = OsmAnd::Utilities::distance(zeroPoints.at(1)->position, zeroPoints.at(2)->position);
-    QVERIFY(distance > 0);
-    QCOMPARE(zeroPoints.at(2)->timestamp, start.addMSecs(static_cast<qint64>(distance / 5 * 1000)));
-
-    // The zero-speed edge fits, but the next edge would overflow. Keep only
-    // the source timestamp, without publishing a partially timed track.
-    const auto anchor = QDateTime::fromMSecsSinceEpoch(std::numeric_limits<qint64>::max() - 1, QTimeZone::UTC);
-    QVERIFY(anchor.isValid());
-    const auto overflow = RouteProvider::exportMeasurement({{20, 50}, {20.002, 50}}, {{}, {}}, {leg}, anchor);
-    const auto points = overflow->tracks.first()->segments.first()->points;
+    RouteProvider::Route leg;
+    leg.geometry = geometry;
+    const auto gpx = RouteProvider::exportMeasurement({{20, 50}, {20.002, 50}}, {{}, {}}, {leg}, start);
+    QVERIFY(gpx && !gpx->tracks.isEmpty() && gpx->tracks.first());
+    const auto &segments = gpx->tracks.first()->segments;
+    QVERIFY(!segments.isEmpty() && segments.first());
+    const auto &points = segments.first()->points;
     QCOMPARE(points.size(), 3);
-    QCOMPARE(points.first()->timestamp, anchor);
-    QVERIFY(!points.at(1)->timestamp.isValid());
-    QVERIFY(!points.at(2)->timestamp.isValid());
+    for (const auto &point : points)
+        QVERIFY(point);
+    if (overflows) {
+        // The second edge overflows. Keep only the source timestamp.
+        QCOMPARE(points.first()->timestamp, start);
+        QVERIFY(!points.at(1)->timestamp.isValid());
+        QVERIFY(!points.at(2)->timestamp.isValid());
+        return;
+    }
+    QCOMPARE(points.at(0)->timestamp, start);
+    QCOMPARE(points.at(1)->timestamp, start);
+    QCOMPARE(points.at(0)->speed, 0.0);
+    QCOMPARE(points.at(1)->speed, 5.0);
+    const auto distance = OsmAnd::Utilities::distance(points.at(1)->position, points.at(2)->position);
+    QVERIFY(distance > 0);
+    QCOMPARE(points.at(2)->timestamp, start.addMSecs(static_cast<qint64>(distance / 5 * 1000)));
 }
 
 void MapViewTest::importsRouteOnlyProfiles()
