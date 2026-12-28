@@ -225,65 +225,12 @@ void LocationTest::filtersSpeedsForAutoZoom()
     QVERIFY(!zoom.lookAhead(10, NavigationZoom::far, {}));
 }
 
-void LocationTest::autoZoomsWhileFollowing()
+namespace {
+void chooseCalculationMethod(QQuickWindow *window, QPointingDevice *touch, RoutePlanner *planner)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
-    auto *source = new TestPositionSource;
-    MapLocation location(source);
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                           {QStringLiteral("location"), QVariant::fromValue(&location)}});
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    auto *planner = map->routePlanner();
-    planner->setSettings(settings);
-    QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomFar);
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    const QPointF first(24.159547, 56.92607);
-    map->restoreMaps({fixture}, first, 13);
-    QTRY_COMPARE(map->zoom(), 13);
-
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    auto *touch = QTest::createTouchDevice();
-    QTRY_VERIFY(item("myLocation") && item("myLocation")->isVisible());
-    QVERIFY(tapControl(window, touch, item("myLocation")));
-    QTRY_VERIFY(location.following());
-    source->report(first, 1, 5, 90, 0);
-    QTRY_COMPARE(map->zoom(), 15);
-    source->report(first, 2, 5, 90, 40);
-    source->report(first, 3, 5, 90, 42);
-    QTRY_VERIFY_WITH_TIMEOUT(map->zoom() < 14.85, 5000);
-    QVERIFY(QLineF(map->center(), first).length() < 0.00001);
-    saveScreenshot(window, QStringLiteral("phone-auto-zoom.png"));
-
-    const auto beforeManualZoom = map->zoom();
-    map->zoomAt(QPointF(map->width() / 2, map->height() / 2), 1);
-    QTRY_VERIFY2(map->zoom() > beforeManualZoom + 0.8,
-                 qPrintable(QStringLiteral("Zoom before input: %1; after: %2").arg(beforeManualZoom).arg(map->zoom())));
-    const auto manualZoom = map->zoom();
-    source->report(first, 4, 5, 90, 45);
-    source->report(first, 5, 5, 90, 48);
-    QTest::qWait(500);
-    QCOMPARE(map->zoom(), manualZoom);
-    QVERIFY(location.following());
-
-    planner->beginFrom(first);
-    planner->choosePoint({24.169659, 56.923128});
-    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
-    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    QVERIFY(tapControl(window, touch, item("routeOptions")));
-    continueToRouteOptions(window, touch);
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_VERIFY(item("autoZoomScale") && item("autoZoomScale")->isVisible());
-    waitForLayers(window);
-    if (QTest::currentTestFailed())
-        return;
     QTRY_VERIFY(item("temporaryLimitationsOption") && item("temporaryLimitationsOption")->isVisible());
     QVERIFY(item("temporaryLimitationsOption")->property("checked").toBool());
     QVERIFY(tapControl(window, touch, item("temporaryLimitationsOption")));
@@ -332,26 +279,15 @@ void LocationTest::autoZoomsWhileFollowing()
     QTRY_COMPARE(planner->calculationMethod(), RoutePlanner::StandardOnly);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     saveScreenshot(window, QStringLiteral("phone-route-method-settings.png"));
-    auto *optionsList = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
-    QVERIFY(optionsList && optionsList->height() > 0);
-    const auto centerInOptions = [optionsList](QQuickItem *control) {
-        if (!control)
-            return false;
-        const auto center = control->mapToItem(optionsList, QPointF(0, control->height() / 2));
-        return optionsList->setProperty(
-            "contentY", optionsList->property("contentY").toReal() + center.y() - optionsList->height() / 2);
+}
+
+template<typename Center>
+void chooseVoiceOptions(QQuickWindow *window, QPointingDevice *touch, RoutePlanner *planner,
+                        const Center &centerInOptions)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
-    auto *zoomChoice = item("autoZoomScale");
-    QVERIFY(centerInOptions(zoomChoice));
-    QVERIFY(tapControl(window, touch, zoomChoice));
-    auto *popup = qvariant_cast<QObject *>(item("autoZoomScale")->property("popup"));
-    QVERIFY(popup);
-    QTRY_VERIFY(popup->property("opened").toBool());
-    auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
-    QTRY_VERIFY(sceneItem(choices, QStringLiteral("autoZoomScale-1")));
-    QVERIFY(tapControl(window, touch, sceneItem(choices, QStringLiteral("autoZoomScale-1"))));
-    QTRY_COMPARE(planner->autoZoomScale(), RoutePlanner::ZoomClose);
-    saveScreenshot(window, QStringLiteral("phone-auto-zoom-settings.png"));
     planner->setAvailableVoiceEngines({QStringLiteral("test-engine")});
     auto *voice = item("voiceProvider");
     QVERIFY(centerInOptions(voice));
@@ -376,6 +312,120 @@ void LocationTest::autoZoomsWhileFollowing()
     QVERIFY(tapControl(window, touch, streets));
     QTRY_VERIFY(!planner->speakStreetNames());
     saveScreenshot(window, QStringLiteral("phone-speak-street-names.png"));
+}
+}
+
+void LocationTest::autoZoomsWhileFollowing()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomFar);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF first(24.159547, 56.92607);
+    map->restoreMaps({fixture}, first, 13);
+    QTRY_COMPARE(map->zoom(), 13);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    QTRY_VERIFY(item("myLocation") && item("myLocation")->isVisible());
+    QVERIFY(tapControl(window, touch, item("myLocation")));
+    QTRY_VERIFY(location.following());
+    source->report(first, 1, 5, 90, 0);
+    QTRY_COMPARE(map->zoom(), 15);
+    source->report(first, 2, 5, 90, 40);
+    source->report(first, 3, 5, 90, 42);
+    QTRY_VERIFY_WITH_TIMEOUT(map->zoom() < 14.85, 5000);
+    QVERIFY(QLineF(map->center(), first).length() < 0.00001);
+    saveScreenshot(window, QStringLiteral("phone-auto-zoom.png"));
+
+    const auto beforeManualZoom = map->zoom();
+    map->zoomAt(QPointF(map->width() / 2, map->height() / 2), 1);
+    QTRY_VERIFY2(map->zoom() > beforeManualZoom + 0.8,
+                 qPrintable(QStringLiteral("Zoom before input: %1; after: %2").arg(beforeManualZoom).arg(map->zoom())));
+    const auto manualZoom = map->zoom();
+    source->report(first, 4, 5, 90, 45);
+    source->report(first, 5, 5, 90, 48);
+    QTest::qWait(500);
+    QCOMPARE(map->zoom(), manualZoom);
+    QVERIFY(location.following());
+}
+
+void LocationTest::restoresNavigationOptionsByProfile()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomFar);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF first(24.159547, 56.92607);
+    map->restoreMaps({fixture}, first, 13);
+    QTRY_COMPARE(map->zoom(), 13);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    planner->beginFrom(first);
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    QVERIFY(tapControl(window, touch, item("routeOptions")));
+    continueToRouteOptions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(item("autoZoomScale") && item("autoZoomScale")->isVisible());
+    waitForLayers(window);
+    if (QTest::currentTestFailed())
+        return;
+    chooseCalculationMethod(window, touch, planner);
+    if (QTest::currentTestFailed())
+        return;
+    auto *optionsList = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(optionsList && optionsList->height() > 0);
+    const auto centerInOptions = [optionsList](QQuickItem *control) {
+        if (!control)
+            return false;
+        const auto center = control->mapToItem(optionsList, QPointF(0, control->height() / 2));
+        return optionsList->setProperty(
+            "contentY", optionsList->property("contentY").toReal() + center.y() - optionsList->height() / 2);
+    };
+    auto *zoomChoice = item("autoZoomScale");
+    QVERIFY(centerInOptions(zoomChoice));
+    QVERIFY(tapControl(window, touch, zoomChoice));
+    auto *popup = qvariant_cast<QObject *>(item("autoZoomScale")->property("popup"));
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(choices, QStringLiteral("autoZoomScale-1")));
+    QVERIFY(tapControl(window, touch, sceneItem(choices, QStringLiteral("autoZoomScale-1"))));
+    QTRY_COMPARE(planner->autoZoomScale(), RoutePlanner::ZoomClose);
+    saveScreenshot(window, QStringLiteral("phone-auto-zoom-settings.png"));
+    chooseVoiceOptions(window, touch, planner, centerInOptions);
+    if (QTest::currentTestFailed())
+        return;
     auto *follow = item("autoFollowDelay");
     QVERIFY(centerInOptions(follow));
     QVERIFY(tapControl(window, touch, follow));

@@ -17,6 +17,7 @@ private slots:
     void locationRadiusProfile();
     void filtersSpeedsForAutoZoom();
     void autoZoomsWhileFollowing();
+    void restoresNavigationOptionsByProfile();
     void autoFollowAfterManualMovement();
     void autoFollowRealTimer();
     void autoFollowReentrantLocationChanges();
