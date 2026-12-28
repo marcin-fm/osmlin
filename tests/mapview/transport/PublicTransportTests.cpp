@@ -538,12 +538,19 @@ static void compareTransitWorker(const QUrl &file, QPointF start, QPointF end, c
     }
 }
 
+namespace {
+struct TransitJourney
+{
+    const QUrl file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
+                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
+    const QPointF start{35.3072, 45.7406};
+    const QPointF end{35.3248, 45.7479};
+};
+}
+
 void PublicTransportTest::routesPublicTransportOffline()
 {
-    const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
-                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
-    const QPointF start(35.3072, 45.7406);
-    const QPointF end(35.3248, 45.7479);
+    const auto [file, start, end] = TransitJourney{};
     const auto plan = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile);
     QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
     compareTransitWorker(file, start, end, plan);
@@ -615,7 +622,11 @@ void PublicTransportTest::routesPublicTransportOffline()
     }
     QVERIFY(qAbs(itinerary.walkingDistance - access.distance - egress.distance) < 0.01);
     QVERIFY(qAbs(itinerary.duration - access.duration - ride.duration - egress.duration) < 0.01);
+}
 
+void PublicTransportTest::rejectsMissingTransitCoverage()
+{
+    const auto [file, start, end] = TransitJourney{};
     const auto noMaps = RouteProvider::calculate({}, start, end, RouteProvider::transitProfile);
     QVERIFY(!noMaps.error.isEmpty());
     QVERIFY(noMaps.transit.isEmpty());
@@ -623,7 +634,11 @@ void PublicTransportTest::routesPublicTransportOffline()
                                                      RouteProvider::transitProfile);
     QVERIFY(!noCoverage.error.isEmpty());
     QVERIFY(noCoverage.transit.isEmpty());
+}
 
+void PublicTransportTest::restrictsTransitAlternatives()
+{
+    const auto [file, start, end] = TransitJourney{};
     RouteProvider::Options noBuses;
     noBuses.switches.insert(QStringLiteral("avoid_bus"), true);
     const auto withoutBus = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile, {}, noBuses);
@@ -637,7 +652,12 @@ void PublicTransportTest::routesPublicTransportOffline()
     QVERIFY2(!direct.transit.isEmpty(), qPrintable(direct.error));
     for (const auto &alternative : direct.transit)
         QCOMPARE(alternative.transfers, 0);
+}
 
+void PublicTransportTest::rejectsIntermediateTransitDestination()
+{
+    const auto [file, start, end] = TransitJourney{};
+    const QPointF intermediate(35.315, 45.744);
     const auto withStop = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile,
                                                    {intermediate});
     QCOMPARE(withStop.error, QCoreApplication::translate(

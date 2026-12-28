@@ -14,5 +14,8 @@ private slots:
     void editsTransportExclusionsWithTouch();
     void browsesTransitStopWithTouch();
     void routesPublicTransportOffline();
+    void rejectsMissingTransitCoverage();
+    void restrictsTransitAlternatives();
+    void rejectsIntermediateTransitDestination();
     void showsTransitItineraryWithTouch();
 };
