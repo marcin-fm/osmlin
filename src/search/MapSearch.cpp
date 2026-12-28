@@ -434,8 +434,10 @@ QString MapSearch::categoryTitle(const QString &key) const
 
 void MapSearch::selectCategory(const QString &category)
 {
+    const QPointer<MapSearch> self(this);
+    const auto binding = m_filterStore->binding();
     setCategory(category);
-    if (category.isEmpty() || m_category != category
+    if (!self || binding != m_filterStore->binding() || category.isEmpty() || m_category != category
         || (m_settings && !m_settings->value(QStringLiteral("search/historyEnabled"), true).toBool()))
         return;
     auto recent = m_filterStore->recent();
@@ -572,8 +574,11 @@ QString MapSearch::saveCustomFilter(const QString &id, const QString &title, con
     const auto key = m_filterStore->save(id, title, name, categories, conditions);
     if (key.isEmpty())
         return {};
+    const QPointer<MapSearch> self(this);
+    const auto binding = m_filterStore->binding();
+    const auto version = m_filterStore->version(key);
     emit categoriesChanged();
-    if (m_category == key)
+    if (self && binding == m_filterStore->binding() && version == m_filterStore->version(key) && m_category == key)
         queueSearch();
     return key;
 }
@@ -582,13 +587,21 @@ bool MapSearch::removeCustomFilter(const QString &id)
 {
     if (!m_filterStore->remove(id))
         return false;
+    const QPointer<MapSearch> self(this);
+    const auto binding = m_filterStore->binding();
+    const auto stillRemoved = [&] {
+        return self && binding == m_filterStore->binding() && !m_filterStore->committed().contains(id);
+    };
     if (m_category == id)
         setCategory({});
+    if (!stillRemoved())
+        return true;
     auto recent = m_filterStore->recent();
     recent.removeAll(id);
     if (recent != m_filterStore->recent())
         saveRecentCategories(recent);
-    emit categoriesChanged();
+    if (stillRemoved())
+        emit categoriesChanged();
     return true;
 }
 
@@ -599,6 +612,7 @@ QString MapSearch::category() const
 
 void MapSearch::setCategory(const QString &category)
 {
+    const QPointer<MapSearch> self(this);
     if (m_category == category || (!category.isEmpty() && !poiQuery(category)))
         return;
     m_category = category;
@@ -607,16 +621,25 @@ void MapSearch::setCategory(const QString &category)
         m_favoriteGroup.reset();
         m_favoriteGroupQuery.clear();
         clearQuery();
+        if (!self)
+            return;
         emit favoriteScopeChanged();
+        if (!self)
+            return;
     }
     if (!category.isEmpty() && m_addressMode != Everywhere) {
         m_addressMode = Everywhere;
         m_addressPath.clear();
         emit addressScopeChanged();
+        if (!self)
+            return;
     }
     emit categoryChanged();
+    if (!self)
+        return;
     emit searchRadiusChanged();
-    queueSearch();
+    if (self)
+        queueSearch();
 }
 
 QString MapSearch::addressScope() const
@@ -729,8 +752,10 @@ QString MapSearch::lastCityName() const
 void MapSearch::setSettings(QSettings &settings)
 {
     m_settings = &settings;
-    const bool hadCustomFilter = m_filterStore->filters().contains(m_category);
+    const QPointer<MapSearch> self(this);
+    const bool hadCustomFilter = m_filterStore->committed().contains(m_category);
     m_filterStore->setSettings(settings);
+    const auto binding = m_filterStore->binding();
     QStringList recent;
     const auto savedRecent = settings.value(QStringLiteral("search/recentPoiFilters")).toStringList();
     for (const auto &savedKey : savedRecent) {
@@ -762,8 +787,10 @@ void MapSearch::setSettings(QSettings &settings)
         setCategory({});
     else if (hadCustomFilter)
         queueSearch();
+    if (!self || binding != m_filterStore->binding())
+        return;
     emit categoriesChanged();
-    if (m_lastCity.load(settings))
+    if (self && binding == m_filterStore->binding() && m_lastCity.load(settings))
         emit lastCityChanged();
 }
 
@@ -872,8 +899,9 @@ bool PoiQuery::matches(const OsmAnd::Amenity &place) const
 
 std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) const
 {
-    const auto custom = m_filterStore->filters().constFind(category);
-    if (custom != m_filterStore->filters().cend())
+    const auto &committed = m_filterStore->committed();
+    const auto custom = committed.constFind(category);
+    if (custom != committed.cend())
         return PoiQuery{m_collection, custom->categories, custom->name, searchLanguage(), custom->conditions};
     if (const auto *filter = m_pluginFilters->find(category))
         return PoiQuery{m_collection, filter->categories, filter->name, searchLanguage(), filter->conditions};

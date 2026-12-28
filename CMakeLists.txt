@@ -1600,6 +1600,7 @@ if(BUILD_TESTING)
         tests/mapview/search/SearchCollectionTests.cpp
         tests/mapview/search/AddressSearchTests.cpp
         tests/mapview/search/PoiFilterTests.cpp
+        tests/mapview/search/PoiFilterReentryTests.cpp
         tests/mapview/search/PoiFilterTest.h
         tests/mapview/articles/ArticleImageTests.cpp
         tests/mapview/articles/ArticleImageTest.h

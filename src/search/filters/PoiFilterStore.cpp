@@ -10,6 +10,10 @@ PoiFilterStore::PoiFilterStore(const PoiFilterRules &rules) : m_rules(rules)
 
 void PoiFilterStore::setSettings(QSettings &settings)
 {
+    ++m_filterRevision;
+    ++m_binding;
+    m_versions.clear();
+    m_previous = nullptr;
     m_settings = &settings;
     const auto filters = settings.value(QStringLiteral("search/poiFilters")).toMap();
     m_filters.clear();
@@ -36,10 +40,23 @@ QVariantMap PoiFilterStore::filter(const QString &id) const
             {QStringLiteral("conditions"), PoiFilterRules::exportConditions(entry->conditions)}};
 }
 
+bool PoiFilterStore::beginEdit()
+{
+    // Error observers can read the tentative map, but may not commit it.
+    // Reloading settings establishes a fresh map, even at the same address.
+    if (m_previous)
+        return false;
+    const QPointer<PoiFilterStore> self(this);
+    const auto revision = ++m_filterRevision;
+    setError({});
+    return self && revision == m_filterRevision;
+}
+
 QString PoiFilterStore::save(const QString &id, const QString &title, const QString &name,
                              const QVariantMap &categories, const QVariantMap &conditions)
 {
-    setError({});
+    if (!beginEdit())
+        return {};
     const auto checked = m_rules.validatedCategories(categories);
     if (checked.isEmpty()) {
         setError(QCoreApplication::translate("MapSearch", "Select at least one POI category or type."));
@@ -65,25 +82,21 @@ QString PoiFilterStore::save(const QString &id, const QString &title, const QStr
     }
     const auto previous = m_filters;
     m_filters.insert(key, {label, name.simplified(), checked, m_rules.validatedConditions(checked, conditions)});
-    if (!saveFilters()) {
-        m_filters = previous;
+    if (!commitEdit(previous))
         return {};
-    }
+    m_versions.insert(key, m_filterRevision);
     return key;
 }
 
 bool PoiFilterStore::remove(const QString &id)
 {
-    setError({});
-    const auto entry = m_filters.constFind(id);
-    if (entry == m_filters.cend())
+    if (!beginEdit() || !m_filters.contains(id))
         return false;
-    const auto previous = *entry;
+    const auto previous = m_filters;
     m_filters.remove(id);
-    if (!saveFilters()) {
-        m_filters.insert(id, previous);
+    if (!commitEdit(previous))
         return false;
-    }
+    m_versions.remove(id);
     return true;
 }
 
@@ -116,15 +129,24 @@ void PoiFilterStore::setError(const QString &error)
     emit errorChanged();
 }
 
-bool PoiFilterStore::saveFilters()
+bool PoiFilterStore::commitEdit(const QMap<QString, PoiFilterDefinition> &previous)
 {
     if (!m_settings)
         return true;
     QVariantMap saved;
     for (auto entry = m_filters.cbegin(); entry != m_filters.cend(); ++entry)
         saved.insert(entry.key(), filter(entry.key()));
-    return saveSetting(QStringLiteral("search/poiFilters"), saved,
-                       QCoreApplication::translate("MapSearch", "Could not save POI filters."));
+    const QPointer<PoiFilterStore> self(this);
+    const auto revision = m_filterRevision;
+    m_previous = &previous;
+    const bool ok = saveSetting(QStringLiteral("search/poiFilters"), saved,
+                                QCoreApplication::translate("MapSearch", "Could not save POI filters."));
+    if (!self || revision != m_filterRevision)
+        return false;
+    m_previous = nullptr;
+    if (!ok)
+        m_filters = previous;
+    return ok;
 }
 
 bool PoiFilterStore::saveSetting(const QString &key, const QVariant &value, const QString &error)

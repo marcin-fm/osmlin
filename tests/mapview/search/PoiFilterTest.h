@@ -16,6 +16,14 @@ private slots:
     void searchLostDuringFilterRecovery();
     void storesCustomPoiFilters();
     void observesFailedFilterWriteBeforeRollback();
+    void preservesFilterBindingDuringError_data();
+    void preservesFilterBindingDuringError();
+    void clearsRecentAfterNestedFilterAttempt();
+    void destroysSearchDuringErrorReload();
+    void selectsCommittedFiltersDuringFailure();
+    void destroysSearchDuringCategorySelection();
+    void destroysSearchDuringFilterEdit_data();
+    void destroysSearchDuringFilterEdit();
     void observesFilterRemovalNotifications();
     void refreshesSelectedPoiFilterAtSynchronization();
     void matchesCustomPoiConditions();
