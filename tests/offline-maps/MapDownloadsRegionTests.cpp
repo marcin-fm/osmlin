@@ -410,37 +410,57 @@ void MapDownloadsTest::cancelsRegionBoundaryDownloadWithoutInstalling()
     QCOMPARE(installed.readAll(), validData);
 }
 
+namespace {
+struct InstalledRegionServer
+{
+    QTemporaryDir directory;
+    const decltype(preserveRegionsFile()) restore = preserveRegionsFile();
+    const QString fixturePath = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    QString path;
+    QByteArray validData;
+    QTcpServer server;
+
+    void initialize()
+    {
+        QVERIFY2(!fixturePath.isEmpty(), "OSMLIN_TEST_REGIONS fixture is required for this lifecycle contract");
+        QFile fixture(fixturePath);
+        QVERIFY2(fixture.open(QIODevice::ReadOnly), qPrintable(fixture.errorString()));
+        validData = fixture.readAll();
+        QVERIFY(!validData.isEmpty());
+
+        QVERIFY(directory.isValid());
+        path = directory.filePath(QStringLiteral("regions.ocbf"));
+        qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
+        QVERIFY(MapDownloadFixtures::writeFile(
+            directory.filePath(QStringLiteral("France_ile-de-france_europe.obf")), "installed map"));
+
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
+            auto *socket = server.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
+                socket->readAll();
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(validData.size())
+                              + "\r\nConnection: close\r\n\r\n" + validData);
+                socket->disconnectFromHost();
+            });
+        });
+    }
+
+    QUrl url() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1/regions").arg(server.serverPort()));
+    }
+};
+}
+
 void MapDownloadsTest::publishesInstalledRegionBeforeDownloadBecomesInactive()
 {
-    const auto fixturePath = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
-    QVERIFY2(!fixturePath.isEmpty(), "OSMLIN_TEST_REGIONS fixture is required for this lifecycle contract");
-    QFile fixture(fixturePath);
-    QVERIFY2(fixture.open(QIODevice::ReadOnly), qPrintable(fixture.errorString()));
-    const auto validData = fixture.readAll();
-    QVERIFY(!validData.isEmpty());
-
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto restore = preserveRegionsFile();
-    const auto path = directory.filePath(QStringLiteral("regions.ocbf"));
-    qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
-    QVERIFY(MapDownloadFixtures::writeFile(
-        directory.filePath(QStringLiteral("France_ile-de-france_europe.obf")), "installed map"));
-
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            socket->readAll();
-            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(validData.size())
-                          + "\r\nConnection: close\r\n\r\n" + validData);
-            socket->disconnectFromHost();
-        });
-    });
-
-    MapDownloads downloads(directory.path());
-    downloads.setRegionDownloadUrl(QUrl(QStringLiteral("http://127.0.0.1:%1/regions").arg(server.serverPort())));
+    InstalledRegionServer region;
+    region.initialize();
+    if (QTest::currentTestFailed())
+        return;
+    MapDownloads downloads(region.directory.path());
+    downloads.setRegionDownloadUrl(region.url());
     QStringList events;
     bool cancelledDuringInstall = false;
     connect(&downloads, &MapDownloads::regionBoundariesChanged, &downloads, [&] {
@@ -479,42 +499,19 @@ void MapDownloadsTest::publishesInstalledRegionBeforeDownloadBecomesInactive()
     QVERIFY(cancelledDuringInstall);
     QVERIFY(downloads.regionDownloadError().isEmpty());
     QVERIFY(downloads.regionBoundariesAvailable());
-    QFile installed(path);
+    QFile installed(region.path);
     QVERIFY(installed.open(QIODevice::ReadOnly));
-    QCOMPARE(installed.readAll(), validData);
+    QCOMPARE(installed.readAll(), region.validData);
 }
 
 void MapDownloadsTest::startsAndCancelsReplacementFromInactiveNotification()
 {
-    const auto fixturePath = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
-    QVERIFY2(!fixturePath.isEmpty(), "OSMLIN_TEST_REGIONS fixture is required for this lifecycle contract");
-    QFile fixture(fixturePath);
-    QVERIFY(fixture.open(QIODevice::ReadOnly));
-    const auto validData = fixture.readAll();
-    QVERIFY(!validData.isEmpty());
-
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto restore = preserveRegionsFile();
-    const auto path = directory.filePath(QStringLiteral("regions.ocbf"));
-    qputenv("OSMLIN_REGIONS_FILE", path.toUtf8());
-    QVERIFY(MapDownloadFixtures::writeFile(
-        directory.filePath(QStringLiteral("France_ile-de-france_europe.obf")), "installed map"));
-
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            socket->readAll();
-            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(validData.size())
-                          + "\r\nConnection: close\r\n\r\n" + validData);
-            socket->disconnectFromHost();
-        });
-    });
-
-    MapDownloads downloads(directory.path());
-    downloads.setRegionDownloadUrl(QUrl(QStringLiteral("http://127.0.0.1:%1/regions").arg(server.serverPort())));
+    InstalledRegionServer region;
+    region.initialize();
+    if (QTest::currentTestFailed())
+        return;
+    MapDownloads downloads(region.directory.path());
+    downloads.setRegionDownloadUrl(region.url());
     bool replaced = false;
     bool replacementWasActive = false;
     QStringList events;
@@ -523,10 +520,10 @@ void MapDownloadsTest::startsAndCancelsReplacementFromInactiveNotification()
                                                     : QStringLiteral("inactive"));
         if (!replaced && !downloads.regionDownloadActive()) {
             replaced = true;
-            QFile installed(path);
+            QFile installed(region.path);
             QVERIFY(installed.open(QIODevice::ReadOnly));
-            QCOMPARE(installed.readAll(), validData);
-            downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixturePath));
+            QCOMPARE(installed.readAll(), region.validData);
+            downloads.setRegionDownloadUrl(QUrl::fromLocalFile(region.fixturePath));
             downloads.downloadRegionBoundaries();
             replacementWasActive = downloads.regionDownloadActive();
             downloads.cancelRegionBoundaryDownload();
@@ -541,9 +538,9 @@ void MapDownloadsTest::startsAndCancelsReplacementFromInactiveNotification()
     QCOMPARE(events, QStringList({QStringLiteral("active"), QStringLiteral("inactive"),
                                   QStringLiteral("active"), QStringLiteral("inactive")}));
     QVERIFY(downloads.regionBoundariesAvailable());
-    QFile preserved(path);
+    QFile preserved(region.path);
     QVERIFY(preserved.open(QIODevice::ReadOnly));
-    QCOMPARE(preserved.readAll(), validData);
+    QCOMPARE(preserved.readAll(), region.validData);
 }
 
 void MapDownloadsTest::reportsMissingRegionBoundaries()
