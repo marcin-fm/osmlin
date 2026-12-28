@@ -13,6 +13,7 @@ private slots:
     void routeAnalysisPreservesRetainedCoordinates();
     void analyzesTrackSections();
     void analyzesTrackElevationGaps();
+    void isolatesSparseElevationSegments();
     void analyzesTrackJoinedClockCorrection();
     void analyzesTrackMissingClocks();
     void analyzesTrackBoundaryClocks();

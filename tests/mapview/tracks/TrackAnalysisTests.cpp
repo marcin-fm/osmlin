@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "TrackChartTest.h"
 #include "library/TrackVisibilityFailureTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
@@ -167,7 +168,13 @@ void MapViewTest::splitsTrackByElevation()
     QVERIFY(tracks.setSplitOptions(0, type, 0));
     Tracks reopened(path);
     QCOMPARE(reopened.intervals(0), result);
+}
 
+void TrackChartTest::isolatesSparseElevationSegments()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     // Each segment is approximated independently; sparse and missing
     // elevation data do not invent climbs or bridge segment boundaries.
     QFile cases(directory.filePath(QStringLiteral("elevation-cases.gpx")));
