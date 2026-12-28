@@ -366,6 +366,37 @@ void WeatherTest::weatherRealRegionManifest()
     QVERIFY(QFileInfo::exists(manifest.value(QStringLiteral("path")).toString()));
 }
 
+static void openLocalForecast(WeatherForecast &weather, const QUrl &source)
+{
+    QVERIFY(!weather.openForecast(QUrl(QStringLiteral("https://example.test/forecast.tifsqlite")), false));
+    QVERIFY(!weather.error().isEmpty());
+    QVERIFY(weather.openForecast(source, false));
+    QVERIFY(!weather.openForecast(source, true));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    QCOMPARE(weather.times().size(), 2);
+    QVERIFY(weather.stale());
+}
+
+static void configureForecastUnits(WeatherForecast &weather)
+{
+    QCOMPARE(weather.band(), WeatherForecast::Temperature);
+    QCOMPARE(weather.availableUnits(WeatherForecast::Clouds), QStringList{QStringLiteral("%")});
+    QCOMPARE(weather.availableUnits(WeatherForecast::Temperature), (QStringList{QStringLiteral("°C"), QStringLiteral("°F")}));
+    QCOMPARE(weather.availableUnits(WeatherForecast::Pressure), (QStringList{QStringLiteral("hPa"), QStringLiteral("mmHg"), QStringLiteral("inHg")}));
+    QCOMPARE(weather.availableUnits(WeatherForecast::Wind), (QStringList{QStringLiteral("m/s"), QStringLiteral("km/h"), QStringLiteral("mph"), QStringLiteral("kn")}));
+    QCOMPARE(weather.availableUnits(WeatherForecast::Precipitation), (QStringList{QStringLiteral("mm"), QStringLiteral("in")}));
+    QVERIFY(weather.availableUnits(WeatherForecast::Off).isEmpty());
+    QVERIFY(!weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("mph")));
+    QVERIFY(weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("°F")));
+    QVERIFY(!weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("mph")));
+    QCOMPARE(weather.unitChoice(WeatherForecast::Temperature), QStringLiteral("°F"));
+    QCOMPARE(weather.layer().resources->getBandSettings().value(WeatherForecast::Temperature)->unit, QStringLiteral("°F"));
+    QCOMPARE(weather.layer().resources->getConvertedBandValue(WeatherForecast::Temperature, 0), 32.0);
+    QVERIFY(weather.setUnitChoice(WeatherForecast::Wind, QStringLiteral("kn")));
+    QCOMPARE(weather.unitChoice(WeatherForecast::Wind), QStringLiteral("kn"));
+}
+
 void WeatherTest::managesOfflineWeatherForecast()
 {
     QTemporaryDir directory;
@@ -381,29 +412,12 @@ void WeatherTest::managesOfflineWeatherForecast()
 
     {
         WeatherForecast weather(settings);
-        QVERIFY(!weather.openForecast(QUrl(QStringLiteral("https://example.test/forecast.tifsqlite")), false));
-        QVERIFY(!weather.error().isEmpty());
-        QVERIFY(weather.openForecast(source, false));
-        QVERIFY(!weather.openForecast(source, true));
-        QTRY_VERIFY(!weather.busy());
-        QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
-        QCOMPARE(weather.times().size(), 2);
-        QVERIFY(weather.stale());
-        QCOMPARE(weather.band(), WeatherForecast::Temperature);
-        QCOMPARE(weather.availableUnits(WeatherForecast::Clouds), QStringList{QStringLiteral("%")});
-        QCOMPARE(weather.availableUnits(WeatherForecast::Temperature), (QStringList{QStringLiteral("°C"), QStringLiteral("°F")}));
-        QCOMPARE(weather.availableUnits(WeatherForecast::Pressure), (QStringList{QStringLiteral("hPa"), QStringLiteral("mmHg"), QStringLiteral("inHg")}));
-        QCOMPARE(weather.availableUnits(WeatherForecast::Wind), (QStringList{QStringLiteral("m/s"), QStringLiteral("km/h"), QStringLiteral("mph"), QStringLiteral("kn")}));
-        QCOMPARE(weather.availableUnits(WeatherForecast::Precipitation), (QStringList{QStringLiteral("mm"), QStringLiteral("in")}));
-        QVERIFY(weather.availableUnits(WeatherForecast::Off).isEmpty());
-        QVERIFY(!weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("mph")));
-        QVERIFY(weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("°F")));
-        QVERIFY(!weather.setUnitChoice(WeatherForecast::Temperature, QStringLiteral("mph")));
-        QCOMPARE(weather.unitChoice(WeatherForecast::Temperature), QStringLiteral("°F"));
-        QCOMPARE(weather.layer().resources->getBandSettings().value(WeatherForecast::Temperature)->unit, QStringLiteral("°F"));
-        QCOMPARE(weather.layer().resources->getConvertedBandValue(WeatherForecast::Temperature, 0), 32.0);
-        QVERIFY(weather.setUnitChoice(WeatherForecast::Wind, QStringLiteral("kn")));
-        QCOMPARE(weather.unitChoice(WeatherForecast::Wind), QStringLiteral("kn"));
+        openLocalForecast(weather, source);
+        if (QTest::currentTestFailed())
+            return;
+        configureForecastUnits(weather);
+        if (QTest::currentTestFailed())
+            return;
         QCOMPARE(weather.layer().time, 1742472000000LL);
         weather.setSelectedTime(1);
         weather.setSelectedTime(7);
