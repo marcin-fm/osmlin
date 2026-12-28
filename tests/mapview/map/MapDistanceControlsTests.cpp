@@ -125,6 +125,57 @@ void MapViewTest::radiusRulerTouchAndState()
     QTRY_VERIFY(qAbs(layer->property("referenceDistance").toDouble() / referenceDistance - 4.0) < 0.1);
 }
 
+namespace {
+template<typename Item, typename Tap>
+void enableTapRuler(QQuickWindow *window, MapView *map, QPointingDevice *touch,
+                    const Item &item, const Tap &tap)
+{
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item("mapConfigurationList"));
+    auto *list = item("mapConfigurationList");
+    const auto initialY = list->property("contentY").toReal();
+    const auto inViewport = [&] {
+        auto *target = item("distanceByTap");
+        if (!target || !target->isVisible())
+            return false;
+        const auto center = target->mapToItem(list, {target->width() / 2, target->height() / 2});
+        return list->contains(center) && QRectF(QPointF(), QSizeF(window->size())).contains(target->mapToScene({target->width() / 2, target->height() / 2}));
+    };
+    const QPoint bottom = list->mapToScene({list->width() * 0.6, list->height() * 0.8}).toPoint();
+    const QPoint top = list->mapToScene({list->width() * 0.6, list->height() * 0.3}).toPoint();
+    for (int swipe = 0; swipe < 10 && !inViewport(); ++swipe) {
+        const auto previousY = list->property("contentY").toReal();
+        auto sequence = QTest::touchEvent(window, touch);
+        sequence.press(0, bottom, window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            sequence.move(0, bottom + (top - bottom) * step / 12, window).commit();
+        }
+        sequence.release(0, top, window).commit();
+        QTRY_VERIFY(list->property("contentY").toReal() > previousY
+                    && !list->property("moving").toBool());
+    }
+    QVERIFY(list->property("contentY").toReal() > initialY);
+    QVERIFY(inViewport());
+    tap(sceneCenter(item("distanceByTap")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("distanceByTapDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("showDistanceByTap"));
+    QVERIFY(!item("distanceByTapTextSize")->isEnabled());
+    tap(sceneCenter(item("showDistanceByTap")));
+    QTRY_VERIFY(map->distanceByTap());
+    QVERIFY(item("distanceByTapTextSize")->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+    QVERIFY(layersReady(window));
+}
+}
+
 void MapViewTest::measuresDistanceByTap()
 {
     const QTemporaryDir directory;
@@ -194,49 +245,9 @@ void MapViewTest::measuresDistanceByTap()
         QTRY_COMPARE(map->zoom(), 15);
         QCOMPARE(map->rulerDistance(), 0.0);
 
-        auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
-        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        QVERIFY(layersReady(window));
-        QTRY_VERIFY(item("mapConfigurationList"));
-        auto *list = item("mapConfigurationList");
-        const auto initialY = list->property("contentY").toReal();
-        const auto inViewport = [&] {
-            auto *target = item("distanceByTap");
-            if (!target || !target->isVisible())
-                return false;
-            const auto center = target->mapToItem(list, {target->width() / 2, target->height() / 2});
-            return list->contains(center) && QRectF(QPointF(), QSizeF(window->size())).contains(target->mapToScene({target->width() / 2, target->height() / 2}));
-        };
-        const QPoint bottom = list->mapToScene({list->width() * 0.6, list->height() * 0.8}).toPoint();
-        const QPoint top = list->mapToScene({list->width() * 0.6, list->height() * 0.3}).toPoint();
-        for (int swipe = 0; swipe < 10 && !inViewport(); ++swipe) {
-            const auto previousY = list->property("contentY").toReal();
-            auto sequence = QTest::touchEvent(window, touch);
-            sequence.press(0, bottom, window).commit();
-            for (int step = 1; step <= 12; ++step) {
-                QTest::qWait(20);
-                sequence.move(0, bottom + (top - bottom) * step / 12, window).commit();
-            }
-            sequence.release(0, top, window).commit();
-            QTRY_VERIFY(list->property("contentY").toReal() > previousY
-                        && !list->property("moving").toBool());
-        }
-        QVERIFY(list->property("contentY").toReal() > initialY);
-        QVERIFY(inViewport());
-        tap(sceneCenter(item("distanceByTap")));
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("distanceByTapDialog"));
-        QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QTRY_VERIFY(item("showDistanceByTap"));
-        QVERIFY(!item("distanceByTapTextSize")->isEnabled());
-        tap(sceneCenter(item("showDistanceByTap")));
-        QTRY_VERIFY(map->distanceByTap());
-        QVERIFY(item("distanceByTapTextSize")->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
-        QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
-        QVERIFY(layersReady(window));
+        enableTapRuler(window, map, touch, item, tap);
+        if (QTest::currentTestFailed())
+            return;
 
         // A single tap without a location is a normal map tap.
         tap(first);
