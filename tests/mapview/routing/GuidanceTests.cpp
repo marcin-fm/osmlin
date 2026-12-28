@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "mapview/routing/TrackTargetTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -781,6 +782,15 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QVERIFY(planner.points().isEmpty());
     QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculationLifecycle.scheduler.m_busy, 15000);
     QCOMPARE(rerouteFailures.size(), 1); // The cleared calculation must not report an error.
+    planner.begin();
+    planner.choosePoint(end);
+    planner.choosePoint(start);
+    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
+    QVERIFY(QLineF(planner.points().constLast(), start).length() < 0.001);
+}
+
+void TrackTargetTest::discardsHeldRerouteAfterClear()
+{
     // Hold a failed result at the existing watcher boundary until after clear,
     // independent of worker scheduling and map fixture speed.
     RoutePlanner canceled;
@@ -791,18 +801,23 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QSignalSpy canceledFailures(&canceled, &RoutePlanner::rerouteFailed);
     QPromise<RouteProvider::Route> pending;
     pending.start();
-    canceled.m_calculationLifecycle.scheduler.m_busy = true;
-    canceled.m_calculationLifecycle.reroute.m_active = true;
-    canceled.m_calculationLifecycle.scheduler.m_worker.setFuture(pending.future());
+    auto &lifecycle = canceled.m_calculationLifecycle;
+    auto &scheduler = lifecycle.scheduler;
+    QSignalSpy published(&scheduler, &RouteCalculationScheduler::resultReady);
+    QSignalSpy replacements(&scheduler, &RouteCalculationScheduler::replacementRequested);
+    QVERIFY(published.isValid() && replacements.isValid() && canceledFailures.isValid());
+    QVERIFY(lifecycle.reroute.begin(false, true, true, false, false, false, scheduler));
+    scheduler.schedule(RouteCalculationScheduler::Request::Reroute, [&] { return pending.future(); });
+    const auto progress = scheduler.progress();
+    QVERIFY(scheduler.busy() && progress && !progress->cancelled);
     canceled.clear();
-    QCOMPARE(canceled.m_calculationLifecycle.scheduler.m_completion, RouteCalculationScheduler::Completion::Discard);
+    QVERIFY(scheduler.busy());
+    QVERIFY(!lifecycle.reroute.active());
+    QVERIFY(progress->cancelled);
     finishFailedReroute(pending);
-    QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculationLifecycle.scheduler.m_busy, 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(!scheduler.busy(), 15000);
+    QVERIFY(published.isEmpty());
+    QVERIFY(replacements.isEmpty());
     QVERIFY(canceledFailures.isEmpty());
     QVERIFY(canceled.points().isEmpty());
-    planner.begin();
-    planner.choosePoint(end);
-    planner.choosePoint(start);
-    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
-    QVERIFY(QLineF(planner.points().constLast(), start).length() < 0.001);
 }
