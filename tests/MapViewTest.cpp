@@ -16,6 +16,7 @@
 #include "mapview/sensors/RunningMeasurementTest.h"
 #include "mapview/sensors/ThermometerTest.h"
 #include "mapview/backup/manifest/FavoriteRestoreTest.h"
+#include "mapview/backup/manifest/ResourceRestoreTest.h"
 #include "mapview/backup/history/HistoryImportTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
 #include "mapview/backup/roads/AvoidedRoadRestoreTest.h"
@@ -342,6 +343,7 @@ static auto guiTestSuites()
         {"thermometer-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ThermometerTest>(); }},
         {"navigation-address-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<NavigationAddressTest>(); }},
         {"favorite-restore-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<FavoriteRestoreTest>(); }},
+        {"resource-restore-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<ResourceRestoreTest>(); }},
         {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},
         {"avoided-road-restore-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<AvoidedRoadRestoreTest>();

@@ -1406,6 +1406,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/history/HistoryImportTests.cpp
         tests/mapview/backup/history/NavigationAddressTest.h
         tests/mapview/backup/manifest/FavoriteRestoreTest.h
+        tests/mapview/backup/manifest/ResourceRestoreTest.h
         tests/mapview/backup/history/HistoryImportTest.h
         tests/mapview/backup/ProfileArchiveGuiTest.h
         tests/mapview/places/FavoritesTests.cpp
@@ -1767,6 +1768,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(running-measurement-gui sensors)
     add_map_gui_suite(thermometer-gui sensors)
     add_map_gui_suite(favorite-restore-gui backup)
+    add_map_gui_suite(resource-restore-gui backup)
     add_map_gui_suite(history-import-gui backup)
     add_map_gui_suite(profile-archive-gui backup)
     add_map_gui_suite(avoided-road-restore-gui backup)

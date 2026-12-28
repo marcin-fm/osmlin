@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "manifest/ResourceRestoreTest.h"
 #include "backup/OsfArchive.h"
 #include "backup/PlaceBackup.h"
 #include "backup/ResourceRestore.h"
@@ -31,7 +32,7 @@ static void writeDependentStyles(const QString &dependencies)
     })));
 }
 
-static void verifyNestedStyleConflictAfterJournalRemoval()
+void ResourceRestoreTest::rejectsNestedStyleConflictAfterJournalRemoval()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -45,9 +46,9 @@ static void verifyNestedStyleConflictAfterJournalRemoval()
     bool nested = false;
     bool journalGone = false;
     bool nestedResult = true;
+    const auto journal = directory.filePath("metadata.json.restore");
     PlaceBackup backup(favorites, tracks);
     backup.setStyleDirectory(directory.filePath("styles"));
-    const auto journal = directory.filePath("metadata.json.restore");
     backup.setMetadataFile(directory.filePath("metadata.json"));
     QObject::connect(&backup, &PlaceBackup::resultChanged, &backup, [&] {
         if (nested)
@@ -108,7 +109,6 @@ void MapViewTest::roundTripsBackupStyles()
     QVERIFY2(target.importSelected(QUrl::fromLocalFile(dependencies), false, false, false, false, false, true), qPrintable(target.error()));
     QVERIFY(QFileInfo::exists(targetDir + "/parent.render.xml"));
     QVERIFY(QFileInfo::exists(targetDir + "/child.render.xml"));
-    verifyNestedStyleConflictAfterJournalRemoval();
 }
 
 void MapViewTest::preservesExistingStyleWhenImportingFavoritesOnly()
