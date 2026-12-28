@@ -74,24 +74,34 @@ void MapMarkerTest::markerSideWidgetBackend()
     QCOMPARE(option(), QStringLiteral("location"));
 }
 
+static void openSideMarker(QQmlApplicationEngine &engine, ApplicationProfiles &profiles,
+                           MapMarkers &markers, QQuickWindow *&window, MapView *&map)
+{
+    QVERIFY(markers.add("Target", {24.16, 56.93}));
+    QVERIFY(profiles.setWidgetVisible("side_marker_1", true));
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    map = window->findChild<MapView *>();
+    QVERIFY(map);
+}
+
 void MapMarkerTest::markerSideWidgetTouch()
 {
     const QTemporaryDir directory;
     QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     MapMarkers markers(directory.filePath("markers.json"));
-    QVERIFY(markers.add("Target", {24.16, 56.93}));
-    QVERIFY(profiles.setWidgetVisible("side_marker_1", true));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+    openSideMarker(engine, profiles, markers, window, map);
+    if (QTest::currentTestFailed())
+        return;
     MapSession session(*map, settings, &profiles);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
     QTRY_VERIFY(map->mapAvailable());
