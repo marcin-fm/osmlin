@@ -374,9 +374,8 @@ struct MapViewTest::SpeechExamples {
         QVERIFY(turnSpeech.isEmpty());
     }
 
-    static void associatedStop()
+    static void setUpAssociatedStop(RoutePlanner &associatedPlanner)
     {
-        RoutePlanner associatedPlanner;
         // A 222 m intermediate is inside the car approach window but beyond
         // its suppressed approach-end distance.
         associatedPlanner.m_result.m_route.points = {{0, 0}, {0.002, 0}, {0.003, 0}, {0.004, 0}};
@@ -385,6 +384,29 @@ struct MapViewTest::SpeechExamples {
         };
         associatedPlanner.m_result.m_route.stopIndices = {1};
         associatedPlanner.m_progressSession.matcher().reset(associatedPlanner.m_result.m_route, {{0.002, 0}});
+    }
+
+    static void checkRemainingStopAfterReroute(RoutePlanner &associatedPlanner)
+    {
+        // A reroute contains only unpassed stops, while the planner retains the
+        // complete stop list. The old stop must not enter the association.
+        associatedPlanner.m_planning.targets.m_stops = {{-0.01, 0}, {0.002, 0}};
+        StopProgressTestAccess::setPassed(associatedPlanner.m_progressSession, 1);
+        associatedPlanner.m_calculationLifecycle.reroute.m_requestedStops = 1;
+        const auto rerouted = associatedPlanner.m_result.m_route;
+        associatedPlanner.finishReroute(rerouted);
+        QCOMPARE(StopProgressTestAccess::routeBase(associatedPlanner.m_progressSession), 1);
+        QVERIFY(associatedPlanner.m_progressSession.matcher().guidanceDirections().has_value());
+        QCOMPARE(associatedPlanner.m_progressSession.matcher().guidanceDirections()->stopDirections.size(), 1);
+        const auto &associated = *associatedPlanner.m_progressSession.matcher().guidanceDirections();
+        QCOMPARE(associated.directions.at(associated.stopDirections.first()).pointIndex, 1);
+        QCOMPARE(associated.directions.at(associated.stopDirections.first()).turn, QStringLiteral("C"));
+    }
+
+    static void associatedStop()
+    {
+        RoutePlanner associatedPlanner;
+        setUpAssociatedStop(associatedPlanner);
         QGeoPositionInfo atStart(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         atStart.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
         auto associatedProgress = associatedPlanner.m_progressSession.matcher().advance(atStart, associatedPlanner.m_result.m_route, 12);
@@ -411,19 +433,9 @@ struct MapViewTest::SpeechExamples {
         if (QTest::currentTestFailed()) return;
         SpeechExamples::arrivalWithoutDirections(atStart);
         if (QTest::currentTestFailed()) return;
-        // A reroute contains only unpassed stops, while the planner retains the
-        // complete stop list. The old stop must not enter the association.
-        associatedPlanner.m_planning.targets.m_stops = {{-0.01, 0}, {0.002, 0}};
-        StopProgressTestAccess::setPassed(associatedPlanner.m_progressSession, 1);
-        associatedPlanner.m_calculationLifecycle.reroute.m_requestedStops = 1;
-        const auto rerouted = associatedPlanner.m_result.m_route;
-        associatedPlanner.finishReroute(rerouted);
-        QCOMPARE(StopProgressTestAccess::routeBase(associatedPlanner.m_progressSession), 1);
-        QVERIFY(associatedPlanner.m_progressSession.matcher().guidanceDirections().has_value());
-        QCOMPARE(associatedPlanner.m_progressSession.matcher().guidanceDirections()->stopDirections.size(), 1);
-        const auto &associated = *associatedPlanner.m_progressSession.matcher().guidanceDirections();
-        QCOMPARE(associated.directions.at(associated.stopDirections.first()).pointIndex, 1);
-        QCOMPARE(associated.directions.at(associated.stopDirections.first()).turn, QStringLiteral("C"));
+        checkRemainingStopAfterReroute(associatedPlanner);
+        if (QTest::currentTestFailed())
+            return;
 
         // A mismatched route/stop count must not suppress or reindex normal speech.
         associatedPlanner.m_progressSession.matcher().reset(associatedPlanner.m_result.m_route, {{0.002, 0}, {0.003, 0}});
