@@ -19,6 +19,86 @@
 
 using namespace MapViewTestSupport;
 
+template<typename Item, typename Tap>
+static void enableRadiusWidget(QQuickWindow *window, const Item &item, const Tap &tap)
+{
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    QVERIFY(tap(QStringLiteral("configureMapWidgets")));
+    QVERIFY(layersReady(window));
+    QQuickItem *page = item(QStringLiteral("widgetsPage"));
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QObject *>();
+    QVERIFY(scroll);
+    auto *check = item(QStringLiteral("showWidget-radius_ruler"));
+    QVERIFY(check);
+    const auto y = check->mapToItem(qobject_cast<QQuickItem *>(scroll), QPointF()).y();
+    QVERIFY(scroll->setProperty("contentY", scroll->property("contentY").toReal() + y - 100));
+    QVERIFY(tap(QStringLiteral("showWidget-radius_ruler")));
+    QTRY_VERIFY(item(QStringLiteral("showWidget-radius_ruler"))
+                && item(QStringLiteral("showWidget-radius_ruler"))->property("checked").toBool());
+    QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
+    QVERIFY(layersReady(window));
+    auto *profilesPage = item(QStringLiteral("profilesPage"));
+    QVERIFY(profilesPage);
+    QVERIFY(QMetaObject::invokeMethod(profilesPage, "closeRequested"));
+    QVERIFY(layersReady(window));
+}
+
+static void checkRulerScale(MapView *map, QQuickItem *layer, ApplicationProfiles &profiles)
+{
+    const auto originalUnit = profiles.distanceUnit();
+    const auto referenceDistance = layer->property("referenceDistance").toDouble();
+    const auto initialRoundedDistance = layer->property("roundedDistance").toDouble();
+    QVERIFY(referenceDistance > 0);
+    QCOMPARE(initialRoundedDistance, UnitFormatter::roundedDistance(referenceDistance, originalUnit));
+    const auto expectedRoundedDistance = UnitFormatter::roundedDistance(referenceDistance, UnitFormatter::MilesFeet);
+    QVERIFY(expectedRoundedDistance != initialRoundedDistance);
+    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
+    QCOMPARE(layer->property("referenceDistance").toDouble(), referenceDistance);
+    QTRY_COMPARE(layer->property("roundedDistance").toDouble(), expectedRoundedDistance);
+    profiles.setDistanceUnit(originalUnit);
+
+    // At the same latitude, two zoom levels quadruple the distance covered
+    // by the ruler's fixed reference width.
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    map->showLinkedPlace(map->center(), 14);
+    QTRY_COMPARE(map->zoom(), 14.0f);
+    QTRY_VERIFY(qAbs(layer->property("referenceDistance").toDouble() / referenceDistance - 4.0) < 0.1);
+}
+
+template<typename Item, typename Tap>
+static void cycleRadiusModes(QQuickWindow *window, ApplicationProfiles &profiles,
+                             const Item &item, const Tap &tap)
+{
+    auto *mapPage = item(QStringLiteral("mainMapPage"));
+    QVERIFY(mapPage);
+    if (mapPage->property("compactMapChrome").toBool()) {
+        auto *rulerButton = item(QStringLiteral("mapWidget-radius_ruler"));
+        auto *compass = item(QStringLiteral("mapCompass"));
+        QVERIFY(rulerButton && compass && compass->isVisible());
+        QVERIFY(rulerButton->mapToScene(QPointF()).y()
+                >= compass->mapToScene(QPointF(0, compass->height())).y());
+    }
+    QVERIFY(tap(QStringLiteral("mapWidget-radius_ruler")));
+    QTRY_COMPARE(profiles.radiusRulerMode(), 1);
+    QVERIFY(tap(QStringLiteral("mapWidget-radius_ruler")));
+    QTRY_COMPARE(profiles.radiusRulerMode(), 2);
+    auto *rulerCenter = item(QStringLiteral("radiusRulerCenter"));
+    QVERIFY(rulerCenter);
+    QVERIFY(rulerCenter->isVisible());
+    QVERIFY(tap(QStringLiteral("mapWidget-radius_ruler")));
+    QTRY_COMPARE(profiles.radiusRulerMode(), 0);
+    profiles.setRadiusRulerMode(1);
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(profiles.radiusRulerMode(), 0);
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.radiusRulerMode(), 1);
+    saveScreenshot(window, QStringLiteral("phone-radius-ruler.png"));
+}
+
 void MapViewTest::radiusRulerTouchAndState()
 {
     const QTemporaryDir directory;
@@ -45,28 +125,9 @@ void MapViewTest::radiusRulerTouchAndState()
             return false;
         return CheckedTouch::tapControl(window, touch, item(name));
     };
-    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-    QVERIFY(layersReady(window));
-    QVERIFY(tap(QStringLiteral("configureMapWidgets")));
-    QVERIFY(layersReady(window));
-    auto *page = item(QStringLiteral("widgetsPage"));
-    QVERIFY(page);
-    auto *scroll = page->property("flickable").value<QObject *>();
-    QVERIFY(scroll);
-    auto *check = item(QStringLiteral("showWidget-radius_ruler"));
-    QVERIFY(check);
-    const auto y = check->mapToItem(qobject_cast<QQuickItem *>(scroll), QPointF()).y();
-    QVERIFY(scroll->setProperty("contentY", scroll->property("contentY").toReal() + y - 100));
-    QVERIFY(tap(QStringLiteral("showWidget-radius_ruler")));
-    QTRY_VERIFY(item(QStringLiteral("showWidget-radius_ruler"))
-                && item(QStringLiteral("showWidget-radius_ruler"))->property("checked").toBool());
-    QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
-    QVERIFY(layersReady(window));
-    auto *profilesPage = item(QStringLiteral("profilesPage"));
-    QVERIFY(profilesPage);
-    QVERIFY(QMetaObject::invokeMethod(profilesPage, "closeRequested"));
-    QVERIFY(layersReady(window));
+    enableRadiusWidget(window, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item(QStringLiteral("radiusRulerLayer")) && item(QStringLiteral("radiusRulerLayer"))->isVisible());
     auto *layer = item(QStringLiteral("radiusRulerLayer"));
     QVERIFY(layer->property("spacing").toDouble() > 0);
@@ -79,50 +140,10 @@ void MapViewTest::radiusRulerTouchAndState()
     QTRY_VERIFY(!window->property("measuring").toBool());
     QTRY_VERIFY(layer->isVisible());
     saveScreenshot(window, QStringLiteral("phone-radius-ruler-before-touch.png"));
-    auto *mapPage = item(QStringLiteral("mainMapPage"));
-    QVERIFY(mapPage);
-    if (mapPage->property("compactMapChrome").toBool()) {
-        auto *rulerButton = item(QStringLiteral("mapWidget-radius_ruler"));
-        auto *compass = item(QStringLiteral("mapCompass"));
-        QVERIFY(rulerButton && compass && compass->isVisible());
-        QVERIFY(rulerButton->mapToScene(QPointF()).y()
-                >= compass->mapToScene(QPointF(0, compass->height())).y());
-    }
-    QVERIFY(tap(QStringLiteral("mapWidget-radius_ruler")));
-    QTRY_COMPARE(profiles.radiusRulerMode(), 1);
-    QVERIFY(tap(QStringLiteral("mapWidget-radius_ruler")));
-    QTRY_COMPARE(profiles.radiusRulerMode(), 2);
-    auto *rulerCenter = item(QStringLiteral("radiusRulerCenter"));
-    QVERIFY(rulerCenter);
-    QVERIFY(rulerCenter->isVisible());
-    QVERIFY(tap(QStringLiteral("mapWidget-radius_ruler")));
-    QTRY_COMPARE(profiles.radiusRulerMode(), 0);
-    profiles.setRadiusRulerMode(1);
-    profiles.setActive(QStringLiteral("car"));
-    QCOMPARE(profiles.radiusRulerMode(), 0);
-    profiles.setActive(QStringLiteral("default"));
-    QCOMPARE(profiles.radiusRulerMode(), 1);
-    saveScreenshot(window, QStringLiteral("phone-radius-ruler.png"));
-
-    const auto originalUnit = profiles.distanceUnit();
-    const auto referenceDistance = layer->property("referenceDistance").toDouble();
-    const auto initialRoundedDistance = layer->property("roundedDistance").toDouble();
-    QVERIFY(referenceDistance > 0);
-    QCOMPARE(initialRoundedDistance, UnitFormatter::roundedDistance(referenceDistance, originalUnit));
-    const auto expectedRoundedDistance = UnitFormatter::roundedDistance(referenceDistance, UnitFormatter::MilesFeet);
-    QVERIFY(expectedRoundedDistance != initialRoundedDistance);
-    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
-    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
-    QCOMPARE(layer->property("referenceDistance").toDouble(), referenceDistance);
-    QTRY_COMPARE(layer->property("roundedDistance").toDouble(), expectedRoundedDistance);
-    profiles.setDistanceUnit(originalUnit);
-
-    // At the same latitude, two zoom levels quadruple the distance covered
-    // by the ruler's fixed reference width.
-    QTRY_COMPARE(map->zoom(), 16.0f);
-    map->showLinkedPlace(map->center(), 14);
-    QTRY_COMPARE(map->zoom(), 14.0f);
-    QTRY_VERIFY(qAbs(layer->property("referenceDistance").toDouble() / referenceDistance - 4.0) < 0.1);
+    cycleRadiusModes(window, profiles, item, tap);
+    if (QTest::currentTestFailed())
+        return;
+    checkRulerScale(map, layer, profiles);
 }
 
 namespace {
