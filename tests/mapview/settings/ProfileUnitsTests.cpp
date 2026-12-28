@@ -213,6 +213,63 @@ void PreferencesTest::changesCompactUnitsWithKeyboard_data()
     QTest::newRow("altitude-rtl") << true << false << false << true;
 }
 
+static bool focusUnitControl(QQuickWindow *window, QQuickItem *target, Qt::Key key)
+{
+    for (int i = 0; i < 20 && !target->hasActiveFocus(); ++i)
+        QTest::keyClick(window, key);
+    return target->hasActiveFocus();
+}
+
+static void verifyAltitudeProfilePersistence(ApplicationProfiles &profiles, QSettings &settings)
+{
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    profiles.setActive(QStringLiteral("car"));
+    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+    profiles.setAltitudeUnit(UnitFormatter::Meters);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    QSettings reopened(settings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles restored(reopened);
+    QCOMPARE(restored.distanceUnit(), UnitFormatter::KilometersMeters);
+    QCOMPARE(restored.altitudeUnit(), UnitFormatter::Feet);
+    restored.setActive(QStringLiteral("car"));
+    QCOMPARE(restored.distanceUnit(), UnitFormatter::MilesFeet);
+    QCOMPARE(restored.altitudeUnit(), UnitFormatter::Meters);
+}
+
+static void verifySpeedProfilePersistence(ApplicationProfiles &profiles, QSettings &settings)
+{
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    profiles.setActive(QStringLiteral("car"));
+    profiles.setSpeedUnit(UnitFormatter::MilesPerHour);
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.speedUnit(), UnitFormatter::Knots);
+    settings.sync();
+    ApplicationProfiles restored(settings);
+    QCOMPARE(restored.speedUnit(), UnitFormatter::Knots);
+    restored.setActive(QStringLiteral("car"));
+    QCOMPARE(restored.speedUnit(), UnitFormatter::MilesPerHour);
+}
+
+static void verifyAngleProfilePersistence(ApplicationProfiles &profiles, QSettings &settings)
+{
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    profiles.setActive(QStringLiteral("car"));
+    profiles.setAngleUnit(UnitFormatter::Mils);
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.angleUnit(), UnitFormatter::CompassDegrees);
+    settings.sync();
+    ApplicationProfiles restored(settings);
+    QCOMPARE(restored.angleUnit(), UnitFormatter::CompassDegrees);
+    restored.setActive(QStringLiteral("car"));
+    QCOMPARE(restored.angleUnit(), UnitFormatter::Mils);
+}
+
 void PreferencesTest::changesCompactUnitsWithKeyboard()
 {
     QFETCH(bool, rtl);
@@ -305,18 +362,13 @@ void PreferencesTest::changesCompactUnitsWithKeyboard()
         QCOMPARE(accessibleChoice->role(), QAccessible::RadioButton);
         QCOMPARE(accessibleChoice->text(QAccessible::Name), QStringLiteral("Degrees (0–360°)"));
     }
-    const auto navigateTo = [window](QQuickItem *target, Qt::Key key) {
-        for (int i = 0; i < 20 && !target->hasActiveFocus(); ++i)
-            QTest::keyClick(window, key);
-        return target->hasActiveFocus();
-    };
-    QVERIFY2(navigateTo(choice, Qt::Key_Tab), "Tab did not reach the unit choice");
+    QVERIFY2(focusUnitControl(window, choice, Qt::Key_Tab), "Tab did not reach the unit choice");
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(choice->property("checked").toBool());
     QCOMPARE(value(), original);
     auto *cancel = item("cancelProfileDistance");
     QVERIFY(cancel);
-    QVERIFY2(navigateTo(cancel, Qt::Key_Tab), "Tab did not reach Cancel");
+    QVERIFY2(focusUnitControl(window, cancel, Qt::Key_Tab), "Tab did not reach Cancel");
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QCOMPARE(value(), original);
@@ -327,13 +379,13 @@ void PreferencesTest::changesCompactUnitsWithKeyboard()
     choice = item(qPrintable(choiceName));
     QTRY_VERIFY(choice && choice->isVisible());
     QVERIFY(!choice->property("checked").toBool());
-    QVERIFY2(navigateTo(choice, Qt::Key_Backtab), "Backtab did not reach the unit choice");
+    QVERIFY2(focusUnitControl(window, choice, Qt::Key_Backtab), "Backtab did not reach the unit choice");
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(choice->property("checked").toBool());
     QCOMPARE(value(), original);
     auto *apply = item("applyProfileDistance");
     QVERIFY(apply);
-    QVERIFY2(navigateTo(apply, Qt::Key_Tab), "Tab did not reach Apply");
+    QVERIFY2(focusUnitControl(window, apply, Qt::Key_Tab), "Tab did not reach Apply");
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(value(), selected);
@@ -360,48 +412,19 @@ void PreferencesTest::changesCompactUnitsWithKeyboard()
     QCOMPARE(value(), selected);
     QTRY_VERIFY(button->hasActiveFocus());
     if (altitude) {
-        QCOMPARE(profiles.active(), QStringLiteral("default"));
-        profiles.setActive(QStringLiteral("car"));
-        profiles.setDistanceUnit(UnitFormatter::MilesFeet);
-        profiles.setAltitudeUnit(UnitFormatter::Meters);
-        QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
-        QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
-        profiles.setActive(QStringLiteral("default"));
-        QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
-        QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
-        settings.sync();
-        QCOMPARE(settings.status(), QSettings::NoError);
-        QSettings reopened(settings.fileName(), QSettings::IniFormat);
-        ApplicationProfiles restored(reopened);
-        QCOMPARE(restored.distanceUnit(), UnitFormatter::KilometersMeters);
-        QCOMPARE(restored.altitudeUnit(), UnitFormatter::Feet);
-        restored.setActive(QStringLiteral("car"));
-        QCOMPARE(restored.distanceUnit(), UnitFormatter::MilesFeet);
-        QCOMPARE(restored.altitudeUnit(), UnitFormatter::Meters);
+        verifyAltitudeProfilePersistence(profiles, settings);
+        if (QTest::currentTestFailed())
+            return;
     }
     if (speed) {
-        QCOMPARE(profiles.active(), QStringLiteral("default"));
-        profiles.setActive(QStringLiteral("car"));
-        profiles.setSpeedUnit(UnitFormatter::MilesPerHour);
-        profiles.setActive(QStringLiteral("default"));
-        QCOMPARE(profiles.speedUnit(), UnitFormatter::Knots);
-        settings.sync();
-        ApplicationProfiles restored(settings);
-        QCOMPARE(restored.speedUnit(), UnitFormatter::Knots);
-        restored.setActive(QStringLiteral("car"));
-        QCOMPARE(restored.speedUnit(), UnitFormatter::MilesPerHour);
+        verifySpeedProfilePersistence(profiles, settings);
+        if (QTest::currentTestFailed())
+            return;
     }
     if (angle) {
-        QCOMPARE(profiles.active(), QStringLiteral("default"));
-        profiles.setActive(QStringLiteral("car"));
-        profiles.setAngleUnit(UnitFormatter::Mils);
-        profiles.setActive(QStringLiteral("default"));
-        QCOMPARE(profiles.angleUnit(), UnitFormatter::CompassDegrees);
-        settings.sync();
-        ApplicationProfiles restored(settings);
-        QCOMPARE(restored.angleUnit(), UnitFormatter::CompassDegrees);
-        restored.setActive(QStringLiteral("car"));
-        QCOMPARE(restored.angleUnit(), UnitFormatter::Mils);
+        verifyAngleProfilePersistence(profiles, settings);
+        if (QTest::currentTestFailed())
+            return;
     }
 }
 
