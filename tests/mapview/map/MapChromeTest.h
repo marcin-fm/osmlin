@@ -10,4 +10,5 @@ private slots:
     void layout();
     void normalizesTransportOptions();
     void restoresTransportOverridesByProfile();
+    void restoresMapLabelsAcrossProfilesAndSessions();
 };

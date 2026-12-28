@@ -3,6 +3,7 @@
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
 #include "MapViewTest.h"
+#include "MapChromeTest.h"
 #include "MapComboTouch.h"
 #include "mapview/TestSupport.h"
 
@@ -85,7 +86,10 @@ void MapViewTest::selectsMapLabelPreferences()
     QCOMPARE(choices[1].toMap().value(QStringLiteral("id")).toString(), QStringLiteral("en"));
     QVERIFY(MapLabelPreferences::supports(QStringLiteral("zh-hant")));
     QVERIFY(!MapLabelPreferences::supports(QStringLiteral("en-US")));
+}
 
+void MapChromeTest::restoresMapLabelsAcrossProfilesAndSessions()
+{
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("labels.ini")), QSettings::IniFormat);
