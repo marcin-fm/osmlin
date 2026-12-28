@@ -1,3 +1,4 @@
+#include <optional>
 #include <OsmAndCore/QtExtensions.h>
 #include "RouteProviderInternal.h"
 #include "tracks/TrackStartPointFinder.h"
@@ -470,6 +471,41 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     return route;
 }
 
+namespace {
+std::optional<QPointF> trimToDestination(Route &route, const QPointF &destination, const Options &options)
+{
+    // GpxRouteHelper chooses the last near-equivalent track point and joins
+    // the requested endpoint if it is more than 60 m from that point.
+    qsizetype last = route.points.size() - 1;
+    double best = std::numeric_limits<double>::max();
+    for (qsizetype i = route.points.size(); i-- > 0;) {
+        if (options.progress && options.progress->cancelled)
+            return {};
+        const auto distance = geoCoordinate(route.points.at(i)).distanceTo(geoCoordinate(destination));
+        if (distance < best) {
+            last = i;
+            best = distance - 40;
+        }
+    }
+    const auto join = route.points.at(last);
+    if (last + 1 < route.points.size()) {
+        route.points.resize(last + 1);
+        route.edgeTimes.resize(last);
+        route.steps.removeIf([last](const auto &step) { return step.pointIndex > last; });
+        route.roads.removeIf([last](const auto &road) { return road.first >= last; });
+        for (auto &road : route.roads)
+            road.last = std::min(road.last, last);
+        route.alarms.removeIf([last](const auto &alarm) { return alarm.first > last; });
+        for (auto &alarm : route.alarms)
+            alarm.last = std::min(alarm.last, last);
+        route.updateTerminalTunnelWarnings();
+        route.trafficLights.removeIf([last](const auto index) { return index > last; });
+    }
+    route.stopIndices.clear();
+    return join;
+}
+}
+
 RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection &selection, const QList<QUrl> &maps,
                                                            const QString &profile, const TrackApproach &approach,
                                                            const Options &options, const QPointF &destination,
@@ -516,34 +552,10 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
     auto route = followTrack(selection, maps, profile, approach, options);
     if (!route.error.isEmpty() || route.points.isEmpty())
         return route;
-    // GpxRouteHelper chooses the last near-equivalent track point and joins
-    // the requested endpoint if it is more than 60 m from that point.
-    qsizetype last = route.points.size() - 1;
-    double best = std::numeric_limits<double>::max();
-    for (qsizetype i = route.points.size(); i-- > 0;) {
-        if (options.progress && options.progress->cancelled)
-            return {};
-        const auto distance = geoCoordinate(route.points.at(i)).distanceTo(geoCoordinate(destination));
-        if (distance < best) {
-            last = i;
-            best = distance - 40;
-        }
-    }
-    const auto join = route.points.at(last);
-    if (last + 1 < route.points.size()) {
-        route.points.resize(last + 1);
-        route.edgeTimes.resize(last);
-        route.steps.removeIf([last](const auto &step) { return step.pointIndex > last; });
-        route.roads.removeIf([last](const auto &road) { return road.first >= last; });
-        for (auto &road : route.roads)
-            road.last = std::min(road.last, last);
-        route.alarms.removeIf([last](const auto &alarm) { return alarm.first > last; });
-        for (auto &alarm : route.alarms)
-            alarm.last = std::min(alarm.last, last);
-        route.updateTerminalTunnelWarnings();
-        route.trafficLights.removeIf([last](const auto index) { return index > last; });
-    }
-    route.stopIndices.clear();
+    const auto endpoint = trimToDestination(route, destination, options);
+    if (!endpoint)
+        return {};
+    const auto join = *endpoint;
     const auto finalGap = geoCoordinate(join).distanceTo(geoCoordinate(destination));
     if (finalGap > 60) {
         auto connector = approach.routeConnections && usesOfflineRouter(profile)
