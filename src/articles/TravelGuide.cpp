@@ -2,6 +2,7 @@
 
 #include "TravelGuide.h"
 #include "ArticleTracks.h"
+#include "TravelBook.h"
 #include "desktop/GeoLink.h"
 #include "OfflineArticleText.h"
 #include "NetworkConnection.h"
@@ -20,7 +21,6 @@
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
-#include <QFileInfo>
 #include <QGeoCoordinate>
 #include <QImageReader>
 #include <QLocale>
@@ -36,7 +36,6 @@
 #include <limits>
 
 namespace {
-const auto english = QStringLiteral("en");
 const auto description = QStringLiteral("description");
 const auto content = QStringLiteral("content");
 const auto parentTitle = QStringLiteral("is_part");
@@ -50,25 +49,6 @@ const auto travelCategory = QStringLiteral("travel");
 const auto articleCategory = QStringLiteral("route_article");
 const QHash<QString, QStringList> articleCategories{{travelCategory, {articleCategory}}};
 constexpr qsizetype maxArticleImageBytes = 8 * 1024 * 1024;
-
-QString localBookPath(const QUrl &url)
-{
-    if (!url.isLocalFile())
-        return {};
-    const QFileInfo file(url.toLocalFile());
-    if (!file.isFile() || !file.isReadable()
-        || !file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
-        return {};
-    return file.canonicalFilePath();
-}
-
-QString tagValue(const QHash<QString, QString> &tags, const QString &tag, const QString &language)
-{
-    auto value = tags.value(tag + QLatin1Char(':') + language);
-    if (value.isEmpty() && language == english)
-        value = tags.value(tag);
-    return value;
-}
 
 bool isWebLink(const QUrl &url)
 {
@@ -108,7 +88,7 @@ QVariantList findArticles(const QList<QUrl> &books, const QString &query, const 
     OsmAnd::ObfsCollection collection;
     // Each search owns its readers; closing the page cannot invalidate a worker's OBF handles.
     for (const auto &book : books) {
-        const auto path = localBookPath(book);
+        const auto path = TravelBook::localBookPath(book);
         if (!path.isEmpty())
             collection.addFile(path);
     }
@@ -144,12 +124,12 @@ QVariantList findArticles(const QList<QUrl> &books, const QString &query, const 
             if (exact && title.compare(query, Qt::CaseInsensitive) != 0)
                 return false;
             auto parent = poi->getDecodedValue(parentTitle + QLatin1Char(':') + lang);
-            if (lang == english && parent.isEmpty())
+            if (lang == TravelBook::english && parent.isEmpty())
                 parent = poi->getDecodedValue(parentTitle);
             // Android indexes an article's languages via description:* or is_part:*.
             const auto raw = poi->getDecodedValue(description + QLatin1Char(':') + lang);
             if (parent.isEmpty() && raw.isEmpty()
-                && (lang != english || (poi->getDecodedValue(description).isEmpty()
+                && (lang != TravelBook::english || (poi->getDecodedValue(description).isEmpty()
                                       && poi->getDecodedValue(content).isEmpty())))
                 return false;
             const auto id = poi->getDecodedValue(routeId);
@@ -208,8 +188,8 @@ QVariantList findArticles(const QList<QUrl> &books, const QString &query, const 
         return result;
     };
     auto results = searchLanguage(language);
-    if (!exact && results.isEmpty() && language != english && !controller->isAborted())
-        results = searchLanguage(english);
+    if (!exact && results.isEmpty() && language != TravelBook::english && !controller->isAborted())
+        results = searchLanguage(TravelBook::english);
     return results;
 }
 
@@ -227,13 +207,13 @@ QVariantMap TravelGuide::fromTags(const QHash<QString, QString> &tags, const QHa
             languages.insert(suffix);
     }
     if (!tags.value(description).isEmpty() || !tags.value(content).isEmpty())
-        languages.insert(english);
+        languages.insert(TravelBook::english);
 
     QVariantMap translations;
     for (const auto &lang : std::as_const(languages)) {
-        auto body = tagValue(tags, description, lang);
+        auto body = TravelBook::tagValue(tags, description, lang);
         if (body.isEmpty())
-            body = tagValue(tags, content, lang);
+            body = TravelBook::tagValue(tags, content, lang);
         const auto parsed = OfflineArticleText::parse(
             body, QStringLiteral("https://%1.wikivoyage.org/").arg(lang));
         auto images = parsed.images;
@@ -260,7 +240,7 @@ QVariantMap TravelGuide::fromTags(const QHash<QString, QString> &tags, const QHa
                                                   {QStringLiteral("images"), images},
                                                   {QStringLiteral("imageCount"), parsed.imageCount
                                                        + (imageTitle.isEmpty() ? 0 : 1)},
-                                                  {QStringLiteral("parent"), tagValue(tags, parentTitle, lang)}});
+                                                  {QStringLiteral("parent"), TravelBook::tagValue(tags, parentTitle, lang)}});
     }
     if (translations.isEmpty())
         return {};
@@ -269,7 +249,7 @@ QVariantMap TravelGuide::fromTags(const QHash<QString, QString> &tags, const QHa
         if (ordered.removeOne(lang))
             ordered.prepend(lang);
     };
-    prioritize(english);
+    prioritize(TravelBook::english);
     prioritize(language);
     const auto translation = translations.value(ordered.constFirst()).toMap();
     auto id = tags.value(routeId);
@@ -292,7 +272,7 @@ TravelGuide::TravelGuide(QSettings &settings, QObject *parent)
     m_imageCacheDirectory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
         + QStringLiteral("/article-images");
     for (const auto &path : settings.value(bookPaths).toStringList()) {
-        const auto existing = localBookPath(QUrl::fromLocalFile(path));
+        const auto existing = TravelBook::localBookPath(QUrl::fromLocalFile(path));
         if (!existing.isEmpty()) {
             const auto book = QUrl::fromLocalFile(existing);
             if (!m_books.contains(book))
@@ -440,7 +420,7 @@ bool TravelGuide::busy() const { return m_busy; }
 
 bool TravelGuide::addBook(const QUrl &file)
 {
-    const auto path = localBookPath(file);
+    const auto path = TravelBook::localBookPath(file);
     if (path.isEmpty()) {
         setError(tr("Choose a readable .travel.obf file."));
         return false;

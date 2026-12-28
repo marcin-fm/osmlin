@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 #include "ArticleTracks.h"
+#include "TravelBook.h"
 #include "OfflineArticleText.h"
 #include "tracks/Tracks.h"
 #include <OsmAndCore/Data/Amenity.h>
@@ -14,7 +15,6 @@
 #include <OsmAndCore/Utilities.h>
 #include <QBuffer>
 #include <QCoreApplication>
-#include <QFileInfo>
 #include <QGeoCoordinate>
 #include <QSettings>
 #include <QTimer>
@@ -23,7 +23,6 @@
 #include <utility>
 
 namespace {
-const auto english = QStringLiteral("en");
 const auto description = QStringLiteral("description");
 const auto routeId = QStringLiteral("route_id");
 const auto routeRef = QStringLiteral("ref");
@@ -31,26 +30,6 @@ const auto sourceBook = QStringLiteral("book");
 const auto savedArticles = QStringLiteral("travel/saved");
 const auto articleId = QStringLiteral("id");
 const auto travelCategory = QStringLiteral("travel");
-QString localBookPath(const QUrl &url)
-{
-    if (!url.isLocalFile())
-        return {};
-    const QFileInfo file(url.toLocalFile());
-    if (!file.isFile() || !file.isReadable()
-        || !file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
-        return {};
-    return file.canonicalFilePath();
-}
-
-QString tagValue(const QHash<QString, QString> &tags, const QString &tag, const QString &language)
-{
-    auto value = tags.value(tag + QLatin1Char(':') + language);
-    if (value.isEmpty() && language == english)
-        value = tags.value(tag);
-    return value;
-}
-
-
 std::shared_ptr<OsmAnd::GpxDocument> findArticleTrack(
     const QString &book, const QVariantMap &article, const QString &language,
     const std::shared_ptr<OsmAnd::SimpleQueryController> &controller)
@@ -82,7 +61,7 @@ std::shared_ptr<OsmAnd::GpxDocument> findArticleTrack(
             waypoint->position = OsmAnd::Utilities::convert31ToLatLon(poi->position31);
             waypoint->name = poi->getName(language, false);
             waypoint->description = OfflineArticleText::plainText(
-                tagValue(poi->getDecodedValuesHash(), description, language));
+                TravelBook::tagValue(poi->getDecodedValuesHash(), description, language));
             document->points.append(std::move(waypoint));
             return false;
         };
@@ -155,7 +134,7 @@ ArticleTracks::ArticleTracks(QSettings &settings, QList<QUrl> &books, QVariantLi
 void ArticleTracks::snapshot(const QVariantMap &article, const QString &id)
 {
     const auto generation = ++m_saveGeneration[id];
-    const auto book = localBookPath(QUrl::fromLocalFile(article.value(sourceBook).toString()));
+    const auto book = TravelBook::localBookPath(QUrl::fromLocalFile(article.value(sourceBook).toString()));
     if (!book.isEmpty() && m_books.contains(QUrl::fromLocalFile(book))) {
         for (const auto &language : article.value(QStringLiteral("languages")).toStringList()) {
             auto *watcher = new QFutureWatcher<std::shared_ptr<OsmAnd::GpxDocument>>(this);
@@ -217,7 +196,7 @@ void ArticleTracks::finishSavedTracks()
 
 bool ArticleTracks::loadArticleTrack(const QVariantMap &article, const QString &language)
 {
-    const auto book = localBookPath(QUrl::fromLocalFile(article.value(sourceBook).toString()));
+    const auto book = TravelBook::localBookPath(QUrl::fromLocalFile(article.value(sourceBook).toString()));
     const auto id = article.value(articleId).toString();
     if (m_trackController || id.isEmpty()
         || !article.value(QStringLiteral("translations")).toMap().contains(language))
