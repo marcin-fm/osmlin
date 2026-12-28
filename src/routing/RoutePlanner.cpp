@@ -1,4 +1,3 @@
-#include <OsmAndCore/Utilities.h>
 #include <OsmAndCore/GpxDocument.h>
 
 #include "RoutePlanner.h"
@@ -8,7 +7,6 @@
 #include "options/RecalculationPreferences.h"
 #include "presentation/RouteDisplayPositionPolicy.h"
 #include "recovery/NavigationRecovery.h"
-#include "options/SettingsProfileFlags.h"
 #include "options/ApplicationRoutingSelection.h"
 #include "announcements/VoicePreferences.h"
 #include "presentation/RouteDuration.h"
@@ -17,24 +15,16 @@
 #include "presentation/DirectionsPdfExport.h"
 #include "provider/TrackReverseDestination.h"
 #include "calculation/SimulationSpeedPolicy.h"
-#include "calculation/RouteCalculationRequest.h"
 
 #include "tracks/Tracks.h"
 #include "tracks/analysis/TrackAnalysisService.h"
 
+#include <QDateTime>
 #include <QLocale>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QScopedValueRollback>
-#include <QSet>
 #include <QSettings>
-#include <QThread>
-#include <QUuid>
 
 #include <algorithm>
-#include <iterator>
-#include <limits>
-#include <type_traits>
+#include <initializer_list>
 #include <utility>
 
 static_assert(RoutePlanner::ZoomOff == 0 && RoutePlanner::ZoomClose == 1
@@ -408,7 +398,6 @@ double RoutePlanner::distanceToRoutePoint(qsizetype point) const
     return m_progressSession.matcher().distanceToPoint(m_progressSession.measured(), point);
 }
 
-
 QList<double> RoutePlanner::simulationSpeeds() const
 {
     QList<double> speedLimits;
@@ -710,21 +699,6 @@ QGeoCoordinate RoutePlanner::accessibilityDirectionTarget() const
     return geoCoordinate(m_result.m_route.steps.at(step).location);
 }
 
-bool RoutePlanner::followingTrack() const
-{
-    return m_trackFollowing.active();
-}
-
-bool RoutePlanner::trackUsesRoutePoints() const
-{
-    return m_trackFollowing.usesRoutePoints();
-}
-
-bool RoutePlanner::trackHasSavedRoute() const
-{
-    return m_trackFollowing.hasSavedRoute();
-}
-
 void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 {
     if (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused() || m_trackFollowing.recalculateReverse() == enabled)
@@ -848,20 +822,6 @@ void RoutePlanner::repeatDirection()
 
 
 
-
-void RoutePlanner::setMaps(const QList<QUrl> &maps)
-{
-    if (m_maps == maps)
-        return;
-    m_avoidedRoads.discardLookup();
-    const bool coverageRemoved = std::any_of(m_maps.cbegin(), m_maps.cend(), [&maps](const auto &oldMap) {
-        return !maps.contains(oldMap);
-    });
-    m_maps = maps;
-    emit canAvoidRoadChanged();
-    if (coverageRemoved && !m_recovery.pending() && m_profileTransaction.router() != RouteProvider::aircraftProfile)
-        clear();
-}
 
 void RoutePlanner::choosePoint(const QPointF &point)
 {
@@ -1028,40 +988,6 @@ void RoutePlanner::reverse()
     emit nextTargetChanged();
     if (current())
         calculate();
-}
-
-void RoutePlanner::calculate(Reset mode)
-{
-    if (m_calculationLifecycle.beginCalculation() && !resetNavigation(mode))
-        return;
-    const auto publication = ++m_resultPublication;
-    const QPointer<RoutePlanner> alive(this);
-    const auto current = [&] { return alive && alive->m_resultPublication == publication; };
-    if (m_calculationLifecycle.quickActionGuidance() && m_presentation.setNavigation({})) {
-        emit navigationChanged();
-        if (!current())
-            return;
-    }
-    m_result.clear();
-    m_alarmGuidance.clearIndex();
-    setState(Calculating);
-    if (!current())
-        return;
-    emit routeChanged();
-    if (!current())
-        return;
-    if (!m_recovery.restoring() || recoveryCurrent(m_recovery.attempt()))
-        startCalculation(m_planning.targets.start(), true);
-}
-
-void RoutePlanner::startCalculation(const QPointF &start, bool replacementRequest)
-{
-    const auto factory = [this, start] {
-        return RouteCalculationRequest::start(
-            {m_maps, m_planning.targets, m_profileTransaction, m_routingOptions, m_avoidedRoads, m_settings,
-             m_trackFollowing, m_progressSession, m_calculationLifecycle.reroute, m_calculationLifecycle.resumingGuidance()}, start);
-    };
-    m_calculationLifecycle.schedule(factory, replacementRequest);
 }
 
 void RoutePlanner::setState(State state)

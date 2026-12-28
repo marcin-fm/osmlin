@@ -581,7 +581,7 @@ void TrackTargetTest::queuedCalculationUsesCurrentRequest()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
-    planner.startCalculation(planner.m_planning.targets.start(), true);
+    planner.startCalculation();
     planner.m_calculationLifecycle.scheduler.discardCurrent();
     planner.m_profileTransaction.commitRouter(QStringLiteral("bicycle"));
     planner.m_planning.targets.m_start = {11, 12};
@@ -614,7 +614,7 @@ void TrackTargetTest::clearingQueuedCalculationCancelsReplacement()
     QPromise<RouteProvider::Route> pending;
     pending.start();
     planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
-    planner.startCalculation({1, 2}, true);
+    planner.startCalculation();
     QStringList events;
     connect(&planner.m_calculationLifecycle.scheduler, &RouteCalculationScheduler::replacementRequested, this,
             [&] { events << "replacement"; });
@@ -636,7 +636,7 @@ void TrackTargetTest::clearDuringReplacementDispatchStopsAdmission()
     pending.start();
     planner.m_state = RoutePlanner::Calculating;
     planner.m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
-    planner.startCalculation({1, 2}, true);
+    planner.startCalculation();
     bool cleared = false;
     int successes = 0, failedStates = 0;
     connect(&planner, &RoutePlanner::routeCalculationSucceeded, this, [&] { ++successes; });
@@ -671,7 +671,7 @@ void TrackTargetTest::deletionDuringReplacementDispatchStopsAdmission()
     pending.start();
     planner->m_state = RoutePlanner::Calculating;
     planner->m_calculationLifecycle.schedule([&] { return pending.future(); }, true);
-    planner->startCalculation({1, 2}, true);
+    planner->startCalculation();
     bool entered = false, idleAtDispatch = false;
     quint64 generationAtDispatch = 0;
     int successes = 0, failedStates = 0;

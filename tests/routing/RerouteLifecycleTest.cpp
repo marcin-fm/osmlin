@@ -129,7 +129,7 @@ void RerouteLifecycleTest::clearingDuringReplacementDispatchDiscardsReroute()
     connect(&scheduler, &RouteCalculationScheduler::replacementRequested, &scheduler, [&] {
         ++replacements;
         lifecycle.schedule([&] { return reroute.future(); }, false);
-        lifecycle.reset(false, true, true, false);
+        lifecycle.reset(false, true, true);
     });
     connect(&scheduler, &RouteCalculationScheduler::resultReady, &scheduler,
             [&](const RouteProvider::Route &) { ++results; });

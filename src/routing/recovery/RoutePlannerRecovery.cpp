@@ -194,10 +194,9 @@ bool RoutePlanner::resetNavigation(Reset mode)
     // Stopping guidance leaves ordinary planning in progress. This includes
     // the interval between a worker finishing and its replacement starting.
     // A new plan, clear or cancelled resume always supersedes admission.
-    const bool guidanceActive = m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused();
     const bool arrived = arrivalPending();
     const auto calculation = m_calculationLifecycle.reset(mode == Reset::Stop, clearRoute,
-                                                          m_state == Calculating, guidanceActive);
+                                                          m_state == Calculating);
     if (!calculation.preservePublication)
         ++m_resultPublication;
     const auto publication = m_resultPublication;
@@ -207,8 +206,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
     const auto current = [&] { return alive && alive->m_resultPublication == publication; };
     const auto saved = m_settings ? m_settings->value(NavigationRecovery::activeRouteKey) : QVariant();
     const bool editing = clearRoute && m_planning.draft.active();
-    const bool resuming = calculation.resuming;
-    const bool trim = (m_calculationLifecycle.live().guiding() || m_calculationLifecycle.live().paused()) && m_progressSession.passed() > 0;
+    const bool trim = calculation.guidanceActive && m_progressSession.passed() > 0;
     const bool track = clearRoute && followingTrack();
     const bool stopsRemoved = (clearRoute && !m_planning.targets.allStops().isEmpty()) || trim;
     const auto previous = m_state;
@@ -229,7 +227,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
             m_planning.targets.retainStops(stops());
         m_progressSession.resetStops();
     }
-    const auto presentation = m_presentation.reset(guidanceActive);
+    const auto presentation = m_presentation.reset(calculation.guidanceActive);
     m_calculationLifecycle.resetPresentation(presentation.guidance);
     if (clearRoute) {
         m_waitingForLinkedRouteFix = false;
@@ -258,7 +256,7 @@ bool RoutePlanner::resetNavigation(Reset mode)
                  && !publish(true, &RoutePlanner::resumePendingChanged))
             return false;
     }
-    return publish(resuming && previous == Calculating, &RoutePlanner::stateChanged)
+    return publish(calculation.notifyStateEarly, &RoutePlanner::stateChanged)
         && publish(trim, &RoutePlanner::stopsChanged)
         && publish(presentation.edge, &RoutePlanner::routeEdgeChanged)
         && publish(presentation.guidance, &RoutePlanner::stopSpeaking)
@@ -267,13 +265,18 @@ bool RoutePlanner::resetNavigation(Reset mode)
         && publish(track, &RoutePlanner::trackSelectionChanged)
         && publish(track, &RoutePlanner::trackChanged)
         && publish(stopsRemoved && !trim, &RoutePlanner::stopsChanged)
-        && publish(previous != m_state && !(resuming && previous == Calculating), &RoutePlanner::stateChanged)
+        && publish(previous != m_state && !calculation.notifyStateEarly, &RoutePlanner::stateChanged)
         && publish(clearRoute, &RoutePlanner::routeChanged)
         && publish(clearRoute, &RoutePlanner::nextTargetChanged)
         // A settings reload owns the saved journey, but the live route still
         // needs its new calculation if neither it nor its router was replaced.
         && (installation == m_recovery.installation()
             || (mode == Reset::Replan && router == m_profileTransaction.routerRevision()));
+}
+
+bool RoutePlanner::isCurrentTrackSelection(const QString &revision) const
+{
+    return followingTrack() && revision == QString::number(m_trackFollowing.selectionRevision());
 }
 
 bool RoutePlanner::followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix,

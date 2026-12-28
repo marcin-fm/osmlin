@@ -15,12 +15,8 @@
 #include "provider/TrackFollowingState.h"
 #include "stop-edit/RoutePlanningSession.h"
 #include "recovery/NavigationRecovery.h"
-#include "guidance/LiveGuidance.h"
-#include "RouteProximity.h"
-#include "calculation/RouteCalculationScheduler.h"
 #include "calculation/CalculationLifecycle.h"
 #include "calculation/RouteResult.h"
-#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -293,20 +289,20 @@ public:
     QGeoCoordinate accessibilityDestination() const;
     QGeoCoordinate accessibilityDirectionTarget() const;
     const RouteProgress::Update *progressForFix(const QGeoPositionInfo &fix) const;
-    bool followingTrack() const;
+    bool followingTrack() const { return m_trackFollowing.active(); }
     bool trackFromBeginning() const { return m_trackFollowing.fromBeginning(); }
     const RouteProvider::TrackSelection &trackSelection() const { return m_trackFollowing.selection(); }
     TrackFollowingState &trackFollowingState() { return m_trackFollowing; }
     const TrackFollowingState &trackFollowingState() const { return m_trackFollowing; }
     void setTrackFromBeginning(bool enabled);
     bool trackRouteConnections() const { return m_trackFollowing.routeConnections(); }
-    bool trackUsesRoutePoints() const;
+    bool trackUsesRoutePoints() const { return m_trackFollowing.usesRoutePoints(); }
     bool trackConnectRoutePointsStraight() const { return m_trackFollowing.connectRoutePointsStraight(); }
     void setTrackConnectRoutePointsStraight(bool enabled);
     bool trackReverse() const { return m_trackFollowing.reverse(); }
     bool trackRecalculateReverse() const { return m_trackFollowing.recalculateReverse(); }
     void setTrackRecalculateReverse(bool enabled);
-    bool trackHasSavedRoute() const;
+    bool trackHasSavedRoute() const { return m_trackFollowing.hasSavedRoute(); }
     void setTrackRouteConnections(bool enabled);
     bool canSaveTrack() const;
 
@@ -327,10 +323,7 @@ public:
     void beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix);
     bool followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix,
                      quint64 *acceptedRevision = nullptr);
-    Q_INVOKABLE bool isCurrentTrackSelection(const QString &revision) const
-    {
-        return followingTrack() && revision == QString::number(m_trackFollowing.selectionRevision());
-    }
+    Q_INVOKABLE bool isCurrentTrackSelection(const QString &revision) const;
     bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix);
 
     Q_INVOKABLE void begin();
@@ -451,7 +444,7 @@ private:
     QString guidanceText(const RouteProgress::Update &progress) const;
     void refreshUnits();
     void calculate(Reset mode = Reset::Plan);
-    void startCalculation(const QPointF &start, bool replacementRequest = false);
+    void startCalculation(std::optional<QPointF> rerouteStart = std::nullopt);
     void acceptCalculationResult(const RouteProvider::Route &result);
     void finishReroute(RouteProvider::Route route);
     void setState(State state);

@@ -28,6 +28,7 @@ private slots:
     void clearReentryBoundaries();
     void stopOwnsFailedRetryDuringArrivalDismissal();
     void clearCommitsBeforeNestedDraft();
+    void clearCalculationWithResidualGuidance();
     void stopDuringGuidanceRetarget_data();
     void stopDuringGuidanceRetarget();
     void deletionDuringQueuedReplan();

@@ -123,7 +123,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &position, bool estimat
                                progress.wrongDirection, wrongDirectionRecalculation(),
                                m_profileTransaction.router() == RouteProvider::aircraftProfile, m_calculationLifecycle.scheduler)) {
         const auto location = fix.coordinate();
-        startCalculation({location.longitude(), location.latitude()});
+        startCalculation(QPointF(location.longitude(), location.latitude()));
         if (!current())
             return;
     }

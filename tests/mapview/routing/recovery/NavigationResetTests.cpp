@@ -136,6 +136,28 @@ void TrackTargetTest::clearCommitsBeforeNestedDraft()
     QCOMPARE(planner.state(), RoutePlanner::Idle);
 }
 
+void TrackTargetTest::clearCalculationWithResidualGuidance()
+{
+    for (bool resuming : {false, true}) {
+        RoutePlanner planner;
+        planner.m_state = RoutePlanner::Calculating;
+        if (resuming)
+            planner.m_calculationLifecycle.restoreGuidance(false);
+        planner.m_presentation.setGuidance(QStringLiteral("turn"));
+        QStringList events;
+        connect(&planner, &RoutePlanner::resumePendingChanged, this, [&] { events << "resume"; });
+        connect(&planner, &RoutePlanner::stateChanged, this, [&] { events << "state"; });
+        connect(&planner, &RoutePlanner::stopSpeaking, this, [&] { events << "stop"; });
+        connect(&planner, &RoutePlanner::guidanceChanged, this, [&] { events << "guidance"; });
+        connect(&planner, &RoutePlanner::routeChanged, this, [&] { events << "route"; });
+        planner.clear();
+        QCOMPARE(planner.state(), RoutePlanner::Idle);
+        QVERIFY(planner.guidance().isEmpty());
+        QCOMPARE(events, resuming ? QStringList({"resume", "state", "stop", "guidance", "route"})
+                                  : QStringList({"resume", "stop", "guidance", "state", "route"}));
+    }
+}
+
 void TrackTargetTest::stopDuringGuidanceRetarget_data()
 {
     QTest::addColumn<bool>("paused");

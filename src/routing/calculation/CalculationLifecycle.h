@@ -6,6 +6,8 @@
 #include "routing/recovery/NavigationRecovery.h"
 #include "routing/guidance/LiveGuidance.h"
 
+struct RouteCalculationSources;
+
 // Owns scheduling and the logical calculation transaction; the planner publishes effects.
 class CalculationLifecycle
 {
@@ -15,6 +17,8 @@ public:
         Outcome outcome;
         std::optional<ArrivalRecalculation::Snapshot> previous;
     };
+
+    void scheduleRequest(const RouteCalculationSources &sources, std::optional<QPointF> rerouteStart);
 
     // Reroutes have already passed the busy/eligibility check. A replacement
     // may still be pending while the finished signal is being dispatched.
@@ -124,12 +128,14 @@ public:
 
     struct ResetEffects {
         bool preservePublication;
-        bool resuming;
+        bool guidanceActive;
+        bool notifyStateEarly;
         bool idle;
     };
 
-    ResetEffects reset(bool stopping, bool clearing, bool calculating, bool guidanceActive)
+    ResetEffects reset(bool stopping, bool clearing, bool calculating)
     {
+        const bool guidanceActive = m_live.guiding() || m_live.paused();
         m_live.beginReset();
         const bool resuming = guidance.resuming();
         const bool preserve = stopping && calculating && !resuming && !guidanceActive;
@@ -139,7 +145,7 @@ public:
             guidance = {};
             scheduler.cancelPendingAndDiscard();
         }
-        return {preserve, resuming, cancel && (calculating || clearing)};
+        return {preserve, guidanceActive, resuming && calculating, cancel && (calculating || clearing)};
     }
 
     void resetPresentation(bool guidanceChanged)
