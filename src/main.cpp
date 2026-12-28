@@ -230,6 +230,35 @@ void dispatchLaunch(const DesktopLaunch &launch, QObject *window, MapView *map, 
                                   Q_ARG(QVariant, QVariant(inputs.backupFile.fileName())));
 }
 
+void connectAverageSpeed(MapLocation &location, AverageSpeed &averageSpeed, ApplicationProfiles &profiles)
+{
+    QObject::connect(&location, &MapLocation::deviceFixChanged, &averageSpeed,
+                     [&averageSpeed](const QGeoPositionInfo &fix) {
+        averageSpeed.addFix(fix, QDateTime::currentMSecsSinceEpoch());
+    });
+    const auto startAverageLocation = [&profiles, &location] {
+        for (const auto &entry : profiles.widgets()) {
+            const auto widget = entry.toMap();
+            if (widget.value(QStringLiteral("id")) == QLatin1String("average_speed")
+                && widget.value(QStringLiteral("enabled")).toBool()) {
+                location.startUpdates();
+                break;
+            }
+        }
+    };
+    QObject::connect(&profiles, &ApplicationProfiles::widgetsChanged, &location, startAverageLocation);
+    QObject::connect(&profiles, &ApplicationProfiles::activeChanged, &location, startAverageLocation);
+    startAverageLocation();
+}
+
+void connectWeatherDownloads(MapDownloads &downloads, WeatherForecast &weather)
+{
+    downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
+    downloads.setWeatherReplacementHooks([&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
+                                         [&weather](bool installed) { weather.finishCatalogReplacement(installed); });
+    QObject::connect(&downloads, &MapDownloads::mapRemoved, &weather, &WeatherForecast::localFileRemoved);
+}
+
 void connectDownloadedCatalogs(MapDownloads &downloads, TravelGuide &travelGuide, Astronomy &astronomy,
                                const QDir &dataDir)
 {
@@ -397,23 +426,7 @@ int main(int argc, char **argv)
             QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
             QStringLiteral("PrepareForSleep"), &location, SLOT(prepareForSleep(bool)));
         AverageSpeed averageSpeed;
-        QObject::connect(&location, &MapLocation::deviceFixChanged, &averageSpeed,
-                         [&averageSpeed](const QGeoPositionInfo &fix) {
-            averageSpeed.addFix(fix, QDateTime::currentMSecsSinceEpoch());
-        });
-        const auto startAverageLocation = [&] {
-            for (const auto &entry : profiles.widgets()) {
-                const auto widget = entry.toMap();
-                if (widget.value(QStringLiteral("id")) == QLatin1String("average_speed")
-                    && widget.value(QStringLiteral("enabled")).toBool()) {
-                    location.startUpdates();
-                    break;
-                }
-            }
-        };
-        QObject::connect(&profiles, &ApplicationProfiles::widgetsChanged, &location, startAverageLocation);
-        QObject::connect(&profiles, &ApplicationProfiles::activeChanged, &location, startAverageLocation);
-        startAverageLocation();
+        connectAverageSpeed(location, averageSpeed, profiles);
         NavigationInfo navigationInfo(location, profiles, settings);
         OsmAccount osmAccount(qEnvironmentVariable("OSMLIN_OSM_CLIENT_ID"));
         OsmGpxUpload osmGpxUpload(tracks, osmAccount, settings);
@@ -434,10 +447,7 @@ int main(int argc, char **argv)
         connectDownloadedCatalogs(downloads, travelGuide, astronomy, dataDir);
         HelpContent helpContent(dataDir.filePath(QStringLiteral("help-cache")));
         WeatherForecast weather(settings, dataDir.filePath(QStringLiteral("weather")), {}, nullptr, &profiles);
-        downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
-        downloads.setWeatherReplacementHooks([&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
-                                             [&weather](bool installed) { weather.finishCatalogReplacement(installed); });
-        QObject::connect(&downloads, &MapDownloads::mapRemoved, &weather, &WeatherForecast::localFileRemoved);
+        connectWeatherDownloads(downloads, weather);
         HeartRateSensor heartRateSensor(settings, profiles);
         AntHeartRateSensor antHeartRateSensor;
         AisReceiver aisReceiver(settings);
