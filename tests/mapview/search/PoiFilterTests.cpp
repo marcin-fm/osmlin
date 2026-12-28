@@ -594,15 +594,8 @@ void PoiFilterTest::prefersSelectedAdditionalToRawTag()
     }
 }
 
-void PoiFilterTest::interpretsLocalizedNamesAndContacts()
+static void verifyContactChoices(OsmAnd::Amenity &place)
 {
-    OsmAnd::Amenity place(nullptr);
-    place.nativeName = QStringLiteral("Local name");
-    place.localizedNames.insert(QStringLiteral("name:de"), QStringLiteral("Deutscher Name"));
-    place.decodedValuesOverride.insert(QStringLiteral("alt_name:fr"), QStringLiteral("Ancien; Autre"));
-    place.decodedValuesOverride.insert(QStringLiteral("alt_name"), QStringLiteral("Historic"));
-    const auto details = PoiInterpretation::details(place);
-    QVERIFY(!details.contains(QStringLiteral("contacts")));
     place.decodedValuesOverride.insert(QStringLiteral("phone"), QStringLiteral(" +1 234 ; , 555-123 "));
     place.decodedValuesOverride.insert(QStringLiteral("email"), QStringLiteral("a@example.org; b@example.org"));
     place.decodedValuesOverride.insert(QStringLiteral("website"), QStringLiteral("example.org; javascript:alert(1)"));
@@ -622,6 +615,20 @@ void PoiFilterTest::interpretsLocalizedNamesAndContacts()
     QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org?subject=x")).isEmpty());
     QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("website"), QStringLiteral("https://user@example.org")).isEmpty());
     QVERIFY(PoiInterpretation::contactUrl(QStringLiteral("website"), QStringLiteral("file:///etc/passwd")).isEmpty());
+}
+
+void PoiFilterTest::interpretsLocalizedNamesAndContacts()
+{
+    OsmAnd::Amenity place(nullptr);
+    place.nativeName = QStringLiteral("Local name");
+    place.localizedNames.insert(QStringLiteral("name:de"), QStringLiteral("Deutscher Name"));
+    place.decodedValuesOverride.insert(QStringLiteral("alt_name:fr"), QStringLiteral("Ancien; Autre"));
+    place.decodedValuesOverride.insert(QStringLiteral("alt_name"), QStringLiteral("Historic"));
+    const auto details = PoiInterpretation::details(place);
+    QVERIFY(!details.contains(QStringLiteral("contacts")));
+    verifyContactChoices(place);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(details.value(QStringLiteral("names")).toMap().value(QStringLiteral("de")).toString(),
              QStringLiteral("Deutscher Name"));
     QCOMPARE(details.value(QStringLiteral("alternateNames")).toMap().value(QStringLiteral("fr")).toString(),
