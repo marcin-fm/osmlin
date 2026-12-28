@@ -186,12 +186,13 @@ void TrackRecordingFilterTest::samplesAcrossWallClockJumps()
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("26000"));
     now = 1000; // A rollback must not suppress a sample past the elapsed interval.
     elapsed = 11000;
-    monitoring.reportFix(locationAt(100, 24.17), 50, route);
+    monitoring.reportFix(locationAt(100, 24.19), 50, route);
     QCOMPARE(server.requests.size(), 2);
     elapsed = 11001;
     monitoring.reportFix(locationAt(1, 24.17), 50, route);
     QTRY_COMPARE(server.requests.size(), 3);
     const QUrlQuery rollbackQuery(server.requests.last());
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("lon")), QStringLiteral("24.17"));
     QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("time")), QStringLiteral("1000"));
     QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("181000"));
     QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("stop")), QStringLiteral("101000"));
