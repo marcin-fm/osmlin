@@ -16,6 +16,7 @@ RouteCalculationScheduler::RouteCalculationScheduler(QObject *parent) : QObject(
 
 RouteCalculationScheduler::~RouteCalculationScheduler()
 {
+    cancelPendingAndDiscard();
     waitForFinished();
 }
 
@@ -23,8 +24,10 @@ void RouteCalculationScheduler::schedule(Request request, const Factory &factory
 {
     // Never detach a running calculation: shutdown must join it before ReleaseCore.
     if (m_busy) {
-        if (request == Request::Replan)
+        if (request == Request::Replan) {
             m_completion = Completion::Replace;
+            discardCurrent();
+        }
         return;
     }
     ++m_generation;
@@ -32,5 +35,6 @@ void RouteCalculationScheduler::schedule(Request request, const Factory &factory
     if (request == Request::Replan || m_completion == Completion::Discard)
         m_completion = Completion::Publish;
     m_busy = true;
+    m_progress = std::make_shared<RouteProvider::ApproximationProgress>();
     m_worker.setFuture(factory());
 }

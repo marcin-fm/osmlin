@@ -30,7 +30,12 @@ public:
     explicit AvoidedRoads(QObject *owner, Context context);
     ~AvoidedRoads();
     void waitForFinished();
-    void discardLookup() { m_discardRoadLookup = true; }
+    void discardLookup()
+    {
+        m_discardRoadLookup = true;
+        if (m_progress)
+            m_progress->cancelled = true;
+    }
     bool pending() const { return m_roadLookupPending; }
     void load(QSettings &settings);
     QList<RouteProvider::Road> roads(const QString &profile) const { return m_roads.value(profile); }
@@ -56,6 +61,7 @@ private:
     Context m_context;
     QHash<QString, QList<RouteProvider::Road>> m_roads;
     QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
+    RouteProvider::WorkerProgress m_progress;
     bool m_roadLookupPending = false;
     bool m_completingRoadLookup = false;
     bool m_discardRoadLookup = false;

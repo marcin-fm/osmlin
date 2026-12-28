@@ -99,6 +99,8 @@ private slots:
     void deletionDuringReplacementDispatchStopsAdmission();
     void calculationLifecyclePrioritizesArrivalRollback();
     void supersededCalculationAdmission_data();
+    void joinsStalledProviderBeforeCoreRelease_data();
+    void joinsStalledProviderBeforeCoreRelease();
     void supersededCalculationAdmission();
     void calculationAdmissionReadsObserverChanges_data();
     void calculationAdmissionReadsObserverChanges();

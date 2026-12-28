@@ -20,10 +20,17 @@ public:
     void schedule(Request request, const Factory &factory);
     void discardCurrent()
     {
+        if (m_progress)
+            m_progress->cancelled = true;
         if (m_completion != Completion::Replace)
             m_completion = Completion::Discard;
     }
-    void cancelPendingAndDiscard() { m_completion = Completion::Discard; }
+    void cancelPendingAndDiscard()
+    {
+        m_completion = Completion::Discard;
+        discardCurrent();
+    }
+    RouteProvider::WorkerProgress progress() const { return m_progress; }
     bool busy() const { return m_busy; }
     quint64 generation() const { return m_generation; }
     void waitForFinished() { m_worker.waitForFinished(); }
@@ -35,6 +42,7 @@ signals:
 private:
     friend class MapViewTest;
     QFutureWatcher<RouteProvider::Route> m_worker;
+    RouteProvider::WorkerProgress m_progress;
     bool m_busy = false;
     enum class Completion { Publish, Discard, Replace };
     Completion m_completion = Completion::Publish;

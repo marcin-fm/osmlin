@@ -20,6 +20,14 @@
 
 namespace {
 
+class TransitProgress final : public RouteCalculationProgress {
+public:
+    explicit TransitProgress(const RouteProvider::WorkerProgress &progress) : m_progress(progress) {}
+    bool isCancelled() override { return cancelled || (m_progress && m_progress->cancelled); }
+private:
+    RouteProvider::WorkerProgress m_progress;
+};
+
 auto point31(const QPointF &point)
 {
     return OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()});
@@ -44,10 +52,12 @@ struct PedestrianConnector {
 
 PedestrianConnector routePedestrianConnector(RoutingConfigurationBuilder &profiles, MAP_STR_STR &parameters,
                                               const QPointF &start, const QPointF &end,
-                                              bool startIsStop, bool endIsStop, std::time_t departureTime)
+                                              bool startIsStop, bool endIsStop, std::time_t departureTime,
+                                              const RouteProvider::WorkerProgress &progress)
 {
     RoutePlannerFrontEnd planner;
     const auto context = planner.buildRoutingContext(profiles.build("pedestrian", 128, parameters));
+    context->progress = std::make_shared<TransitProgress>(progress);
     context->setConditionalTime(departureTime);
     context->publicTransport = true;
     context->startTransportStop = startIsStop;
@@ -90,6 +100,8 @@ void routeTransitWalks(QList<RouteProvider::TransitItinerary> &itineraries, Rout
     for (qsizetype alternative = 0; alternative < itineraries.size(); ++alternative) {
         auto &itinerary = itineraries[alternative];
         for (qsizetype index = 0; index < itinerary.legs.size(); ++index) {
+            if (options.progress && options.progress->cancelled)
+                return;
             auto &leg = itinerary.legs[index];
             if (!leg.walking())
                 continue;
@@ -104,7 +116,8 @@ void routeTransitWalks(QList<RouteProvider::TransitItinerary> &itineraries, Rout
                 if (alternative >= 4)
                     continue;
                 cache.append({leg.start, leg.end, routePedestrianConnector(profiles, parameters, leg.start, leg.end,
-                                                                            startIsStop, endIsStop, departureTime)});
+                                                                            startIsStop, endIsStop, departureTime,
+                                                                            options.progress)});
                 cached = std::prev(cache.cend());
             }
             if (cached->route.path.size() < 2)
@@ -148,11 +161,13 @@ RouteProvider::Route TransitItineraryRouter::calculate(
     context->startY = origin.y;
     context->targetX = destination.x;
     context->targetY = destination.y;
-    context->calculationProgress = std::make_shared<RouteCalculationProgress>();
+    context->calculationProgress = std::make_shared<TransitProgress>(options.progress);
 
     std::vector<std::shared_ptr<TransportRouteResult>> results;
     TransportRoutePlanner().buildTransportRoute(context, results);
     for (const auto &result : results) {
+        if (options.progress && options.progress->cancelled)
+            return {};
         if (result->segments.empty())
             continue;
         RouteProvider::TransitItinerary itinerary;

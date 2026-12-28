@@ -22,10 +22,12 @@ RouteProvider::Options RouteCalculationRequest::optionsForProfile(
 }
 
 static QFuture<RouteProvider::Route> startRequest(const RouteCalculationSources &s, const QPointF &start,
-                                                 RerouteLifecycle &reroute, bool resumingGuidance)
+                                                 RerouteLifecycle &reroute, bool resumingGuidance,
+                                                 const RouteProvider::WorkerProgress &progress)
 {
     using RouteCalculationRequest::optionsForProfile;
     auto options = optionsForProfile(s.options, s.avoidedRoads, s.settings, s.profile.router());
+    options.progress = progress;
     reroute.captureRequest(s.progress.passed());
     if (s.track.active()) {
         const auto request = s.track.calculationRequest(
@@ -42,6 +44,7 @@ static QFuture<RouteProvider::Route> startRequest(const RouteCalculationSources 
     auto walkingOptions = transit ? optionsForProfile(s.options, s.avoidedRoads, s.settings,
                                                        QStringLiteral("pedestrian"))
                                   : RouteProvider::Options();
+    walkingOptions.progress = progress;
     return QtConcurrent::run(RouteProvider::calculate, s.maps, start, s.targets.end(), s.profile.router(),
                              std::move(stops), std::move(options), std::move(walkingOptions));
 }
@@ -54,6 +57,6 @@ void CalculationLifecycle::scheduleRequest(const RouteCalculationSources &source
     using Request = RouteCalculationScheduler::Request;
     scheduler.schedule(rerouteStart ? Request::Reroute : Request::Replan, [&] {
         const QPointF start = rerouteStart ? *rerouteStart : sources.targets.start();
-        return startRequest(sources, start, reroute, guidance.resuming());
+        return startRequest(sources, start, reroute, guidance.resuming(), scheduler.progress());
     });
 }

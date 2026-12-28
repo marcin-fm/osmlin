@@ -37,6 +37,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <mutex>
 
 using namespace RouteProviderInternal;
 
@@ -80,6 +81,16 @@ private:
 
 QMutex routingFilesMutex;
 
+std::unique_lock<QMutex> acquireRegistry(const RouteProvider::WorkerProgress &progress)
+{
+    std::unique_lock<QMutex> lock(routingFilesMutex, std::defer_lock);
+    if (!progress)
+        lock.lock();
+    else
+        while (!progress->cancelled && !lock.try_lock_for(std::chrono::milliseconds(20))) {}
+    return lock;
+}
+
 std::time_t conditionalRoutingTime(const RouteProvider::Options &options)
 {
     // Android RouteProvider uses the departure time of the calculation for conditional tags.
@@ -99,9 +110,11 @@ auto point31(const QPointF &point)
 
 class RoutingFiles {
 public:
-    explicit RoutingFiles(const QList<QUrl> &maps)
+    explicit RoutingFiles(const QList<QUrl> &maps, const RouteProvider::WorkerProgress &progress = {})
     {
         for (const auto &map : maps) {
+            if (progress && progress->cancelled)
+                break;
             if (!map.isLocalFile())
                 continue;
             const auto name = QFile::encodeName(map.toLocalFile()).toStdString();
@@ -150,7 +163,8 @@ std::shared_ptr<RoutingConfigurationBuilder> loadRoutingProfiles(const std::opti
     return parseRoutingConfigurationFromXml(path.constData(), fileName.constData());
 }
 
-std::shared_ptr<RouteSegmentPoint> findNearbySegment(const QPointF &point, const QString &profile)
+std::shared_ptr<RouteSegmentPoint> findNearbySegment(const QPointF &point, const QString &profile,
+                                                    const RouteProvider::WorkerProgress &progress = {})
 {
     const auto definition = RouteProfileCatalog::find(profile);
     const auto plugin = findPluginRouter(profile);
@@ -166,6 +180,11 @@ std::shared_ptr<RouteSegmentPoint> findNearbySegment(const QPointF &point, const
     const auto variant = RouteProfileCatalog::variant(profile);
     const auto context = planner.buildRoutingContext(builder->build(
         variant != "default" ? variant : router, 10, parameters));
+    if (progress) {
+        if (progress->cancelled)
+            return {};
+        context->progress = std::make_shared<TrackApproximationProgress>(progress);
+    }
     const auto tap = point31(point);
     return findRouteSegment(tap.x, tap.y, context.get());
 }
@@ -270,14 +289,16 @@ std::optional<RouteProvider::Road> RouteProvider::roadOnRoute(const Route &route
 }
 
 std::optional<RouteProvider::Road> RouteProvider::nearbyRoad(const QList<QUrl> &maps, const QPointF &point,
-                                                           const QString &profile)
+                                                           const QString &profile, const WorkerProgress &progress)
 {
-    const QMutexLocker lock(&routingFilesMutex);
-    const RoutingFiles files(maps);
-    if (files.isEmpty())
+    const auto lock = acquireRegistry(progress);
+    if (!lock)
+        return std::nullopt;
+    const RoutingFiles files(maps, progress);
+    if (files.isEmpty() || (progress && progress->cancelled))
         return std::nullopt;
     const auto tap = point31(point);
-    const auto segment = findNearbySegment(point, profile);
+    const auto segment = findNearbySegment(point, profile, progress);
     // GeocodingUtilities drops roads more than 400 m from the selected point.
     if (!segment || !segment->road
         || OsmAnd::Utilities::measuredDist31(tap.x, tap.y, segment->preciseX, segment->preciseY) > 400)
@@ -339,8 +360,10 @@ RouteProvider::Route calculateTransit(const QList<QUrl> &maps, const QPointF &st
         return route;
     };
 
-    const QMutexLocker lock(&routingFilesMutex);
-    const RoutingFiles files(maps);
+    const auto lock = acquireRegistry(options.progress);
+    if (!lock)
+        return {};
+    const RoutingFiles files(maps, options.progress);
     if (files.isEmpty())
         return fail("Open an offline map with public transport data.");
     const auto profiles = loadRoutingProfiles();
@@ -388,8 +411,9 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
                                                const QList<QPointF> &stops,
                                                const RouteProvider::Options &options,
                                                RouteProvider::RouteGeometry *geometry,
-                                               const std::shared_ptr<RouteProvider::ApproximationProgress> &progress)
+                                               const std::shared_ptr<RouteProvider::ApproximationProgress> &measurement)
 {
+    const auto &progress = measurement ? measurement : options.progress;
     RouteProvider::Route route;
     const auto fail = [](const char *message) {
         RouteProvider::Route failed;
@@ -398,10 +422,10 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
     };
 
     // The JNI planner also opens routing maps through the legacy process-wide registry.
-    const QMutexLocker lock(&routingFilesMutex);
-    if (progress && progress->cancelled.load())
+    const auto lock = acquireRegistry(progress);
+    if (!lock || (progress && progress->cancelled.load()))
         return fail("Route calculation cancelled.");
-    const RoutingFiles files(maps);
+    const RoutingFiles files(maps, progress);
     RoadRouter prepared;
     if (const auto error = prepareRoadRouter(files, profile, options, prepared))
         return fail(error);
@@ -435,6 +459,8 @@ RouteProvider::Route RouteProviderInternal::calculateRoadRoute(const QList<QUrl>
     qsizetype lastAlarmPoint = -1;
     auto from = point31(start);
     for (qsizetype leg = 0; leg < targets.size(); ++leg) {
+        if (progress && progress->cancelled)
+            return fail("Route calculation cancelled.");
         const auto target = targets.at(leg);
         const auto to = point31(target);
         if (from != to || route.points.isEmpty()) {
@@ -665,10 +691,14 @@ RouteProvider::Route RouteProvider::calculate(const QList<QUrl> &maps, const QPo
                                               const QList<QPointF> &stops, const Options &options,
                                               const Options &walkingOptions)
 {
+    if (options.progress && options.progress->cancelled)
+        return {};
     if (profile == aircraftProfile)
         return calculateStraightRoute(start, end, stops);
     if (profile != transitProfile && options.onlineRouting) {
         auto route = OnlineRouteProvider::calculate(start, end, stops, options, maps, profile);
+        if (options.progress && options.progress->cancelled)
+            return {};
         if (!route.error.isEmpty() && options.onlineProvider == QLatin1String("gpx") && options.onlineGpxFallback)
             return calculateRoadRoute(maps, start, end, profile, stops, options);
         return route;
@@ -698,8 +728,9 @@ RouteProvider::Route RouteProvider::snapMeasurementLeg(const QList<QUrl> &maps, 
 RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, const QList<QPointF> &points,
                                                      const QString &profile, double distance,
                                                      const Options &options,
-                                                     const std::shared_ptr<ApproximationProgress> &progress)
+                                                     const std::shared_ptr<ApproximationProgress> &measurement)
 {
+    const auto &progress = measurement ? measurement : options.progress;
     Route result;
     const auto fail = [&result](const char *message) {
         result.error = QCoreApplication::translate("RouteProvider", message);
@@ -709,10 +740,10 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
         return fail("At least two track points are required.");
     if (!std::isfinite(distance) || distance < 0 || distance > 1000)
         return fail("Invalid approximation distance.");
-    const QMutexLocker lock(&routingFilesMutex);
-    if (progress && progress->cancelled.load())
+    const auto lock = acquireRegistry(progress);
+    if (!lock || (progress && progress->cancelled.load()))
         return fail("Track approximation cancelled.");
-    const RoutingFiles files(maps);
+    const RoutingFiles files(maps, progress);
     RoadRouter prepared;
     if (const auto error = prepareRoadRouter(files, profile, options, prepared))
         return fail(error);

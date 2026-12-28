@@ -11,6 +11,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QTimer>
 #include <QUrlQuery>
 
 namespace {
@@ -31,6 +32,8 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
     const QPointF &start, const QPointF &end, const QList<QPointF> &stops,
     const RouteProvider::Options &options)
 {
+    if (options.progress && options.progress->cancelled)
+        return {};
     QUrl base(options.onlineUrl);
     const auto provider = options.onlineProvider;
     if (!base.isValid() || (base.scheme() != QStringLiteral("http") && base.scheme() != QStringLiteral("https"))
@@ -105,7 +108,20 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
 
     QEventLoop loop;
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
+    // The GUI thread may already be joining us. Abort in the reply's own thread.
+    QTimer cancellation;
+    if (options.progress) {
+        QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
+            if (options.progress->cancelled)
+                reply->abort();
+        });
+        cancellation.start(20);
+    }
+    if (!reply->isFinished())
+        loop.exec();
+    cancellation.stop();
+    if (options.progress && options.progress->cancelled)
+        return {};
     const auto payload = reply->readAll();
     const auto networkError = reply->error();
     const auto networkMessage = reply->errorString();

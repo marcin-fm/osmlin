@@ -34,6 +34,7 @@ AvoidedRoads::AvoidedRoads(QObject *owner, Context context)
 AvoidedRoads::~AvoidedRoads()
 {
     QObject::disconnect(&m_roadLookup, nullptr, m_owner, nullptr);
+    discardLookup();
     waitForFinished();
 }
 
@@ -82,9 +83,11 @@ void AvoidedRoads::avoid(const QPointF &point, double routeSearchRadius)
         return;
     }
     m_discardRoadLookup = false;
+    m_progress = std::make_shared<RouteProvider::ApproximationProgress>();
     m_roadLookupPending = true;
     m_context.availabilityChanged();
-    m_roadLookup.setFuture(QtConcurrent::run(RouteProvider::nearbyRoad, m_context.maps(), point, m_context.profile()));
+    m_roadLookup.setFuture(QtConcurrent::run(RouteProvider::nearbyRoad, m_context.maps(), point,
+                                             m_context.profile(), m_progress));
 }
 
 void AvoidedRoads::add(const RouteProvider::Road &road)

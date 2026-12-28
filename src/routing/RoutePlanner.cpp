@@ -88,6 +88,9 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
 
 RoutePlanner::~RoutePlanner()
 {
+    // Both workers can need the native map registry. Signal both before either join.
+    m_calculationLifecycle.scheduler.cancelPendingAndDiscard();
+    m_avoidedRoads.discardLookup();
     m_avoidedRoads.waitForFinished();
     m_calculationLifecycle.scheduler.waitForFinished();
 }
