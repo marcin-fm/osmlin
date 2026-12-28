@@ -618,34 +618,15 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     saveScreenshot(window, QStringLiteral("phone-osm-bulk-result.png"));
 }
 
-void OsmEditingTest::signsInToOsmAndPublishesEdits()
+#ifdef OSMLIN_OSM_OAUTH
+static void signInAfterCancellation(OsmAccount &account, NotesServer &server, QNetworkAccessManager &network)
 {
-#ifndef OSMLIN_OSM_OAUTH
-    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
-#else
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    NotesServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    const auto endpoint = server.endpoint();
-    OsmAccount account(QStringLiteral("test-client"), endpoint.resolved(QUrl(QStringLiteral("/oauth2/authorize"))),
-                       endpoint.resolved(QUrl(QStringLiteral("/oauth2/token"))));
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    const auto path = directory.filePath(QStringLiteral("notes.json"));
-    OsmNotes notes(path, settings, endpoint, &account);
-    const auto id = QStringLiteral("41");
-    const QPointF location(24.159547, 56.92607);
-    QVERIFY(notes.saveDraft(id, location, QStringLiteral("MODIFY"), QStringLiteral("Surveyed + ramp")));
-    QVERIFY(!notes.publishSignedInDraft(id, false));
-    QVERIFY(server.posts.isEmpty());
-    QVERIFY(account.available());
-    QNetworkAccessManager network;
     const auto requestCallback = [&](const QUrlQuery &query, const QString &state) {
         QUrl callback(query.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded));
         callback.setQuery(QUrlQuery({{QStringLiteral("code"), QStringLiteral("test-code")},
                                      {QStringLiteral("state"), state}}));
         auto *reply = network.get(QNetworkRequest(callback));
-        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+        QObject::connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     };
 
     account.signIn();
@@ -681,6 +662,34 @@ void OsmEditingTest::signsInToOsmAndPublishesEdits()
     QCOMPARE(QCryptographicHash::hash(exchange.queryItemValue(QStringLiteral("code_verifier")).toLatin1(),
                                       QCryptographicHash::Sha256)
                  .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals), challenge);
+}
+#endif
+
+void OsmEditingTest::signsInToOsmAndPublishesEdits()
+{
+#ifndef OSMLIN_OSM_OAUTH
+    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
+#else
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    NotesServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto endpoint = server.endpoint();
+    OsmAccount account(QStringLiteral("test-client"), endpoint.resolved(QUrl(QStringLiteral("/oauth2/authorize"))),
+                       endpoint.resolved(QUrl(QStringLiteral("/oauth2/token"))));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto path = directory.filePath(QStringLiteral("notes.json"));
+    OsmNotes notes(path, settings, endpoint, &account);
+    const auto id = QStringLiteral("41");
+    const QPointF location(24.159547, 56.92607);
+    QVERIFY(notes.saveDraft(id, location, QStringLiteral("MODIFY"), QStringLiteral("Surveyed + ramp")));
+    QVERIFY(!notes.publishSignedInDraft(id, false));
+    QVERIFY(server.posts.isEmpty());
+    QVERIFY(account.available());
+    QNetworkAccessManager network;
+    signInAfterCancellation(account, server, network);
+    if (QTest::currentTestFailed())
+        return;
 
     const QByteArray open = "<osm><note lat=\"56.92607\" lon=\"24.159547\"><id>41</id><status>open</status>"
                             "<comments><comment><user>Surveyor</user><text>Surveyed</text></comment></comments></note></osm>";
