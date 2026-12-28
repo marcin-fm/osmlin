@@ -21,55 +21,50 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::managesTrackFoldersWithTouch()
+namespace {
+struct TrackFolderControls
 {
-    using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto source = directory.filePath(QStringLiteral("River.gpx"));
-    QVERIFY(writeFile(source, waypointGroupGpx));
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    PlaceBackup backup(favorites, tracks);
-    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Trips")));
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)}},
-                                  MainWindowReady::Exposed);
-    QVERIFY(window);
-    const auto item = [window](const char *name) {
+    QQuickWindow *window = nullptr;
+    QPointingDevice *touch = QTest::createTouchDevice();
+
+    QQuickItem *item(const char *name) const
+    {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    const auto trigger = [window](const char *name) {
+    }
+
+    bool trigger(const char *name) const
+    {
         auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
         return action && QMetaObject::invokeMethod(action, "trigger");
-    };
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch, &item](const char *name) {
+    }
+
+    void pressAndRelease(const QPoint &position) const
+    {
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    }
+};
+
+struct TrackFolderMenu : TrackFolderControls
+{
+    bool tap(const char *name) const
+    {
         auto *control = item(name);
         if (!control || !control->isVisible() || !control->isEnabled())
             return false;
         const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+        pressAndRelease(position);
         return true;
-    };
-    QVERIFY(trigger("tracksAction"));
-    QTRY_VERIFY(item("trackFolder-Trips") && item("trackFolder-Trips")->isVisible());
-    waitForLayers(window);
-    QVERIFY(tap("trackFolder-Trips"));
-    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
-    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
-    QTRY_VERIFY(item("trackFolderStatistics") && item("trackFolderStatistics")->isVisible());
-    QVERIFY(item("trackFolderStatistics")->property("text").toString().contains("Tracks: 1"));
-    saveScreenshot(window, QStringLiteral("phone-track-folder-statistics.png"));
-    const auto popupVisible = [window](const char *name) {
+    }
+
+    bool popupVisible(const char *name) const
+    {
         const auto *popup = window->findChild<QObject *>(QString::fromLatin1(name));
         return popup && popup->property("visible").toBool();
-    };
-    const auto chooseFolderAction = [window, &item, &tap, &popupVisible](const char *name) {
+    }
+
+    bool chooseFolderAction(const char *name) const
+    {
         if (!QTest::qWaitFor([&] { return !popupVisible("trackFolderMenu"); })
             || !QTest::qWaitForWindowActive(window))
             return false;
@@ -97,96 +92,127 @@ void MapViewTest::managesTrackFoldersWithTouch()
         }))
             return false;
         return tap(name);
-    };
+    }
+};
+}
+
+void MapViewTest::managesTrackFoldersWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("River.gpx"));
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Trips")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    const TrackFolderMenu menu{{window}};
+    QVERIFY(menu.trigger("tracksAction"));
+    QTRY_VERIFY(menu.item("trackFolder-Trips") && menu.item("trackFolder-Trips")->isVisible());
+    waitForLayers(window);
+    QVERIFY(menu.tap("trackFolder-Trips"));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QTRY_VERIFY(menu.item("trackEntry") && menu.item("trackEntry")->isVisible());
+    QTRY_VERIFY(menu.item("trackFolderStatistics") && menu.item("trackFolderStatistics")->isVisible());
+    QVERIFY(menu.item("trackFolderStatistics")->property("text").toString().contains("Tracks: 1"));
+    saveScreenshot(window, QStringLiteral("phone-track-folder-statistics.png"));
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
     auto *layers = stack->property("layers").value<QObject *>();
     QVERIFY(layers);
-    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction before page pop");
-    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    QVERIFY2(menu.chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction before page pop");
+    QTRY_VERIFY(menu.item("trackFolderName") && menu.item("trackFolderName")->isVisible());
     QCOMPARE(layers->property("depth").toInt(), 2);
-    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
+    QTRY_VERIFY(menu.item("trackFolderName")->property("activeFocus").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!popupVisible("trackFolderNameDialog"));
+    QTRY_VERIFY(!menu.popupVisible("trackFolderNameDialog"));
     QCOMPARE(layers->property("depth").toInt(), 2);
-    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction after cancel");
-    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
-    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
-    auto *tracksPage = item("tracksPage");
+    QVERIFY2(menu.chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction after cancel");
+    QTRY_VERIFY(menu.item("trackFolderName") && menu.item("trackFolderName")->isVisible());
+    QTRY_VERIFY(menu.item("trackFolderName")->property("activeFocus").toBool());
+    auto *tracksPage = menu.item("tracksPage");
     QVERIFY(tracksPage);
     QVERIFY(QMetaObject::invokeMethod(tracksPage, "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    QTRY_VERIFY(!popupVisible("trackFolderNameDialog"));
-    QVERIFY(trigger("tracksAction"));
+    QTRY_VERIFY(!menu.popupVisible("trackFolderNameDialog"));
+    QVERIFY(menu.trigger("tracksAction"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
-    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction after page reopen");
-    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
+    QVERIFY2(menu.chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction after page reopen");
+    QTRY_VERIFY(menu.item("trackFolderName") && menu.item("trackFolderName")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(menu.item("tracksPage"), "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    QTRY_VERIFY(!popupVisible("trackFolderNameDialog"));
-    QVERIFY(trigger("tracksAction"));
+    QTRY_VERIFY(!menu.popupVisible("trackFolderNameDialog"));
+    QVERIFY(menu.trigger("tracksAction"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
-    QVERIFY(tap("trackFolder-Trips"));
-    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
-    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction before page pop");
-    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
+    QVERIFY(menu.tap("trackFolder-Trips"));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction before page pop");
+    QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(menu.item("tracksPage"), "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
-    QTRY_VERIFY(!popupVisible("deleteTrackFolderDialog"));
-    QVERIFY(trigger("tracksAction"));
+    QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
+    QVERIFY(menu.trigger("tracksAction"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
-    QVERIFY(tap("trackFolder-Trips"));
-    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
-    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction after page reopen");
-    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    QVERIFY(menu.tap("trackFolder-Trips"));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction after page reopen");
+    QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
     QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!popupVisible("deleteTrackFolderDialog"));
+    QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
     QCOMPARE(layers->property("depth").toInt(), 2);
-    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction");
-    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
-    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
-    QVERIFY(tap("trackFolderName"));
-    item("trackFolderName")->setProperty("text", QStringLiteral("../invalid"));
-    QVERIFY(tap("saveTrackFolder"));
-    auto *folderError = item("trackFolderError");
+    QVERIFY2(menu.chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction");
+    QTRY_VERIFY(menu.item("trackFolderName") && menu.item("trackFolderName")->isVisible());
+    QTRY_VERIFY(menu.item("trackFolderName")->property("activeFocus").toBool());
+    QVERIFY(menu.tap("trackFolderName"));
+    menu.item("trackFolderName")->setProperty("text", QStringLiteral("../invalid"));
+    QVERIFY(menu.tap("saveTrackFolder"));
+    auto *folderError = menu.item("trackFolderError");
     QTRY_VERIFY(folderError && folderError->isVisible());
     QTRY_VERIFY(!tracks.error().isEmpty());
     auto *accessibleFolderError = QAccessible::queryAccessibleInterface(folderError);
     QVERIFY(accessibleFolderError);
     QCOMPARE(accessibleFolderError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleFolderError->text(QAccessible::Name), tracks.error());
-    item("trackFolderName")->setProperty("text", QStringLiteral("Spring"));
+    menu.item("trackFolderName")->setProperty("text", QStringLiteral("Spring"));
     auto *nameDialog = window->findChild<QObject *>(QStringLiteral("trackFolderNameDialog"));
     QVERIFY(nameDialog);
     QSignalSpy nameDialogClosed(nameDialog, SIGNAL(closed()));
     QVERIFY(nameDialogClosed.isValid());
-    QVERIFY(tap("saveTrackFolder"));
+    QVERIFY(menu.tap("saveTrackFolder"));
     QTRY_COMPARE(nameDialogClosed.size(), 1);
-    QTRY_VERIFY(item("trackFolder-Trips/Spring") && item("trackFolder-Trips/Spring")->isVisible());
+    QTRY_VERIFY(menu.item("trackFolder-Trips/Spring") && menu.item("trackFolder-Trips/Spring")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-folders.png"));
-    QVERIFY2(chooseFolderAction("renameTrackFolderAction"), "renameTrackFolderAction");
-    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
-    QTRY_VERIFY(item("trackFolderName")->property("activeFocus").toBool());
-    QCOMPARE(item("trackFolderName")->property("selectedText").toString(), QStringLiteral("Trips"));
-    auto *reopenedFolderError = item("trackFolderError");
+    QVERIFY2(menu.chooseFolderAction("renameTrackFolderAction"), "renameTrackFolderAction");
+    QTRY_VERIFY(menu.item("trackFolderName") && menu.item("trackFolderName")->isVisible());
+    QTRY_VERIFY(menu.item("trackFolderName")->property("activeFocus").toBool());
+    QCOMPARE(menu.item("trackFolderName")->property("selectedText").toString(), QStringLiteral("Trips"));
+    auto *reopenedFolderError = menu.item("trackFolderError");
     QVERIFY(reopenedFolderError);
     QVERIFY(!reopenedFolderError->isVisible());
     QVERIFY(reopenedFolderError->property("text").toString().isEmpty());
     QVERIFY(tracks.error().isEmpty());
-    item("trackFolderName")->setProperty("text", QStringLiteral("Journeys"));
-    QVERIFY(tap("saveTrackFolder"));
+    menu.item("trackFolderName")->setProperty("text", QStringLiteral("Journeys"));
+    QVERIFY(menu.tap("saveTrackFolder"));
     QTRY_COMPARE(nameDialogClosed.size(), 2);
-    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Journeys"));
-    QTRY_VERIFY(item("trackFolder-Journeys/Spring") && item("trackFolder-Journeys/Spring")->isVisible());
-    QVERIFY(tap("moveTrackToFolder"));
-    QTRY_VERIFY(item("trackFolderDestination") && item("trackFolderDestination")->isVisible());
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Journeys"));
+    QTRY_VERIFY(menu.item("trackFolder-Journeys/Spring") && menu.item("trackFolder-Journeys/Spring")->isVisible());
+    QVERIFY(menu.tap("moveTrackToFolder"));
+    QTRY_VERIFY(menu.item("trackFolderDestination") && menu.item("trackFolderDestination")->isVisible());
     const auto sourceTrack = directory.filePath(QStringLiteral("tracks/Journeys/River.gpx"));
     const auto parkedTrack = sourceTrack + QStringLiteral(".parked");
     QVERIFY(QFile::rename(sourceTrack, parkedTrack));
-    QVERIFY(tap("confirmTrackFolderMove"));
-    auto *moveError = item("trackFolderMoveError");
+    QVERIFY(menu.tap("confirmTrackFolderMove"));
+    auto *moveError = menu.item("trackFolderMoveError");
     QTRY_VERIFY(moveError && moveError->isVisible());
     auto *accessibleMoveError = QAccessible::queryAccessibleInterface(moveError);
     QVERIFY(accessibleMoveError);
@@ -194,25 +220,25 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QCOMPARE(accessibleMoveError->text(QAccessible::Name), tracks.error());
     QCOMPARE(tracks.fileName(0), QStringLiteral("Journeys/River.gpx"));
     QVERIFY(QFile::rename(parkedTrack, sourceTrack));
-    QVERIFY(tap("confirmTrackFolderMove"));
+    QVERIFY(menu.tap("confirmTrackFolderMove"));
     QTRY_COMPARE(tracks.fileName(0), QStringLiteral("River.gpx"));
-    QTRY_VERIFY(!popupVisible("trackFolderPicker"));
-    QTRY_VERIFY(item("trackFiles")->property("atYBeginning").toBool());
-    QVERIFY(item("trackFolderStatistics") && !item("trackFolderStatistics")->isVisible());
+    QTRY_VERIFY(!menu.popupVisible("trackFolderPicker"));
+    QTRY_VERIFY(menu.item("trackFiles")->property("atYBeginning").toBool());
+    QVERIFY(menu.item("trackFolderStatistics") && !menu.item("trackFolderStatistics")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-folder-after-move.png"));
-    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
-    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
+    QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-folder-delete.png"));
     QTest::keyClick(window, Qt::Key_Escape);
-    QTRY_VERIFY(!popupVisible("deleteTrackFolderDialog"));
+    QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
     QVERIFY(tracks.folders().contains(QStringLiteral("Journeys")));
-    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
-    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
+    QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
     const auto folderPath = directory.filePath(QStringLiteral("tracks/Journeys"));
     const auto parkedPath = directory.filePath(QStringLiteral("tracks/Journeys.parked"));
     QVERIFY(QDir().rename(folderPath, parkedPath));
-    QVERIFY(tap("confirmTrackFolderDelete"));
-    auto *deleteError = item("deleteTrackFolderError");
+    QVERIFY(menu.tap("confirmTrackFolderDelete"));
+    auto *deleteError = menu.item("deleteTrackFolderError");
     QTRY_VERIFY(deleteError && deleteError->isVisible());
     auto *accessibleDeleteError = QAccessible::queryAccessibleInterface(deleteError);
     QVERIFY(accessibleDeleteError);
@@ -220,17 +246,17 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QCOMPARE(accessibleDeleteError->text(QAccessible::Name), tracks.error());
     QVERIFY(tracks.folders().contains(QStringLiteral("Journeys")));
     QVERIFY(QDir().rename(parkedPath, folderPath));
-    QVERIFY(tap("confirmTrackFolderDelete"));
+    QVERIFY(menu.tap("confirmTrackFolderDelete"));
     QTRY_VERIFY(tracks.folders().isEmpty());
-    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QString());
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QString());
     QCOMPARE(tracks.rowCount(), 1);
 
     QVERIFY(tracks.createFolder({}, QStringLiteral("Export")));
     QVERIFY(tracks.moveTrack(QStringLiteral("River.gpx"), QStringLiteral("Export")));
-    QTRY_VERIFY(item("trackFolder-Export") && item("trackFolder-Export")->isVisible());
-    QVERIFY(tap("trackFolder-Export"));
-    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Export"));
-    QVERIFY2(chooseFolderAction("exportTrackFolderAction"), "exportTrackFolderAction");
+    QTRY_VERIFY(menu.item("trackFolder-Export") && menu.item("trackFolder-Export")->isVisible());
+    QVERIFY(menu.tap("trackFolder-Export"));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Export"));
+    QVERIFY2(menu.chooseFolderAction("exportTrackFolderAction"), "exportTrackFolderAction");
     auto *exportPicker = window->findChild<QObject *>(QStringLiteral("exportSelectedTracksPicker"));
     QVERIFY(exportPicker);
     QTRY_VERIFY(exportPicker->property("visible").toBool());
@@ -241,7 +267,7 @@ void MapViewTest::managesTrackFoldersWithTouch()
 }
 
 namespace {
-struct TrackSelectionWindow
+struct TrackSelectionWindow : TrackFolderControls
 {
     QTemporaryDir directory;
     Favorites favorites{directory.filePath("favorites.gpx")};
@@ -249,24 +275,11 @@ struct TrackSelectionWindow
     PlaceBackup backup{favorites, tracks};
     const QUrl source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
     QQmlApplicationEngine engine;
-    QQuickWindow *window = nullptr;
     QQuickItem *page = nullptr;
-    QPointingDevice *touch = QTest::createTouchDevice();
 
     void open(bool withArchive);
     void moveAndDelete();
     void exportSelection();
-
-    QQuickItem *item(const char *name) const
-    {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    }
-
-    bool trigger(const char *name) const
-    {
-        auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
-        return action && QMetaObject::invokeMethod(action, "trigger");
-    }
 
     bool tap(const char *name) const
     {
@@ -282,8 +295,7 @@ struct TrackSelectionWindow
             || !window->contentItem()->contains(sceneCenter(control)))
             return false;
         const auto position = sceneCenter(control);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+        pressAndRelease(position);
         return true;
     }
 };
