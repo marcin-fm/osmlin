@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "TrackChartTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
@@ -157,10 +158,53 @@ void MapViewTest::clearsLiveRouteChartSelection()
     QVERIFY(!item("showTrackChartPoint")->isEnabled());
 }
 
-void MapViewTest::selectsTrackChartPointWithTouch()
+namespace {
+struct ChartSession
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
+    const QTemporaryDir &directory;
+    Tracks tracks;
+
+    explicit ChartSession(const QTemporaryDir &root)
+        : directory(root), tracks(root.filePath(QStringLiteral("tracks")))
+    {
+    }
+
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+    QQuickItem *plot = nullptr;
+    QQuickItem *analysisPage = nullptr;
+    QVariant savedAnalysis;
+    QPointingDevice *touch = QTest::createTouchDevice();
+
+    QQuickItem *item(const char *name) const
+    {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    }
+
+    void tap(const QPoint &point) const
+    {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    }
+
+    void chooseAxis(const char *choice) const
+    {
+        applyChartChoice(window, touch, "chooseTrackChartAxis", {choice});
+    }
+
+    void chooseMetrics(std::initializer_list<const char *> choices) const
+    {
+        applyChartChoice(window, touch, "chooseTrackChartMetrics", choices);
+    }
+
+    void open();
+    void checkAxisSelection();
+    void checkSegmentSelection();
+};
+
+void ChartSession::open()
+{
     QFile input(directory.filePath(QStringLiteral("afternoon.gpx")));
     QVERIFY(input.open(QIODevice::WriteOnly));
     const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
@@ -172,27 +216,17 @@ void MapViewTest::selectsTrackChartPointWithTouch()
         </trkseg></trk></gpx>)";
     QCOMPARE(input.write(gpx), gpx.size());
     input.close();
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(input.fileName())));
     tracks.setShown(0, false);
 
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
+    map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
     QTRY_VERIFY(map->mapAvailable());
 
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QPoint &point) {
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
     auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     QVERIFY(layersReady(window));
@@ -206,7 +240,14 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QTRY_VERIFY(item("trackChartPlot") && item("trackChartPlot")->isVisible());
     QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
-    auto *plot = item("trackChartPlot");
+    plot = item("trackChartPlot");
+    analysisPage = item("trackAnalysisPage");
+    QVERIFY(analysisPage);
+    savedAnalysis = analysisPage->property("analysis");
+}
+
+void ChartSession::checkAxisSelection()
+{
     QFile trailingFile(directory.filePath(QStringLiteral("trailing.gpx")));
     QVERIFY(trailingFile.open(QIODevice::WriteOnly));
     const QByteArray trailingGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
@@ -217,8 +258,6 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QCOMPARE(trailingFile.write(trailingGpx), trailingGpx.size());
     trailingFile.close();
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(trailingFile.fileName())));
-    auto *analysisPage = item("trackAnalysisPage");
-    const auto savedAnalysis = analysisPage->property("analysis");
     QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("trailing.gpx")))));
     const auto originalMetric = analysisPage->property("metric");
     cancelChartChoice(window, touch, "chooseTrackChartMetrics", "trackChartMetric-slope");
@@ -226,12 +265,6 @@ void MapViewTest::selectsTrackChartPointWithTouch()
         return;
     QCOMPARE(analysisPage->property("metric"), originalMetric);
     QVERIFY(!analysisPage->property("combined").toBool());
-    const auto chooseAxis = [&](const char *choice) {
-        applyChartChoice(window, touch, "chooseTrackChartAxis", {choice});
-    };
-    const auto chooseMetrics = [&](std::initializer_list<const char *> choices) {
-        applyChartChoice(window, touch, "chooseTrackChartMetrics", choices);
-    };
     chooseAxis("trackChartAxis-timestamp");
     if (QTest::currentTestFailed())
         return;
@@ -248,6 +281,77 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("distance"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.75, plot->height() / 2)).toPoint());
+    auto *show = item("showTrackChartPoint");
+    QTRY_VERIFY(show && show->isEnabled());
+    chooseAxis("trackChartAxis-timestamp");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
+    QVERIFY(!show->isEnabled());
+    chooseAxis("trackChartAxis-distance");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("distance"));
+    chooseMetrics({"trackChartMetric-elevation", "trackChartMetric-slope"});
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("metric").toString(), QStringLiteral("slope"));
+    chooseMetrics({"trackChartMetric-slope", "trackChartMetric-speed"});
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(analysisPage->property("metric").toString(), QStringLiteral("speed"));
+    chooseAxis("trackChartAxis-elapsed");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("elapsed"));
+    chooseMetrics({"trackChartMetric-speed", "trackChartMetric-elevation"});
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("metric").toString(), QStringLiteral("elevation"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() * 0.85)).toPoint());
+    QTRY_VERIFY(show && show->isEnabled());
+    QVERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("0:00:30")));
+    chooseAxis("trackChartAxis-timestamp");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
+    QVERIFY(show->isEnabled());
+    const auto selectedTime = QDateTime::fromString(QStringLiteral("2026-11-30T12:00:30Z"), Qt::ISODate).toLocalTime();
+    QVERIFY(item("trackChartSelection")->property("text").toString().contains(
+        QLocale().toString(selectedTime.time(), QLocale::LongFormat)));
+    saveScreenshot(window, QStringLiteral("track-analysis-time-of-day.png"));
+    QVERIFY(show->isEnabled());
+    QCOMPARE(item("trackAnalysisPage")->property("sectionCount").toInt(), 2);
+    chooseAxis("trackChartAxis-distance");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("distance"));
+    QVERIFY(show->isEnabled());
+    chooseMetrics({"trackChartMetric-slope"});
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(item("trackAnalysisPage")->property("combined").toBool());
+    QVERIFY(item("trackChartSlopeRange")->isVisible());
+    QVariant gap;
+    QVERIFY(QMetaObject::invokeMethod(analysisPage, "slopeAt", Q_RETURN_ARG(QVariant, gap),
+                                      Q_ARG(double, -1.0)));
+    QVERIFY(gap.isNull());
+    tap(plot->mapToScene(QPointF(plot->width() * 0.5, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("Slope ")));
+    saveScreenshot(window, QStringLiteral("track-analysis-combined.png"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() * 0.85)).toPoint());
+    QVERIFY(show->isEnabled());
+    chooseAxis("trackChartAxis-timestamp");
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
+    QVERIFY(show->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-track-analysis.png"));
+}
+
+void ChartSession::checkSegmentSelection()
+{
     QFile gapFile(directory.filePath(QStringLiteral("filled-gap.gpx")));
     QVERIFY(gapFile.open(QIODevice::WriteOnly));
     const QByteArray gapGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
@@ -323,73 +427,16 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("distance"));
-    tap(plot->mapToScene(QPointF(plot->width() * 0.75, plot->height() / 2)).toPoint());
     auto *show = item("showTrackChartPoint");
-    QTRY_VERIFY(show && show->isEnabled());
-    chooseAxis("trackChartAxis-timestamp");
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
-    QVERIFY(!show->isEnabled());
-    chooseAxis("trackChartAxis-distance");
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("distance"));
-    chooseMetrics({"trackChartMetric-elevation", "trackChartMetric-slope"});
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("metric").toString(), QStringLiteral("slope"));
-    chooseMetrics({"trackChartMetric-slope", "trackChartMetric-speed"});
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(analysisPage->property("metric").toString(), QStringLiteral("speed"));
-    chooseAxis("trackChartAxis-elapsed");
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("elapsed"));
-    chooseMetrics({"trackChartMetric-speed", "trackChartMetric-elevation"});
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("metric").toString(), QStringLiteral("elevation"));
-    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() * 0.85)).toPoint());
-    QTRY_VERIFY(show && show->isEnabled());
-    QVERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("0:00:30")));
-    chooseAxis("trackChartAxis-timestamp");
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
-    QVERIFY(show->isEnabled());
-    const auto selectedTime = QDateTime::fromString(QStringLiteral("2026-11-30T12:00:30Z"), Qt::ISODate).toLocalTime();
-    QVERIFY(item("trackChartSelection")->property("text").toString().contains(
-        QLocale().toString(selectedTime.time(), QLocale::LongFormat)));
-    saveScreenshot(window, QStringLiteral("track-analysis-time-of-day.png"));
-    QVERIFY(show->isEnabled());
-    QCOMPARE(item("trackAnalysisPage")->property("sectionCount").toInt(), 2);
-    chooseAxis("trackChartAxis-distance");
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("distance"));
-    QVERIFY(show->isEnabled());
+    QVERIFY(show);
     chooseMetrics({"trackChartMetric-slope"});
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(item("trackAnalysisPage")->property("combined").toBool());
-    QVERIFY(item("trackChartSlopeRange")->isVisible());
-    QVariant gap;
-    QVERIFY(QMetaObject::invokeMethod(analysisPage, "slopeAt", Q_RETURN_ARG(QVariant, gap),
-                                      Q_ARG(double, -1.0)));
-    QVERIFY(gap.isNull());
-    tap(plot->mapToScene(QPointF(plot->width() * 0.5, plot->height() / 2)).toPoint());
-    QTRY_VERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("Slope ")));
-    saveScreenshot(window, QStringLiteral("track-analysis-combined.png"));
-    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() * 0.85)).toPoint());
-    QVERIFY(show->isEnabled());
+    QTRY_VERIFY(analysisPage->property("combined").toBool());
     chooseAxis("trackChartAxis-timestamp");
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
-    QVERIFY(show->isEnabled());
-    saveScreenshot(window, QStringLiteral("phone-track-analysis.png"));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("timestamp"));
     QFile missingTimeFile(directory.filePath(QStringLiteral("segments-missing-time.gpx")));
     QVERIFY(missingTimeFile.open(QIODevice::WriteOnly));
     auto missingTimeGpx = segmentsGpx;
@@ -434,6 +481,27 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QTRY_VERIFY(!item("trackAnalysisPage"));
     QTRY_VERIFY(item("placePanel")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-chart-point.png"));
+}
+}
+
+void MapViewTest::selectsTrackChartPointWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    ChartSession session(directory);
+    session.open();
+    if (!QTest::currentTestFailed())
+        session.checkAxisSelection();
+}
+
+void TrackChartTest::selectsSegmentedChartPointWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    ChartSession session(directory);
+    session.open();
+    if (!QTest::currentTestFailed())
+        session.checkSegmentSelection();
 }
 
 void MapViewTest::selectsCombinedSlopeOnlyWithTouch()

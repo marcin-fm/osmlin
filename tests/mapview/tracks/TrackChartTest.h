@@ -7,6 +7,7 @@ class TrackChartTest : public QObject
     Q_OBJECT
 
 private slots:
+    void selectsSegmentedChartPointWithTouch();
     void routeElevationChartAndMissingData();
     void segmentAnalysisRejectsStaleAndInvalidChoices();
     void routeAnalysisPreservesRetainedCoordinates();
