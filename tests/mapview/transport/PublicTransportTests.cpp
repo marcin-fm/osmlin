@@ -148,6 +148,56 @@ void PublicTransportTest::transitStopLookupWaitsDuringMapDestruction()
     QVERIFY(!returnedBeforeCompletion);
 }
 
+static void scrollToLastExclusion(QQuickWindow *window, QPointingDevice *touch, QQuickItem *list)
+{
+    auto *lastOption = sceneItem(window->contentItem(), QStringLiteral("avoid_subway"));
+    QVERIFY(lastOption);
+    QTRY_VERIFY(list->property("atYBeginning").toBool());
+    QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
+    saveScreenshot(window, QStringLiteral("phone-avoid-transport-types-top.png"));
+    const auto swipe = [window, touch, list] {
+        const auto start = list->mapToScene({list->width() * 0.6, list->height() * 0.85}).toPoint();
+        const auto end = list->mapToScene({list->width() * 0.6, list->height() * 0.15}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 5; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(300);
+    };
+    for (int attempt = 0; attempt < 3 && !list->property("atYEnd").toBool(); ++attempt)
+        swipe();
+    QTRY_VERIFY(list->property("atYEnd").toBool());
+    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(lastOption))));
+    saveScreenshot(window, QStringLiteral("phone-avoid-transport-types-bottom.png"));
+}
+
+template<typename Lookup, typename Tap>
+static void openTransportExclusions(QQuickWindow *window, MapView *map, QQuickItem *&list,
+                                    const Lookup &item, const Tap &tap)
+{
+    QVERIFY(tap("routeOptions"));
+    QTRY_VERIFY(item("routeSheetAvoidTransportTypes") && item("routeSheetAvoidTransportTypes")->isVisible());
+    QVERIFY(layersReady(window));
+    saveScreenshot(window, QStringLiteral("phone-transit-settings.png"));
+    QVERIFY(tap("routeSheetAvoidTransportTypes"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("avoidTransportTypesDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("avoid_bus") && item("avoid_bus")->isVisible());
+    QTRY_VERIFY(item("avoid_subway") && item("avoid_subway")->isVisible());
+    QQuickItem *scrollView = item("avoidTransportTypesList");
+    QVERIFY(scrollView);
+    list = scrollView->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list);
+    QTRY_VERIFY(list->property("atYBeginning").toBool());
+    QTRY_VERIFY(!list->property("moving").toBool());
+    QTRY_VERIFY(item("avoid_bus") && list->contains(list->mapFromScene(sceneCenter(item("avoid_bus")))));
+    QVERIFY(!map->isEnabled());
+    QVERIFY(layersReady(window));
+}
+
 void PublicTransportTest::editsTransportExclusionsWithTouch()
 {
     const QTemporaryDir directory;
@@ -182,27 +232,6 @@ void PublicTransportTest::editsTransportExclusionsWithTouch()
     };
     const QString key = QStringLiteral("routing/switches/public_transport/avoid_bus");
     QQuickItem *list = nullptr;
-    const auto openExclusions = [&] {
-        QVERIFY(tap("routeOptions"));
-        QTRY_VERIFY(item("routeSheetAvoidTransportTypes") && item("routeSheetAvoidTransportTypes")->isVisible());
-        QVERIFY(layersReady(window));
-        saveScreenshot(window, QStringLiteral("phone-transit-settings.png"));
-        QVERIFY(tap("routeSheetAvoidTransportTypes"));
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("avoidTransportTypesDialog"));
-        QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QTRY_VERIFY(item("avoid_bus") && item("avoid_bus")->isVisible());
-        QTRY_VERIFY(item("avoid_subway") && item("avoid_subway")->isVisible());
-        auto *scrollView = item("avoidTransportTypesList");
-        QVERIFY(scrollView);
-        list = scrollView->property("contentItem").value<QQuickItem *>();
-        QVERIFY(list);
-        QTRY_VERIFY(list->property("atYBeginning").toBool());
-        QTRY_VERIFY(!list->property("moving").toBool());
-        QTRY_VERIFY(item("avoid_bus") && list->contains(list->mapFromScene(sceneCenter(item("avoid_bus")))));
-        QVERIFY(!map->isEnabled());
-        QVERIFY(layersReady(window));
-    };
     const auto excludeBuses = [&] {
         auto *row = item("avoid_bus");
         QVERIFY(row && row->isVisible() && row->isEnabled());
@@ -219,34 +248,16 @@ void PublicTransportTest::editsTransportExclusionsWithTouch()
         QVERIFY(row->property("checked").toBool());
     };
 
-    openExclusions();
+    openTransportExclusions(window, map, list, item, tap);
     if (QTest::currentTestFailed())
         return;
-    auto *lastOption = item("avoid_subway");
-    QVERIFY(lastOption);
-    QTRY_VERIFY(list->property("atYBeginning").toBool());
-    QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
-    saveScreenshot(window, QStringLiteral("phone-avoid-transport-types-top.png"));
-    const auto swipe = [window, touch, list] {
-        const auto start = list->mapToScene({list->width() * 0.6, list->height() * 0.85}).toPoint();
-        const auto end = list->mapToScene({list->width() * 0.6, list->height() * 0.15}).toPoint();
-        QTest::touchEvent(window, touch).press(0, start, window);
-        for (int step = 1; step <= 5; ++step) {
-            QTest::qWait(16);
-            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
-        }
-        QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(300);
-    };
-    for (int attempt = 0; attempt < 3 && !list->property("atYEnd").toBool(); ++attempt)
-        swipe();
-    QTRY_VERIFY(list->property("atYEnd").toBool());
-    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(lastOption))));
-    saveScreenshot(window, QStringLiteral("phone-avoid-transport-types-bottom.png"));
+    scrollToLastExclusion(window, touch, list);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap("cancelAvoidTransportTypes"));
     QTRY_VERIFY(map->isEnabled());
 
-    openExclusions();
+    openTransportExclusions(window, map, list, item, tap);
     if (QTest::currentTestFailed())
         return;
     excludeBuses();
@@ -257,7 +268,7 @@ void PublicTransportTest::editsTransportExclusionsWithTouch()
     QTRY_VERIFY(!item("avoid_bus") || !item("avoid_bus")->isVisible());
     QVERIFY(!settings.contains(key));
 
-    openExclusions();
+    openTransportExclusions(window, map, list, item, tap);
     if (QTest::currentTestFailed())
         return;
     excludeBuses();
