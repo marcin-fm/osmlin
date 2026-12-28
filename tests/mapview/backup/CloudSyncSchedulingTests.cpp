@@ -284,6 +284,20 @@ void MapViewTest::preservesEarlierCloudTimerAndRecoversListFailure()
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
 }
 
+static void importSyncTrip(const QTemporaryDir &directory, Tracks &tracks)
+{
+    const auto source = directory.filePath("Trip.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+}
+
+static void serveEmptyCloud(CloudServer &server)
+{
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {{"200 OK", R"({"id":"1","accesstoken":"token"})"},
+                      {"200 OK", R"({"allFiles":[]})"}};
+}
+
 void MapViewTest::schedulesCloudSyncAfterTrackSettings()
 {
     const QTemporaryDir directory;
@@ -292,14 +306,14 @@ void MapViewTest::schedulesCloudSyncAfterTrackSettings()
     Favorites favorites(directory.filePath("favorites.gpx"));
     Tracks tracks(directory.filePath("tracks"));
     PlaceBackup local(favorites, tracks);
-    const auto source = directory.filePath("Trip.gpx");
-    QVERIFY(MapDownloadFixtures::writeFile(source, MapViewTestSupport::waypointGroupGpx));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    importSyncTrip(directory, tracks);
+    if (QTest::currentTestFailed())
+        return;
     QSignalSpy changed(&local, &PlaceBackup::cloudItemsChanged);
     CloudServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    server.results = {{"200 OK", R"({"id":"1","accesstoken":"token"})"},
-                      {"200 OK", R"({"allFiles":[]})"}};
+    serveEmptyCloud(server);
+    if (QTest::currentTestFailed())
+        return;
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin("test@example.org", true);
