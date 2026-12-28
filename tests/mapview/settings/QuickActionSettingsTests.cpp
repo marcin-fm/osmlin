@@ -324,6 +324,15 @@ void MapViewTest::mapModeQuickActionWithTouch()
     QTRY_VERIFY(map->center().x() > center.x());
 }
 
+static void runQuickMenuAction(QQuickWindow *window, QPointingDevice *touch, const QString &name)
+{
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    const auto action = [&] { return sceneItem(window->contentItem(), name); };
+    QTRY_VERIFY2(action() && action()->isVisible(), qPrintable(name));
+    QVERIFY(CheckedTouch::tapControl(window, touch, action()));
+}
+
 void MapViewTest::quickMapActions()
 {
     QTemporaryDir directory;
@@ -370,19 +379,19 @@ void MapViewTest::quickMapActions()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     const auto zoom = map->zoom();
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
-    QTRY_VERIFY(item("quickActionRun-zoomIn") && item("quickActionRun-zoomIn")->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-zoomIn")));
+    runQuickMenuAction(window, touch, QStringLiteral("quickActionRun-zoomIn"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(map->zoom() > zoom);
     const auto zoomedIn = map->zoom();
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
-    QTRY_VERIFY(item("quickActionRun-zoomOut") && item("quickActionRun-zoomOut")->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-zoomOut")));
+    runQuickMenuAction(window, touch, QStringLiteral("quickActionRun-zoomOut"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(map->zoom() < zoomedIn);
 
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
-    QTRY_VERIFY(item("quickActionRun-myLocation") && item("quickActionRun-myLocation")->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-myLocation")));
+    runQuickMenuAction(window, touch, QStringLiteral("quickActionRun-myLocation"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(location.following());
     QCOMPARE(source->starts, 1);
     const QPointF fix(24.159547, 56.92607);
@@ -421,6 +430,27 @@ void MapViewTest::quickMapActions()
     QCOMPARE(query->property("text").toString(), QStringLiteral("csn"));
 }
 
+template<typename Find>
+static void reorderQuickActions(QQuickWindow *window, QPointingDevice *touch,
+                                ApplicationProfiles &profiles, const Find &item)
+{
+    QVERIFY(triggerProfilesAction(window));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
+    QTRY_VERIFY(item("quickActionDrag-tilt") && item("quickActionDrag-tilt")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *first = item("quickActionDrag-tilt");
+    auto *second = item("quickActionDrag-search");
+    QVERIFY(first && second && second->isVisible());
+    const QPoint start = sceneCenter(first);
+    const QPoint end = sceneCenter(second);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
+}
+
 void MapViewTest::quickActionsWithTouch()
 {
     QTemporaryDir directory;
@@ -439,26 +469,14 @@ void MapViewTest::quickActionsWithTouch()
     waitForLayers(window);
     QVERIFY(!QTest::currentTestFailed());
     auto *touch = QTest::createTouchDevice();
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionsButton")));
-    QTRY_VERIFY(item("quickActionRun-tilt") && item("quickActionRun-tilt")->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, item("quickActionRun-tilt")));
+    runQuickMenuAction(window, touch, QStringLiteral("quickActionRun-tilt"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(item("mapTilt")->property("text").toString(), QStringLiteral("2D"));
     QVERIFY(profiles.addQuickAction(QStringLiteral("search")));
-    QVERIFY(triggerProfilesAction(window));
-    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
-    QTRY_VERIFY(item("quickActionDrag-tilt") && item("quickActionDrag-tilt")->isVisible());
-    waitForLayers(window);
-    QVERIFY(!QTest::currentTestFailed());
-    auto *first = item("quickActionDrag-tilt");
-    auto *second = item("quickActionDrag-search");
-    QVERIFY(first && second && second->isVisible());
-    const QPoint start = sceneCenter(first);
-    const QPoint end = sceneCenter(second);
-    QTest::touchEvent(window, touch).press(0, start, window);
-    QTest::touchEvent(window, touch).move(0, end, window);
-    QTest::touchEvent(window, touch).release(0, end, window);
-    QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
+    reorderQuickActions(window, touch, profiles, item);
+    if (QTest::currentTestFailed())
+        return;
     ApplicationProfiles reloaded(settings);
     // Persistence is checked separately; this reloaded instance is not bound to the live overlay.
     QCOMPARE(reloaded.quickActions(), profiles.quickActions());
