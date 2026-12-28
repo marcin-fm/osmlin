@@ -1,6 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <QVariant>
+
+class MeasureRoute;
+class Tracks;
 
 class QUrl;
 namespace OsmAnd { class GpxDocument; }
@@ -13,4 +17,21 @@ void rejectsPartialLoopRecalculation(
     const std::shared_ptr<const OsmAnd::GpxDocument> &approximated, const QUrl &fixture);
 void recoversDamagedMetadata(
     const std::shared_ptr<const OsmAnd::GpxDocument> &secondDocument, const QUrl &fixture);
+void alignsControlsAfterPlainSegment(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation,
+    const QVariantList &reopenedPaths);
+void retainsRouteWhenEditingAnotherSegment(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation);
+void roundTripsMatchedGeometry(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &savedApproximation,
+    const std::shared_ptr<const OsmAnd::GpxDocument> &approximated,
+    MeasureRoute *measurement,
+    const QUrl &fixture);
+void invalidatesReorderedGeometryWithoutMaps(
+    const std::shared_ptr<const OsmAnd::GpxDocument> &mixedReloaded,
+    const QVariant &embeddedPath,
+    qsizetype boundary,
+    qsizetype embeddedParts,
+    qsizetype embeddedTypes);
+void comparesLiveAndSavedTurns(Tracks &tracks, MeasureRoute *measurement, const QUrl &fixture);
 }
