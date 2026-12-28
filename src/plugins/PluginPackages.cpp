@@ -106,12 +106,36 @@ bool isWebUrl(const QUrl &url)
         && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"));
 }
 
-std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &owner, const QString &sourceName,
-                                                              const QJsonArray &regions)
+void readDownloadDescription(MapCatalog::Entry &entry, const QJsonObject &description)
 {
-    const auto prefix = QStringLiteral("plugin:") + owner + u'/';
-    const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
-    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:_0\.voice\.zip|\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip|\.otf\.zip)\z)"));
+    entry.description = localized(description.value(QStringLiteral("text")));
+    const auto buttons = description.value(QStringLiteral("button")).toArray();
+    for (const auto &value : buttons) {
+        const auto button = value.toObject();
+        const auto label = localized(button).trimmed();
+        if (label.isEmpty())
+            continue;
+        if (button.contains(QStringLiteral("url"))) {
+            const QUrl destination(button.value(QStringLiteral("url")).toString(), QUrl::StrictMode);
+            if (isWebUrl(destination))
+                entry.descriptionLinks.append(QVariantMap{
+                    {QStringLiteral("label"), label},
+                    {QStringLiteral("url"), destination.toString(QUrl::FullyEncoded)}});
+            continue;
+        }
+        const auto action = button.value(QStringLiteral("action")).toString();
+        if (entry.downloadActionLabel.isEmpty()
+            && action.compare(QLatin1String("download"), Qt::CaseInsensitive) == 0)
+            entry.downloadActionLabel = label;
+    }
+}
+
+struct DownloadItems {
+    const QString &sourceName;
+    const QRegularExpression &regionPath;
+    MapDownloads::PluginCatalog &result;
+    QSet<QString> filenames;
+    const QRegularExpression archiveName{QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:_0\.voice\.zip|\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip|\.otf\.zip)\z)")};
     const QHash<QString, MapCatalog::Type> types{
         {QStringLiteral("map"), MapCatalog::Type::Standard},
         {QStringLiteral("deleted_map"), MapCatalog::Type::Standard},
@@ -131,9 +155,93 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         {QStringLiteral("fonts"), MapCatalog::Type::Font},
         {QStringLiteral("voice"), MapCatalog::Type::Voice},
     };
+
+    bool readRegion(const QJsonObject &region, const QString &id);
+};
+
+bool DownloadItems::readRegion(const QJsonObject &region, const QString &id)
+{
+    const auto subfolder = region.value(QStringLiteral("subfolder")).toString();
+    const auto subfolderParts = subfolder.split(u'/');
+    const bool validSubfolder = subfolder.isEmpty()
+        || (subfolder.size() <= 128 && regionPath.match(subfolder).hasMatch()
+            && !subfolderParts.contains(QStringLiteral(".")) && !subfolderParts.contains(QStringLiteral("..")));
+    for (const auto &key : {QStringLiteral("items"), QStringLiteral("dynamic-items")}) {
+        for (const auto &entryValue : region.value(key).toArray()) {
+            const auto item = entryValue.toObject();
+            if (androidBoolean(item.value(QStringLiteral("isHidden"))))
+                continue;
+            const auto typeName = item.value(QStringLiteral("type")).toString(
+                region.value(QStringLiteral("type")).toString());
+            const auto type = types.constFind(typeName);
+            if (type == types.cend())
+                continue;
+            const auto name = item.value(QStringLiteral("filename")).toString();
+            const QUrl url(item.value(QStringLiteral("downloadurl")).toString(), QUrl::StrictMode);
+            // Only tracks honor the subfolder; other types keep their flat install names.
+            if (*type == MapCatalog::Type::Gpx && !validSubfolder)
+                continue;
+            const bool raster = *type == MapCatalog::Type::Hillshade || *type == MapCatalog::Type::Slope
+                || *type == MapCatalog::Type::Sqlite;
+            const bool direct = raster || *type == MapCatalog::Type::Gpx || *type == MapCatalog::Type::GeoTiff;
+            const bool voice = *type == MapCatalog::Type::Voice;
+            const auto member = direct || voice ? name : name.chopped(*type == MapCatalog::Type::StarMap ? 3 : 4);
+            const bool validSuffix = raster ? name.endsWith(QStringLiteral(".sqlitedb"))
+                : *type == MapCatalog::Type::Gpx ? name.endsWith(QStringLiteral(".gpx"))
+                : *type == MapCatalog::Type::GeoTiff ? name.endsWith(QStringLiteral(".tif"))
+                : *type == MapCatalog::Type::StarMap ? name.endsWith(QStringLiteral(".stardb.gz"))
+                : *type == MapCatalog::Type::Weather ? name.endsWith(QStringLiteral(".tifsqlite.zip"))
+                : *type == MapCatalog::Type::Font ? name.endsWith(QStringLiteral(".otf.zip"))
+                : voice ? name.endsWith(QStringLiteral("_0.voice.zip"))
+                : name.endsWith(QStringLiteral(".obf.zip"));
+            if (!archiveName.match(name).hasMatch()
+                || !validSuffix
+                || (direct ? MapCatalog::fileType(member) != (raster ? MapCatalog::Type::Sqlite : *type)
+                           : MapCatalog::fileType(member) != *type)
+                || !isWebUrl(url))
+                return false;
+            const auto digest = QCryptographicHash::hash((id + u'/' + name).toUtf8(),
+                                                         QCryptographicHash::Sha256).toHex().left(24);
+            MapCatalog::Entry entry;
+            entry.archiveName = name;
+            entry.fileName = voice ? name : QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(digest), member);
+            if (filenames.contains(entry.fileName))
+                return false;
+            filenames.insert(entry.fileName);
+            entry.title = localized(item.value(QStringLiteral("name")));
+            if (entry.title.isEmpty())
+                entry.title = MapCatalog::fileTitle(member);
+            entry.downloadSize = androidLong(item.value(QStringLiteral("containerSize")));
+            entry.installedSize = androidLong(item.value(QStringLiteral("contentSize")));
+            const auto seconds = androidLong(item.value(QStringLiteral("timestamp")));
+            if (entry.downloadSize < 0 || entry.installedSize < 0 || seconds < 0 || seconds > 253402300799)
+                return false;
+            entry.timestamp = seconds * 1000;
+            entry.type = *type;
+            entry.deprecated = typeName == QLatin1String("deleted_map");
+            const auto description = item.value(QStringLiteral("description")).toObject();
+            readDownloadDescription(entry, description);
+            entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));
+            entry.secondSubName = localized(item.value(QStringLiteral("secondsubname")));
+            entry.regionId = id;
+            if (*type == MapCatalog::Type::Gpx)
+                entry.subfolder = subfolder;
+            entry.sourceUrl = url;
+            entry.sourceName = sourceName;
+            result.entries.append(std::move(entry));
+        }
+    }
+    return true;
+}
+
+std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &owner, const QString &sourceName,
+                                                              const QJsonArray &regions)
+{
+    const auto prefix = QStringLiteral("plugin:") + owner + u'/';
+    const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
     MapDownloads::PluginCatalog result;
     QSet<QString> regionIds;
-    QSet<QString> filenames;
+    DownloadItems items{sourceName, regionPath, result, {}};
     for (const auto &value : regions) {
         const auto region = value.toObject();
         const auto path = region.value(QStringLiteral("path")).toString();
@@ -151,95 +259,8 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                                title.isEmpty() ? parts.constLast() : title, {}, {},
                                localized(region.value(QStringLiteral("description")).toObject()
                                              .value(QStringLiteral("text")))});
-        const auto subfolder = region.value(QStringLiteral("subfolder")).toString();
-        const auto subfolderParts = subfolder.split(u'/');
-        const bool validSubfolder = subfolder.isEmpty()
-            || (subfolder.size() <= 128 && regionPath.match(subfolder).hasMatch()
-                && !subfolderParts.contains(QStringLiteral(".")) && !subfolderParts.contains(QStringLiteral("..")));
-        for (const auto &key : {QStringLiteral("items"), QStringLiteral("dynamic-items")}) {
-            for (const auto &entryValue : region.value(key).toArray()) {
-                const auto item = entryValue.toObject();
-                if (androidBoolean(item.value(QStringLiteral("isHidden"))))
-                    continue;
-                const auto typeName = item.value(QStringLiteral("type")).toString(
-                    region.value(QStringLiteral("type")).toString());
-                const auto type = types.constFind(typeName);
-                if (type == types.cend())
-                    continue;
-                const auto name = item.value(QStringLiteral("filename")).toString();
-                const QUrl url(item.value(QStringLiteral("downloadurl")).toString(), QUrl::StrictMode);
-                // Only tracks honor the subfolder; other types keep their flat install names.
-                if (*type == MapCatalog::Type::Gpx && !validSubfolder)
-                    continue;
-                const bool raster = *type == MapCatalog::Type::Hillshade || *type == MapCatalog::Type::Slope
-                    || *type == MapCatalog::Type::Sqlite;
-                const bool direct = raster || *type == MapCatalog::Type::Gpx || *type == MapCatalog::Type::GeoTiff;
-                const bool voice = *type == MapCatalog::Type::Voice;
-                const auto member = direct || voice ? name : name.chopped(*type == MapCatalog::Type::StarMap ? 3 : 4);
-                const bool validSuffix = raster ? name.endsWith(QStringLiteral(".sqlitedb"))
-                    : *type == MapCatalog::Type::Gpx ? name.endsWith(QStringLiteral(".gpx"))
-                    : *type == MapCatalog::Type::GeoTiff ? name.endsWith(QStringLiteral(".tif"))
-                    : *type == MapCatalog::Type::StarMap ? name.endsWith(QStringLiteral(".stardb.gz"))
-                    : *type == MapCatalog::Type::Weather ? name.endsWith(QStringLiteral(".tifsqlite.zip"))
-                    : *type == MapCatalog::Type::Font ? name.endsWith(QStringLiteral(".otf.zip"))
-                    : voice ? name.endsWith(QStringLiteral("_0.voice.zip"))
-                    : name.endsWith(QStringLiteral(".obf.zip"));
-                if (!archiveName.match(name).hasMatch()
-                    || !validSuffix
-                    || (direct ? MapCatalog::fileType(member) != (raster ? MapCatalog::Type::Sqlite : *type)
-                               : MapCatalog::fileType(member) != *type)
-                    || !isWebUrl(url))
-                    return std::nullopt;
-                const auto digest = QCryptographicHash::hash((id + u'/' + name).toUtf8(),
-                                                             QCryptographicHash::Sha256).toHex().left(24);
-                MapCatalog::Entry entry;
-                entry.archiveName = name;
-                entry.fileName = voice ? name : QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(digest), member);
-                if (filenames.contains(entry.fileName))
-                    return std::nullopt;
-                filenames.insert(entry.fileName);
-                entry.title = localized(item.value(QStringLiteral("name")));
-                if (entry.title.isEmpty())
-                    entry.title = MapCatalog::fileTitle(member);
-                entry.downloadSize = androidLong(item.value(QStringLiteral("containerSize")));
-                entry.installedSize = androidLong(item.value(QStringLiteral("contentSize")));
-                const auto seconds = androidLong(item.value(QStringLiteral("timestamp")));
-                if (entry.downloadSize < 0 || entry.installedSize < 0 || seconds < 0 || seconds > 253402300799)
-                    return std::nullopt;
-                entry.timestamp = seconds * 1000;
-                entry.type = *type;
-                entry.deprecated = typeName == QLatin1String("deleted_map");
-                const auto description = item.value(QStringLiteral("description")).toObject();
-                entry.description = localized(description.value(QStringLiteral("text")));
-                const auto buttons = description.value(QStringLiteral("button")).toArray();
-                for (const auto &value : buttons) {
-                    const auto button = value.toObject();
-                    const auto label = localized(button).trimmed();
-                    if (label.isEmpty())
-                        continue;
-                    if (button.contains(QStringLiteral("url"))) {
-                        const QUrl destination(button.value(QStringLiteral("url")).toString(), QUrl::StrictMode);
-                        if (isWebUrl(destination))
-                            entry.descriptionLinks.append(QVariantMap{
-                                {QStringLiteral("label"), label},
-                                {QStringLiteral("url"), destination.toString(QUrl::FullyEncoded)}});
-                        continue;
-                    }
-                    const auto action = button.value(QStringLiteral("action")).toString();
-                    if (entry.downloadActionLabel.isEmpty()
-                        && action.compare(QLatin1String("download"), Qt::CaseInsensitive) == 0)
-                        entry.downloadActionLabel = label;
-                }
-                entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));
-                entry.secondSubName = localized(item.value(QStringLiteral("secondsubname")));
-                entry.regionId = id;
-                if (*type == MapCatalog::Type::Gpx)
-                    entry.subfolder = subfolder;
-                entry.sourceUrl = url;
-                entry.sourceName = sourceName;
-                result.entries.append(std::move(entry));
-            }
-        }
+        if (!items.readRegion(region, id))
+            return std::nullopt;
     }
     for (const auto &region : result.regions)
         if (!region.parent.isEmpty() && !regionIds.contains(region.parent))
