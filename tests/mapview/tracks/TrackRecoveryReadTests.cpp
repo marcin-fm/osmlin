@@ -234,6 +234,9 @@ void TrackRecoveryTest::preservesLegacyBoundaryIdentityOnRecovery()
             QCOMPARE(positions.at(2).timestamp().toMSecsSinceEpoch(), epoch.addSecs(2).toMSecsSinceEpoch());
         }
         {
+            const auto cleanup = qScopeGuard([] {
+                QSqlDatabase::removeDatabase(QStringLiteral("identity-check"));
+            });
             auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("identity-check"));
             db.setDatabaseName(identityDb);
             QVERIFY(db.open());
@@ -248,13 +251,15 @@ void TrackRecoveryTest::preservesLegacyBoundaryIdentityOnRecovery()
             QVERIFY(query.next());
             QCOMPARE(query.value(0).toLongLong(), epoch.addSecs(2).toMSecsSinceEpoch());
         }
-        QSqlDatabase::removeDatabase(QStringLiteral("identity-check"));
     }
 }
 
 static void populateLegacyTrip(const QString &legacyDb)
 {
     {
+        const auto cleanup = qScopeGuard([] {
+            QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated"));
+        });
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated"));
         legacy.setDatabaseName(legacyDb);
         QVERIFY(legacy.open());
@@ -271,12 +276,14 @@ static void populateLegacyTrip(const QString &legacyDb)
         QVERIFY(query.exec(QStringLiteral("INSERT INTO waypoints VALUES"
             " (7,1500,56.95,24.15,'Old point','Category','Description','Old trip','old-trip')")));
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated"));
 }
 
 static void checkMigratedTrip(const QString &legacyDb)
 {
     {
+        const auto cleanup = qScopeGuard([] {
+            QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated-check"));
+        });
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated-check"));
         legacy.setDatabaseName(legacyDb);
         QVERIFY(legacy.open());
@@ -309,7 +316,6 @@ static void checkMigratedTrip(const QString &legacyDb)
             QVERIFY(query.isNull(column));
         QVERIFY(!query.next());
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated-check"));
 }
 
 void TrackRecoveryTest::recoversPopulatedLegacyTrack()
